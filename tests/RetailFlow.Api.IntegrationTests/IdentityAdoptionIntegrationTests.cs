@@ -163,7 +163,7 @@ public sealed class IdentityAdoptionIntegrationTests : IClassFixture<CatalogSqlT
             using var staleMe = await client.GetAsync($"/api/stores/{store.Slug}/auth/me");
             Assert.Equal(HttpStatusCode.Unauthorized, staleMe.StatusCode);
 
-            // 3. Account Lockout after 5 failed attempts (returns 423 Locked even with valid password)
+            // 3. Account Lockout after 5 failed attempts (returns generic 401 Unauthorized even with valid password per SEC-03)
             using var lockoutClient = _fixture.CreateHttpsClient();
             lockoutClient.DefaultRequestHeaders.Add("X-CSRF", "1");
 
@@ -178,12 +178,12 @@ public sealed class IdentityAdoptionIntegrationTests : IClassFixture<CatalogSqlT
             using var fifthFail = await lockoutClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/login",
                 new LoginCommand(email, "WrongPass!99"));
-            Assert.Equal(HttpStatusCode.Locked, fifthFail.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, fifthFail.StatusCode);
 
             using var validDuringLockout = await lockoutClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/login",
                 new LoginCommand(email, "NewStr0ngPassphrase!2"));
-            Assert.Equal(HttpStatusCode.Locked, validDuringLockout.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, validDuringLockout.StatusCode);
 
             // Clear lockout and test 2FA setup + recovery code sign-in
             await using (var scope = _fixture.CreateAsyncScope())
@@ -209,17 +209,27 @@ public sealed class IdentityAdoptionIntegrationTests : IClassFixture<CatalogSqlT
             Assert.NotNull(setupDto);
             Assert.StartsWith("otpauth://totp/", setupDto!.AuthenticatorUri, StringComparison.Ordinal);
 
-            // Enable 2FA and generate recovery codes via UserManager (simulating verified authenticator app)
-            IReadOnlyList<string> recoveryCodes;
+            // Complete legitimate TOTP enrollment via /2fa/enable (transitions EnrollmentPending -> Enabled and generates recovery codes)
+            var secret = ExtractSecretFromUri(setupDto!.AuthenticatorUri);
+            var totpCode = TotpCryptoHelper.ComputeTotpForTime(secret, DateTimeOffset.UtcNow).ToString("D6");
+            using var enable2fa = await lockoutClient.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/2fa/enable",
+                new EnableTwoFactorCommand(totpCode));
+            Assert.Equal(HttpStatusCode.OK, enable2fa.StatusCode);
+            var recoveryDto = await enable2fa.Content.ReadFromJsonAsync<TwoFactorRecoveryCodesDto>();
+            Assert.NotNull(recoveryDto);
+            Assert.Equal(10, recoveryDto!.RecoveryCodes.Count);
+            var recoveryCodes = recoveryDto.RecoveryCodes;
+
             await using (var scope = _fixture.CreateAsyncScope())
             {
                 var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
                 scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(store.Id));
                 var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
-                var user = await userManager.FindByIdAsync(userDto!.UserId.ToString());
-                await userManager.SetTwoFactorEnabledAsync(user!, true);
-                var codes = await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user!, 5);
-                recoveryCodes = codes!.ToList();
+                var enrolledUser = await userManager.FindByIdAsync(userDto!.UserId.ToString());
+                Assert.NotNull(enrolledUser);
+                Assert.True(enrolledUser!.TwoFactorEnabled);
+                Assert.Equal(MfaEnrollmentStatus.Enabled, enrolledUser.MfaEnrollmentStatus);
             }
 
             using var freshClient = _fixture.CreateHttpsClient();
@@ -240,5 +250,12 @@ public sealed class IdentityAdoptionIntegrationTests : IClassFixture<CatalogSqlT
         {
             await _fixture.DeleteStoresAsync(store.Id);
         }
+    }
+
+    private static string ExtractSecretFromUri(string authenticatorUri)
+    {
+        var uri = new Uri(authenticatorUri);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        return query["secret"] ?? throw new InvalidOperationException("Missing secret in authenticator URI.");
     }
 }
