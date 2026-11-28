@@ -365,4 +365,44 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             await CleanupAsync(storeId, userId);
         }
     }
+
+    [Fact]
+    public async Task Test15_CrossSessionPayloadSubstitution_CopyingProtectedValueFromAToB_IsRejected()
+    {
+        await using var factory = CreateProductionFactory();
+        var (storeIdA, _, userIdA, emailA) = await SeedStoreAndCustomerAsync(factory, "sec06-sub-a");
+        var (storeIdB, _, userIdB, emailB) = await SeedStoreAndCustomerAsync(factory, "sec06-sub-b");
+
+        try
+        {
+            var ticketStore = (SqlSessionTicketStore)factory.Services.GetRequiredService<ITicketStore>();
+
+            var ctxA = CreateScopedHttpContext(factory.Services, storeIdA);
+            var ctxB = CreateScopedHttpContext(factory.Services, storeIdB);
+
+            var ticketA = CreateRichTicket(userIdA, storeIdA, emailA);
+            var ticketB = CreateRichTicket(userIdB, storeIdB, emailB);
+
+            var keyA = await ticketStore.StoreAsync(ticketA, ctxA, CancellationToken.None);
+            var keyB = await ticketStore.StoreAsync(ticketB, ctxB, CancellationToken.None);
+
+            // Copy Session A's protected Value into Session B's row (without changing B's Key)
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var rowA = await db.SessionTickets.AsNoTracking().SingleAsync(t => t.Key == keyA);
+                await db.SessionTickets
+                    .Where(t => t.Key == keyB)
+                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.Value, rowA.Value));
+            }
+
+            // RetrieveAsync(keyB) MUST reject the substituted payload and return null (never User A's identity)
+            var substituted = await ticketStore.RetrieveAsync(keyB);
+            Assert.Null(substituted);
+        }
+        finally
+        {
+            await CleanupAsync(storeIdA, userIdA);
+            await CleanupAsync(storeIdB, userIdB);
+        }
+    }
 }

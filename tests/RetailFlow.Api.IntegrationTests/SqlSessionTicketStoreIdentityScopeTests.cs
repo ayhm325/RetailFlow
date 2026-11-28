@@ -1019,10 +1019,18 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
                 new EnableTwoFactorCommand(code));
             Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
 
+            string remainingKey;
             await using (var db = _fixture.CreateDbContext())
             {
                 var remaining = await db.SessionTickets.SingleAsync(t => t.UserId == userId);
-                var ticket = TicketSerializer.Default.Deserialize(remaining.Value);
+                remainingKey = remaining.Key;
+                Assert.Null(TicketSerializer.Default.Deserialize(remaining.Value));
+            }
+
+            await using (var scope = _fixture.CreateAsyncScope())
+            {
+                var ticketStore = scope.ServiceProvider.GetRequiredService<ITicketStore>();
+                var ticket = await ticketStore.RetrieveAsync(remainingKey);
                 Assert.NotNull(ticket);
                 Assert.Equal("true", ticket!.Principal.FindFirstValue("mfa_enrolled"));
                 Assert.True(ticket.Principal.HasClaim("amr", "mfa"));

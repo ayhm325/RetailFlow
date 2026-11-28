@@ -35,7 +35,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
-    private readonly IDataProtector _ticketProtector;
+    private readonly IDataProtectionProvider _dataProtectionProvider;
     private readonly ILogger<SqlSessionTicketStore> _logger;
 
     public SqlSessionTicketStore(
@@ -47,9 +47,12 @@ public sealed class SqlSessionTicketStore : ITicketStore
         ArgumentNullException.ThrowIfNull(dataProtectionProvider);
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
-        _ticketProtector = dataProtectionProvider.CreateProtector(TicketPayloadPurpose);
+        _dataProtectionProvider = dataProtectionProvider;
         _logger = logger;
     }
+
+    private IDataProtector CreateTicketProtector(string sessionKey) =>
+        _dataProtectionProvider.CreateProtector(TicketPayloadPurpose, sessionKey);
 
     public Task<string> StoreAsync(AuthenticationTicket ticket)
     {
@@ -102,7 +105,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
         var revokeOthers = ticket.Properties.Items.Remove(RevokeOtherSessionsPropertyKey);
         var serialized = TicketSerializer.Default.Serialize(ticket);
-        var protectedPayload = _ticketProtector.Protect(serialized);
+        var protectedPayload = CreateTicketProtector(key).Protect(serialized);
 
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
@@ -390,7 +393,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
         var revokeOthers = ticket.Properties.Items.Remove(RevokeOtherSessionsPropertyKey);
 
         var serialized = TicketSerializer.Default.Serialize(ticket);
-        var protectedPayload = _ticketProtector.Protect(serialized);
+        var protectedPayload = CreateTicketProtector(key).Protect(serialized);
         existing.Renew(protectedPayload, clampedExpiresAt, now);
 
         if (revokeOthers && existing.UserId != Guid.Empty)
@@ -453,7 +456,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
         byte[] unprotected;
         try
         {
-            unprotected = _ticketProtector.Unprotect(entity.Value);
+            unprotected = CreateTicketProtector(entity.Key).Unprotect(entity.Value);
         }
         catch (CryptographicException ex)
         {
