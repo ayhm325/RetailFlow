@@ -1,6 +1,6 @@
 # قاموس البيانات
 
-هذا قاموس منطقي للكيانات والحقول الرئيسية المستخرجة من Domain models وEF configurations. للحصول على DDL النهائي استخدم migrations على قاعدة البيانات المقصودة، ولا تعتبر هذا الملف بديلاً عن schema snapshot.
+هذا قاموس منطقي مختصر (Logical Summary) للكيانات والحقول الرئيسية المستخرجة من Domain models وEF configurations وMigrations، وليس مرجع DDL كاملاً. للحصول على DDL النهائي استخدم migrations على قاعدة البيانات المقصودة، ولا تعتبر هذا الملف بديلاً عن schema snapshot.
 
 | Table / Entity | الأعمدة الأساسية | ضوابط/ملاحظات |
 |---|---|---|
@@ -20,8 +20,11 @@
 | CartItems | Id, StoreId, CartId, ProductId, Quantity, RowVersion | Quantity>0؛ unique StoreId+CartId+ProductId؛ `rowversion` للتزامن التفاؤلي |
 | CheckoutRequests | Id, StoreId, CustomerId, IdempotencyKey, RequestHash, Status, ClaimToken, LeaseExpiresAtUtc, LastAttemptAtUtc, CompletedAtUtc, OrderId?, ResponseStatusCode?, CreatedAtUtc, ExpiresAtUtc | IdempotencyKey<=128؛ RequestHash char(64)؛ Lease 60s؛ Retention 24h؛ unique store/customer/key |
 | Orders | Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, delivery info, timestamps, RowVersion | unique StoreId+OrderNumber؛ check enums/totals؛ alternate key StoreId+Id |
-| OrderItems | Id, StoreId, OrderId, ProductId, ProductName, Sku, UnitPrice, Quantity, LineTotal | quantity>0 والأسعار غير سالبة؛ snapshot product fields |
-| OrderStatusHistories | Id, StoreId, OrderId, ActorUserId?, ActorRole, from/to statuses, Note, OccurredAtUtc | سجل انتقالات مرتبط بالطلب عبر StoreId+OrderId |
+| OrderItems | Id, StoreId, OrderId, ProductId, ProductName, Sku, UnitPrice, Quantity, LineTotal, InventoryReservationStatus | quantity>0 والأسعار غير سالبة؛ `InventoryReservationStatus` IN (1..5)؛ `AK_OrderItems_StoreId_Id` و`AK_OrderItems_StoreId_OrderId_Id`؛ snapshot product fields |
+| OrderStatusHistories | Id, StoreId, OrderId, ActorUserId?, ActorRole, from/to statuses, Note, OccurredAtUtc | سجل انتقالات مرتبط بالطلب عبر `FK_OrderStatusHistories_Orders_StoreId_OrderId` (`Restrict`) |
+| FulfillmentAttempts | Id, StoreId, OrderId, AttemptNumber?, Status, IsActive, PreparedAtUtc, DispatchedAtUtc?, DeliveredAtUtc?, FailedAtUtc?, CancelledAtUtc?, FailureReasonCode?, FailureCategory?, FailureNote?, ResolvedAtUtc?, ResolvedByUserId?, ResolutionNote?, RetryIdempotencyKey?, RetryRequestHash? | PK `Id`; AK `AK_FulfillmentAttempts_StoreId_OrderId_Id`; FK `FK_FulfillmentAttempts_Orders_StoreId_OrderId` (`Restrict`); Filtered Unique Indexes: `UX_FulfillmentAttempts_StoreId_OrderId_Active` (`IsActive=1`), `UX_FulfillmentAttempts_StoreId_OrderId_AttemptNumber` (`1..3`), `UX_FulfillmentAttempts_StoreId_OrderId_RetryIdempotencyKey`; Check constraints للحالة والفئة |
+| FulfillmentAttemptItems | Id, StoreId, OrderId, FulfillmentAttemptId, OrderItemId, ProductId, Quantity, ReturnDisposition, ReturnedAtUtc?, ResolvedAtUtc?, ResolvedByUserId?, ResolutionNote?, RowVersion | PK `Id`; AK `AK_FulfillmentAttemptItems_StoreId_Id`; `RowVersion` (Shadow Property, `rowversion`); FKs: `FK_FulfillmentAttemptItems_FulfillmentAttempts_StoreId_OrderId_FulfillmentAttemptId` (`Restrict`) و`FK_FulfillmentAttemptItems_OrderItems_StoreId_OrderId_OrderItemId` (`Restrict`); Unique `UX_FulfillmentAttemptItems_Attempt_OrderItem`; `ProductId` و`ResolvedByUserId` مراجع تاريخية/تدقيقية |
+| InventoryAdjustments | Id, StoreId, ProductId, OrderId, OrderItemId, FulfillmentAttemptItemId?, OperationType, OnHandDelta, ReservedDelta, ReasonCode?, ActorUserId, OccurredAtUtc, Note? | PK `Id`; `OperationType` IN (1, 2); `OnHandDelta < 0 AND ReservedDelta < 0 AND OnHandDelta = ReservedDelta`; FKs (`Restrict`): `Products(StoreId, Id)`, `Orders(StoreId, Id)`, `OrderItems(StoreId, OrderId, Id)`, وnullable `FulfillmentAttemptItems(StoreId, Id)`; Filtered Unique `UX_InventoryAdjustments_OrderItem_WriteOff` (`OperationType IN (1, 2)`)؛ `ActorUserId` مرجع تدقيقي |
 
 ## بيانات حساسة أو تشغيلية
 
