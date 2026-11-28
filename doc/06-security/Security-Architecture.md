@@ -9,6 +9,7 @@
 - `AuthService` يبحث عن المستخدم باستخدام `StoreId + NormalizedEmail` أو منصة بدون StoreId.
 - كلمة المرور تُخزّن عبر `RetailFlowPasswordHasher` بصيغة ASP.NET Core Identity V3 (PBKDF2-HMAC-SHA512 بـ `220,000` تكرار) مع توافق التجزئات القديمة `v1.` والترقية التلقائية عند الدخول، وتطبيع Unicode NFC.
 - سياسة كلمات المرور المركزية (`DependencyInjection.cs` + `RetailFlowPasswordValidator.cs`) متوافقة مع إرشادات NIST SP 800-63B-4: حد أدنى `15` حرفاً وحد أقصى `1024` حرفاً، دون قيود تركيب أحرف مصطنعة، مع السماح بالمسافات وUnicode، وحظر كلمات المرور الشائعة/المخترقة ومطابقات البريد والاسم والأنماط المتكررة، ودون انتهاء صلاحية دوري تعسفي، مع حماية قفل الحساب (`5` محاولات / `15` دقيقة).
+- توحيد استجابات فشل المصادقة (`SEC-03` في `AuthEndpoints.MapFailedSignIn` + `AuthService`): جميع حالات الفشل قبل إثبات كلمة المرور أو عند القفل (`UnknownUser`, `WrongPassword`, `LockedOut`, `Inactive`, `NotAllowed`) تعيد استجابة موحدة `401 Unauthorized` (`Invalid credentials` / `Email or password is invalid.`) دون كشف حالة القفل أو التفعيل للعميل غير المصادق عليه، مع الإبقاء على `AuthSignInOutcome` الدقيق في سجلات التدقيق الداخلية، والحفاظ على تدفق `RequiresTwoFactor` (`401 Two-factor authentication required`) وتدفق `MfaEnrollmentRequired` لـ `PlatformAdmin` بعد صحة كلمة المرور. كما ينفذ `AuthService` تحققاً وهمياً (`VerifyDummyPassword`) عبر `IPasswordHasher` المسجل لتقليل التباين الزمني (`Reduced Timing Discrepancy`؛ لا يُعد ضماناً رياضياً ضد جميع هجمات التوقيت أو حالات التسجيل المكرر).
 - Cookie Authentication يصدر principal يحتوي NameIdentifier, Email, Name, Role و`store_id` عند وجوده.
 - SQL ticket store يستخدم `ITicketStore`.
 
@@ -37,42 +38,43 @@
 - تفعيل MFA أو استبدال أداة المصادقة أو تعطيلها أو إعادة توليد Recovery Codes يحدّث `SecurityStamp` ويبطل بقية الجلسات على الخادم في `SessionTickets` (`SqlSessionTicketStore`).
 - Customer endpoints تتطلب Customer ثم resolve store ثم match `store_id` claim.
 - Merchant endpoints تتطلب MerchantOwner ثم resolve store ثم match `store_id` claim.
+- Store auth authenticated endpoints (`/auth/logout`, `/auth/me`, `/auth/2fa/*`) تفرض `TenantClaimMatchEndpointFilter` لرفض أي Cookie عابر للمتاجر بـ `403 Forbidden`.
 - Platform admin endpoints (`/api/platform/stores/*` وعمليات إدارة MFA بعد التسجيل) تتطلب `PlatformAdmin`.
 - Services نفسها تقيد البيانات باستخدام StoreId (+ `CustomerId` في السلة وطلبات العميل).
 - تم التحقق من مصفوفة BFLA (Customer/MerchantOwner/PlatformAdmin) وBOLA عبر المتاجر وداخل نفس المتجر والمعرّفات المتداخلة (`zoneId`, `categoryId`, `productId`, `imageId`, `orderId`) وBOPLA (`AuthorizationAndTenantIsolationTests` على SQL Server).
 
 ## 4. CSRF behavior الملحوظ
 
-يوجد middleware عام بعد Authentication وقبل Authorization. لكل method غير GET/HEAD/OPTIONS، إذا كان المستخدم authenticated، يجب أن يكون Header `X-CSRF` مساوياً حرفياً `1` وإلا يُرفض الطلب بـ 403.
+يوجد middleware عام بعد Authentication وقبل Authorization. لكل method غير GET/HEAD/OPTIONS، إذا كان المستخدم authenticated، يتحقق من وجود Header `X-CSRF: 1` ومن `IsSameOriginIfPresent` (فحص `Sec-Fetch-Site` ثم مقارنة `Origin`/`Referer` عند وجودهما مع `Scheme/Host/Port`)، وإلا يُرفض الطلب بـ 403 مع تسجيل `Audit: CsrfValidationFailed`.
 
-هذه ليست قيمة synchronizer token متغيرة أو cryptographically bound token كما في بعض الأنماط المعيارية. كما أن Product Host code لا يظهر مقارنة Origin/Referer في هذا middleware. يجب تقييم هذا التصميم بالاشتراك مع سياسة CORS والـ browser deployment model، واختبار login/register CSRF وسيناريوهات cross-origin. وجود `SameSite=Lax` طبقة دفاع إضافية وليس بديلاً عن CSRF defense موثوق.
+هذه ليست قيمة synchronizer token متغيرة، لكنها مقترنة بغياب CORS (نموذج Same-Origin حسب `ADR-007`) و`SameSite=Lax` وقبول JSON فقط؛ وعند بناء React SPA في `wwwroot` يلزم تقييم إضافة `IAntiforgery` synchronizer token (`GAP-006`).
 
 ## 5. Rate limiting
 
-- Global fixed-window rate limiter.
-- Defaults: PermitLimit=120، WindowSeconds=60، QueueLimit=0.
+- Global fixed-window rate limiter (`PartitionedRateLimiter` في الذاكرة لكل App Instance).
+- Defaults: `PermitLimit=120`, `AuthPermitLimit=20` للمسارات الحساسة (`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/confirm-email`, `/auth/resend-confirmation`, `/auth/2fa/`), `WindowSeconds=60`, `QueueLimit=0`.
 - `/health*` معفى.
-- Requests ذات مسار `/api/stores/{slug}` تقسّم على slug + IP؛ بقية الطلبات على IP.
-- Status 429 مع Retry-After إذا توفر metadata وProblemDetails.
+- Requests ذات مسار `/api/stores/{slug}` تقسّم على `slug + IP` (مع بادئة `auth:` للمسارات الحساسة)؛ بقية الطلبات على `IP`.
+- Status 429 مع `Retry-After` وProblemDetails وتسجيل `Audit: RateLimitExceeded`.
 
-لا توجد policy منفصلة موثقة لكل login/register/checkout؛ يُنصح بمراجعة حماية credential stuffing وabuse للعمليات الحساسة.
+محدودية: التقسيم في الذاكرة لكل Instance وليس موزعاً، ولا يوجد Account-targeted rate limiting (يعتمد على Lockout `5/15m` لحماية الحساب).
 
 ## 6. HTTP hardening
 
 - Forwarded Headers قبل HTTPS/HSTS.
 - في Production: ExceptionHandler وHSTS.
 - HTTPS Redirection.
-- Headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- Headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`، و`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` على مسارات `/api/*` و`/health/*`.
 - Host filtering يتطلب `AllowedHosts` صريحاً خارج Development ويرفض wildcard/قيم مفتوحة.
 - OpenAPI mapped في Development فقط.
 
 ## 7. Password hashing review
 
-التنفيذ الحالي يستخدم PBKDF2-HMAC-SHA256 بـ 310,000 iterations، 16-byte salt، 32-byte output، وFixedTimeEquals للمقارنة. تعليق الكود يصفها OWASP-compliant. لكن OWASP Password Storage Cheat Sheet الحالية توصي في سياق FIPS-140 بـ PBKDF2-HMAC-SHA256 بعدد 600,000 iterations أو أكثر. لا يكفي التعليق لإثبات التوافق؛ راجع متطلبات الامتثال وbenchmarking وقيود الترقية، وأضف versioned rehash strategy.
+التنفيذ الحالي في `RetailFlowPasswordHasher` يستخدم ASP.NET Core Identity V3 (`PBKDF2-HMAC-SHA512` بـ `220,000` تكرار) مع توافق التجزئات القديمة `v1.{Iterations}.{Salt}.{Hash}` (`PBKDF2-HMAC-SHA256` بـ `310,000..1,000,000` تكرار) وترقية تلقائية (`SuccessRehashNeeded`) عند أول دخول ناجح. تبقى قائمة حظر كلمات المرور (`CommonAndProductBlocklist`) محدودة نسبياً مقارنة بمجموعات Breached Passwords الكبيرة في NIST SP 800-63B-4 (`SEC-04`).
 
 ## 8. البيانات والجلسات
 
-`SessionTickets.Value` تخزن serialized ticket في SQL Server. لا يظهر في `SqlSessionTicketStore` تشفير إضافي مخصص لقيمة العمود. احمِ database access والنسخ الاحتياطية، وراجع حماية Data Protection keys. لا يوجد cleanup worker ظاهر في Product Host للسجلات المنتهية.
+`SessionTickets.Value` تخزن مخرجات `TicketSerializer.Default.Serialize` محميةً عبر ASP.NET Core `IDataProtector` بـ Purpose مخصص وإصداري (`RetailFlow.Api.Auth.SqlSessionTicketStore.v1`) قبل الحفظ في SQL Server (`StoreAsync` و`RenewAsync`)، وتفك حمايتها قبل `Deserialize` في `RetrieveAsync` (`SEC-06`). عند فشل `Unprotect` (`CryptographicException` بسبب تلاعب أو Purpose خاطئ أو مفتاح مفقود أو تذكرة نصية قديمة)، يفشل التحقق مغلقاً (`return null`) دون أي Fallback إلى Plaintext، مع تسجيل `Audit: SessionTicketUnprotectFailed` دون تسريب الحمولة أو المفتاح. تعتمد الجلسات على استمرارية `DataProtectionKeys` في SQL Server وتشفيرها بشهادة X.509 (`DataProtectionSetup.cs`) وتطابق `SetApplicationName("RetailFlow")` عبر الـ Instances. استراتيجية الترحيل المعتمدة للتذاكر النصية القديمة هي إبطالها المتعمد عند القطع (`Deliberate Session Invalidation`). يقوم `MaintenanceBackgroundService` بتنظيف سجلات `SessionTickets` المنتهية دورياً كل دقيقة في Scope معزول (`GAP-005`).
 
 ## 9. قيود ونطاق غير مثبت
 
