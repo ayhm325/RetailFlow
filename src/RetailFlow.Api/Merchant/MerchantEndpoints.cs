@@ -459,6 +459,9 @@ public sealed class TenantClaimMatchEndpointFilter : IEndpointFilter
 
         if (store is null || !Guid.TryParse(claimStoreId, out var userStoreId) || userStoreId != store.StoreId)
         {
+            var loggerFactory = context.HttpContext.RequestServices.GetService<ILoggerFactory>();
+            loggerFactory?.CreateLogger("RetailFlow.Audit.Security")
+                .LogWarning("Audit: TenantBoundaryViolation Path={Path}", context.HttpContext.Request.Path.Value);
             return TypedResults.Forbid();
         }
 

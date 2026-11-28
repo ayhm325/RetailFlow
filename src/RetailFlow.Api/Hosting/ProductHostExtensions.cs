@@ -119,6 +119,10 @@ public static class ProductHostExtensions
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
                 options.OnRejected = async (context, cancellationToken) =>
                 {
+                    var loggerFactory = context.HttpContext.RequestServices.GetService<ILoggerFactory>();
+                    loggerFactory?.CreateLogger("RetailFlow.Audit.Security")
+                        .LogWarning("Audit: RateLimitExceeded Path={Path}", context.HttpContext.Request.Path.Value);
+
                     context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                     if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                     {
@@ -217,6 +221,12 @@ public static class ProductHostExtensions
             context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
             context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
             context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+            context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+            if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) ||
+                context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.Headers.TryAdd("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+            }
             await next();
         });
 
@@ -245,6 +255,13 @@ public static class ProductHostExtensions
 
                 if (!hasCsrfMarker || !originValid)
                 {
+                    var loggerFactory = context.RequestServices.GetService<ILoggerFactory>();
+                    loggerFactory?.CreateLogger("RetailFlow.Audit.Security")
+                        .LogWarning(
+                            "Audit: CsrfValidationFailed Path={Path} Reason={Reason}",
+                            context.Request.Path.Value,
+                            !hasCsrfMarker ? "MissingOrInvalidHeader" : "OriginMismatch");
+
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     var problemDetailsService = context.RequestServices.GetService<IProblemDetailsService>();
                     if (problemDetailsService is not null)
@@ -503,8 +520,11 @@ public static class ProductHostExtensions
     {
         var value = path.Value ?? string.Empty;
         return value.Contains("/auth/login", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("/auth/register", StringComparison.OrdinalIgnoreCase) ||
                value.Contains("/auth/forgot-password", StringComparison.OrdinalIgnoreCase) ||
                value.Contains("/auth/reset-password", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("/auth/confirm-email", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("/auth/resend-confirmation", StringComparison.OrdinalIgnoreCase) ||
                value.Contains("/auth/2fa/", StringComparison.OrdinalIgnoreCase);
     }
 

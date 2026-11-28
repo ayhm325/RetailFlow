@@ -15,9 +15,12 @@ public static class PlatformAdminEndpoints
         group.MapPost("", async Task<IResult> (
             CreateStoreCommand command,
             IPlatformStoreService platformService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var store = await platformService.CreateStoreAsync(command, ct);
+            loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
+                .LogInformation("Audit: StoreCreated StoreId={StoreId}", store.Id);
             return TypedResults.Created($"/api/stores/{store.Slug}", store);
         });
 
@@ -73,9 +76,12 @@ public static class PlatformAdminEndpoints
             Guid storeId,
             CreateMerchantUserCommand command,
             IAuthService authService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var user = await authService.CreateMerchantOwnerAsync(storeId, command, ct);
+            loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
+                .LogInformation("Audit: MerchantOwnerCreated StoreId={StoreId} UserId={UserId}", storeId, user.UserId);
             return TypedResults.Created($"/api/platform/stores/{storeId}/merchant-owner", user);
         });
 

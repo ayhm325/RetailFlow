@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 
 using Microsoft.AspNetCore.Authentication;
@@ -26,6 +27,14 @@ public sealed class AuthService : IAuthService
     private static readonly TimeSpan PendingMfaSetupLifetime = TimeSpan.FromMinutes(15);
     private const string InternalLoginProvider = "[AspNetUserStore]";
     private const string AuthenticatorKeyTokenName = "AuthenticatorKey";
+    private static readonly RetailFlowIdentityUser DummyPasswordUser = new()
+    {
+        Id = Guid.Empty,
+        UserName = "dummy",
+        Email = "dummy@invalid.local",
+        DisplayName = "Dummy"
+    };
+    private static string? _dummyPasswordHash;
 
     private readonly RetailFlowDbContext _dbContext;
     private readonly UserManager<RetailFlowIdentityUser> _userManager;
@@ -117,7 +126,7 @@ public sealed class AuthService : IAuthService
         await tx.CommitAsync(cancellationToken);
         if (_httpContextAccessor.HttpContext is not null)
         {
-            await _signInManager.SignInAsync(user, isPersistent: true);
+            await SignInSessionAsync(user, isPersistent: true, mfaVerifiedInSession: false);
         }
 
         return new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.Customer);
@@ -211,6 +220,7 @@ public sealed class AuthService : IAuthService
         var user = await _userManager.FindByEmailAsync(command.Email.Trim());
         if (user is null || !user.IsActive || user.StoreId != storeId)
         {
+            VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
@@ -218,6 +228,7 @@ public sealed class AuthService : IAuthService
         var role = ResolveSingleStoreRole(roles);
         if (role is null)
         {
+            VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
@@ -242,11 +253,13 @@ public sealed class AuthService : IAuthService
         var user = await _userManager.FindByEmailAsync(command.Email.Trim());
         if (user is null || !user.IsActive || user.StoreId is not null)
         {
+            VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
         if (!await _userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin))
         {
+            VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
@@ -875,6 +888,7 @@ public sealed class AuthService : IAuthService
         LoginCommand command,
         CancellationToken cancellationToken)
     {
+        var wasAlreadyLockedOut = await _userManager.IsLockedOutAsync(user);
         var storedHash = user.PasswordHash ?? string.Empty;
         var checkResult = await _signInManager.CheckPasswordSignInAsync(user, command.Password, lockoutOnFailure: true);
 
@@ -900,11 +914,17 @@ public sealed class AuthService : IAuthService
 
         if (checkResult.IsLockedOut)
         {
+            if (wasAlreadyLockedOut)
+            {
+                VerifyDummyPassword(command.Password);
+            }
+
             return new AuthSignInResult(AuthSignInOutcome.LockedOut);
         }
 
         if (checkResult.IsNotAllowed)
         {
+            VerifyDummyPassword(command.Password);
             return new AuthSignInResult(AuthSignInOutcome.NotAllowed);
         }
 
@@ -1255,6 +1275,20 @@ public sealed class AuthService : IAuthService
             unformattedKey);
 
         return new TwoFactorSetupDto(formattedKey, authenticatorUri, expiresAt);
+    }
+
+    private void VerifyDummyPassword(string providedPassword)
+    {
+        var hash = Volatile.Read(ref _dummyPasswordHash);
+        if (hash is null)
+        {
+            var generated = _passwordHasher.HashPassword(
+                DummyPasswordUser,
+                Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+            hash = Interlocked.CompareExchange(ref _dummyPasswordHash, generated, null) ?? generated;
+        }
+
+        _ = _passwordHasher.VerifyHashedPassword(DummyPasswordUser, hash, providedPassword);
     }
 
     private static string BuildSafeIdentityError(IdentityResult result) =>

@@ -103,7 +103,7 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             // 14 chars -> rejected on customer registration
@@ -170,7 +170,7 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             var passwords = new[]
@@ -212,7 +212,7 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             // Arabic passphrase
@@ -292,7 +292,7 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
 
         try
         {
-            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             // Blocked common/product/predictable/account passwords (>=15 chars)
@@ -322,19 +322,19 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
             Assert.Equal(HttpStatusCode.Created, regOk.StatusCode);
             createdUserIds.Add((await regOk.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId);
 
-            // Online guessing protection: 5 failed attempts -> 423 Locked
+            // Online guessing protection: 5 failed attempts -> generic 401 Unauthorized (lockout enforced without enumeration per SEC-03)
             for (var attempt = 0; attempt < 5; attempt++)
             {
                 using var fail = await client.PostAsJsonAsync(
                     $"/api/stores/{slug}/auth/login",
                     new LoginCommand(okEmail, "wrong-passphrase-attempt"));
-                Assert.True(fail.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Locked);
+                Assert.Equal(HttpStatusCode.Unauthorized, fail.StatusCode);
             }
 
             using var lockedResp = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/login",
                 new LoginCommand(okEmail, strongWithWord));
-            Assert.Equal(HttpStatusCode.Locked, lockedResp.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, lockedResp.StatusCode);
 
             // Legacy short password (<15 chars) already persisted in DB still authenticates cleanly
             var legacyId = Guid.NewGuid();
