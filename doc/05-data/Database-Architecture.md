@@ -8,28 +8,56 @@ Product Host يستخدم EF Core SQL Server provider من package version `10.0
 
 ```mermaid
 erDiagram
-  Currencies ||--o{ StoreSettings : configures
-  Stores ||--|| StoreSettings : has
-  Stores ||--o{ Categories : owns
-  Categories ||--o{ Products : classifies
-  Stores ||--o{ Products : owns
-  Products ||--|| InventoryItems : stock
-  Products ||--o{ ProductImages : images
-  Stores ||--o{ DeliveryZones : defines
-  Stores ||--o{ AspNetUsers : scopes
-  AspNetUsers ||--o{ AspNetUserRoles : assigns
-  AspNetRoles ||--o{ AspNetUserRoles : grants
-  Stores ||--o{ Carts : owns
-  Carts ||--o{ CartItems : contains
-  Stores ||--o{ CheckoutRequests : claims
-  Stores ||--o{ Orders : owns
-  Orders ||--o{ OrderItems : contains
-  Orders ||--o{ OrderStatusHistories : records
-  Stores ||--o{ SessionTickets : scopes
-  DataProtectionKeys ||--o{ DataProtectionKeys : "XML key ring"
+  %% Physical Foreign Keys (28 enforced in SQL Server)
+  Currencies ||--o{ StoreSettings : "FK_StoreSettings_Currencies_CurrencyCode"
+  Currencies ||--o{ Orders : "FK_Orders_Currencies_CurrencyCode"
+  Stores ||--o| StoreSettings : "FK_StoreSettings_Stores_StoreId"
+  Stores ||--o{ Categories : "FK_Categories_Stores_StoreId"
+  Stores ||--o{ Products : "FK_Products_Stores_StoreId"
+  Stores ||--o{ DeliveryZones : "FK_DeliveryZones_Stores_StoreId"
+  Stores ||--o{ Carts : "FK_Carts_Stores_StoreId"
+  Stores ||--o{ CheckoutRequests : "FK_CheckoutRequests_Stores_StoreId"
+  Stores ||--o{ Orders : "FK_Orders_Stores_StoreId"
+  Categories ||--o{ Products : "FK_Products_Categories_StoreId_CategoryId"
+  Products ||--o| InventoryItems : "FK_InventoryItems_Products_StoreId_ProductId"
+  Products ||--o{ ProductImages : "FK_ProductImages_Products_StoreId_ProductId"
+  Products ||--o{ InventoryAdjustments : "FK_InventoryAdjustments_Products_StoreId_ProductId"
+  Carts ||--o{ CartItems : "FK_CartItems_Carts_StoreId_CartId (Cascade)"
+  Orders ||--o{ OrderItems : "FK_OrderItems_Orders_StoreId_OrderId"
+  Orders ||--o{ OrderStatusHistories : "FK_OrderStatusHistories_Orders_StoreId_OrderId"
+  Orders ||--o{ FulfillmentAttempts : "FK_FulfillmentAttempts_Orders_StoreId_OrderId"
+  Orders ||--o{ InventoryAdjustments : "FK_InventoryAdjustments_Orders_StoreId_OrderId"
+  OrderItems ||--o{ FulfillmentAttemptItems : "FK_FulfillmentAttemptItems_OrderItems"
+  OrderItems ||--o{ InventoryAdjustments : "FK_InventoryAdjustments_OrderItems"
+  FulfillmentAttempts ||--o{ FulfillmentAttemptItems : "FK_FulfillmentAttemptItems_FulfillmentAttempts"
+  FulfillmentAttemptItems |o--o{ InventoryAdjustments : "FK_InventoryAdjustments_FulfillmentAttemptItems (nullable)"
+  AspNetUsers ||--o{ AspNetUserRoles : "FK_AspNetUserRoles_AspNetUsers_UserId (Cascade)"
+  AspNetRoles ||--o{ AspNetUserRoles : "FK_AspNetUserRoles_AspNetRoles_RoleId (Cascade)"
+  AspNetUsers ||--o{ AspNetUserClaims : "FK_AspNetUserClaims_AspNetUsers_UserId (Cascade)"
+  AspNetUsers ||--o{ AspNetUserLogins : "FK_AspNetUserLogins_AspNetUsers_UserId (Cascade)"
+  AspNetUsers ||--o{ AspNetUserTokens : "FK_AspNetUserTokens_AspNetUsers_UserId (Cascade)"
+  AspNetRoles ||--o{ AspNetRoleClaims : "FK_AspNetRoleClaims_AspNetRoles_RoleId (Cascade)"
+
+  %% Selected Logical & Historical References (no physical FK; not exhaustive — see Relationship-Integrity-Audit.md)
+  Stores |o..o{ AspNetUsers : "logical StoreId (nullable: PlatformAdmin)"
+  Stores |o..o{ SessionTickets : "logical StoreId (nullable: PlatformAdmin)"
+  AspNetUsers ||..o{ SessionTickets : "logical UserId"
+  Products ||..o{ CartItems : "logical (StoreId, ProductId)"
+  AspNetUsers ||..o{ Carts : "logical CustomerId"
+  AspNetUsers ||..o{ CheckoutRequests : "logical CustomerId"
+  Orders |o..o{ CheckoutRequests : "logical (StoreId, OrderId) (nullable)"
+  AspNetUsers ||..o{ Orders : "historical CustomerId"
+  DeliveryZones |o..o{ Orders : "historical DeliveryZoneId (nullable)"
+
+  %% Standalone Infrastructure Tables (no FKs)
+  DataProtectionKeys {
+    int Id PK
+    nvarchar FriendlyName
+    nvarchar Xml
+  }
 ```
 
-المخطط توضيحي للعلاقات العامة؛ راجع EF configurations وmigrations لتفاصيل المفاتيح المركبة والـ delete behaviors.
+> **ملاحظة التدقيق (Phase 7.0 / 7.0.1):** الخطوط المتصلة (`||--o{`, `||--o|`, `|o--o{`) تمثل **Physical Foreign Keys** الفعلية في SQL Server (`28` قيداً)، بينما الخطوط المتقطعة (`||..o{`, `|o..o{`) تمثل **Selected Logical & Historical References** بدون FK في قاعدة البيانات (وليست قائمة شاملة لكل المراجع التاريخية مثل `ActorUserId` و`ResolvedByUserId` و`OrderItem.ProductId`). جدول `DataProtectionKeys` مستقل تماماً ولا يحتوي على أي self-referencing FK. راجع [Relationship-Integrity-Audit.md](./Relationship-Integrity-Audit.md) للتصنيف الكامل لكل علاقة.
 
 ## 3. Tenant isolation في البيانات
 

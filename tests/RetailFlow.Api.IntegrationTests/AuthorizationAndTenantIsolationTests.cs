@@ -234,7 +234,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
 
             // Cross-store auth/me & 2fa/setup with Store B cookie on Store A route
             Assert.Equal(HttpStatusCode.Forbidden, (await clientB.GetAsync($"/api/stores/{sA.Store.Slug}/auth/me")).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await clientB.PostAsJsonAsync($"/api/stores/{sA.Store.Slug}/auth/2fa/setup", new BeginTwoFactorSetupCommand(pass))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await clientB.PostAsJsonAsync($"/api/stores/{sA.Store.Slug}/auth/2fa/setup", new BeginTwoFactorSetupCommand(pass))).StatusCode);
 
             // Verify orderA1 remains Pending in SQL Server
             await using var db = _fixture.CreateDbContext();

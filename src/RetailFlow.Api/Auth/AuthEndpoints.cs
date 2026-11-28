@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using RetailFlow.Api.Catalog;
+using RetailFlow.Api.Merchant;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
 using RetailFlow.Infrastructure.Identity;
@@ -25,10 +26,12 @@ public static class AuthEndpoints
 
         storeAuth.MapPost("/logout", (Delegate)LogoutAsync)
             .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("LogoutStoreUser");
 
         storeAuth.MapGet("/me", GetCurrentUserAsync)
             .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("GetCurrentStoreUser");
 
         storeAuth.MapPost("/forgot-password", RequestStorePasswordResetAsync)
@@ -45,26 +48,32 @@ public static class AuthEndpoints
 
         storeAuth.MapPost("/2fa/setup", BeginStoreTwoFactorSetupAsync)
             .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("SetupStoreTwoFactor");
 
         storeAuth.MapPost("/2fa/enable", EnableTwoFactorAsync)
             .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("EnableStoreTwoFactor");
 
         storeAuth.MapPost("/2fa/replace/setup", BeginStoreTwoFactorReplacementAsync)
             .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("BeginReplaceStoreTwoFactor");
 
         storeAuth.MapPost("/2fa/replace/confirm", ConfirmTwoFactorReplacementAsync)
             .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("ConfirmReplaceStoreTwoFactor");
 
         storeAuth.MapPost("/2fa/disable", DisableTwoFactorAsync)
             .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("DisableStoreTwoFactor");
 
         storeAuth.MapPost("/2fa/recovery-codes", RegenerateRecoveryCodesAsync)
             .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("RegenerateStoreRecoveryCodes");
 
         var platformAuth = app.MapGroup("/api/platform/auth")
@@ -112,11 +121,17 @@ public static class AuthEndpoints
 
     private static async Task<IResult> RegisterCustomerAsync(
         RegisterCustomerCommand command,
+        HttpContext httpContext,
         IStoreRequestContextAccessor storeContextAccessor,
         IAuthService authService,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            return ConflictActiveSessionRequired();
+        }
+
         var store = storeContextAccessor.Current
             ?? throw new InvalidOperationException("Store context was not resolved.");
 
@@ -128,11 +143,17 @@ public static class AuthEndpoints
 
     private static async Task<IResult> LoginStoreUserAsync(
         LoginCommand command,
+        HttpContext httpContext,
         IStoreRequestContextAccessor storeContextAccessor,
         IAuthService authService,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            return ConflictActiveSessionRequired();
+        }
+
         var store = storeContextAccessor.Current
             ?? throw new InvalidOperationException("Store context was not resolved.");
 
@@ -154,10 +175,16 @@ public static class AuthEndpoints
 
     private static async Task<IResult> LoginPlatformAdminAsync(
         LoginCommand command,
+        HttpContext httpContext,
         IAuthService authService,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            return ConflictActiveSessionRequired();
+        }
+
         var logger = loggerFactory.CreateLogger("RetailFlow.Audit.Auth");
         var result = await authService.SignInPlatformAdminAsync(command, cancellationToken);
 
@@ -437,12 +464,13 @@ public static class AuthEndpoints
                 detail: "Step-up TOTP verification failed or MFA is not enabled.");
     }
 
+    private static IResult ConflictActiveSessionRequired() => TypedResults.Problem(
+        statusCode: StatusCodes.Status409Conflict,
+        title: "Active session exists",
+        detail: "Sign out of the current session before signing in or registering another account.");
+
     private static IResult MapFailedSignIn(AuthSignInOutcome outcome) => outcome switch
     {
-        AuthSignInOutcome.LockedOut => TypedResults.Problem(
-            statusCode: StatusCodes.Status423Locked,
-            title: "Account locked",
-            detail: "Account is temporarily locked due to repeated failed sign-in attempts."),
         AuthSignInOutcome.RequiresTwoFactor => TypedResults.Problem(
             statusCode: StatusCodes.Status401Unauthorized,
             title: "Two-factor authentication required",

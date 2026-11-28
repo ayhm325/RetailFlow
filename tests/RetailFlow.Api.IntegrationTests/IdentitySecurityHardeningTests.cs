@@ -71,7 +71,8 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:PublicBaseUrl"] = "https://shop.retailflow.test",
-                        ["PlatformSecurity:RequireAdminMfa"] = requireAdminMfa ? "true" : "false"
+                        ["PlatformSecurity:RequireAdminMfa"] = requireAdminMfa ? "true" : "false",
+                        ["RateLimiting:AuthPermitLimit"] = "100"
                     });
                 });
                 builder.ConfigureServices(services =>
@@ -204,7 +205,7 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
                         .SetProperty(u => u.MfaLockoutEndUtc, (DateTimeOffset?)null));
             }
 
-            // 9. TOTP Brute-Force Lockout (5 wrong TOTP attempts -> 423 Locked even with valid password & valid code)
+            // 9. TOTP Brute-Force Lockout (5 wrong TOTP attempts -> generic 401 Unauthorized even with valid password & valid code per SEC-03)
             using var bruteClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
             for (var i = 0; i < 4; i++)
             {
@@ -217,7 +218,7 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
             using var fifthBadTotp = await bruteClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/login",
                 new LoginCommand(email, "Str0ngPassphrase!1", TwoFactorCode: "999999"));
-            Assert.Equal(HttpStatusCode.Locked, fifthBadTotp.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, fifthBadTotp.StatusCode);
 
             // Clear MFA lockout for replacement & disable verification
             await using (var db = _fixture.CreateDbContext())
@@ -361,7 +362,9 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
             Assert.Equal(HttpStatusCode.BadRequest, reuseReset.StatusCode);
 
             // Store B's password remains untouched
-            using var loginB = await clientB.PostAsJsonAsync(
+            using var verifyClientB = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
+            verifyClientB.DefaultRequestHeaders.Add("X-CSRF", "1");
+            using var loginB = await verifyClientB.PostAsJsonAsync(
                 $"/api/stores/{storeB.Slug}/auth/login",
                 new LoginCommand(sharedEmail, "OldPassphraseB!1"));
             Assert.Equal(HttpStatusCode.OK, loginB.StatusCode);
