@@ -4,17 +4,25 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
+using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.IntegrationTests;
 
-public sealed class ProductHostIntegrationTests
+public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFixture>
 {
     private const string ProductionHost = "retail.example.com";
+    private readonly CatalogSqlTestFixture _fixture;
+
+    public ProductHostIntegrationTests(CatalogSqlTestFixture fixture)
+    {
+        _fixture = fixture;
+    }
 
     [Fact]
     public async Task DevelopmentHost_StartsAndServesLiveReadyAndOpenApi()
@@ -35,6 +43,18 @@ public sealed class ProductHostIntegrationTests
         Assert.Equal(HttpStatusCode.OK, readyResponse.StatusCode);
         Assert.Equal("Healthy", readyBody);
         AssertNoInternalLeakage(readyBody);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var conn = db.Database.GetDbConnection();
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT DB_NAME();";
+            var activeDbName = Convert.ToString(await cmd.ExecuteScalarAsync());
+            Assert.Equal(_fixture.OwnedDatabaseForTest!.DatabaseName, activeDbName);
+            Assert.NotEqual("RetailFlowProduct", activeDbName);
+        }
 
         using var openApiResponse = await client.GetAsync("/openapi/v1.json");
         var openApiBody = await openApiResponse.Content.ReadAsStringAsync();
@@ -105,7 +125,8 @@ public sealed class ProductHostIntegrationTests
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["AllowedHosts"] = allowedHosts,
-                        ["ConnectionStrings:RetailFlow"] = "Server=localhost;Database=RetailFlowProduct;Trusted_Connection=True;TrustServerCertificate=True;",
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false"
                     });
                 });
@@ -149,7 +170,8 @@ public sealed class ProductHostIntegrationTests
                     var values = new Dictionary<string, string?>
                     {
                         ["AllowedHosts"] = ProductionHost,
-                        ["ConnectionStrings:RetailFlow"] = "Server=localhost;Database=RetailFlowProduct;Trusted_Connection=True;TrustServerCertificate=True;",
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
@@ -183,7 +205,8 @@ public sealed class ProductHostIntegrationTests
                     var values = new Dictionary<string, string?>
                     {
                         ["AllowedHosts"] = ProductionHost,
-                        ["ConnectionStrings:RetailFlow"] = "Server=localhost;Database=RetailFlowProduct;Trusted_Connection=True;TrustServerCertificate=True;",
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
@@ -350,13 +373,21 @@ public sealed class ProductHostIntegrationTests
         }
     }
 
-    private static WebApplicationFactory<Program> CreateDevelopmentFactory(
+    private WebApplicationFactory<Program> CreateDevelopmentFactory(
         string? webRootPath = null)
     {
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment(Microsoft.Extensions.Hosting.Environments.Development);
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
+                    });
+                });
                 if (webRootPath is not null)
                 {
                     builder.UseWebRoot(webRootPath);
@@ -364,7 +395,7 @@ public sealed class ProductHostIntegrationTests
             });
     }
 
-    private static WebApplicationFactory<Program> CreateProductionFactory(
+    private WebApplicationFactory<Program> CreateProductionFactory(
         string? allowedHosts)
     {
         return new WebApplicationFactory<Program>()
@@ -375,7 +406,8 @@ public sealed class ProductHostIntegrationTests
                 {
                     var values = new Dictionary<string, string?>
                     {
-                        ["ConnectionStrings:RetailFlow"] = "Server=localhost;Database=RetailFlowProduct;Trusted_Connection=True;TrustServerCertificate=True;",
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
