@@ -26,36 +26,12 @@ public sealed class FailedDeliveryPersistenceAndMigrationTests : IClassFixture<C
         _fixture = fixture;
     }
 
-    private string BuildTempDbConnectionString(string dbName)
-    {
-        var csb = new SqlConnectionStringBuilder(_fixture.ConnectionString)
-        {
-            InitialCatalog = dbName
-        };
-        return csb.ConnectionString;
-    }
-
     private static RetailFlowDbContext CreateDbContext(string connectionString)
     {
         var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
             .UseSqlServer(connectionString)
             .Options;
         return new RetailFlowDbContext(options);
-    }
-
-    private async Task DropDatabaseIfExistsAsync(string dbName)
-    {
-        await using var conn = new SqlConnection(_fixture.ConnectionString);
-        await conn.OpenAsync();
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"""
-            IF DB_ID(N'{dbName}') IS NOT NULL
-            BEGIN
-                ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-                DROP DATABASE [{dbName}];
-            END
-            """;
-        await cmd.ExecuteNonQueryAsync();
     }
 
     private static async Task<(Guid StoreId, Guid ProdId)> SeedLegacyStoreAndProductAsync(string connStr)
@@ -170,16 +146,14 @@ public sealed class FailedDeliveryPersistenceAndMigrationTests : IClassFixture<C
     [Fact]
     public async Task ValidLegacyDataset_MigrationSucceeds_BackfillsAllStates_AndDownRollsBackCleanly()
     {
-        var dbName = $"RetailFlowMigValid_{Guid.NewGuid():N}";
-        var connStr = BuildTempDbConnectionString(dbName);
+        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        var connStr = tempDb.TargetConnectionString;
 
-        try
+        await using (var db = CreateDbContext(connStr))
         {
-            await using (var db = CreateDbContext(connStr))
-            {
-                var migrator = db.GetService<IMigrator>();
-                await migrator.MigrateAsync(PreviousMigration);
-            }
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync(PreviousMigration);
+        }
 
             var (storeId, prodId) = await SeedLegacyStoreAndProductAsync(connStr);
             var t = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
@@ -257,11 +231,6 @@ public sealed class FailedDeliveryPersistenceAndMigrationTests : IClassFixture<C
                 checkCmd.CommandText = "SELECT CASE WHEN OBJECT_ID('dbo.FulfillmentAttempts') IS NULL THEN 1 ELSE 0 END;";
                 Assert.Equal(1, Convert.ToInt32(await checkCmd.ExecuteScalarAsync()));
             }
-        }
-        finally
-        {
-            await DropDatabaseIfExistsAsync(dbName);
-        }
     }
 
     [Theory]
@@ -279,15 +248,13 @@ public sealed class FailedDeliveryPersistenceAndMigrationTests : IClassFixture<C
     [InlineData("ReservedExceedsOnHand")]
     public async Task BlockingLegacyData_ThrowsSql51000_AndLeavesSchemaAndDataUnchanged(string scenario)
     {
-        var dbName = $"RetailFlowMigBlock_{Guid.NewGuid():N}";
-        var connStr = BuildTempDbConnectionString(dbName);
+        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        var connStr = tempDb.TargetConnectionString;
 
-        try
+        await using (var db = CreateDbContext(connStr))
         {
-            await using (var db = CreateDbContext(connStr))
-            {
-                await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-            }
+            await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
+        }
 
             var (storeId, prodId) = await SeedLegacyStoreAndProductAsync(connStr);
             var t = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
@@ -382,11 +349,6 @@ public sealed class FailedDeliveryPersistenceAndMigrationTests : IClassFixture<C
                 Assert.Equal(1, reader.GetInt32(1));
                 Assert.Equal(1, reader.GetInt32(2));
             }
-        }
-        finally
-        {
-            await DropDatabaseIfExistsAsync(dbName);
-        }
     }
 
     private static async Task SetReservedAsync(SqlConnection conn, Guid storeId, Guid prodId, int reserved)

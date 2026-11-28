@@ -43,11 +43,15 @@ jobs:
             mcr.microsoft.com/mssql/server:2022-latest
 
           CONN_PROD="Server=localhost,1433;Database=RetailFlowProduct;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
+          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
           CONN_SPIKE="Server=localhost,1433;Database=RetailFlowIdentitySpike;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
           echo "::add-mask::$CONN_PROD"
+          echo "::add-mask::$CONN_TEST"
           echo "::add-mask::$CONN_SPIKE"
           echo "RETAILFLOW_CONNECTION=$CONN_PROD" >> "$GITHUB_ENV"
           echo "ConnectionStrings__RetailFlow=$CONN_PROD" >> "$GITHUB_ENV"
+          echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
+          echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
           echo "RETAILFLOW_IDENTITY_SPIKE_CONNECTION=$CONN_SPIKE" >> "$GITHUB_ENV"
 
           for i in $(seq 1 24); do

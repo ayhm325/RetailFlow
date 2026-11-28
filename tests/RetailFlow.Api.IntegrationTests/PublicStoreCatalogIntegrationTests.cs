@@ -1389,40 +1389,124 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
 
 public sealed class CatalogSqlTestFixture : IAsyncLifetime
 {
-    private const string DefaultLocalConnectionString =
-        "Server=.;Database=RetailFlowProduct;Trusted_Connection=True;TrustServerCertificate=True";
-
+    private DisposableSqlTestDatabase? _ownedDatabase;
     private WebApplicationFactory<Program>? _factory;
+    private Func<Task>? _factoryDisposeOverride;
 
-    public string ConnectionString { get; } = ResolveConnectionString();
+    public string ConnectionString { get; private set; } = string.Empty;
+    public string DatabaseName => _ownedDatabase?.DatabaseName ?? string.Empty;
+    internal DisposableSqlTestDatabase? OwnedDatabaseForTest => _ownedDatabase;
+
+    internal static CatalogSqlTestFixture CreateForCleanupTest(
+        DisposableSqlTestDatabase ownedDatabase,
+        Func<Task> factoryDisposeOverride) =>
+        new()
+        {
+            _ownedDatabase = ownedDatabase,
+            _factoryDisposeOverride = factoryDisposeOverride,
+            ConnectionString = ownedDatabase.TargetConnectionString
+        };
 
     public async Task InitializeAsync()
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Development");
-                builder.ConfigureAppConfiguration((_, config) =>
+        var ownedDatabase = await DisposableSqlTestDatabase.CreateAsync();
+        try
+        {
+            _ownedDatabase = ownedDatabase;
+            ConnectionString = ownedDatabase.TargetConnectionString;
+
+            _factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder =>
                 {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    builder.UseEnvironment("Development");
+                    builder.ConfigureAppConfiguration((_, config) =>
                     {
-                        ["AllowedHosts"] = "localhost",
-                        ["RETAILFLOW_CONNECTION"] = ConnectionString,
-                        ["ConnectionStrings:RetailFlow"] = ConnectionString,
-                        ["PlatformSecurity:RequireAdminMfa"] = "false"
+                        config.AddInMemoryCollection(new Dictionary<string, string?>
+                        {
+                            ["AllowedHosts"] = "localhost",
+                            ["RETAILFLOW_CONNECTION"] = ConnectionString,
+                            ["ConnectionStrings:RetailFlow"] = ConnectionString,
+                            ["PlatformSecurity:RequireAdminMfa"] = "false"
+                        });
                     });
                 });
-            });
 
-        await using var db = CreateDbContext();
-        await db.Database.MigrateAsync();
+            await using var db = CreateDbContext();
+            await db.Database.MigrateAsync();
+        }
+        catch (Exception initEx)
+        {
+            try
+            {
+                await DisposeAsync();
+            }
+            catch (Exception cleanupEx)
+            {
+                throw new AggregateException(
+                    "Fixture initialization failed and cleanup also encountered an error.",
+                    initEx,
+                    cleanupEx);
+            }
+
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
     {
-        if (_factory is not null)
+        Exception? factoryException = null;
+        Exception? databaseException = null;
+
+        try
         {
-            await _factory.DisposeAsync();
+            if (_factoryDisposeOverride is not null)
+            {
+                await _factoryDisposeOverride();
+                _factoryDisposeOverride = null;
+            }
+            else if (_factory is not null)
+            {
+                await _factory.DisposeAsync();
+                _factory = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            factoryException = ex;
+        }
+
+        if (_ownedDatabase is not null)
+        {
+            try
+            {
+                await _ownedDatabase.DisposeAsync();
+                if (!_ownedDatabase.OwnsDatabase)
+                {
+                    _ownedDatabase = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                databaseException = ex;
+            }
+        }
+
+        if (factoryException is not null && databaseException is not null)
+        {
+            throw new AggregateException(
+                "Both WebApplicationFactory disposal and disposable SQL database cleanup failed.",
+                factoryException,
+                databaseException);
+        }
+
+        if (factoryException is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(factoryException).Throw();
+        }
+
+        if (databaseException is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(databaseException).Throw();
         }
     }
 
@@ -1498,22 +1582,5 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.DeliveryZones.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.StoreSettings.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Stores.Where(x => storeIds.Contains(x.Id)).ExecuteDeleteAsync();
-    }
-
-    private static string ResolveConnectionString()
-    {
-        var fromEnv = Environment.GetEnvironmentVariable("RETAILFLOW_CONNECTION");
-        if (!string.IsNullOrWhiteSpace(fromEnv))
-        {
-            return fromEnv;
-        }
-
-        var fromAspNetEnv = Environment.GetEnvironmentVariable("ConnectionStrings__RetailFlow");
-        if (!string.IsNullOrWhiteSpace(fromAspNetEnv))
-        {
-            return fromAspNetEnv;
-        }
-
-        return DefaultLocalConnectionString;
     }
 }
