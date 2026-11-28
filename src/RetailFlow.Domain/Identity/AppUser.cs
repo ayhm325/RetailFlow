@@ -68,4 +68,16 @@ public sealed class SessionTicket
         ExpiresAtUtc = expiresAtUtc;
         LastSeenAtUtc = lastSeenAtUtc;
     }
+
+    public void RenewWithCanonicalAbsoluteExpiration(
+        byte[] value,
+        DateTimeOffset expiresAtUtc,
+        DateTimeOffset lastSeenAtUtc,
+        DateTimeOffset absoluteExpiresAtUtc)
+    {
+        Value = value;
+        ExpiresAtUtc = expiresAtUtc;
+        LastSeenAtUtc = lastSeenAtUtc;
+        AbsoluteExpiresAtUtc = absoluteExpiresAtUtc;
+    }
 }

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -22,6 +23,8 @@ public sealed class SqlSessionTicketStore : ITicketStore
 {
     public const string TicketPayloadPurpose = "RetailFlow.Api.Auth.SqlSessionTicketStore.v1";
     public const string AbsoluteExpirationPropertyKey = "rf_abs_exp";
+    public const string SessionMetadataVersionPropertyKey = "rf_session_metadata_version";
+    public const string CurrentSessionMetadataVersion = "1";
     public const string RevokeOtherSessionsPropertyKey = "rf_revoke_other_sessions";
 
     private static readonly TimeSpan PlatformAdminIdleLifetime = TimeSpan.FromHours(1);
@@ -53,6 +56,13 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
     private IDataProtector CreateTicketProtector(string sessionKey) =>
         _dataProtectionProvider.CreateProtector(TicketPayloadPurpose, sessionKey);
+
+    public static DateTimeOffset NormalizeUtcToWholeSeconds(DateTimeOffset value)
+    {
+        var utc = value.ToUniversalTime();
+        var ticks = utc.Ticks - (utc.Ticks % TimeSpan.TicksPerSecond);
+        return new DateTimeOffset(ticks, TimeSpan.Zero);
+    }
 
     public Task<string> StoreAsync(AuthenticationTicket ticket)
     {
@@ -92,16 +102,20 @@ public sealed class SqlSessionTicketStore : ITicketStore
             currentScope);
 
         var (idleLifetime, absoluteLifetime) = GetLifetimesForValidatedRoles(validatedRoles);
-        var now = _timeProvider.GetUtcNow();
-        var absoluteExpiresAt = now.Add(absoluteLifetime);
-        var idleExpiresAt = now.Add(idleLifetime);
+        var now = NormalizeUtcToWholeSeconds(_timeProvider.GetUtcNow());
+        var issuedUtc = ticket.Properties.IssuedUtc.HasValue
+            ? NormalizeUtcToWholeSeconds(ticket.Properties.IssuedUtc.Value)
+            : now;
+        var absoluteExpiresAt = NormalizeUtcToWholeSeconds(now.Add(absoluteLifetime));
+        var idleExpiresAt = NormalizeUtcToWholeSeconds(now.Add(idleLifetime));
         var effectiveExpiresAt = idleExpiresAt < absoluteExpiresAt ? idleExpiresAt : absoluteExpiresAt;
 
         var key = Guid.NewGuid().ToString("N");
-        ticket.Properties.IssuedUtc ??= now;
+        ticket.Properties.IssuedUtc = issuedUtc;
         ticket.Properties.ExpiresUtc = effectiveExpiresAt;
         ticket.Properties.Items[AbsoluteExpirationPropertyKey] =
             absoluteExpiresAt.ToString("O", CultureInfo.InvariantCulture);
+        ticket.Properties.Items[SessionMetadataVersionPropertyKey] = CurrentSessionMetadataVersion;
 
         var revokeOthers = ticket.Properties.Items.Remove(RevokeOtherSessionsPropertyKey);
         var serialized = TicketSerializer.Default.Serialize(ticket);
@@ -109,6 +123,8 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
         db.SessionTickets.Add(SessionTicket.Create(
             key,
@@ -128,6 +144,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
 
         _logger.LogInformation(
             "Audit: SessionCreated UserId={UserId} StoreId={StoreId} AbsoluteExpiresAtUtc={AbsoluteExpiresAtUtc}",
@@ -312,7 +329,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
     }
 
     public Task RenewAsync(string key, AuthenticationTicket ticket) =>
-        RenewTicketCoreAsync(key, ticket, CancellationToken.None);
+        RenewTicketCoreAsync(key, ticket, allowValidatedSecurityUpgrade: false, CancellationToken.None);
 
     public async Task RenewAsync(
         string key,
@@ -325,6 +342,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
         ArgumentNullException.ThrowIfNull(httpContext);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var allowValidatedSecurityUpgrade = false;
         var scopeAccessor = httpContext.RequestServices.GetRequiredService<IIdentityLookupScopeAccessor>();
         var currentScope = scopeAccessor.Current;
         if (currentScope is not null)
@@ -345,56 +363,118 @@ public sealed class SqlSessionTicketStore : ITicketStore
                 ticket.Principal,
                 httpContext.RequestServices,
                 currentScope);
+            allowValidatedSecurityUpgrade = true;
         }
 
-        await RenewTicketCoreAsync(key, ticket, cancellationToken);
+        await RenewTicketCoreAsync(key, ticket, allowValidatedSecurityUpgrade, cancellationToken);
     }
 
     private async Task RenewTicketCoreAsync(
         string key,
         AuthenticationTicket ticket,
+        bool allowValidatedSecurityUpgrade,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(ticket);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var now = _timeProvider.GetUtcNow();
+        var now = NormalizeUtcToWholeSeconds(_timeProvider.GetUtcNow());
+        var revokeOthers = ticket.Properties.Items.Remove(RevokeOtherSessionsPropertyKey);
+        var (idleLifetime, _) = GetLifetimes(ticket.Principal);
 
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
 
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
         var existing = await db.SessionTickets.SingleOrDefaultAsync(t => t.Key == key, cancellationToken);
         if (existing is null)
         {
-            return;
+            throw new SessionRenewalRejectedException("Session ticket no longer exists or has been revoked.");
         }
 
-        if (existing.AbsoluteExpiresAtUtc <= now)
+        var storedTicket = TryUnprotectAndDeserialize(existing);
+        if (storedTicket is null)
+        {
+            throw new SessionRenewalRejectedException("Stored session ticket payload could not be verified.");
+        }
+
+        var validation = ValidateProtectedTicketAndSqlMetadata(existing, storedTicket);
+        if (!validation.IsValid)
+        {
+            _logger.LogWarning(
+                "Audit: SessionMetadataIntegrityFailedOnRenew UserId={UserId} StoreId={StoreId} Reason={Reason}",
+                existing.UserId,
+                existing.StoreId,
+                validation.FailureReason);
+            throw new SessionRenewalRejectedException("Stored session ticket metadata integrity check failed.");
+        }
+
+        if (existing.AbsoluteExpiresAtUtc <= now || validation.ProtectedAbsExp <= now)
         {
             db.SessionTickets.Remove(existing);
             await db.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
             _logger.LogInformation("Audit: SessionAbsoluteTimeoutReached UserId={UserId}", existing.UserId);
-            return;
+            throw new SessionRenewalRejectedException("Session absolute lifetime has expired.");
+        }
+
+        if (existing.ExpiresAtUtc <= now || validation.ProtectedExpiresUtc <= now)
+        {
+            db.SessionTickets.Remove(existing);
+            await db.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            throw new SessionRenewalRejectedException("Session idle lifetime has expired.");
         }
 
         ValidateImmutableOwnership(ticket.Principal, existing);
 
-        var (idleLifetime, _) = GetLifetimes(ticket.Principal);
-        var idleExpiresAt = now.Add(idleLifetime);
-        var clampedExpiresAt = idleExpiresAt < existing.AbsoluteExpiresAtUtc
-            ? idleExpiresAt
-            : existing.AbsoluteExpiresAtUtc;
+        if (!allowValidatedSecurityUpgrade && !AreSecurityEquivalentTickets(storedTicket, ticket))
+        {
+            await tx.RollbackAsync(cancellationToken);
+            throw new SessionRenewalConflictException(
+                "Session renewal cannot alter security-relevant claims or properties without scoped principal validation.");
+        }
 
+        if (!revokeOthers &&
+            existing.LastSeenAtUtc > now &&
+            AreSecurityEquivalentTickets(storedTicket, ticket))
+        {
+            await tx.RollbackAsync(cancellationToken);
+            return;
+        }
+
+        var canonicalAbsExp = validation.IsLegacy
+            ? NormalizeUtcToWholeSeconds(validation.ProtectedAbsExp)
+            : validation.ProtectedAbsExp;
+
+        var issuedUtc = ticket.Properties.IssuedUtc.HasValue
+            ? NormalizeUtcToWholeSeconds(ticket.Properties.IssuedUtc.Value)
+            : now;
+
+        var idleExpiresAt = NormalizeUtcToWholeSeconds(now.Add(idleLifetime));
+        var clampedExpiresAt = idleExpiresAt < canonicalAbsExp
+            ? idleExpiresAt
+            : canonicalAbsExp;
+
+        ticket.Properties.IssuedUtc = issuedUtc;
         ticket.Properties.ExpiresUtc = clampedExpiresAt;
         ticket.Properties.Items[AbsoluteExpirationPropertyKey] =
-            existing.AbsoluteExpiresAtUtc.ToString("O", CultureInfo.InvariantCulture);
-
-        var revokeOthers = ticket.Properties.Items.Remove(RevokeOtherSessionsPropertyKey);
+            canonicalAbsExp.ToString("O", CultureInfo.InvariantCulture);
+        ticket.Properties.Items[SessionMetadataVersionPropertyKey] = CurrentSessionMetadataVersion;
 
         var serialized = TicketSerializer.Default.Serialize(ticket);
         var protectedPayload = CreateTicketProtector(key).Protect(serialized);
-        existing.Renew(protectedPayload, clampedExpiresAt, now);
+
+        if (validation.IsLegacy && canonicalAbsExp != existing.AbsoluteExpiresAtUtc)
+        {
+            existing.RenewWithCanonicalAbsoluteExpiration(protectedPayload, clampedExpiresAt, now, canonicalAbsExp);
+        }
+        else
+        {
+            existing.Renew(protectedPayload, clampedExpiresAt, now);
+        }
 
         if (revokeOthers && existing.UserId != Guid.Empty)
         {
@@ -403,7 +483,68 @@ public sealed class SqlSessionTicketStore : ITicketStore
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            await HandleRenewConcurrencyConflictAsync(key, ticket, revokeOthers, cancellationToken);
+        }
+    }
+
+    private async Task HandleRenewConcurrencyConflictAsync(
+        string key,
+        AuthenticationTicket incomingTicket,
+        bool revokeOthers,
+        CancellationToken cancellationToken)
+    {
+        await using var freshScope = _scopeFactory.CreateAsyncScope();
+        var freshDb = freshScope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+
+        var current = await freshDb.SessionTickets
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Key == key, cancellationToken);
+
+        if (current is null)
+        {
+            throw new SessionRenewalRejectedException("Session was revoked or deleted during concurrent renewal.");
+        }
+
+        var currentTicket = TryUnprotectAndDeserialize(current);
+        if (currentTicket is null)
+        {
+            throw new SessionRenewalRejectedException("Concurrent session payload could not be verified.");
+        }
+
+        var validation = ValidateProtectedTicketAndSqlMetadata(current, currentTicket);
+        if (!validation.IsValid)
+        {
+            throw new SessionRenewalRejectedException("Concurrent session metadata integrity check failed.");
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        if (now >= validation.ProtectedExpiresUtc ||
+            now >= validation.ProtectedAbsExp ||
+            current.ExpiresAtUtc <= now ||
+            current.AbsoluteExpiresAtUtc <= now)
+        {
+            throw new SessionRenewalRejectedException("Concurrent session expired during renewal.");
+        }
+
+        if (revokeOthers)
+        {
+            throw new SessionRenewalConflictException(
+                "Session renewal requesting RevokeOtherSessions encountered a concurrency conflict.");
+        }
+
+        if (!AreSecurityEquivalentTickets(currentTicket, incomingTicket))
+        {
+            throw new SessionRenewalConflictException(
+                "Session security state changed during concurrent renewal.");
+        }
     }
 
     private static void ValidateImmutableOwnership(ClaimsPrincipal principal, SessionTicket existing)
@@ -448,11 +589,41 @@ public sealed class SqlSessionTicketStore : ITicketStore
             .AsNoTracking()
             .SingleOrDefaultAsync(t => t.Key == key);
 
-        if (entity is null || entity.ExpiresAtUtc <= now || entity.AbsoluteExpiresAtUtc <= now)
+        if (entity is null)
         {
             return null;
         }
 
+        var ticket = TryUnprotectAndDeserialize(entity);
+        if (ticket is null)
+        {
+            return null;
+        }
+
+        var validation = ValidateProtectedTicketAndSqlMetadata(entity, ticket);
+        if (!validation.IsValid)
+        {
+            _logger.LogWarning(
+                "Audit: SessionMetadataIntegrityFailed UserId={UserId} StoreId={StoreId} Reason={Reason}",
+                entity.UserId,
+                entity.StoreId,
+                validation.FailureReason);
+            return null;
+        }
+
+        if (now >= validation.ProtectedExpiresUtc ||
+            now >= validation.ProtectedAbsExp ||
+            entity.ExpiresAtUtc <= now ||
+            entity.AbsoluteExpiresAtUtc <= now)
+        {
+            return null;
+        }
+
+        return ticket;
+    }
+
+    private AuthenticationTicket? TryUnprotectAndDeserialize(SessionTicket entity)
+    {
         byte[] unprotected;
         try
         {
@@ -468,21 +639,176 @@ public sealed class SqlSessionTicketStore : ITicketStore
             return null;
         }
 
-        var ticket = TicketSerializer.Default.Deserialize(unprotected);
-        if (ticket is null)
+        return TicketSerializer.Default.Deserialize(unprotected);
+    }
+
+    private readonly record struct MetadataValidationResult(
+        bool IsValid,
+        bool IsLegacy,
+        DateTimeOffset ProtectedExpiresUtc,
+        DateTimeOffset ProtectedAbsExp,
+        string? FailureReason)
+    {
+        public static MetadataValidationResult Fail(string reason) =>
+            new(false, false, default, default, reason);
+    }
+
+    private static MetadataValidationResult ValidateProtectedTicketAndSqlMetadata(
+        SessionTicket entity,
+        AuthenticationTicket ticket)
+    {
+        bool isLegacy;
+        if (!ticket.Properties.Items.TryGetValue(SessionMetadataVersionPropertyKey, out var rawVersion))
         {
-            return null;
+            isLegacy = true;
+        }
+        else if (string.Equals(rawVersion, CurrentSessionMetadataVersion, StringComparison.Ordinal))
+        {
+            isLegacy = false;
+        }
+        else
+        {
+            return MetadataValidationResult.Fail("UnknownOrMalformedMetadataVersion");
         }
 
-        if (!ticket.Properties.ExpiresUtc.HasValue || ticket.Properties.ExpiresUtc.Value > entity.AbsoluteExpiresAtUtc)
+        if (entity.UserId == Guid.Empty)
         {
-            ticket.Properties.ExpiresUtc = entity.AbsoluteExpiresAtUtc;
+            return MetadataValidationResult.Fail("InvalidSqlUserId");
         }
 
-        ticket.Properties.Items[AbsoluteExpirationPropertyKey] =
-            entity.AbsoluteExpiresAtUtc.ToString("O", CultureInfo.InvariantCulture);
+        var userIdClaims = ticket.Principal.FindAll(ClaimTypes.NameIdentifier).ToList();
+        if (userIdClaims.Count != 1 ||
+            !Guid.TryParse(userIdClaims[0].Value, out var parsedUserId) ||
+            parsedUserId != entity.UserId)
+        {
+            return MetadataValidationResult.Fail("UserIdOwnershipMismatch");
+        }
 
-        return ticket;
+        var storeClaims = ticket.Principal.FindAll("store_id").ToList();
+        if (entity.StoreId.HasValue)
+        {
+            if (entity.StoreId.Value == Guid.Empty ||
+                storeClaims.Count != 1 ||
+                !Guid.TryParse(storeClaims[0].Value, out var parsedStoreId) ||
+                parsedStoreId != entity.StoreId.Value)
+            {
+                return MetadataValidationResult.Fail("StoreIdOwnershipMismatch");
+            }
+        }
+        else if (storeClaims.Count > 0)
+        {
+            return MetadataValidationResult.Fail("UnexpectedStoreClaimOnPlatformSession");
+        }
+
+        if (!ticket.Properties.Items.TryGetValue(AbsoluteExpirationPropertyKey, out var absRaw) ||
+            string.IsNullOrWhiteSpace(absRaw) ||
+            !DateTimeOffset.TryParseExact(absRaw, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedAbs))
+        {
+            return MetadataValidationResult.Fail("MissingOrInvalidProtectedAbsoluteExpiration");
+        }
+
+        var protectedAbsUtc = parsedAbs.ToUniversalTime();
+        var sqlAbsUtc = entity.AbsoluteExpiresAtUtc.ToUniversalTime();
+
+        if (!ticket.Properties.ExpiresUtc.HasValue)
+        {
+            return MetadataValidationResult.Fail("MissingProtectedExpiresUtc");
+        }
+
+        var protectedExpUtc = ticket.Properties.ExpiresUtc.Value.ToUniversalTime();
+        var sqlExpUtc = entity.ExpiresAtUtc.ToUniversalTime();
+
+        if (protectedExpUtc > protectedAbsUtc)
+        {
+            return MetadataValidationResult.Fail("ProtectedExpiresExceedsAbsolute");
+        }
+
+        if (!isLegacy)
+        {
+            if (protectedAbsUtc.UtcTicks % TimeSpan.TicksPerSecond != 0 ||
+                protectedAbsUtc != sqlAbsUtc)
+            {
+                return MetadataValidationResult.Fail("Version1AbsoluteExpirationMismatch");
+            }
+
+            if (protectedExpUtc.UtcTicks % TimeSpan.TicksPerSecond != 0 ||
+                protectedExpUtc != sqlExpUtc)
+            {
+                return MetadataValidationResult.Fail("Version1IdleExpirationMismatch");
+            }
+
+            return new MetadataValidationResult(true, false, protectedExpUtc, protectedAbsUtc, null);
+        }
+
+        // Bounded legacy compatibility rules (experimentally verified against EF Core 10.0.15 + datetimeoffset(3))
+        if (sqlExpUtc < protectedExpUtc || (sqlExpUtc - protectedExpUtc) >= TimeSpan.FromSeconds(1))
+        {
+            return MetadataValidationResult.Fail("LegacyIdleExpirationOutOfBounds");
+        }
+
+        if (sqlAbsUtc > protectedAbsUtc || (protectedAbsUtc - sqlAbsUtc) >= TimeSpan.FromMilliseconds(1))
+        {
+            return MetadataValidationResult.Fail("LegacyAbsoluteExpirationOutOfBounds");
+        }
+
+        return new MetadataValidationResult(true, true, protectedExpUtc, protectedAbsUtc, null);
+    }
+
+    private static bool AreSecurityEquivalentTickets(
+        AuthenticationTicket left,
+        AuthenticationTicket right)
+    {
+        if (!string.Equals(left.AuthenticationScheme, right.AuthenticationScheme, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var leftClaims = left.Principal.Claims
+            .Select(c => $"{c.Type}\0{c.Value}\0{c.ValueType}\0{c.Issuer}")
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray();
+        var rightClaims = right.Principal.Claims
+            .Select(c => $"{c.Type}\0{c.Value}\0{c.ValueType}\0{c.Issuer}")
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray();
+
+        if (!leftClaims.AsSpan().SequenceEqual(rightClaims))
+        {
+            return false;
+        }
+
+        static Dictionary<string, string?> GetNonTemporalItems(AuthenticationProperties props)
+        {
+            var dict = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var kvp in props.Items)
+            {
+                if (kvp.Key is ".issued" or ".expires" or AbsoluteExpirationPropertyKey or SessionMetadataVersionPropertyKey)
+                {
+                    continue;
+                }
+
+                dict[kvp.Key] = kvp.Value;
+            }
+            return dict;
+        }
+
+        var leftItems = GetNonTemporalItems(left.Properties);
+        var rightItems = GetNonTemporalItems(right.Properties);
+        if (leftItems.Count != rightItems.Count)
+        {
+            return false;
+        }
+
+        foreach (var kvp in leftItems)
+        {
+            if (!rightItems.TryGetValue(kvp.Key, out var otherVal) ||
+                !string.Equals(kvp.Value, otherVal, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public async Task RemoveAsync(string key)

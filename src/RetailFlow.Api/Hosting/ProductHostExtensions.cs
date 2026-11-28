@@ -68,6 +68,15 @@ public static class ProductHostExtensions
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
             .Configure<ITicketStore>((options, ticketStore) => options.SessionStore = ticketStore);
 
+        services.AddTransient<RetailFlowCookieAuthenticationHandler>();
+        services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
+        {
+            if (options.SchemeMap.TryGetValue(IdentityConstants.ApplicationScheme, out var appScheme))
+            {
+                appScheme.HandlerType = typeof(RetailFlowCookieAuthenticationHandler);
+            }
+        });
+
         services.Configure<SecurityStampValidatorOptions>(options =>
         {
             options.ValidationInterval = TimeSpan.Zero;
