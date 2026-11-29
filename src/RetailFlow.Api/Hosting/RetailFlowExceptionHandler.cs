@@ -1,10 +1,14 @@
 using System.Diagnostics;
 
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
+using RetailFlow.Api.Auth;
 using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Inventory;
@@ -49,6 +53,34 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 "Conflict",
                 "The requested operation is not valid for the current order state. Refresh the order and try again.",
                 "order_state_conflict",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is SessionRenewalRejectedException)
+        {
+            ExpireApplicationSessionCookie(httpContext);
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status401Unauthorized,
+                "Unauthorized",
+                "The session is no longer valid or has been revoked.",
+                "session_renewal_rejected",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is SessionRenewalConflictException)
+        {
+            ExpireApplicationSessionCookie(httpContext);
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status409Conflict,
+                "Conflict",
+                "The session state changed concurrently. Please re-authenticate and retry.",
+                "session_renewal_conflict",
                 traceId,
                 isWarning: true);
         }
@@ -193,6 +225,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
         }
 
         return false;
+    }
+
+    private static void ExpireApplicationSessionCookie(HttpContext httpContext)
+    {
+        var cookieOptionsMonitor = httpContext.RequestServices.GetService<IOptionsMonitor<CookieAuthenticationOptions>>();
+        var cookieOptions = cookieOptionsMonitor?.Get(IdentityConstants.ApplicationScheme);
+        if (cookieOptions?.Cookie.Name is { Length: > 0 } cookieName)
+        {
+            cookieOptions.CookieManager.DeleteCookie(
+                httpContext,
+                cookieName,
+                cookieOptions.Cookie.Build(httpContext));
+        }
     }
 
     private static bool IsTransientDatabaseFailure(Exception ex)

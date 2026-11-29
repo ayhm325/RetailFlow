@@ -53,6 +53,7 @@ internal sealed class SessionTicketConfiguration : IEntityTypeConfiguration<Sess
         builder.Property(x => x.LastSeenAtUtc).HasColumnType("datetimeoffset(3)").IsRequired();
         builder.Property(x => x.CreatedAtUtc).HasColumnType("datetimeoffset(3)").IsRequired();
         builder.Property(x => x.AbsoluteExpiresAtUtc).HasColumnType("datetimeoffset(3)").IsRequired();
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
 
         builder.HasIndex(x => x.ExpiresAtUtc)
             .HasDatabaseName("IX_SessionTickets_ExpiresAtUtc");
