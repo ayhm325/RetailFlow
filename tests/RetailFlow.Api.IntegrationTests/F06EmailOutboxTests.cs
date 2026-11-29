@@ -610,7 +610,7 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
             // E1: Transient failure -> retry scheduled -> succeeds on attempt 2.
             await using (var db = _fixture.CreateDbContext())
             {
-                db.EmailOutboxMessages.Add(EmailOutboxMessage.CreatePending(retryJob, userId, storeId, EmailCooldownPurpose.PasswordReset, stamp, DateTimeOffset.UtcNow));
+                db.EmailOutboxMessages.Add(EmailOutboxMessage.CreatePending(retryJob, userId, storeId, EmailCooldownPurpose.PasswordReset, stamp, DateTimeOffset.UtcNow.AddSeconds(-5)));
                 await db.SaveChangesAsync();
             }
 
@@ -641,7 +641,7 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
             sender.ThrowOnSend = true;
             await using (var db = _fixture.CreateDbContext())
             {
-                db.EmailOutboxMessages.Add(EmailOutboxMessage.CreatePending(dlqJob, userId, storeId, EmailCooldownPurpose.PasswordReset, stamp, DateTimeOffset.UtcNow));
+                db.EmailOutboxMessages.Add(EmailOutboxMessage.CreatePending(dlqJob, userId, storeId, EmailCooldownPurpose.PasswordReset, stamp, DateTimeOffset.UtcNow.AddSeconds(-5)));
                 await db.SaveChangesAsync();
             }
             await processor.ProcessDueBatchAsync(CancellationToken.None);
@@ -663,7 +663,7 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
             sender.ResetGate(throwOnSend: false);
             await using (var db = _fixture.CreateDbContext())
             {
-                db.EmailOutboxMessages.Add(EmailOutboxMessage.CreatePending(cancelJob, userId, storeId, EmailCooldownPurpose.PasswordReset, stamp, DateTimeOffset.UtcNow));
+                db.EmailOutboxMessages.Add(EmailOutboxMessage.CreatePending(cancelJob, userId, storeId, EmailCooldownPurpose.PasswordReset, stamp, DateTimeOffset.UtcNow.AddSeconds(-5)));
                 await db.SaveChangesAsync();
             }
             using var cts = new CancellationTokenSource();
