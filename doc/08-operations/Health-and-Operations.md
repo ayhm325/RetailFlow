@@ -31,6 +31,7 @@
 - توثيق DB capacity/index maintenance/data retention.
 - حماية SQL credentials وbackups وSessionTickets وaddresses.
 - وضع retention/cleanup policy لـ CheckoutRequests وSessionTickets وOrderStatusHistories.
+- **Email Outbox Retention (`F06-OPS-01`, `ADR-009`):** `EmailOutboxRetentionBackgroundService` يشغّل `EmailOutboxRetentionProcessor` مرة عند بدء التشغيل ثم كل 24 ساعة عبر `TimeProvider` وقفل `sys.sp_getapplock` (`RetailFlow:EmailOutbox:Retention`) لحذف الصفوف النهائية دائماً دون أرشفة: `Completed` و`Cancelled` بعد 30 يوماً، و`DeadLettered` بعد 90 يوماً من `TerminalAtUtc` (حد أقصى `500` صف/دفعة × `10` دفعات = `5,000` صف/دورة)؛ ولا تُحذف صفوف `Pending`/`Processing` مطلقاً.
 
 ## Incident triage
 

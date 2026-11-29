@@ -127,7 +127,8 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                         ["AllowedHosts"] = allowedHosts,
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                        ["Email:RequireConfiguredInProduction"] = "false"
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     });
                 });
             });

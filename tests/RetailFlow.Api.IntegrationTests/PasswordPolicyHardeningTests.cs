@@ -59,7 +59,8 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:PublicBaseUrl"] = "https://shop.retailflow.test",
-                        ["PlatformSecurity:RequireAdminMfa"] = "false"
+                        ["PlatformSecurity:RequireAdminMfa"] = "false",
+                        ["EmailOutbox:PollIntervalMilliseconds"] = "50"
                     });
                 });
 
@@ -140,6 +141,11 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
 
             // Password reset rejects 14 chars and accepts >= 15 chars
             await client.PostAsJsonAsync($"/api/stores/{slug}/auth/forgot-password", new ForgotPasswordCommand(custEmail));
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (emailSender.LastResetLink is null && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(25);
+            }
             Assert.NotNull(emailSender.LastResetLink);
             var token = System.Web.HttpUtility.ParseQueryString(new Uri(emailSender.LastResetLink!).Query)["token"]!;
 

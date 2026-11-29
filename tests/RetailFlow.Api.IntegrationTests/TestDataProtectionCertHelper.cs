@@ -17,11 +17,15 @@ internal static class TestDataProtectionCertHelper
         return (path, password, cert.Thumbprint);
     });
 
+    public static readonly string TestEmailCooldownKeyBase64 =
+        Convert.ToBase64String(Enumerable.Repeat((byte)0x5A, 64).ToArray());
+
     public static void ApplyTestCertificate(IDictionary<string, string?> config)
     {
         var (path, password, thumbprint) = SharedCert.Value;
         config["DataProtection:CertificatePath"] = path;
         config["DataProtection:CertificatePassword"] = password;
         config["DataProtection:CertificateThumbprint"] = thumbprint;
+        config.TryAdd("EmailCooldown:FingerprintKeyBase64", TestEmailCooldownKeyBase64);
     }
 }

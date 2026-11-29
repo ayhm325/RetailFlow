@@ -1301,6 +1301,108 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.EmailCooldownReservation", b =>
+                {
+                    b.Property<byte>("Scope")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("Purpose")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte[]>("KeyHash")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTimeOffset>("NextAllowedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.HasKey("Scope", "Purpose", "KeyHash")
+                        .HasName("PK_EmailCooldownReservations");
+
+                    b.HasIndex("NextAllowedAtUtc")
+                        .HasDatabaseName("IX_EmailCooldownReservations_NextAllowedAtUtc");
+
+                    b.ToTable("EmailCooldownReservations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EmailCooldownReservations_Purpose", "[Purpose] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_EmailCooldownReservations_Scope", "[Scope] IN (1, 2)");
+                        });
+                });
+
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.EmailOutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ClaimToken")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<DateTimeOffset?>("DeadLetteredAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("LastFailureCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<DateTimeOffset>("NextAttemptAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<byte>("Purpose")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte[]>("SecurityStampHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("TerminalAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id")
+                        .HasName("PK_EmailOutboxMessages");
+
+                    b.HasIndex("Status", "LeaseExpiresAtUtc")
+                        .HasDatabaseName("IX_EmailOutboxMessages_Status_LeaseExpiresAtUtc");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc")
+                        .HasDatabaseName("IX_EmailOutboxMessages_Status_NextAttemptAtUtc");
+
+                    b.HasIndex("Status", "TerminalAtUtc", "Id")
+                        .HasDatabaseName("IX_EmailOutboxMessages_Status_TerminalAtUtc_Id")
+                        .HasFilter("[Status] IN (3, 4, 5) AND [TerminalAtUtc] IS NOT NULL");
+
+                    b.ToTable("EmailOutboxMessages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EmailOutboxMessages_AttemptCount", "[AttemptCount] >= 0");
+
+                            t.HasCheckConstraint("CK_EmailOutboxMessages_Purpose", "[Purpose] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_EmailOutboxMessages_Status", "[Status] IN (1, 2, 3, 4, 5)");
+
+                            t.HasCheckConstraint("CK_EmailOutboxMessages_TerminalAtUtc", "(([Status] IN (1, 2) AND [TerminalAtUtc] IS NULL) OR ([Status] IN (3, 4, 5) AND [TerminalAtUtc] IS NOT NULL))");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityRole", null)

@@ -20,6 +20,9 @@
 | `20261127233914_AddFailedDeliveryLifecycleAndInventoryAudit` | إضافة `FulfillmentAttempts`, `FulfillmentAttemptItems`, `InventoryAdjustments` وحقول `Order.Version`/`InventoryReservationStatus` |
 | `20261128001900_AddFulfillmentAttemptItemConcurrencyToken` | إضافة عمود `RowVersion` (`rowversion`) إلى `FulfillmentAttemptItems` للتزامن التفاؤلي |
 | `20261128230626_SEC06_AddSessionTicketRowVersion` | إضافة عمود `RowVersion` (`rowversion`) إلى `SessionTickets` للتزامن التفاؤلي (إضافي دون مساس بالصفوف القائمة؛ يتطلب استكمال تصريف النسخ القديمة عند النشر المتدرج، والتراجع `Down()` يحذف العمود بعد التأكد من عدم اعتماد أي نسخة تطبيق عليه) |
+| `20261129083303_SEC01_AddEmailCooldownReservations` | إنشاء جدول `EmailCooldownReservations` المستقل (`PK_EmailCooldownReservations`, قيود `Scope`/`Purpose`, وفهرس `IX_EmailCooldownReservations_NextAllowedAtUtc`) لدعم `WP-SEC01-C`؛ إضافي بالكامل ولا يمس `AspNetUsers`، و`Down()` يحذف الجدول |
+| `20261129102029_F06_AddEmailOutboxMessages` | إنشاء جدول `EmailOutboxMessages` المستقل (`PK_EmailOutboxMessages`، قيود `Purpose`/`Status`/`AttemptCount`، وفهارس `Status+NextAttemptAtUtc` و`Status+LeaseExpiresAtUtc`) لدعم `F-06` (`ADR-009`)؛ التراجع `Down()` يحذف الجدول ويفقد أي رسائل معلقة ما لم تُفرّغ أو تُنسخ احتياطياً أولاً |
+| `20261129113438_F06_AddEmailOutboxRetention` | إضافة `TerminalAtUtc` (`datetimeoffset(3)`), تعبئة تاريخية (`Completed`/`DeadLettered` من الطابع النهائي أو `CreatedAtUtc`، و`Cancelled` من وقت الترحيل `SYSUTCDATETIME()`، وترك `Pending`/`Processing` كـ `NULL`)، وقيد `CK_EmailOutboxMessages_TerminalAtUtc` والفهرس المفلتر `IX_EmailOutboxMessages_Status_TerminalAtUtc_Id` لدعم `F06-OPS-01` (`ADR-009`)؛ التراجع `Down()` يزيل إضافات الاحتفاظ فقط دون مساس بالجدول أو الصفوف |
 
 كل migration لها Designer file، ويوجد `RetailFlowDbContextModelSnapshot.cs`.
 

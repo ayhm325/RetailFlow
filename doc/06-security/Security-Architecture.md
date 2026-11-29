@@ -57,7 +57,9 @@
 - Requests ذات مسار `/api/stores/{slug}` تقسّم على `slug + IP` (مع بادئة `auth:` للمسارات الحساسة)؛ بقية الطلبات على `IP`.
 - Status 429 مع `Retry-After` وProblemDetails وتسجيل `Audit: RateLimitExceeded`.
 
-محدودية: التقسيم في الذاكرة لكل Instance وليس موزعاً، ولا يوجد Account-targeted rate limiting (يعتمد على Lockout `5/15m` لحماية الحساب).
+محدودية: التقسيم في الذاكرة لكل Instance وليس موزعاً، ولا يوجد Account-targeted login rate limiting (يعتمد على Lockout `5/15m` لحماية الحساب؛ وبقية بنود `SEC-01` مثل `F-06` وتغطية login/refresh/MFA قيد الاستكمال).
+
+- **حماية رسائل المصادقة (`WP-SEC01-C` — `ADR-008` و`F-06` — `ADR-009`):** لعمليات `RequestPasswordResetAsync` و`RequestEmailConfirmationAsync`، يُفرض cooldown مزدوج مدعوم بـ SQL Server (`dbo.EmailCooldownReservations`) عبر `SqlEmailCooldownStore.TryReserveAndEnqueueOutboxAsync` مع إدراج رسالة في `dbo.EmailOutboxMessages` **ضمن نفس معاملة `ReadCommitted` واحدة**، بمهلة افتراضية `60` ثانية، وفق ساعة SQL Server (`SYSUTCDATETIME()`) وبأقفال `sys.sp_getapplock` (`1000` مللي ثانية) وبصمات HMAC-SHA256 (`EmailCooldown:FingerprintKeyBase64` بطول `64` بايت)، دون تخزين بريد نصي أو توكنات في الجدول أو السجلات، مع حد أدنى زمني `100ms` عبر `TimeProvider` في `AuthService` وعامل خلفي (`EmailOutboxBackgroundService` / `EmailOutboxProcessor`) يولّد التوكن عند الإرسال بعد التحقق من عزل المستأجر و`SecurityStampHash`.
 
 ## 6. HTTP hardening
 

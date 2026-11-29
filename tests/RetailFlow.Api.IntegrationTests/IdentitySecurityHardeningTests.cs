@@ -72,7 +72,8 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:PublicBaseUrl"] = "https://shop.retailflow.test",
                         ["PlatformSecurity:RequireAdminMfa"] = requireAdminMfa ? "true" : "false",
-                        ["RateLimiting:AuthPermitLimit"] = "100"
+                        ["RateLimiting:AuthPermitLimit"] = "100",
+                        ["EmailOutbox:PollIntervalMilliseconds"] = "50"
                     });
                 });
                 builder.ConfigureServices(services =>
@@ -333,7 +334,13 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
                 new ForgotPasswordCommand(sharedEmail));
             Assert.Equal(HttpStatusCode.Accepted, knownForgot.StatusCode);
 
-            Assert.True(emailSender.PasswordResets.TryDequeue(out var dispatched));
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            (string To, string Link) dispatched = default;
+            while (!emailSender.PasswordResets.TryDequeue(out dispatched) && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(25);
+            }
+            Assert.False(string.IsNullOrWhiteSpace(dispatched.Link));
             Assert.Equal(sharedEmail, dispatched.To);
             var resetUri = new Uri(dispatched.Link);
             var token = HttpUtility.ParseQueryString(resetUri.Query)["token"];

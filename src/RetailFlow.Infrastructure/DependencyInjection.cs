@@ -51,6 +51,20 @@ public static class DependencyInjection
         services.AddOptions<EmailSettings>().ValidateOnStart();
         services.AddScoped<IRetailFlowEmailSender, SmtpEmailSender>();
 
+        services.Configure<EmailCooldownOptions>(configuration.GetSection(EmailCooldownOptions.SectionName));
+        services.AddSingleton<IValidateOptions<EmailCooldownOptions>>(_ =>
+            new EmailCooldownOptionsValidator(isDevelopment));
+        services.AddOptions<EmailCooldownOptions>().ValidateOnStart();
+        services.AddSingleton<EmailCooldownFingerprintService>();
+        services.AddScoped<IEmailCooldownStore, SqlEmailCooldownStore>();
+
+        services.Configure<EmailOutboxOptions>(configuration.GetSection(EmailOutboxOptions.SectionName));
+        services.AddSingleton<IValidateOptions<EmailOutboxOptions>>(sp =>
+            new EmailOutboxOptionsValidator(sp.GetRequiredService<IOptions<EmailSettings>>(), isDevelopment));
+        services.AddOptions<EmailOutboxOptions>().ValidateOnStart();
+        services.AddSingleton<EmailOutboxProcessor>();
+        services.AddSingleton<EmailOutboxRetentionProcessor>();
+
         services.Configure<DataProtectionTokenProviderOptions>(options =>
         {
             options.TokenLifespan = TimeSpan.FromMinutes(30);

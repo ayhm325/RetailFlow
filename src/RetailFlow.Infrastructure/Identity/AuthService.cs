@@ -44,7 +44,9 @@ public sealed class AuthService : IAuthService
     private readonly IIdentityLookupScopeAccessor _scopeAccessor;
     private readonly IDataProtectionProvider _dataProtectionProvider;
     private readonly IRetailFlowEmailSender _emailSender;
+    private readonly IEmailCooldownStore _emailCooldownStore;
     private readonly EmailSettings _emailSettings;
+    private readonly EmailOutboxOptions _emailOutboxOptions;
     private readonly PlatformSecurityOptions _platformSecurityOptions;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly TimeProvider _timeProvider;
@@ -59,7 +61,9 @@ public sealed class AuthService : IAuthService
         IIdentityLookupScopeAccessor scopeAccessor,
         IDataProtectionProvider dataProtectionProvider,
         IRetailFlowEmailSender emailSender,
+        IEmailCooldownStore emailCooldownStore,
         IOptions<EmailSettings> emailSettings,
+        IOptions<EmailOutboxOptions> emailOutboxOptions,
         IOptions<PlatformSecurityOptions> platformSecurityOptions,
         IHttpContextAccessor httpContextAccessor,
         TimeProvider timeProvider,
@@ -73,7 +77,9 @@ public sealed class AuthService : IAuthService
         _scopeAccessor = scopeAccessor;
         _dataProtectionProvider = dataProtectionProvider;
         _emailSender = emailSender;
+        _emailCooldownStore = emailCooldownStore;
         _emailSettings = emailSettings.Value;
+        _emailOutboxOptions = emailOutboxOptions.Value;
         _platformSecurityOptions = platformSecurityOptions.Value;
         _httpContextAccessor = httpContextAccessor;
         _timeProvider = timeProvider;
@@ -382,44 +388,11 @@ public sealed class AuthService : IAuthService
         return true;
     }
 
-    public async Task RequestPasswordResetAsync(
+    public Task RequestPasswordResetAsync(
         string email,
         string? storeSlug,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(email))
-        {
-            return;
-        }
-
-        var user = await _userManager.FindByEmailAsync(email.Trim());
-        if (user is null || !user.IsActive)
-        {
-            return;
-        }
-
-        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-        var encodedEmail = UrlEncoder.Default.Encode(user.Email!);
-        var encodedToken = UrlEncoder.Default.Encode(token);
-        var baseUrl = string.IsNullOrWhiteSpace(_emailSettings.PublicBaseUrl)
-            ? "https://localhost"
-            : _emailSettings.PublicBaseUrl.TrimEnd('/');
-
-        var resetPath = string.IsNullOrWhiteSpace(storeSlug)
-            ? "/platform/reset-password"
-            : $"/stores/{UrlEncoder.Default.Encode(storeSlug)}/reset-password";
-
-        var resetLink = $"{baseUrl}{resetPath}?email={encodedEmail}&token={encodedToken}";
-        try
-        {
-            await _emailSender.SendPasswordResetAsync(user.Email!, resetLink, cancellationToken);
-            _logger.LogInformation("Audit: PasswordResetRequested UserId={UserId}", user.Id);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogError(ex, "Audit: PasswordResetEmailDeliveryFailed UserId={UserId}", user.Id);
-        }
-    }
+        CancellationToken cancellationToken) =>
+        RequestOutboxEmailAsync(email, EmailCooldownPurpose.PasswordReset, cancellationToken);
 
     public async Task<bool> ResetPasswordAsync(ResetPasswordCommand command, CancellationToken cancellationToken)
     {
@@ -466,42 +439,75 @@ public sealed class AuthService : IAuthService
         return true;
     }
 
-    public async Task RequestEmailConfirmationAsync(
+    public Task RequestEmailConfirmationAsync(
         string email,
         string? storeSlug,
+        CancellationToken cancellationToken) =>
+        RequestOutboxEmailAsync(email, EmailCooldownPurpose.EmailConfirmation, cancellationToken);
+
+    private async Task RequestOutboxEmailAsync(
+        string email,
+        EmailCooldownPurpose purpose,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(email))
-        {
-            return;
-        }
-
-        var user = await _userManager.FindByEmailAsync(email.Trim());
-        if (user is null || !user.IsActive || user.EmailConfirmed)
-        {
-            return;
-        }
-
-        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-        var encodedUserId = UrlEncoder.Default.Encode(user.Id.ToString());
-        var encodedToken = UrlEncoder.Default.Encode(token);
-        var baseUrl = string.IsNullOrWhiteSpace(_emailSettings.PublicBaseUrl)
-            ? "https://localhost"
-            : _emailSettings.PublicBaseUrl.TrimEnd('/');
-
-        var confirmPath = string.IsNullOrWhiteSpace(storeSlug)
-            ? "/platform/confirm-email"
-            : $"/stores/{UrlEncoder.Default.Encode(storeSlug)}/confirm-email";
-
-        var confirmationLink = $"{baseUrl}{confirmPath}?userId={encodedUserId}&token={encodedToken}";
+        var startedAt = _timeProvider.GetTimestamp();
         try
         {
-            await _emailSender.SendEmailConfirmationAsync(user.Email!, confirmationLink, cancellationToken);
-            _logger.LogInformation("Audit: EmailConfirmationRequested UserId={UserId}", user.Id);
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                return;
+            }
+
+            var user = await _userManager.FindByEmailAsync(email.Trim());
+            if (user is null ||
+                !user.IsActive ||
+                string.IsNullOrWhiteSpace(user.NormalizedEmail) ||
+                (purpose == EmailCooldownPurpose.EmailConfirmation && user.EmailConfirmed))
+            {
+                return;
+            }
+
+            var securityStampHash = SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(user.SecurityStamp ?? string.Empty));
+
+            var outcome = await _emailCooldownStore.TryReserveAndEnqueueOutboxAsync(
+                user.Id,
+                user.NormalizedEmail,
+                user.StoreId,
+                purpose,
+                securityStampHash,
+                cancellationToken);
+
+            if (outcome == EmailCooldownReservationOutcome.Reserved)
+            {
+                _logger.LogInformation(
+                    "Audit: EmailOutboxEnqueued Purpose={Purpose} UserId={UserId} StoreId={StoreId}",
+                    purpose,
+                    user.Id,
+                    user.StoreId);
+            }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        finally
         {
-            _logger.LogError(ex, "Audit: EmailConfirmationDeliveryFailed UserId={UserId}", user.Id);
+            await EnforceMinimumResponseDelayAsync(startedAt, cancellationToken);
+        }
+    }
+
+    private async Task EnforceMinimumResponseDelayAsync(
+        long startedAt,
+        CancellationToken cancellationToken)
+    {
+        var floorMs = _emailOutboxOptions.MinimumResponseMilliseconds;
+        if (floorMs <= 0 || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var floor = TimeSpan.FromMilliseconds(floorMs);
+        var elapsed = _timeProvider.GetElapsedTime(startedAt);
+        if (elapsed < floor)
+        {
+            await Task.Delay(floor - elapsed, _timeProvider, cancellationToken);
         }
     }
 

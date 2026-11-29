@@ -48,6 +48,8 @@ public static class ProductHostExtensions
         services.AddSingleton<ITicketStore, SqlSessionTicketStore>();
         services.AddScoped<RetailFlowCookieEvents>();
         services.AddHostedService<MaintenanceBackgroundService>();
+        services.AddHostedService<EmailOutboxBackgroundService>();
+        services.AddHostedService<EmailOutboxRetentionBackgroundService>();
         services.AddHostedService<PlatformBootstrapHostedService>();
         services
             .AddAuthentication(IdentityConstants.ApplicationScheme)
