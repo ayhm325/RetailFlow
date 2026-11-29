@@ -44,6 +44,7 @@ public sealed class AuthService : IAuthService
     private readonly IIdentityLookupScopeAccessor _scopeAccessor;
     private readonly IDataProtectionProvider _dataProtectionProvider;
     private readonly IRetailFlowEmailSender _emailSender;
+    private readonly IEmailCooldownStore _emailCooldownStore;
     private readonly EmailSettings _emailSettings;
     private readonly PlatformSecurityOptions _platformSecurityOptions;
     private readonly IHttpContextAccessor _httpContextAccessor;
@@ -59,6 +60,7 @@ public sealed class AuthService : IAuthService
         IIdentityLookupScopeAccessor scopeAccessor,
         IDataProtectionProvider dataProtectionProvider,
         IRetailFlowEmailSender emailSender,
+        IEmailCooldownStore emailCooldownStore,
         IOptions<EmailSettings> emailSettings,
         IOptions<PlatformSecurityOptions> platformSecurityOptions,
         IHttpContextAccessor httpContextAccessor,
@@ -73,6 +75,7 @@ public sealed class AuthService : IAuthService
         _scopeAccessor = scopeAccessor;
         _dataProtectionProvider = dataProtectionProvider;
         _emailSender = emailSender;
+        _emailCooldownStore = emailCooldownStore;
         _emailSettings = emailSettings.Value;
         _platformSecurityOptions = platformSecurityOptions.Value;
         _httpContextAccessor = httpContextAccessor;
@@ -393,7 +396,17 @@ public sealed class AuthService : IAuthService
         }
 
         var user = await _userManager.FindByEmailAsync(email.Trim());
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || string.IsNullOrWhiteSpace(user.NormalizedEmail))
+        {
+            return;
+        }
+
+        var reservation = await _emailCooldownStore.TryReserveAsync(
+            user.Id,
+            user.NormalizedEmail,
+            EmailCooldownPurpose.PasswordReset,
+            cancellationToken);
+        if (reservation != EmailCooldownReservationOutcome.Reserved)
         {
             return;
         }
@@ -477,7 +490,17 @@ public sealed class AuthService : IAuthService
         }
 
         var user = await _userManager.FindByEmailAsync(email.Trim());
-        if (user is null || !user.IsActive || user.EmailConfirmed)
+        if (user is null || !user.IsActive || user.EmailConfirmed || string.IsNullOrWhiteSpace(user.NormalizedEmail))
+        {
+            return;
+        }
+
+        var reservation = await _emailCooldownStore.TryReserveAsync(
+            user.Id,
+            user.NormalizedEmail,
+            EmailCooldownPurpose.EmailConfirmation,
+            cancellationToken);
+        if (reservation != EmailCooldownReservationOutcome.Reserved)
         {
             return;
         }

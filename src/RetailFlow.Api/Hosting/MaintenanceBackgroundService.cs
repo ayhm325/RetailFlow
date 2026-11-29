@@ -1,9 +1,11 @@
 using System.Diagnostics;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Orders;
+using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.Hosting;
@@ -76,13 +78,27 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             },
             cancellationToken);
 
-        if (releasedOrders > 0 || deletedCheckoutRequests > 0 || deletedTickets > 0)
+        var deletedCooldowns = await RunIsolatedTaskAsync(
+            "DeleteExpiredEmailCooldownReservations",
+            async sp =>
+            {
+                var db = sp.GetRequiredService<RetailFlowDbContext>();
+                var cooldownOptions = sp.GetRequiredService<IOptions<EmailCooldownOptions>>().Value;
+                return await DeleteExpiredEmailCooldownReservationsAsync(
+                    db,
+                    cooldownOptions,
+                    cancellationToken);
+            },
+            cancellationToken);
+
+        if (releasedOrders > 0 || deletedCheckoutRequests > 0 || deletedTickets > 0 || deletedCooldowns > 0)
         {
             _logger.LogInformation(
-                "Maintenance sweep completed: ReleasedOrders={ReleasedOrders}, DeletedCheckoutRequests={DeletedCheckoutRequests}, DeletedSessionTickets={DeletedTickets}",
+                "Maintenance sweep completed: ReleasedOrders={ReleasedOrders}, DeletedCheckoutRequests={DeletedCheckoutRequests}, DeletedSessionTickets={DeletedTickets}, DeletedEmailCooldownReservations={DeletedCooldowns}",
                 releasedOrders,
                 deletedCheckoutRequests,
-                deletedTickets);
+                deletedTickets,
+                deletedCooldowns);
         }
     }
 
@@ -155,6 +171,53 @@ public sealed class MaintenanceBackgroundService : BackgroundService
                 totalDeleted,
                 batchesExecuted,
                 sw.ElapsedMilliseconds);
+        }
+
+        return totalDeleted;
+    }
+
+    internal static async Task<int> DeleteExpiredEmailCooldownReservationsAsync(
+        RetailFlowDbContext db,
+        EmailCooldownOptions options,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (options.CleanupBatchSize is < 1 or > EmailCooldownOptions.MaximumCleanupBatchSize)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                options.CleanupBatchSize,
+                $"CleanupBatchSize must be between 1 and {EmailCooldownOptions.MaximumCleanupBatchSize}.");
+        }
+
+        if (options.MaxCleanupBatchesPerSweep is < 1 or > EmailCooldownOptions.MaximumCleanupBatchesPerSweep)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                options.MaxCleanupBatchesPerSweep,
+                $"MaxCleanupBatchesPerSweep must be between 1 and {EmailCooldownOptions.MaximumCleanupBatchesPerSweep}.");
+        }
+
+        var batchSize = options.CleanupBatchSize;
+        var maxBatches = options.MaxCleanupBatchesPerSweep;
+        var totalDeleted = 0;
+
+        for (var batch = 0; batch < maxBatches; batch++)
+        {
+            var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE TOP ({batchSize})
+                FROM dbo.EmailCooldownReservations
+                WHERE NextAllowedAtUtc <= CAST(TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') AS datetimeoffset(3));
+                """, cancellationToken);
+
+            totalDeleted += deleted;
+
+            if (deleted < batchSize)
+            {
+                break;
+            }
         }
 
         return totalDeleted;

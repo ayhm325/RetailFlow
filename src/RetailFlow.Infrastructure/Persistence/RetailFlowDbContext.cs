@@ -58,6 +58,8 @@ public sealed class RetailFlowDbContext
 
     public DbSet<SessionTicket> SessionTickets => Set<SessionTicket>();
 
+    public DbSet<EmailCooldownReservation> EmailCooldownReservations => Set<EmailCooldownReservation>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -55,6 +55,12 @@ erDiagram
     nvarchar FriendlyName
     nvarchar Xml
   }
+  EmailCooldownReservations {
+    tinyint Scope PK
+    tinyint Purpose PK
+    binary KeyHash PK
+    datetimeoffset NextAllowedAtUtc
+  }
 ```
 
 > **ملاحظة التدقيق (Phase 7.0 / 7.0.1):** الخطوط المتصلة (`||--o{`, `||--o|`, `|o--o{`) تمثل **Physical Foreign Keys** الفعلية في SQL Server (`28` قيداً)، بينما الخطوط المتقطعة (`||..o{`, `|o..o{`) تمثل **Selected Logical & Historical References** بدون FK في قاعدة البيانات (وليست قائمة شاملة لكل المراجع التاريخية مثل `ActorUserId` و`ResolvedByUserId` و`OrderItem.ProductId`). جدول `DataProtectionKeys` مستقل تماماً ولا يحتوي على أي self-referencing FK. راجع [Relationship-Integrity-Audit.md](./Relationship-Integrity-Audit.md) للتصنيف الكامل لكل علاقة.

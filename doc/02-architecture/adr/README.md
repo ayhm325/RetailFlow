@@ -15,6 +15,7 @@
 | [ADR-005](./ADR-005-Checkout-Idempotency-and-Inventory-Reservation.md) | Checkout idempotency + stock reservation | Inferred from code — Reconciled with lease/cart-hash/worker |
 | [ADR-006](./ADR-006-ASP.NET-Core-Identity-Adoption.md) | ASP.NET Core Identity adoption | Owner Decision Implemented — Pending Final Sign-off |
 | [ADR-007](./ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md) | Commercial MVP scope, Same-Origin React target & COD | Accepted (2026-11-26) |
+| [ADR-008](./ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md) | SQL-backed email cooldown & atomic recipient reservation | Owner Decision Implemented — Pending Final Sign-off |
 
 قالب إضافة قرار جديد: [`ADR-TEMPLATE.md`](./ADR-TEMPLATE.md).
 

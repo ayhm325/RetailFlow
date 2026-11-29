@@ -1301,6 +1301,34 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.EmailCooldownReservation", b =>
+                {
+                    b.Property<byte>("Scope")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("Purpose")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte[]>("KeyHash")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTimeOffset>("NextAllowedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.HasKey("Scope", "Purpose", "KeyHash")
+                        .HasName("PK_EmailCooldownReservations");
+
+                    b.HasIndex("NextAllowedAtUtc")
+                        .HasDatabaseName("IX_EmailCooldownReservations_NextAllowedAtUtc");
+
+                    b.ToTable("EmailCooldownReservations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EmailCooldownReservations_Purpose", "[Purpose] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_EmailCooldownReservations_Scope", "[Scope] IN (1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityRole", null)

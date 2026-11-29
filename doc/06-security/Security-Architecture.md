@@ -57,7 +57,9 @@
 - Requests ذات مسار `/api/stores/{slug}` تقسّم على `slug + IP` (مع بادئة `auth:` للمسارات الحساسة)؛ بقية الطلبات على `IP`.
 - Status 429 مع `Retry-After` وProblemDetails وتسجيل `Audit: RateLimitExceeded`.
 
-محدودية: التقسيم في الذاكرة لكل Instance وليس موزعاً، ولا يوجد Account-targeted rate limiting (يعتمد على Lockout `5/15m` لحماية الحساب).
+محدودية: التقسيم في الذاكرة لكل Instance وليس موزعاً، ولا يوجد Account-targeted login rate limiting (يعتمد على Lockout `5/15m` لحماية الحساب؛ وبقية بنود `SEC-01` مثل `F-06` وتغطية login/refresh/MFA قيد الاستكمال).
+
+- **حماية رسائل المصادقة (`WP-SEC01-C` — `ADR-008`):** لعمليات `RequestPasswordResetAsync` و`RequestEmailConfirmationAsync`، يُفرض cooldown مزدوج مدعوم بـ SQL Server (`dbo.EmailCooldownReservations`) عبر `SqlEmailCooldownStore.TryReserveAsync` لكل من الحساب (`UserId + EmailPurpose`) والمستلم (`NormalizedEmail + EmailPurpose` عبر جميع المتاجر والمنصة)، بمهلة افتراضية `60` ثانية لكل منهما، وفق ساعة SQL Server الموحدة (`SYSUTCDATETIME()`) ضمن معاملة `ReadCommitted` واحدة محمية بأقفال `sys.sp_getapplock` بترتيب حتمي ومهلة `1000` مللي ثانية، وببصمات HMAC-SHA256 (`EmailCooldown:FingerprintKeyBase64` بطول `64` بايت، إلزامي خارج `Development`) دون تخزين بريد نصي أو احتفاظ بعد انتهاء المهلة، مع الحفاظ على استجابة `202 Accepted` الموحدة وسلوك fail-closed عند فشل SMTP أو القفل.
 
 ## 6. HTTP hardening
 

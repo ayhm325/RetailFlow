@@ -19,4 +19,8 @@
     <ProjectReference Include="..\RetailFlow.Infrastructure\RetailFlow.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetailFlow.Api.IntegrationTests" />
+  </ItemGroup>
+
 </Project>
