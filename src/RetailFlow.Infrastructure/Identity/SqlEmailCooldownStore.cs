@@ -26,6 +26,14 @@ public interface IEmailCooldownStore
         string normalizedEmail,
         EmailCooldownPurpose purpose,
         CancellationToken cancellationToken);
+
+    Task<EmailCooldownReservationOutcome> TryReserveAndEnqueueOutboxAsync(
+        Guid userId,
+        string normalizedEmail,
+        Guid? storeId,
+        EmailCooldownPurpose purpose,
+        byte[] securityStampHash,
+        CancellationToken cancellationToken);
 }
 
 internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
@@ -49,10 +57,50 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
         _logger = logger;
     }
 
-    public async Task<EmailCooldownReservationOutcome> TryReserveAsync(
+    public Task<EmailCooldownReservationOutcome> TryReserveAsync(
         Guid userId,
         string normalizedEmail,
         EmailCooldownPurpose purpose,
+        CancellationToken cancellationToken) =>
+        TryReserveCoreAsync(
+            userId,
+            normalizedEmail,
+            storeId: null,
+            purpose,
+            securityStampHash: null,
+            enqueueOutbox: false,
+            cancellationToken);
+
+    public Task<EmailCooldownReservationOutcome> TryReserveAndEnqueueOutboxAsync(
+        Guid userId,
+        string normalizedEmail,
+        Guid? storeId,
+        EmailCooldownPurpose purpose,
+        byte[] securityStampHash,
+        CancellationToken cancellationToken)
+    {
+        if (securityStampHash is null || securityStampHash.Length != 32 || storeId == Guid.Empty)
+        {
+            return Task.FromResult(EmailCooldownReservationOutcome.InfrastructureFailure);
+        }
+
+        return TryReserveCoreAsync(
+            userId,
+            normalizedEmail,
+            storeId,
+            purpose,
+            securityStampHash,
+            enqueueOutbox: true,
+            cancellationToken);
+    }
+
+    private async Task<EmailCooldownReservationOutcome> TryReserveCoreAsync(
+        Guid userId,
+        string normalizedEmail,
+        Guid? storeId,
+        EmailCooldownPurpose purpose,
+        byte[]? securityStampHash,
+        bool enqueueOutbox,
         CancellationToken cancellationToken)
     {
         if (userId == Guid.Empty || string.IsNullOrWhiteSpace(normalizedEmail))
@@ -162,6 +210,20 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
                 return EmailCooldownReservationOutcome.RejectedByRecipientCooldown;
             }
 
+            if (enqueueOutbox)
+            {
+                await InsertOutboxMessageAsync(
+                    connection,
+                    dbTransaction,
+                    Guid.NewGuid(),
+                    userId,
+                    storeId,
+                    purpose,
+                    securityStampHash!,
+                    now,
+                    cancellationToken);
+            }
+
             await tx.CommitAsync(cancellationToken);
             _logger.LogInformation(
                 "Audit: EmailCooldownReserved Purpose={Purpose} UserId={UserId} TraceId={TraceId}",
@@ -253,6 +315,39 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
 
         await insertCmd.ExecuteNonQueryAsync(cancellationToken);
         return true;
+    }
+
+    private static async Task InsertOutboxMessageAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        Guid messageId,
+        Guid userId,
+        Guid? storeId,
+        EmailCooldownPurpose purpose,
+        byte[] securityStampHash,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandType = CommandType.Text;
+        cmd.CommandText = """
+            INSERT INTO dbo.EmailOutboxMessages
+                (Id, UserId, StoreId, Purpose, SecurityStampHash, Status, CreatedAtUtc, NextAttemptAtUtc, AttemptCount)
+            VALUES
+                (@Id, @UserId, @StoreId, @Purpose, @SecurityStampHash, @Status, @CreatedAtUtc, @NextAttemptAtUtc, 0);
+            """;
+
+        cmd.Parameters.Add(new SqlParameter("@Id", SqlDbType.UniqueIdentifier) { Value = messageId });
+        cmd.Parameters.Add(new SqlParameter("@UserId", SqlDbType.UniqueIdentifier) { Value = userId });
+        cmd.Parameters.Add(new SqlParameter("@StoreId", SqlDbType.UniqueIdentifier) { Value = storeId.HasValue ? storeId.Value : DBNull.Value });
+        cmd.Parameters.Add(new SqlParameter("@Purpose", SqlDbType.TinyInt) { Value = (byte)purpose });
+        cmd.Parameters.Add(new SqlParameter("@SecurityStampHash", SqlDbType.Binary, 32) { Value = securityStampHash });
+        cmd.Parameters.Add(new SqlParameter("@Status", SqlDbType.TinyInt) { Value = (byte)EmailOutboxStatus.Pending });
+        cmd.Parameters.Add(new SqlParameter("@CreatedAtUtc", SqlDbType.DateTimeOffset) { Value = nowUtc });
+        cmd.Parameters.Add(new SqlParameter("@NextAttemptAtUtc", SqlDbType.DateTimeOffset) { Value = nowUtc });
+
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task<int> AcquireTransactionAppLockAsync(

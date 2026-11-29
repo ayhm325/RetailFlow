@@ -181,7 +181,8 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                         ["Email:SmtpPort"] = "587",
                         ["Email:EnableSsl"] = "true",
                         ["Email:FromAddress"] = "noreply@retail.example.com",
-                        ["Email:PublicBaseUrl"] = "https://shop.retail.example.com"
+                        ["Email:PublicBaseUrl"] = "https://shop.retail.example.com",
+                        ["EmailOutbox:PollIntervalMilliseconds"] = "50"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     config.AddInMemoryCollection(values);
@@ -233,6 +234,12 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
             using var forgotResp = await client.SendAsync(forgotReq);
             Assert.Equal(HttpStatusCode.Accepted, forgotResp.StatusCode);
 
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (capturing.LastResetLink is null && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(25);
+            }
+
             Assert.NotNull(capturing.LastResetLink);
             Assert.StartsWith("https://shop.retail.example.com/", capturing.LastResetLink, StringComparison.Ordinal);
             Assert.DoesNotContain("evil.attacker", capturing.LastResetLink, StringComparison.OrdinalIgnoreCase);
@@ -246,6 +253,7 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
         finally
         {
             await using var db = _fixture.CreateDbContext();
+            await db.EmailOutboxMessages.Where(m => m.UserId == userId).ExecuteDeleteAsync();
             await db.SessionTickets.Where(t => t.UserId == userId).ExecuteDeleteAsync();
             await db.Users.Where(u => u.Id == userId).ExecuteDeleteAsync();
             await _fixture.DeleteStoresAsync(storeId);

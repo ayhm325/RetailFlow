@@ -107,7 +107,9 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["RateLimiting:PermitLimit"] = "5000",
-                        ["RateLimiting:AuthPermitLimit"] = "5000"
+                        ["RateLimiting:AuthPermitLimit"] = "5000",
+                        ["EmailOutbox:PollIntervalMilliseconds"] = "50",
+                        ["EmailOutbox:MinimumResponseMilliseconds"] = "0"
                     };
 
                     if (extraConfig is not null)
@@ -189,11 +191,28 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
     private async Task CleanupAsync(Guid[] storeIds, Guid[] userIds)
     {
         await using var db = _fixture.CreateDbContext();
+        await db.EmailOutboxMessages.Where(m => userIds.Contains(m.UserId)).ExecuteDeleteAsync();
         await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
         await db.UserRoles.Where(r => userIds.Contains(r.UserId)).ExecuteDeleteAsync();
         await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
         await db.StoreSettings.Where(s => storeIds.Contains(s.StoreId)).ExecuteDeleteAsync();
         await db.Stores.Where(s => storeIds.Contains(s.Id)).ExecuteDeleteAsync();
+    }
+
+    private static async Task WaitForConditionAsync(Func<bool> condition, int timeoutMs = 5000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return;
+            }
+
+            await Task.Delay(25);
+        }
+
+        Assert.True(condition(), $"Condition was not satisfied within {timeoutMs}ms.");
     }
 
     [Fact]
@@ -213,6 +232,8 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
 
             Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+            await WaitForConditionAsync(() => sender.PasswordResets.Count == 1);
+            await Task.Delay(150);
             Assert.Single(sender.PasswordResets);
         }
         finally
@@ -239,6 +260,8 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
 
             Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+            await WaitForConditionAsync(() => sender.PasswordResets.Count == 1);
+            await Task.Delay(150);
             Assert.Single(sender.PasswordResets);
         }
         finally
@@ -268,6 +291,8 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
             Assert.Equal(HttpStatusCode.Accepted, ec1.StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, pr2.StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, ec2.StatusCode);
+            await WaitForConditionAsync(() => sender.PasswordResets.Count == 1 && sender.EmailConfirmations.Count == 1);
+            await Task.Delay(150);
             Assert.Single(sender.PasswordResets);
             Assert.Single(sender.EmailConfirmations);
         }
@@ -301,6 +326,8 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
             var statuses = await Task.WhenAll(tasks);
 
             Assert.All(statuses, s => Assert.Equal(HttpStatusCode.Accepted, s));
+            await WaitForConditionAsync(() => sender.PasswordResets.Count == 1);
+            await Task.Delay(150);
             Assert.Single(sender.PasswordResets);
         }
         finally
@@ -322,11 +349,13 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
         {
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
             using var r1 = await client.PostAsJsonAsync($"/api/stores/{slug}/auth/forgot-password", new ForgotPasswordCommand(email));
+            await WaitForConditionAsync(() => sender.InvocationCount == 1);
             sender.ThrowOnSend = false;
             using var r2 = await client.PostAsJsonAsync($"/api/stores/{slug}/auth/forgot-password", new ForgotPasswordCommand(email));
 
             Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+            await Task.Delay(150);
             Assert.Equal(1, sender.InvocationCount);
             Assert.Empty(sender.PasswordResets);
         }
@@ -458,6 +487,8 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
             Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, rPlatform.StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+            await WaitForConditionAsync(() => sender.PasswordResets.Count == 1);
+            await Task.Delay(150);
             Assert.Single(sender.PasswordResets);
 
             // Store A account was reserved; PlatformAdmin and Store B accounts remained untouched because Recipient rejected them.
@@ -893,6 +924,8 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
 
             Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+            await WaitForConditionAsync(() => sender.PasswordResets.Count == 1);
+            await Task.Delay(150);
             Assert.Single(sender.PasswordResets);
             var (_, resetLink) = sender.PasswordResets.First();
             var tokenPart = resetLink.Split("token=").Last();

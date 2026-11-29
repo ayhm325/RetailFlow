@@ -60,6 +60,8 @@ public sealed class RetailFlowDbContext
 
     public DbSet<EmailCooldownReservation> EmailCooldownReservations => Set<EmailCooldownReservation>();
 
+    public DbSet<EmailOutboxMessage> EmailOutboxMessages => Set<EmailOutboxMessage>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
