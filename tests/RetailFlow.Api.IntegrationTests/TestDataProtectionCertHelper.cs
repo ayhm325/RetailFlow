@@ -10,7 +10,10 @@ internal static class TestDataProtectionCertHelper
         const string password = "TestDpCertPass!2026";
         using var rsa = RSA.Create(2048);
         var req = new CertificateRequest("CN=RetailFlow-Test-DP", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        // Use fixed validity bounds so tests injecting deterministic TimeProvider dates (e.g., 2026-11-29) do not fail as wall-clock time advances.
+        var notBefore = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var notAfter = new DateTimeOffset(2040, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        using var cert = req.CreateSelfSigned(notBefore, notAfter);
         var pfxBytes = cert.Export(X509ContentType.Pfx, password);
         var path = Path.Combine(Path.GetTempPath(), $"rf-shared-dp-{Environment.ProcessId}.pfx");
         File.WriteAllBytes(path, pfxBytes);
