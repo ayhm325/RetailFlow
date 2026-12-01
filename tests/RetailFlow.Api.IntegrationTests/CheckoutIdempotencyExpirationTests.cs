@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -700,6 +701,622 @@ public sealed class CheckoutIdempotencyExpirationTests : IClassFixture<CatalogSq
         finally
         {
             await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    private sealed class CompetingGenerationOnFenceCommandInterceptor(
+        string competingConnectionString,
+        Guid storeId,
+        string idempotencyKey,
+        Guid competingClaimToken) : DbCommandInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("UPDATE", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains("[CheckoutRequests]", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains("[CompletedAtUtc]", StringComparison.OrdinalIgnoreCase))
+            {
+                var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                    .UseSqlServer(competingConnectionString)
+                    .Options;
+                await using var competingDb = new RetailFlowDbContext(options);
+                await competingDb.CheckoutRequests
+                    .Where(r => r.StoreId == storeId && r.IdempotencyKey == idempotencyKey && r.Status == CheckoutRequestStatus.InProgress)
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(r => r.ClaimToken, competingClaimToken),
+                        CancellationToken.None);
+            }
+
+            return await base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    private sealed class RollbackObservingOrThrowingTransactionInterceptor(
+        Action<CancellationToken>? onRollingBack = null,
+        Func<Exception>? throwOnRollback = null) : DbTransactionInterceptor
+    {
+        private int _thrown;
+
+        public bool RollbackCalled { get; private set; }
+        public CancellationToken? ObservedRollbackToken { get; private set; }
+
+        public override ValueTask<InterceptionResult> TransactionRollingBackAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default)
+        {
+            RollbackCalled = true;
+            ObservedRollbackToken = cancellationToken;
+            onRollingBack?.Invoke(cancellationToken);
+
+            if (throwOnRollback is not null && Interlocked.Exchange(ref _thrown, 1) == 0)
+            {
+                throw throwOnRollback();
+            }
+
+            return base.TransactionRollingBackAsync(transaction, eventData, result, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task TestC_Scenario43_HttpCancellationAtRollbackBoundary_UsesIndependentRollbackToken()
+    {
+        var (store, prod, _, customerId) = await SeedStoreAndCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var key = $"wp05-s43-{Guid.NewGuid():N}";
+            var competingToken = Guid.NewGuid();
+            using var callerCts = new CancellationTokenSource();
+
+            var cmdInterceptor = new CompetingGenerationOnFenceCommandInterceptor(_fixture.ConnectionString, store.Id, key, competingToken);
+            var txInterceptor = new RollbackObservingOrThrowingTransactionInterceptor(
+                onRollingBack: _ => callerCts.Cancel());
+
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(cmdInterceptor, txInterceptor)
+                .Options;
+
+            await using var scope = _fixture.CreateAsyncScope();
+            await using var interceptedDb = new RetailFlowDbContext(options);
+            var svc = new CheckoutService(
+                interceptedDb,
+                scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<CheckoutService>.Instance,
+                TimeProvider.System);
+
+            var result = await svc.CheckoutAsync(store.Id, customerId, key, new CheckoutCommand(FulfillmentMode.Pickup, null, null), callerCts.Token);
+
+            Assert.True(callerCts.IsCancellationRequested);
+            Assert.True(txInterceptor.RollbackCalled);
+            Assert.Equal(CancellationToken.None, txInterceptor.ObservedRollbackToken);
+            Assert.Equal(CheckoutOutcomeStatus.ConcurrentInFlight, result.Status);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+            Assert.Equal(0, await verifyDb.OrderItems.CountAsync(oi => oi.StoreId == store.Id));
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(0, inv.Reserved);
+            Assert.Equal(1, await verifyDb.CartItems.CountAsync(ci => ci.StoreId == store.Id));
+            var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+            Assert.Equal(competingToken, claim.ClaimToken);
+            Assert.Equal(CheckoutRequestStatus.InProgress, claim.Status);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task TestD_Scenario44_RollbackInterceptorFailure_DisposesAndReconcilesInFreshContext()
+    {
+        var (store, prod, _, customerId) = await SeedStoreAndCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var key = $"wp05-s44-{Guid.NewGuid():N}";
+            var competingToken = Guid.NewGuid();
+
+            var cmdInterceptor = new CompetingGenerationOnFenceCommandInterceptor(_fixture.ConnectionString, store.Id, key, competingToken);
+            var txInterceptor = new RollbackObservingOrThrowingTransactionInterceptor(
+                throwOnRollback: () => new InvalidOperationException("Simulated rollback failure"));
+
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(cmdInterceptor, txInterceptor)
+                .Options;
+
+            await using var scope = _fixture.CreateAsyncScope();
+            await using var interceptedDb = new RetailFlowDbContext(options);
+            var svc = new CheckoutService(
+                interceptedDb,
+                scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<CheckoutService>.Instance,
+                TimeProvider.System);
+
+            var result = await svc.CheckoutAsync(store.Id, customerId, key, new CheckoutCommand(FulfillmentMode.Pickup, null, null), CancellationToken.None);
+
+            Assert.True(txInterceptor.RollbackCalled);
+            Assert.Null(interceptedDb.Database.CurrentTransaction);
+            Assert.Equal(CheckoutOutcomeStatus.ConcurrentInFlight, result.Status);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+            Assert.Equal(0, await verifyDb.OrderItems.CountAsync(oi => oi.StoreId == store.Id));
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(0, inv.Reserved);
+            Assert.Equal(1, await verifyDb.CartItems.CountAsync(ci => ci.StoreId == store.Id));
+            var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+            Assert.Equal(competingToken, claim.ClaimToken);
+            Assert.Equal(CheckoutRequestStatus.InProgress, claim.Status);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task F01_Test1_ProviderDisposeFailure_FallbackCloseSucceeds_ClosesAndReconciles(bool pooling)
+    {
+        var (store, prod, _, customerId) = await SeedStoreAndCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var key = $"wp05-f01-t1-{pooling}-{Guid.NewGuid():N}";
+            var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null);
+            var logger = new RecordingLogger<CheckoutService>();
+
+            var txControl = new ProviderDisposeFailureControl(() => new InvalidOperationException("Simulated provider dispose failure"));
+            var txInterceptor = new ProviderDisposeFailureTransactionInterceptor(txControl);
+            var cmdInterceptor = new UnwrappingDbCommandInterceptor();
+            var commitInterceptor = new CommitThrowingInterceptor(
+                () => new PrimaryCommitTestException("Simulated primary commit failure"));
+
+            var csb = new SqlConnectionStringBuilder(_fixture.ConnectionString) { Pooling = pooling };
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(csb.ConnectionString)
+                .AddInterceptors(txInterceptor, cmdInterceptor, commitInterceptor)
+                .Options;
+
+            var reconciliationProbe = new CountingReconciliationScopeFactory(_fixture.CreateAsyncScope);
+
+            await using var interceptedDb = new RetailFlowDbContext(options);
+            interceptedDb.Database.AutoSavepointsEnabled = false;
+            var svc = new CheckoutService(
+                interceptedDb,
+                reconciliationProbe,
+                logger,
+                TimeProvider.System);
+
+            // CommitAsync threw (commitAttempted == true), CloseConnectionAsync() closed & rolled back,
+            // and reconciliation ran after cleanup to establish StillInProgress -> ConcurrentInFlight.
+            var outcome = await svc.CheckoutAsync(store.Id, customerId, key, cmd, CancellationToken.None);
+
+            Assert.Equal(CheckoutOutcomeStatus.ConcurrentInFlight, outcome.Status);
+            Assert.Equal(1, reconciliationProbe.ScopeCreations);
+            Assert.Null(interceptedDb.Database.CurrentTransaction);
+            Assert.Equal(System.Data.ConnectionState.Closed, interceptedDb.Database.GetDbConnection().State);
+            Assert.Contains(logger.Entries, e =>
+                e.Level == Microsoft.Extensions.Logging.LogLevel.Error &&
+                e.Exception is InvalidOperationException ioe &&
+                ioe.Message.Contains("Simulated provider dispose failure"));
+
+            // Separate DbContext verifies pending transaction was rolled back (not merely client Closed state)
+            await using var verifyDb = _fixture.CreateDbContext();
+            var row = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+            Assert.Equal(CheckoutRequestStatus.InProgress, row.Status);
+            Assert.Null(row.OrderId);
+            Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(0, inv.Reserved);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task F01_Test2_ProviderDisposeFailure_FallbackCloseFails_SkipsReconciliationAndScopeDisposesConnection()
+    {
+        var (store, prod, _, customerId) = await SeedStoreAndCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var key = $"wp05-f01-t2-{Guid.NewGuid():N}";
+            var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null);
+            var logger = new RecordingLogger<CheckoutService>();
+            var reconciliationProbe = new CountingReconciliationScopeFactory(_fixture.CreateAsyncScope);
+
+            var txControl = new ProviderDisposeFailureControl(() => new InvalidOperationException("Simulated provider dispose failure"));
+            var txInterceptor = new ProviderDisposeFailureTransactionInterceptor(txControl);
+            var cmdInterceptor = new UnwrappingDbCommandInterceptor();
+            var commitInterceptor = new CommitThrowingInterceptor(
+                () => new PrimaryCommitTestException("Simulated primary commit failure"));
+            var closeInterceptor = new ThrowingConnectionClosingInterceptor(
+                () => new InvalidOperationException("Simulated connection close failure"),
+                () => txControl.HasThrown);
+
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(txInterceptor, cmdInterceptor, commitInterceptor, closeInterceptor)
+                .Options;
+
+            await using (var owningScopeDb = new RetailFlowDbContext(options))
+            {
+                owningScopeDb.Database.AutoSavepointsEnabled = false;
+                var svc = new CheckoutService(
+                    owningScopeDb,
+                    reconciliationProbe,
+                    logger,
+                    TimeProvider.System);
+
+                var caught = await Assert.ThrowsAsync<PrimaryCommitTestException>(() =>
+                    svc.CheckoutAsync(store.Id, customerId, key, cmd, CancellationToken.None));
+
+                Assert.Contains("Simulated primary commit failure", caught.Message);
+                Assert.True(caught.Data.Contains("TransactionDisposeException"));
+                Assert.True(caught.Data.Contains("TransactionCloseException"));
+                Assert.Equal(0, reconciliationProbe.ScopeCreations);
+                Assert.NotEqual(System.Data.ConnectionState.Closed, owningScopeDb.Database.GetDbConnection().State);
+                Assert.Contains(logger.Entries, e =>
+                    e.Level == Microsoft.Extensions.Logging.LogLevel.Error &&
+                    e.Exception is InvalidOperationException ioe &&
+                    ioe.Message.Contains("Simulated provider dispose failure"));
+                Assert.Contains(logger.Entries, e =>
+                    e.Level == Microsoft.Extensions.Logging.LogLevel.Error &&
+                    e.Exception is InvalidOperationException ioe &&
+                    ioe.Message.Contains("Simulated connection close failure"));
+            }
+
+            // Owning DbContext is now disposed by its scope: independent DbContext must observe locks released and rollback complete
+            await using var verifyDb = _fixture.CreateDbContext();
+            var row = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+            Assert.Equal(CheckoutRequestStatus.InProgress, row.Status);
+            Assert.Null(row.OrderId);
+            Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(0, inv.Reserved);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task F01_Test3_DisposeOnlyFailure_HandlesConfirmedAndUnconfirmedCleanup(bool failClose)
+    {
+        var (store, prod, _, customerId) = await SeedStoreAndCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var key = $"wp05-f01-t3-{failClose}-{Guid.NewGuid():N}";
+            var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null);
+            var logger = new RecordingLogger<CheckoutService>();
+            var reconciliationProbe = new CountingReconciliationScopeFactory(_fixture.CreateAsyncScope);
+
+            var txControl = new ProviderDisposeFailureControl(() => new InvalidOperationException("Simulated standalone provider dispose failure"));
+            var txInterceptor = new ProviderDisposeFailureTransactionInterceptor(txControl);
+            var cmdInterceptor = new UnwrappingDbCommandInterceptor();
+            var interceptors = new List<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> { txInterceptor, cmdInterceptor };
+            if (failClose)
+            {
+                interceptors.Add(new ThrowingConnectionClosingInterceptor(
+                    () => new InvalidOperationException("Simulated standalone close failure"),
+                    () => txControl.HasThrown));
+            }
+
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(interceptors)
+                .Options;
+
+            await using var interceptedDb = new RetailFlowDbContext(options);
+            interceptedDb.Database.AutoSavepointsEnabled = false;
+            if (failClose)
+            {
+                // Hold an outer open ref so CommitAsync does not close the connection before DisposeAsync() throws,
+                // ensuring CloseConnectionAsync() in finally exercises ConnectionClosingAsync.
+                await interceptedDb.Database.OpenConnectionAsync();
+            }
+            var svc = new CheckoutService(
+                interceptedDb,
+                reconciliationProbe,
+                logger,
+                TimeProvider.System);
+
+            if (failClose)
+            {
+                var caught = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    svc.CheckoutAsync(store.Id, customerId, key, cmd, CancellationToken.None));
+                Assert.Contains("Simulated standalone provider dispose failure", caught.Message);
+                Assert.Equal(0, reconciliationProbe.ScopeCreations);
+            }
+            else
+            {
+                var outcome = await svc.CheckoutAsync(store.Id, customerId, key, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Replayed, outcome.Status);
+                Assert.NotNull(outcome.Order);
+                Assert.Equal(1, reconciliationProbe.ScopeCreations);
+                Assert.Null(interceptedDb.Database.CurrentTransaction);
+                Assert.Equal(System.Data.ConnectionState.Closed, interceptedDb.Database.GetDbConnection().State);
+            }
+
+            Assert.Contains(logger.Entries, e =>
+                e.Level == Microsoft.Extensions.Logging.LogLevel.Error &&
+                e.Exception is InvalidOperationException ioe &&
+                ioe.Message.Contains("Simulated standalone provider dispose failure"));
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var row = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+            Assert.Equal(CheckoutRequestStatus.Completed, row.Status);
+            Assert.NotNull(row.OrderId);
+            Assert.Equal(1, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(2, inv.Reserved);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task F02_PostCommitCancellation_WhenInconclusive_RethrowsCancellationWithoutMarkingFailedOrRetrying()
+    {
+        var (store, prod, _, customerId) = await SeedStoreAndCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var key = $"wp05-f02-cancel-inconclusive-{Guid.NewGuid():N}";
+            var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null);
+
+            using var callerCts = new CancellationTokenSource();
+            var commitInterceptor = new CommitThrowingInterceptor(() =>
+            {
+                callerCts.Cancel();
+                return new OperationCanceledException(callerCts.Token);
+            });
+            await using var interceptedDb = CreateDbContextWithInterceptor(commitInterceptor);
+
+            var svc = new CheckoutService(
+                interceptedDb,
+                new FailingReconciliationScopeFactory(),
+                NullLogger<CheckoutService>.Instance,
+                TimeProvider.System);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                svc.CheckoutAsync(store.Id, customerId, key, cmd, callerCts.Token));
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var row = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+            Assert.Equal(CheckoutRequestStatus.InProgress, row.Status);
+            Assert.Null(row.OrderId);
+            Assert.Null(row.ResponseStatusCode);
+            Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(0, inv.Reserved);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    private sealed class CountingReconciliationScopeFactory(Func<AsyncServiceScope> innerFactory) : IServiceScopeFactory
+    {
+        private int _scopeCreations;
+        public int ScopeCreations => Volatile.Read(ref _scopeCreations);
+
+        public IServiceScope CreateScope()
+        {
+            Interlocked.Increment(ref _scopeCreations);
+            return innerFactory();
+        }
+    }
+
+    private sealed class ProviderDisposeFailureControl(Func<Exception> exceptionFactory)
+    {
+        private int _thrown;
+
+        public bool HasThrown => Volatile.Read(ref _thrown) != 0;
+
+        public Exception? TryCreateDisposeException()
+            => Interlocked.Exchange(ref _thrown, 1) == 0 ? exceptionFactory() : null;
+    }
+
+    private sealed class ProviderDisposeFailureTransactionInterceptor(ProviderDisposeFailureControl control) : DbTransactionInterceptor
+    {
+        public override ValueTask<DbTransaction> TransactionStartedAsync(
+            DbConnection connection,
+            TransactionEndEventData eventData,
+            DbTransaction result,
+            CancellationToken cancellationToken = default)
+        {
+            if (result is ThrowingDisposeDbTransaction)
+            {
+                return base.TransactionStartedAsync(connection, eventData, result, cancellationToken);
+            }
+
+            return ValueTask.FromResult<DbTransaction>(new ThrowingDisposeDbTransaction(result, control));
+        }
+    }
+
+    private sealed class ThrowingDisposeDbTransaction(DbTransaction inner, ProviderDisposeFailureControl control) : DbTransaction
+    {
+        public DbTransaction Inner => inner;
+        public override System.Data.IsolationLevel IsolationLevel => inner.IsolationLevel;
+        protected override DbConnection? DbConnection => inner.Connection;
+
+        public override void Commit() => inner.Commit();
+        public override Task CommitAsync(CancellationToken cancellationToken = default) => inner.CommitAsync(cancellationToken);
+        public override void Rollback() => inner.Rollback();
+        public override Task RollbackAsync(CancellationToken cancellationToken = default) => inner.RollbackAsync(cancellationToken);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                var ex = control.TryCreateDisposeException();
+                if (ex is not null)
+                {
+                    throw ex;
+                }
+
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            var ex = control.TryCreateDisposeException();
+            if (ex is not null)
+            {
+                throw ex;
+            }
+
+            await inner.DisposeAsync();
+        }
+    }
+
+    private sealed class UnwrappingDbCommandInterceptor : DbCommandInterceptor
+    {
+        public override DbCommand CommandCreated(CommandEndEventData eventData, DbCommand result)
+        {
+            return result is UnwrappingDbCommand ? result : new UnwrappingDbCommand(result);
+        }
+    }
+
+    private sealed class UnwrappingDbCommand(DbCommand inner) : DbCommand
+    {
+        [System.Diagnostics.CodeAnalysis.AllowNull]
+        public override string CommandText { get => inner.CommandText; set => inner.CommandText = value; }
+        public override int CommandTimeout { get => inner.CommandTimeout; set => inner.CommandTimeout = value; }
+        public override System.Data.CommandType CommandType { get => inner.CommandType; set => inner.CommandType = value; }
+        public override bool DesignTimeVisible { get => inner.DesignTimeVisible; set => inner.DesignTimeVisible = value; }
+        public override System.Data.UpdateRowSource UpdatedRowSource { get => inner.UpdatedRowSource; set => inner.UpdatedRowSource = value; }
+        protected override DbConnection? DbConnection { get => inner.Connection; set => inner.Connection = value; }
+        protected override DbParameterCollection DbParameterCollection => inner.Parameters;
+
+        protected override DbTransaction? DbTransaction
+        {
+            get => inner.Transaction;
+            set => inner.Transaction = value is ThrowingDisposeDbTransaction wrapper ? wrapper.Inner : value;
+        }
+
+        public override void Cancel() => inner.Cancel();
+        public override int ExecuteNonQuery() => inner.ExecuteNonQuery();
+        public override Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken) => inner.ExecuteNonQueryAsync(cancellationToken);
+        public override object? ExecuteScalar() => inner.ExecuteScalar();
+        public override Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken) => inner.ExecuteScalarAsync(cancellationToken);
+        public override void Prepare() => inner.Prepare();
+        public override Task PrepareAsync(CancellationToken cancellationToken = default) => inner.PrepareAsync(cancellationToken);
+        protected override DbParameter CreateDbParameter() => inner.CreateParameter();
+        protected override DbDataReader ExecuteDbDataReader(System.Data.CommandBehavior behavior) => inner.ExecuteReader(behavior);
+        protected override Task<DbDataReader> ExecuteDbDataReaderAsync(System.Data.CommandBehavior behavior, CancellationToken cancellationToken) => inner.ExecuteReaderAsync(behavior, cancellationToken);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+
+    private sealed class ThrowingConnectionClosingInterceptor(
+        Func<Exception> exceptionFactory,
+        Func<bool> shouldThrow) : DbConnectionInterceptor
+    {
+        private int _thrown;
+
+        public override ValueTask<InterceptionResult> ConnectionClosingAsync(
+            DbConnection connection,
+            ConnectionEventData eventData,
+            InterceptionResult result)
+        {
+            if (shouldThrow() && Interlocked.Exchange(ref _thrown, 1) == 0)
+            {
+                throw exceptionFactory();
+            }
+
+            return base.ConnectionClosingAsync(connection, eventData, result);
+        }
+    }
+
+    [Fact]
+    public async Task F02_PostCommitCancellation_WhenStillInProgress_RethrowsCancellationWithoutMarkingFailedOrRetrying()
+    {
+        var (store, prod, _, customerId) = await SeedStoreAndCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var key = $"wp05-f02-cancel-inprogress-{Guid.NewGuid():N}";
+            var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null);
+
+            await using var scope = _fixture.CreateAsyncScope();
+            var scopeFactory = scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>();
+            using var callerCts = new CancellationTokenSource();
+            var commitInterceptor = new CommitThrowingInterceptor(() =>
+            {
+                callerCts.Cancel();
+                return new OperationCanceledException(callerCts.Token);
+            });
+            await using var interceptedDb = CreateDbContextWithInterceptor(commitInterceptor);
+
+            var svc = new CheckoutService(
+                interceptedDb,
+                scopeFactory,
+                NullLogger<CheckoutService>.Instance,
+                TimeProvider.System);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                svc.CheckoutAsync(store.Id, customerId, key, cmd, callerCts.Token));
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var row = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+            Assert.Equal(CheckoutRequestStatus.InProgress, row.Status);
+            Assert.Null(row.OrderId);
+            Assert.Null(row.ResponseStatusCode);
+            Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(0, inv.Reserved);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    private sealed class PrimaryCommitTestException(string message) : Exception(message);
+
+    private sealed class RecordingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add((logLevel, formatter(state, exception), exception));
         }
     }
 }
