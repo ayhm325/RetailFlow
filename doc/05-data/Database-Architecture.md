@@ -8,7 +8,7 @@ Product Host يستخدم EF Core SQL Server provider من package version `10.0
 
 ```mermaid
 erDiagram
-  %% Physical Foreign Keys (28 enforced in SQL Server)
+  %% Physical Foreign Keys (29 enforced in SQL Server)
   Currencies ||--o{ StoreSettings : "FK_StoreSettings_Currencies_CurrencyCode"
   Currencies ||--o{ Orders : "FK_Orders_Currencies_CurrencyCode"
   Stores ||--o| StoreSettings : "FK_StoreSettings_Stores_StoreId"
@@ -21,6 +21,7 @@ erDiagram
   Categories ||--o{ Products : "FK_Products_Categories_StoreId_CategoryId"
   Products ||--o| InventoryItems : "FK_InventoryItems_Products_StoreId_ProductId"
   Products ||--o{ ProductImages : "FK_ProductImages_Products_StoreId_ProductId"
+  Products ||--o{ CartItems : "FK_CartItems_Products_StoreId_ProductId"
   Products ||--o{ InventoryAdjustments : "FK_InventoryAdjustments_Products_StoreId_ProductId"
   Carts ||--o{ CartItems : "FK_CartItems_Carts_StoreId_CartId (Cascade)"
   Orders ||--o{ OrderItems : "FK_OrderItems_Orders_StoreId_OrderId"
@@ -42,7 +43,6 @@ erDiagram
   Stores |o..o{ AspNetUsers : "logical StoreId (nullable: PlatformAdmin)"
   Stores |o..o{ SessionTickets : "logical StoreId (nullable: PlatformAdmin)"
   AspNetUsers ||..o{ SessionTickets : "logical UserId"
-  Products ||..o{ CartItems : "logical (StoreId, ProductId)"
   AspNetUsers ||..o{ Carts : "logical CustomerId"
   AspNetUsers ||..o{ CheckoutRequests : "logical CustomerId"
   Orders |o..o{ CheckoutRequests : "logical (StoreId, OrderId) (nullable)"
@@ -80,7 +80,7 @@ erDiagram
   }
 ```
 
-> **ملاحظة التدقيق (Phase 7.0 / 7.0.1):** الخطوط المتصلة (`||--o{`, `||--o|`, `|o--o{`) تمثل **Physical Foreign Keys** الفعلية في SQL Server (`28` قيداً)، بينما الخطوط المتقطعة (`||..o{`, `|o..o{`) تمثل **Selected Logical & Historical References** بدون FK في قاعدة البيانات (وليست قائمة شاملة لكل المراجع التاريخية مثل `ActorUserId` و`ResolvedByUserId` و`OrderItem.ProductId`). جدول `DataProtectionKeys` مستقل تماماً ولا يحتوي على أي self-referencing FK. راجع [Relationship-Integrity-Audit.md](./Relationship-Integrity-Audit.md) للتصنيف الكامل لكل علاقة.
+> **ملاحظة التدقيق (Phase 7.0 / 7.0.1 / WP-04):** الخطوط المتصلة (`||--o{`, `||--o|`, `|o--o{`) تمثل **Physical Foreign Keys** الفعلية في SQL Server (`29` قيداً بعد إضافة `FK_CartItems_Products_StoreId_ProductId` في `WP-04`)، بينما الخطوط المتقطعة (`||..o{`, `|o..o{`) تمثل **Selected Logical & Historical References** بدون FK في قاعدة البيانات (وليست قائمة شاملة لكل المراجع التاريخية مثل `ActorUserId` و`ResolvedByUserId` و`OrderItem.ProductId`). جدول `DataProtectionKeys` مستقل تماماً ولا يحتوي على أي self-referencing FK. راجع [Relationship-Integrity-Audit.md](./Relationship-Integrity-Audit.md) للتصنيف الكامل لكل علاقة.
 
 ## 3. Tenant isolation في البيانات
 
