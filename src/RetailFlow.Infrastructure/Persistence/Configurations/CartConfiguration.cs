@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
+using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Orders;
 using RetailFlow.Domain.Stores;
 
@@ -54,5 +55,12 @@ internal sealed class CartItemConfiguration : IEntityTypeConfiguration<CartItem>
         builder.HasIndex(x => new { x.StoreId, x.CartId, x.ProductId })
             .IsUnique()
             .HasDatabaseName("UX_CartItems_StoreId_CartId_ProductId");
+
+        builder.HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(x => new { x.StoreId, x.ProductId })
+            .HasPrincipalKey(x => new { x.StoreId, x.Id })
+            .HasConstraintName("FK_CartItems_Products_StoreId_ProductId")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

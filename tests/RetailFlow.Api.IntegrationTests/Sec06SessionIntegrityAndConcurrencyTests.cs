@@ -512,8 +512,10 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
     [Fact]
     public async Task CookieHandlerIntegration_SlidingRenewalWorks_AndDeletedSessionDuringRenewalThrowsWithoutReissuingCookie()
     {
-        var t0 = DateTimeOffset.Parse("2026-11-29T12:00:00.0000000+00:00", CultureInfo.InvariantCulture);
-        var tp = new MutableTimeProvider(t0);
+        // The server uses the injected TimeProvider while .NET CookieContainer checks expiration against system UTC.
+        // Align test start to system UTC so the 12h session cookie is not already expired client-side.
+        var testStartUtc = DateTimeOffset.UtcNow;
+        var tp = new MutableTimeProvider(testStartUtc);
         await using var factory = CreateProductionFactory(tp);
         var (storeId, slug, userId, email) = await SeedStoreAndCustomerAsync(factory, "sec06-cookie");
 
@@ -533,7 +535,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
             // Advance past half of Customer 12h idle lifetime -> triggers CookieAuthenticationHandler.FinishResponseAsync -> RenewAsync
-            tp.SetUtcNow(t0.AddHours(7));
+            tp.SetUtcNow(testStartUtc.AddHours(7));
             using var meResp = await client.GetAsync($"/api/stores/{slug}/auth/me");
             Assert.Equal(HttpStatusCode.OK, meResp.StatusCode);
             Assert.True(meResp.Headers.TryGetValues("Set-Cookie", out var setCookies));
@@ -616,8 +618,10 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
     [Fact]
     public async Task CookieHandler_TestE_HandleSignInAsyncConflict_Returns401AndDeletesCookieWhenSessionDeletedMidSignIn()
     {
-        var t0 = DateTimeOffset.Parse("2026-11-29T12:00:00.0000000+00:00", CultureInfo.InvariantCulture);
-        var tp = new MutableTimeProvider(t0);
+        // The server uses the injected TimeProvider while .NET CookieContainer checks expiration against system UTC.
+        // Align test start to system UTC (truncated to whole seconds so IssuedUtc == GetUtcNow() until explicitly advanced).
+        var testStartUtc = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        var tp = new MutableTimeProvider(testStartUtc);
         await using var factory = CreateProductionFactory(tp).WithWebHostBuilder(b =>
         {
             b.ConfigureServices(services =>
@@ -657,7 +661,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
             var setupDto = await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>();
             var secret = System.Web.HttpUtility.ParseQueryString(new Uri(setupDto!.AuthenticatorUri).Query)["secret"]!;
-            var code = TotpCryptoHelper.ComputeTotpForTime(secret, t0).ToString("D6");
+            var code = TotpCryptoHelper.ComputeTotpForTime(secret, testStartUtc).ToString("D6");
 
             using var enableResp = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/2fa/enable",

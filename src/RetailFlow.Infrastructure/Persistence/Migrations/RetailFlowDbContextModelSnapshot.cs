@@ -624,6 +624,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("StoreId", "ProductId");
+
                     b.HasIndex("StoreId", "CartId", "ProductId")
                         .IsUnique()
                         .HasDatabaseName("UX_CartItems_StoreId_CartId_ProductId");
@@ -1563,6 +1565,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("StoreId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("RetailFlow.Domain.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CartItems_Products_StoreId_ProductId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.CheckoutRequest", b =>
