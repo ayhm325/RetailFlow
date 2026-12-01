@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -6,10 +7,13 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Orders;
@@ -502,5 +506,340 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
             await db.SessionTickets.Where(t => t.UserId == adminId).ExecuteDeleteAsync();
             await db.Users.Where(u => u.Id == adminId).ExecuteDeleteAsync();
         }
+    }
+
+    private sealed class OrderBeforeFenceInterceptor(
+        string competingConnectionString,
+        Guid storeId,
+        string idempotencyKey,
+        Guid competingClaimToken) : DbCommandInterceptor
+    {
+        public bool OrderInsertedBeforeFinalUpdate { get; private set; }
+        public bool FinalUpdateObserved { get; private set; }
+        public int CompetingRowsUpdated { get; private set; }
+        public int FinalUpdateRowsAffected { get; private set; } = -1;
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (IsFinalCheckoutFenceUpdate(command.CommandText))
+            {
+                FinalUpdateObserved = true;
+                var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                    .UseSqlServer(competingConnectionString)
+                    .Options;
+                await using var competingDb = new RetailFlowDbContext(options);
+                CompetingRowsUpdated = await competingDb.CheckoutRequests
+                    .Where(r => r.StoreId == storeId && r.IdempotencyKey == idempotencyKey && r.Status == CheckoutRequestStatus.InProgress)
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(r => r.ClaimToken, competingClaimToken),
+                        CancellationToken.None);
+            }
+
+            return await base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<int> NonQueryExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("INSERT INTO [Orders]", StringComparison.OrdinalIgnoreCase) && !FinalUpdateObserved)
+            {
+                OrderInsertedBeforeFinalUpdate = true;
+            }
+
+            if (IsFinalCheckoutFenceUpdate(command.CommandText))
+            {
+                FinalUpdateRowsAffected = result;
+            }
+
+            return base.NonQueryExecutedAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("INSERT INTO [Orders]", StringComparison.OrdinalIgnoreCase) && !FinalUpdateObserved)
+            {
+                OrderInsertedBeforeFinalUpdate = true;
+            }
+
+            return base.ReaderExecutedAsync(command, eventData, result, cancellationToken);
+        }
+
+        private static bool IsFinalCheckoutFenceUpdate(string sql) =>
+            sql.Contains("UPDATE", StringComparison.OrdinalIgnoreCase) &&
+            sql.Contains("[CheckoutRequests]", StringComparison.OrdinalIgnoreCase) &&
+            sql.Contains("[CompletedAtUtc]", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class SqlCommandCaptureInterceptor : DbCommandInterceptor
+    {
+        public List<string> Commands { get; } = [];
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            Commands.Add(command.CommandText);
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Commands.Add(command.CommandText);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task TestA_TemporaryCompositeFk_EnforcesOrderPersistenceBeforeCheckoutRequestCompletion()
+    {
+        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        var connStr = tempDb.TargetConnectionString;
+        var options = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
+
+        await using (var db = new RetailFlowDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+        }
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = DateTimeOffset.UtcNow;
+        var store = Store.Create(Guid.NewGuid(), "WP05 FK Shop", $"wp05-fk-{suffix}", StoreType.Physical, StoreStatus.Active, now);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, true);
+        var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", "cat", true, 1);
+        var prod = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Beans", 12.000m, settings, Jod, ProductStatus.Published, now);
+        var inv = InventoryItem.Create(Guid.NewGuid(), store.Id, prod.Id, onHand: 10, reserved: 0);
+        var customerId = Guid.NewGuid();
+        var cart = Cart.Create(Guid.NewGuid(), store.Id, customerId, now);
+        var cartItem = CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, prod.Id, 2);
+
+        await using (var db = new RetailFlowDbContext(options))
+        {
+            if (!await db.Currencies.AnyAsync(c => c.Code == "JOD"))
+            {
+                db.Currencies.Add(Jod);
+            }
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.Add(cat);
+            db.Products.Add(prod);
+            db.InventoryItems.Add(inv);
+            db.Carts.Add(cart);
+            db.CartItems.Add(cartItem);
+            await db.SaveChangesAsync();
+
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE dbo.CheckoutRequests
+                ADD CONSTRAINT FK_CheckoutRequests_Orders_StoreId_OrderId
+                FOREIGN KEY (StoreId, OrderId)
+                REFERENCES dbo.Orders (StoreId, Id)
+                ON DELETE NO ACTION;
+                """);
+        }
+
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddDbContext<RetailFlowDbContext>(o => o.UseSqlServer(connStr));
+            await using var sp = services.BuildServiceProvider();
+            await using var scope = sp.CreateAsyncScope();
+
+            var svc = new CheckoutService(
+                scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>(),
+                scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<CheckoutService>.Instance,
+                TimeProvider.System);
+
+            var key = $"wp05-fk-{Guid.NewGuid():N}";
+            var result = await svc.CheckoutAsync(store.Id, customerId, key, new CheckoutCommand(FulfillmentMode.Pickup, null, null), CancellationToken.None);
+
+            Assert.Equal(CheckoutOutcomeStatus.Created, result.Status);
+            Assert.NotNull(result.Order);
+
+            await using var verifyDb = new RetailFlowDbContext(options);
+            var order = await verifyDb.Orders.AsNoTracking().SingleAsync(o => o.StoreId == store.Id && o.Id == result.Order!.Id);
+            var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+            Assert.Equal(CheckoutRequestStatus.Completed, claim.Status);
+            Assert.Equal(order.Id, claim.OrderId);
+        }
+        finally
+        {
+            await using var cleanupDb = new RetailFlowDbContext(options);
+            await cleanupDb.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.FK_CheckoutRequests_Orders_StoreId_OrderId', N'F') IS NOT NULL
+                    ALTER TABLE dbo.CheckoutRequests DROP CONSTRAINT FK_CheckoutRequests_Orders_StoreId_OrderId;
+                """);
+            var fkExists = await cleanupDb.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.foreign_keys WHERE name = N'FK_CheckoutRequests_Orders_StoreId_OrderId'")
+                .SingleAsync();
+            Assert.Equal(0, fkExists);
+        }
+    }
+
+    [Fact]
+    public async Task TestB_Scenario42_LeaseChangesAfterFirstSaveChanges_RollsBackAllWrites()
+    {
+        var (store, prod, customerId) = await SeedStoreWithCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var idempotencyKey = $"wp05-s42-{Guid.NewGuid():N}";
+            var competingToken = Guid.NewGuid();
+            var interceptor = new OrderBeforeFenceInterceptor(_fixture.ConnectionString, store.Id, idempotencyKey, competingToken);
+
+            var dbOptions = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(interceptor)
+                .Options;
+
+            await using var scope = _fixture.CreateAsyncScope();
+            await using var interceptedDb = new RetailFlowDbContext(dbOptions);
+            var svc = new CheckoutService(
+                interceptedDb,
+                scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<CheckoutService>.Instance,
+                TimeProvider.System);
+
+            var result = await svc.CheckoutAsync(store.Id, customerId, idempotencyKey, new CheckoutCommand(FulfillmentMode.Pickup, null, null), CancellationToken.None);
+
+            Assert.True(interceptor.OrderInsertedBeforeFinalUpdate, "Order INSERT must occur before final CheckoutRequests UPDATE.");
+            Assert.Equal(1, interceptor.CompetingRowsUpdated);
+            Assert.Equal(0, interceptor.FinalUpdateRowsAffected);
+            Assert.Equal(CheckoutOutcomeStatus.ConcurrentInFlight, result.Status);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+            Assert.Equal(0, await verifyDb.OrderItems.CountAsync(oi => oi.StoreId == store.Id));
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(0, inv.Reserved);
+            Assert.Equal(1, await verifyDb.CartItems.CountAsync(ci => ci.StoreId == store.Id));
+            var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == idempotencyKey);
+            Assert.Equal(competingToken, claim.ClaimToken);
+            Assert.Equal(CheckoutRequestStatus.InProgress, claim.Status);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TestF_SaveChangesConcurrencyConflict_WithMarsDisabledAndEnabled_RollsBackEntireTransaction(bool enableMars)
+    {
+        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        var connBuilder = new SqlConnectionStringBuilder(tempDb.TargetConnectionString)
+        {
+            MultipleActiveResultSets = enableMars
+        };
+        var connStr = connBuilder.ConnectionString;
+        var options = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
+
+        await using (var db = new RetailFlowDbContext(options))
+        {
+            await db.Database.MigrateAsync();
+        }
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = DateTimeOffset.UtcNow;
+        var store = Store.Create(Guid.NewGuid(), "WP05 MARS Shop", $"wp05-mars-{suffix}", StoreType.Physical, StoreStatus.Active, now);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, true);
+        var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", "cat", true, 1);
+        var prod = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Beans", 12.000m, settings, Jod, ProductStatus.Published, now);
+        var inv = InventoryItem.Create(Guid.NewGuid(), store.Id, prod.Id, onHand: 10, reserved: 0);
+        var customerId = Guid.NewGuid();
+        var cart = Cart.Create(Guid.NewGuid(), store.Id, customerId, now);
+        var cartItem = CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, prod.Id, 2);
+
+        await using (var db = new RetailFlowDbContext(options))
+        {
+            if (!await db.Currencies.AnyAsync(c => c.Code == "JOD"))
+            {
+                db.Currencies.Add(Jod);
+            }
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.Add(cat);
+            db.Products.Add(prod);
+            db.InventoryItems.Add(inv);
+            db.Carts.Add(cart);
+            db.CartItems.Add(cartItem);
+            await db.SaveChangesAsync();
+        }
+
+        var capture = new SqlCommandCaptureInterceptor();
+        var efLogs = new List<string>();
+        var hook = new BarrierFinalizationHook();
+        var idempotencyKey = $"wp05-mars-{enableMars}-{Guid.NewGuid():N}";
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<RetailFlowDbContext>(o => o.UseSqlServer(connStr));
+        await using var sp = services.BuildServiceProvider();
+        await using var scope = sp.CreateAsyncScope();
+
+        var interceptedOptions = new DbContextOptionsBuilder<RetailFlowDbContext>()
+            .UseSqlServer(connStr)
+            .AddInterceptors(capture)
+            .LogTo(msg => efLogs.Add(msg), LogLevel.Debug)
+            .Options;
+        await using var interceptedDb = new RetailFlowDbContext(interceptedOptions);
+
+        var svc = new CheckoutService(
+            interceptedDb,
+            scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<CheckoutService>.Instance,
+            TimeProvider.System,
+            hook);
+
+        var task = svc.CheckoutAsync(store.Id, customerId, idempotencyKey, new CheckoutCommand(FulfillmentMode.Pickup, null, null), CancellationToken.None);
+        await hook.Entered.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await using (var competingDb = new RetailFlowDbContext(options))
+        {
+            await competingDb.InventoryItems
+                .Where(i => i.ProductId == prod.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.OnHand, 9));
+        }
+
+        hook.Release();
+        var result = await task;
+        Assert.Equal(CheckoutOutcomeStatus.ConcurrencyConflict, result.Status);
+
+        Assert.Contains(capture.Commands, c => c.Contains("INSERT INTO [Orders]", StringComparison.OrdinalIgnoreCase));
+        if (enableMars)
+        {
+            Assert.DoesNotContain(efLogs, l => l.Contains("CreatedTransactionSavepoint", StringComparison.OrdinalIgnoreCase) || l.Contains("Created savepoint", StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            Assert.Contains(efLogs, l => l.Contains("CreatedTransactionSavepoint", StringComparison.OrdinalIgnoreCase) || l.Contains("Created savepoint", StringComparison.OrdinalIgnoreCase));
+        }
+
+        await using var verifyDb = new RetailFlowDbContext(options);
+        Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
+        Assert.Equal(0, await verifyDb.OrderItems.CountAsync(oi => oi.StoreId == store.Id));
+        var reloadedInv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+        Assert.Equal(0, reloadedInv.Reserved);
+        Assert.Equal(1, await verifyDb.CartItems.CountAsync(ci => ci.StoreId == store.Id));
+        var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == idempotencyKey);
+        Assert.Equal(CheckoutRequestStatus.Failed, claim.Status);
     }
 }

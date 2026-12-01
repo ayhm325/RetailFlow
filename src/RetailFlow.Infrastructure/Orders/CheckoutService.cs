@@ -120,13 +120,20 @@ public sealed class CheckoutService : ICheckoutService
 
         var activeClaim = acquiredClaim!.Value;
 
-        // Step 2: Execute single atomic transaction (Fenced CheckoutRequest completion + Order + OrderItems + InventoryItems + CartItems)
+        // Step 2: Prepare domain mutations before transaction, then execute single atomic transaction
+        // (SaveChangesAsync -> Fenced CheckoutRequest completion -> CommitAsync).
+        var txStarted = false;
         var commitAttempted = false;
+        var commitConfirmed = false;
+        var rollbackAttempted = false;
+        var rollbackConfirmed = false;
+        var leaseLost = false;
+        var transactionCleanupUnconfirmed = false;
         try
         {
             if (cart is null || cart.Items.Count == 0)
             {
-                await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                 return new CheckoutResult(CheckoutOutcomeStatus.BusinessRuleFailed, null, "Cart is empty.");
             }
 
@@ -137,7 +144,7 @@ public sealed class CheckoutService : ICheckoutService
 
             if (store?.Settings?.Currency is null || !store.IsPubliclyAccessible)
             {
-                await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                 return new CheckoutResult(CheckoutOutcomeStatus.BusinessRuleFailed, null, "Store is not active.");
             }
 
@@ -147,7 +154,7 @@ public sealed class CheckoutService : ICheckoutService
             {
                 if (!command.DeliveryZoneId.HasValue)
                 {
-                    await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
                     return new CheckoutResult(CheckoutOutcomeStatus.ValidationFailed, null, "DeliveryZoneId is required.");
                 }
 
@@ -159,7 +166,7 @@ public sealed class CheckoutService : ICheckoutService
 
                 if (zone is null)
                 {
-                    await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                     return new CheckoutResult(CheckoutOutcomeStatus.BusinessRuleFailed, null, "Selected delivery zone is unavailable.");
                 }
 
@@ -184,41 +191,76 @@ public sealed class CheckoutService : ICheckoutService
                     !product.Category.IsActive ||
                     product.InventoryItem is null)
                 {
-                    await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                     return new CheckoutResult(
                         CheckoutOutcomeStatus.BusinessRuleFailed,
                         null,
                         "One or more items in your cart are unavailable. Please review your cart and retry.");
                 }
 
-                product.InventoryItem.Reserve(cartItem.Quantity);
-                orderItems.Add(OrderItem.Create(
-                    Guid.NewGuid(),
-                    storeId,
-                    orderId,
-                    product.Id,
-                    product.Name,
-                    product.Sku,
-                    product.Price,
-                    cartItem.Quantity,
-                    store.Settings.Currency));
+                try
+                {
+                    product.InventoryItem.Reserve(cartItem.Quantity);
+                    orderItems.Add(OrderItem.Create(
+                        Guid.NewGuid(),
+                        storeId,
+                        orderId,
+                        product.Id,
+                        product.Name,
+                        product.Sku,
+                        product.Price,
+                        cartItem.Quantity,
+                        store.Settings.Currency));
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Checkout domain rule rejected before transaction for StoreId={StoreId} ClaimId={ClaimId}.",
+                        storeId,
+                        activeClaim.ClaimId);
+
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                    return new CheckoutResult(
+                        CheckoutOutcomeStatus.BusinessRuleFailed,
+                        null,
+                        "Checkout could not be completed because order preconditions or item availability were not satisfied.");
+                }
             }
 
-            var orderNumber = $"RF-{now:yyyyMMdd}-{orderId.ToString("N")[..8].ToUpperInvariant()}";
-            var order = Order.Create(
-                orderId,
-                store,
-                store.Settings,
-                store.Settings.Currency,
-                customerId,
-                orderNumber,
-                command.FulfillmentMode,
-                orderItems,
-                deliveryFee,
-                command.DeliveryZoneId,
-                zoneName,
-                command.DeliveryAddress,
-                now);
+            Order order;
+            try
+            {
+                var orderNumber = $"RF-{now:yyyyMMdd}-{orderId.ToString("N")[..8].ToUpperInvariant()}";
+                order = Order.Create(
+                    orderId,
+                    store,
+                    store.Settings,
+                    store.Settings.Currency,
+                    customerId,
+                    orderNumber,
+                    command.FulfillmentMode,
+                    orderItems,
+                    deliveryFee,
+                    command.DeliveryZoneId,
+                    zoneName,
+                    command.DeliveryAddress,
+                    now);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Checkout order creation rejected before transaction for StoreId={StoreId} ClaimId={ClaimId}.",
+                    storeId,
+                    activeClaim.ClaimId);
+
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                return new CheckoutResult(
+                    CheckoutOutcomeStatus.BusinessRuleFailed,
+                    null,
+                    "Checkout could not be completed because order preconditions or item availability were not satisfied.");
+            }
 
             _dbContext.Orders.Add(order);
             _dbContext.CartItems.RemoveRange(cart.Items);
@@ -228,50 +270,169 @@ public sealed class CheckoutService : ICheckoutService
                 await _finalizationHook.OnBeforeFinalizationAsync(activeClaim.ClaimId, activeClaim.ClaimToken, cancellationToken);
             }
 
-            await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            txStarted = true;
+            _logger.LogInformation(
+                "Checkout transaction started for StoreId={StoreId} ClaimId={ClaimId}.",
+                storeId,
+                activeClaim.ClaimId);
 
-            var completionNow = _timeProvider.GetUtcNow();
-            var completedRetention = completionNow.Add(CheckoutRequest.DefaultRetentionDuration);
-            var fencedRows = await _dbContext.CheckoutRequests
-                .Where(r =>
-                    r.Id == activeClaim.ClaimId &&
-                    r.ClaimToken == activeClaim.ClaimToken &&
-                    r.Status == CheckoutRequestStatus.InProgress &&
-                    r.LeaseExpiresAtUtc > completionNow)
-                .ExecuteUpdateAsync(
-                    s => s
-                        .SetProperty(r => r.OrderId, order.Id)
-                        .SetProperty(r => r.ResponseStatusCode, 201)
-                        .SetProperty(r => r.Status, CheckoutRequestStatus.Completed)
-                        .SetProperty(r => r.CompletedAtUtc, completionNow)
-                        .SetProperty(r => r.ExpiresAtUtc, completedRetention),
-                    cancellationToken);
-
-            if (fencedRows == 0)
+            Exception? primaryTxException = null;
+            try
             {
-                await tx.RollbackAsync(cancellationToken);
-                _dbContext.ChangeTracker.Clear();
+                await _dbContext.SaveChangesAsync(cancellationToken);
 
-                var reconciled = await ReconcileInNewScopeAsync(storeId, activeClaim.ClaimId);
-                if (reconciled.Status == ReconciliationStatus.Completed && reconciled.Order is not null)
+                var completionNow = _timeProvider.GetUtcNow();
+                var completedRetention = completionNow.Add(CheckoutRequest.DefaultRetentionDuration);
+                var fencedRows = await _dbContext.CheckoutRequests
+                    .Where(r =>
+                        r.Id == activeClaim.ClaimId &&
+                        r.ClaimToken == activeClaim.ClaimToken &&
+                        r.Status == CheckoutRequestStatus.InProgress &&
+                        r.LeaseExpiresAtUtc > completionNow)
+                    .ExecuteUpdateAsync(
+                        s => s
+                            .SetProperty(r => r.OrderId, order.Id)
+                            .SetProperty(r => r.ResponseStatusCode, 201)
+                            .SetProperty(r => r.Status, CheckoutRequestStatus.Completed)
+                            .SetProperty(r => r.CompletedAtUtc, completionNow)
+                            .SetProperty(r => r.ExpiresAtUtc, completedRetention),
+                        cancellationToken);
+
+                _logger.LogInformation(
+                    "Checkout finalization fence executed for StoreId={StoreId} ClaimId={ClaimId} RowsAffected={RowsAffected}.",
+                    storeId,
+                    activeClaim.ClaimId,
+                    fencedRows);
+
+                if (fencedRows == 1)
                 {
-                    return new CheckoutResult(CheckoutOutcomeStatus.Replayed, reconciled.Order);
+                    commitAttempted = true;
+                    await tx.CommitAsync(cancellationToken);
+                    commitConfirmed = true;
+                }
+                else if (fencedRows == 0)
+                {
+                    leaseLost = true;
+                    rollbackAttempted = true;
+                    await tx.RollbackAsync(CancellationToken.None);
+                    rollbackConfirmed = true;
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        $"Checkout finalization affected an unexpected number of rows ({fencedRows}) for ClaimId={activeClaim.ClaimId}.");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!commitAttempted && !rollbackAttempted)
+                {
+                    rollbackAttempted = true;
+                    try
+                    {
+                        await tx.RollbackAsync(CancellationToken.None);
+                        rollbackConfirmed = true;
+                    }
+                    catch (Exception rollbackEx)
+                    {
+                        rollbackConfirmed = false;
+                        _logger.LogError(
+                            rollbackEx,
+                            "Checkout explicit rollback failed for StoreId={StoreId} ClaimId={ClaimId} after {OriginalExceptionType}.",
+                            storeId,
+                            activeClaim.ClaimId,
+                            ex.GetType().Name);
+                        primaryTxException = new AggregateException(
+                            "Checkout transaction failed and explicit rollback also failed.",
+                            ex,
+                            rollbackEx);
+                        throw primaryTxException;
+                    }
                 }
 
-                return new CheckoutResult(
-                    CheckoutOutcomeStatus.ConcurrentInFlight,
-                    null,
-                    "Checkout lease expired or was reclaimed by another request.");
+                primaryTxException = ex;
+                throw;
+            }
+            finally
+            {
+                try
+                {
+                    await tx.DisposeAsync();
+                }
+                catch (Exception disposeEx)
+                {
+                    if (primaryTxException is not null)
+                    {
+                        _logger.LogError(
+                            disposeEx,
+                            "Checkout transaction disposal failed for StoreId={StoreId} ClaimId={ClaimId} after {PrimaryExceptionType}.",
+                            storeId,
+                            activeClaim.ClaimId,
+                            primaryTxException.GetType().Name);
+                        primaryTxException.Data["TransactionDisposeException"] = disposeEx.ToString();
+                    }
+                    else
+                    {
+                        _logger.LogError(
+                            disposeEx,
+                            "Checkout transaction disposal failed for StoreId={StoreId} ClaimId={ClaimId}.",
+                            storeId,
+                            activeClaim.ClaimId);
+                    }
+
+                    try
+                    {
+                        await _dbContext.Database.CloseConnectionAsync();
+                    }
+                    catch (Exception closeEx)
+                    {
+                        _logger.LogError(
+                            closeEx,
+                            "Checkout fallback connection close failed for StoreId={StoreId} ClaimId={ClaimId} after transaction disposal failure.",
+                            storeId,
+                            activeClaim.ClaimId);
+                        var targetException = primaryTxException ?? disposeEx;
+                        targetException.Data["TransactionCloseException"] = closeEx.ToString();
+                    }
+
+                    transactionCleanupUnconfirmed =
+                        _dbContext.Database.CurrentTransaction is not null ||
+                        _dbContext.Database.GetDbConnection().State != ConnectionState.Closed;
+
+                    if (primaryTxException is null)
+                    {
+                        throw;
+                    }
+                }
             }
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
-            commitAttempted = true;
-            await tx.CommitAsync(cancellationToken);
+            if (commitConfirmed)
+            {
+                return new CheckoutResult(CheckoutOutcomeStatus.Created, OrderService.Map(order));
+            }
 
-            return new CheckoutResult(CheckoutOutcomeStatus.Created, OrderService.Map(order));
+            // Lease lost (fencedRows == 0) and explicit rollback confirmed after transaction disposal: reconcile in a fresh scope.
+            var leaseLostReconciled = await ReconcileInNewScopeAsync(storeId, activeClaim.ClaimId);
+            if (leaseLostReconciled.Status == ReconciliationStatus.Completed && leaseLostReconciled.Order is not null)
+            {
+                return new CheckoutResult(CheckoutOutcomeStatus.Replayed, leaseLostReconciled.Order);
+            }
+
+            return new CheckoutResult(
+                CheckoutOutcomeStatus.ConcurrentInFlight,
+                null,
+                "Checkout lease expired or was reclaimed by another request.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            if (transactionCleanupUnconfirmed)
+            {
+                throw;
+            }
+
+            // When the caller cancelled the request, still return Replayed if the transaction actually committed;
+            // otherwise propagate cancellation without marking an uncertain claim Failed or retrying Order/Inventory.
             var reconciled = await ReconcileInNewScopeAsync(storeId, activeClaim.ClaimId);
             if (reconciled.Status == ReconciliationStatus.Completed && reconciled.Order is not null)
             {
@@ -282,10 +443,18 @@ public sealed class CheckoutService : ICheckoutService
         }
         catch (DbUpdateConcurrencyException ex)
         {
+            if (transactionCleanupUnconfirmed)
+            {
+                _logger.LogError(
+                    ex,
+                    "Checkout transaction cleanup unconfirmed after DbUpdateConcurrencyException for StoreId={StoreId} ClaimId={ClaimId}; skipping reconciliation.",
+                    storeId,
+                    activeClaim.ClaimId);
+                throw;
+            }
+
             var isExpectedBusinessConflict = ex.Entries.Count > 0 &&
                 ex.Entries.All(e => e.Entity is InventoryItem or Cart or CartItem);
-
-            _dbContext.ChangeTracker.Clear();
 
             var reconciled = await ReconcileInNewScopeAsync(storeId, activeClaim.ClaimId);
             if (reconciled.Status == ReconciliationStatus.Completed && reconciled.Order is not null)
@@ -293,17 +462,9 @@ public sealed class CheckoutService : ICheckoutService
                 return new CheckoutResult(CheckoutOutcomeStatus.Replayed, reconciled.Order);
             }
 
-            if (commitAttempted && reconciled.Status is ReconciliationStatus.StillInProgress or ReconciliationStatus.Inconclusive)
+            if (TryResolvePendingOutcome(txStarted, commitAttempted, leaseLost, rollbackConfirmed, reconciled, out var pendingResult))
             {
-                if (reconciled.Status == ReconciliationStatus.StillInProgress)
-                {
-                    return new CheckoutResult(
-                        CheckoutOutcomeStatus.ConcurrentInFlight,
-                        null,
-                        "Checkout outcome is pending verification. Please retry with the same Idempotency-Key.");
-                }
-
-                throw;
+                return pendingResult;
             }
 
             if (isExpectedBusinessConflict)
@@ -314,7 +475,10 @@ public sealed class CheckoutService : ICheckoutService
                     storeId,
                     activeClaim.ClaimId);
 
-                await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 409, cancellationToken);
+                if (CanMarkClaimFailed(txStarted, commitAttempted, rollbackConfirmed))
+                {
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 409, cancellationToken);
+                }
 
                 return new CheckoutResult(
                     CheckoutOutcomeStatus.ConcurrencyConflict,
@@ -328,46 +492,11 @@ public sealed class CheckoutService : ICheckoutService
                 storeId,
                 activeClaim.ClaimId);
 
-            await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 500, CancellationToken.None);
+            if (CanMarkClaimFailed(txStarted, commitAttempted, rollbackConfirmed))
+            {
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 500, CancellationToken.None);
+            }
             throw;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
-        {
-            _logger.LogWarning(
-                ex,
-                "Checkout business rule rejected for StoreId={StoreId} ClaimId={ClaimId}.",
-                storeId,
-                activeClaim.ClaimId);
-
-            _dbContext.ChangeTracker.Clear();
-
-            var reconciled = await ReconcileInNewScopeAsync(storeId, activeClaim.ClaimId);
-            if (reconciled.Status == ReconciliationStatus.Completed && reconciled.Order is not null)
-            {
-                return new CheckoutResult(CheckoutOutcomeStatus.Replayed, reconciled.Order);
-            }
-
-            if (commitAttempted &&
-                (reconciled.Status == ReconciliationStatus.StillInProgress ||
-                 reconciled.Status == ReconciliationStatus.Inconclusive))
-            {
-                if (reconciled.Status == ReconciliationStatus.StillInProgress)
-                {
-                    return new CheckoutResult(
-                        CheckoutOutcomeStatus.ConcurrentInFlight,
-                        null,
-                        "Checkout outcome is pending verification. Please retry with the same Idempotency-Key.");
-                }
-
-                throw;
-            }
-
-            await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
-
-            return new CheckoutResult(
-                CheckoutOutcomeStatus.BusinessRuleFailed,
-                null,
-                "Checkout could not be completed because order preconditions or item availability were not satisfied.");
         }
         catch (Exception ex)
         {
@@ -377,7 +506,10 @@ public sealed class CheckoutService : ICheckoutService
                 storeId,
                 activeClaim.ClaimId);
 
-            _dbContext.ChangeTracker.Clear();
+            if (transactionCleanupUnconfirmed)
+            {
+                throw;
+            }
 
             var reconciled = await ReconcileInNewScopeAsync(storeId, activeClaim.ClaimId);
             if (reconciled.Status == ReconciliationStatus.Completed && reconciled.Order is not null)
@@ -385,22 +517,42 @@ public sealed class CheckoutService : ICheckoutService
                 return new CheckoutResult(CheckoutOutcomeStatus.Replayed, reconciled.Order);
             }
 
-            if (commitAttempted && reconciled.Status is ReconciliationStatus.StillInProgress or ReconciliationStatus.Inconclusive)
+            if (TryResolvePendingOutcome(txStarted, commitAttempted, leaseLost, rollbackConfirmed, reconciled, out var pendingResult))
             {
-                if (reconciled.Status == ReconciliationStatus.StillInProgress)
-                {
-                    return new CheckoutResult(
-                        CheckoutOutcomeStatus.ConcurrentInFlight,
-                        null,
-                        "Checkout outcome is pending verification. Please retry with the same Idempotency-Key.");
-                }
-
-                throw;
+                return pendingResult;
             }
 
-            await TryMarkClaimFailedIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 500, CancellationToken.None);
+            if (CanMarkClaimFailed(txStarted, commitAttempted, rollbackConfirmed))
+            {
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 500, CancellationToken.None);
+            }
             throw;
         }
+    }
+
+    private static bool CanMarkClaimFailed(bool txStarted, bool commitAttempted, bool rollbackConfirmed) =>
+        !txStarted || (rollbackConfirmed && !commitAttempted);
+
+    private static bool TryResolvePendingOutcome(
+        bool txStarted,
+        bool commitAttempted,
+        bool leaseLost,
+        bool rollbackConfirmed,
+        ReconciliationResult reconciled,
+        out CheckoutResult result)
+    {
+        if ((commitAttempted || leaseLost || (txStarted && !rollbackConfirmed)) &&
+            reconciled.Status == ReconciliationStatus.StillInProgress)
+        {
+            result = new CheckoutResult(
+                CheckoutOutcomeStatus.ConcurrentInFlight,
+                null,
+                "Checkout outcome is pending verification. Please retry with the same Idempotency-Key.");
+            return true;
+        }
+
+        result = default!;
+        return false;
     }
 
     private async Task<(ExecutionClaim? Claim, CheckoutResult? Result)> AcquireOrClassifyAsync(
@@ -642,7 +794,7 @@ public sealed class CheckoutService : ICheckoutService
             "A checkout request with this Idempotency-Key is currently being recovered or completed."));
     }
 
-    private async Task TryMarkClaimFailedIfOwnedAsync(
+    private async Task TryMarkClaimFailedInNewScopeIfOwnedAsync(
         Guid claimId,
         Guid claimToken,
         int statusCode,
@@ -650,28 +802,20 @@ public sealed class CheckoutService : ICheckoutService
     {
         try
         {
-            await MarkClaimFailedIfOwnedAsync(claimId, claimToken, statusCode, cancellationToken);
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var freshDb = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await freshDb.CheckoutRequests
+                .Where(r => r.Id == claimId && r.ClaimToken == claimToken && r.Status == CheckoutRequestStatus.InProgress)
+                .ExecuteUpdateAsync(
+                    s => s
+                        .SetProperty(r => r.Status, CheckoutRequestStatus.Failed)
+                        .SetProperty(r => r.ResponseStatusCode, statusCode),
+                    cancellationToken);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Best-effort claim failure update failed for ClaimId={ClaimId}.", claimId);
         }
-    }
-
-    private async Task MarkClaimFailedIfOwnedAsync(
-        Guid claimId,
-        Guid claimToken,
-        int statusCode,
-        CancellationToken cancellationToken)
-    {
-        _dbContext.ChangeTracker.Clear();
-        await _dbContext.CheckoutRequests
-            .Where(r => r.Id == claimId && r.ClaimToken == claimToken && r.Status == CheckoutRequestStatus.InProgress)
-            .ExecuteUpdateAsync(
-                s => s
-                    .SetProperty(r => r.Status, CheckoutRequestStatus.Failed)
-                    .SetProperty(r => r.ResponseStatusCode, statusCode),
-                cancellationToken);
     }
 
     private async Task<ReconciliationResult> ReconcileInNewScopeAsync(
