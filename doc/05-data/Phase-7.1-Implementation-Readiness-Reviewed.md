@@ -7,10 +7,10 @@
 - **Framework:** .NET 10 / ASP.NET Core Identity 10 / EF Core `10.0.15` / SQL Server
 - **Task Tier:** Tier 3 — Identity, tenant isolation, transaction/concurrency, and database migrations
 - **Document Status:** `ENGINEERING PLAN REVIEWED — READY FOR OWNER GATE DECISIONS`
-- **Implementation Approval:** `NOT GRANTED`
-- **Target-Environment Deployment Approval:** `NOT GRANTED`
-- **Last Review:** 28 November 2026
-- **WP-00 (`Gate T0`) Progress Update:** Implemented and pushed to `feature/wp00-disposable-sql-test-isolation` (`7fc4ca6b2386154271c23a39d16ef962e4c91cfd`, `252/252` Release tests passing on disposable LocalDB `RetailFlow_WP00_Pass6`); awaiting PR / remote CI verification. All subsequent gates (`Gate A1–A4`, `Gate B`, `Gates C1–C3`, `Gate D`, `Gate E`) remain `NOT GRANTED`.
+- **Implementation Approval:** `PARTIALLY GRANTED — Per-Gate Only (T0, A1–A4, B, C1, C2 [M2 creation/disposable validation only], D approved; Gate C3 remains NOT GRANTED)`
+- **Target-Environment Deployment Approval:** `NOT GRANTED (Gate E remains explicitly unapproved for all target environments)`
+- **Last Review:** 28 November 2026 (progress synced 2026-12-02)
+- **Current Execution Progress (Updated 2026-12-02):** `WP-00` (`Gate T0`), `WP-01`, `WP-04` (`M1`, PR `#19`, `b524e2a`), `WP-05` + `WP-06B` (PR `#21`, `a3cd862`), and `WP-02` (PR `#22`, `a7d1287`) are **merged into `main` and CI-verified on SQL Server 2022**. `WP-03` (`M2`: `20261202081232_WP03_AddSessionAndUserForeignKeys`) has `Gate C2` approval for **M2 creation and disposable SQL Server validation only** on `feature/wp03-session-referential-integrity` (PR CI on SQL Server 2022 pending). `WP-05M` (`M3` / `Gate C3`) and all target-environment deployments (`Gate E`) remain `NOT GRANTED`.
 
 > This document is an implementation specification and approval map. It does not claim that proposed code, tests, or migrations already exist or have passed. Each implementation package remains blocked until its named gate is explicitly approved. Gate E is always a separate approval for a specific target environment and migration set.
 
@@ -189,7 +189,7 @@ The migration aliases are intentionally `M1 -> M2 -> M3` and must be scaffolded 
 | **Acceptance Criteria** | All 33 Identity scenarios (plus pre-Authorization `PersistedRoleClaimCollisionGuard` tests `Corrective_TestA`–`E`) pass on isolated SQL Server; custom `IRoleStore<RetailFlowIdentityRole>` resolves to `ScopedRoleStore`; RoleManager reaches guard; dual Store role (`Customer + MerchantOwner`), `PlatformAdmin` isolation, and role-claim collision cases fail closed; no MFA/session lifecycle regression. |
 | **Rollback** | Revert custom store, claim guards, pre-Authorization collision check, and Identity registration; preserve any separately approved schema migration rollback ordering. |
 | **Owner Approval** | **Approved & Implemented (`WP-02` on `feature/wp02-identity-claims-role-store`, 2026-12-01):** `Gate A2` (`A2-D1 = Alternative 2` Store users may hold `Customer`, `MerchantOwner`, or both with `MerchantOwner` lifetime priority while `PlatformAdmin` remains isolated; `A2-D2 = Option 1` public unscoped renewal residual accepted + `SecurityStampClaimType` validated in `SqlSessionTicketStore`) + `Gate B` approved. `RemoveClaimAsync` on `UserStore` dropped (nonexistent in Identity EF Core `10.0.15`). Pre-Authorization `PersistedRoleClaimCollisionGuard` check added in `RetailFlowCookieEvents.ValidatePrincipal` before `SecurityStampValidator`. |
-| **Evidence Gaps** | SQL Server 2022 CI run pending push/PR; locally verified on SQL Server 2025 (`83/83` WP-02 + session suites, `27/27` domain unit, `394/395` full API integration with 1 unrelated `CartConcurrencyTests` SQL 1205 deadlock). |
+| **Evidence Gaps** | **Closed for WP-02 scope:** Merged into `main` (`a7d1287`, PR `#22`) and verified on SQL Server 2022 CI (`Build, SQL Integration & Playwright E2E` jobs `46833369139` / `46833376358` passed) in addition to final local SQL Server 2025 verification (`83/83` WP-02 + session suites, `27/27` domain unit, `395/395` full API integration). |
 
 ### WP-03 — Session Referential Integrity (`M2`)
 
@@ -205,8 +205,8 @@ The migration aliases are intentionally `M1 -> M2 -> M3` and must be scaffolded 
 | **Tests** | Section 7.4 M2 scenarios #55–#63. |
 | **Acceptance Criteria** | All nine M2 scenarios pass on a disposable DB; PlatformAdmin null StoreId remains valid; hard-delete cascade semantics verified; all three FKs are enabled and trusted; failure scenarios leave no partial/untrusted FK or advanced migration history. |
 | **Rollback** | Apply M2 `Down()` only under an approved target rollback plan; verify app compatibility and ticket/user effects first. |
-| **Owner Approval** | **Required** (`Gate C2` for creation/disposable validation; `Gate E` separately for target deployment). |
-| **Evidence Gaps** | Populated target anti-join results; the local audit database had no representative user/session rows. |
+| **Owner Approval** | **Approved & Implemented for Creation/Disposable Validation Only (`WP-03` / `M2` on `feature/wp03-session-referential-integrity`, 2026-12-02):** `Gate C2` approved for **M2 creation and disposable SQL Server validation only**; migration `20261202081232_WP03_AddSessionAndUserForeignKeys` scaffolded after `M1` with `FK_SessionTickets_AspNetUsers_UserId` (`Cascade`), `FK_SessionTickets_Stores_StoreId` (`NoAction`), `FK_AspNetUsers_Stores_StoreId` (`Restrict`), `IX_SessionTickets_UserId`, and EF convention `IX_SessionTickets_StoreId` (no redundant `IX_AspNetUsers_StoreId`). Separate FKs do not enforce `SessionTickets.StoreId == AspNetUsers.StoreId` (app-enforced per `WP-01`/`WP-02`). **`Gate E` remains explicitly unapproved** for any persistent/target environment. |
+| **Evidence Gaps** | Disposable SQL Server 2025 validation passed (`11/11` `WP03MigrationAndLifecycleTests`, `0` warnings Release build); SQL Server 2022 PR CI pending; populated target anti-join precheck counts remain `Not Verified` until `Gate E` precheck. |
 
 ### WP-04 — Cart/Product Store Integrity (`M1`)
 
@@ -265,8 +265,8 @@ The migration aliases are intentionally `M1 -> M2 -> M3` and must be scaffolded 
 | **Tests** | Section 7.3 #36–#48 (13 scenarios). |
 | **Acceptance Criteria** | All 13 checkout scenarios pass; Order is inserted before `CheckoutRequest.OrderId` is set; all completion writes are atomic; lost lease rolls back Order/OrderItems/inventory/cart changes; cancellation does not cancel the independent rollback token; the service never disposes its DI-owned `RetailFlowDbContext` and never reuses a context after an uncertain outcome; unknown commit acknowledgement is reconciled without duplicate Order/reservation; no timing sleeps. |
 | **Rollback** | Revert the CheckoutService code while M3 has not been applied. If M3 is already applied, use the approved deployment rollback sequence; do not run the old binary while the M3 FK is active. |
-| **Owner Approval** | **Required** (`Gate A4` + `Gate D`). |
-| **Evidence Gaps** | RED/GREEN and regression evidence from local isolated SQL Server tests. |
+| **Owner Approval** | **Approved & Implemented (`WP-05`, merged in `a3cd862` / PR `#21`):** `Gate A4` + `Gate D` approved (`WP-05-Architecture-Decision-Addendum.md`). |
+| **Evidence Gaps** | **Closed for WP-05 scope:** Merged into `main` (`a3cd862`, PR `#21`) and passed SQL Server 2022 CI. |
 
 #### 4.2 Rollback, ChangeTracker, and uncertain outcomes
 
@@ -291,8 +291,8 @@ The migration aliases are intentionally `M1 -> M2 -> M3` and must be scaffolded 
 | **Tests** | Section 7.3 #36–#48: 10 SQL-backed integration/concurrency scenarios (#36–#42 and #46–#48) plus 3 deterministic interceptor-fault/cancellation scenarios (#43–#45). |
 | **Acceptance Criteria** | 13/13 scenarios pass with fresh-context assertions; no `Thread.Sleep`; #43 verifies the independent rollback token is not cancelled after the request token is cancelled; #44 accurately reports interceptor-injected failure; #45 confirms read-after-commit reconciliation and no duplicate writes. |
 | **Rollback** | Test-only changes can be reverted independently; no production fault-injection seam is introduced. |
-| **Owner Approval** | **Required** (`Gate D`). |
-| **Evidence Gaps** | Runtime results; interceptor behavior and SQL provider behavior must be confirmed in the test environment. |
+| **Owner Approval** | **Approved & Implemented (`WP-06B`, merged with `WP-05` in `a3cd862` / PR `#21`):** `Gate D` approved. |
+| **Evidence Gaps** | **Closed for WP-06B scope:** Deterministic interceptor, cancellation, rollback-failure, and post-commit reconciliation scenarios verified on SQL Server and passed SQL Server 2022 CI (PR `#21`). |
 
 ### WP-05M — M3 Migration Preparation (After WP-05/WP-06B)
 

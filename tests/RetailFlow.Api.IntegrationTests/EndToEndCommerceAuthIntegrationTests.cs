@@ -462,6 +462,21 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
 
         var expiredClaim = CheckoutRequest.Claim(Guid.NewGuid(), store.Id, customerId, $"exp-key-{suffix}", new string('A', 64), DateTimeOffset.UtcNow.AddHours(-25));
         var expiredTicket = SessionTicket.Create($"exp-ticket-{suffix}", customerId, store.Id, [1, 2, 3], DateTimeOffset.UtcNow.AddMinutes(-5), oldTime);
+        var customerEmail = $"expired-sweep-{suffix}@retailflow.test";
+        var expiredTicketUser = new RetailFlow.Infrastructure.Identity.RetailFlowIdentityUser
+        {
+            Id = customerId,
+            StoreId = store.Id,
+            UserName = $"{store.Id:N}:{customerEmail.ToUpperInvariant()}",
+            NormalizedUserName = $"{store.Id:N}:{customerEmail.ToUpperInvariant()}".ToUpperInvariant(),
+            Email = customerEmail,
+            NormalizedEmail = customerEmail.ToUpperInvariant(),
+            DisplayName = "Expired Sweep Customer",
+            IsActive = true,
+            CreatedAtUtc = oldTime,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            ConcurrencyStamp = Guid.NewGuid().ToString("N")
+        };
 
         await using (var db = _fixture.CreateDbContext())
         {
@@ -472,6 +487,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
             db.InventoryItems.Add(inv);
             db.Orders.Add(order);
             db.CheckoutRequests.Add(expiredClaim);
+            db.Users.Add(expiredTicketUser);
             db.SessionTickets.Add(expiredTicket);
             await db.SaveChangesAsync();
         }
