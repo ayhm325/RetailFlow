@@ -460,6 +460,10 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExpiresAtUtc")
                         .HasDatabaseName("IX_SessionTickets_ExpiresAtUtc");
 
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("UserId");
+
                     b.ToTable("SessionTickets", (string)null);
                 });
 
@@ -1507,6 +1511,22 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_DeliveryZones_Stores_StoreId");
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Identity.SessionTicket", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_SessionTickets_Stores_StoreId");
+
+                    b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_SessionTickets_AspNetUsers_UserId");
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Inventory.InventoryAdjustment", b =>
                 {
                     b.HasOne("RetailFlow.Domain.Orders.FulfillmentAttemptItem", null)
@@ -1663,6 +1683,15 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_StoreSettings_Stores_StoreId");
 
                     b.Navigation("Currency");
+                });
+
+            modelBuilder.Entity("RetailFlow.Infrastructure.Identity.RetailFlowIdentityUser", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AspNetUsers_Stores_StoreId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Catalog.Product", b =>

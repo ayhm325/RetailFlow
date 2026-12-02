@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 using RetailFlow.Domain.Identity;
+using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Identity;
 
 namespace RetailFlow.Infrastructure.Persistence.Configurations;
@@ -36,6 +37,12 @@ internal sealed class RetailFlowIdentityUserConfiguration : IEntityTypeConfigura
             .IsUnique()
             .HasFilter("[StoreId] IS NULL")
             .HasDatabaseName("UX_AspNetUsers_Platform_NormalizedEmail");
+
+        builder.HasOne<Store>()
+            .WithMany()
+            .HasForeignKey(x => x.StoreId)
+            .HasConstraintName("FK_AspNetUsers_Stores_StoreId")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -60,5 +67,17 @@ internal sealed class SessionTicketConfiguration : IEntityTypeConfiguration<Sess
 
         builder.HasIndex(x => x.AbsoluteExpiresAtUtc)
             .HasDatabaseName("IX_SessionTickets_AbsoluteExpiresAtUtc");
+
+        builder.HasOne<RetailFlowIdentityUser>()
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
+            .HasConstraintName("FK_SessionTickets_AspNetUsers_UserId")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<Store>()
+            .WithMany()
+            .HasForeignKey(x => x.StoreId)
+            .HasConstraintName("FK_SessionTickets_Stores_StoreId")
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }

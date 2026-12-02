@@ -272,6 +272,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
         var tp = new MutableTimeProvider(DateTimeOffset.Parse("2026-11-29T12:00:00.0000000+00:00", CultureInfo.InvariantCulture));
         await using var factory = CreateProductionFactory(tp);
         var (storeId, _, userId, email) = await SeedStoreAndCustomerAsync(factory, "sec06-meta");
+        var (otherStoreId, _, otherUserId, _) = await SeedStoreAndCustomerAsync(factory, "sec06-meta-other");
 
         try
         {
@@ -289,19 +290,19 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                 originalRow = await db.SessionTickets.AsNoTracking().SingleAsync(t => t.Key == key);
             }
 
-            // 1. Tampered SQL UserId
+            // 1. Tampered SQL UserId (must reference a valid user under M2 FK)
             await using (var db = _fixture.CreateDbContext())
             {
-                await db.SessionTickets.Where(t => t.Key == key).ExecuteUpdateAsync(s => s.SetProperty(t => t.UserId, Guid.NewGuid()));
+                await db.SessionTickets.Where(t => t.Key == key).ExecuteUpdateAsync(s => s.SetProperty(t => t.UserId, otherUserId));
             }
             Assert.Null(await ticketStore.RetrieveAsync(key));
 
-            // Restore UserId, tamper StoreId
+            // Restore UserId, tamper StoreId (must reference a valid store under M2 FK)
             await using (var db = _fixture.CreateDbContext())
             {
                 await db.SessionTickets.Where(t => t.Key == key).ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.UserId, originalRow.UserId)
-                    .SetProperty(t => t.StoreId, Guid.NewGuid()));
+                    .SetProperty(t => t.StoreId, otherStoreId));
             }
             Assert.Null(await ticketStore.RetrieveAsync(key));
 
@@ -358,6 +359,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
         finally
         {
             await CleanupAsync(storeId, userId);
+            await CleanupAsync(otherStoreId, otherUserId);
         }
     }
 
@@ -778,6 +780,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             {
                 await s.ServiceProvider.GetRequiredService<RetailFlowDbContext>().Database.MigrateAsync();
                 var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                db.Stores.Add(Store.Create(storeId, "Tx Store", $"tx-{storeId:N}"[..20], StoreType.OnlineOnly, StoreStatus.Active, t0));
                 db.Users.Add(new RetailFlowIdentityUser
                 {
                     Id = userId,
@@ -907,11 +910,30 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             .CreateProtector(SqlSessionTicketStore.TicketPayloadPurpose, legacyKey)
             .Protect(TicketSerializer.Default.Serialize(legacyTicket));
 
-        // Insert legacy row using raw SQL (schema before RowVersion exists)
+        // Insert legacy store, user, and session row using raw SQL (schema before RowVersion exists)
         await using (var s = sp.CreateAsyncScope())
         {
             var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var slug = $"leg-{storeId:N}"[..20];
+            var normalizedEmail = email.ToUpperInvariant();
+            var userName = $"{storeId:N}:{normalizedEmail}";
+            var secStamp = Guid.NewGuid().ToString("N");
+            var concStamp = Guid.NewGuid().ToString("N");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.Stores (Id, Name, Slug, StoreType, Status, CreatedAtUtc)
+                VALUES ({storeId}, N'Legacy Upgrade Store', {slug}, 1, 2, {t0});
+
+                INSERT INTO dbo.AspNetUsers (
+                    Id, StoreId, UserName, NormalizedUserName, Email, NormalizedEmail,
+                    EmailConfirmed, PasswordHash, SecurityStamp, ConcurrencyStamp,
+                    PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount,
+                    DisplayName, IsActive, CreatedAtUtc, MfaEnrollmentStatus, MfaFailedAttempts)
+                VALUES (
+                    {userId}, {storeId}, {userName}, {userName.ToUpperInvariant()}, {email}, {normalizedEmail},
+                    1, N'AQAAAAIAAYagAAAAEPlaceholderHash', {secStamp}, {concStamp},
+                    0, 0, 1, 0,
+                    N'Legacy User', 1, {t0}, 0, 0);
+
                 INSERT INTO dbo.SessionTickets ([Key], UserId, StoreId, [Value], ExpiresAtUtc, LastSeenAtUtc, CreatedAtUtc, AbsoluteExpiresAtUtc)
                 VALUES ({legacyKey}, {userId}, {storeId}, {protectedLegacy}, {idleExp7}, {t0}, {t0}, {absExp7});
                 """);
@@ -1097,6 +1119,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
         {
             var ctx = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await ctx.Database.MigrateAsync();
+            ctx.Stores.Add(Store.Create(storeId, "M01 Store", $"m01-{storeId:N}"[..20], StoreType.OnlineOnly, StoreStatus.Active, tp.GetUtcNow()));
             ctx.Users.Add(new RetailFlowIdentityUser
             {
                 Id = userId,
