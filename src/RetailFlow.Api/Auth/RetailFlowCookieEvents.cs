@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Identity;
+using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.Auth;
 
@@ -20,6 +21,7 @@ namespace RetailFlow.Api.Auth;
 public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
 {
     private readonly UserManager<RetailFlowIdentityUser> _userManager;
+    private readonly RetailFlowDbContext _dbContext;
     private readonly IIdentityLookupScopeAccessor _scopeAccessor;
     private readonly IOptions<PlatformSecurityOptions> _platformSecurityOptions;
     private readonly TimeProvider _timeProvider;
@@ -27,12 +29,14 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
 
     public RetailFlowCookieEvents(
         UserManager<RetailFlowIdentityUser> userManager,
+        RetailFlowDbContext dbContext,
         IIdentityLookupScopeAccessor scopeAccessor,
         IOptions<PlatformSecurityOptions> platformSecurityOptions,
         TimeProvider timeProvider,
         ILogger<RetailFlowCookieEvents> logger)
     {
         _userManager = userManager;
+        _dbContext = dbContext;
         _scopeAccessor = scopeAccessor;
         _platformSecurityOptions = platformSecurityOptions;
         _timeProvider = timeProvider;
@@ -95,6 +99,27 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
 
         if (currentScope.ScopeType == IdentityScopeType.Platform && hasStoreClaim)
         {
+            return;
+        }
+
+        // Detect persisted RoleClaimType collisions BEFORE SecurityStampValidator can rebuild
+        // a principal from AspNetUserClaims/AspNetRoleClaims that reaches Authorization.
+        var roleClaimType = _userManager.Options.ClaimsIdentity.RoleClaimType;
+        var collisionSource = await PersistedRoleClaimCollisionGuard.FindCollisionSourceAsync(
+            _dbContext,
+            parsedUserId,
+            roleClaimType,
+            context.HttpContext.RequestAborted);
+        if (collisionSource is not null)
+        {
+            _logger.LogWarning(
+                "Audit: PersistedRoleClaimCollisionDetected UserId={UserId} Scope={ScopeType} StoreId={StoreId} Source={CollisionSource}",
+                parsedUserId,
+                currentScope.ScopeType,
+                currentScope.StoreId,
+                collisionSource);
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
             return;
         }
 

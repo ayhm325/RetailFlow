@@ -128,6 +128,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
         };
         var create = await um.CreateAsync(user, "Sec06Passphrase!2026");
         Assert.True(create.Succeeded);
+        _userStamps[userId] = (await um.GetSecurityStampAsync(user))!;
         var role = await um.AddToRoleAsync(user, IdentityRoleNames.Customer);
         Assert.True(role.Succeeded);
 
@@ -153,7 +154,9 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
         return new DefaultHttpContext { RequestServices = sp };
     }
 
-    private static AuthenticationTicket CreateCustomerTicket(Guid userId, Guid storeId, string email, bool mfa = false)
+    private readonly Dictionary<Guid, string> _userStamps = new();
+
+    private AuthenticationTicket CreateCustomerTicket(Guid userId, Guid storeId, string email, bool mfa = false)
     {
         var claims = new List<Claim>
         {
@@ -163,6 +166,15 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
             new("store_id", storeId.ToString()),
             new("mfa_enrolled", mfa ? "true" : "false")
         };
+        if (!_userStamps.TryGetValue(userId, out var stamp))
+        {
+            using var db = _fixture.CreateDbContext();
+            stamp = db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.SecurityStamp).SingleOrDefault();
+        }
+        if (!string.IsNullOrWhiteSpace(stamp))
+        {
+            claims.Add(new Claim("AspNet.Identity.SecurityStamp", stamp));
+        }
         if (mfa)
         {
             claims.Add(new Claim("amr", "mfa"));
@@ -780,6 +792,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                     ConcurrencyStamp = Guid.NewGuid().ToString()
                 });
                 await db.SaveChangesAsync();
+                _userStamps[userId] = "s1";
 
                 s.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>().SetCurrent(IdentityLookupScope.ForStore(storeId));
                 var um = s.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
@@ -1098,6 +1111,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                 ConcurrencyStamp = Guid.NewGuid().ToString()
             });
             await ctx.SaveChangesAsync();
+            _userStamps[userId] = "stamp-m01";
             s.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>().SetCurrent(IdentityLookupScope.ForStore(storeId));
             var um = s.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
             var u = await um.FindByIdAsync(userId.ToString());

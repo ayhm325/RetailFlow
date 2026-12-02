@@ -93,6 +93,7 @@ public static class DependencyInjection
             .AddRoles<RetailFlowIdentityRole>()
             .AddEntityFrameworkStores<RetailFlowDbContext>()
             .AddUserStore<ScopedUserStore>()
+            .AddRoleStore<ScopedRoleStore>()
             .AddPasswordValidator<RetailFlowPasswordValidator>()
             .AddClaimsPrincipalFactory<RetailFlowClaimsPrincipalFactory>()
             .AddSignInManager()

@@ -99,7 +99,8 @@ public sealed class SqlSessionTicketStore : ITicketStore
         var (user, validatedRoles) = await ValidatePrincipalAgainstRequestScopeAsync(
             ticket.Principal,
             httpContext.RequestServices,
-            currentScope);
+            currentScope,
+            isRenewal: false);
 
         var (idleLifetime, absoluteLifetime) = GetLifetimesForValidatedRoles(validatedRoles);
         var now = NormalizeUtcToWholeSeconds(_timeProvider.GetUtcNow());
@@ -158,7 +159,8 @@ public sealed class SqlSessionTicketStore : ITicketStore
     private static async Task<(RetailFlowIdentityUser User, HashSet<string> Roles)> ValidatePrincipalAgainstRequestScopeAsync(
         ClaimsPrincipal principal,
         IServiceProvider requestServices,
-        IdentityLookupScope currentScope)
+        IdentityLookupScope currentScope,
+        bool isRenewal)
     {
         var userManager = requestServices.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
         var userIdClaimType = userManager.Options.ClaimsIdentity.UserIdClaimType;
@@ -178,11 +180,35 @@ public sealed class SqlSessionTicketStore : ITicketStore
             throw new InvalidOperationException("Session ticket user does not exist in the current IdentityLookupScope or is inactive.");
         }
 
+        await ValidateSecurityStampAsync(principal, userManager, user, isRenewal);
         ValidateScopeAndStoreClaim(principal, currentScope, user);
-        var validatedRoles = await ValidateRolesAsync(principal, roleClaimType, currentScope, userManager, user);
+        var validatedRoles = await ValidateRolesAsync(principal, roleClaimType, currentScope, requestServices, userManager, user, isRenewal);
         ValidateMfaClaims(principal, user);
 
         return (user, validatedRoles);
+    }
+
+    private static async Task ValidateSecurityStampAsync(
+        ClaimsPrincipal principal,
+        UserManager<RetailFlowIdentityUser> userManager,
+        RetailFlowIdentityUser user,
+        bool isRenewal)
+    {
+        var stampClaimType = userManager.Options.ClaimsIdentity.SecurityStampClaimType;
+        var stampClaims = principal.FindAll(stampClaimType).ToList();
+        if (stampClaims.Count != 1 || string.IsNullOrWhiteSpace(stampClaims[0].Value))
+        {
+            const string missingMsg = "Session ticket principal must contain exactly one non-empty security stamp claim.";
+            throw isRenewal ? new SessionRenewalRejectedException(missingMsg) : new InvalidOperationException(missingMsg);
+        }
+
+        var persistedStamp = await userManager.GetSecurityStampAsync(user);
+        if (string.IsNullOrWhiteSpace(persistedStamp) ||
+            !string.Equals(stampClaims[0].Value, persistedStamp, StringComparison.Ordinal))
+        {
+            const string mismatchMsg = "Session ticket principal security stamp does not match persisted Identity state.";
+            throw isRenewal ? new SessionRenewalRejectedException(mismatchMsg) : new InvalidOperationException(mismatchMsg);
+        }
     }
 
     private static void ValidateScopeAndStoreClaim(
@@ -227,9 +253,19 @@ public sealed class SqlSessionTicketStore : ITicketStore
         ClaimsPrincipal principal,
         string roleClaimType,
         IdentityLookupScope currentScope,
+        IServiceProvider requestServices,
         UserManager<RetailFlowIdentityUser> userManager,
-        RetailFlowIdentityUser user)
+        RetailFlowIdentityUser user,
+        bool isRenewal)
     {
+        var db = requestServices.GetRequiredService<RetailFlowDbContext>();
+        var collisionSource = await PersistedRoleClaimCollisionGuard.FindCollisionSourceAsync(db, user.Id, roleClaimType);
+        if (collisionSource is not null)
+        {
+            var collisionMsg = $"Persisted {collisionSource} contain a reserved role claim type collision.";
+            throw isRenewal ? new SessionRenewalRejectedException(collisionMsg) : new InvalidOperationException(collisionMsg);
+        }
+
         var persistedRoles = await userManager.GetRolesAsync(user);
         if (persistedRoles.Count == 0)
         {
@@ -362,7 +398,8 @@ public sealed class SqlSessionTicketStore : ITicketStore
             await ValidatePrincipalAgainstRequestScopeAsync(
                 ticket.Principal,
                 httpContext.RequestServices,
-                currentScope);
+                currentScope,
+                isRenewal: true);
             allowValidatedSecurityUpgrade = true;
         }
 
