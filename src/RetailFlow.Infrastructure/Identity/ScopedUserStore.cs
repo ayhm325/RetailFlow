@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Persistence;
@@ -13,6 +14,7 @@ namespace RetailFlow.Infrastructure.Identity;
 /// <summary>
 /// Fail-closed, tenant-aware ASP.NET Core Identity UserStore.
 /// Restricts all user queries, lookups, mutations, external logins, tokens, and role assignments to the active IdentityLookupScope.
+/// Reserves IdentityOptions.ClaimsIdentity.RoleClaimType strictly for role membership.
 /// Also encrypts/decrypts TOTP AuthenticatorKey at rest in AspNetUserTokens via Data Protection.
 /// </summary>
 public sealed class ScopedUserStore
@@ -23,11 +25,13 @@ public sealed class ScopedUserStore
 
     private readonly IIdentityLookupScopeAccessor _scopeAccessor;
     private readonly IDataProtectionProvider _dataProtectionProvider;
+    private readonly string _roleClaimType;
 
     public ScopedUserStore(
         RetailFlowDbContext context,
         IIdentityLookupScopeAccessor scopeAccessor,
         IDataProtectionProvider dataProtectionProvider,
+        IOptions<IdentityOptions> identityOptions,
         IdentityErrorDescriber? describer = null)
         : base(context, describer)
     {
@@ -35,6 +39,12 @@ public sealed class ScopedUserStore
             ?? throw new ArgumentNullException(nameof(scopeAccessor));
         _dataProtectionProvider = dataProtectionProvider
             ?? throw new ArgumentNullException(nameof(dataProtectionProvider));
+        ArgumentNullException.ThrowIfNull(identityOptions);
+        _roleClaimType = identityOptions.Value.ClaimsIdentity.RoleClaimType;
+        if (string.IsNullOrWhiteSpace(_roleClaimType))
+        {
+            throw new InvalidOperationException("IdentityOptions.ClaimsIdentity.RoleClaimType must be configured.");
+        }
     }
 
     public override IQueryable<RetailFlowIdentityUser> Users => CreateScopedUsers();
@@ -181,8 +191,11 @@ public sealed class ScopedUserStore
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(claims);
+        var claimList = claims as IList<Claim> ?? claims.ToList();
+        EnsureClaimsNotReserved(claimList);
         EnsureUserMatchesCurrentScope(user);
-        return base.AddClaimsAsync(user, claims, cancellationToken);
+        return base.AddClaimsAsync(user, claimList, cancellationToken);
     }
 
     public override Task RemoveClaimsAsync(
@@ -191,8 +204,11 @@ public sealed class ScopedUserStore
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(claims);
+        var claimList = claims as IList<Claim> ?? claims.ToList();
+        EnsureClaimsNotReserved(claimList);
         EnsureUserMatchesCurrentScope(user);
-        return base.RemoveClaimsAsync(user, claims, cancellationToken);
+        return base.RemoveClaimsAsync(user, claimList, cancellationToken);
     }
 
     public override Task ReplaceClaimAsync(
@@ -202,8 +218,30 @@ public sealed class ScopedUserStore
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(claim);
+        ArgumentNullException.ThrowIfNull(newClaim);
+        EnsureClaimTypeNotReserved(claim);
+        EnsureClaimTypeNotReserved(newClaim);
         EnsureUserMatchesCurrentScope(user);
         return base.ReplaceClaimAsync(user, claim, newClaim, cancellationToken);
+    }
+
+    private void EnsureClaimsNotReserved(IEnumerable<Claim> claims)
+    {
+        foreach (var claim in claims)
+        {
+            ArgumentNullException.ThrowIfNull(claim);
+            EnsureClaimTypeNotReserved(claim);
+        }
+    }
+
+    private void EnsureClaimTypeNotReserved(Claim claim)
+    {
+        if (string.Equals(claim.Type, _roleClaimType, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Claim type matching IdentityOptions.ClaimsIdentity.RoleClaimType is reserved for role membership and cannot be mutated via user claims.");
+        }
     }
 
     public override Task AddLoginAsync(

@@ -22,6 +22,7 @@ namespace RetailFlow.Api.IntegrationTests;
 public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<CatalogSqlTestFixture>
 {
     private readonly CatalogSqlTestFixture _fixture;
+    private readonly Dictionary<Guid, string> _userStamps = new();
 
     public SqlSessionTicketStoreIdentityScopeTests(CatalogSqlTestFixture fixture)
     {
@@ -1254,6 +1255,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
 
         var createResult = await userManager.CreateAsync(user, "Wp01!StrongPass#2026");
         Assert.True(createResult.Succeeded, string.Join("; ", createResult.Errors.Select(e => e.Description)));
+        _userStamps[user.Id] = (await userManager.GetSecurityStampAsync(user))!;
 
         if (roles.Count > 0)
         {
@@ -1284,7 +1286,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         return user.Id;
     }
 
-    private static ClaimsPrincipal BuildPrincipal(
+    private ClaimsPrincipal BuildPrincipal(
         Guid? userId,
         Guid? storeId,
         IReadOnlyList<string> roles,
@@ -1292,7 +1294,7 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         int amrMfaCount = 0) =>
         BuildPrincipalWithRawUserId(userId?.ToString(), storeId, roles, mfaEnrolled, amrMfaCount);
 
-    private static ClaimsPrincipal BuildPrincipalWithRawUserId(
+    private ClaimsPrincipal BuildPrincipalWithRawUserId(
         string? rawUserId,
         Guid? storeId,
         IReadOnlyList<string> roles,
@@ -1303,6 +1305,10 @@ public sealed class SqlSessionTicketStoreIdentityScopeTests : IClassFixture<Cata
         if (rawUserId is not null)
         {
             claims.Add(new Claim(ClaimTypes.NameIdentifier, rawUserId));
+            if (Guid.TryParse(rawUserId, out var parsedId) && _userStamps.TryGetValue(parsedId, out var stamp))
+            {
+                claims.Add(new Claim("AspNet.Identity.SecurityStamp", stamp));
+            }
         }
 
         if (storeId.HasValue)

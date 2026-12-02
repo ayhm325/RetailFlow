@@ -19,11 +19,14 @@
 
 3. **Multi-Tenancy & Fail-Closed `ScopedUserStore`:**
    - تطبيق `IdentityLookupScope` (`Store`, `Platform`, `SystemProvisioning`) و`RetailFlowIdentityScopeMiddleware` الذي يعمل **بعد `UseRouting()` وقبل `UseAuthentication()`**، لضمان توفر نطاق المتجر قبل استدعاء Cookie Authentication أو `SecurityStampValidator`.
-   - تطبيق `ScopedUserStore` (`UserStore<RetailFlowIdentityUser, RetailFlowIdentityRole, RetailFlowDbContext, Guid>`) بنمط Fail-Closed على جميع الاستعلامات والبحث والتعديل وتعيين الأدوار، بالإضافة إلى `RetailFlowUserValidator` لفحص التفرد ضمن النطاق.
+   - تطبيق `ScopedUserStore` (`UserStore<RetailFlowIdentityUser, RetailFlowIdentityRole, RetailFlowDbContext, Guid>`) بنمط Fail-Closed على جميع الاستعلامات والبحث والتعديل وتعيين الأدوار، بالإضافة إلى `RetailFlowUserValidator` لفحص التفرد ضمن النطاق، وحجز `IdentityOptions.ClaimsIdentity.RoleClaimType` لعضوية الأدوار فقط عبر منع تعديلها في `ScopedUserStore` (`AddClaimsAsync`, `RemoveClaimsAsync`, `ReplaceClaimAsync`) وفي `ScopedRoleStore` (`RoleStore<RetailFlowIdentityRole, RetailFlowDbContext, Guid>` عبر `AddClaimAsync`, `RemoveClaimAsync` المسجل بـ `.AddRoleStore<ScopedRoleStore>()`).
 
 4. **Cookie Scheme, `SqlSessionTicketStore`, & Security Stamp:**
    - توحيد Cookie Scheme على `IdentityConstants.ApplicationScheme` مع الحفاظ على `__Host-RetailFlow.Session` (`HttpOnly`, `SecurePolicy=Always`, `SameSite=Lax`, `SlidingExpiration`, `12 hours`) و`SqlSessionTicketStore` (`ITicketStore`).
    - دمج `SecurityStampValidator.ValidatePrincipalAsync` مع فحص `IsActive` و`store_id` في `RetailFlowCookieEvents.ValidatePrincipal` لضمان الإبطال الفوري للجلسات عند تعطيل الحساب أو تغيير/إعادة تعيين كلمة المرور.
+   - **قرارات WP-02 المعتمدة (Gate A2 + Gate B, 2026-12-01):**
+     - **A2-D1 (Alternative 2):** السماح بتعدد أدوار المتجر المدعومة (`Customer`، أو `MerchantOwner`، أو كليهما معاً بأولوية مهلة `MerchantOwner` `4h/24h` على `Customer` `12h/7d`) مع رفض `0` أدوار أو الأدوار غير المدعومة أو خلط `PlatformAdmin` بأدوار المتاجر، وبدون فهرس تفرد على `AspNetUserRoles.UserId`.
+     - **A2-D2 (Option 1):** قبول السلوك الموثّق لتجديد المسارات العامة غير المقيدة بنطاق (`IdentityLookupScopeAccessor.Current == null`) مقيداً بـ `AbsoluteExpiresAtUtc` دون استعلام Identity، مع بقاء المسارات المحمية Fail-Closed وتحديث `ClaimsPrincipal` في الطلبات المقيدة بنطاق عبر `SecurityStampValidator` (`ValidationInterval = TimeSpan.Zero`)، وإلزام `RetailFlowCookieEvents.ValidatePrincipal` (قبل `SecurityStampValidator` وقبل Authorization) و`SqlSessionTicketStore.StoreAsync` و`RenewAsync` المقيد بنطاق (`SessionRenewalRejectedException` عند التجديد) بكشف تصادمات `RoleClaimType` المسبقة في `AspNetUserClaims` و`AspNetRoleClaims` عبر `PersistedRoleClaimCollisionGuard` والتحقق الصارم من `SecurityStampClaimType` بنمط Fail-Closed.
 
 5. **Password Hash Compatibility & OWASP Policy:**
    - اعتماد `RetailFlowPasswordHasher : IPasswordHasher<RetailFlowIdentityUser>` باستخدام Identity V3 (`PBKDF2-HMAC-SHA512`, `220,000` تكرار وفق OWASP Cheat Sheet)، مع دعم التحقق من الصيغة القديمة `v1.{Iterations}.{Salt}.{Hash}` (`310,000..1,000,000`) وإرجاع `SuccessRehashNeeded` لترقيتها تلقائياً عند أول تسجيل دخول ناجح.

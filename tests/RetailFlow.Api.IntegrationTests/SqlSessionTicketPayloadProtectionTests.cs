@@ -132,6 +132,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
         Assert.True((await um.CreateAsync(user, "Sec06Passphrase!2026")).Succeeded);
+        _userStamps[userId] = (await um.GetSecurityStampAsync(user))!;
         Assert.True((await um.AddToRoleAsync(user, IdentityRoleNames.Customer)).Succeeded);
 
         return (store.Id, store.Slug, userId, email);
@@ -145,8 +146,11 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
         await _fixture.DeleteStoresAsync(storeId);
     }
 
-    private static AuthenticationTicket CreateRichTicket(Guid userId, Guid storeId, string email)
+    private readonly Dictionary<Guid, string> _userStamps = new();
+
+    private AuthenticationTicket CreateRichTicket(Guid userId, Guid storeId, string email)
     {
+        var stamp = _userStamps.TryGetValue(userId, out var s) ? s : "stamp-12345";
         var claims = new[]
         {
             new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
@@ -156,7 +160,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             new Claim("store_id", storeId.ToString()),
             new Claim("mfa_enrolled", "true"),
             new Claim("amr", "mfa"),
-            new Claim("AspNet.Identity.SecurityStamp", "stamp-12345")
+            new Claim("AspNet.Identity.SecurityStamp", stamp)
         };
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, IdentityConstants.ApplicationScheme));
         var props = new AuthenticationProperties { IsPersistent = true };
@@ -198,7 +202,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             Assert.Equal(storeId.ToString(), retrieved.Principal.FindFirstValue("store_id"));
             Assert.Equal("true", retrieved.Principal.FindFirstValue("mfa_enrolled"));
             Assert.Equal("mfa", retrieved.Principal.FindFirstValue("amr"));
-            Assert.Equal("stamp-12345", retrieved.Principal.FindFirstValue("AspNet.Identity.SecurityStamp"));
+            Assert.Equal(_userStamps[userId], retrieved.Principal.FindFirstValue("AspNet.Identity.SecurityStamp"));
             Assert.Equal("custom_val", retrieved.Properties.Items["custom_prop"]);
             Assert.NotNull(retrieved.Properties.IssuedUtc);
             Assert.NotNull(retrieved.Properties.ExpiresUtc);
