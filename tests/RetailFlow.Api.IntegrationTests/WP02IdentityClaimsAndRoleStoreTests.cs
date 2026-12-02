@@ -5,10 +5,12 @@ using System.Security.Claims;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -455,8 +457,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
         try
         {
-            await using var factory = new WebApplicationFactory<Program>()
-                .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:RetailFlow", _fixture.ConnectionString));
+            await using var factory = CreateFactory();
 
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
@@ -551,8 +552,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
         try
         {
-            await using var factory = new WebApplicationFactory<Program>()
-                .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:RetailFlow", _fixture.ConnectionString));
+            await using var factory = CreateFactory();
 
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
@@ -625,8 +625,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
         try
         {
-            await using var factory = new WebApplicationFactory<Program>()
-                .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:RetailFlow", _fixture.ConnectionString));
+            await using var factory = CreateFactory();
 
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
@@ -710,8 +709,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
         try
         {
-            await using var factory = new WebApplicationFactory<Program>()
-                .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:RetailFlow", _fixture.ConnectionString));
+            await using var factory = CreateFactory();
 
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
@@ -865,8 +863,7 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
 
         try
         {
-            await using var factory = new WebApplicationFactory<Program>()
-                .WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:RetailFlow", _fixture.ConnectionString));
+            await using var factory = CreateFactory();
 
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
@@ -974,6 +971,23 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
         claims.Add(new Claim("mfa_enrolled", mfaEnrolled));
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+    }
+
+    private WebApplicationFactory<Program> CreateFactory()
+    {
+        return new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Development");
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
+                    });
+                });
+            });
     }
 
     private static DefaultHttpContext CreateHttpContext(IServiceProvider requestServices) =>
