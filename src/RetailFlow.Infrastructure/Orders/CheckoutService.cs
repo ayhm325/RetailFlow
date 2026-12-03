@@ -121,7 +121,7 @@ public sealed class CheckoutService : ICheckoutService
         var activeClaim = acquiredClaim!.Value;
 
         // Step 2: Prepare domain mutations before transaction, then execute single atomic transaction
-        // (SaveChangesAsync -> Fenced CheckoutRequest completion -> CommitAsync).
+        // (Touch Cart & SaveChangesAsync #1 -> Add Order / RemoveRange CartItems & SaveChangesAsync #2 -> Fenced CheckoutRequest completion -> CommitAsync).
         var txStarted = false;
         var commitAttempted = false;
         var commitConfirmed = false;
@@ -262,9 +262,6 @@ public sealed class CheckoutService : ICheckoutService
                     "Checkout could not be completed because order preconditions or item availability were not satisfied.");
             }
 
-            _dbContext.Orders.Add(order);
-            _dbContext.CartItems.RemoveRange(cart.Items);
-
             if (_finalizationHook is not null)
             {
                 await _finalizationHook.OnBeforeFinalizationAsync(activeClaim.ClaimId, activeClaim.ClaimToken, cancellationToken);
@@ -280,6 +277,14 @@ public sealed class CheckoutService : ICheckoutService
             Exception? primaryTxException = null;
             try
             {
+                // Persist Cart parent mutation first so SQL Server acquires the Cart U/X lock and advances RowVersion
+                // before Order insertion and CartItem deletion.
+                cart.Touch(_timeProvider.GetUtcNow());
+                _dbContext.Entry(cart).Property(c => c.UpdatedAtUtc).IsModified = true;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                _dbContext.Orders.Add(order);
+                _dbContext.CartItems.RemoveRange(cart.Items);
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
                 var completionNow = _timeProvider.GetUtcNow();
