@@ -1,6 +1,6 @@
 # خط أساس المستودع
 
-**المرجع:** `main` عند `a7d12879b84895528875df61ee47ba70486351bd`، تاريخ التحديث 2026-12-02.
+**المرجع:** `main` عند `aec6765bd838bfc4e1b63ac610c25c28d6fa1c64`، تاريخ التحديث 2026-12-03.
 
 ## ملخص التكوين
 
@@ -22,14 +22,14 @@
 
 هذه أرقام ناتجة من شجرة Git recursive عند baseline المحدد، وليست قياساً لتغطية مراجعة سطرية:
 
-- 372 tracked blob files (`git ls-files`).
+- 375 tracked blob files (`git ls-files`).
 - 14 ملف مشروع `.csproj`: 6 ضمن المنتج والاختبارات الأساسية، و8 ضمن التجارب.
 - 105 ملف C# في `src/` خارج مجلدات migrations.
-- 37 ملف C# ضمن migrations/model snapshot في `src/RetailFlow.Infrastructure/Persistence/Migrations/` (18 migrations + 18 designer files + 1 model snapshot).
-- 41 ملف C# ضمن `tests/` (`38` في `RetailFlow.Api.IntegrationTests` و`3` في `RetailFlow.Domain.UnitTests`).
+- 39 ملف C# ضمن migrations/model snapshot في `src/RetailFlow.Infrastructure/Persistence/Migrations/` (19 migrations + 19 designer files + 1 model snapshot).
+- 42 ملف C# ضمن `tests/` (`39` في `RetailFlow.Api.IntegrationTests` و`3` في `RetailFlow.Domain.UnitTests`).
 - 49 ملفاً متعقباً تحت `experiments/IdentitySpike/`.
 - 60 ملفاً متعقباً تحت `experiments/SessionTransportSpike/`.
-- 273 ملف C# إجمالاً في المستودع.
+- 276 ملف C# إجمالاً في المستودع.
 
 ## بنية Product Host
 
