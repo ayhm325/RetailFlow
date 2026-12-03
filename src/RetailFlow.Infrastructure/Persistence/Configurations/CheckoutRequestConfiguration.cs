@@ -36,5 +36,14 @@ internal sealed class CheckoutRequestConfiguration : IEntityTypeConfiguration<Ch
             .WithMany()
             .HasForeignKey(x => x.StoreId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // Enforce tenant-scoped Order ownership for completed checkout requests.
+        // OrderId is nullable, so InProgress/Failed requests remain valid without an Order.
+        builder.HasOne<Order>()
+            .WithMany()
+            .HasForeignKey(x => new { x.StoreId, x.OrderId })
+            .HasPrincipalKey(x => new { x.StoreId, x.Id })
+            .HasConstraintName("FK_CheckoutRequests_Orders_StoreId_OrderId")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
