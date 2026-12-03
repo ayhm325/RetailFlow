@@ -9,10 +9,13 @@
 **Reviewed baseline:** `main` @ `17d2882a521b5e6ac439ad9a11ac8bf7e922f956`  
 **Technology baseline:** `.NET 10 / ASP.NET Core Identity 10 / EF Core 10.0.15 / SQL Server`
 
-> **Document status:** Reviewed consolidated master reference for the attached Phase 7.0 / Phase 7.1 materials.  
-> **Implementation authorization:** `WP-00 / Gate T0 ONLY` was authorized by the owner.  
-> **WP-00 Completion:** `IMPLEMENTED & PUSHED` on `feature/wp00-disposable-sql-test-isolation` (`7fc4ca6b2386154271c23a39d16ef962e4c91cfd`; `252/252` Release tests passing on disposable LocalDB `RetailFlow_WP00_Pass6`), pending PR / remote CI verification.  
-> **All other gates:** `NOT APPROVED` unless later explicitly approved by the owner.
+> **Document status:** Historical consolidated reference pack (superseded for live execution status by [`Phase-7.1-Implementation-Readiness-Reviewed.md`](./Phase-7.1-Implementation-Readiness-Reviewed.md) and [`Production-Gaps-and-Decision-Backlog.md`](../10-open-items/Production-Gaps-and-Decision-Backlog.md)).
+>
+> **Historical authorization snapshot (28 Nov 2026):** At pack issuance, `WP-00 / Gate T0 ONLY` was authorized.
+>
+> **Current execution status (03 Dec 2026, `main` @ `4aa37dd`):** `WP-00`, `WP-01`, `WP-02`, `WP-03` (`M2`), `WP-04` (`M1`), `WP-05`, `WP-06B`, and `WP-05M` (`M3`, PR `#26`, CI Run `47085084388`) are **merged into `main` and CI-verified on SQL Server 2022**. `CART-INV-01` is closed with root-cause evidence (`xml_deadlock_report`), and `CART-FIX-01` is implemented locally and awaiting closure of independent review findings and SQL Server 2022 CI.
+>
+> **Target-Environment Deployment (`Gate E`):** `NOT APPROVED` for any target environment.
 
 ---
 
@@ -38,29 +41,30 @@ This file consolidates the database architecture, data dictionary, migration inv
 5. This pack does not convert a recommendation into an approved design, implementation, migration, or deployment. An approval gate only authorizes the scope explicitly listed for that gate.
 6. If the actual local source, model, migrations, schema, package versions, tests, or CI differ from the reviewed baseline, the coding agent must report the exact drift and reconcile it before acting. Do not silently assume that an old report still matches the current worktree.
 
-### Current execution decision
+### Historical execution decision snapshot (28 Nov 2026 — Superseded by `Current approval ledger` below)
 
-- The owner's instruction to start implementation authorizes **WP-00 / Gate T0 only**.
-- The coding agent may modify only the WP-00 test infrastructure and the narrowly allowed CI configuration described in Part IV.
-- WP-00 is **not complete** until its acceptance criteria and evidence report pass independent review.
-- WP-01, WP-02, WP-03, WP-04, WP-05, WP-06B, WP-05M, migrations M1/M2/M3, target deployment, commit, push, PR, and merge remain outside the current authorization.
-- In particular, no operation may touch the developer `RetailFlowProduct` database or any persistent/shared/production database as part of WP-00.
+> **Historical note:** The bullets below record the original `28 Nov 2026` pack-issuance boundary (`WP-00 / Gate T0 ONLY`) and are superseded by the `Current approval ledger (Synced 2026-12-03)` immediately following them.
 
-### Current approval ledger
+- At pack issuance (28 Nov 2026), the owner's instruction authorized **WP-00 / Gate T0 only**.
+- At that stage, the coding agent was restricted to WP-00 test infrastructure and narrowly allowed CI configuration described in Part IV.
+- WP-00 remained incomplete until its acceptance criteria and evidence report passed independent review.
+- As of 28 Nov 2026, WP-01, WP-02, WP-03, WP-04, WP-05, WP-06B, WP-05M, migrations M1/M2/M3, target deployment, commit, push, PR, and merge were outside that initial authorization (subsequently authorized and merged per the ledger below; `Gate E` remains unapproved).
+- No operation may touch the developer `RetailFlowProduct` database or any persistent/shared/production database.
+
+### Current approval ledger (Synced 2026-12-03 with `Phase-7.1-Implementation-Readiness-Reviewed.md`)
 
 | Gate / Work Package | Current status | What this means now |
 |---|---|---|
-| **Gate T0 / WP-00** | **Implemented & pushed (`7fc4ca6b`) — pending PR / remote CI** | WP-00 test-isolation and CI test configuration are implemented and verified locally (`252/252` Release tests on disposable LocalDB). Final closure awaits PR and GitHub Actions CI verification. |
-| Gate A1 | Pending owner approval | No Identity scope implementation is authorized. |
-| Gate A2 / A2-D1 / A2-D2 | Pending owner decisions | Role cardinality, reserved role-claim policy, and TOCTOU residual decision remain open. |
-| Gate A3 | Pending owner approval | No Cart/Product FK implementation or M1 preparation is authorized. |
-| Gate A4 | Pending owner approval | No Checkout transaction/fencing implementation is authorized. |
-| Gate B | Not approved | No Identity production-code implementation is authorized. |
-| Gates C1 / C2 / C3 | Not approved | No M1/M2/M3 creation or migration preparation is authorized. |
-| Gate D | Not approved | No Checkout production-code or test implementation outside WP-00 is authorized. |
-| Gate E | Not approved; per-target approval required | No persistent target database deployment is authorized. |
+| **Gate T0 / WP-00** | **Merged & CI Passed (`main`)** | Disposable SQL Server test isolation active (`RETAILFLOW_TEST_SQLSERVER_CONNECTION`). |
+| **Gate A1–A4 / B / D** | **Approved & Merged (`WP-01`, `WP-02`, `WP-05`, `WP-06B`)** | Identity scope, role store, checkout transaction reordering, and distinct-key concurrency tests are merged into `main`. |
+| **Gate C1 / WP-04 (`M1`)** | **Merged & CI Passed (`b524e2a`, PR `#19`)** | `FK_CartItems_Products_StoreId_ProductId` created and verified on disposable SQL Server. |
+| **Gate C2 / WP-03 (`M2`)** | **Merged & CI Passed (`476ed12`, PR `#23`)** | `WP03_AddSessionAndUserForeignKeys` created and verified on disposable SQL Server. |
+| **Gate C3 / WP-05M (`M3`)** | **Merged & CI Passed (`4aa37dd`, PR `#26`, CI `47085084388`)** | `FK_CheckoutRequests_Orders_StoreId_OrderId` created and verified on disposable SQL Server. |
+| **CART-INV-01** | **Closed (Root cause proven)** | `xml_deadlock_report` confirmed `Carts -> CartItems` vs `CartItems -> Carts` AB-BA lock inversion (`1205`). |
+| **CART-FIX-01** | **Implemented — Review & SQL Server 2022 CI pending** | Parent-first DML (`Carts` then `CartItems`) + guaranteed transaction cleanup + `commitConfirmed` guard + targeted `1205` retry; awaiting review sign-off and SQL Server 2022 CI. |
+| **Gate E** | **Not approved; per-target approval required** | No persistent target database deployment is authorized. |
 
-The approval ledger above is the current status overlay. Where the historical plan in Part III still says Gate T0 is pending, read that earlier status as superseded only by the owner's later authorization for WP-00. All other pending/not-approved decisions remain unchanged.
+The approval ledger above supersedes the historical `28 Nov 2026` snapshot in lines 43–47 and Part III/IV where they state only `WP-00` was authorized. All `Gate E` target-deployment restrictions remain unchanged.
 
 ---
 
