@@ -13,7 +13,7 @@
 - Cookie Authentication يصدر principal يحتوي NameIdentifier, Email, Name, Role و`store_id` عند وجوده.
 - SQL ticket store يستخدم `ITicketStore`.
 
-**CODE:** `AppUser.cs`, `AuthService.cs`, `PasswordHasherService.cs`, `AuthEndpoints.cs`, `SqlSessionTicketStore.cs`.
+**CODE:** `AppUser.cs`, `AuthService.cs`, `RetailFlowPasswordHasher.cs`, `AuthEndpoints.cs`, `SqlSessionTicketStore.cs`.
 
 ## 2. Cookie configuration
 

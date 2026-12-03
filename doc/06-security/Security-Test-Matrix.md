@@ -1,0 +1,43 @@
+# مصفوفة الاختبارات الأمنية والأدلة (Security Test Matrix)
+
+**المرجع:** `OWASP ASVS 5.0.0` + `RetailFlow Test Suites` (`tests/`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`03125376ce8d373b59c50891572fbbcb035d71c0`)  
+**تاريخ التحديث:** 2026-12-03
+
+> **التمييز الإلزامي لحالات الاختبار:**
+> - **Test Executed & Passed (Local SQL `.` / Unit):** نُفذت فعلياً على الكود الحالي ونجحت (`27/27` Unit + `54/54` Security/Host Integration).
+> - **Test Exists — CI Run `47126900449` Passed:** اختبارات موجودة في المستودع واجتازت في CI Run `47126900449` (`conclusion: success`) على SQL Server 2022.
+> - **Missing / Operational Evidence:** اختبارات ناقصة أو تتطلب بيئة خارجية.
+
+---
+
+## 1. مصفوفة الاختبارات الفعلية المرتبطة بـ ASVS 5.0.0
+
+| ASVS IDs | السلوك الأمني المثبت | ملف الاختبار وأسماء الاختبارات الفعلية | SQL Server حقيقي؟ | حتمي؟ | حالة التنفيذ على `8e026c4` |
+|---|---|---|---|---|---|
+| `V2.2.1`, `V4.2.1`, `V6.2.4`, `V13.2.1` | أخطاء `400`/`409` في التسجيل، حد `1 MiB` (`413`)، `Staging` fail-closed لـ `RequireAdminMfa`، وحظر عبارات إضافية | [SecurityBaselineRemediationTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/SecurityBaselineRemediationTests.cs): `SEC_CODE_01_RegisterCustomer_WeakPassword_Returns400_AndDuplicateEmail_Returns409`, `SEC_CODE_02_OversizedRequestBody_Returns413PayloadTooLarge`, `SEC_CODE_04_StagingEnvironment_WithDisabledAdminMfa_FailsClosed`, `SEC_CODE_05_ExpandedBlocklist_RejectsCommonPassphrase` | نعم | نعم | **Test Executed & Passed (4/4)** |
+| `V6.2.1`–`V6.2.7` | حد أدنى `15` وأقصى `1024`، Unicode NFC، رفض الأنماط، وقفل الحساب | [PasswordPolicyHardeningTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/PasswordPolicyHardeningTests.cs): `TestA_MinimumLength15_*`, `TestB_NoArbitraryCompositionRules_*`, `TestC_D_UnicodeArabicNfc_*`, `TestE_F_G_Blocklist_*` + [PasswordHasherTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/PasswordHasherTests.cs) | نعم | نعم | **Test Executed & Passed** (`PasswordPolicyHardeningTests`: 4/4) |
+| `V6.5.1`–`V6.6.1` | فرض MFA لـ `PlatformAdmin`، فصل `amr=mfa`، منع replay، وقفل MFA | [PlatformAdminMfaHardeningTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/PlatformAdminMfaHardeningTests.cs): `TestA_ProductionWithoutRequireAdminMfa_*`, `TestB_ProductionWithExplicitRequireAdminMfaFalse_*`, `TestC_DevelopmentBehavior_*`, `TestH_J_K_AuthorizationBypass_*`, وغيرها | نعم | نعم | **Test Executed & Passed** |
+| `V11.3.1`, `V11.3.2`, `V14.2.1` | فرض شهادة X.509 في الإنتاج، تدوير المفاتيح، و`PreviousCertificates` | [DataProtectionHardeningTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/DataProtectionHardeningTests.cs): `TestA`..`TestI` (7 اختبارات) | نعم | نعم | **Test Executed & Passed (7/7)** |
+| `V3.4.1`, `V4.2.1`, `V8.1.1` | BOLA, Security Headers (`CSP`, `Permissions-Policy`), `429 Retry-After`, `AllowedHosts` | [OwaspApiSecurityIntegrationTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/OwaspApiSecurityIntegrationTests.cs), [ProductHostIntegrationTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/ProductHostIntegrationTests.cs), [SecurityHardeningVerificationTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/SecurityHardeningVerificationTests.cs) | نعم | نعم | **Test Executed & Passed** (`Owasp` + `ProductHost`); **Exists (`SecurityHardeningVerificationTests`)** |
+| `V2.1.1`, `V15.3.1` | ثوابت Domain للطلبات والمخزون وفشل التوصيل | [DomainInvariantsTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Domain.UnitTests/DomainInvariantsTests.cs), [OrderDomainTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Domain.UnitTests/OrderDomainTests.cs), [FailedDeliveryLifecycleDomainTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Domain.UnitTests/FailedDeliveryLifecycleDomainTests.cs) | لا (Unit) | نعم | **Test Executed & Passed (27/27)** |
+| `V8.1.1`–`V8.3.1` | BFLA, BOLA, BOPLA, `RoleClaimType` collision, `ScopedRoleStore` | [AuthorizationAndTenantIsolationTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/AuthorizationAndTenantIsolationTests.cs), [WP02IdentityClaimsAndRoleStoreTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/WP02IdentityClaimsAndRoleStoreTests.cs), [IdentitySecurityHardeningTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/IdentitySecurityHardeningTests.cs), [IdentityAdoptionIntegrationTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/IdentityAdoptionIntegrationTests.cs) | نعم | نعم | **Test Exists — CI Run `47126900449` Passed** |
+| `V7.1.1`–`V7.4.1` | حماية تذكرة الجلسة، تزامن التجديد، `RowVersion`، وحصر النطاق | [SqlSessionTicketPayloadProtectionTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/SqlSessionTicketPayloadProtectionTests.cs), [Sec06SessionIntegrityAndConcurrencyTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/Sec06SessionIntegrityAndConcurrencyTests.cs), [SqlSessionTicketStoreIdentityScopeTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/SqlSessionTicketStoreIdentityScopeTests.cs) | نعم | نعم | **Test Exists — CI Run `47126900449` Passed** |
+| `V6.3.1`, `V14.2.1` | Email Cooldown (`sp_getapplock`, HMAC), Durable Outbox & Retention | [EmailCooldownProtectionTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/EmailCooldownProtectionTests.cs), [F06EmailOutboxTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/F06EmailOutboxTests.cs), [F06EmailOutboxRetentionTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/F06EmailOutboxRetentionTests.cs) | نعم | نعم | **Test Exists — CI Run `47126900449` Passed** |
+| `V2.3.1`, `V15.3.1` | Checkout Idempotency, Lease recovery, Cart ETag | [CheckoutIdempotencyExpirationTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/CheckoutIdempotencyExpirationTests.cs), [CheckoutLeaseAndCookieScopeTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/CheckoutLeaseAndCookieScopeTests.cs), [CartEtagCheckoutTests.cs](file:///c:/Users/ayhm3/source/RetailFlow/tests/RetailFlow.Api.IntegrationTests/CartEtagCheckoutTests.cs) | نعم | نعم | **Test Exists — CI Run `47126900449` Passed** |
+
+---
+
+## 2. تحليل الاختبارات الناقصة ومتطلبات الأدلة التشغيلية (Part 12.2)
+
+| البند المطلوب | الحالة | التصنيف |
+|---|---|---|
+| 1–7 (Cross-tenant, PlatformAdmin MFA, MFA replay, Recovery code reuse, Session revocation, Concurrency, DP cert failure) | مغطاة باختبارات SQL قائمة (`AuthorizationAndTenantIsolationTests`, `PlatformAdminMfaHardeningTests`, `SqlSessionTicket*`, `DataProtectionHardeningTests`) | **Covered in Suite** |
+| 8–9 (Missing `Content-Length` oversized requests & Oversized streamed/chunked bodies) | **غير مختبرة** (`SEC_CODE_02` اختبرت حالة `Content-Length` فقط) | **Missing Test (`SEC-CODE-02`)** |
+| 10 (Invalid text lengths > 500 chars on Merchant/Customer endpoints) | **غير مختبرة** (تم تنفيذ الحد في الكود دون اختبار تكامل مخصص لـ `>500`) | **Missing Test (`SEC-CODE-02`)** |
+| 11–13 (Rate limiting across multiple IPs, Account-based throttling, Multiple app instances) | **غير منفذة / غير مختبرة** | **Missing Feature & Test (`SEC-CODE-03`)** |
+| 14–15 (SMTP delivery failure & Email Outbox recovery) | مغطاة في `F06EmailOutboxTests` و`EmailCooldownProtectionTests` (`RED05`) | **Covered in Suite** |
+| 16–17 (Secret leakage & Security event logging) | مغطاة جزئياً (`LOG01_StructuredAuditLogs_*`)؛ ينقص اختبار `Audit: MerchantInventoryUpdated` وSecret scan في CI | **Partial (`GAP-015`, `SEC-SUPPLY-02`)** |
+| 18–20 (SQL Least Privilege, SQL TLS cert validation, Restore & recovery) | تتطلب بيئة SQL Server إنتاجية/تشغيلية ولا تُختبر داخل TestServer | **Operational Evidence Requirement (`GAP-011`)** |
+| 21 (`V3.3.1`–`V3.3.5` Cookie attributes & size) | الاختبارات الحالية تفحص بادئة `__Host-RetailFlow.Session=` فقط ولا تفحص صراحةً `HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/`, غياب `Domain`, أو طول `<= 4096` بايت | **Missing Test (`SEC-CODE-06-T`)** |
+| 22 (`V14.3.1`–`V14.3.2` Anti-caching & Logout headers) | لا يوجد `Cache-Control: no-store` أو `Clear-Site-Data` في `src/` ولا اختبارات ترويسات منع التخزين المؤقت | **Missing Feature & Test (`SEC-CODE-07`)** |

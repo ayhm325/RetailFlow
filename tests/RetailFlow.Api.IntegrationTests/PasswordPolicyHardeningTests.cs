@@ -126,7 +126,7 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
             await using (var scope = factory.Services.CreateAsyncScope())
             {
                 var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
-                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
                     authService.CreateMerchantOwnerAsync(
                         store.Id,
                         new CreateMerchantUserCommand($"m14-{slug}@test.local", "Merch 14", "FourteenChar12"),

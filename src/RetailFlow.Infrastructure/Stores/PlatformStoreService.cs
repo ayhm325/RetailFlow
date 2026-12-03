@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Stores;
@@ -26,7 +27,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
         var currency = await _dbContext.Currencies
             .AsNoTracking()
             .SingleOrDefaultAsync(c => c.Code == normalizedCurrencyCode, cancellationToken)
-            ?? throw new InvalidOperationException($"Currency '{normalizedCurrencyCode}' does not exist.");
+            ?? throw new StoreOperationException($"Currency '{normalizedCurrencyCode}' does not exist.");
 
         var store = Store.Create(
             Guid.NewGuid(),
@@ -48,7 +49,14 @@ public sealed class PlatformStoreService : IPlatformStoreService
 
         _dbContext.Stores.Add(store);
         _dbContext.StoreSettings.Add(settings);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
+        {
+            throw new StoreOperationException("A store with this slug already exists.", isConflict: true);
+        }
 
         return new PlatformStoreDto(
             store.Id,

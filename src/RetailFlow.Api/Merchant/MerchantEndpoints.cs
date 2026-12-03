@@ -138,8 +138,10 @@ public static class MerchantEndpoints
             Guid productId,
             SetInventoryRequest request,
             HttpContext httpContext,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (request.OnHand < 0)
@@ -161,6 +163,17 @@ public static class MerchantEndpoints
             }
 
             var ok = await catalogService.SetInventoryOnHandAsync(accessor.Current!.StoreId, productId, request.OnHand, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantInventoryUpdated StoreId={StoreId} ProductId={ProductId} ActorId={ActorId} OnHand={OnHand}",
+                        accessor.Current.StoreId,
+                        productId,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier),
+                        request.OnHand);
+            }
+
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
@@ -239,9 +252,9 @@ public static class MerchantEndpoints
             IOrderService orderService,
             CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Reason))
+            if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500)
             {
-                return ValidationError(httpContext, "Reason", "Rejection reason is required.");
+                return ValidationError(httpContext, "Reason", "Rejection reason is required and must not exceed 500 characters.");
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -265,6 +278,11 @@ public static class MerchantEndpoints
                 (!request.FailureReasonCode.HasValue || !Enum.IsDefined(request.FailureReasonCode.Value)))
             {
                 return ValidationError(httpContext, "FailureReasonCode", "A valid FailureReasonCode is required when marking delivery Failed.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.FailureNote) && request.FailureNote.Trim().Length > 500)
+            {
+                return ValidationError(httpContext, "FailureNote", "FailureNote must not exceed 500 characters.");
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -307,9 +325,9 @@ public static class MerchantEndpoints
             IOrderService orderService,
             CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(request.ResolutionNote))
+            if (string.IsNullOrWhiteSpace(request.ResolutionNote) || request.ResolutionNote.Trim().Length > 500)
             {
-                return ValidationError(httpContext, "ResolutionNote", "Resolution note is required.");
+                return ValidationError(httpContext, "ResolutionNote", "Resolution note is required and must not exceed 500 characters.");
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -354,9 +372,9 @@ public static class MerchantEndpoints
             IOrderService orderService,
             CancellationToken ct) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Reason))
+            if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500)
             {
-                return ValidationError(httpContext, "Reason", "Cancellation reason is required.");
+                return ValidationError(httpContext, "Reason", "Cancellation reason is required and must not exceed 500 characters.");
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);

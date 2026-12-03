@@ -1,0 +1,240 @@
+# RetailFlow Security Assurance Program (Governance & Lifecycle)
+
+**Program Version:** `1.1.0` (Stage 0 & Stage 1 Complete — Stage 2 Pending Owner Approval)  
+**Repository:** `ayhm325/RetailFlow`  
+**Branch / Baseline Commit:** `feature/security-asvs5-baseline` @ `115841dd45dd6cbed0cf51b3daff60a6d83aacd7` *(Stage 1/2 baseline: `77f0e228`; code commit: `153d1580`)*  
+**Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`  
+**Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.1` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)  
+**Approved Security Target:** **OWASP ASVS `5.0.0` — Level 2** *(with selective Level 3 controls where justified by threat model and business risk)*  
+**Last Updated:** `2026-12-04`
+
+---
+
+## Section 1 — Program Charter
+
+### 1.1 Purpose
+The RetailFlow Security Assurance Program establishes a durable, evidence-driven governance framework that controls all security assessment, remediation, verification, and production-readiness activities across RetailFlow. It extends — and never replaces or contradicts — `RetailFlow Engineering Methodology v1.1`.
+
+### 1.2 Approved Security Target & Product Owner Decision
+- **Approved Target:** The Product Owner has explicitly approved **OWASP Application Security Verification Standard (ASVS) `5.0.0` — Level 2** as RetailFlow's security objective.
+- **Included Scope:**
+  - All applicable **ASVS 5.0.0 Level 1** requirements.
+  - All applicable **ASVS 5.0.0 Level 2** requirements.
+  - **Selected Level 3 controls** when explicitly justified by RetailFlow's threat model and business risk (e.g., high-privilege `PlatformAdmin` protections). Selecting individual Level 3 controls does **not** mean RetailFlow is targeting full ASVS Level 3 compliance.
+- **Requirement Identifier Format:** Use versioned identifiers such as `v5.0.0-1.2.5` (or `V1.2.5` under ASVS `5.0.0`).
+- **Objective vs. Compliance:** The approved ASVS target is a **security objective**, not proof that RetailFlow currently satisfies it. OWASP does not issue official certification through this internal assessment.
+
+### 1.3 Program Scope & Out-of-Scope
+- **In Scope:**
+  - Product Host (`src/RetailFlow.Api`, `RetailFlow.Application`, `RetailFlow.Domain`, `RetailFlow.Infrastructure`).
+  - Product test suites (`tests/RetailFlow.Api.IntegrationTests`, `tests/RetailFlow.Domain.UnitTests`).
+  - CI/CD security controls (`.github/workflows/ci.yml`), configuration, EF Core migrations, SQL Server 2022 security, and operational readiness gates.
+  - Future Same-Origin React SPA (`wwwroot/`) when implemented under [ADR-007](../02-architecture/adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md).
+- **Out of Scope (Non-Product / Experimental):**
+  - `experiments/IdentitySpike/` and `experiments/SessionTransportSpike/` are PoCs and are **never** treated as Product Host security evidence.
+  - Third-party OAuth/OIDC federation, stateless JWT APIs, and WebRTC are out of current architectural scope unless introduced by an accepted ADR.
+
+### 1.4 Business & Technical Objectives and Success Criteria
+- **Objectives:** Protect multi-tenant store isolation (`StoreId`), customer/merchant/admin identities, `PlatformAdmin` blast radius, checkout/inventory integrity, cryptographic keys, and production availability.
+- **Success Criteria:** Every applicable ASVS `5.0.0` L1/L2 requirement is backed by traceable code, configuration, and reproducible test/CI/operational evidence; all `P0` production gates are closed or have explicit Product Owner risk acceptance; and no unverified claim is marked `Verified`.
+
+### 1.5 Core Definitions (Non-Interchangeable Concepts)
+1. **Security Requirement:** A normative statement from `ASVS 5.0.0` defining *what* must be true.
+2. **Security Implementation:** Actual source code, EF configuration, middleware, or infrastructure configuration in `src/` or deployment manifests.
+3. **Verification Evidence:** Reproducible proof (exact test execution, CI run on exact SHA, independent review, or operational drill) demonstrating that the implementation satisfies the requirement.
+4. **Risk Acceptance:** An explicit, documented Product Owner decision to tolerate a known, unmitigated risk with defined scope, compensating controls, and review date. Risk acceptance is **not** verification.
+5. **Production Readiness:** Evidence that the system and its operational environment (TLS, DB least privilege, TDE, certs, SMTP, monitoring, backup/restore) are ready for live traffic.
+6. **External Certification / Independent Assessment:** Formal third-party audit or penetration test; internal engineering verification does not constitute external certification.
+
+---
+
+## Section 2 — System Scope and Security Boundaries
+
+All system states below are grounded in actual repository inspection on `feature/security-asvs5-baseline` (Stage 1/2 inspection baseline `77f0e228`; current branch HEAD `115841dd` after `153d1580`):
+
+| Component / Boundary | Current Status | Evidence Anchor |
+|---|---|---|
+| **Product API Host (`.NET 10` Minimal APIs)** | **Implemented** | `src/RetailFlow.Api/Program.cs`, `Hosting/ProductHostExtensions.cs` |
+| **ASP.NET Core Identity & Tenancy Scope** | **Implemented** | `ScopedUserStore.cs`, `ScopedRoleStore.cs`, `RetailFlowIdentityScopeMiddleware.cs`, [ADR-006](../02-architecture/adr/ADR-006-ASP.NET-Core-Identity-Adoption.md) |
+| **Authentication, MFA & Passwords** | **Implemented** *(TOTP MFA for `PlatformAdmin`; `RequireConfirmedEmail=false`; Passkeys not implemented)* | `AuthService.cs`, `RetailFlowPasswordHasher.cs`, `RetailFlowPasswordValidator.cs`, `TotpCryptoHelper.cs` |
+| **Cookie Auth & SQL Session Ticket Store** | **Implemented** | `__Host-RetailFlow.Session`, `SqlSessionTicketStore.cs`, `RetailFlowCookieEvents.cs`, [ADR-004](../02-architecture/adr/ADR-004-Cookie-Authentication-and-Server-Side-Tickets.md) |
+| **Multi-Tenant Data Isolation** | **Implemented** | `TenantClaimMatchEndpointFilter`, service `StoreId`/`CustomerId` filters, composite FKs (`WP-03`, `WP-04`, `WP-05M`), [ADR-003](../02-architecture/adr/ADR-003-Store-Scoped-Tenancy.md) |
+| **SQL Server 2022 & EF Core 10** | **Implemented** *(Code/Migrations)* / **Operational Pending** *(Least Privilege, TLS, TDE, Backup/Restore)* | `RetailFlowDbContext.cs`, `ConnectionStringResolver.cs`, [ADR-002](../02-architecture/adr/ADR-002-SQL-Server-and-EF-Core.md), `GAP-011` |
+| **Checkout, Orders, Inventory & Concurrency** | **Implemented** *(Load testing pending)* | `CheckoutService.cs`, `CartService.cs`, `OrderService.cs`, [ADR-005](../02-architecture/adr/ADR-005-Checkout-Idempotency-and-Inventory-Reservation.md), `GAP-018` |
+| **Email Cooldown & Durable Outbox** | **Implemented** *(Production SMTP & fingerprint secret pending)* | `SqlEmailCooldownStore.cs`, `EmailOutboxProcessor.cs`, [ADR-008](../02-architecture/adr/ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md), [ADR-009](../02-architecture/adr/ADR-009-Durable-SQL-Email-Outbox.md), `GAP-009` |
+| **Data Protection (`DataProtectionKeys`)** | **Implemented in Code** *(Production X.509 cert provisioning & rotation ops pending)* | `DataProtectionSetup.cs`, `GAP-004` |
+| **Rate Limiting & Abuse Prevention** | **Partially Implemented** *(In-memory IP limiter + Lockout + EmailCooldown; per-account distributed limiter missing)* | `ProductHostExtensions.cs`, [SEC-CODE-03-Rate-Limiting-Architecture-Decision.md](./SEC-CODE-03-Rate-Limiting-Architecture-Decision.md) |
+| **CI/CD & Software Supply Chain** | **Partially Implemented** *(Build, SQL tests, NuGet vuln scan active; Secret scan, SBOM, SAST, SHA pinning missing)* | `.github/workflows/ci.yml`, [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md) |
+| **React Frontend (Same-Origin SPA)** | **Planned / Not Yet Applicable** *(No `.tsx`/`.ts`/`.jsx`/`.js` frontend source in repo)* | [Repository-Baseline.md](../00-governance/Repository-Baseline.md), [ADR-007](../02-architecture/adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md), `GAP-006` |
+| **Production Infrastructure & Monitoring** | **Unknown / Operational Pending** *(No deployment manifests, OTLP/SIEM, or restore drills in repo)* | `GAP-011`, `GAP-015`, `GAP-018` |
+
+---
+
+## Section 3 — Governance and Decision Authority
+
+| Role | Explicit Responsibilities & Boundaries |
+|---|---|
+| **Product Owner** | Approves security objectives (`ASVS 5.0.0 L2`); accepts or rejects Risk Acceptance proposals; approves material scope, product policy (`RequireConfirmedEmail`, Passkeys, thresholds), and production-impacting decisions; authorizes commits, pushes, PRs, merges, and deployments. |
+| **Security Engineering Lead** | Maintains this program; performs official-source research and root-cause investigation; proposes architecture/remediation decisions; enforces evidence quality; tracks dependencies, risks, and unresolved Owner Decisions; recommends acceptance or rejection of completion claims. |
+| **Implementation Agent** | Implements **only** the approved Work Package scope; follows TDD (`RED → GREEN → REFACTOR`) and `RetailFlow Engineering Methodology v1.1`; reports exact changed files, test commands, failures, and deviations; must never expand scope or self-approve security exceptions. |
+| **Independent Reviewer** | Reviews security-sensitive diffs and evidence separately from the implementation activity; verifies that tests actually prove the requirement; identifies false positives, false negatives, and missing verification. **An implementation activity is never treated automatically as independent verification.** |
+
+---
+
+## Section 4 — Applicability and Verification Model
+
+Applicability and Verification are **strictly independent dimensions**.
+
+### 4.1 Applicability Disposition
+- **`Applicable`**: Requirement applies to RetailFlow's current architecture and scope.
+- **`Conditional`**: Requirement applies only if a specific capability, technology, or deployment model is active (e.g., future React SPA, binary file upload, OAuth/OIDC).
+- **`Not Applicable`**: Requirement is outside RetailFlow's architecture with documented rationale (e.g., WebRTC `V17`, stateless JWT `V9`).
+- **`Undetermined`**: Applicability requires further architectural or operational investigation.
+
+### 4.2 Verification Status
+- **`Not Started`**: Assessment of the requirement has not begun.
+- **`Not Implemented`**: Applicable requirement has no implemented control in Product Host.
+- **`Partially Verified`**: Control is partially implemented, or implemented without complete test/CI/operational evidence.
+- **`Verified`**: Implemented and proven by appropriate, reproducible evidence for that exact requirement.
+- **`Blocked`**: Cannot proceed or verify due to a missing prerequisite, external dependency, or unresolved Owner Decision.
+- **`Accepted Risk`**: Product Owner has formally accepted the gap/risk; **does not mean `Verified`**.
+
+### 4.3 Mandatory Verification Rules
+1. `Conditional` requirements are **not** automatically `Verified`.
+2. `Not Applicable` requirements are **not** implemented security controls.
+3. `Accepted Risk` does **not** mean `Verified`.
+4. `Blocked` does **not** mean `Verified`.
+5. A passing automated test does not automatically prove a complex authorization or business-logic requirement.
+6. Generic evidence must never be mapped blindly to unrelated ASVS requirements.
+7. Every `Applicable` requirement requires evidence specific to that requirement before being marked `Verified`.
+8. `Applicable` requirements lacking adequate evidence remain incomplete (`Partially Verified` or `Not Implemented`).
+
+### 4.4 Required Evidence Schema per Verification Claim
+Every verification claim in [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.0-Security-Requirements-Matrix.md) must record:
+1. Exact requirement ID (e.g., `v5.0.0-V6.2.1`).
+2. Official requirement text.
+3. Applicability rationale.
+4. Actual code/configuration location.
+5. Relevant architecture or threat-model reference.
+6. Test file and exact test method name (where applicable).
+7. Test execution result.
+8. Commit SHA.
+9. Environment (Local / CI SQL Server 2022 / Production-like).
+10. Verification date.
+11. Reviewer.
+12. Remaining limitations.
+
+### 4.5 Authoritative Reference Framework & Source Integrity
+| Role | Authoritative Source | Version / URL | Governance Rule |
+|---|---|---|---|
+| **Security Requirements** | **OWASP ASVS** | `5.0.0` (`v5.0.0_release`, 2025-05-30) — https://github.com/OWASP/ASVS/releases/tag/v5.0.0_release | Primary normative standard. **Verified Integrity (Stage 1):** Official `v5.0.0_release` asset `OWASP_Application_Security_Verification_Standard_5.0.0_en.csv` has verified SHA-256 `6124dba176dc563f66363a11ae0c47f9b86b8a4a84c66a793670bd196ed86cd5` (previously observed `f6668739...` belonged to the unversioned `latest` preview release and was replaced). |
+| **Security Testing Methodology** | **OWASP WSTG** | `v4.2` (Stable) — https://owasp.org/www-project-web-security-testing-guide/v42/ | Repeatable test scenarios using versioned IDs (e.g., `WSTG-v42-INFO-02`). WSTG 5.0 draft material is supplementary only. |
+| **Implementation Guidance** | **OWASP Cheat Sheet Series** | https://cheatsheetseries.owasp.org/ | Practical implementation guidance; record exact page, retrieval date, and supported decision in [Standards-and-References.md](../11-references/Standards-and-References.md). |
+| **Secure SDLC** | **NIST SP 800-218 (SSDF)** | `v1.1` (Final) — https://csrc.nist.gov/pubs/sp/800/218/final | Lifecycle & supply-chain governance; does not replace ASVS. |
+| **Platform & DB** | **Microsoft Learn** | `.NET 10` / `ASP.NET Core 10` / `EF Core 10` / `SQL Server 2022` | Version-matched official behavior. Never use `.NET 11` docs to justify `.NET 10` behavior. |
+
+---
+
+## Section 5 — Program Lifecycle and Sequential Phases
+
+| Stage | Name | Primary Objective & Deliverable | Mandatory Exit Criteria |
+|---|---|---|---|
+| **Stage 0** | **Governance Establishment** | Establish charter, policies, phase structure, ownership, tracking, and evidence rules (`SECURITY-ASSURANCE-PROGRAM.md`). | Governance doc reviewed; Engineering Methodology v1.1 reconciled; ASVS L2 target recorded; phase structure & status recorded; **Product Owner approval obtained**. |
+| **Stage 1** | **Baseline Integrity & ASVS Mapping Audit** (`ASVS-MAP-QUALITY-01`) | Verify official ASVS 5.0.0 CSV provenance, audit every requirement in `ASVS-5.0-Security-Requirements-Matrix.md` against actual `src/`/`tests/`, separate applicability from verification, remove weak/generic mappings, and recalculate counts. *No broad remediation before baseline is trustworthy (except critical containment).* | Applicable L1/L2 inventory reviewed; Conditional & N/A decisions justified; false mappings corrected; counts independently verified; high-risk unverified items flagged; independent review complete. |
+| **Stage 2** | **Risk Assessment & Architecture Decisions** | Reconcile [Threat-Model.md](./Threat-Model.md) and [Security-Gap-Register.md](./Security-Gap-Register.md); perform root-cause analysis; produce ADRs for material decisions; finalize dependency-aware remediation sequence. | Every major finding has owner & priority; ADRs have evidence & rejected alternatives; sequence, dependencies, and rollback requirements approved. *(Stage 3 PoCs, Stage 4 hosting/BIA/infra, and Stage 5 legal/security sign-off are downstream gates, not Stage 2 exit blockers).* |
+| **Stage 3** | **Security Remediation Waves** | Execute approved fixes one bounded Work Package at a time using `RED → GREEN → REFACTOR` and SQL Server tests. *Provisional queue (subject to Stage 1/2 validation):* `SEC-CODE-03` → `GAP-011` → `GAP-004` → `GAP-009` → `SEC-SUPPLY-02` → `GAP-015` → `GAP-018` (+ `GAP-006` when React SPA is built). | Implementations complete; tests pass on SQL Server; independent review complete; evidence updated; remaining risks documented; no scope creep. |
+| **Stage 4** | **Production Security Readiness** | Verify TLS, SQL cert validation, SQL Least Privilege, TDE, backup/restore drills, Data Protection cert/rotation/recovery, SMTP, MFA enforcement & recovery, distributed rate limiting, secret management, supply chain, OTLP/SIEM, incident response, environment separation, and load/performance. | All mandatory production gates have evidence from a production-representative environment; any exception has explicit Owner risk acceptance. |
+| **Stage 5** | **Independent Security Verification & Sign-Off** | Re-evaluate all applicable L1/L2 requirements, re-test failures, verify production evidence, and produce final assessment (`Verified against L1/L2` / `Partially Verified` / `Not Ready for Production` / `Ready with Accepted Exceptions`). | Verification report & traceability complete; remaining risks recorded; independent review complete; **Product Owner sign-off recorded**. |
+| **Stage 6** | **Continuous Security Maintenance** | Ongoing dependency scanning, architecture/PR security review, incident/audit monitoring, periodic threat-model & control review, and governed ASVS version upgrades (no silent standard migration). | Continuous evidence freshness maintained; new changes assessed against baseline. |
+
+---
+
+## Section 6 — Work Package Management
+
+Every security Work Package must have a unique, non-reusable identifier and use the following standard template:
+
+- **Work Package ID / Title / Objective**
+- **ASVS Requirements Addressed** (exact `v5.0.0-*` IDs)
+- **Business and Technical Risk**
+- **Current Implementation State & Root Cause**
+- **Scope & Explicit Non-Goals**
+- **Prerequisites & Dependencies**
+- **Official Sources & Architecture Decisions (ADRs)**
+- **Proposed Implementation & Migration Impact**
+- **TDD Strategy (`RED → GREEN → REFACTOR`) & Test Scenarios**
+- **Expected Evidence & Acceptance Criteria**
+- **Rollback Strategy**
+- **Independent Review Requirements**
+- **Owner Decisions Required**
+- **Completion Report** (filled only upon closure)
+
+---
+
+## Section 7 — Progress and Traceability
+
+### 7.1 Live Program Status
+- **Date:** `2026-12-04`
+- **Current Phase:** **Stage 2 — Risk Assessment & Architecture Decisions** *(Stage 1 R1 Independent Review: **PASS** by subagent `0a0d0579`)*
+- **Completed Phases:** **Stage 0 — Governance Establishment** (`966908f`)، **Stage 1 — Baseline Integrity** (`ASVS-MAP-QUALITY-01` + `R1` Independent Review `PASS`)
+- **Active Work Package:** **Stage 2 — Risk Assessment & Owner Decisions** ([Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md) & [Stage-2-Risk-Assessment-and-Architecture-Decisions.md](./Stage-2-Risk-Assessment-and-Architecture-Decisions.md)) — جميع قرارات المالك الثمانية معتمدة كتوجّه (`D-01` و`D-06`: **`Owner Approved — Architecture Direction`**؛ `D-02`–`D-05` و`D-07`: **`Owner Approved — Security Policy & Architecture Direction`**؛ `D-08`: **`Owner Approved — Privacy Policy & Governance Direction`**) والتنفيذ لجميعها **`Deferred — Stage 3`**. استُوفيت معايير الخروج الإلزامية في `§5` (التحقق من الملاك والأولويات والأدلة والبدائل وتسلسل المعالجة والاعتماديات وخطط التراجع)، **وتبقى Stage 2 مفتوحة حتى اعتماد الإغلاق الرسمي من مالك المنتج والتزام التحديثات التوثيقية**؛ أما الـ PoCs ومعطيات الاستضافة/BIA والمراجعة القانونية فهي متطلبات لـ **Stage 3 / Stage 4 / Stage 5** وليست حواجز لإغلاق Stage 2.
+- **Current Branch HEAD:** `115841dd45dd6cbed0cf51b3daff60a6d83aacd7` on `feature/security-asvs5-baseline` *(تحديثات هذه المهمة غير مُلتزمة بعد فوق `115841dd`)*
+- **Historical & Current CI Runs:**
+  - `8e026c4`: Run `47126900449` (`completed` / `success`)
+  - `3261fa8`: Run `47129455248` (`completed` / `success`)
+  - `966908f`: Run `47132321664` (`completed` / `success`)
+  - `3de3480`: Run `47134616697` (`completed` / `success`)
+  - `03125376`: Run `47137508723` (`completed` / `cancelled`)
+  - `77f0e228`: Run `47139125859` (`completed` / `success` — لا يثبت صلاحية الالتزامات اللاحقة أو التعديلات غير الملتزمة)
+  - `153d1580`: Run `47221581083` (`completed` / `failure`)
+  - `115841dd`: Run `47223624725` (`in_progress` عند وقت التحقق)
+- **Next Authorized Action:** مراجعة واعتماد الإغلاق الرسمي لـ **Stage 2** من مالك المنتج (وفق `§5`)، ثم الإذن الصريح لبدء **Stage 3** (بدءاً بـ Wave 1 المستقلة أو PoCs Wave 2 بالتوازي مع جمع معطيات الاستضافة/BIA والمراجعة القانونية المؤهلة لـ PDPL الأردني).
+
+### 7.2 Canonical Document Map (No Duplication)
+- **ASVS Requirement-Level Matrix:** [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.0-Security-Requirements-Matrix.md)
+- **Security Architecture & Controls:** [Security-Architecture.md](./Security-Architecture.md) & [OWASP-Verification-Matrix.md](./OWASP-Verification-Matrix.md)
+- **Threat Model:** [Threat-Model.md](./Threat-Model.md)
+- **Security Gap Register:** [Security-Gap-Register.md](./Security-Gap-Register.md)
+- **Security Test Matrix:** [Security-Test-Matrix.md](./Security-Test-Matrix.md)
+- **Remediation Backlog:** [Security-Remediation-Backlog.md](./Security-Remediation-Backlog.md)
+- **Security Sign-Off:** [Security-Sign-Off.md](./Security-Sign-Off.md)
+- **Open Items & Product Gaps:** [Production-Gaps-and-Decision-Backlog.md](../10-open-items/Production-Gaps-and-Decision-Backlog.md)
+- **Official Standards & References:** [Standards-and-References.md](../11-references/Standards-and-References.md)
+- **ADRs:** [doc/02-architecture/adr/README.md](../02-architecture/adr/README.md)
+
+---
+
+## Section 8 — Change Control and Safety Rules
+
+1. **No commits** without explicit Product Owner authorization.
+2. **No pushes** without explicit authorization.
+3. **No PR creation** without explicit authorization.
+4. **No merge** without explicit authorization.
+5. **No production deployment** without explicit authorization.
+6. **No production database migration or mutation** during documentation-only tasks.
+7. **No destructive test execution** against persistent or production data (`RetailFlowProduct` must never be mutated by tests).
+8. **No branch switching or cleanup** (`git reset --hard`, `git clean`, `git checkout -- .`) that risks losing user work.
+9. **No reverting** unrelated modifications.
+10. **No unapproved architectural redesign.**
+11. **No adding NuGet/npm packages** without explicit technical justification.
+12. **No claiming a test passed** without actual execution evidence.
+13. **No claiming CI success** without checking the terminal result and matching commit SHA.
+14. **No treating previous test results** as evidence for a newer commit.
+15. **No marking tasks complete** merely because documentation was written.
+
+*Containment Rule:* If an assessment uncovers a critical vulnerability requiring immediate containment, report it immediately and propose the smallest safe action without executing unapproved production-impacting changes.
+
+---
+
+## Section 9 — Source and Evidence Quality Policy
+
+Every significant security recommendation must state: (1) source, (2) exact version/date, (3) what it establishes, (4) how it applies to RetailFlow, and (5) assumptions or limitations.
+
+**Mandatory Source Preference Order:**
+1. Official security standards (`OWASP ASVS 5.0.0`, `NIST SP 800-63B-4`, `SP 800-57 Rev. 5`, `SP 800-218 v1.1`, `IETF RFCs`).
+2. Official platform & framework documentation (`Microsoft Learn` for `.NET 10` / `ASP.NET Core 10` / `EF Core 10` / `SQL Server 2022`).
+3. Official security guidance (`OWASP Cheat Sheet Series`, `OWASP WSTG v4.2`).
+4. Peer-reviewed or established expert research.
+5. Reputable engineering references.
+6. Community material as supplementary context only.
+
+Never cite a source merely for keyword overlap; evidence must directly support the exact security claim.

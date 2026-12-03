@@ -16,7 +16,7 @@ using RetailFlow.Infrastructure.Persistence;
 namespace RetailFlow.Api.Auth;
 
 /// <summary>
-/// SQL Server-backed ITicketStore per AUTH-ADR-01 (Accepted 2026-11-26),
+/// SQL Server-backed ITicketStore per ADR-004 and ADR-006,
 /// enforcing immutable per-role AbsoluteExpiresAtUtc alongside clamped sliding idle ExpiresAtUtc.
 /// </summary>
 public sealed class SqlSessionTicketStore : ITicketStore

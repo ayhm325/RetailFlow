@@ -225,6 +225,21 @@ public static class CustomerOrderEndpoints
                 request = await httpRequest.ReadFromJsonAsync<CancelOrderRequest>(ct);
             }
 
+            if (request?.Reason is { Length: > 500 })
+            {
+                return TypedResults.ValidationProblem(
+                    errors: new Dictionary<string, string[]> { ["Reason"] = ["Cancellation reason must not exceed 500 characters."] },
+                    detail: "One or more validation errors occurred.",
+                    instance: httpRequest.Path,
+                    title: "Validation Failed",
+                    type: "about:blank",
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["code"] = "validation_error",
+                        ["traceId"] = System.Diagnostics.Activity.Current?.Id ?? httpRequest.HttpContext.TraceIdentifier
+                    });
+            }
+
             var customerId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var order = await orderService.CancelByCustomerAsync(accessor.Current!.StoreId, customerId, orderId, request?.Reason, ct);
             return order is null ? TypedResults.NotFound() : TypedResults.Ok(order);

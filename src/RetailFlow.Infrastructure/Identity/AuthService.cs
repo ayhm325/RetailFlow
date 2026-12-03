@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
@@ -96,7 +97,7 @@ public sealed class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(command.Password) ||
             command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
         {
-            throw new ArgumentException("Password length is invalid.", nameof(command));
+            throw new IdentityOperationException("Password length is invalid.");
         }
 
         EnsureScopeMatches(IdentityLookupScope.ForStore(storeId));
@@ -120,13 +121,13 @@ public sealed class AuthService : IAuthService
         var createResult = await _userManager.CreateAsync(user, command.Password);
         if (!createResult.Succeeded)
         {
-            throw new InvalidOperationException(BuildSafeIdentityError(createResult));
+            throw BuildIdentityOperationException(createResult);
         }
 
         var roleResult = await _userManager.AddToRoleAsync(user, IdentityRoleNames.Customer);
         if (!roleResult.Succeeded)
         {
-            throw new InvalidOperationException(BuildSafeIdentityError(roleResult));
+            throw BuildIdentityOperationException(roleResult);
         }
 
         await tx.CommitAsync(cancellationToken);
@@ -153,7 +154,7 @@ public sealed class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(command.Password) ||
             command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
         {
-            throw new ArgumentException("Password length is invalid.", nameof(command));
+            throw new IdentityOperationException("Password length is invalid.");
         }
 
         var previousScope = _scopeAccessor.Current;
@@ -181,13 +182,13 @@ public sealed class AuthService : IAuthService
             var createResult = await _userManager.CreateAsync(user, command.Password);
             if (!createResult.Succeeded)
             {
-                throw new InvalidOperationException(BuildSafeIdentityError(createResult));
+                throw BuildIdentityOperationException(createResult);
             }
 
             var roleResult = await _userManager.AddToRoleAsync(user, IdentityRoleNames.MerchantOwner);
             if (!roleResult.Succeeded)
             {
-                throw new InvalidOperationException(BuildSafeIdentityError(roleResult));
+                throw BuildIdentityOperationException(roleResult);
             }
 
             await tx.CommitAsync(cancellationToken);
@@ -895,6 +896,7 @@ public sealed class AuthService : IAuthService
         CancellationToken cancellationToken)
     {
         var wasAlreadyLockedOut = await _userManager.IsLockedOutAsync(user);
+        var wasTrackedBeforeCheck = _dbContext.Entry(user).State != EntityState.Detached;
         var storedHash = user.PasswordHash ?? string.Empty;
         var checkResult = await _signInManager.CheckPasswordSignInAsync(user, command.Password, lockoutOnFailure: true);
 
@@ -912,6 +914,7 @@ public sealed class AuthService : IAuthService
                 if (freshUser is not null)
                 {
                     user = freshUser;
+                    wasTrackedBeforeCheck = _dbContext.Entry(user).State != EntityState.Detached;
                     storedHash = user.PasswordHash ?? string.Empty;
                     checkResult = await _signInManager.CheckPasswordSignInAsync(user, command.Password, lockoutOnFailure: true);
                 }
@@ -939,7 +942,65 @@ public sealed class AuthService : IAuthService
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
-        await PersistTransparentRehashIfNeededAsync(user, storedHash, command.Password, cancellationToken);
+        // ScopedUserStore.UpdateAsync detaches the user when an internal Identity save (such as
+        // transparent rehash inside CheckPasswordSignInAsync) fails concurrency validation.
+        // Perform a single bounded reload + revalidation against the current persisted state.
+        if (wasTrackedBeforeCheck && _dbContext.Entry(user).State == EntityState.Detached)
+        {
+            _logger.LogWarning(
+                "Audit: DetachedUserAfterPasswordCheckAttemptingBoundedRevalidation UserId={UserId}",
+                user.Id);
+
+            var reloadedUser = await _userManager.FindByIdAsync(user.Id.ToString());
+            if (reloadedUser is null || !reloadedUser.IsActive || reloadedUser.StoreId != user.StoreId)
+            {
+                return new AuthSignInResult(AuthSignInOutcome.Failed);
+            }
+
+            if (role == AppRole.PlatformAdmin)
+            {
+                if (reloadedUser.StoreId is not null ||
+                    !await _userManager.IsInRoleAsync(reloadedUser, IdentityRoleNames.PlatformAdmin))
+                {
+                    return new AuthSignInResult(AuthSignInOutcome.Failed);
+                }
+            }
+            else if (ResolveSingleStoreRole(await _userManager.GetRolesAsync(reloadedUser)) != role)
+            {
+                return new AuthSignInResult(AuthSignInOutcome.Failed);
+            }
+
+            user = reloadedUser;
+            wasAlreadyLockedOut = await _userManager.IsLockedOutAsync(user);
+            checkResult = await _signInManager.CheckPasswordSignInAsync(user, command.Password, lockoutOnFailure: true);
+
+            if (checkResult.IsLockedOut)
+            {
+                if (wasAlreadyLockedOut)
+                {
+                    VerifyDummyPassword(command.Password);
+                }
+
+                return new AuthSignInResult(AuthSignInOutcome.LockedOut);
+            }
+
+            if (checkResult.IsNotAllowed)
+            {
+                VerifyDummyPassword(command.Password);
+                return new AuthSignInResult(AuthSignInOutcome.NotAllowed);
+            }
+
+            if (!checkResult.Succeeded || _dbContext.Entry(user).State == EntityState.Detached)
+            {
+                return new AuthSignInResult(AuthSignInOutcome.Failed);
+            }
+        }
+
+        var currentHash = user.PasswordHash ?? string.Empty;
+        if (!await PersistTransparentRehashIfNeededAsync(user, currentHash, command.Password, cancellationToken))
+        {
+            return new AuthSignInResult(AuthSignInOutcome.Failed);
+        }
 
         var mfaRequiredForPlatform = role == AppRole.PlatformAdmin && _platformSecurityOptions.RequireAdminMfa;
         var mfaVerifiedInSession = false;
@@ -1122,26 +1183,32 @@ public sealed class AuthService : IAuthService
             return false;
         }
 
-        // Atomically claim the time-step and reset MFA failure state to prevent concurrent TOTP replay.
+        // Atomically claim the time-step, reset MFA failure state, and rotate ConcurrencyStamp
+        // to prevent concurrent TOTP replay and stale UserManager overwrites.
+        var expectedStamp = user.ConcurrencyStamp;
+        var newStamp = Guid.NewGuid().ToString();
         var affected = await _dbContext.Users
             .Where(u => u.Id == user.Id &&
+                        u.ConcurrencyStamp == expectedStamp &&
                         (u.LastUsedTotpTimeStep == null || u.LastUsedTotpTimeStep < matchedTimeStep))
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(u => u.LastUsedTotpTimeStep, matchedTimeStep)
                     .SetProperty(u => u.MfaFailedAttempts, 0)
-                    .SetProperty(u => u.MfaLockoutEndUtc, (DateTimeOffset?)null),
+                    .SetProperty(u => u.MfaLockoutEndUtc, (DateTimeOffset?)null)
+                    .SetProperty(u => u.ConcurrencyStamp, newStamp),
                 cancellationToken);
 
-        if (affected == 0)
+        if (affected != 1)
         {
-            _logger.LogWarning("Audit: ConcurrentTotpReplayRejected UserId={UserId}", user.Id);
+            _logger.LogWarning("Audit: ConcurrentTotpReplayOrConcurrencyRejected UserId={UserId}", user.Id);
             return false;
         }
 
-        user.LastUsedTotpTimeStep = matchedTimeStep;
-        user.MfaFailedAttempts = 0;
-        user.MfaLockoutEndUtc = null;
+        SyncTrackedProperty(user, u => u.LastUsedTotpTimeStep, (long?)matchedTimeStep);
+        SyncTrackedProperty(user, u => u.MfaFailedAttempts, 0);
+        SyncTrackedProperty(user, u => u.MfaLockoutEndUtc, (DateTimeOffset?)null);
+        SyncTrackedProperty(user, u => u.ConcurrencyStamp, (string?)newStamp);
         return true;
     }
 
@@ -1150,36 +1217,62 @@ public sealed class AuthService : IAuthService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        const int maxConcurrencyRetries = 5;
         var lockoutUntil = now.Add(MfaLockoutDuration);
-        await _dbContext.Users
-            .Where(u => u.Id == user.Id)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(u => u.MfaFailedAttempts, u => u.MfaFailedAttempts + 1)
-                    .SetProperty(
-                        u => u.MfaLockoutEndUtc,
-                        u => u.MfaFailedAttempts + 1 >= MaxMfaFailedAttempts ? lockoutUntil : u.MfaLockoutEndUtc),
-                cancellationToken);
+        var expectedStamp = user.ConcurrencyStamp;
 
-        var updated = await _dbContext.Users
-            .AsNoTracking()
-            .Where(u => u.Id == user.Id)
-            .Select(u => new { u.MfaFailedAttempts, u.MfaLockoutEndUtc })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (updated is not null)
+        for (var attempt = 1; attempt <= maxConcurrencyRetries; attempt++)
         {
-            user.MfaFailedAttempts = updated.MfaFailedAttempts;
-            user.MfaLockoutEndUtc = updated.MfaLockoutEndUtc;
+            var newStamp = Guid.NewGuid().ToString();
+            var affected = await _dbContext.Users
+                .Where(u => u.Id == user.Id && u.ConcurrencyStamp == expectedStamp)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(u => u.MfaFailedAttempts, u => u.MfaFailedAttempts + 1)
+                        .SetProperty(
+                            u => u.MfaLockoutEndUtc,
+                            u => u.MfaFailedAttempts + 1 >= MaxMfaFailedAttempts ? lockoutUntil : u.MfaLockoutEndUtc)
+                        .SetProperty(u => u.ConcurrencyStamp, newStamp),
+                    cancellationToken);
+
+            if (affected == 1)
+            {
+                var updated = await _dbContext.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == user.Id)
+                    .Select(u => new { u.MfaFailedAttempts, u.MfaLockoutEndUtc })
+                    .SingleOrDefaultAsync(cancellationToken);
+
+                if (updated is not null)
+                {
+                    SyncTrackedProperty(user, u => u.MfaFailedAttempts, updated.MfaFailedAttempts);
+                    SyncTrackedProperty(user, u => u.MfaLockoutEndUtc, updated.MfaLockoutEndUtc);
+                }
+
+                SyncTrackedProperty(user, u => u.ConcurrencyStamp, (string?)newStamp);
+
+                _logger.LogWarning(
+                    "Audit: MfaVerificationFailed UserId={UserId} FailedAttempts={FailedAttempts}",
+                    user.Id,
+                    user.MfaFailedAttempts);
+                return;
+            }
+
+            if (attempt < maxConcurrencyRetries)
+            {
+                expectedStamp = await _dbContext.Users
+                    .AsNoTracking()
+                    .Where(u => u.Id == user.Id)
+                    .Select(u => u.ConcurrencyStamp)
+                    .SingleOrDefaultAsync(cancellationToken);
+            }
         }
 
-        _logger.LogWarning(
-            "Audit: MfaVerificationFailed UserId={UserId} FailedAttempts={FailedAttempts}",
-            user.Id,
-            user.MfaFailedAttempts);
+        throw new DbUpdateConcurrencyException(
+            $"Failed to record MFA failure due to concurrent ConcurrencyStamp updates for UserId={user.Id}.");
     }
 
-    private async Task PersistTransparentRehashIfNeededAsync(
+    private async Task<bool> PersistTransparentRehashIfNeededAsync(
         RetailFlowIdentityUser user,
         string previousHash,
         string password,
@@ -1188,19 +1281,37 @@ public sealed class AuthService : IAuthService
         var verifyResult = _passwordHasher.VerifyHashedPassword(user, previousHash, password);
         if (verifyResult != PasswordVerificationResult.SuccessRehashNeeded)
         {
-            return;
+            return true;
         }
 
         try
         {
             var upgradedHash = _passwordHasher.HashPassword(user, password);
-            await _dbContext.Users
-                .Where(u => u.Id == user.Id && u.PasswordHash == previousHash)
+            var expectedStamp = user.ConcurrencyStamp;
+            var newStamp = Guid.NewGuid().ToString();
+
+            var rowsAffected = await _dbContext.Users
+                .Where(u => u.Id == user.Id &&
+                            u.PasswordHash == previousHash &&
+                            u.ConcurrencyStamp == expectedStamp)
                 .ExecuteUpdateAsync(
-                    setters => setters.SetProperty(u => u.PasswordHash, upgradedHash),
+                    setters => setters
+                        .SetProperty(u => u.PasswordHash, upgradedHash)
+                        .SetProperty(u => u.ConcurrencyStamp, newStamp),
                     cancellationToken);
 
-            user.PasswordHash = upgradedHash;
+            if (rowsAffected == 1)
+            {
+                SyncTrackedProperty(user, u => u.PasswordHash, upgradedHash);
+                SyncTrackedProperty(user, u => u.ConcurrencyStamp, (string?)newStamp);
+                return true;
+            }
+
+            _logger.LogWarning(
+                "Audit: ConcurrentPasswordRehashRejected UserId={UserId} RowsAffected={RowsAffected}",
+                user.Id,
+                rowsAffected);
+            return false;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1209,6 +1320,27 @@ public sealed class AuthService : IAuthService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to persist transparent password rehash for UserId={UserId}.", user.Id);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes an in-memory property and its EF Core Change Tracker snapshot after an
+    /// ExecuteUpdateAsync call so subsequent SaveChangesAsync/UserManager calls do not treat
+    /// the already-persisted value as a dirty modification against a stale OriginalValue.
+    /// </summary>
+    private void SyncTrackedProperty<TProperty>(
+        RetailFlowIdentityUser user,
+        Expression<Func<RetailFlowIdentityUser, TProperty>> propertyExpression,
+        TProperty newValue)
+    {
+        var entry = _dbContext.Entry(user);
+        var property = entry.Property(propertyExpression);
+        property.CurrentValue = newValue;
+        if (entry.State != EntityState.Detached)
+        {
+            property.OriginalValue = newValue;
+            property.IsModified = false;
         }
     }
 
@@ -1299,4 +1431,12 @@ public sealed class AuthService : IAuthService
 
     private static string BuildSafeIdentityError(IdentityResult result) =>
         string.Join("; ", result.Errors.Select(e => e.Description));
+
+    private static IdentityOperationException BuildIdentityOperationException(IdentityResult result)
+    {
+        var isConflict = result.Errors.Any(e =>
+            string.Equals(e.Code, "DuplicateEmail", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(e.Code, "DuplicateUserName", StringComparison.OrdinalIgnoreCase));
+        return new IdentityOperationException(BuildSafeIdentityError(result), isConflict);
+    }
 }

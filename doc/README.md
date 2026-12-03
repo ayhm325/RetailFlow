@@ -49,6 +49,8 @@ RetailFlow_Documentation_v1.0/
 │   ├── Data-Dictionary.md
 │   └── EF-Migrations.md
 ├── 06-security/
+│   ├── SECURITY-ASSURANCE-PROGRAM.md
+│   ├── ASVS-5.0-Security-Requirements-Matrix.md
 │   ├── Security-Architecture.md
 │   └── OWASP-Verification-Matrix.md
 ├── 07-quality/
