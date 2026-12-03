@@ -1569,10 +1569,11 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.FulfillmentAttempts.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.OrderStatusHistories.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.OrderItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        // M3 (FK_CheckoutRequests_Orders_StoreId_OrderId) enforces NO ACTION, so dependent CheckoutRequests must be deleted before Orders.
+        await db.CheckoutRequests.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Orders.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.CartItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Carts.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
-        await db.CheckoutRequests.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.SessionTickets.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
         await db.Users.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
         await db.ProductImages.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
