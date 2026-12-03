@@ -96,7 +96,7 @@ public sealed class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(command.Password) ||
             command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
         {
-            throw new ArgumentException("Password length is invalid.", nameof(command));
+            throw new IdentityOperationException("Password length is invalid.");
         }
 
         EnsureScopeMatches(IdentityLookupScope.ForStore(storeId));
@@ -120,13 +120,13 @@ public sealed class AuthService : IAuthService
         var createResult = await _userManager.CreateAsync(user, command.Password);
         if (!createResult.Succeeded)
         {
-            throw new InvalidOperationException(BuildSafeIdentityError(createResult));
+            throw BuildIdentityOperationException(createResult);
         }
 
         var roleResult = await _userManager.AddToRoleAsync(user, IdentityRoleNames.Customer);
         if (!roleResult.Succeeded)
         {
-            throw new InvalidOperationException(BuildSafeIdentityError(roleResult));
+            throw BuildIdentityOperationException(roleResult);
         }
 
         await tx.CommitAsync(cancellationToken);
@@ -153,7 +153,7 @@ public sealed class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(command.Password) ||
             command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
         {
-            throw new ArgumentException("Password length is invalid.", nameof(command));
+            throw new IdentityOperationException("Password length is invalid.");
         }
 
         var previousScope = _scopeAccessor.Current;
@@ -181,13 +181,13 @@ public sealed class AuthService : IAuthService
             var createResult = await _userManager.CreateAsync(user, command.Password);
             if (!createResult.Succeeded)
             {
-                throw new InvalidOperationException(BuildSafeIdentityError(createResult));
+                throw BuildIdentityOperationException(createResult);
             }
 
             var roleResult = await _userManager.AddToRoleAsync(user, IdentityRoleNames.MerchantOwner);
             if (!roleResult.Succeeded)
             {
-                throw new InvalidOperationException(BuildSafeIdentityError(roleResult));
+                throw BuildIdentityOperationException(roleResult);
             }
 
             await tx.CommitAsync(cancellationToken);
@@ -1299,4 +1299,12 @@ public sealed class AuthService : IAuthService
 
     private static string BuildSafeIdentityError(IdentityResult result) =>
         string.Join("; ", result.Errors.Select(e => e.Description));
+
+    private static IdentityOperationException BuildIdentityOperationException(IdentityResult result)
+    {
+        var isConflict = result.Errors.Any(e =>
+            string.Equals(e.Code, "DuplicateEmail", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(e.Code, "DuplicateUserName", StringComparison.OrdinalIgnoreCase));
+        return new IdentityOperationException(BuildSafeIdentityError(result), isConflict);
+    }
 }

@@ -10,7 +10,9 @@ using Microsoft.Extensions.Options;
 
 using RetailFlow.Api.Auth;
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Identity;
 using RetailFlow.Application.Orders;
+using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
 
@@ -148,6 +150,50 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 "Conflict",
                 "Inventory changed while the update was in progress. Refresh the inventory and retry.",
                 "inventory_concurrency_conflict",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is IdentityOperationException identityEx)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                identityEx.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest,
+                identityEx.IsConflict ? "Conflict" : "Validation Failed",
+                identityEx.Message,
+                identityEx.IsConflict ? "identity_conflict" : "validation_error",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is StoreOperationException storeEx)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                storeEx.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest,
+                storeEx.IsConflict ? "Conflict" : "Validation Failed",
+                storeEx.Message,
+                storeEx.IsConflict ? "store_conflict" : "validation_error",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is BadHttpRequestException badRequestEx)
+        {
+            var badStatus = badRequestEx.StatusCode is StatusCodes.Status413PayloadTooLarge
+                ? StatusCodes.Status413PayloadTooLarge
+                : StatusCodes.Status400BadRequest;
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                badStatus,
+                badStatus == StatusCodes.Status413PayloadTooLarge ? "Payload Too Large" : "Bad Request",
+                badStatus == StatusCodes.Status413PayloadTooLarge
+                    ? "The request payload exceeds the maximum allowed size."
+                    : "The request body or parameters are malformed.",
+                badStatus == StatusCodes.Status413PayloadTooLarge ? "payload_too_large" : "bad_request",
                 traceId,
                 isWarning: true);
         }

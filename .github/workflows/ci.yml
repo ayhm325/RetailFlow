@@ -83,6 +83,15 @@ jobs:
       - name: Build RetailFlow Product Host (Release)
         run: dotnet build RetailFlow.slnx --configuration Release
 
+      - name: Scan NuGet packages for known vulnerabilities
+        run: |
+          VULN_OUT=$(dotnet list RetailFlow.slnx package --vulnerable --include-transitive)
+          echo "$VULN_OUT"
+          if echo "$VULN_OUT" | grep -qE "has the following vulnerable packages|Critical|High"; then
+            echo "Vulnerable NuGet packages detected."
+            exit 1
+          fi
+
       - name: Build IdentitySpike (Release)
         run: dotnet build experiments/IdentitySpike/RetailFlow.IdentitySpike.slnx --configuration Release
 

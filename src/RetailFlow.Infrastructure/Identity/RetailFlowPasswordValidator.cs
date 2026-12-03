@@ -52,7 +52,28 @@ public sealed class RetailFlowPasswordValidator : IPasswordValidator<RetailFlowI
         "retailflowstore",
         "retailflowowner",
         "retailflowmerchant",
-        "retailflowcustomer"
+        "retailflowcustomer",
+        "retailflow1234567",
+        "retailflow12345678",
+        "retailflowplatformadmin",
+        "retailflowmerchantowner",
+        "password1234567890",
+        "passw0rd12345678",
+        "p@ssword12345678",
+        "adminadminadmin1",
+        "administrator12345",
+        "superadmin123456",
+        "123451234512345",
+        "111112222233333",
+        "qwertyuiop123456",
+        "asdfghjkl123456",
+        "zxcvbnm123456789",
+        "letmein123456789",
+        "welcomeToRetailFlow",
+        "changeme12345678",
+        "changemeplease1",
+        "testpassword1234",
+        "devpassword12345"
     };
 
     private readonly ILogger<RetailFlowPasswordValidator> _logger;

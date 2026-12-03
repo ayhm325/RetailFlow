@@ -5,9 +5,11 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HostFiltering;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -24,6 +26,8 @@ namespace RetailFlow.Api.Hosting;
 /// </summary>
 public static class ProductHostExtensions
 {
+    public const long DefaultMaxRequestBodyBytes = 1_048_576; // 1 MiB for JSON API payloads
+
     public static IServiceCollection AddProductHostInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -35,6 +39,10 @@ public static class ProductHostExtensions
 
         services.AddProblemDetails();
         services.AddExceptionHandler<RetailFlowExceptionHandler>();
+        services.Configure<KestrelServerOptions>(options =>
+        {
+            options.Limits.MaxRequestBodySize = DefaultMaxRequestBodyBytes;
+        });
         services.AddOpenApi();
 
         services.AddRetailFlowDataProtection(configuration, environment);
@@ -216,6 +224,40 @@ public static class ProductHostExtensions
         // 2. Centralized exception handling (returns RFC 9457 ProblemDetails
         //    without exposing stack traces or internal details).
         app.UseExceptionHandler();
+
+        // 2b. Enforce bounded request body size (ASVS V4 / API4) across Kestrel and TestServer.
+        app.Use(async (context, next) =>
+        {
+            var bodySizeFeature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (bodySizeFeature is { IsReadOnly: false })
+            {
+                bodySizeFeature.MaxRequestBodySize = DefaultMaxRequestBodyBytes;
+            }
+
+            if (context.Request.ContentLength is > DefaultMaxRequestBodyBytes)
+            {
+                context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                var problemDetailsService = context.RequestServices.GetService<IProblemDetailsService>();
+                if (problemDetailsService is not null)
+                {
+                    await problemDetailsService.WriteAsync(new ProblemDetailsContext
+                    {
+                        HttpContext = context,
+                        ProblemDetails = new ProblemDetails
+                        {
+                            Status = StatusCodes.Status413PayloadTooLarge,
+                            Title = "Payload Too Large",
+                            Detail = "The request payload exceeds the maximum allowed size.",
+                            Extensions = { ["code"] = "payload_too_large" }
+                        }
+                    });
+                }
+
+                return;
+            }
+
+            await next();
+        });
 
         if (!app.Environment.IsDevelopment())
         {
@@ -551,10 +593,10 @@ public static class ProductHostExtensions
     {
         public ValidateOptionsResult Validate(string? name, PlatformSecurityOptions options)
         {
-            if (environment.IsProduction() && !options.RequireAdminMfa)
+            if (!environment.IsDevelopment() && !options.RequireAdminMfa)
             {
                 return ValidateOptionsResult.Fail(
-                    "PlatformSecurity:RequireAdminMfa must be enabled in Production and cannot be disabled.");
+                    "PlatformSecurity:RequireAdminMfa must be enabled outside Development and cannot be disabled.");
             }
 
             return ValidateOptionsResult.Success;
