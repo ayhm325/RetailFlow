@@ -305,7 +305,7 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
     [Fact]
     public async Task ScenarioDAndE_SaveChangesFailureRollsBackTransaction_And_CompetingRequestsCreateSingleOrder()
     {
-        // Scenario D: RowVersion conflict during final SaveChanges rolls back CheckoutRequest + Order + Inventory + Cart
+        // Scenario D: RowVersion conflict during the first SaveChangesAsync rolls back CheckoutRequest + Order + Inventory + Cart
         var (storeD, prodD, customerD) = await SeedStoreWithCartAsync(onHand: 10, cartQty: 2);
         try
         {
@@ -794,6 +794,7 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
         var cart = Cart.Create(Guid.NewGuid(), store.Id, customerId, now);
         var cartItem = CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, prod.Id, 2);
 
+        byte[] cartRowVersionBefore;
         await using (var db = new RetailFlowDbContext(options))
         {
             if (!await db.Currencies.AnyAsync(c => c.Code == "JOD"))
@@ -808,6 +809,12 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
             db.Carts.Add(cart);
             db.CartItems.Add(cartItem);
             await db.SaveChangesAsync();
+
+            cartRowVersionBefore = await db.Carts
+                .AsNoTracking()
+                .Where(c => c.Id == cart.Id)
+                .Select(c => c.RowVersion)
+                .SingleAsync();
         }
 
         var capture = new SqlCommandCaptureInterceptor();
@@ -836,20 +843,28 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
             hook);
 
         var task = svc.CheckoutAsync(store.Id, customerId, idempotencyKey, new CheckoutCommand(FulfillmentMode.Pickup, null, null), CancellationToken.None);
-        await hook.Entered.WaitAsync(TimeSpan.FromSeconds(10));
-
-        await using (var competingDb = new RetailFlowDbContext(options))
+        try
         {
-            await competingDb.InventoryItems
-                .Where(i => i.ProductId == prod.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(i => i.OnHand, 9));
+            await hook.Entered.WaitAsync(TimeSpan.FromSeconds(10));
+
+            await using (var competingDb = new RetailFlowDbContext(options))
+            {
+                var affectedRows = await competingDb.InventoryItems
+                    .Where(i => i.ProductId == prod.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(i => i.OnHand, 9));
+                Assert.Equal(1, affectedRows);
+            }
+        }
+        finally
+        {
+            hook.Release();
         }
 
-        hook.Release();
         var result = await task;
         Assert.Equal(CheckoutOutcomeStatus.ConcurrencyConflict, result.Status);
 
-        Assert.Contains(capture.Commands, c => c.Contains("INSERT INTO [Orders]", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(capture.Commands, c => c.Contains("UPDATE [Carts]", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(capture.Commands, c => c.Contains("UPDATE [InventoryItems]", StringComparison.OrdinalIgnoreCase));
         if (enableMars)
         {
             Assert.DoesNotContain(efLogs, l => l.Contains("CreatedTransactionSavepoint", StringComparison.OrdinalIgnoreCase) || l.Contains("Created savepoint", StringComparison.OrdinalIgnoreCase));
@@ -863,8 +878,13 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
         Assert.Equal(0, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
         Assert.Equal(0, await verifyDb.OrderItems.CountAsync(oi => oi.StoreId == store.Id));
         var reloadedInv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+        Assert.Equal(9, reloadedInv.OnHand);
         Assert.Equal(0, reloadedInv.Reserved);
         Assert.Equal(1, await verifyDb.CartItems.CountAsync(ci => ci.StoreId == store.Id));
+        var cartAfter = await verifyDb.Carts.AsNoTracking().SingleAsync(c => c.Id == cart.Id);
+        Assert.True(
+            cartAfter.RowVersion.SequenceEqual(cartRowVersionBefore),
+            "Failed Checkout must roll back the Cart RowVersion update.");
         var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == idempotencyKey);
         Assert.Equal(CheckoutRequestStatus.Failed, claim.Status);
     }
