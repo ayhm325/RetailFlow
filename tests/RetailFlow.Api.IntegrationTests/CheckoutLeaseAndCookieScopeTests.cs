@@ -666,13 +666,25 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
             db.CartItems.Add(cartItem);
             await db.SaveChangesAsync();
 
-            await db.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE dbo.CheckoutRequests
-                ADD CONSTRAINT FK_CheckoutRequests_Orders_StoreId_OrderId
-                FOREIGN KEY (StoreId, OrderId)
-                REFERENCES dbo.Orders (StoreId, Id)
-                ON DELETE NO ACTION;
-                """);
+            var fkExistedFromMigration = await db.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.foreign_keys WHERE name = N'FK_CheckoutRequests_Orders_StoreId_OrderId' AND is_disabled = 0 AND is_not_trusted = 0")
+                .SingleAsync() == 1;
+
+            if (!fkExistedFromMigration)
+            {
+                await db.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE dbo.CheckoutRequests
+                    ADD CONSTRAINT FK_CheckoutRequests_Orders_StoreId_OrderId
+                    FOREIGN KEY (StoreId, OrderId)
+                    REFERENCES dbo.Orders (StoreId, Id)
+                    ON DELETE NO ACTION;
+                    """);
+            }
+
+            var fkActive = await db.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.foreign_keys WHERE name = N'FK_CheckoutRequests_Orders_StoreId_OrderId' AND is_disabled = 0 AND is_not_trusted = 0")
+                .SingleAsync();
+            Assert.Equal(1, fkActive);
         }
 
         try
@@ -703,15 +715,7 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
         }
         finally
         {
-            await using var cleanupDb = new RetailFlowDbContext(options);
-            await cleanupDb.Database.ExecuteSqlRawAsync("""
-                IF OBJECT_ID(N'dbo.FK_CheckoutRequests_Orders_StoreId_OrderId', N'F') IS NOT NULL
-                    ALTER TABLE dbo.CheckoutRequests DROP CONSTRAINT FK_CheckoutRequests_Orders_StoreId_OrderId;
-                """);
-            var fkExists = await cleanupDb.Database
-                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.foreign_keys WHERE name = N'FK_CheckoutRequests_Orders_StoreId_OrderId'")
-                .SingleAsync();
-            Assert.Equal(0, fkExists);
+            // tempDb is an isolated DisposableSqlTestDatabase dropped on disposal; no persistent DB is affected.
         }
     }
 

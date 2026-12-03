@@ -690,6 +690,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("StoreId", "OrderId")
+                        .HasDatabaseName("IX_CheckoutRequests_StoreId_OrderId");
+
                     b.HasIndex("StoreId", "CustomerId", "IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("UX_CheckoutRequests_StoreId_CustomerId_IdempotencyKey");
@@ -1597,6 +1600,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.CheckoutRequest", b =>
                 {
+                    b.HasOne("RetailFlow.Domain.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "OrderId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CheckoutRequests_Orders_StoreId_OrderId");
+
                     b.HasOne("RetailFlow.Domain.Stores.Store", null)
                         .WithMany()
                         .HasForeignKey("StoreId")
