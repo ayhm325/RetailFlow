@@ -132,14 +132,158 @@ jobs:
       - name: Install Playwright Chromium and OS dependencies
         run: pwsh experiments/SessionTransportSpike/tests/RetailFlow.SessionTransportSpike.PlaywrightTests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
 
-      - name: Run RetailFlow Product Host Unit & Integration Tests (Release)
+      - name: Run RetailFlow Domain Unit Tests (Release)
         run: |
-          dotnet test RetailFlow.slnx \
+          dotnet test tests/RetailFlow.Domain.UnitTests/RetailFlow.Domain.UnitTests.csproj \
             --configuration Release \
             --no-build \
-            --results-directory TestResults/ProductHost \
+            --results-directory TestResults/DomainUnit \
             --logger "trx" \
             --logger "console;verbosity=normal"
+
+      - name: Run RetailFlow Product Host Integration Tests in 3 Shards (Release)
+        run: |
+          PROJECT="tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj"
+
+          SHARD1_FILTER=$(printf '%s|' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.FailedDeliveryPersistenceAndMigrationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.F06EmailOutboxTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.WP04MigrationAndLifecycleTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CartLockOrderAndDeadlockTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.ProductHostIntegrationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.IdentitySecurityHardeningTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AuthorizationAndTenantIsolationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.WP02IdentityClaimsAndRoleStoreTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.PublicStoreCatalogIntegrationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CheckoutErrorClassificationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SessionLifetimeHardeningTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SecurityHardeningVerificationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.OwaspApiSecurityIntegrationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.WP04CartProductIntegrityTests.')
+          SHARD1_FILTER="${SHARD1_FILTER%|}"
+
+          SHARD2_FILTER=$(printf '%s|' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.WP05MMigrationAndLifecycleTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.EmailCooldownProtectionTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CheckoutLeaseAndCookieScopeTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CartEtagCheckoutTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SqlSessionTicketStoreIdentityScopeTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.F06EmailOutboxRetentionTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.InventoryAdjustmentTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.DataProtectionHardeningTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.DisposableSqlTestDatabaseTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.OrderLifecycleConflictTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.EndToEndCommerceAuthIntegrationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SqlSessionTicketPayloadProtectionTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CheckoutIdempotencyExpirationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SecurityBaselineRemediationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.MaintenanceBatchConcurrencyTests.')
+          SHARD2_FILTER="${SHARD2_FILTER%|}"
+
+          SHARD3_FILTER=$(printf '%s|' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.WP03MigrationAndLifecycleTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.Sec06SessionIntegrityAndConcurrencyTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.FailedDeliveryApiAndServiceTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AuthServiceChangeTrackerSyncTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.PlatformAdminMfaHardeningTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.PasswordPolicyHardeningTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CartAndOrderValidationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AuthAccountEnumerationHardeningTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CartConcurrencyTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.IdentityAdoptionIntegrationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.EmailHardeningTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.PasswordHasherTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AuditPhasesIntegrationTests.')
+          SHARD3_FILTER="${SHARD3_FILTER%|}"
+
+          mkdir -p TestResults/ProductHost-Shard1 TestResults/ProductHost-Shard2 TestResults/ProductHost-Shard3
+
+          GUARD_DIR=$(mktemp -d)
+          trap 'rm -rf "$GUARD_DIR"' EXIT
+
+          extract_tests() {
+            awk '/^The following Tests are available:/{flag=1; next} flag && /^    /{sub(/^    /, ""); print}'
+          }
+
+          dotnet test "$PROJECT" --configuration Release --no-build --list-tests \
+            | extract_tests | LC_ALL=C sort > "$GUARD_DIR/all.txt"
+          dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$SHARD1_FILTER" \
+            | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s1.txt"
+          dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$SHARD2_FILTER" \
+            | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s2.txt"
+          dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$SHARD3_FILTER" \
+            | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s3.txt"
+
+          c_all=$(wc -l < "$GUARD_DIR/all.txt")
+          c1=$(wc -l < "$GUARD_DIR/s1.txt")
+          c2=$(wc -l < "$GUARD_DIR/s2.txt")
+          c3=$(wc -l < "$GUARD_DIR/s3.txt")
+          echo "Coverage guard counts: all=$c_all, shard1=$c1, shard2=$c2, shard3=$c3"
+
+          if (( c_all == 0 || c1 == 0 || c2 == 0 || c3 == 0 )); then
+            echo "Coverage guard failed: at least one test list is empty."
+            exit 1
+          fi
+
+          cat "$GUARD_DIR/s1.txt" "$GUARD_DIR/s2.txt" "$GUARD_DIR/s3.txt" > "$GUARD_DIR/combined_raw.txt"
+          LC_ALL=C sort "$GUARD_DIR/combined_raw.txt" > "$GUARD_DIR/combined_sorted.txt"
+          LC_ALL=C sort -u "$GUARD_DIR/combined_raw.txt" > "$GUARD_DIR/combined_unique.txt"
+
+          if ! diff -u "$GUARD_DIR/combined_unique.txt" "$GUARD_DIR/combined_sorted.txt"; then
+            echo "Coverage guard failed: duplicate tests detected across shards."
+            exit 1
+          fi
+
+          if ! diff -u "$GUARD_DIR/all.txt" "$GUARD_DIR/combined_unique.txt"; then
+            echo "Coverage guard failed: shard union does not match full test discovery."
+            exit 1
+          fi
+
+          dotnet test "$PROJECT" \
+            --configuration Release \
+            --no-build \
+            --filter "$SHARD1_FILTER" \
+            --results-directory TestResults/ProductHost-Shard1 \
+            --logger "trx" \
+            --logger "console;verbosity=normal" \
+            > TestResults/ProductHost-Shard1/console.log 2>&1 &
+          pid1=$!
+
+          dotnet test "$PROJECT" \
+            --configuration Release \
+            --no-build \
+            --filter "$SHARD2_FILTER" \
+            --results-directory TestResults/ProductHost-Shard2 \
+            --logger "trx" \
+            --logger "console;verbosity=normal" \
+            > TestResults/ProductHost-Shard2/console.log 2>&1 &
+          pid2=$!
+
+          dotnet test "$PROJECT" \
+            --configuration Release \
+            --no-build \
+            --filter "$SHARD3_FILTER" \
+            --results-directory TestResults/ProductHost-Shard3 \
+            --logger "trx" \
+            --logger "console;verbosity=normal" \
+            > TestResults/ProductHost-Shard3/console.log 2>&1 &
+          pid3=$!
+
+          rc1=0; wait "$pid1" || rc1=$?
+          rc2=0; wait "$pid2" || rc2=$?
+          rc3=0; wait "$pid3" || rc3=$?
+
+          echo "=== Shard 1 (exit code: $rc1) ==="
+          cat TestResults/ProductHost-Shard1/console.log
+          echo "=== Shard 2 (exit code: $rc2) ==="
+          cat TestResults/ProductHost-Shard2/console.log
+          echo "=== Shard 3 (exit code: $rc3) ==="
+          cat TestResults/ProductHost-Shard3/console.log
+
+          if (( rc1 != 0 || rc2 != 0 || rc3 != 0 )); then
+            echo "One or more integration test shards failed (rc1=$rc1, rc2=$rc2, rc3=$rc3)."
+            exit 1
+          fi
 
       - name: Run IdentitySpike Unit & SQL Integration Tests (Release)
         run: |
@@ -176,6 +320,7 @@ jobs:
           if-no-files-found: warn
           path: |
             TestResults/**/*.trx
+            TestResults/**/*.log
             TestResults/**/In/**
             experiments/SessionTransportSpike/tests/RetailFlow.SessionTransportSpike.PlaywrightTests/bin/Release/net10.0/test-artifacts/**
 
