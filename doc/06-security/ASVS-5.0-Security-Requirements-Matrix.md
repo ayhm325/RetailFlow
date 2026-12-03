@@ -3,8 +3,8 @@
 **المعيار الرسمي:** OWASP ASVS `5.0.0` — Tag: `v5.0.0_release` (Published `2025-05-30T09:35:31Z`)  
 **ملف المصدر الرسمي:** `OWASP_Application_Security_Verification_Standard_5.0.0_en.csv` (Asset ID: `259362914`, Size: `105,446` bytes)  
 **SHA-256 المتحقق منه:** `6124dba176dc563f66363a11ae0c47f9b86b8a4a84c66a793670bd196ed86cd5`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`03125376ce8d373b59c50891572fbbcb035d71c0`)  
-**سجل CI المرتبط بالـ SHAs:** Run `47137508723` (`in_progress` على `03125376`)؛ Run `47134616697` (`completed` / `success` على `3de3480`)؛ Run `47132321664` (`completed` / `success` على `966908f`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`77f0e2287988960b2f6d25502c31a229bb3aea49`)  
+**سجل CI المرتبط بالـ SHAs:** Run `47139125859` (`completed` / `success` على `77f0e228`)؛ Run `47137508723` (`completed` / `cancelled` على `03125376`)؛ Run `47134616697` (`completed` / `success` على `3de3480`)؛ Run `47132321664` (`completed` / `success` على `966908f`)  
 **الهدف المعتمد من مالك المنتج:** **OWASP ASVS `5.0.0` — Level 2** *(شاملاً جميع متطلبات L1 + L2 المنطبقة + متطلبات L3 المختارة فقط عند تبريرها بنموذج التهديدات)*.
 
 > **قواعد الحوكمة (`SECURITY-ASSURANCE-PROGRAM.md`):** الانطباق والتحقق بُعدان مستقلان. لا يُحسب `Not Applicable` أو `Conditional` أو `Accepted Risk` أو `Blocked` ضمن `Verified`.

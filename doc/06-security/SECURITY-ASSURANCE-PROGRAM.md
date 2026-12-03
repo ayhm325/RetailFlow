@@ -1,12 +1,12 @@
 # RetailFlow Security Assurance Program (Governance & Lifecycle)
 
-**Program Version:** `1.1.0` (Stage 0 Complete — Stage 1 Independent Review & Stage 2 Preparation)  
+**Program Version:** `1.1.0` (Stage 0 & Stage 1 Complete — Stage 2 Pending Owner Approval)  
 **Repository:** `ayhm325/RetailFlow`  
-**Branch / Baseline Commit:** `feature/security-asvs5-baseline` @ `03125376ce8d373b59c50891572fbbcb035d71c0`  
+**Branch / Baseline Commit:** `feature/security-asvs5-baseline` @ `77f0e2287988960b2f6d25502c31a229bb3aea49`  
 **Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`  
 **Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.1` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)  
 **Approved Security Target:** **OWASP ASVS `5.0.0` — Level 2** *(with selective Level 3 controls where justified by threat model and business risk)*  
-**Last Updated:** `2026-12-03`
+**Last Updated:** `2026-12-04`
 
 ---
 
@@ -50,7 +50,7 @@ The RetailFlow Security Assurance Program establishes a durable, evidence-driven
 
 ## Section 2 — System Scope and Security Boundaries
 
-All system states below are grounded in actual repository inspection on `feature/security-asvs5-baseline` (`3261fa8`):
+All system states below are grounded in actual repository inspection on `feature/security-asvs5-baseline` (`77f0e228`):
 
 | Component / Boundary | Current Status | Evidence Anchor |
 |---|---|---|
@@ -173,18 +173,19 @@ Every security Work Package must have a unique, non-reusable identifier and use 
 ## Section 7 — Progress and Traceability
 
 ### 7.1 Live Program Status
-- **Date:** `2026-12-03`
+- **Date:** `2026-12-04`
 - **Current Phase:** **Stage 2 — Risk Assessment & Architecture Decisions** *(Stage 1 R1 Independent Review: **PASS** by subagent `0a0d0579`)*
 - **Completed Phases:** **Stage 0 — Governance Establishment** (`966908f`)، **Stage 1 — Baseline Integrity** (`ASVS-MAP-QUALITY-01` + `R1` Independent Review `PASS`)
-- **Active Work Package:** `ASVS-MAP-QUALITY-01-R1` + Stage 2 Preparation ([Stage-2-Risk-Assessment-and-Architecture-Decisions.md](./Stage-2-Risk-Assessment-and-Architecture-Decisions.md))
-- **Current Branch HEAD:** `03125376ce8d373b59c50891572fbbcb035d71c0` on `feature/security-asvs5-baseline`
+- **Active Work Package:** **Stage 2 — Owner Decisions & Exit Criteria** ([Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md) & [Stage-2-Risk-Assessment-and-Architecture-Decisions.md](./Stage-2-Risk-Assessment-and-Architecture-Decisions.md)) — جميع قرارات المالك الثمانية معتمدة كتوجّه (`D-01` و`D-06`: **`Owner Approved — Architecture Direction`**؛ `D-02`–`D-05` و`D-07`: **`Owner Approved — Security Policy & Architecture Direction`**؛ `D-08`: **`Owner Approved — Privacy Policy & Governance Direction`**) والتنفيذ لجميعها **`Deferred — Stage 3`**؛ **وتبقى Stage 2 مفتوحة** لحين استيفاء معايير الخروج (الاعتماديات القانونية والتشغيلية والـ PoCs).
+- **Current Branch HEAD:** `77f0e2287988960b2f6d25502c31a229bb3aea49` on `feature/security-asvs5-baseline`
 - **Historical & Current CI Runs:**
   - `8e026c4`: Run `47126900449` (`completed` / `success`)
   - `3261fa8`: Run `47129455248` (`completed` / `success`)
   - `966908f`: Run `47132321664` (`completed` / `success`)
   - `3de3480`: Run `47134616697` (`completed` / `success`)
-  - `03125376`: Run `47137508723` (`in_progress` at review start)
-- **Next Authorized Action:** Finalize Stage 1 upon Independent Review `PASS`, then review & approve Stage 2 decisions before starting Stage 3.
+  - `03125376`: Run `47137508723` (`completed` / `cancelled`)
+  - `77f0e228`: Run `47139125859` (`completed` / `success`)
+- **Next Authorized Action:** استكمال معايير خروج Stage 2 (المراجعة القانونية المؤهلة لـ `D-08`/`D-06`، ومعطيات الاستضافة/BIA، وتخطيط PoCs) قبل إغلاق Stage 2 أو بدء تنفيذ `Stage 3`.
 
 ### 7.2 Canonical Document Map (No Duplication)
 - **ASVS Requirement-Level Matrix:** [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.0-Security-Requirements-Matrix.md)

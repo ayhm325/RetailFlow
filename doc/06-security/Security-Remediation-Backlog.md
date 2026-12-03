@@ -1,8 +1,8 @@
 # خطة معالجة الأمن المرتبة حسب المخاطر (Security Remediation Backlog)
 
 **المرجع:** `OWASP ASVS 5.0.0` + `Security-Gap-Register.md`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`03125376ce8d373b59c50891572fbbcb035d71c0`)  
-**تاريخ التحديث:** 2026-12-03
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`77f0e22`)  
+**تاريخ التحديث:** 2026-12-04
 
 ---
 
@@ -11,31 +11,30 @@
 | Work Package | الأولوية | الطبقة | النطاق والهدف | الاعتماديات | حالة الاعتماد |
 |---|---|---|---|---|---|
 | **DOC-SEC-01 & DOC-SEC-02** | **P0** | Tier 3 (Docs-only) | مزامنة وثائق الأمن وبناء مصفوفة `ASVS 5.0.0` (`345` متطلباً) ومواصفات `SEC-CODE-03` و`SEC-SUPPLY-01`. | لا يوجد | **Executed in `SEC-BASELINE-REVIEW-02`** |
-| **SEC-CODE-03** | **P0** | Tier 3 | تنفيذ Rate Limiting موزع/حسابي مدعوم بـ SQL Server (`HMAC-SHA256`) لـ `login`, `reset-password`, `confirm-email`, `2fa/*` وضبط `KnownProxies` (المواصفة: [SEC-CODE-03-Rate-Limiting-Architecture-Decision.md](./SEC-CODE-03-Rate-Limiting-Architecture-Decision.md)). | قرار المالك حول العتبات والبروكسي | **Pending Owner Approval** |
+| **SEC-CODE-03** | **P0** | Tier 3 | تنفيذ معمارية `D-01` متعددة الطبقات (Edge/WAF + سياسات ASP.NET Core لكل endpoint + عدادات موزعة بـ Redis كتوجه مفضل أو API Gateway مُدار كبديل مقبول + إبقاء Identity/MFA Lockout دون تكرار عدادات SQL + أبعاد `Per-IP`/`Per-Account`/`Per-Store`/`Per-Endpoint` بمفاتيح `HMAC` + `KnownProxies`). المواصفة: [SEC-CODE-03-Rate-Limiting-Architecture-Decision.md](./SEC-CODE-03-Rate-Limiting-Architecture-Decision.md) و[Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md). | حسم الاستضافة و`KnownProxies` واختيار Redis/Gateway عبر PoC والعتبات الرقمية | **Owner Approved — Architecture Direction (`Deferred — Stage 3`)** |
 | **SEC-CODE-02-T** | **P1** | Tier 2/3 | إضافة اختبارات chunked/missing `Content-Length` (`413`) وحدود `500` حرف وعقد تحقق موحد لبقية DTOs. | لا يوجد | **Pending Work Package** |
-| **SEC-CODE-05-R** | **P1** | Tier 3 | تقييم وترقية آلية حظر كلمات المرور المخترقة (Offline dataset أو k-Anonymity) ومعالجة Unicode code points مقابل UTF-16 (`NIST SP 800-63B-4`). | قرار المالك حول الآلية | **Pending Owner Decision** |
-| **SEC-CODE-06-T** | **P1** | Tier 2 | إضافة اختبارات `Set-Cookie` (`Secure`, `SameSite=Lax`, `HttpOnly`, `Path=/`, غياب `Domain`, طول `<= 4096`, خلو القيمة من PII) ومراجعة/إزالة `ExternalScheme` و`TwoFactorRememberMeScheme` غير المستخدمة. | لا يوجد | **Pending Work Package** |
-| **SEC-CODE-07** | **P0/P1** | Tier 3 | إضافة `Cache-Control: no-store` على استجابات API المصادق عليها والحساسة (`V14.3.2`) + تقييم `Clear-Site-Data` على `/logout` (`V14.3.1`) مع اختبارات التكامل. | لا يوجد | **Pending Work Package** |
+| **SEC-CODE-05-R** | **P1** | Tier 3 | تنفيذ سياسة `D-02` المعتمدة: حد أدنى `15 Unicode Code Points` (`Rune`)، حد أقصى `>= 64` يُحسم بـ PoC، تطبيع `NFC` (دون `NFKC`) وتوافق `Identity V3`/`v1.`، مقارنة قائمة حظر كاملة (شائعة + سياقية + توجه `HIBP Pwned Passwords`) عبر `ICompromisedPasswordChecker` عند إنشاء/تغيير/إعادة تعيين كلمة المرور فقط (الاختيار النهائي بين Online `k-Anonymity` وOffline Corpus والحد الأقصى النهائي مؤجلان لـ PoC؛ راجع [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md) `D-02`). | حسم Online مقابل Offline والحد الأقصى النهائي عبر PoC | **Owner Approved — Security Policy & Architecture Direction (`Deferred — Stage 3`)** |
+| **SEC-CODE-06-T** | **P1** | Tier 2 | إضافة اختبارات `Set-Cookie` (`Secure`, `SameSite=Lax`, `HttpOnly`, `Path=/`, غياب `Domain`, طول `<= 4096`, خلو القيمة من PII) وتصلب كوكيز `ExternalScheme` و`TwoFactorRememberMeScheme` صراحةً دون إزالتها قبل إثبات عدم اعتماد `SignInManager`. | لا يوجد | **Pending Work Package** |
+| **SEC-CODE-07** | **P0/P1** | Tier 3 | إضافة `Cache-Control: no-store` على استجابات API المصادق عليها والحساسة (`V14.3.2`) مع اختبارات التكامل *(يُؤجَّل `Clear-Site-Data` كقرار منفصل يعتمد على حالة React SPA)*. | لا يوجد | **Pending Work Package** |
 | **SEC-SUPPLY-02** | **P1** | Tier 2/3 | ترقية فحص NuGet في `ci.yml` إلى JSON حتمي، إضافة `packages.lock.json`، Secret Scanning، SBOM، SAST (CodeQL)، وAction SHA pinning (المواصفة: [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md)). | موافقة المالك | **Pending Work Package** |
 
 ---
 
 ## 2. بوابات البنية التحتية والتشغيل (Infrastructure & Operational Gates — P0/P1)
 
-1. **`GAP-004` (P0 — Data Protection):** تزويد شهادة X.509 الفعلية، النسخ الاحتياطي، التدوير، وإثبات استعادة المفاتيح عبر Instances متعددة.
-2. **`GAP-009` (P0 — Email & PlatformAdmin MFA):** تهيئة SMTP (`EnableSsl=true`, `PublicBaseUrl` HTTPS)، مفتاح `EmailCooldown:FingerprintKeyBase64` (64 بايت)، تسجيل MFA لحساب `PlatformAdmin` الإنتاجي، وتوثيق إجراء الاسترداد.
-3. **`GAP-011` (P0 — SQL Server & Deployment):** فصل حساب DB للتطبيق (`Least Privilege` دون `sysadmin`) عن حساب Migration، فرض TLS دون `TrustServerCertificate=True`، تفعيل TDE وSQL Server Audit، وتنفيذ Restore Drill (`RPO`/`RTO`).
-4. **`GAP-015` (P1 — Monitoring):** ربط OpenTelemetry / SIEM المركزي، تنبيهات فشل الجلسات/المصادقة، وتوسيع `Audit:` لتشمل بقية تعديلات التاجر.
+1. **`GAP-004` (P0 — Data Protection):** تنفيذ ضوابط `D-07` المعتمدة (`Deferred — Stage 3`): تزويد شهادة X.509 الفعلية المستقلة عن شهادات/مفاتيح SQL، تدويرها، نسخها الاحتياطي المستقل، وإثبات استعادة Key Ring عبر Instances متعددة.
+2. **`GAP-009` (P0 — Email Lifecycle, Delivery & MFA/Passkeys):** تنفيذ سياسات Stage 3 المؤجلة: `D-03` (دورة حياة تأكيد البريد)، و`D-05` (MFA لجميع الأدوار وPasskeys لـ `PlatformAdmin` بعد PoC)، و`D-06` (**`Owner Approved — Architecture Direction`**, `Deferred — Stage 3`: مزود معاملاتي مُدار خلف `IRetailFlowEmailSender` و`EmailOutbox` `30d`/`90d` مع أحداث التسليم والارتداد والـ Suppression وSPF/DKIM/DMARC، دون اختيار مزود تجاري بعد لحين PoC ومراجعة PDPL الأردني 24/2023)، ومفتاح `EmailCooldown:FingerprintKeyBase64` (64 بايت).
+3. **`GAP-011` (P0 — SQL Server 2022 & Production Infrastructure):** تنفيذ سياسة `D-07` المعتمدة (`Owner Approved — Security Policy & Architecture Direction`, `Deferred — Stage 3`): فصل هويات `Runtime`/`Migration`/`Backup`/`DBA` بأقل صلاحية، عزل الشبكة وفرض TLS (`TrustServerCertificate=False` وتقييم Strict Encryption/TDS 8.0)، `TDE` وحماية النسخ الاحتياطية، `SQL Server Audit`، تقييم `CIS SQL Server 2022 Benchmark`، و**Restore Drill فعلي معزول** *(الاستضافة والطبعة وآلية المصادقة و`RPO`/`RTO` بعد BIA مؤجلة؛ ومدد الاحتفاظ خاضعة لـ `D-08`)*.
+4. **`GAP-015` (P1 — Privacy, Logging & Monitoring):** تنفيذ حوكمة `D-08` المعتمدة (`Owner Approved — Privacy Policy & Governance Direction`, `Deferred — Stage 3`): Data Inventory، سجل المعالجين، سير عمل حقوق أصحاب البيانات (`15` يوم عمل / `10` أيام للشكاوى)، جدول الاحتفاظ ومحو النسخ الاحتياطية (مع حفظ `EmailOutbox` `30d`/`90d`)، تنقيح السجلات و`HMAC` (`pseudonymization`)، OpenTelemetry/SIEM، توسيع `Audit:`، وتقييم `DPO`/`DPIA`/النقل عبر الحدود والخرق (`24h`/`72h`) بعد المراجعة القانونية المؤهلة.
 5. **`GAP-018` (P1 — Performance & Concurrency):** اختبارات الحمل (`k6`/`NBomber`) لقياس `P95`, `P99`, Throughput, Deadlocks.
 
 ---
 
-## 3. قرارات مالك المشروع المطلوبة (Owner Decisions)
+## 3. قرارات مالك المشروع المطلوبة (`Stage-2-Owner-Decisions.md`)
 
-1. تم اعتماد مستوى **`OWASP ASVS 5.0.0 — Level 2`** رسمياً في [SECURITY-ASSURANCE-PROGRAM.md](./SECURITY-ASSURANCE-PROGRAM.md) *(مع تقييم انتقائي لمتطلبات L3 ذات الصلة بمخاطر `PlatformAdmin` والتزامن)*.
-2. حسم سياسة **`RequireConfirmedEmail`** وحسم مقبولية `409 Conflict` في `/auth/register` مقابل account enumeration.
-3. قرار **`Passkeys / WebAuthn`** لحساب `PlatformAdmin` (مقاومة التصيد) وMFA لـ `MerchantOwner`.
-4. اعتماد عتبات `SEC-CODE-03` وسياسة احتفاظ PII وسجلات التدقيق.
+تم توثيق وتفصيل جميع قرارات المالك (`D-01` إلى `D-08`) وتوصياتها الافتراضية وبدائلها المرفوضة في السجل المرجعي الموحد: [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md).
+- **المعتمد مسبقاً:** `OWASP ASVS 5.0.0 — Level 2` ([SECURITY-ASSURANCE-PROGRAM.md](./SECURITY-ASSURANCE-PROGRAM.md))، وجميع قرارات المالك الثمانية (`D-01` و`D-06`: `Owner Approved — Architecture Direction`؛ `D-02`–`D-05` و`D-07`: `Owner Approved — Security Policy & Architecture Direction`؛ `D-08`: `Owner Approved — Privacy Policy & Governance Direction`) — جميعها بتحفظ **`Deferred — Stage 3`** دون شهادة امتثال قانوني أو اختيار نهائي للمزودين/الاستضافة/مدد الاحتفاظ الفردية.
+- **حالة Stage 2:** **تبقى Stage 2 مفتوحة** لحين استيفاء معايير الخروج (المراجعة القانونية المؤهلة لـ `D-08` و`D-06`، ومعطيات الاستضافة/BIA لـ `D-07` و`D-01`، وPoCs المطلوبة في Stage 3).
 
 ---
 

@@ -1,10 +1,10 @@
 # SEC-CODE-03 — مواصفة قرار معمارية تحديد المعدل (Rate Limiting Architecture Decision)
 
-**المعرف:** `SEC-CODE-03` (استكمال `SEC-01`)  
+**المعرف:** `SEC-CODE-03` (استكمال `SEC-01` — راجع قرار المالك `D-01` في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))  
 **الطبقة (Tier):** `Tier 3 — Security / Architecture / Data Integrity`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`8e026c4`)  
-**تاريخ الإعداد:** 2026-12-03  
-**الحالة:** **Proposed — Pending Owner Decision & Separate Implementation Work Package** (لا يتضمن هذا المستند أي تنفيذ برمجي).
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`77f0e22`)  
+**تاريخ التحديث:** `2026-12-04`  
+**الحالة:** **Owner Approved — Architecture Direction (`D-01`) | Implementation: Deferred — Stage 3** *(يغطي اعتماد المالك التوجه المعماري أدناه فقط؛ ولا يشمل القيم الرقمية أو اختيار مزودي البنية التحتية/التقنية النهائيين)*.
 
 ---
 
@@ -30,49 +30,88 @@
 
 | المسار الفعلي | الحماية الحالية | الفجوة المثبتة |
 |---|---|---|
-| `POST /api/stores/{slug}/auth/login` | `AuthPermitLimit=20/60s` لكل `IP` + Lockout `5/15m` | غياب throttling لكل حساب عبر IPs متعددة (Distributed Brute Force / PBKDF2 CPU exhaustion) |
-| `POST /api/platform/auth/login` | `AuthPermitLimit=20/60s` لكل `IP` + Lockout `5/15m` + MFA Lockout | نفس الفجوة عبر IPs متعددة وغياب توزيع بين Instances |
+| `POST /api/stores/{slug}/auth/login` | `AuthPermitLimit=20/60s` لكل `IP` + Identity Lockout `5/15m` (`lockoutOnFailure: true`) | قفل الحساب موجود مسبقاً؛ الفجوة المتبقية هي غياب `KnownProxies`/`KnownNetworks` وطبقة Edge/WAF والحدود الموزعة ضد Credential Stuffing واستنزاف PBKDF2 عبر IPs متعددة *(لا يُكرَّر عداد SQL lockout)* |
+| `POST /api/platform/auth/login` | `AuthPermitLimit=20/60s` لكل `IP` + Identity Lockout `5/15m` + MFA Lockout (`5/15m` ذري في SQL) | نفس الفجوة في Edge/WAF والحدود الموزعة و`KnownProxies` عبر Instances *(لا يُكرَّر عداد SQL lockout)* |
 | `POST /api/stores/{slug}/auth/register` | `AuthPermitLimit=20/60s` لكل `IP` | لا يوجد حد موزع؛ عرضة لتسجيل آلي من بوتات متعددة الـ IPs |
-| `POST /api/stores/{slug}/auth/forgot-password` و`/api/platform/auth/forgot-password` | `AuthPermitLimit=20/60s` لكل `IP` + SQL `EmailCooldown` (`60s`) | مغطى للحسابات الموجودة؛ الحسابات غير الموجودة تعتمد على `IP` limiter فقط |
-| `POST /api/stores/{slug}/auth/reset-password` و`/api/platform/auth/reset-password` | `AuthPermitLimit=20/60s` لكل `IP` فقط | لا يوجد throttling لكل حساب/بريد لمنع تخمين التوكن عبر IPs متعددة |
-| `POST /api/stores/{slug}/auth/confirm-email` | `AuthPermitLimit=20/60s` لكل `IP` فقط | لا يوجد throttling لكل `UserId` عبر IPs متعددة |
-| `POST /api/stores/{slug}/auth/resend-confirmation` | `AuthPermitLimit=20/60s` لكل `IP` + SQL `EmailCooldown` (`60s`) | مغطى بـ `EmailCooldown` |
-| `POST /api/stores/{slug}/auth/2fa/*` و`/api/platform/auth/2fa/*` | `AuthPermitLimit=20/60s` لكل `IP` + MFA Lockout `5/15m` (للمصادق عليه) | لا يوجد throttling موزع؛ إعادة تدوير/تأكيد MFA يعتمد على نافذة الذاكرة المحلية |
-| تجديد الجلسة (`SqlSessionTicketStore.RenewAsync`) | `PermitLimit=120/60s` لكل `IP` + `LastSeenAtUtc` | لا يوجد حد مخصص لتجديد الجلسات؛ تبقى محمية بحد الـ IP العام |
+| `POST /api/stores/{slug}/auth/forgot-password` و`/api/platform/auth/forgot-password` | `AuthPermitLimit=20/60s` لكل `IP` + SQL `EmailCooldown` (`60s`) | مغطى للحسابات الموجودة؛ الحسابات غير الموجودة تعتمد على `IP` limiter المحلي وEdge/WAF وغياب حد موزع |
+| `POST /api/stores/{slug}/auth/reset-password` و`/api/platform/auth/reset-password` | `AuthPermitLimit=20/60s` لكل `IP` فقط | لا يوجد throttling موزع مستقل لكل حساب ولكل IP لمنع تخمين التوكن عبر IPs متعددة |
+| `POST /api/stores/{slug}/auth/confirm-email` | `AuthPermitLimit=20/60s` لكل `IP` فقط | لا يوجد throttling موزع لحماية التحقق من التوكن عبر IPs متعددة |
+| `POST /api/stores/{slug}/auth/resend-confirmation` | `AuthPermitLimit=20/60s` لكل `IP` + SQL `EmailCooldown` (`60s`) | مغطى بـ `EmailCooldown`، وينقصه حد موزع عبر Instances لكل حساب ولكل IP |
+| `POST /api/stores/{slug}/auth/2fa/*` و`/api/platform/auth/2fa/*` | `AuthPermitLimit=20/60s` لكل `IP` + MFA Lockout `5/15m` (SQL ذري عبر `ExecuteUpdateAsync`) | قفل MFA موجود مسبقاً؛ الفجوة المتبقية هي غياب `KnownProxies` وحدود IP موزعة وEdge/WAF عبر Instances *(لا يُكرَّر عداد SQL lockout)* |
+| واجهات المتاجر (`Store APIs`) | `PermitLimit=120/60s` لكل `IP` بالذاكرة | غياب حصص موزعة لكل متجر ولكل مستخدم ولكل endpoint بحسب كلفة العملية |
 
 ---
 
-## 3. المراجع الرسمية (Official Sources)
-- **OWASP ASVS 5.0.0:** `V4.2` (API Rate Limiting), `V6.3.1` / `V6.3.2` (Anti-automation & Brute-force protection).
+## 3. المراجع الرسمية والتمييز المعياري (Official Sources & Standards vs Architecture)
+- **OWASP ASVS 5.0.0:** `V4.2` (API Rate Limiting)، `V6.3.1` / `V6.3.2` (Anti-automation & Brute-force protection)، `V15.3.4` (Reverse Proxy / Forwarded Headers).
 - **OWASP API Security Top 10:2023:** `API4:2023` Unrestricted Resource Consumption.
 - **Microsoft Learn (.NET 10):** [ASP.NET Core Rate Limiting Middleware](https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit?view=aspnetcore-10.0) و[Proxy and Load Balancer Configuration](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0).
 - **NIST SP 800-63B-4 (July 2025):** Section 5.2.2 (Rate Limiting / Throttling — حد أقصى من المحاولات الفاشلة دون الاعتماد على IP وحده).
+- **التمييز الإلزامي:** تفرض المعايير المذكورة أهداف الحماية ومنع استنزاف الموارد والأتمتة، **ولا تفرض** استخدام معمارية الطبقات الأربع أو Redis أو خوارزمية بعينها؛ بل تمثل هذه الترتيبات قرارات معمارية معتمدة لـ RetailFlow.
 
 ---
 
-## 4. تحليل البدائل والقرار المعماري المقترح
+## 4. المعمارية المعتمدة من المالك (`D-01: Owner Approved — Architecture Direction`)
 
-| البديل | الوصف | المزايا | العيوب / المخاطر | القرار |
-|---|---|---|---|---|
-| **Alt 1: In-Memory Only (الحالي)** | `PartitionedRateLimiter` في ذاكرة كل Instance | صفر اعتماديات | ينهار عند تعدد Instances ولا يحمي من هجمات متعددة الـ IPs | مرفوض للإنتاج متعدد الـ Instances |
-| **Alt 2: Redis Distributed Rate Limiter** | إضافة Redis cluster لعدادات Rate Limit | سريع جداً | يضيف بنية تحتية جديدة وتكلفة تشغيلية غير معتمدة في RetailFlow (`ADR-002` يعتمد SQL Server) | مؤجل ما لم يثبت اختبار الحمل (`GAP-018`) عجز SQL |
-| **Alt 3: SQL-Backed Keyed-Hash Sliding/Fixed Counter + Gateway Edge** | إبقاء `IP` limiter السريع بالذاكرة كخط أول + عدادات SQL Server ذرية بصيغة `HMAC-SHA256` (`Account + Store`) للمسارات الحساسة فقط (`/login`, `/reset-password`, `/confirm-email`, `/2fa/*`) + ضبط `KnownProxies` | متوافق مع SQL Server 2022، لا يضيف Redis، يحمي الخصوصية، ويعمل عبر Instances متعددة | يضيف استعلام SQL واحد في مسارات المصادقة الحساسة فقط (تخفف بـ `Cleanup` دوري) | **موصى به (Recommended)** |
+### أ. طبقات الحماية الأربع
+1. **Edge Protection:** CDN/WAF وحماية DDoS وضوابط IP وأتمتة على مستوى الشبكة (اختيار المزود مؤجل لحين معرفة بنية الاستضافة).
+2. **Application-Level Protection:** سياسات ASP.NET Core Rate Limiting مخصصة لكل endpoint لحماية موارد التطبيق المحلية والتزامن، **مع حظر اعتبار العدادات المحلية في الذاكرة إنفاذاً موزعاً عالمياً**.
+3. **Distributed Rate Limiting:** عدادات مشتركة عبر App Instances:
+   - **العدادات الموزعة المدعومة بـ Redis هي التوجه التنفيذي المفضل.**
+   - يُعد **API Gateway مُدار / خدمة تحديد معدل مشتركة** بديلاً معمارياً مقبولاً.
+   - يتطلب اختيار التقنية النهائي التحقق من التوافق مع الاستضافة، والتوافر، والتكلفة التشغيلية، وسلوك الفشل، و**PoC للأداء** *(لم يُختر Redis كمزود إنتاجي نهائي بعد)*.
+4. **Identity & Business-Level Protection:**
+   - إبقاء `ASP.NET Core Identity Lockout` (`5/15m`) وعداد فشل MFA في SQL (`5/15m`) دون إضافة عدادات SQL مكررة لـ `login` أو `MFA`.
+   - إضافة ضوابط مكملة للتسجيل، واستعادة كلمة المرور، وتأكيد البريد/إعادة الإرسال، وواجهات الأعمال المناسبة.
+
+### ب. البدائل المرفوضة
+- الإبقاء على الذاكرة المحلية فقط (`PartitionedRateLimiter` لا يتوزع عبر Instances).
+- تكرار عدادات SQL لـ `/login` أو `/2fa/*` فوق Lockout الموجود.
+- اعتماد خوارزمية واحدة أو عتبات رقمية موحدة لجميع المسارات.
 
 ---
 
-## 5. تفاصيل التصميم المقترح (Privacy, Concurrency, Rollback)
+## 5. الأبعاد والخوارزميات وتوجيه السياسات (Dimensions, Algorithms & Policy Direction)
 
-1. **الخصوصية ومنع انفجار المفاتيح (Identifier Privacy & Cardinality):**
-   - **يُحظر** تخزين البريد النصي أو اسم المستخدم في جدول العدادات أو في السجلات (`Audit:`).
-   - تُستخدم بصمة `HMAC-SHA256` مفتاحية (`RateLimit:FingerprintKeyBase64` أو مفتاح مشتق مخصص بطول 64 بايت) على `StoreId + NormalizedEmail` (أو `UserId`)، تماماً مثل نمط `EmailCooldownFingerprintService`.
-2. **معالجة الحسابات غير الموجودة ومنع التعداد (Unknown Accounts & Enumeration):**
-   - يجب تطبيق نفس استجابة `429 Too Many Requests` (`Retry-After` + `ProblemDetails`) أو تمرير التحقق الزمني الموحد بحيث لا يكشف العداد ما إذا كان الحساب موجوداً أم لا.
-   - **منع القفل المتعمد (Attacker-Induced Lockout):** يُفضّل الجمع بين `Account+IP` (حد أضيق) و`Account` (حد أوسع قليلاً مع `Retry-After`) لتقليل قدرة المهاجم على قفل حساب مستخدم شرعي من IP مختلف.
-3. **التزامن والمعاملات والتنظيف:**
-   - جدول `dbo.AuthRateLimitBuckets` بمفتاح فريد `(Scope, Purpose, KeyHash, WindowStartUtc)` وتحديث ذري عبر `MERGE` أو `UPDATE ... WHERE Count < Limit` داخل معاملة قصيرة، وتنظيف الصفوف المنتهية عبر `MaintenanceBackgroundService` بسقف دفعات (`500 × 10`).
-4. **التراجع (Rollback) والاختبارات:**
-   - ترحيل EF Core قابل للتراجع (`Down()` يحذف الجدول)، وإمكانية تعطيل البوابة عبر Feature Flag في غير الإنتاج.
-   - **معايير القبول:** اختبار `429` عبر IPs متعددة لنفس الحساب، اختبار عدم تسرب البريد في السجلات/الجدول، اختبار التزامن على SQL Server، واختبار `ForwardedHeaders` مع `KnownProxies`.
+1. **أبعاد تحديد المعدل (Dimensions):**
+   - فرض أبعاد مستقلة حيثما ينطبق: **`Per-IP`**، **`Per-Account`**، **`Per-Store / Tenant`** (عندما يقتضي سياق الأعمال)، و**`Per-Endpoint / Operation-Cost`**.
+   - يمكن استخدام إشارة مجمعة **`Account + IP`** اختيارياً لرصد المخاطر الإضافي، **ولا تحل محل الحدود المستقلة**.
+   - **منع حجب الخدمة عن المستخدم (`Attacker-Induced DoS`):** يُمنع أي تقييد حسابي يمكّن مهاجماً من تعطيل وصول مستخدم شرعي.
+   - **الخصوصية:** استخدام معرفات حسابات مستعارة مبنية على **`HMAC`** لمفاتيح العدادات الموزعة؛ يُحظر وضع البريد النصي أو كلمات المرور أو التوكنات أو الأسرار في مفاتيح Redis أو سجلات Rate Limiting.
+2. **اختيار الخوارزميات (Algorithm Selection):**
+   - **Token Bucket:** مفضل لحركة API العامة والاندفاعات المضبوطة.
+   - **Sliding Window:** للعمليات الحساسة التي تتطلب حدوداً زمنية أدق.
+   - **Concurrency Limiter:** للعمليات المكلفة وحماية الموارد المقيدة.
+   - **قاعدة:** لا توجد خوارزمية واحدة تناسب كل endpoint؛ ويُحسم الربط النهائي عبر تحليل التهديدات وتصميم التنفيذ واختبار الحمل.
+3. **توجيه السياسات حسب المسار (Endpoint Policy Direction — دون فرض قيم رقمية موحدة):**
+
+| المسار / العملية | الحماية المستهدفة |
+|---|---|
+| **Login** | Identity Lockout الموجود + حماية IP مستقلة + ضوابط Edge |
+| **MFA verification** | عداد MFA الموجود + حماية IP مستقلة |
+| **Registration** | حدود سرعة مستقلة للـ IP وللحساب/البريد + حماية من البوتات |
+| **Password Reset** | حدود مستقلة لكل حساب ولكل IP + ضوابط `EmailCooldown`/`Outbox` الموجودة |
+| **Resend Confirmation** | حدود لكل حساب ولكل IP + `Outbox` cooldown الموجود |
+| **Confirm Email** | حماية من إساءة التحقق من التوكن دون قفل الحساب |
+| **Store APIs** | حصص لكل متجر ولكل مستخدم ولكل endpoint حسب كلفة العملية |
+
+---
+
+## 6. معايير القبول والاعتماديات المؤجلة (`Stage 3`)
+
+### أ. معايير القبول للأداء والمرونة والأمان
+- إثبات الإنفاذ عبر عدة App Instances (`Cross-instance enforcement`).
+- عدم تجاوز الحدود الموزعة تحت الطلبات المتزامنة.
+- تصميم سلوك فشل Redis/Gateway صراحةً لكل endpoint (`Fail-open` مقابل `Fail-closed` بناءً على تحليل التهديدات والتوافر).
+- مراعاة المستخدمين الشرعيين خلف `Shared NAT` في حدود IP، ومقاومة DoS المتعمد في ضوابط الحساب.
+- حماية مفاتيح `HMAC` وخطة تدويرها.
+- مقاييس الرصد: الطلبات المقبولة/المرفوضة، استجابات `HTTP 429`، كمون المحدد (`limiter latency`)، أخطاء الخلفية (`backend errors`)، ونمو الأقسام (`partition growth`).
+- اختبارات الحمل: قياس كمون `P95`/`P99` والإنتاجية (`throughput`).
+- اختبارات الأمان: distributed credential stuffing، إساءة التسجيل، إغراق استعادة كلمة المرور، والتزامن متعدد الـ Instances.
+- *(لا تُخترع أرقام أداء أو عتبات رقمية هنا؛ تُحدد من قياسات خط الأساس ومتطلبات المنتج).*
+
+### ب. القرارات المؤجلة والاعتماديات (Deferred)
+تبقى العناصر التالية مؤجلة لحين توفر معلومات الاستضافة ونتائج PoC: (1) الحدود الرقمية ومدد النوافذ؛ (2) اختيار/نشر مزود Redis؛ (3) بديل Managed API Gateway؛ (4) مزود CDN/WAF؛ (5) بيئة الاستضافة والطوبولوجيا؛ (6) عناوين وشبكات `KnownProxies`/`KnownNetworks`؛ (7) سياسة توافر وفشل العدادات الموزعة؛ (8) تفاصيل إدارة وتدوير مفاتيح HMAC؛ (9) أهداف SLO للأداء الإنتاجي.
 5. **قرارات المالك المطلوبة قبل التنفيذ:**
    - اعتماد عتبات المحاولات (مثلاً `10` محاولات / `15` دقيقة لـ `Account+IP` و`20` لـ `Account`).
    - اعتماد نموذج الاستضافة (Azure App Service / Reverse Proxy `KnownProxies`) لتأمين `X-Forwarded-For`.
