@@ -108,117 +108,45 @@ public sealed class CartService : ICartService
             throw new CartProductUnavailableException();
         }
 
-        var hasExpectedVersion = !string.IsNullOrWhiteSpace(expectedVersion) &&
-                                 !string.Equals(expectedVersion.Trim(), "*", StringComparison.Ordinal);
-
-        for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var cart = await _dbContext.Carts
-                .Include(c => c.Items)
-                .SingleOrDefaultAsync(c => c.StoreId == storeId && c.CustomerId == customerId, cancellationToken);
-
-            if (hasExpectedVersion)
+        await ExecuteCartMutationAsync(
+            storeId,
+            customerId,
+            operation: "UpsertItem",
+            expectedVersion,
+            async (cart, now, ct) =>
             {
-                EnsureVersionMatches(storeId, cart, expectedVersion!);
-            }
-
-            if (cart is null)
-            {
-                cart = Cart.Create(Guid.NewGuid(), storeId, customerId, now);
-                _dbContext.Carts.Add(cart);
-            }
-            else
-            {
-                TouchAggregate(cart, now);
-            }
-
-            var existingItem = cart.Items.SingleOrDefault(i => i.ProductId == command.ProductId);
-            if (existingItem is null)
-            {
-                var newItem = CartItem.Create(Guid.NewGuid(), storeId, cart.Id, command.ProductId, command.Quantity);
-                _dbContext.CartItems.Add(newItem);
-            }
-            else
-            {
-                existingItem.SetQuantity(command.Quantity);
-            }
-
-            try
-            {
-                await _dbContext.SaveChangesAsync(cancellationToken);
-                return await GetCartAsync(storeId, customerId, cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException ex)
-            {
-                _dbContext.ChangeTracker.Clear();
-
-                if (hasExpectedVersion)
+                if (cart is null)
                 {
-                    _logger.LogWarning(
-                        "CartStaleVersionRejected StoreId={StoreId} CartId={CartId} Operation=UpsertItem",
-                        storeId,
-                        cart.Id);
-                    throw new CartConcurrencyConflictException(
-                        "The cart was modified concurrently. Refresh the cart and retry.",
-                        isPreconditionFailed: true,
-                        ex);
+                    cart = Cart.Create(Guid.NewGuid(), storeId, customerId, now);
+                    _dbContext.Carts.Add(cart);
+                    // Persist parent Cart first so its X lock is acquired before any CartItem lock.
+                    await _dbContext.SaveChangesAsync(ct);
+                }
+                else
+                {
+                    TouchAggregate(cart, now);
+                    // Persist parent Cart update first to acquire PK_Carts X lock before CartItems DML.
+                    await _dbContext.SaveChangesAsync(ct);
                 }
 
-                _logger.LogWarning(
-                    "CartConcurrencyConflict StoreId={StoreId} CartId={CartId} Operation=UpsertItem Attempt={Attempt}",
-                    storeId,
-                    cart.Id,
-                    attempt);
-
-                if (attempt == MaxConcurrencyRetries)
+                var existingItem = cart.Items.SingleOrDefault(i => i.ProductId == command.ProductId);
+                if (existingItem is null)
                 {
-                    _logger.LogError(
-                        "CartRetryExhausted StoreId={StoreId} CartId={CartId} Operation=UpsertItem",
-                        storeId,
-                        cart.Id);
-                    throw new CartConcurrencyConflictException(
-                        "The cart could not be updated due to concurrent modifications.",
-                        isPreconditionFailed: false,
-                        ex);
+                    var newItem = CartItem.Create(Guid.NewGuid(), storeId, cart.Id, command.ProductId, command.Quantity);
+                    _dbContext.CartItems.Add(newItem);
                 }
-            }
-            catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
-            {
-                _dbContext.ChangeTracker.Clear();
-
-                if (hasExpectedVersion)
+                else
                 {
-                    _logger.LogWarning(
-                        "CartStaleVersionRejected StoreId={StoreId} Operation=UpsertItem Reason=UniqueConstraint",
-                        storeId);
-                    throw new CartConcurrencyConflictException(
-                        "The cart was modified concurrently. Refresh the cart and retry.",
-                        isPreconditionFailed: true,
-                        ex);
+                    existingItem.SetQuantity(command.Quantity);
                 }
 
-                _logger.LogInformation(
-                    "CartUniqueConstraintRetry StoreId={StoreId} Operation=UpsertItem Attempt={Attempt}",
-                    storeId,
-                    attempt);
+                await _dbContext.SaveChangesAsync(ct);
+                return true;
+            },
+            cancellationToken);
 
-                if (attempt == MaxConcurrencyRetries)
-                {
-                    _logger.LogError(
-                        "CartRetryExhausted StoreId={StoreId} Operation=UpsertItem Reason=UniqueConstraint",
-                        storeId);
-                    throw new CartConcurrencyConflictException(
-                        "The cart could not be updated due to concurrent modifications.",
-                        isPreconditionFailed: false,
-                        ex);
-                }
-            }
-        }
-
-        throw new CartConcurrencyConflictException(
-            "The cart could not be updated due to concurrent modifications.",
-            isPreconditionFailed: false);
+        // Readback is intentionally outside the mutation retry boundary.
+        return await GetCartAsync(storeId, customerId, cancellationToken);
     }
 
     public async Task<CartDto> RemoveItemAsync(
@@ -228,74 +156,34 @@ public sealed class CartService : ICartService
         CancellationToken cancellationToken,
         string? expectedVersion = null)
     {
-        var hasExpectedVersion = !string.IsNullOrWhiteSpace(expectedVersion) &&
-                                 !string.Equals(expectedVersion.Trim(), "*", StringComparison.Ordinal);
-
-        for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
-        {
-            var cart = await _dbContext.Carts
-                .Include(c => c.Items)
-                .SingleOrDefaultAsync(c => c.StoreId == storeId && c.CustomerId == customerId, cancellationToken);
-
-            if (hasExpectedVersion)
+        await ExecuteCartMutationAsync(
+            storeId,
+            customerId,
+            operation: "RemoveItem",
+            expectedVersion,
+            async (cart, now, ct) =>
             {
-                EnsureVersionMatches(storeId, cart, expectedVersion!);
-            }
-
-            if (cart is null)
-            {
-                return await GetCartAsync(storeId, customerId, cancellationToken);
-            }
-
-            var item = cart.Items.SingleOrDefault(i => i.ProductId == productId);
-            if (item is null)
-            {
-                return await GetCartAsync(storeId, customerId, cancellationToken);
-            }
-
-            _dbContext.CartItems.Remove(item);
-            TouchAggregate(cart, DateTimeOffset.UtcNow);
-
-            try
-            {
-                await _dbContext.SaveChangesAsync(cancellationToken);
-                return await GetCartAsync(storeId, customerId, cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException ex)
-            {
-                _dbContext.ChangeTracker.Clear();
-
-                if (hasExpectedVersion)
+                if (cart is null)
                 {
-                    _logger.LogWarning(
-                        "CartStaleVersionRejected StoreId={StoreId} CartId={CartId} Operation=RemoveItem",
-                        storeId,
-                        cart.Id);
-                    throw new CartConcurrencyConflictException(
-                        "The cart was modified concurrently. Refresh the cart and retry.",
-                        isPreconditionFailed: true,
-                        ex);
+                    return false;
                 }
 
-                _logger.LogWarning(
-                    "CartConcurrencyConflict StoreId={StoreId} CartId={CartId} Operation=RemoveItem Attempt={Attempt}",
-                    storeId,
-                    cart.Id,
-                    attempt);
-
-                if (attempt == MaxConcurrencyRetries)
+                var item = cart.Items.SingleOrDefault(i => i.ProductId == productId);
+                if (item is null)
                 {
-                    throw new CartConcurrencyConflictException(
-                        "The cart could not be updated due to concurrent modifications.",
-                        isPreconditionFailed: false,
-                        ex);
+                    return false;
                 }
-            }
-        }
 
-        throw new CartConcurrencyConflictException(
-            "The cart could not be updated due to concurrent modifications.",
-            isPreconditionFailed: false);
+                TouchAggregate(cart, now);
+                await _dbContext.SaveChangesAsync(ct);
+
+                _dbContext.CartItems.Remove(item);
+                await _dbContext.SaveChangesAsync(ct);
+                return true;
+            },
+            cancellationToken);
+
+        return await GetCartAsync(storeId, customerId, cancellationToken);
     }
 
     public async Task ClearCartAsync(
@@ -304,43 +192,86 @@ public sealed class CartService : ICartService
         CancellationToken cancellationToken,
         string? expectedVersion = null)
     {
+        await ExecuteCartMutationAsync(
+            storeId,
+            customerId,
+            operation: "ClearCart",
+            expectedVersion,
+            async (cart, now, ct) =>
+            {
+                if (cart is null || cart.Items.Count == 0)
+                {
+                    return false;
+                }
+
+                TouchAggregate(cart, now);
+                await _dbContext.SaveChangesAsync(ct);
+
+                _dbContext.CartItems.RemoveRange(cart.Items);
+                await _dbContext.SaveChangesAsync(ct);
+                return true;
+            },
+            cancellationToken);
+    }
+
+    private async Task ExecuteCartMutationAsync(
+        Guid storeId,
+        Guid customerId,
+        string operation,
+        string? expectedVersion,
+        Func<Cart?, DateTimeOffset, CancellationToken, Task<bool>> mutateAsync,
+        CancellationToken cancellationToken)
+    {
         var hasExpectedVersion = !string.IsNullOrWhiteSpace(expectedVersion) &&
                                  !string.Equals(expectedVersion.Trim(), "*", StringComparison.Ordinal);
 
         for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
         {
-            var cart = await _dbContext.Carts
-                .Include(c => c.Items)
-                .SingleOrDefaultAsync(c => c.StoreId == storeId && c.CustomerId == customerId, cancellationToken);
-
-            if (hasExpectedVersion)
-            {
-                EnsureVersionMatches(storeId, cart, expectedVersion!);
-            }
-
-            if (cart is null || cart.Items.Count == 0)
-            {
-                return;
-            }
-
-            _dbContext.CartItems.RemoveRange(cart.Items);
-            TouchAggregate(cart, DateTimeOffset.UtcNow);
+            var now = DateTimeOffset.UtcNow;
+            Guid? currentCartId = null;
+            var commitConfirmed = false;
+            TimeSpan? retryDelay = null;
+            Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
 
             try
             {
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                transaction = await _dbContext.Database.BeginTransactionAsync(
+                    IsolationLevel.ReadCommitted,
+                    cancellationToken);
+
+                var cart = await _dbContext.Carts
+                    .Include(c => c.Items)
+                    .SingleOrDefaultAsync(c => c.StoreId == storeId && c.CustomerId == customerId, cancellationToken);
+
+                currentCartId = cart?.Id;
+
+                if (hasExpectedVersion)
+                {
+                    EnsureVersionMatches(storeId, cart, expectedVersion!);
+                }
+
+                var mutated = await mutateAsync(cart, now, cancellationToken);
+                if (!mutated)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    return;
+                }
+
+                await transaction.CommitAsync(cancellationToken);
+                commitConfirmed = true;
                 return;
             }
-            catch (DbUpdateConcurrencyException ex)
+            catch (DbUpdateConcurrencyException ex) when (!commitConfirmed)
             {
-                _dbContext.ChangeTracker.Clear();
+                await SafeRollbackAsync(transaction);
 
                 if (hasExpectedVersion)
                 {
                     _logger.LogWarning(
-                        "CartStaleVersionRejected StoreId={StoreId} CartId={CartId} Operation=ClearCart",
+                        "CartStaleVersionRejected StoreId={StoreId} CartId={CartId} Operation={Operation}",
                         storeId,
-                        cart.Id);
+                        currentCartId,
+                        operation);
                     throw new CartConcurrencyConflictException(
                         "The cart was modified concurrently. Refresh the cart and retry.",
                         isPreconditionFailed: true,
@@ -348,18 +279,115 @@ public sealed class CartService : ICartService
                 }
 
                 _logger.LogWarning(
-                    "CartConcurrencyConflict StoreId={StoreId} CartId={CartId} Operation=ClearCart Attempt={Attempt}",
+                    "CartConcurrencyConflict StoreId={StoreId} CartId={CartId} Operation={Operation} Attempt={Attempt}",
                     storeId,
-                    cart.Id,
+                    currentCartId,
+                    operation,
                     attempt);
 
                 if (attempt == MaxConcurrencyRetries)
                 {
+                    _logger.LogError(
+                        "CartRetryExhausted StoreId={StoreId} CartId={CartId} Operation={Operation} Reason=ConcurrencyConflict",
+                        storeId,
+                        currentCartId,
+                        operation);
                     throw new CartConcurrencyConflictException(
                         "The cart could not be updated due to concurrent modifications.",
                         isPreconditionFailed: false,
                         ex);
                 }
+            }
+            catch (DbUpdateException ex) when (!commitConfirmed && IsUniqueConstraintViolation(ex))
+            {
+                await SafeRollbackAsync(transaction);
+
+                if (hasExpectedVersion)
+                {
+                    _logger.LogWarning(
+                        "CartStaleVersionRejected StoreId={StoreId} Operation={Operation} Reason=UniqueConstraint",
+                        storeId,
+                        operation);
+                    throw new CartConcurrencyConflictException(
+                        "The cart was modified concurrently. Refresh the cart and retry.",
+                        isPreconditionFailed: true,
+                        ex);
+                }
+
+                _logger.LogInformation(
+                    "CartUniqueConstraintRetry StoreId={StoreId} Operation={Operation} Attempt={Attempt}",
+                    storeId,
+                    operation,
+                    attempt);
+
+                if (attempt == MaxConcurrencyRetries)
+                {
+                    _logger.LogError(
+                        "CartRetryExhausted StoreId={StoreId} Operation={Operation} Reason=UniqueConstraint",
+                        storeId,
+                        operation);
+                    throw new CartConcurrencyConflictException(
+                        "The cart could not be updated due to concurrent modifications.",
+                        isPreconditionFailed: false,
+                        ex);
+                }
+            }
+            catch (Exception ex) when (!commitConfirmed && IsDeadlockException(ex))
+            {
+                await SafeRollbackAsync(transaction);
+
+                _logger.LogWarning(
+                    "CartDeadlockRetry StoreId={StoreId} CartId={CartId} Operation={Operation} Attempt={Attempt} SqlError=1205",
+                    storeId,
+                    currentCartId,
+                    operation,
+                    attempt);
+
+                if (attempt == MaxConcurrencyRetries)
+                {
+                    _logger.LogError(
+                        "CartRetryExhausted StoreId={StoreId} CartId={CartId} Operation={Operation} Reason=SqlDeadlock1205",
+                        storeId,
+                        currentCartId,
+                        operation);
+                    throw new CartConcurrencyConflictException(
+                        "The cart could not be updated due to concurrent modifications.",
+                        isPreconditionFailed: false,
+                        ex);
+                }
+
+                var baseDelayMs = Math.Min(200, 10 * (1 << (attempt - 1)));
+                var jitterMs = Random.Shared.Next(0, 25);
+                retryDelay = TimeSpan.FromMilliseconds(baseDelayMs + jitterMs);
+            }
+            catch
+            {
+                if (!commitConfirmed)
+                {
+                    await SafeRollbackAsync(transaction);
+                }
+
+                throw;
+            }
+            finally
+            {
+                // Always dispose the transaction and clear ChangeTracker before any retry backoff or exit.
+                try
+                {
+                    if (transaction is not null)
+                    {
+                        await transaction.DisposeAsync();
+                    }
+                }
+                finally
+                {
+                    _dbContext.ChangeTracker.Clear();
+                }
+            }
+
+            if (retryDelay is not null)
+            {
+                await Task.Delay(retryDelay.Value, cancellationToken);
             }
         }
 
@@ -367,6 +395,31 @@ public sealed class CartService : ICartService
             "The cart could not be updated due to concurrent modifications.",
             isPreconditionFailed: false);
     }
+
+    private static async Task SafeRollbackAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction)
+    {
+        if (transaction is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+        }
+        catch (Exception rollbackEx) when (IsAlreadyRolledBackException(rollbackEx))
+        {
+            // SQL Server already rolled back the victim/zombie transaction.
+        }
+    }
+
+    private static bool IsAlreadyRolledBackException(Exception ex) =>
+        (ex is SqlException sqlEx && sqlEx.Number is 1205 or 3902 or 3903) ||
+        (ex is InvalidOperationException invEx && IsTransactionAlreadyCompletedMessage(invEx.Message));
+
+    private static bool IsTransactionAlreadyCompletedMessage(string message) =>
+        message.Contains("has completed; it is no longer usable", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("zombie", StringComparison.OrdinalIgnoreCase);
 
     private void TouchAggregate(Cart cart, DateTimeOffset now)
     {
@@ -399,4 +452,8 @@ public sealed class CartService : ICartService
     private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>
         ex.InnerException is SqlException sqlEx &&
         sqlEx.Number is 2601 or 2627;
+
+    private static bool IsDeadlockException(Exception ex) =>
+        ex is SqlException { Number: 1205 } ||
+        (ex is DbUpdateException dbEx && dbEx.InnerException is SqlException { Number: 1205 });
 }
