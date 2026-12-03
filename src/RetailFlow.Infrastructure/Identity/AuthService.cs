@@ -944,12 +944,56 @@ public sealed class AuthService : IAuthService
 
         // ScopedUserStore.UpdateAsync detaches the user when an internal Identity save (such as
         // transparent rehash inside CheckPasswordSignInAsync) fails concurrency validation.
+        // Perform a single bounded reload + revalidation against the current persisted state.
         if (wasTrackedBeforeCheck && _dbContext.Entry(user).State == EntityState.Detached)
         {
             _logger.LogWarning(
-                "Audit: SignInFailedClosedDueToDetachedUserAfterCheck UserId={UserId}",
+                "Audit: DetachedUserAfterPasswordCheckAttemptingBoundedRevalidation UserId={UserId}",
                 user.Id);
-            return new AuthSignInResult(AuthSignInOutcome.Failed);
+
+            var reloadedUser = await _userManager.FindByIdAsync(user.Id.ToString());
+            if (reloadedUser is null || !reloadedUser.IsActive || reloadedUser.StoreId != user.StoreId)
+            {
+                return new AuthSignInResult(AuthSignInOutcome.Failed);
+            }
+
+            if (role == AppRole.PlatformAdmin)
+            {
+                if (reloadedUser.StoreId is not null ||
+                    !await _userManager.IsInRoleAsync(reloadedUser, IdentityRoleNames.PlatformAdmin))
+                {
+                    return new AuthSignInResult(AuthSignInOutcome.Failed);
+                }
+            }
+            else if (ResolveSingleStoreRole(await _userManager.GetRolesAsync(reloadedUser)) != role)
+            {
+                return new AuthSignInResult(AuthSignInOutcome.Failed);
+            }
+
+            user = reloadedUser;
+            wasAlreadyLockedOut = await _userManager.IsLockedOutAsync(user);
+            checkResult = await _signInManager.CheckPasswordSignInAsync(user, command.Password, lockoutOnFailure: true);
+
+            if (checkResult.IsLockedOut)
+            {
+                if (wasAlreadyLockedOut)
+                {
+                    VerifyDummyPassword(command.Password);
+                }
+
+                return new AuthSignInResult(AuthSignInOutcome.LockedOut);
+            }
+
+            if (checkResult.IsNotAllowed)
+            {
+                VerifyDummyPassword(command.Password);
+                return new AuthSignInResult(AuthSignInOutcome.NotAllowed);
+            }
+
+            if (!checkResult.Succeeded || _dbContext.Entry(user).State == EntityState.Detached)
+            {
+                return new AuthSignInResult(AuthSignInOutcome.Failed);
+            }
         }
 
         var currentHash = user.PasswordHash ?? string.Empty;

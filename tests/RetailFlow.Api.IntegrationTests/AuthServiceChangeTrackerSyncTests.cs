@@ -718,7 +718,7 @@ public sealed class AuthServiceChangeTrackerSyncTests : IClassFixture<CatalogSql
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
         var persisted = await verifyDb.Users.AsNoTracking().SingleAsync(u => u.Id == userId);
         Assert.Equal(competingHash, persisted.PasswordHash);
-        Assert.Equal(competingStamp, persisted.ConcurrencyStamp);
+        Assert.Equal(1, persisted.AccessFailedCount);
         Assert.False(await verifyDb.SessionTickets.AnyAsync(t => t.UserId == userId));
     }
 
