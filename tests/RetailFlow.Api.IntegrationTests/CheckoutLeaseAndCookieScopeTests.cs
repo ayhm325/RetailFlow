@@ -80,6 +80,28 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
         }
     }
 
+    private sealed class TwoPartyFinalizationBarrier : ICheckoutFinalizationHook
+    {
+        private readonly TaskCompletionSource<bool> _bothArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<bool> _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrivals;
+
+        public int Arrivals => Volatile.Read(ref _arrivals);
+        public Task BothArrived => _bothArrived.Task;
+
+        public void Release() => _release.TrySetResult(true);
+
+        public async Task OnBeforeFinalizationAsync(Guid claimId, Guid claimToken, CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _arrivals) == 2)
+            {
+                _bothArrived.TrySetResult(true);
+            }
+
+            await _release.Task.WaitAsync(cancellationToken);
+        }
+    }
+
     private async Task<(Store Store, Product Product, Guid CustomerId)> SeedStoreWithCartAsync(int onHand, int cartQty)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
@@ -841,5 +863,102 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
         Assert.Equal(1, await verifyDb.CartItems.CountAsync(ci => ci.StoreId == store.Id));
         var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == idempotencyKey);
         Assert.Equal(CheckoutRequestStatus.Failed, claim.Status);
+    }
+
+    [Fact]
+    public async Task ConcurrentDistinctIdempotencyKeys_OnSameCart_CreatesAtMostOneOrder()
+    {
+        var (store, prod, customerId) = await SeedStoreWithCartAsync(onHand: 10, cartQty: 2);
+        try
+        {
+            var keyA = $"distinct-a-{Guid.NewGuid():N}";
+            var keyB = $"distinct-b-{Guid.NewGuid():N}";
+            var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null);
+            var barrier = new TwoPartyFinalizationBarrier();
+
+            CheckoutResult[] results;
+            await using (var scopeA = _fixture.CreateAsyncScope())
+            await using (var scopeB = _fixture.CreateAsyncScope())
+            {
+                var serviceA = new CheckoutService(
+                    scopeA.ServiceProvider.GetRequiredService<RetailFlowDbContext>(),
+                    scopeA.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+                    NullLogger<CheckoutService>.Instance,
+                    TimeProvider.System,
+                    barrier);
+
+                var serviceB = new CheckoutService(
+                    scopeB.ServiceProvider.GetRequiredService<RetailFlowDbContext>(),
+                    scopeB.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+                    NullLogger<CheckoutService>.Instance,
+                    TimeProvider.System,
+                    barrier);
+
+                var taskA = serviceA.CheckoutAsync(store.Id, customerId, keyA, cmd, CancellationToken.None);
+                var taskB = serviceB.CheckoutAsync(store.Id, customerId, keyB, cmd, CancellationToken.None);
+
+                try
+                {
+                    await barrier.BothArrived.WaitAsync(TimeSpan.FromSeconds(10));
+                }
+                catch (TimeoutException ex)
+                {
+                    barrier.Release();
+                    try
+                    {
+                        await Task.WhenAll(taskA, taskB);
+                    }
+                    catch
+                    {
+                        // Settling outstanding tasks after barrier timeout before failing.
+                    }
+
+                    Assert.Fail($"Timed out waiting for both workers to reach TwoPartyFinalizationBarrier (Arrivals={barrier.Arrivals}): {ex.Message}");
+                }
+
+                barrier.Release();
+                results = await Task.WhenAll(taskA, taskB);
+            }
+
+            var createdResults = results.Where(r => r.Status == CheckoutOutcomeStatus.Created).ToList();
+            var conflictResults = results.Where(r => r.Status == CheckoutOutcomeStatus.ConcurrencyConflict).ToList();
+            Assert.Single(createdResults);
+            Assert.Single(conflictResults);
+
+            var winnerOrder = createdResults[0].Order;
+            Assert.NotNull(winnerOrder);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            Assert.Equal(1, await verifyDb.Orders.AsNoTracking().CountAsync(o => o.StoreId == store.Id));
+            Assert.Equal(1, await verifyDb.OrderItems.AsNoTracking().CountAsync(oi => oi.StoreId == store.Id));
+
+            var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+            Assert.Equal(10, inv.OnHand);
+            Assert.Equal(2, inv.Reserved);
+
+            Assert.Equal(0, await verifyDb.CartItems.AsNoTracking().CountAsync(ci => ci.StoreId == store.Id));
+
+            var claims = await verifyDb.CheckoutRequests.AsNoTracking()
+                .Where(r => r.StoreId == store.Id && r.CustomerId == customerId && (r.IdempotencyKey == keyA || r.IdempotencyKey == keyB))
+                .ToListAsync();
+            Assert.Equal(2, claims.Count);
+            Assert.NotEqual(claims[0].Id, claims[1].Id);
+
+            var completedClaim = Assert.Single(claims, c => c.Status == CheckoutRequestStatus.Completed);
+            var failedClaim = Assert.Single(claims, c => c.Status == CheckoutRequestStatus.Failed);
+
+            Assert.Contains(completedClaim.IdempotencyKey, new[] { keyA, keyB });
+            Assert.Equal(winnerOrder!.Id, completedClaim.OrderId);
+            Assert.Equal(201, completedClaim.ResponseStatusCode);
+
+            var expectedOtherKey = completedClaim.IdempotencyKey == keyA ? keyB : keyA;
+            Assert.Equal(expectedOtherKey, failedClaim.IdempotencyKey);
+            Assert.Null(failedClaim.OrderId);
+            Assert.Equal(409, failedClaim.ResponseStatusCode);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
     }
 }
