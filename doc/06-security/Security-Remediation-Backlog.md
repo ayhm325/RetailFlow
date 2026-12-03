@@ -30,7 +30,7 @@
 
 ## 3. قرارات مالك المشروع المطلوبة (Owner Decisions)
 
-1. اعتماد مستوى **`OWASP ASVS 5.0.0`** المستهدف (`Level 2` موصى به).
+1. تم اعتماد مستوى **`OWASP ASVS 5.0.0 — Level 2`** رسمياً في [SECURITY-ASSURANCE-PROGRAM.md](./SECURITY-ASSURANCE-PROGRAM.md) *(مع تقييم انتقائي لمتطلبات L3 ذات الصلة بمخاطر `PlatformAdmin` والتزامن)*.
 2. حسم سياسة **`RequireConfirmedEmail`** وحسم مقبولية `409 Conflict` في `/auth/register` مقابل account enumeration.
 3. قرار **`Passkeys / WebAuthn`** لحساب `PlatformAdmin` (مقاومة التصيد) وMFA لـ `MerchantOwner`.
 4. اعتماد عتبات `SEC-CODE-03` وسياسة احتفاظ PII وسجلات التدقيق.

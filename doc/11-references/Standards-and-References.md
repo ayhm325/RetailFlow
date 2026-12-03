@@ -10,7 +10,8 @@
 
 | المعيار | الإصدار المعتمد | تاريخ الإصدار / الحالة | الدور في RetailFlow | الرابط الرسمي |
 |---|---|---|---|---|
-| **OWASP ASVS** | `5.0.0` | 2025-05-30 (Stable — لا يُستبدل بـ Bleeding Edge) | المعيار الأساسي لتحويل الأمن إلى متطلبات قابلة للتنفيذ والاختبار (`V1–V16`) | https://asvs.owasp.org/ |
+| **OWASP ASVS** | `5.0.0` (`v5.0.0_release`) | 2025-05-30 (Stable — SHA-256 CSV: `6124dba176dc563f66363a11ae0c47f9b86b8a4a84c66a793670bd196ed86cd5`) | المعيار الأساسي لتحويل الأمن إلى متطلبات قابلة للتنفيذ والاختبار (`V1–V17`) | https://github.com/OWASP/ASVS/releases/tag/v5.0.0_release |
+| **OWASP WSTG** | `v4.2` | Stable | منهجية اختبار الاختراق والتحقق الأمني (`WSTG-v42-*`) | https://owasp.org/www-project-web-security-testing-guide/v42/ |
 | **OWASP Top 10** | `2025` | أحدث نسخة منشورة حتى 2026-12-03 | مرجع فهم المخاطر العامة (ليس بديلاً عن ASVS) | https://top10.owasp.org/ |
 | **OWASP API Security Top 10** | `2023` | 2023 (Stable) | مرجع مخاطر API وMulti-Tenant (`API1` BOLA إلى `API10`) | https://api-security.owasp.org/editions/2023/en/0x00-header/ |
 | **NIST SP 800-218 (SSDF)** | `v1.1` | Final (لا يُعتمد v1.2 Draft كمعيار نهائي) | إطار دورة التطوير الآمن وسلامة سلسلة التوريد | https://csrc.nist.gov/pubs/sp/800/218/final |
