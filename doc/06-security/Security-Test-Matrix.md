@@ -1,7 +1,7 @@
 # مصفوفة الاختبارات الأمنية والأدلة (Security Test Matrix)
 
 **المرجع:** `OWASP ASVS 5.0.0` + `RetailFlow Test Suites` (`tests/`)  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`8e026c4d2efe308c89ce0153010473f0abeab015`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`03125376ce8d373b59c50891572fbbcb035d71c0`)  
 **تاريخ التحديث:** 2026-12-03
 
 > **التمييز الإلزامي لحالات الاختبار:**

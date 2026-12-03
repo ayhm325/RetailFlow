@@ -1,7 +1,7 @@
 # خطة معالجة الأمن المرتبة حسب المخاطر (Security Remediation Backlog)
 
 **المرجع:** `OWASP ASVS 5.0.0` + `Security-Gap-Register.md`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`8e026c4`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`03125376ce8d373b59c50891572fbbcb035d71c0`)  
 **تاريخ التحديث:** 2026-12-03
 
 ---

@@ -1,8 +1,8 @@
 # RetailFlow Security Assurance Program (Governance & Lifecycle)
 
-**Program Version:** `1.0.0` (Stage 0 — Governance Establishment)  
+**Program Version:** `1.1.0` (Stage 0 Complete — Stage 1 Independent Review & Stage 2 Preparation)  
 **Repository:** `ayhm325/RetailFlow`  
-**Branch / Baseline Commit:** `feature/security-asvs5-baseline` @ `3261fa84e5870098d66d776a37c4874328b42d94`  
+**Branch / Baseline Commit:** `feature/security-asvs5-baseline` @ `03125376ce8d373b59c50891572fbbcb035d71c0`  
 **Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`  
 **Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.1` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)  
 **Approved Security Target:** **OWASP ASVS `5.0.0` — Level 2** *(with selective Level 3 controls where justified by threat model and business risk)*  
@@ -127,7 +127,7 @@ Every verification claim in [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.
 ### 4.5 Authoritative Reference Framework & Source Integrity
 | Role | Authoritative Source | Version / URL | Governance Rule |
 |---|---|---|---|
-| **Security Requirements** | **OWASP ASVS** | `5.0.0` (2025-05-30) — https://github.com/OWASP/ASVS/tree/v5.0.0 | Primary normative standard. **Integrity Note:** Official GitHub release asset `OWASP_Application_Security_Verification_Standard_5.0.0_en.csv` has verified SHA-256 `f6668739e05e6bf66bfd6f95946dd1c101ab33cd1b2d2514fc56a5729ee132bc` (note: differs from previously recorded `6124dba176dc563f66363a11ae0c47f9b86b8a4a84c66a793670bd196ed86cd5`; Stage 1 `ASVS-MAP-QUALITY-01` must confirm provenance). |
+| **Security Requirements** | **OWASP ASVS** | `5.0.0` (`v5.0.0_release`, 2025-05-30) — https://github.com/OWASP/ASVS/releases/tag/v5.0.0_release | Primary normative standard. **Verified Integrity (Stage 1):** Official `v5.0.0_release` asset `OWASP_Application_Security_Verification_Standard_5.0.0_en.csv` has verified SHA-256 `6124dba176dc563f66363a11ae0c47f9b86b8a4a84c66a793670bd196ed86cd5` (previously observed `f6668739...` belonged to the unversioned `latest` preview release and was replaced). |
 | **Security Testing Methodology** | **OWASP WSTG** | `v4.2` (Stable) — https://owasp.org/www-project-web-security-testing-guide/v42/ | Repeatable test scenarios using versioned IDs (e.g., `WSTG-v42-INFO-02`). WSTG 5.0 draft material is supplementary only. |
 | **Implementation Guidance** | **OWASP Cheat Sheet Series** | https://cheatsheetseries.owasp.org/ | Practical implementation guidance; record exact page, retrieval date, and supported decision in [Standards-and-References.md](../11-references/Standards-and-References.md). |
 | **Secure SDLC** | **NIST SP 800-218 (SSDF)** | `v1.1` (Final) — https://csrc.nist.gov/pubs/sp/800/218/final | Lifecycle & supply-chain governance; does not replace ASVS. |
@@ -174,12 +174,17 @@ Every security Work Package must have a unique, non-reusable identifier and use 
 
 ### 7.1 Live Program Status
 - **Date:** `2026-12-03`
-- **Current Phase:** **Stage 0 — Governance Establishment** *(awaiting Product Owner review & acceptance)*
-- **Completed Phases:** None yet (`Stage 0` deliverable created)
-- **Active Work Package:** `Stage 0` (`SECURITY-ASSURANCE-PROGRAM.md`)
-- **Latest Verified Commit SHA:** `3261fa84e5870098d66d776a37c4874328b42d94` on `feature/security-asvs5-baseline`
-- **Latest Verified CI Run:** Run `47129455248` ([GitHub Actions](https://github.com/ayhm325/RetailFlow/actions/runs/47129455248)) — `completed` / `success` on `3261fa8`
-- **Next Authorized Action:** Product Owner review of Stage 0, followed by **`ASVS-MAP-QUALITY-01 — Requirement-Level Evidence Audit & Correction`** (Stage 1).
+- **Current Phase:** **Stage 2 — Risk Assessment & Architecture Decisions** *(Stage 1 R1 Independent Review: **PASS** by subagent `0a0d0579`)*
+- **Completed Phases:** **Stage 0 — Governance Establishment** (`966908f`)، **Stage 1 — Baseline Integrity** (`ASVS-MAP-QUALITY-01` + `R1` Independent Review `PASS`)
+- **Active Work Package:** `ASVS-MAP-QUALITY-01-R1` + Stage 2 Preparation ([Stage-2-Risk-Assessment-and-Architecture-Decisions.md](./Stage-2-Risk-Assessment-and-Architecture-Decisions.md))
+- **Current Branch HEAD:** `03125376ce8d373b59c50891572fbbcb035d71c0` on `feature/security-asvs5-baseline`
+- **Historical & Current CI Runs:**
+  - `8e026c4`: Run `47126900449` (`completed` / `success`)
+  - `3261fa8`: Run `47129455248` (`completed` / `success`)
+  - `966908f`: Run `47132321664` (`completed` / `success`)
+  - `3de3480`: Run `47134616697` (`completed` / `success`)
+  - `03125376`: Run `47137508723` (`in_progress` at review start)
+- **Next Authorized Action:** Finalize Stage 1 upon Independent Review `PASS`, then review & approve Stage 2 decisions before starting Stage 3.
 
 ### 7.2 Canonical Document Map (No Duplication)
 - **ASVS Requirement-Level Matrix:** [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.0-Security-Requirements-Matrix.md)

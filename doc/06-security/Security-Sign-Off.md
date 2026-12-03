@@ -1,7 +1,7 @@
 # حالة الاعتماد الأمني (Security Sign-Off & Readiness Gate)
 
 **المعيار المرجعي:** `OWASP ASVS 5.0.0` (`v5.0.0_release`, `345` متطلباً عبر `V1–V17`؛ الهدف المعتمد من المالك: **Level 2**)  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`3de3480f80ad8e6ae45727ae9abcd67db54eafec` + `R1` review)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`03125376ce8d373b59c50891572fbbcb035d71c0`)  
 **تاريخ التقييم:** 2026-12-03
 
 ---
@@ -18,7 +18,7 @@
 
 | المصدر | النطاق | الحالة الدقيقة |
 |---|---|---|
-| **GitHub Actions CI (Run `47134616697`)** | `feature/security-asvs5-baseline` @ `3de3480` *(وRun `47132321664` على `966908f`)* | **Completed — Success:** جميع خطوات `Build, SQL Integration & Playwright E2E` (بما فيها `Scan NuGet packages for known vulnerabilities` واختبارات SQL Server 2022) اجتازت بنجاح. |
+| **GitHub Actions CI (Run `47137508723`)** | `feature/security-asvs5-baseline` @ `03125376` *(الأحدث قيد التشغيل؛ السابقة مكتملة بنجاح: `47134616697` @ `3de3480`، `47132321664` @ `966908f`، `47129455248` @ `3261fa8`، `47126900449` @ `8e026c4`)* | **In Progress on `03125376` (`47137508723`)** — جميع التشغيلات السابقة على الكود والوثائق انتهت بـ `completed / success`. |
 | **Local Unit Tests** | `RetailFlow.Domain.UnitTests` | **Passed: 27/27** (0 Failed, 0 Skipped). |
 | **Local SQL Integration Tests (Targeted)** | `SecurityBaselineRemediationTests`, `ProductHostIntegrationTests`, `DataProtectionHardeningTests`, `PlatformAdminMfaHardeningTests`, `OwaspApiSecurityIntegrationTests`, `PasswordPolicyHardeningTests` على SQL Server `.` | **Passed: 54/54** (0 Failed, 0 Skipped). |
 | **NuGet Vulnerability Scan** | `dotnet list RetailFlow.slnx package --vulnerable --include-transitive` | **Passed: 0 vulnerable packages**. |

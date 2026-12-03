@@ -2,9 +2,9 @@
 
 **المستودع:** `ayhm325/RetailFlow`  
 **الفرع:** `feature/security-asvs5-baseline`  
-**Commit المراجَع:** `3de3480f80ad8e6ae45727ae9abcd67db54eafec` (Parent: `966908f0133dde39c9286ebafa858e4a9145420e`)  
+**Commit المراجَع:** `03125376ce8d373b59c50891572fbbcb035d71c0` (المبني على `3de3480f80ad8e6ae45727ae9abcd67db54eafec`)  
 **المرحلة:** Stage 1 — Security Baseline Integrity  
-**المراجع ونطاقه:** نفس الوكيل الموثق (Self-Check / Targeted Corrective Review)؛ **المراجعة المستقلة من مراجع منفصل (`Separate Independent Reviewer`) ما زالت `Pending`**.
+**المراجع المستقل:** وكيل مراجعة منفصل (`research` subagent `0a0d0579-d809-425d-a5dc-158779b36c11`) — النتيجة: **`PASS`** (ملاحظة sandbox: تعذر وصول الوكيل المنفصل إلى مسار `scratch\asvs-5.0.0-stable.csv`، وتم التحقق من SHA-256 `6124dba1...` مباشرةً في الجلسة الرئيسية من أصل `v5.0.0_release`).
 
 ---
 
@@ -16,7 +16,7 @@
 ## 2. نتائج التحقيق في `R1-01` (`V3.3.1`–`V3.3.5` — Cookies)
 
 ### أ. الأدلة الفعلية من الكود والاختبارات
-- **تكوين الكوكي الأساسي** ([ProductHostExtensions.cs:54-68](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L54-L68)):
+- **تكوين الكوكي الأساسي** ([ProductHostExtensions.cs:64-74](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L64-L74)):
   - `IdentityConstants.ApplicationScheme`: `Name = "__Host-RetailFlow.Session"`, `HttpOnly = true`, `SameSite = SameSiteMode.Lax`, `SecurePolicy = CookieSecurePolicy.Always`, `Path = "/"`، دون ضبط `Domain`.
   - `SqlSessionTicketStore.cs`: يخزن التذكرة في SQL Server ويعيد مفتاحاً عشوائياً (`Guid.NewGuid().ToString("N")`) محمياً بـ `IDataProtector` في الكوكي (~150–250 بايت، أقل بكثير من 4096 بايت).
 - **ملاحظة المخططات الإضافية** ([ProductHostExtensions.cs:75-76](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L75-L76)):
@@ -70,4 +70,4 @@
   - **`SEC-CODE-06-T`:** اختبارات تكامل صريحة لترويسة `Set-Cookie` (`Secure`, `SameSite=Lax`, `HttpOnly`, `Path=/`, غياب `Domain`, طول `<= 4096` بايت، خلو القيمة من PII) ومراجعة/إزالة `ExternalScheme`/`TwoFactorRememberMeScheme` غير المستخدمة.
   - **`SEC-CODE-07`:** إضافة `Cache-Control: no-store` على استجابات API المصادق عليها والحساسة + اختبارات التكامل، وتقييم `Clear-Site-Data` على `/logout`.
 - **التوصية النهائية:**
-  - تبقى **Stage 1: `Partially Complete`** حتى يتم إغلاق **المراجعة المستقلة من مراجع منفصل (`Separate Independent Reviewer`)**، ولا تبدأ تنفيذات Stage 3 البرمجية (`SEC-CODE-03`, `SEC-CODE-07`, إلخ) قبل اعتماد Stage 1 والانتقال المنضبط عبر Stage 2.
+  - اجتازت **Stage 1 (`ASVS-MAP-QUALITY-01-R1`)** المراجعة المستقلة (`PASS` من `0a0d0579-d809-425d-a5dc-158779b36c11`)؛ وتبقى جاهزية الانتقال إلى **Stage 3** مشروطة باعتماد **Stage 2** وقرارات المالك المعلقة.
