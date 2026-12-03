@@ -1,7 +1,7 @@
 # نموذج التهديدات الأمنية (Threat Model)
 
 **المرجع:** `OWASP ASVS 5.0.0` + `OWASP API Security Top 10:2023` + `STRIDE`  
-**الفرع / Commit المرجعي:** `feature/cart-etag-01` (`5bb375b`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`8e026c4d2efe308c89ce0153010473f0abeab015`)  
 **تاريخ التحديث:** 2026-12-03
 
 ---
@@ -11,7 +11,7 @@
 ```mermaid
 flowchart LR
     subgraph Untrusted["حدود غير موثوقة (Internet / Browser)"]
-        Anon["Anonymous / Attacker"]
+        Anon["Anonymous Attacker"]
         Cust["Customer"]
         Merch["MerchantOwner"]
         Admin["PlatformAdmin"]
@@ -19,17 +19,17 @@ flowchart LR
 
     subgraph Edge["حافة HTTP (TLS / Reverse Proxy / HostFiltering)"]
         Proxy["Reverse Proxy / App Service"]
-        HostPipe["ASP.NET Core Pipeline: RateLimit -> Scope -> Auth -> CSRF -> AuthZ"]
+        HostPipe["Pipeline: ForwardedHeaders -> ExceptionHandler -> BodyLimit (1MiB) -> SecurityHeaders -> RateLimit -> IdentityScope -> Auth -> CSRF -> AuthZ"]
     end
 
     subgraph AppHost["RetailFlow Product Host (.NET 10)"]
         StoreEndpoints["Store Endpoints (/api/stores/{slug}/...)"]
         PlatformEndpoints["Platform Endpoints (/api/platform/...)"]
-        Workers["Background Workers (Maintenance, EmailOutbox, Bootstrap)"]
+        Workers["Background Workers (Maintenance, EmailOutbox, EmailOutboxRetention, PlatformBootstrap)"]
     end
 
     subgraph Data["طبقة البيانات والخدمات الخارجية"]
-        SQL["SQL Server 2022 (Stores, Users, SessionTickets, DataProtectionKeys, Orders)"]
+        SQL["SQL Server 2022 (Stores, Users, SessionTickets, DataProtectionKeys, Orders, EmailOutboxMessages)"]
         SMTP["External SMTP Server (TLS)"]
     end
 
@@ -46,48 +46,54 @@ flowchart LR
     Workers --> SMTP
 ```
 
-### الأصول الحساسة (Critical Assets)
-1. **هوية وصلاحيات `PlatformAdmin`:** وصول شامل لإنشاء/اعتماد/تعليق المتاجر وإنشاء حسابات `MerchantOwner`.
-2. **حدود العزل بين المتاجر (`StoreId`):** بيانات المنتجات، السلات، الطلبات، العملاء، وعناوين الشحن (`FulfillmentAddress`).
-3. **مفاتيح التشفير وتذاكر الجلسة:** `DataProtectionKeys` (المشفرة بشهادة X.509)، `SessionTickets.Value`، وأسرار TOTP (`dp:v1:`).
-4. **سلامة المخزون والطلبات (`InventoryItem`, `Order`, `CheckoutRequest`):** منع الحجز المزدوج، الشراء فوق المخزون، أو التلاعب بـ Idempotency.
-5. **قنوات البريد الإلكتروني (`EmailOutboxMessages`):** توكنات إعادة تعيين كلمة المرور وتأكيد البريد الإلكتروني.
-
 ---
 
-## 2. تحليل التهديدات حسب الفاعلين (Actor-Based Threat Matrix)
+## 2. مصفوفة التهديدات التفصيلية (Comprehensive Threat Matrix)
 
-### أ. المهاجم المجهول / غير المصادق عليه (Anonymous / Unauthenticated)
-| التهديد (STRIDE / API Top 10) | المسار المستهدف | الضوابط الحالية في الكود | الفجوة / الخطر المتبقي |
-|---|---|---|---|
-| **Brute Force / Credential Stuffing** (`API2`) | `POST /api/stores/{slug}/auth/login`, `/api/platform/auth/login` | `AuthPermitLimit=20/60s` لكل `IP`، وقفل Identity `5` محاولات / `15` دقيقة، وتوحيد `401` + `VerifyDummyPassword` | غياب تحديد معدل لكل حساب (`per-account`) أو موزع عبر Instances (`SEC-CODE-03`) |
-| **Account Enumeration / Timing** (`API2`, `ASVS V6`) | `/auth/login`, `/auth/forgot-password`, `/auth/resend-confirmation` | استجابة `401` موحدة في `AuthEndpoints.MapFailedSignIn`، و`202 Accepted` موحدة + `100ms` floor في `AuthService.RequestOutboxEmailAsync` | التباين الزمني مقلّص وليس معدوماً رياضياً؛ `RegisterCustomerAsync` يعيد `500` عند تكرار البريد (`SEC-CODE-01`) |
-| **Email Flooding / Token Exhaustion** (`API4`) | `/auth/forgot-password`, `/auth/resend-confirmation` | `SqlEmailCooldownStore` المزدوج (`Account` + `Recipient` بـ `60s`) و`EmailOutbox` | غير مغطى لـ `/auth/reset-password` و`/auth/confirm-email` بحد حسابي (`SEC-01`) |
-| **Payload / DoS & Host Header Spoofing** (`API4`, `API8`) | جميع المسارات | `HostFilteringAllowedHostsValidator` يرفض `*` خارج Development | غياب حد `MaxRequestBodySize` الصريح (`SEC-CODE-02`)، والاعتماد على ضبط `ForwardedHeaders` في الإنتاج |
+### أ. المهاجم المجهول (`Anonymous Attacker`)
+
+| الأصل | الفاعل | نقطة الدخول | حد الثقة | سيناريو التهديد | الضابط الحالي | الدليل | الخطر المتبقي | الأثر | الاحتمال | المعالجة المطلوبة | متطلبات الاختبار | الحالة |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| حسابات المستخدمين وCPU | Anonymous | `POST /auth/login` | Edge -> API | Brute Force / Credential Stuffing عبر IPs متعددة لاستنزاف PBKDF2 أو تخمين كلمة المرور | `AuthPermitLimit=20/60s` (IP) + Lockout `5/15m` | `ProductHostExtensions.cs`, `DependencyInjection.cs` | غياب per-account throttling الموزع | عالٍ | متوسط-عالٍ | تنفيذ `SEC-CODE-03` | `429` عبر IPs متعددة | **Open (`SEC-CODE-03`)** |
+| خصوصية الحسابات | Anonymous | `/auth/login`, `/auth/forgot-password`, `/auth/register` | Edge -> API | Account Enumeration عبر اختلاف رسائل الخطأ أو التوقيت أو `409` عند التسجيل | `401` موحد + `VerifyDummyPassword` + `100ms` floor | `AuthEndpoints.cs`, `AuthService.cs` | `409` عند تكرار البريد في `register` قد يكشف وجود الحساب | متوسط | متوسط | توثيق قرار المالك لـ `409` (`SEC-CODE-01`) | `AuthAccountEnumerationHardeningTests` | **Partially Mitigated** |
+| قناة البريد وتوكنات الاستعادة | Anonymous | `/auth/forgot-password`, `/auth/reset-password`, `/auth/resend-confirmation` | Edge -> API -> SQL/SMTP | إغراق البريد أو تخمين توكن الاستعادة | `SqlEmailCooldownStore` (`60s`) + `EmailOutbox` | `SqlEmailCooldownStore.cs`, `EmailOutboxProcessor.cs` | `/reset-password` و`/confirm-email` بلا per-account throttling | متوسط | متوسط | شمولهما في `SEC-CODE-03` | `EmailCooldownProtectionTests` + `SEC-CODE-03` | **Partially Mitigated** |
+| توفر الخدمة وذاكرة الخادم | Anonymous | جميع Endpoints | Edge -> Kestrel/API | Request Flooding / Payloads ضخمة / Host Header Spoofing | `DefaultMaxRequestBodyBytes=1MiB`, `HostFiltering`, `RateLimiter` | `ProductHostExtensions.cs` | غياب اختبار chunked body وغياب `KnownProxies` | متوسط | متوسط | اختبار chunked (`SEC-CODE-02`) وضبط البروكسي | `SecurityBaselineRemediationTests`, `ProductHostIntegrationTests` | **Partially Mitigated** |
 
 ### ب. العميل (`Customer`)
-| التهديد | المسار المستهدف | الضوابط الحالية في الكود | الفجوة / الخطر المتبقي |
-|---|---|---|---|
-| **Cross-Tenant BOLA / IDOR** (`API1`, `ASVS V8`) | `/api/stores/{slug-b}/cart`, `/orders/{orderId}` | `RetailFlowIdentityScopeMiddleware` + `TenantClaimMatchEndpointFilter` + تصفية `StoreId` و`CustomerId` في `CartService`/`OrderService` + `FK_CartItems_Products_StoreId_ProductId` | مغطى برمجياً وعلى مستوى قاعدة البيانات؛ يحتاج تقييم SQL RLS فقط إذا تغير نموذج الاتصال |
-| **CSRF على عمليات الشراء/السلة** (`ASVS V3`) | `PUT /cart/items`, `POST /checkout`, `POST /orders/{id}/cancel` | `SameSite=Lax` + `X-CSRF: 1` + `IsSameOriginIfPresent` + JSON-only + غياب CORS | يحتاج `IAntiforgery` synchronizer token واختبارات Playwright عند بناء React SPA (`GAP-006`) |
-| **Checkout Race / Double Spend / Cart Tampering** (`API6`, `ASVS V2`) | `POST /checkout`, `PUT /cart/items` | `CheckoutRequest` (`Idempotency-Key` + canonical cart fingerprint + Lease `60s`)، `Cart` `RowVersion`/`ETag` (`CART-FIX-01`, `CART-ETAG-01`) | التحقق على SQL Server 2022 عبر CI لـ `CART-ETAG-01` قيد الانتظار؛ اختبارات الحمل غير منفذة (`GAP-018`) |
-| **Privilege Escalation عبر Claims** (`API5`, `ASVS V8`) | تعديل `AspNetUserClaims` / `RoleClaimType` | `ScopedUserStore` و`ScopedRoleStore` و`PersistedRoleClaimCollisionGuard` قبل `SecurityStampValidator` | مغطى (`WP-02`) |
+
+| الأصل | الفاعل | نقطة الدخول | حد الثقة | سيناريو التهديد | الضابط الحالي | الدليل | الخطر المتبقي | الأثر | الاحتمال | المعالجة المطلوبة | متطلبات الاختبار | الحالة |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| بيانات وسلة وطلبات متجر آخر | Customer | `/api/stores/{slug}/cart`, `/orders/{id}` | AuthN -> Tenant Scope -> SQL | BOLA / IDOR / Cross-Tenant Access | `RetailFlowIdentityScopeMiddleware` + `TenantClaimMatchEndpointFilter` + تصفية `StoreId`/`CustomerId` + `FK_CartItems_Products_StoreId_ProductId` | `CartService.cs`, `OrderService.cs`, `AuthorizationAndTenantIsolationTests` | منخفض جداً (اختيارياً SQL RLS مستقبلاً) | حرج | منخفض | لا يلزم تغيير فوري | `AuthorizationAndTenantIsolationTests`, `WP04CartProductIntegrityTests` | **Mitigated (Code + SQL Tests)** |
+| المخزون والطلبات | Customer | `PUT /cart/items`, `POST /checkout` | API -> Transaction -> SQL | Cart Tampering / Double Checkout / Replay | `Idempotency-Key` + canonical cart fingerprint + Lease `60s` + `RowVersion` + `ETag`/`If-Match` | `CheckoutService.cs`, `CartService.cs` | غياب قياس الحمل العالي (`GAP-018`) | عالٍ | منخفض | تشغيل اختبارات الحمل (`GAP-018`) | `CheckoutIdempotencyExpirationTests`, `CartEtagCheckoutTests` | **Mitigated (Load Pending)** |
+| الجلسة والعمليات الحساسة | Customer | المتصفح (`Cookie`) | Browser -> API | Session Hijacking / CSRF | `__Host-` `HttpOnly` `Secure` `SameSite=Lax` + `X-CSRF: 1` + `Sec-Fetch-Site`/`Origin` | `ProductHostExtensions.cs`, `SqlSessionTicketStore.cs` | غياب `IAntiforgery` وPlaywright للـ React SPA المستقبلية (`GAP-006`) | متوسط | منخفض | تنفيذ `GAP-006` عند بناء الواجهة | `EndToEndCommerceAuthIntegrationTests` | **Partially Mitigated (API Only)** |
+| بيانات شخصية (`FulfillmentAddress`) | Customer | `/api/stores/{slug}` | API -> DTO | كشف عنوان مستودع/تجهيز التاجر أو بيانات عميل آخر | استبعاد `FulfillmentAddress` من `PublicStoreIdentityDto` | `PublicCatalogQueryService.cs` | غياب سياسة احتفاظ PII/TDE (`GAP-011`) | متوسط | منخفض | تنفيذ `GAP-011` | `PublicStoreCatalogIntegrationTests` | **Partially Mitigated** |
 
 ### ج. مالك المتجر (`MerchantOwner`)
-| التهديد | المسار المستهدف | الضوابط الحالية في الكود | الفجوة / الخطر المتبقي |
-|---|---|---|---|
-| **Cross-Tenant Merchant Access** (`API1`, `API5`) | `/api/stores/{slug-b}/merchant/*` | سياسة `MerchantOwner` + `TenantClaimMatchEndpointFilter` + تصفية `StoreId` في `MerchantCatalogService`/`MerchantStoreService`/`OrderService` | مغطى |
-| **Business Logic & Concurrency Abuse** (`API6`) | تعديل المخزون، تأكيد/رفض/إلغاء الطلب، `inventory-disposition/resolve` | `RowVersion` على المخزون والطلبات، `ETag`/`If-Match`، `RetryIdempotencyKey`، و`InventoryOnHandBelowReservedException` | غياب سجلات تدقيق `Audit:` مخصصة لتعديلات التاجر على الكتالوج/المخزون (`OWASP-Verification-Matrix` / `GAP-015`) |
-| **Account Takeover** (`API2`, `ASVS V6`) | حساب `MerchantOwner` | سياسة كلمة مرور 15+ حرفاً + Lockout + TOTP اختياري | MFA غير إلزامي لـ `MerchantOwner` (قرار منتج مفتوح) |
+
+| الأصل | الفاعل | نقطة الدخول | حد الثقة | سيناريو التهديد | الضابط الحالي | الدليل | الخطر المتبقي | الأثر | الاحتمال | المعالجة المطلوبة | متطلبات الاختبار | الحالة |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| مخزون وطلبات متجر آخر | MerchantOwner | `/api/stores/{slug}/merchant/*` | AuthZ -> Tenant Filter -> Service | Cross-Store Access / BFLA | سياسة `MerchantOwner` + `TenantClaimMatchEndpointFilter` + تصفية `StoreId` | `MerchantEndpoints.cs`, `MerchantCatalogService.cs` | منخفض جداً | حرج | منخفض | مراجعة كل endpoint جديد | `AuthorizationAndTenantIsolationTests` | **Mitigated** |
+| سلامة المخزون والطلبات | MerchantOwner | `/inventory`, `/orders/{id}/*` | API -> Domain -> SQL | Unauthorized Inventory Mutation / Concurrency Abuse | `RowVersion`, `ETag`/`If-Match`, `InventoryOnHandBelowReservedException`, `Audit: MerchantInventoryUpdated` | `MerchantCatalogService.cs`, `OrderService.cs` | غياب سجل `Audit:` لبقية تعديلات الكتالوج/الطلبات (`GAP-015`) | متوسط | منخفض | توسيع `Audit:` (`GAP-015`) | `InventoryAdjustmentTests`, `FailedDeliveryApiAndServiceTests` | **Partially Mitigated** |
+| صلاحيات الحساب | MerchantOwner | `AspNetUserClaims` / Roles | Identity Store -> Cookie | Privilege Escalation إلى `PlatformAdmin` | `ScopedUserStore` + `ScopedRoleStore` + `PersistedRoleClaimCollisionGuard` | `WP02IdentityClaimsAndRoleStoreTests` | MFA اختياري للتاجر | عالٍ | منخفض | قرار منتج حول MFA للتاجر | `WP02IdentityClaimsAndRoleStoreTests` | **Mitigated (Role Isolation)** |
 
 ### د. مدير المنصة (`PlatformAdmin`)
-| التهديد | المسار المستهدف | الضوابط الحالية في الكود | الفجوة / الخطر المتبقي |
-|---|---|---|---|
-| **Credential Compromise / Phishing** (`API2`, `ASVS V6`) | `/api/platform/auth/login`, `/api/platform/stores/*` | `RequireAdminMfa=true` إجباري في `Production`، عزل `PlatformAdminEnrollment` عن `PlatformAdmin`، `amr=mfa` لكل جلسة، `1h/8h` session lifetime | **TOTP غير مقاوم للتصيد (Phishing-resistant)** لغياب WebAuthn/Passkeys (`NIST SP 800-63B-4`)؛ كما أن `RequireAdminMfa` غير مفروض في `Staging` (`SEC-CODE-04`) |
-| **Session Hijacking / Replay** (`ASVS V7`) | كوكي `__Host-RetailFlow.Session` | `HttpOnly`, `Secure`, `SqlSessionTicketStore` + `IDataProtector` مربوط بـ `sessionKey`، إبطال الجلسات عند تفعيل/استبدال/تعطيل MFA | عدم وجود تنبيهات فورية عند فشل فك التذكرة أو محاولات التلاعب (`GAP-015`) |
 
-### هـ. العمال الخلفيون والبنية التحتية (Background Workers & Infra)
-| التهديد | المسار المستهدف | الضوابط الحالية في الكود | الفجوة / الخطر المتبقي |
-|---|---|---|---|
-| **Data Protection Key Exposure / Loss** (`ASVS V11`, `V14`) | `dbo.DataProtectionKeys` | X.509 `CertificateXmlEncryptor` إلزامي في `Production` + `PreviousCertificates` | شهادة الإنتاج ونسخها الاحتياطي قيد التجهيز (`GAP-004`)؛ `Staging` غير محمي إلزامياً (`SEC-CODE-04`) |
-| **Database Privilege Escalation / Unencrypted DB** (`ASVS V12`, `V14`) | SQL Server 2022 | `Encrypt=True` مطلوب في سلسلة اتصال الإنتاج | لا يوجد تعريف لدور SQL بأقل صلاحية للتطبيق مقابل الـ Migration، ولا تفعيل TDE/SQL Audit/Backup Drills في المستودع (`GAP-011`) |
+| الأصل | الفاعل | نقطة الدخول | حد الثقة | سيناريو التهديد | الضابط الحالي | الدليل | الخطر المتبقي | الأثر | الاحتمال | المعالجة المطلوبة | متطلبات الاختبار | الحالة |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| صلاحيات المنصة الشاملة | PlatformAdmin | `/api/platform/auth/login`, `/api/platform/stores/*` | Internet -> Auth -> MFA | Account Takeover / Phishing / MFA Bypass | `RequireAdminMfa=true` (`!IsDev`), عزل `PlatformAdminEnrollment`, `amr=mfa` لكل جلسة, `1h/8h` lifetime | `ProductHostExtensions.cs`, `AuthService.cs` | **TOTP غير مقاوم للتصيد** (لا WebAuthn/Passkeys) + تسجيل MFA الإنتاجي معلق (`GAP-009`) | حرج | متوسط | تفعيل MFA الإنتاجي + تقييم Passkeys | `PlatformAdminMfaHardeningTests` | **Partially Mitigated (`GAP-009`)** |
+| تذكرة جلسة المدير | PlatformAdmin | Cookie `__Host-` | Browser -> `SqlSessionTicketStore` | Session Theft / Replay | `HttpOnly`, `Secure`, `IDataProtector` مربوط بـ `sessionKey`, إبطال عند تغيير MFA | `SqlSessionTicketStore.cs` | غياب تنبيهات SIEM فورية (`GAP-015`) | حرج | منخفض | تفعيل تنبيهات `GAP-015` | `SqlSessionTicketPayloadProtectionTests` | **Mitigated (Alerts Pending)** |
+
+### هـ. العمال الخلفيون (`Background Workers`)
+
+| الأصل | الفاعل | نقطة الدخول | حد الثقة | سيناريو التهديد | الضابط الحالي | الدليل | الخطر المتبقي | الأثر | الاحتمال | المعالجة المطلوبة | متطلبات الاختبار | الحالة |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| رسائل البريد والتوكنات | `EmailOutboxBackgroundService` | `dbo.EmailOutboxMessages` | Worker -> SQL -> SMTP | Incorrect Tenant Scope / Duplicate Send / Token Misuse | عزل `IdentityLookupScope` لكل رسالة + `SecurityStampHash` + `ClaimToken` + Lease | `EmailOutboxProcessor.cs` | فشل SMTP في الإنتاج إذا لم يُهيأ (`GAP-009`) | عالٍ | منخفض | تهيئة SMTP الإنتاجي (`GAP-009`) | `F06EmailOutboxTests`, `F06EmailOutboxRetentionTests` | **Mitigated in Code (`GAP-009`)** |
+| الطلبات والجلسات المنتهية | `MaintenanceBackgroundService` | `PeriodicTimer` | Worker -> SQL | Duplicate Execution / Stale Workers / Scope Corruption | Scope معزول لكل مهمة + `RowVersion` + bounded batches (`500 × 10`) | `MaintenanceBackgroundService.cs` | التحقق تحت حمل إنتاجي (`GAP-018`) | متوسط | منخفض | اختبارات الحمل (`GAP-018`) | `MaintenanceBatchConcurrencyTests` | **Mitigated** |
+
+### و. البنية التحتية وقاعدة البيانات (`Infrastructure & Database`)
+
+| الأصل | الفاعل | نقطة الدخول | حد الثقة | سيناريو التهديد | الضابط الحالي | الدليل | الخطر المتبقي | الأثر | الاحتمال | المعالجة المطلوبة | متطلبات الاختبار | الحالة |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| مفاتيح التشفير (`DataProtectionKeys`) | Host / DB | `dbo.DataProtectionKeys` | App -> SQL | Key Loss / Unencrypted Keys | X.509 `CertificateXmlEncryptor` إلزامي في `Production` + `PreviousCertificates` | `DataProtectionSetup.cs` | الشهادة الفعلية والنسخ الاحتياطي غير مزودة بعد (`GAP-004`)؛ `Staging` غير ملزم | حرج | متوسط | إكمال `GAP-004` | `DataProtectionHardeningTests` | **Open (`GAP-004`)** |
+| قاعدة البيانات والنسخ الاحتياطية | SQL Server 2022 | SQL Port / Disk / Backups | Network / Storage | Excessive DB Permissions / Untrusted TLS / No TDE / Backup Theft / Audit Tampering | `ConnectionStringResolver` يرفض الغياب خارج Dev | `ConnectionStringResolver.cs` | غياب Least Privilege، TLS cert validation، TDE، SQL Audit، Restore Drill (`GAP-011`) | حرج | متوسط | تنفيذ `GAP-011` بالكامل | فحص تشغيلي + Restore Drill | **Open (`GAP-011`)** |
+| سلسلة التوريد وCI | GitHub Actions | `.github/workflows/ci.yml` | PR / Dependencies | Vulnerable NuGet / Secret Leak / Tag Hijacking | `contents: read` + `dotnet list --vulnerable` | `ci.yml` | غياب Secret Scanning، SBOM، SAST، Action SHA pinning (`SEC-SUPPLY-02`) | عالٍ | متوسط | تنفيذ `SEC-SUPPLY-02` | فحوصات CI | **Partially Mitigated** |

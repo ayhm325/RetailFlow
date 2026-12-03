@@ -1,33 +1,32 @@
 # حالة الاعتماد الأمني (Security Sign-Off & Readiness Gate)
 
-**المعيار المرجعي:** `OWASP ASVS 5.0.0`  
-**الفرع / Commit المرجعي:** `feature/cart-etag-01` (`5bb375b`)  
+**المعيار المرجعي:** `OWASP ASVS 5.0.0` (`345` متطلباً عبر `V1–V17`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`8e026c4d2efe308c89ce0153010473f0abeab015`)  
 **تاريخ التقييم:** 2026-12-03
 
 ---
 
-## 1. ملخص الحالة الحالية (Honest Status Summary)
+## 1. القرار والحالة العامة (Overall Verification & Readiness)
 
-- **حالة الامتثال لـ OWASP ASVS 5.0.0:** **Not Certified / Baseline Established (Pending Owner Level Selection & Open Gates)**.
-- **حالة الجاهزية للإنتاج:** **Not Ready for Production** (رغم قوة الضوابط البرمجية الأساسية في المصادقة، الجلسات، عزل المستأجرين، وCheckout، إلا أن بوابات `P0` التشغيلية والتعديلات `SEC-CODE-01..04` ما زالت مفتوحة).
+- **تصنيف الحالة الحالية:** **`Partially Verified`**
+- **حالة الامتثال لـ OWASP ASVS 5.0.0:** **غير معتمد (Not Certified)** — تم بناء مصفوفة التحقق التفصيلية (`345` متطلباً: `99 Verified` [تشمل N/A والمنفذ المختبر]، `234 Partially Verified`، `12 Not Implemented` للواجهة المستقبلية).
+- **قرار الجاهزية للإنتاج:** **Not Ready for Production** — تبقى بوابات `P0` التشغيلية (`GAP-004`, `GAP-009`, `GAP-011`) وحزمة `SEC-CODE-03` مفتوحة.
 
 ---
 
-## 2. الأدلة المتحققة في هذه الجلسة (Verified Evidence)
+## 2. حالة الأدلة وخط الـ CI
 
-| نوع الدليل | النطاق | النتيجة |
+| المصدر | النطاق | الحالة الدقيقة |
 |---|---|---|
-| **Static Code & Doc Review** | جميع ملفات `src/RetailFlow.Api`, `Application`, `Domain`, `Infrastructure` و`doc/06-security/`, `doc/10-open-items/`, `doc/11-references/`, `.github/workflows/ci.yml` | مكتمل — تم توثيق نقاط القوة والفجوات (`SEC-CODE-01..05`) وتحديث حزمة Baseline. |
-| **Domain Unit Tests** | `dotnet test tests/RetailFlow.Domain.UnitTests/RetailFlow.Domain.UnitTests.csproj --configuration Release` | **Passed: 27/27** (0 Failed, 0 Skipped). |
-| **Security & Host SQL Integration Tests** | `SecurityBaselineRemediationTests`, `ProductHostIntegrationTests`, `DataProtectionHardeningTests`, `PlatformAdminMfaHardeningTests`, `OwaspApiSecurityIntegrationTests`, `PasswordPolicyHardeningTests` على SQL Server المحلي | **Passed: 54/54** (0 Failed, 0 Skipped). |
-| **NuGet Vulnerability Scan** | `dotnet list RetailFlow.slnx package --vulnerable --include-transitive` | **Passed: 0 vulnerable packages** عبر جميع مشاريع `RetailFlow.slnx`. |
+| **GitHub Actions CI (Run `47126900449`)** | `feature/security-asvs5-baseline` @ `8e026c4` | **Completed — Success:** جميع خطوات `Build, SQL Integration & Playwright E2E` (بما فيها `Scan NuGet packages for known vulnerabilities` واختبارات SQL Server 2022 لـ Product Host وSpikes وPlaywright) اجتازت بنجاح. |
+| **Local Unit Tests** | `RetailFlow.Domain.UnitTests` | **Passed: 27/27** (0 Failed, 0 Skipped). |
+| **Local SQL Integration Tests (Targeted)** | `SecurityBaselineRemediationTests`, `ProductHostIntegrationTests`, `DataProtectionHardeningTests`, `PlatformAdminMfaHardeningTests`, `OwaspApiSecurityIntegrationTests`, `PasswordPolicyHardeningTests` على SQL Server `.` | **Passed: 54/54** (0 Failed, 0 Skipped). |
+| **NuGet Vulnerability Scan** | `dotnet list RetailFlow.slnx package --vulnerable --include-transitive` | **Passed: 0 vulnerable packages**. |
 
 ---
 
-## 3. شروط الإغلاق قبل منح Security Sign-Off النهائي
+## 3. ملخص الضوابط والاعتماد المطلوب
 
-1. اعتماد مالك المشروع لمستوى **ASVS 5.0.0** المستهدف (`L1` أو `L2`).
-2. إغلاق بنود الكود `SEC-CODE-01`، `SEC-CODE-02`، `SEC-CODE-03` (`SEC-01`)، `SEC-CODE-04`، و`SEC-CODE-05` مع اختبارات SQL Server RED/GREEN ومراجعة هندسية مستقلة.
-3. إغلاق بوابات `P0` التشغيلية (`GAP-004`, `GAP-009`, `GAP-011`) بما يشمل الشهادة، SMTP، MFA، Least Privilege DB، TDE، وRestore Drill.
-4. إضافة فحوصات السلسلة التوريدية (`SEC-SUPPLY-01`) في CI، وOpenTelemetry/SIEM (`GAP-015`)، واختبارات الحمل (`GAP-018`).
-5. تشغيل كامل حزمة اختبارات التكامل + Playwright (عند توفر React SPA) على الفرع المستهدف وتوثيق نتائجها دون أي اختبارات متخطاة.
+- **ضوابط منفذة ومختبرة برمجياً:** تشفير كلمات المرور (`PBKDF2-SHA512 220k`)، سياسة 15+ حرفاً، MFA لـ `PlatformAdmin`، `SqlSessionTicketStore` المشفر، عزل المستأجرين (`ScopedUserStore`/`ScopedRoleStore`/`TenantClaimMatchEndpointFilter`/Composite FKs)، `EmailCooldown` + `EmailOutbox`، وحدود `1 MiB` و`400/409` في التسجيل.
+- **ضوابط جزئية أو ناقصة الدليل:** `SEC-CODE-02` (chunked body test)، `SEC-CODE-03` (per-account/distributed rate limiting)، `SEC-CODE-05-R` (breached-password corpus)، `SEC-SUPPLY-02` (SBOM/SAST/Secret scan/SHA pinning)، `GAP-015` (OTLP/SIEM)، `GAP-018` (Load tests).
+- **قرارات المالك المفتوحة:** اختيار مستوى `ASVS 5.0.0` (`L2` موصى به)، `RequireConfirmedEmail`، `409` عند تكرار التسجيل، و`Passkeys/WebAuthn` لـ `PlatformAdmin`.
