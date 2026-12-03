@@ -1,10 +1,10 @@
 # سجل قرارات مالك المنتج للمرحلة الثانية (`Stage-2-Owner-Decisions`)
 
 **البرنامج:** RetailFlow Security Assurance Program — Stage 2  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` @ `77f0e2287988960b2f6d25502c31a229bb3aea49`  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` @ `115841dd45dd6cbed0cf51b3daff60a6d83aacd7` *(خط الأساس الموثق: `77f0e228`، يليه `153d1580`)*  
 **الهدف المعتمد:** `OWASP ASVS 5.0.0 — Level 2`  
 **تاريخ الإعداد:** `2026-12-04`  
-**تنويه الحوكمة:** القرارات الثمانية معتمدة من المالك كتوجّه معماري/سياسي/حوكمة فقط (`D-01`, `D-06`: **`Owner Approved — Architecture Direction`**؛ `D-02`–`D-05`, `D-07`: **`Owner Approved — Security Policy & Architecture Direction`**؛ `D-08`: **`Owner Approved — Privacy Policy & Governance Direction`**) والتنفيذ لجميعها **`Deferred — Stage 3`**. لا يمثل اعتمادها شهادة امتثال قانوني أو اختياراً نهائياً للمزودين/الاستضافة/مدد الاحتفاظ؛ **وتبقى المرحلة الثانية (`Stage 2`) مفتوحة** لحين استيفاء معايير الخروج (الاعتماديات القانونية والتشغيلية والـ PoCs).
+**تنويه الحوكمة:** القرارات الثمانية معتمدة من المالك كتوجّه معماري/سياسي/حوكمة فقط (`D-01`, `D-06`: **`Owner Approved — Architecture Direction`**؛ `D-02`–`D-05`, `D-07`: **`Owner Approved — Security Policy & Architecture Direction`**؛ `D-08`: **`Owner Approved — Privacy Policy & Governance Direction`**) والتنفيذ لجميعها **`Deferred — Stage 3`**. لا يمثل اعتمادها شهادة امتثال قانوني أو اختياراً نهائياً للمزودين/الاستضافة/مدد الاحتفاظ؛ استُوفيت معايير `§5` لإغلاق Stage 2 بانتظار قرار الإغلاق الرسمي من المالك، بينما تبقى الـ PoCs ومعطيات الاستضافة/BIA والمراجعة القانونية متطلبات تنفيذ/جاهزية لـ **Stage 3 / Stage 4 / Stage 5** وليست حواجز لإغلاق Stage 2.
 
 ---
 

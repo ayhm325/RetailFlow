@@ -1,7 +1,7 @@
 # خطة معالجة الأمن المرتبة حسب المخاطر (Security Remediation Backlog)
 
 **المرجع:** `OWASP ASVS 5.0.0` + `Security-Gap-Register.md`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`77f0e22`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`115841dd`؛ خط الأساس: `77f0e228`)  
 **تاريخ التحديث:** 2026-12-04
 
 ---
@@ -34,7 +34,7 @@
 
 تم توثيق وتفصيل جميع قرارات المالك (`D-01` إلى `D-08`) وتوصياتها الافتراضية وبدائلها المرفوضة في السجل المرجعي الموحد: [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md).
 - **المعتمد مسبقاً:** `OWASP ASVS 5.0.0 — Level 2` ([SECURITY-ASSURANCE-PROGRAM.md](./SECURITY-ASSURANCE-PROGRAM.md))، وجميع قرارات المالك الثمانية (`D-01` و`D-06`: `Owner Approved — Architecture Direction`؛ `D-02`–`D-05` و`D-07`: `Owner Approved — Security Policy & Architecture Direction`؛ `D-08`: `Owner Approved — Privacy Policy & Governance Direction`) — جميعها بتحفظ **`Deferred — Stage 3`** دون شهادة امتثال قانوني أو اختيار نهائي للمزودين/الاستضافة/مدد الاحتفاظ الفردية.
-- **حالة Stage 2:** **تبقى Stage 2 مفتوحة** لحين استيفاء معايير الخروج (المراجعة القانونية المؤهلة لـ `D-08` و`D-06`، ومعطيات الاستضافة/BIA لـ `D-07` و`D-01`، وPoCs المطلوبة في Stage 3).
+- **حالة Stage 2:** استُوفيت معايير الخروج التحليلية لـ **Stage 2** (`§5` في `SECURITY-ASSURANCE-PROGRAM.md`) بانتظار اعتماد الإغلاق الرسمي من المالك؛ أما المراجعة القانونية المؤهلة (`D-08`/`D-06`) ومعطيات الاستضافة/BIA (`D-07`/`D-01`) والـ PoCs فهي متطلبات تنفيذ وجاهزية لـ **Stage 3 / Stage 4 / Stage 5** ولا تمنع إغلاق Stage 2.
 
 ---
 

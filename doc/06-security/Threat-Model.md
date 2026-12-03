@@ -1,7 +1,7 @@
 # نموذج التهديدات الأمنية (Threat Model)
 
 **المرجع:** `OWASP ASVS 5.0.0` + `OWASP API Security Top 10:2023` + `STRIDE`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`77f0e2287988960b2f6d25502c31a229bb3aea49`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`115841dd45dd6cbed0cf51b3daff60a6d83aacd7`؛ خط الأساس: `77f0e228`، يليه `153d1580`)  
 **تاريخ التحديث:** `2026-12-04` *(قرارات المالك في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))*
 
 ---

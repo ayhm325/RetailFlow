@@ -41,10 +41,10 @@
 ## قرارات مالك المنتج المفتوحة والملاحظات البرمجية المؤجلة
 
 1. ما قواعد مدة الحجز، انتهاء الطلب، الإلغاء من العميل/التاجر، وتحرير المخزون النهائية للإنتاج؟ (قرار الدفع `COD` في MVP وقرار استضافة `React` بنمط Same-Origin اعتُمدا في `ADR-007`، وسياسة `Idle`/`Absolute` timeout نُفذت في `SqlSessionTicketStore`).
-2. ما مستوى ASVS المستهدف ومن يملك sign-off الأمني؟
-3. ما سياسات حفظ بيانات الطلب والعناوين والجلسات وسجلات التدقيق؟
-4. ما بيئة Production ومَن يملك DB/backup/release operations؟
-5. **ملاحظة برمجية مؤجلة (Deferred Finding — خارج نطاق Phase 0A):** تعليق XML في `src/RetailFlow.Api/Auth/SqlSessionTicketStore.cs:14` يشير إلى `AUTH-ADR-01` غير الموجود في `doc/02-architecture/adr/` (المرجع الصحيح هو `ADR-004` و`ADR-006`). يُصحح في مهمة كود لاحقة.
+2. **حُسم في Stage 0/2:** اعتُمد هدف **`OWASP ASVS 5.0.0 — Level 2`** ومُلكية الاعتماد الأمني (`Product Owner` عبر [SECURITY-ASSURANCE-PROGRAM.md](../06-security/SECURITY-ASSURANCE-PROGRAM.md) و[Security-Sign-Off.md](../06-security/Security-Sign-Off.md))، مع بقاء الاعتماد النهائي للإنتاج معلقاً لمرحلة `Stage 5`.
+3. **حُسم التوجّه في `D-08` (التفاصيل مؤجلة لـ `Stage 3` والمراجعة القانونية):** سياسات حفظ بيانات الطلب والعناوين والجلسات وسجلات التدقيق موثقة في [Stage-2-Owner-Decisions.md](../06-security/Stage-2-Owner-Decisions.md) (`D-08`: `Owner Approved — Privacy Policy & Governance Direction`، بينما تظل مدد الاحتفاظ الفردية مؤجلة باستثناء `EmailOutbox` `30d`/`90d`).
+4. ما بيئة Production ومَن يملك DB/backup/release operations؟ *(المبادئ الأمنية معتمدة في `D-07`، بينما الاستضافة والطوبولوجيا والملكية التشغيلية مؤجلة).*
+5. **ملاحظة تاريخية (تم التصحيح في `DOC-SYNC-01`):** تعليق `AUTH-ADR-01` السابق في `src/RetailFlow.Api/Auth/SqlSessionTicketStore.cs` تم تصحيحه إلى `ADR-004`/`ADR-006` (راجع [Security-Gap-Register.md](../06-security/Security-Gap-Register.md)).
 
 ## قاعدة الإغلاق
 

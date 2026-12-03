@@ -1,10 +1,10 @@
 # Stage 2 — تقييم المخاطر والقرارات المعمارية الأمنية (Risk Assessment & Architecture Decisions)
 
 **البرنامج:** RetailFlow Security Assurance Program — Stage 2  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` @ `77f0e2287988960b2f6d25502c31a229bb3aea49`  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` @ `115841dd45dd6cbed0cf51b3daff60a6d83aacd7` *(خط الأساس الموثق: `77f0e228`، يليه `153d1580`)*  
 **الهدف المعتمد:** `OWASP ASVS 5.0.0 — Level 2`  
 **تاريخ التحديث:** `2026-12-04`  
-**الحالة:** **Prepared — Pending Product Owner Decisions (`D-01`–`D-08`)** *(السجل القانوني للقرارات: [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))*.
+**الحالة:** **Owner Decisions Recorded (`D-01`–`D-08` Owner Approved as Direction; Implementation `Deferred — Stage 3`) — Eligible for Stage 2 Formal Closure Pending Owner Authorization** *(السجل القانوني للقرارات: [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md)؛ ولا تعيق اعتماديات Stage 3/4/5 إغلاق Stage 2 وفق `SECURITY-ASSURANCE-PROGRAM.md` §5)*.
 
 ---
 
