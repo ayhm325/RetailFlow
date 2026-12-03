@@ -39,3 +39,5 @@
 | 14–15 (SMTP delivery failure & Email Outbox recovery) | مغطاة في `F06EmailOutboxTests` و`EmailCooldownProtectionTests` (`RED05`) | **Covered in Suite** |
 | 16–17 (Secret leakage & Security event logging) | مغطاة جزئياً (`LOG01_StructuredAuditLogs_*`)؛ ينقص اختبار `Audit: MerchantInventoryUpdated` وSecret scan في CI | **Partial (`GAP-015`, `SEC-SUPPLY-02`)** |
 | 18–20 (SQL Least Privilege, SQL TLS cert validation, Restore & recovery) | تتطلب بيئة SQL Server إنتاجية/تشغيلية ولا تُختبر داخل TestServer | **Operational Evidence Requirement (`GAP-011`)** |
+| 21 (`V3.3.1`–`V3.3.5` Cookie attributes & size) | الاختبارات الحالية تفحص بادئة `__Host-RetailFlow.Session=` فقط ولا تفحص صراحةً `HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/`, غياب `Domain`, أو طول `<= 4096` بايت | **Missing Test (`SEC-CODE-06-T`)** |
+| 22 (`V14.3.1`–`V14.3.2` Anti-caching & Logout headers) | لا يوجد `Cache-Control: no-store` أو `Clear-Site-Data` في `src/` ولا اختبارات ترويسات منع التخزين المؤقت | **Missing Feature & Test (`SEC-CODE-07`)** |

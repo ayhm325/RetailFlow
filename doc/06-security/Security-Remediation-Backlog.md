@@ -14,6 +14,8 @@
 | **SEC-CODE-03** | **P0** | Tier 3 | تنفيذ Rate Limiting موزع/حسابي مدعوم بـ SQL Server (`HMAC-SHA256`) لـ `login`, `reset-password`, `confirm-email`, `2fa/*` وضبط `KnownProxies` (المواصفة: [SEC-CODE-03-Rate-Limiting-Architecture-Decision.md](./SEC-CODE-03-Rate-Limiting-Architecture-Decision.md)). | قرار المالك حول العتبات والبروكسي | **Pending Owner Approval** |
 | **SEC-CODE-02-T** | **P1** | Tier 2/3 | إضافة اختبارات chunked/missing `Content-Length` (`413`) وحدود `500` حرف وعقد تحقق موحد لبقية DTOs. | لا يوجد | **Pending Work Package** |
 | **SEC-CODE-05-R** | **P1** | Tier 3 | تقييم وترقية آلية حظر كلمات المرور المخترقة (Offline dataset أو k-Anonymity) ومعالجة Unicode code points مقابل UTF-16 (`NIST SP 800-63B-4`). | قرار المالك حول الآلية | **Pending Owner Decision** |
+| **SEC-CODE-06-T** | **P1** | Tier 2 | إضافة اختبارات `Set-Cookie` (`Secure`, `SameSite=Lax`, `HttpOnly`, `Path=/`, غياب `Domain`, طول `<= 4096`, خلو القيمة من PII) ومراجعة/إزالة `ExternalScheme` و`TwoFactorRememberMeScheme` غير المستخدمة. | لا يوجد | **Pending Work Package** |
+| **SEC-CODE-07** | **P0/P1** | Tier 3 | إضافة `Cache-Control: no-store` على استجابات API المصادق عليها والحساسة (`V14.3.2`) + تقييم `Clear-Site-Data` على `/logout` (`V14.3.1`) مع اختبارات التكامل. | لا يوجد | **Pending Work Package** |
 | **SEC-SUPPLY-02** | **P1** | Tier 2/3 | ترقية فحص NuGet في `ci.yml` إلى JSON حتمي، إضافة `packages.lock.json`، Secret Scanning، SBOM، SAST (CodeQL)، وAction SHA pinning (المواصفة: [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md)). | موافقة المالك | **Pending Work Package** |
 
 ---

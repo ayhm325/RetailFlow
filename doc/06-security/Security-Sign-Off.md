@@ -1,7 +1,7 @@
 # حالة الاعتماد الأمني (Security Sign-Off & Readiness Gate)
 
 **المعيار المرجعي:** `OWASP ASVS 5.0.0` (`v5.0.0_release`, `345` متطلباً عبر `V1–V17`؛ الهدف المعتمد من المالك: **Level 2**)  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`966908f0133dde39c9286ebafa858e4a9145420e`)  
+**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`3de3480f80ad8e6ae45727ae9abcd67db54eafec` + `R1` review)  
 **تاريخ التقييم:** 2026-12-03
 
 ---
@@ -9,8 +9,8 @@
 ## 1. القرار والحالة العامة (Overall Verification & Readiness)
 
 - **تصنيف الحالة الحالية:** **`Partially Verified`**
-- **حالة الامتثال لـ OWASP ASVS 5.0.0:** **غير معتمد (Not Certified)** — بعد تدقيق `ASVS-MAP-QUALITY-01` على نطاق **`Applicable` L1+L2 (`175` متطلباً)**: **`58 Verified`**، **`113 Partially Verified`**، **`4 Not Implemented`** *(بالإضافة إلى `68 Conditional` و`34 Not Applicable` مصنفة `Not Started` دون احتسابها ضمن `Verified`)*.
-- **قرار الجاهزية للإنتاج:** **Not Ready for Production** — تبقى بوابات `P0` التشغيلية (`GAP-004`, `GAP-009`, `GAP-011`) وحزمة `SEC-CODE-03` مفتوحة.
+- **حالة الامتثال لـ OWASP ASVS 5.0.0:** **غير معتمد (Not Certified)** — بعد تدقيق `ASVS-MAP-QUALITY-01` + `R1` على نطاق **`Applicable` L1+L2 (`178` متطلباً)**: **`58 Verified`**، **`115 Partially Verified`**، **`5 Not Implemented`** *(بالإضافة إلى `64 Conditional` و`34 Not Applicable` مصنفة `Not Started` دون احتسابها ضمن `Verified`)*.
+- **قرار الجاهزية للإنتاج:** **Not Ready for Production** — تبقى بوابات `P0` التشغيلية (`GAP-004`, `GAP-009`, `GAP-011`) وحزمة `SEC-CODE-03` و`SEC-CODE-07` (`Cache-Control: no-store`) مفتوحة.
 
 ---
 
@@ -18,7 +18,7 @@
 
 | المصدر | النطاق | الحالة الدقيقة |
 |---|---|---|
-| **GitHub Actions CI (Run `47129455248`)** | `feature/security-asvs5-baseline` @ `3261fa8` *(أحدث تشغيل مكتمل على الكود والاختبارات؛ `966908f` تعديل وثائقي فقط)* | **Completed — Success:** جميع خطوات `Build, SQL Integration & Playwright E2E` (بما فيها `Scan NuGet packages for known vulnerabilities` واختبارات SQL Server 2022) اجتازت بنجاح. |
+| **GitHub Actions CI (Run `47134616697`)** | `feature/security-asvs5-baseline` @ `3de3480` *(وRun `47132321664` على `966908f`)* | **Completed — Success:** جميع خطوات `Build, SQL Integration & Playwright E2E` (بما فيها `Scan NuGet packages for known vulnerabilities` واختبارات SQL Server 2022) اجتازت بنجاح. |
 | **Local Unit Tests** | `RetailFlow.Domain.UnitTests` | **Passed: 27/27** (0 Failed, 0 Skipped). |
 | **Local SQL Integration Tests (Targeted)** | `SecurityBaselineRemediationTests`, `ProductHostIntegrationTests`, `DataProtectionHardeningTests`, `PlatformAdminMfaHardeningTests`, `OwaspApiSecurityIntegrationTests`, `PasswordPolicyHardeningTests` على SQL Server `.` | **Passed: 54/54** (0 Failed, 0 Skipped). |
 | **NuGet Vulnerability Scan** | `dotnet list RetailFlow.slnx package --vulnerable --include-transitive` | **Passed: 0 vulnerable packages**. |
