@@ -758,7 +758,8 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
             var persistedStore = await verifyDb.Stores.AsNoTracking().SingleAsync(s => s.Id == storeId);
             Assert.Equal(newName, persistedStore.Name);
             var ticket = await verifyDb.SessionTickets.AsNoTracking().SingleAsync(t => t.UserId == userId);
-            Assert.Equal(TimeSpan.FromHours(24) - TimeSpan.FromHours(4), ticket.AbsoluteExpiresAtUtc - ticket.ExpiresAtUtc);
+            Assert.Equal(TimeSpan.FromHours(24), ticket.AbsoluteExpiresAtUtc - ticket.CreatedAtUtc);
+            Assert.Equal(TimeSpan.FromHours(4), ticket.ExpiresAtUtc - ticket.LastSeenAtUtc);
         }
         finally
         {
