@@ -1,3 +1,4 @@
+using RetailFlow.Api.Hosting;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
 
@@ -10,7 +11,8 @@ public static class PlatformAdminEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         var group = app.MapGroup("/api/platform/stores")
-            .RequireAuthorization("PlatformAdmin");
+            .RequireAuthorization("PlatformAdmin")
+            .WithSensitiveNoStoreCacheControl();
 
         group.MapPost("", async Task<IResult> (
             CreateStoreCommand command,

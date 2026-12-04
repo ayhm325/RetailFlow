@@ -1,10 +1,10 @@
 # RetailFlow Security Assurance Program (Governance & Lifecycle)
 
-**Program Version:** `1.1.0` (Stage 0 & Stage 1 Complete — Stage 2 Pending Owner Approval)  
-**Repository:** `ayhm325/RetailFlow`  
-**Branch / Baseline Commit:** `feature/security-asvs5-baseline` @ `115841dd45dd6cbed0cf51b3daff60a6d83aacd7` *(Stage 1/2 baseline: `77f0e228`; code commit: `153d1580`)*  
-**Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`  
-**Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.1` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)  
+**Program Version:** `1.1.0` (Stage 0, Stage 1 & Stage 2 Formally Closed — Stage 3 Active: Wave 1 / `SEC-CODE-07`)<br>
+**Repository:** `ayhm325/RetailFlow`
+**Branch / Baseline Commit:** `feature/sec-code-07-cache-control` (from `main` @ `8de2a69d4403badded197a63d0d1739eee366f09`)<br>
+**Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`
+**Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.3` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)
 **Approved Security Target:** **OWASP ASVS `5.0.0` — Level 2** *(with selective Level 3 controls where justified by threat model and business risk)*  
 **Last Updated:** `2026-12-04`
 
@@ -13,7 +13,7 @@
 ## Section 1 — Program Charter
 
 ### 1.1 Purpose
-The RetailFlow Security Assurance Program establishes a durable, evidence-driven governance framework that controls all security assessment, remediation, verification, and production-readiness activities across RetailFlow. It extends — and never replaces or contradicts — `RetailFlow Engineering Methodology v1.1`.
+The RetailFlow Security Assurance Program establishes a durable, evidence-driven governance framework that controls all security assessment, remediation, verification, and production-readiness activities across RetailFlow. It extends — and never replaces or contradicts — `RetailFlow Engineering Methodology v1.3`.
 
 ### 1.2 Approved Security Target & Product Owner Decision
 - **Approved Target:** The Product Owner has explicitly approved **OWASP Application Security Verification Standard (ASVS) `5.0.0` — Level 2** as RetailFlow's security objective.
@@ -76,7 +76,7 @@ All system states below are grounded in actual repository inspection on `feature
 |---|---|
 | **Product Owner** | Approves security objectives (`ASVS 5.0.0 L2`); accepts or rejects Risk Acceptance proposals; approves material scope, product policy (`RequireConfirmedEmail`, Passkeys, thresholds), and production-impacting decisions; authorizes commits, pushes, PRs, merges, and deployments. |
 | **Security Engineering Lead** | Maintains this program; performs official-source research and root-cause investigation; proposes architecture/remediation decisions; enforces evidence quality; tracks dependencies, risks, and unresolved Owner Decisions; recommends acceptance or rejection of completion claims. |
-| **Implementation Agent** | Implements **only** the approved Work Package scope; follows TDD (`RED → GREEN → REFACTOR`) and `RetailFlow Engineering Methodology v1.1`; reports exact changed files, test commands, failures, and deviations; must never expand scope or self-approve security exceptions. |
+| **Implementation Agent** | Implements **only** the approved Work Package scope; follows TDD (`RED → GREEN → REFACTOR`) and `RetailFlow Engineering Methodology v1.3`; reports exact changed files, test commands, failures, and deviations; must never expand scope or self-approve security exceptions. |
 | **Independent Reviewer** | Reviews security-sensitive diffs and evidence separately from the implementation activity; verifies that tests actually prove the requirement; identifies false positives, false negatives, and missing verification. **An implementation activity is never treated automatically as independent verification.** |
 
 ---
@@ -142,7 +142,7 @@ Every verification claim in [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.
 | **Stage 0** | **Governance Establishment** | Establish charter, policies, phase structure, ownership, tracking, and evidence rules (`SECURITY-ASSURANCE-PROGRAM.md`). | Governance doc reviewed; Engineering Methodology v1.1 reconciled; ASVS L2 target recorded; phase structure & status recorded; **Product Owner approval obtained**. |
 | **Stage 1** | **Baseline Integrity & ASVS Mapping Audit** (`ASVS-MAP-QUALITY-01`) | Verify official ASVS 5.0.0 CSV provenance, audit every requirement in `ASVS-5.0-Security-Requirements-Matrix.md` against actual `src/`/`tests/`, separate applicability from verification, remove weak/generic mappings, and recalculate counts. *No broad remediation before baseline is trustworthy (except critical containment).* | Applicable L1/L2 inventory reviewed; Conditional & N/A decisions justified; false mappings corrected; counts independently verified; high-risk unverified items flagged; independent review complete. |
 | **Stage 2** | **Risk Assessment & Architecture Decisions** | Reconcile [Threat-Model.md](./Threat-Model.md) and [Security-Gap-Register.md](./Security-Gap-Register.md); perform root-cause analysis; produce ADRs for material decisions; finalize dependency-aware remediation sequence. | Every major finding has owner & priority; ADRs have evidence & rejected alternatives; sequence, dependencies, and rollback requirements approved. *(Stage 3 PoCs, Stage 4 hosting/BIA/infra, and Stage 5 legal/security sign-off are downstream gates, not Stage 2 exit blockers).* |
-| **Stage 3** | **Security Remediation Waves** | Execute approved fixes one bounded Work Package at a time using `RED → GREEN → REFACTOR` and SQL Server tests. *Provisional queue (subject to Stage 1/2 validation):* `SEC-CODE-03` → `GAP-011` → `GAP-004` → `GAP-009` → `SEC-SUPPLY-02` → `GAP-015` → `GAP-018` (+ `GAP-006` when React SPA is built). | Implementations complete; tests pass on SQL Server; independent review complete; evidence updated; remaining risks documented; no scope creep. |
+| **Stage 3** | **Security Remediation Waves** | Execute approved fixes one bounded Work Package at a time using `RED → GREEN → REFACTOR` and SQL Server tests. *Reconciled Wave Queue:* **Wave 1:** `SEC-CODE-07` (`Active`) → `SEC-CODE-06-T` → `SEC-CODE-02-T` → `SEC-SUPPLY-02` *(subject to required independent approval)*; **Wave 2:** `SEC-CODE-03` → `SEC-CODE-05-R` → `SEC-CODE-01`; **Wave 3:** `GAP-015` → `GAP-018` → `GAP-004` → `GAP-009` → `GAP-011` → `GAP-006` *(when React SPA is built)*. | Implementations complete; tests pass on SQL Server; independent review complete; evidence updated; remaining risks documented; no scope creep. |
 | **Stage 4** | **Production Security Readiness** | Verify TLS, SQL cert validation, SQL Least Privilege, TDE, backup/restore drills, Data Protection cert/rotation/recovery, SMTP, MFA enforcement & recovery, distributed rate limiting, secret management, supply chain, OTLP/SIEM, incident response, environment separation, and load/performance. | All mandatory production gates have evidence from a production-representative environment; any exception has explicit Owner risk acceptance. |
 | **Stage 5** | **Independent Security Verification & Sign-Off** | Re-evaluate all applicable L1/L2 requirements, re-test failures, verify production evidence, and produce final assessment (`Verified against L1/L2` / `Partially Verified` / `Not Ready for Production` / `Ready with Accepted Exceptions`). | Verification report & traceability complete; remaining risks recorded; independent review complete; **Product Owner sign-off recorded**. |
 | **Stage 6** | **Continuous Security Maintenance** | Ongoing dependency scanning, architecture/PR security review, incident/audit monitoring, periodic threat-model & control review, and governed ASVS version upgrades (no silent standard migration). | Continuous evidence freshness maintained; new changes assessed against baseline. |
@@ -174,20 +174,20 @@ Every security Work Package must have a unique, non-reusable identifier and use 
 
 ### 7.1 Live Program Status
 - **Date:** `2026-12-04`
-- **Current Phase:** **Stage 2 — Risk Assessment & Architecture Decisions** *(Stage 1 R1 Independent Review: **PASS** by subagent `0a0d0579`)*
-- **Completed Phases:** **Stage 0 — Governance Establishment** (`966908f`)، **Stage 1 — Baseline Integrity** (`ASVS-MAP-QUALITY-01` + `R1` Independent Review `PASS`)
-- **Active Work Package:** **Stage 2 — Risk Assessment & Owner Decisions** ([Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md) & [Stage-2-Risk-Assessment-and-Architecture-Decisions.md](./Stage-2-Risk-Assessment-and-Architecture-Decisions.md)) — جميع قرارات المالك الثمانية معتمدة كتوجّه (`D-01` و`D-06`: **`Owner Approved — Architecture Direction`**؛ `D-02`–`D-05` و`D-07`: **`Owner Approved — Security Policy & Architecture Direction`**؛ `D-08`: **`Owner Approved — Privacy Policy & Governance Direction`**) والتنفيذ لجميعها **`Deferred — Stage 3`**. استُوفيت معايير الخروج الإلزامية في `§5` (التحقق من الملاك والأولويات والأدلة والبدائل وتسلسل المعالجة والاعتماديات وخطط التراجع)، **وتبقى Stage 2 مفتوحة حتى اعتماد الإغلاق الرسمي من مالك المنتج والتزام التحديثات التوثيقية**؛ أما الـ PoCs ومعطيات الاستضافة/BIA والمراجعة القانونية فهي متطلبات لـ **Stage 3 / Stage 4 / Stage 5** وليست حواجز لإغلاق Stage 2.
-- **Current Branch HEAD:** `115841dd45dd6cbed0cf51b3daff60a6d83aacd7` on `feature/security-asvs5-baseline` *(تحديثات هذه المهمة غير مُلتزمة بعد فوق `115841dd`)*
+- **Current Phase:** **Stage 3 — Security Remediation Waves (Wave 1: `SEC-CODE-07` Active)** *(Production Security Readiness: **`Not Ready for Production`**)*
+- **Completed Phases:** **Stage 0 — Governance Establishment** (`966908f`)، **Stage 1 — Baseline Integrity** (`ASVS-MAP-QUALITY-01` + `R1` Independent Review `PASS`)، **Stage 2 — Risk Assessment & Architecture Decisions: Formally Closed** (`2026-12-04`, Product Owner Authorized — §5 analytical exit criteria closed; `D-01`–`D-08` approved as directions only with implementation deferred to Stage 3/4/5).
+- **Active Work Package:** **Wave 1 / `SEC-CODE-07`** (`Cache-Control: no-store` — **`Partially Verified`** on `feature/sec-code-07-cache-control`; *Local verification evidence available; independent review and CI on the final committed SHA pending.*).
+- **Current Branch HEAD:** `8de2a69d4403badded197a63d0d1739eee366f09` (`main` merged PR `#30`; active branch `feature/sec-code-07-cache-control`)
 - **Historical & Current CI Runs:**
   - `8e026c4`: Run `47126900449` (`completed` / `success`)
   - `3261fa8`: Run `47129455248` (`completed` / `success`)
   - `966908f`: Run `47132321664` (`completed` / `success`)
   - `3de3480`: Run `47134616697` (`completed` / `success`)
   - `03125376`: Run `47137508723` (`completed` / `cancelled`)
-  - `77f0e228`: Run `47139125859` (`completed` / `success` — لا يثبت صلاحية الالتزامات اللاحقة أو التعديلات غير الملتزمة)
+  - `77f0e228`: Run `47139125859` (`completed` / `success`)
   - `153d1580`: Run `47221581083` (`completed` / `failure`)
-  - `115841dd`: Run `47223624725` (`in_progress` عند وقت التحقق)
-- **Next Authorized Action:** مراجعة واعتماد الإغلاق الرسمي لـ **Stage 2** من مالك المنتج (وفق `§5`)، ثم الإذن الصريح لبدء **Stage 3** (بدءاً بـ Wave 1 المستقلة أو PoCs Wave 2 بالتوازي مع جمع معطيات الاستضافة/BIA والمراجعة القانونية المؤهلة لـ PDPL الأردني).
+  - `420b1f10`: Run `47227592411` (`completed` / `success` — Run Number `161`)
+- **Next Authorized Action:** إكمال تنفيذ واختبارات ومراجعة **`SEC-CODE-07`** على `feature/sec-code-07-cache-control` فقط (دون الانتقال إلى `SEC-CODE-06-T` أو أي حزمة أخرى دون تفويض مستقل).
 
 ### 7.2 Canonical Document Map (No Duplication)
 - **ASVS Requirement-Level Matrix:** [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.0-Security-Requirements-Matrix.md)
