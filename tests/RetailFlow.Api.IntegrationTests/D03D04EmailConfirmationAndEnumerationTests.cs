@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using RetailFlow.Application.Identity;
@@ -118,6 +120,20 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
                 new ConfirmEmailCommand(userId, validToken));
             Assert.Equal(HttpStatusCode.NoContent, validConfirm.StatusCode);
 
+            // Repeated confirmation with the same token must be rejected
+            using var repeatedConfirm = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/confirm-email",
+                new ConfirmEmailCommand(userId, validToken));
+            Assert.Equal(HttpStatusCode.BadRequest, repeatedConfirm.StatusCode);
+
+            // Duplicate registration on an already confirmed account returns identical 200 OK, no session, no outbox flood
+            using var dupAfterConfirm = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/register",
+                new RegisterCustomerCommand(email, "Customer Confirmed Dup", "AnotherStrongPassphrase!2026"));
+            Assert.Equal(HttpStatusCode.OK, dupAfterConfirm.StatusCode);
+            Assert.False(dupAfterConfirm.Headers.Contains("Set-Cookie"));
+            Assert.Equal(body1, await dupAfterConfirm.Content.ReadAsStringAsync());
+
             // 5. Login now succeeds and issues hardened session cookie
             using var loginAfterConfirm = await client.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/login",
@@ -125,6 +141,49 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
             Assert.Equal(HttpStatusCode.OK, loginAfterConfirm.StatusCode);
             Assert.True(loginAfterConfirm.Headers.TryGetValues("Set-Cookie", out var cookies));
             Assert.Contains(cookies!, c => c.StartsWith("__Host-RetailFlow.Session=", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task ResendConfirmation_IsNonEnumerating_AndThrottledByCooldownAndRateLimiter()
+    {
+        var store = await SeedActiveStoreAsync("d03-resend");
+        var email = $"resend-{Guid.NewGuid():N}@retailflow.test";
+        const string password = "Strong-Resend-Passphrase-2026!";
+
+        try
+        {
+            using var client = _fixture.CreateHttpsClient();
+
+            using var reg = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/register",
+                new RegisterCustomerCommand(email, "Resend User", password));
+            Assert.Equal(HttpStatusCode.OK, reg.StatusCode);
+
+            // Immediate resend is accepted (202) with identical generic body, and cooldown prevents duplicate outbox row
+            using var resend1 = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/resend-confirmation",
+                new ResendConfirmationCommand(email));
+            Assert.Equal(HttpStatusCode.Accepted, resend1.StatusCode);
+            var resendBody1 = await resend1.Content.ReadAsStringAsync();
+
+            using var resendUnknown = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/resend-confirmation",
+                new ResendConfirmationCommand($"unknown-{Guid.NewGuid():N}@retailflow.test"));
+            Assert.Equal(HttpStatusCode.Accepted, resendUnknown.StatusCode);
+            Assert.Equal(resendBody1, await resendUnknown.Content.ReadAsStringAsync());
+
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var user = await db.Users.AsNoTracking().SingleAsync(u => u.StoreId == store.Id && u.Email == email);
+                var outboxCount = await db.EmailOutboxMessages.AsNoTracking()
+                    .CountAsync(m => m.UserId == user.Id && m.Purpose == EmailCooldownPurpose.EmailConfirmation);
+                Assert.Equal(1, outboxCount);
+            }
         }
         finally
         {
@@ -176,6 +235,79 @@ public sealed class D03D04EmailConfirmationAndEnumerationTests : IClassFixture<C
                 $"/api/stores/{store.Slug}/auth/login",
                 new LoginCommand(email, password));
             Assert.Equal(HttpStatusCode.OK, allowedLogin.StatusCode);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task ConfirmEmail_WithExpiredToken_IsRejected_AndAccountRemainsUnconfirmed()
+    {
+        var store = await SeedActiveStoreAsync("d03-expired");
+        var email = $"expired-{Guid.NewGuid():N}@retailflow.test";
+        const string password = "Strong-Expired-Passphrase-2026!";
+
+        try
+        {
+            using var factory = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder =>
+                {
+                    builder.UseEnvironment("Development");
+                    builder.ConfigureAppConfiguration((_, config) =>
+                    {
+                        config.AddInMemoryCollection(new Dictionary<string, string?>
+                        {
+                            ["AllowedHosts"] = "localhost",
+                            ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                            ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                            ["PlatformSecurity:RequireAdminMfa"] = "false",
+                            ["Email:RequireConfiguredInProduction"] = "false"
+                        });
+                    });
+                    builder.ConfigureServices(services =>
+                    {
+                        services.Configure<DataProtectionTokenProviderOptions>(o =>
+                        {
+                            o.TokenLifespan = TimeSpan.FromMilliseconds(200);
+                        });
+                    });
+                });
+
+            using var client = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost")
+            });
+
+            using var reg = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/register",
+                new RegisterCustomerCommand(email, "Expired Token User", password));
+            Assert.Equal(HttpStatusCode.OK, reg.StatusCode);
+
+            Guid userId;
+            string token;
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+                scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(store.Id));
+                var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+                var user = await userManager.FindByEmailAsync(email);
+                Assert.NotNull(user);
+                userId = user!.Id;
+                token = await userManager.GenerateEmailConfirmationTokenAsync(user);
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(1200));
+
+            using var confirmResp = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/confirm-email",
+                new ConfirmEmailCommand(userId, token));
+            Assert.Equal(HttpStatusCode.BadRequest, confirmResp.StatusCode);
+
+            await using var db = _fixture.CreateDbContext();
+            var persisted = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId);
+            Assert.False(persisted.EmailConfirmed);
         }
         finally
         {

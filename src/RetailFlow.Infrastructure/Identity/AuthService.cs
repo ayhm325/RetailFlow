@@ -133,6 +133,11 @@ public sealed class AuthService : IAuthService
             var passwordValidation = await validator.ValidateAsync(_userManager, user, command.Password);
             if (!passwordValidation.Succeeded)
             {
+                if (HasPasswordScreeningUnavailable(passwordValidation))
+                {
+                    throw new PasswordScreeningUnavailableException();
+                }
+
                 throw BuildIdentityOperationException(passwordValidation);
             }
         }
@@ -235,6 +240,12 @@ public sealed class AuthService : IAuthService
             var createResult = await _userManager.CreateAsync(user, command.Password);
             if (!createResult.Succeeded)
             {
+                if (HasPasswordScreeningUnavailable(createResult))
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    throw new PasswordScreeningUnavailableException();
+                }
+
                 throw BuildIdentityOperationException(createResult);
             }
 
@@ -387,6 +398,12 @@ public sealed class AuthService : IAuthService
                 var createResult = await _userManager.CreateAsync(admin, password);
                 if (!createResult.Succeeded)
                 {
+                    if (HasPasswordScreeningUnavailable(createResult))
+                    {
+                        await tx.RollbackAsync(CancellationToken.None);
+                        throw new PasswordScreeningUnavailableException();
+                    }
+
                     throw new InvalidOperationException(BuildSafeIdentityError(createResult));
                 }
 
@@ -487,6 +504,12 @@ public sealed class AuthService : IAuthService
         var result = await _userManager.ResetPasswordAsync(user, command.Token, command.NewPassword);
         if (!result.Succeeded)
         {
+            if (HasPasswordScreeningUnavailable(result))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new PasswordScreeningUnavailableException();
+            }
+
             return false;
         }
 
@@ -595,7 +618,7 @@ public sealed class AuthService : IAuthService
         }
 
         var user = await _userManager.FindByIdAsync(command.UserId.ToString());
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || user.EmailConfirmed)
         {
             return false;
         }
@@ -989,6 +1012,12 @@ public sealed class AuthService : IAuthService
         var result = await _userManager.ChangePasswordAsync(user, command.CurrentPassword, command.NewPassword);
         if (!result.Succeeded)
         {
+            if (HasPasswordScreeningUnavailable(result))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new PasswordScreeningUnavailableException();
+            }
+
             return false;
         }
 
@@ -1598,6 +1627,9 @@ public sealed class AuthService : IAuthService
 
         _ = _passwordHasher.VerifyHashedPassword(DummyPasswordUser, hash, providedPassword);
     }
+
+    private static bool HasPasswordScreeningUnavailable(IdentityResult result) =>
+        result.Errors.Any(e => string.Equals(e.Code, "PasswordScreeningUnavailable", StringComparison.Ordinal));
 
     private static string BuildSafeIdentityError(IdentityResult result) =>
         string.Join("; ", result.Errors.Select(e => e.Description));

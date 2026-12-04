@@ -101,7 +101,8 @@ public static class DependencyInjection
             .AddDefaultTokenProviders();
 
         services.Configure<AccountRateLimitingOptions>(configuration.GetSection("RateLimiting"));
-        services.AddSingleton<IValidateOptions<AccountRateLimitingOptions>, AccountRateLimitingOptionsValidator>();
+        services.AddSingleton<IValidateOptions<AccountRateLimitingOptions>>(sp =>
+            new AccountRateLimitingOptionsValidator(sp.GetRequiredService<IConfiguration>(), isDevelopment));
         services.AddOptions<AccountRateLimitingOptions>().ValidateOnStart();
         services.AddSingleton<IAccountRateLimiter>(sp =>
         {
@@ -141,6 +142,10 @@ public static class DependencyInjection
         });
 
         services.Configure<BreachedPasswordOptions>(configuration.GetSection("BreachedPassword"));
+        if (!isDevelopment && configuration["BreachedPassword:Enabled"] is null)
+        {
+            services.PostConfigure<BreachedPasswordOptions>(o => o.Enabled = true);
+        }
         services.AddSingleton<IValidateOptions<BreachedPasswordOptions>, BreachedPasswordOptionsValidator>();
         services.AddOptions<BreachedPasswordOptions>().ValidateOnStart();
         services.AddHttpClient<ICompromisedPasswordChecker, HibpCompromisedPasswordChecker>((sp, client) =>
@@ -185,13 +190,27 @@ public static class DependencyInjection
         }
     }
 
-    private sealed class AccountRateLimitingOptionsValidator : IValidateOptions<AccountRateLimitingOptions>
+    private sealed class AccountRateLimitingOptionsValidator(
+        IConfiguration configuration,
+        bool isDevelopment) : IValidateOptions<AccountRateLimitingOptions>
     {
         public ValidateOptionsResult Validate(string? name, AccountRateLimitingOptions options)
         {
             if (options.AccountAuthPermitLimit < 1 || options.AccountGlobalPermitLimit < 1 || options.WindowSeconds < 1)
             {
                 return ValidateOptionsResult.Fail("RateLimiting account permit limits and window seconds must be at least 1.");
+            }
+
+            var redisConnStr = options.RedisConnectionString
+                ?? configuration["RateLimiting:RedisConnectionString"]
+                ?? configuration.GetConnectionString("Redis");
+
+            if (!isDevelopment &&
+                !string.IsNullOrWhiteSpace(redisConnStr) &&
+                string.IsNullOrWhiteSpace(options.HmacKeyBase64))
+            {
+                return ValidateOptionsResult.Fail(
+                    "RateLimiting:HmacKeyBase64 is required when Redis rate limiting is configured outside Development.");
             }
 
             if (!string.IsNullOrWhiteSpace(options.HmacKeyBase64))
