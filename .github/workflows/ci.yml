@@ -221,7 +221,11 @@ jobs:
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.RequestLimitsAndValidationTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.Gap015TelemetryRedactionTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SecCode03RateLimitingTests.' \
-            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SecCode05RBreachedPasswordTests.')
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SecCode05RBreachedPasswordTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AtomicUserAndSessionRevocationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.BackendGapCompletionTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.D03D04EmailConfirmationAndEnumerationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.MerchantAuditLoggingTests.')
           SHARD3_FILTER="${SHARD3_FILTER%|}"
 
           mkdir -p TestResults/ProductHost-Shard1 TestResults/ProductHost-Shard2 TestResults/ProductHost-Shard3
