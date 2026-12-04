@@ -50,22 +50,25 @@ public sealed class IdentityAdoptionIntegrationTests : IClassFixture<CatalogSqlT
             using var clientB = _fixture.CreateHttpsClient();
             clientB.DefaultRequestHeaders.Add("X-CSRF", "1");
 
-            // 1. Register same email independently in Store A and Store B
-            using var regA = await clientA.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/register",
-                new RegisterCustomerCommand(sharedEmail, "User Alpha", "Str0ngPassphrase!A"));
-            Assert.Equal(HttpStatusCode.Created, regA.StatusCode);
+            // 1. Register, confirm, and sign in same email independently in Store A and Store B
+            var dtoA = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                clientA,
+                storeA.Slug,
+                storeA.Id,
+                sharedEmail,
+                "User Alpha",
+                "Str0ngPassphrase!A");
 
-            using var regB = await clientB.PostAsJsonAsync(
-                $"/api/stores/{storeB.Slug}/auth/register",
-                new RegisterCustomerCommand(sharedEmail, "User Beta", "Str0ngPassphrase!B"));
-            Assert.Equal(HttpStatusCode.Created, regB.StatusCode);
-
-            var dtoA = await regA.Content.ReadFromJsonAsync<AuthenticatedUserDto>();
-            var dtoB = await regB.Content.ReadFromJsonAsync<AuthenticatedUserDto>();
-            Assert.NotNull(dtoA);
-            Assert.NotNull(dtoB);
-            Assert.NotEqual(dtoA!.UserId, dtoB!.UserId);
+            var dtoB = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                clientB,
+                storeB.Slug,
+                storeB.Id,
+                sharedEmail,
+                "User Beta",
+                "Str0ngPassphrase!B");
+            Assert.NotEqual(dtoA.UserId, dtoB.UserId);
 
             // 2. Store A password cannot log into Store B
             using var anonClient = _fixture.CreateHttpsClient();
@@ -125,12 +128,14 @@ public sealed class IdentityAdoptionIntegrationTests : IClassFixture<CatalogSqlT
             using var client = _fixture.CreateHttpsClient();
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
-            using var reg = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand(email, "Sec User", "Str0ngPassphrase!1"));
-            Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
-            var userDto = await reg.Content.ReadFromJsonAsync<AuthenticatedUserDto>();
-            Assert.NotNull(userDto);
+            var userDto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                client,
+                store.Slug,
+                store.Id,
+                email,
+                "Sec User",
+                "Str0ngPassphrase!1");
 
             // 1. Forgot-password returns generic 202 for both existing and unknown emails
             using var forgotKnown = await client.PostAsJsonAsync(

@@ -1,14 +1,105 @@
 # معمارية الأمن والهوية
 
-**نطاق الوثيقة:** Product Host الأساسي في `src/` عند baseline. مشاريع التجارب منفصلة.
+**نطاق الوثيقة:** Product Host الأساسي في `src/` على الفرع `feature/wp-b-supply-chain` (`HEAD: 1a20b7a6d95e46837a7afdd270742c3213be1dcd`، تاريخ التحديث: `2026-12-04`). مشاريع التجارب منفصلة.
+
+## 0. مخططات المعمارية وتدفقات الحماية (Mermaid Diagrams)
+
+### أ. حدود الثقة والمكونات (`Trust Boundaries`)
+
+```mermaid
+flowchart LR
+    subgraph Untrusted["Client / Browser (Untrusted)"]
+        Client["Customer / MerchantOwner / PlatformAdmin"]
+    end
+
+    subgraph Edge["HTTP Edge & Middleware Pipeline"]
+        Proxy["Reverse Proxy"]
+        Pipe["ForwardedHeaders -> ExceptionHandler -> BodyLimit (1MiB) -> SecurityHeaders -> RateLimiter -> IdentityScope -> Auth -> CSRF -> AuthZ"]
+    end
+
+    subgraph Host["RetailFlow Product Host (.NET 10)"]
+        Endpoints["Auth, Store, Merchant, Platform Endpoints"]
+        Workers["Workers (EmailOutbox, Maintenance, Retention)"]
+    end
+
+    subgraph External["Data & External Services"]
+        SQL["SQL Server 2022 (Users, SessionTickets, EmailOutbox, DataProtectionKeys)"]
+        Redis["Redis (StackExchange.Redis 3.5.0)"]
+        HIBP["HIBP Range API v3 (k-Anonymity)"]
+        SMTP["SMTP Server (SmtpEmailSender)"]
+    end
+
+    Client --> Proxy
+    Proxy --> Pipe
+    Pipe --> Endpoints
+    Endpoints --> SQL
+    Endpoints --> Redis
+    Endpoints --> HIBP
+    Workers --> SQL
+    Workers --> SMTP
+```
+
+### ب. تدفق المصادقة والجلسات وتحديد المعدل الموزع (`Auth, Session & Redis Rate Limiting`)
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant E as AuthEndpoints
+    participant RL as IAccountRateLimiter
+    participant R as RedisAccountRateLimiter
+    participant A as AuthService
+    participant DB as SQL Server
+
+    C->>E: POST /auth/register or /login or /reset-password
+    E->>RL: EnforceAsync(operation, scopeKey, email, remoteIp)
+    alt Production or UseRedis=true
+        RL->>R: Lua Sliding Window + TTL (HMAC-SHA256 keys)
+        alt Redis unavailable or disconnected
+            R-->>E: RateLimitServiceUnavailableException -> HTTP 503 (Retry-After: 5)
+        else Limit exceeded
+            R-->>E: RateLimitExceededException -> HTTP 429 (Retry-After)
+        else Allowed
+            R-->>E: Allowed
+        end
+    else UseRedis=false or Non-Production without Redis
+        RL-->>E: InMemoryAccountRateLimiter
+    end
+    E->>A: Execute auth operation (RequireConfirmedEmail=true)
+    alt /auth/register (new or duplicate email)
+        A->>DB: New user -> EmailConfirmation in EmailOutbox (duplicate -> null)
+        E-->>C: HTTP 200 OK (non-enumerating message, no session issued)
+    else /auth/login (confirmed & valid, TOTP for PlatformAdmin)
+        A->>DB: Store encrypted ticket in SqlSessionTicketStore (RowVersion)
+        E-->>C: Set-Cookie __Host-RetailFlow.Session
+    end
+```
+
+### ج. التحقق من كلمة المرور وفحص HIBP (`Password Policy & HIBP k-Anonymity`)
+
+```mermaid
+flowchart TD
+    In["Password Input"] --> NFC["Normalize Unicode FormC (NFC)"]
+    NFC --> Len{"Rune Count 15..128?"}
+    Len -- No --> RejLen["Reject (PasswordTooShort / PasswordTooLong)"]
+    Len -- Yes --> Local["Check CommonAndProductBlocklist, Account Identifiers, Repeated/Sequential"]
+    Local -- Match --> RejLocal["Reject (PasswordTooCommon / MatchesAccountInfo / Predictable)"]
+    Local -- Pass --> HIBP["HibpCompromisedPasswordChecker (Enabled?)"]
+    HIBP -- Disabled --> Hash["RetailFlowPasswordHasher (Identity V3 PBKDF2-SHA512 220k)"]
+    HIBP -- Enabled --> Prefix["SHA-1 5-char prefix + Add-Padding: true (5s default timeout)"]
+    Prefix -- Compromised --> RejHibp["Reject (PasswordTooCommon)"]
+    Prefix -- Upstream Error / Timeout / Malformed --> FailClosed["Fail-Closed (ServiceUnavailable -> Reject)"]
+    Prefix -- Not Compromised --> Hash
+```
 
 ## 1. Authentication
 
 - Store users ينتمون إلى `StoreId` ويستخدمون Customer أو MerchantOwner.
 - PlatformAdmin مستخدم global حيث StoreId null.
 - `AuthService` يبحث عن المستخدم باستخدام `StoreId + NormalizedEmail` أو منصة بدون StoreId.
-- كلمة المرور تُخزّن عبر `RetailFlowPasswordHasher` بصيغة ASP.NET Core Identity V3 (PBKDF2-HMAC-SHA512 بـ `220,000` تكرار) مع توافق التجزئات القديمة `v1.` والترقية التلقائية عند الدخول، وتطبيع Unicode NFC.
-- سياسة كلمات المرور المركزية (`DependencyInjection.cs` + `RetailFlowPasswordValidator.cs`) متوافقة مع إرشادات NIST SP 800-63B-4: حد أدنى `15` حرفاً وحد أقصى `1024` حرفاً، دون قيود تركيب أحرف مصطنعة، مع السماح بالمسافات وUnicode، وحظر كلمات المرور الشائعة/المخترقة ومطابقات البريد والاسم والأنماط المتكررة، ودون انتهاء صلاحية دوري تعسفي، مع حماية قفل الحساب (`5` محاولات / `15` دقيقة).
+- كلمة المرور تُخزّن عبر `RetailFlowPasswordHasher` بصيغة ASP.NET Core Identity V3 (PBKDF2-HMAC-SHA512 بـ `220,000` تكرار) مع توافق التجزئات القديمة `v1.` والترقية التلقائية عند الدخول، وتطبيع Unicode NFC، وإرجاع `SuccessRehashNeeded` عند مطابقة تجزئة قديمة غير مطبّعة (سواء `v1.` أو `V3`).
+- سياسة كلمات المرور المركزية (`DependencyInjection.cs` + `RetailFlowPasswordValidator.cs` + `HibpCompromisedPasswordChecker.cs`) متوافقة مع إرشادات NIST SP 800-63B-4 (`D-02`): حد أدنى `15` نقطة ترميز Unicode (`Rune`) وحد أقصى `128` نقطة ترميز (`MaxPasswordCodePoints = 128`) مع تطبيع `NFC`، دون قيود تركيب أحرف مصطنعة، مع السماح بالمسافات وUnicode، وحظر كلمات المرور الشائعة/المخترقة ومطابقات البريد والاسم والأنماط المتكررة، وفحص `HIBP` عبر `k-Anonymity` (`Add-Padding: true` ومهلة افتراضية `5000ms` وسلوك `fail-closed` عند تعطل الخدمة)، ودون انتهاء صلاحية دوري تعسفي، مع حماية قفل الحساب (`5` محاولات / `15` دقيقة).
+- تأكيد البريد الإلكتروني ومنع تعداد الحسابات (`D-03` + `D-04`): `options.SignIn.RequireConfirmedEmail = true` مفروض في `DependencyInjection.cs`؛ مسار `POST /auth/register` يعيد دائماً `200 OK` برسالة عامة غير كاشفة (`"If this address can be registered, further instructions will be sent."`) دون إصدار جلسة قبل تأكيد البريد، ويدرج `EmailConfirmation` في `EmailOutbox`، بينما يعيد البريد المكرر `null` في `AuthService.RegisterCustomerAsync` دون إنشاء حساب مكرر أو جلسة أو إغراق `EmailOutbox`.
+- التوثيق متعدد العوامل والبريد (`D-05` + `D-06`): التوثيق الثنائي عبر TOTP مفروض لـ `PlatformAdmin` (`RequireAdminMfa`، بينما `Passkeys` مؤجلة)، وتظل آلية `EmailOutbox` + `SmtpEmailSender` محفوظة حالياً.
 - توحيد استجابات فشل المصادقة (`SEC-03` في `AuthEndpoints.MapFailedSignIn` + `AuthService`): جميع حالات الفشل قبل إثبات كلمة المرور أو عند القفل (`UnknownUser`, `WrongPassword`, `LockedOut`, `Inactive`, `NotAllowed`) تعيد استجابة موحدة `401 Unauthorized` (`Invalid credentials` / `Email or password is invalid.`) دون كشف حالة القفل أو التفعيل للعميل غير المصادق عليه، مع الإبقاء على `AuthSignInOutcome` الدقيق في سجلات التدقيق الداخلية، والحفاظ على تدفق `RequiresTwoFactor` (`401 Two-factor authentication required`) وتدفق `MfaEnrollmentRequired` لـ `PlatformAdmin` بعد صحة كلمة المرور. كما ينفذ `AuthService` تحققاً وهمياً (`VerifyDummyPassword`) عبر `IPasswordHasher` المسجل لتقليل التباين الزمني (`Reduced Timing Discrepancy`؛ لا يُعد ضماناً رياضياً ضد جميع هجمات التوقيت أو حالات التسجيل المكرر).
 - Cookie Authentication يصدر principal يحتوي NameIdentifier, Email, Name, Role و`store_id` عند وجوده.
 - SQL ticket store يستخدم `ITicketStore`.
@@ -52,13 +143,17 @@
 
 ## 5. Rate limiting
 
-- Global fixed-window rate limiter (`PartitionedRateLimiter` في الذاكرة لكل App Instance).
-- Defaults: `PermitLimit=120`, `AuthPermitLimit=20` للمسارات الحساسة (`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/confirm-email`, `/auth/resend-confirmation`, `/auth/2fa/`), `WindowSeconds=60`, `QueueLimit=0`.
-- `/health*` معفى.
-- Requests ذات مسار `/api/stores/{slug}` تقسّم على `slug + IP` (مع بادئة `auth:` للمسارات الحساسة)؛ بقية الطلبات على `IP`.
-- Status 429 مع `Retry-After` وProblemDetails وتسجيل `Audit: RateLimitExceeded`.
-
-محدودية: التقسيم في الذاكرة لكل Instance وليس موزعاً، ولا يوجد Account-targeted login rate limiting (يعتمد على Lockout `5/15m` لحماية الحساب؛ وبقية بنود `SEC-01` مثل `F-06` وتغطية login/refresh/MFA قيد الاستكمال).
+- **محدد المعدل الموزع لكل حساب (`D-01` — `RedisAccountRateLimiter`):**
+  - يستخدم `StackExchange.Redis` `3.5.0` لتنفيذ سكربت Lua ذري لنافذة منزلقة (`SlidingWindowLuaScript`) مع مهلة انتهاء صريحة (`PEXPIRE`) ومفاتيح مستعارة بـ `HMAC-SHA256` (`rl:acct_ip:...` و`rl:acct:...`) وإرجاع `Retry-After` عند التجاوز (`429 Too Many Requests`).
+  - يفشل مغلقاً (`RateLimitServiceUnavailableException` -> `503 Service Unavailable` مع `Retry-After: 5` عبر `RetailFlowExceptionHandler`) في `Production` عند تعذر الاتصال بـ Redis أو عند أخطاء Redis/Timeout.
+  - يقتصر `InMemoryAccountRateLimiter` على حالة `RateLimiting:UseRedis=false` أو البيئات غير الإنتاجية التي لم يُضبط فيها Redis (`DependencyInjection.cs`).
+  - *ملاحظة تحقق:* لم يُختبر خادم Redis حي محلياً (تم التحقق محلياً من سلوك `503` عند عدم الاتصال وبنية سكربت Lua في `SecCode03RateLimitingTests`).
+- **محدد المعدل العام حسب IP (`PartitionedRateLimiter`):**
+  - محدد نافذة ثابتة في الذاكرة لكل App Instance.
+  - Defaults: `PermitLimit=120`, `AuthPermitLimit=20` للمسارات الحساسة (`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/confirm-email`, `/auth/resend-confirmation`, `/auth/2fa/`), `WindowSeconds=60`, `QueueLimit=0`.
+  - `/health*` معفى.
+  - Requests ذات مسار `/api/stores/{slug}` تقسّم على `slug + IP` (مع بادئة `auth:` للمسارات الحساسة)؛ بقية الطلبات على `IP`.
+  - Status 429 مع `Retry-After` وProblemDetails وتسجيل `Audit: RateLimitExceeded`.
 
 - **حماية رسائل المصادقة (`WP-SEC01-C` — `ADR-008` و`F-06` — `ADR-009`):** لعمليات `RequestPasswordResetAsync` و`RequestEmailConfirmationAsync`، يُفرض cooldown مزدوج مدعوم بـ SQL Server (`dbo.EmailCooldownReservations`) عبر `SqlEmailCooldownStore.TryReserveAndEnqueueOutboxAsync` مع إدراج رسالة في `dbo.EmailOutboxMessages` **ضمن نفس معاملة `ReadCommitted` واحدة**، بمهلة افتراضية `60` ثانية، وفق ساعة SQL Server (`SYSUTCDATETIME()`) وبأقفال `sys.sp_getapplock` (`1000` مللي ثانية) وبصمات HMAC-SHA256 (`EmailCooldown:FingerprintKeyBase64` بطول `64` بايت)، دون تخزين بريد نصي أو توكنات في الجدول أو السجلات، مع حد أدنى زمني `100ms` عبر `TimeProvider` في `AuthService` وعامل خلفي (`EmailOutboxBackgroundService` / `EmailOutboxProcessor`) يولّد التوكن عند الإرسال بعد التحقق من عزل المستأجر و`SecurityStampHash`.
 
@@ -71,9 +166,13 @@
 - Host filtering يتطلب `AllowedHosts` صريحاً خارج Development ويرفض wildcard/قيم مفتوحة.
 - OpenAPI mapped في Development فقط.
 
-## 7. Password hashing review
+## 7. مراجعة تجزئة كلمات المرور وفحص الاختراق (`D-02`)
 
-التنفيذ الحالي في `RetailFlowPasswordHasher` يستخدم ASP.NET Core Identity V3 (`PBKDF2-HMAC-SHA512` بـ `220,000` تكرار) مع توافق التجزئات القديمة `v1.{Iterations}.{Salt}.{Hash}` (`PBKDF2-HMAC-SHA256` بـ `310,000..1,000,000` تكرار) وترقية تلقائية (`SuccessRehashNeeded`) عند أول دخول ناجح. تبقى قائمة حظر كلمات المرور (`CommonAndProductBlocklist`) محدودة نسبياً مقارنة بمجموعات Breached Passwords الكبيرة في NIST SP 800-63B-4 (`SEC-04`).
+التنفيذ الحالي في `RetailFlowPasswordHasher` يستخدم ASP.NET Core Identity V3 (`PBKDF2-HMAC-SHA512` بـ `220,000` تكرار) مع توافق التجزئات القديمة `v1.{Iterations}.{Salt}.{Hash}` (`PBKDF2-HMAC-SHA256` بـ `310,000..1,000,000` تكرار) وتطبيع `NFC`، وإرجاع `SuccessRehashNeeded` عند التحقق من تجزئة قديمة غير مطبّعة (`v1.` أو `V3`) لترقيتها تلقائياً عند أول دخول ناجح. ويفرض `RetailFlowPasswordValidator` نطاق `15..128` نقطة ترميز Unicode (`Rune`)، كما يتحقق `HibpCompromisedPasswordChecker` من كلمات المرور عبر HIBP Online k-Anonymity (`Add-Padding: true`، مهلة افتراضية `5s`، فشل مغلق `ServiceUnavailable`).
+
+## 7.1 سجلات تدقيق التاجر (`Merchant Audit Logging`)
+
+تصدر جميع عمليات التعديل في `MerchantEndpoints.cs` (إعدادات المتجر، مناطق التوصيل، الفئات، المنتجات، الصور، المخزون، والطلبات) سجلات مهيكلة عبر فئة `RetailFlow.Audit.Merchant` (`Audit: Merchant*` مع `StoreId`, `ActorId`, ومعرفات الموارد، دون تسريب ملاحظات حساسة أو حالات `NotFound`).
 
 ## 8. البيانات والجلسات
 

@@ -1,5 +1,15 @@
 # سجل قرارات مالك المنتج للمرحلة الثانية (`Stage-2-Owner-Decisions`)
 
+> [!NOTE] Implementation & Verification Status (2026-12-04)
+> On branch `feature/wp-b-supply-chain` (HEAD `1a20b7a6d95e46837a7afdd270742c3213be1dcd`), the following Stage 2 decisions have been implemented in Product Host and verified locally:
+> - **D-01 (Rate Limiting):** `RedisAccountRateLimiter` (`StackExchange.Redis` 3.5.0, atomic Lua sliding window with TTL, HMAC-SHA256 keys, `Retry-After`, fail-closed `503` in Production; `InMemoryAccountRateLimiter` when `RateLimiting:UseRedis=false` or non-Production without Redis). Live Redis server execution has not been tested locally (only disconnected `503` and Lua script structure).
+> - **D-02 (Password Policy & HIBP):** `15..128` Unicode code points (`Rune`), NFC normalization, legacy un-normalized verification returning `SuccessRehashNeeded`, and `HibpCompromisedPasswordChecker` (`Add-Padding: true`, 5s default timeout, fail-closed).
+> - **D-03 + D-04 (Email Confirmation & Non-Enumeration):** `RequireConfirmedEmail = true`, `/auth/register` always returns `200 OK` with a non-enumerating message, no session issued before confirmation, `EmailConfirmation` queued in `EmailOutbox`, duplicate email returns `null` without duplicate account/session/outbox flood.
+> - **D-05 / D-06:** TOTP enforced for `PlatformAdmin` (Passkeys deferred); `EmailOutbox` + `SmtpEmailSender` preserved.
+> - **Merchant Audit:** Structured `RetailFlow.Audit.Merchant` logs added across merchant mutations in `MerchantEndpoints.cs`.
+>
+> *Historical Stage 2 owner decisions below are preserved verbatim.*
+
 **البرنامج:** RetailFlow Security Assurance Program — Stage 2  
 **الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` @ `115841dd45dd6cbed0cf51b3daff60a6d83aacd7` *(خط الأساس الموثق: `77f0e228`، يليه `153d1580`)*  
 **الهدف المعتمد:** `OWASP ASVS 5.0.0 — Level 2`  

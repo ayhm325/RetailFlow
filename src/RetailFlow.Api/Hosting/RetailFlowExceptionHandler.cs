@@ -156,6 +156,7 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
 
         if (exception is RateLimitExceededException rateLimitEx)
         {
+            RetailFlowTelemetry.RateLimitRejections.Add(1);
             if (rateLimitEx.RetryAfterSeconds is { } retryAfter)
             {
                 httpContext.Response.Headers.RetryAfter = retryAfter.ToString();
@@ -170,6 +171,20 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 "rate_limit_exceeded",
                 traceId,
                 isWarning: true);
+        }
+
+        if (exception is RateLimitServiceUnavailableException)
+        {
+            httpContext.Response.Headers.RetryAfter = "5";
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status503ServiceUnavailable,
+                "Service Unavailable",
+                "Rate limiting protection is temporarily unavailable. Please retry shortly.",
+                "rate_limit_unavailable",
+                traceId,
+                isWarning: false);
         }
 
         if (exception is IdentityOperationException identityEx)
@@ -212,6 +227,45 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                     ? "The request payload exceeds the maximum allowed size."
                     : "The request body or parameters are malformed.",
                 badStatus == StatusCodes.Status413PayloadTooLarge ? "payload_too_large" : "bad_request",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is ArgumentException argEx)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status400BadRequest,
+                "Validation Failed",
+                argEx.Message,
+                "validation_error",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is DbUpdateConcurrencyException)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status409Conflict,
+                "Conflict",
+                "The resource was modified concurrently. Refresh and retry.",
+                "concurrency_conflict",
+                traceId,
+                isWarning: true);
+        }
+
+        if (IsUniqueConstraintViolation(exception))
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status409Conflict,
+                "Conflict",
+                "A record with the same unique identifier already exists.",
+                "unique_constraint_conflict",
                 traceId,
                 isWarning: true);
         }
@@ -315,6 +369,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
 
             if (current is SqlException sqlEx &&
                 sqlEx.Number is -2 or 53 or 4060 or 10928 or 10929 or 40197 or 40501 or 40613)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsUniqueConstraintViolation(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
             {
                 return true;
             }

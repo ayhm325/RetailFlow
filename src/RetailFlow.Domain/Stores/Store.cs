@@ -28,6 +28,8 @@ public sealed class Store
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
+    public byte[] RowVersion { get; private set; } = [];
+
     public StoreSettings? Settings { get; private set; }
 
     public bool IsPubliclyAccessible => Status == StoreStatus.Active;

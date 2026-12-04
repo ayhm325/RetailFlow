@@ -1,63 +1,119 @@
 # مرجع الإعدادات
 
+**آخر تحديث:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **HEAD:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+
 ## 1. إعدادات قاعدة البيانات
 
 | المفتاح | المعنى | المصدر/السلوك |
 |---|---|---|
-| `RETAILFLOW_CONNECTION` | connection string الأساسي | الأولوية في Runtime عبر IConfiguration |
+| `RETAILFLOW_CONNECTION` | connection string الأساسي | الأولوية في Runtime عبر `ConnectionStringResolver.ResolveRuntime` |
 | `ConnectionStrings:RetailFlow` | بديل connection string | يستخدم إذا لم يُحدد المفتاح السابق |
 | Development fallback | local SQL Server | `Server=.;Database=RetailFlowProduct;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True` |
 
-في Production إذا لم يُحدد أي من المفتاحين يفشل التحقق عند startup عبر options validation.
+في `Production` إذا لم يُحدد أي من المفتاحين يفشل التحقق عند startup عبر `RetailFlowDatabaseOptionsValidator.ValidateOnStart()`.
 
-## 2. Host configuration
+## 2. Host & Forwarded Headers Configuration
 
-| المفتاح | المطلوب |
+| المفتاح | المطلوب / السلوك |
 |---|---|
-| `AllowedHosts` | مطلوب صراحة خارج Development؛ wildcard والقيم المفتوحة مرفوضة عبر validator |
-| `ASPNETCORE_ENVIRONMENT` | يحدد Development مقابل Production behavior |
-| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | يذكر الكود أنه يمكن تمكين Forwarded Headers في Azure App Service on Linux؛ يجب التحقق من trust boundary قبل استخدامه |
+| `AllowedHosts` | مطلوب صراحة خارج `Development`؛ wildcard والقيم المفتوحة (`*`, `.domain`, `0.0.0.0`, `[::]`) مرفوضة عبر `HostFilteringAllowedHostsValidator`. في `appsettings.Development.json` القيمة `localhost;127.0.0.1` |
+| `ASPNETCORE_ENVIRONMENT` | يحدد `Development` مقابل `Production` behavior |
+| `ForwardedHeaders:Enabled` | تفعيل معالجة `X-Forwarded-For` و`X-Forwarded-Proto` (`ProductHostExtensions.cs`) |
+| `ForwardedHeaders:ForwardLimit` | الحد الأقصى لعدد hops (الافتراضي `1`، يجب أن يكون `>= 1`) |
+| `ForwardedHeaders:KnownProxies` / `KnownNetworks` | عناوين IP أو شبكات CIDR الموثوقة (يُتحقق من صحتها عند `ValidateOnStart()`) |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | خيار ASP.NET Core في Azure App Service on Linux؛ يجب التحقق من trust boundary قبل استخدامه |
 
-`src/RetailFlow.Api/appsettings.json` الحالي يحتوي Logging فقط ولا يضع AllowedHosts أو connection string.
+`src/RetailFlow.Api/appsettings.json` الحالي يحتوي `Logging` فقط (`Default: Information`, `Microsoft.AspNetCore: Warning`) ولا يضع `AllowedHosts` أو connection string.
 
-## 3. Rate limiting
+## 3. Rate Limiting (HTTP & Per-Account / Redis)
 
-`RateLimiting:PermitLimit` الافتراضي 120، و`RateLimiting:AuthPermitLimit` للمسارات الحساسة (`/auth/login`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/2fa/`) الافتراضي 20، و`RateLimiting:WindowSeconds` الافتراضي 60. يجب أن تكون القيم موجبة؛ الكود يطبق `Math.Max(1, ...)`.
+### أ. HTTP Global & Concurrency Rate Limiting (`ProductHostExtensions.cs`)
 
-## 4. Email, Platform MFA & Data Protection
+| المفتاح | الافتراضي | الوصف والتحقق |
+|---|---|---|
+| `RateLimiting:PermitLimit` | `120` | الحد العام لكل نافذة (`>= 1` عبر `RateLimitingOptionsValidator`) |
+| `RateLimiting:AuthPermitLimit` | `20` | حد المسارات الحساسة (`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/confirm-email`, `/auth/resend-confirmation`, `/auth/2fa/`) |
+| `RateLimiting:WindowSeconds` | `60` | طول النافذة بالثواني (`>= 1`) |
+| `RateLimiting:ExpensiveConcurrencyLimit` | `20` | حد التزامن لسياسة `"expensive-order"` (`>= 1`) |
+
+### ب. Account Rate Limiting (`DependencyInjection.cs`, `InMemoryAccountRateLimiter.cs`, `RedisAccountRateLimiter.cs`)
+
+| المفتاح | الافتراضي | الوصف والتحقق |
+|---|---|---|
+| `RateLimiting:AccountAuthPermitLimit` | `10` | حد محاولات المصادقة لكل حساب+IP (`>= 1`) |
+| `RateLimiting:AccountGlobalPermitLimit` | `30` | الحد العام لكل حساب عبر جميع IPs (`>= 1`) |
+| `RateLimiting:HmacKeyBase64` | اختياري | مفتاح HMAC-SHA256 بترميز Base64 (`>= 32` بايت) لتسمية مفاتيح الحصص؛ إذا غاب يُولّد مفتاح عشوائي عند التشغيل |
+| `RateLimiting:UseRedis` | `false` في `AccountRateLimitingOptions` (انظر سلوك الاختيار أدناه) | يتحكم في اختيار `RedisAccountRateLimiter` مقابل `InMemoryAccountRateLimiter` |
+| `RateLimiting:RedisConnectionString` (أو `ConnectionStrings:Redis`) | غير محدد | سلسلة اتصال Redis؛ تُقرأ من `RateLimiting:RedisConnectionString` ثم `ConnectionStrings:Redis` |
+
+**آلية اختيار المحدّد في `DependencyInjection.cs`:**
+- إذا كان `RateLimiting:UseRedis` مضبوطاً صراحة إلى `"false"`, يستخدم `InMemoryAccountRateLimiter`.
+- خارج `Development` (بما فيها `Production`)، يستخدم `RedisAccountRateLimiter` افتراضياً ما لم يُعطل صراحة بـ `"false"`. وعند عدم اتصال Redis يفشل بشكل مغلق (`RateLimitServiceUnavailableException`).
+- في `Development`، يستخدم `InMemoryAccountRateLimiter` ما لم يكن `RateLimiting:UseRedis=true` أو وُجدت سلسلة اتصال Redis.
+
+## 4. Breached Password Check (`BreachedPassword` / HIBP)
+
+> **ملاحظة:** اسم القسم الفعلي في الكود (`DependencyInjection.cs` و`HibpCompromisedPasswordChecker.cs`) هو `BreachedPassword`.
+
+| المفتاح | الافتراضي | الوصف والتحقق |
+|---|---|---|
+| `BreachedPassword:Enabled` | `false` | تفعيل فحص كلمات المرور عبر HIBP Pwned Passwords Range API v3 (k-Anonymity 5-char SHA-1 prefix + `Add-Padding: true`)؛ يفشل مغلقاً (`ServiceUnavailable`) عند التفعيل وفشل المصدر |
+| `BreachedPassword:BaseAddress` | `https://api.pwnedpasswords.com/` | يجب أن يكون URI مطلقاً بصيغة `https://` (`BreachedPasswordOptionsValidator`) |
+| `BreachedPassword:TimeoutMilliseconds` | `5000` | مهلة الطلب بالمللي ثانية (تُقيّد برمجياً بين `250` و`15000`) |
+
+## 5. Email, EmailOutbox, Platform MFA & Data Protection
+
+### أ. SMTP & Email (`EmailDelivery.cs`)
+
+| المفتاح | الافتراضي / القيد | المعنى |
+|---|---|---|
+| `Email:PublicBaseUrl` | إلزامي في `Production` (`https://`) | الأصل الموثوق لبناء روابط استعادة كلمة المرور وتوثيق البريد (بدون بيانات اعتماد أو query/fragment) |
+| `Email:SmtpHost` / `SmtpPort` / `EnableSsl` / `Username` / `Password` / `FromAddress` / `TimeoutSeconds` | `SmtpPort`: `587` (`1..65535`)، `EnableSsl`: `true`، `TimeoutSeconds`: `15` (`1..120`) | إعدادات SMTP للإرسال الفعلي؛ يجب توفير `Username` و`Password` معاً عند التفعيل، ويجب أن يكون `EnableSsl = true` في `Production` |
+| `Email:RequireConfiguredInProduction` | `true` | يفشل startup (fail-closed) في `Production` إذا غابت إعدادات SMTP أو `PublicBaseUrl` أو كان `EnableSsl = false` |
+
+### ب. Email Outbox (`EmailOutboxOptions.cs`, `EmailOutboxProcessor.cs`)
+
+| المفتاح | الافتراضي | النطاق المسموح (`ValidateOnStart`) |
+|---|---|---|
+| `EmailOutbox:PollIntervalMilliseconds` | `2000` | `10..60000` |
+| `EmailOutbox:MaxConcurrentDeliveries` | `4` | `1..32` |
+| `EmailOutbox:MaxAttempts` | `5` | `1..20` |
+| `EmailOutbox:LeaseSeconds` | `150` | بين `Email:TimeoutSeconds + 15` و`3600` |
+| `EmailOutbox:MinimumResponseMilliseconds` | `100` | `0..5000` في `Development`، و`100..5000` خارجها |
+| `EmailOutbox:RetryDelaySeconds` | `[30, 120, 600, 1800]` | مصفوفة غير فارغة، كل عنصر `1..86400` ثانية |
+
+### ج. Email Cooldown, Platform MFA & Data Protection
 
 | المفتاح | المعنى |
 |---|---|
-| `Email:PublicBaseUrl` | الأصل الموثوق لبناء روابط استعادة كلمة المرور وتوثيق البريد (يجب أن يكون `https://` فقط في `Production` بدون بيانات اعتماد أو query/fragment) |
-| `Email:SmtpHost` / `SmtpPort` / `EnableSsl` / `Username` / `Password` / `FromAddress` / `TimeoutSeconds` | إعدادات SMTP للإرسال الفعلي في الإنتاج؛ يجب أن يكون `EnableSsl = true` في `Production` (`TimeoutSeconds` بين `1` و`120`، الافتراضي `15`) |
-| `Email:RequireConfiguredInProduction` | الافتراضي `true`؛ يفشل startup (fail-closed) في `Production` إذا غابت إعدادات SMTP أو `PublicBaseUrl` أو كان `EnableSsl = false` |
-| `EmailCooldown:FingerprintKeyBase64` | مفتاح HMAC-SHA256 (`64` بايت Base64 وفق توصية .NET `HMACSHA256`) لحساب بصمات `EmailCooldownReservations`؛ **إلزامي** وموحد عبر جميع النسخ في البيئات غير التطويرية عبر `ValidateOnStart()`، وفي `Development` فقط يستخدم بديلاً حتمياً بـ `64` بايت مع تحذير بدء التشغيل (`ADR-008`) |
-| `EmailCooldown:CleanupBatchSize` / `MaxCleanupBatchesPerSweep` | إعدادات تنظيف `MaintenanceBackgroundService` لصفوف `EmailCooldownReservations` المنتهية (`NextAllowedAtUtc <= SYSUTCDATETIME()`): الافتراضي `500` صف/دفعة (`1..500`) و`10` دفعات/جولة (`1..10`)؛ حدود تشغيلية خاصة بـ RetailFlow متوافقة مع ميزانية تنظيف Checkout وتفشل `ValidateOnStart()` وتفرض `ArgumentOutOfRangeException` في دالة التنظيف دون تقليص صامت (`Math.Max`/`Math.Clamp`) |
-| `EmailCooldown:PasswordReset` / `EmailCooldown:EmailConfirmation` (`PerAccountSeconds`, `PerRecipientSeconds`) | مهلتا cooldown المستقلتان بالثواني لكل غرض: الافتراضي `60` ثانية لكل من الحساب والمستلم، ضمن النطاق `1..1800` (حد أقصى خاص بـ RetailFlow مرتبط بعمر رمز البريد البالغ 30 دقيقة في `DependencyInjection.cs` — تجب مراجعته عند تغيير عمر الرمز) |
-| `PlatformSecurity:RequireAdminMfa` | الافتراضي `true`؛ يمنع `PlatformAdmin` غير المسجّل أو غير المتحقق بـ MFA من `/api/platform/stores/*` وعمليات إدارة MFA الحساسة، ويرفض بدء التشغيل في `Production` إذا عُيّن إلى `false` عبر `PlatformSecurityOptionsValidator`. يصدر `amr=mfa` على مستوى الجلسة فقط بعد تحقق TOTP/Recovery Code (ولا يُمنح تلقائياً من `TwoFactorEnabled` في `RetailFlowClaimsPrincipalFactory`)، ويُبطَل أي `SessionTicket` آخر عند تفعيل MFA أو استبدالها أو تعطيلها أو إعادة توليد Recovery Codes (`ValidationInterval = TimeSpan.Zero` + `OnRefreshingPrincipal`). ملاحظة أمنية: TOTP وحده غير مقاوم للتصيد (Phishing-resistant) دون Passkeys/FIDO2 |
-| `DataProtection:CertificatePath` / `CertificatePassword` / `CertificateThumbprint` | شهادة X.509 (PKCS#12 مع مفتاح خاص وصلاحية سارية ومطابقة thumbprint اختيارية) لتشفير مفاتيح Data Protection في SQL Server (`DataProtectionSetup.cs`) |
-| `DataProtection:PreviousCertificates` | قائمة شهادات سابقة (`CertificatePath` / `CertificatePassword` / `CertificateThumbprint`) لفك تشفير المفاتيح التاريخية أثناء تدوير الشهادة عبر `RetailFlowCertificateResolver` (`ICertificateResolver`) |
-| `DataProtection:DefaultKeyLifetimeDays` | عمر المفتاح الافتراضي بالأيام (الافتراضي `90`، مقيد بين `7` و`365`) |
-| `DataProtection:RequireCertificateInProduction` | الافتراضي `true`؛ شهادة X.509 إلزامية في `Production` ولا يمكن تعطيلها (`false` يفشل `ValidateOnStart`) |
-| سياسة كلمات المرور (`DependencyInjection.cs` / `RetailFlowPasswordValidator.cs`) | الحد الأدنى `15` حرفاً والحد الأقصى `1024` حرفاً، تطبيع Unicode NFC، حظر كلمات المرور الشائعة/الأنماط المتكررة، قفل الحساب بعد `5` محاولات لمدة `15` دقيقة |
+| `EmailCooldown:FingerprintKeyBase64` | مفتاح HMAC-SHA256 (`64` بايت Base64) لبصمات `EmailCooldownReservations`؛ **إلزامي** وموحد عبر جميع النسخ خارج `Development` عبر `ValidateOnStart()`، وفي `Development` فقط يستخدم بديلاً حتمياً مع تحذير بدء التشغيل (`ADR-008`) |
+| `EmailCooldown:CleanupBatchSize` / `MaxCleanupBatchesPerSweep` | الافتراضي `500` صف/دفعة (`1..500`) و`10` دفعات/جولة (`1..10`) |
+| `EmailCooldown:PasswordReset` / `EmailCooldown:EmailConfirmation` (`PerAccountSeconds`, `PerRecipientSeconds`) | الافتراضي `60` ثانية ضمن النطاق `1..1800` |
+| `PlatformSecurity:RequireAdminMfa` | الافتراضي `true`؛ يمنع `PlatformAdmin` غير المسجّل أو غير المتحقق بـ MFA من `/api/platform/stores/*` وعمليات إدارة MFA الحساسة، ويرفض بدء التشغيل خارج `Development` إذا عُيّن إلى `false` عبر `PlatformSecurityOptionsValidator` |
+| `DataProtection:CertificatePath` / `CertificatePassword` / `CertificateThumbprint` | شهادة X.509 لتشفير مفاتيح Data Protection في SQL Server (`DataProtectionSetup.cs`) |
+| `DataProtection:PreviousCertificates` | قائمة شهادات سابقة لفك تشفير المفاتيح التاريخية أثناء تدوير الشهادة |
+| `DataProtection:DefaultKeyLifetimeDays` | الافتراضي `90` (مقيد بين `7` و`365`) |
+| `DataProtection:RequireCertificateInProduction` | الافتراضي `true`؛ شهادة X.509 إلزامية في `Production` |
+| سياسة كلمات المرور (`DependencyInjection.cs` / `RetailFlowPasswordValidator.cs`) | الحد الأدنى `15` حرفاً والأقصى `1024`، تطبيع Unicode NFC، قفل الحساب بعد `5` محاولات لمدة `15` دقيقة، صلاحية رمز البريد `30` دقيقة |
 
-## 5. Cookie/session
+## 6. Cookie / Session
 
-قيمة 12 ساعة وSlidingExpiration محددة في `ProductHostExtensions.cs` وليست مفتاحاً مقروءاً من config الحالي. أي تحويل لها إلى configuration يجب أن يرافقه validation واختبارات.
+قيمة `12` ساعة و`SlidingExpiration = true` واسم الكوكي `__Host-RetailFlow.Session` محددة برمجياً في `ProductHostExtensions.cs` وليست مفاتيح مقروءة من config الحالي.
 
-## 5. Secrets
+## 7. Secrets
 
-- لا تضع connection strings أو password أو Data Protection key material في Git.
+- لا تضع connection strings أو passwords أو Redis credentials أو Data Protection key material في Git.
 - استخدم Secret Manager محلياً وmanaged secret store للبيئات الحية.
 - امنع طباعة ticket values وpassword hashes وPII في logs.
 - دوّر credentials وفق سياسة موثقة.
 
-## 6. Configuration example (placeholders only)
+## 8. Configuration example (placeholders only)
 
 ```json
 {
   "ConnectionStrings": {
-    "RetailFlow": "<SECRET_STORE_OR_LOCAL_SQL_CONNECTION>"
+    "RetailFlow": "<SECRET_STORE_OR_LOCAL_SQL_CONNECTION>",
+    "Redis": "<SECRET_STORE_REDIS_CONNECTION>"
   },
   "AllowedHosts": "<EXPLICIT_HOSTNAME>"
 }

@@ -1,5 +1,10 @@
 # معيار إدارة التوثيق
 
+**الحالة:** Reviewed  
+**تاريخ التحديث:** `2026-12-04`  
+**الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd` *(+ uncommitted local changes)*  
+**المالك الوظيفي:** Engineering & Architecture Governance
+
 ## 1. الغرض
 
 إنشاء مصدر معرفة تقني واحد يتبع النظام الفعلي، ويفصل الحقيقة المنفذة عن الهدف المستقبلي والتجربة والافتراض. تُحفظ الوثائق بجانب الكود في Version Control، وتُحدّث ضمن نفس Pull Request الذي يغيّر السلوك أو العقد أو البيانات.
@@ -59,6 +64,6 @@ README سابق أو ملف تخطيط لا يُعتبر دليلاً على ا�
 
 ## 7. مبادئ المراجعة
 
-كل تغيير توثيقي يمر بمراجعة: دقة المسارات، اتساق أسماء الأدوار والحالات، تزامن API مع الكود، صلاحية Mermaid، عدم تسويق Open Decisions كحقائق، وعدم الادعاء بالامتثال دون Verification Evidence.
+كل تغيير توثيقي يمر بمراجعة: دقة المسارات، اتساق أسماء الأدوار والحالات، تزامن API مع الكود، صلاحية Mermaid (مع اقتباس التسميات التي تحتوي أقواساً أو أقواساً مربعة مثل `id["Label (Info)"]`)، عدم تسويق Open Decisions كحقائق، وعدم الادعاء بالامتثال دون Verification Evidence.
 
-**المراجع المنهجية:** C4 Model، وArchitecture Decision Records لدى DfE/Thoughtworks. راجع `11-references/Standards-and-References.md`.
+**المراجع المنهجية:** C4 Model، وArchitecture Decision Records لدى DfE/Thoughtworks، وعقد الوكلاء في `AGENTS.md`. راجع `11-references/Standards-and-References.md`.

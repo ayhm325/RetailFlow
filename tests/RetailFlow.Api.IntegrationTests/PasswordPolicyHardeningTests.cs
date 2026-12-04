@@ -113,14 +113,17 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
                 new RegisterCustomerCommand($"u14-{slug}@test.local", "User 14", "FourteenChar12"));
             Assert.False(reg14.IsSuccessStatusCode);
 
-            // Exactly 15 chars -> accepted
+            // Exactly 15 chars -> accepted (200 OK, non-enumerating; confirm email before login)
             var custEmail = $"u15-{slug}@test.local";
-            using var reg15 = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(custEmail, "User 15", "FifteenCharPass"));
-            Assert.Equal(HttpStatusCode.Created, reg15.StatusCode);
-            var custDto = await reg15.Content.ReadFromJsonAsync<AuthenticatedUserDto>();
-            createdUserIds.Add(custDto!.UserId);
+            var custDto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                store.Id,
+                custEmail,
+                "User 15",
+                "FifteenCharPass");
+            createdUserIds.Add(custDto.UserId);
 
             // Merchant owner provisioning rejects < 15 chars and accepts >= 15 chars
             await using (var scope = factory.Services.CreateAsyncScope())
@@ -189,16 +192,15 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
             for (var i = 0; i < passwords.Length; i++)
             {
                 var email = $"comp{i}-{slug}@test.local";
-                using var reg = await client.PostAsJsonAsync(
-                    $"/api/stores/{slug}/auth/register",
-                    new RegisterCustomerCommand(email, $"User {i}", passwords[i]));
-                Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
-                createdUserIds.Add((await reg.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId);
-
-                using var login = await client.PostAsJsonAsync(
-                    $"/api/stores/{slug}/auth/login",
-                    new LoginCommand(email, passwords[i]));
-                Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+                var dto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                    factory.Services,
+                    client,
+                    slug,
+                    store.Id,
+                    email,
+                    $"User {i}",
+                    passwords[i]);
+                createdUserIds.Add(dto.UserId);
             }
         }
         finally
@@ -224,16 +226,15 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
             // Arabic passphrase
             var arabicEmail = $"ar-{slug}@test.local";
             const string arabicPass = "كلمة مرور عربية قوية جداً 2026";
-            using var regAr = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(arabicEmail, "Arabic User", arabicPass));
-            Assert.Equal(HttpStatusCode.Created, regAr.StatusCode);
-            createdUserIds.Add((await regAr.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId);
-
-            using var loginAr = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/login",
-                new LoginCommand(arabicEmail, arabicPass));
-            Assert.Equal(HttpStatusCode.OK, loginAr.StatusCode);
+            var arDto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                store.Id,
+                arabicEmail,
+                "Arabic User",
+                arabicPass);
+            createdUserIds.Add(arDto.UserId);
 
             // NFD register -> NFC login consistency
             var uniEmail = $"uni-{slug}@test.local";
@@ -244,42 +245,51 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
             using var regUni = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/register",
                 new RegisterCustomerCommand(uniEmail, "Unicode User", decomposed));
-            Assert.Equal(HttpStatusCode.Created, regUni.StatusCode);
-            createdUserIds.Add((await regUni.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId);
+            Assert.Equal(HttpStatusCode.OK, regUni.StatusCode);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, store.Id, uniEmail);
 
             using var loginUni = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/login",
                 new LoginCommand(uniEmail, composed));
             Assert.Equal(HttpStatusCode.OK, loginUni.StatusCode);
+            createdUserIds.Add((await loginUni.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId);
 
-            // Max length 64 and 1024 without truncation, 1025 rejected
+            // Max length 64 and 128 Unicode code points without truncation, 129 rejected (D-02)
             var pass64 = new string('x', 63) + "A";
             var pass64WrongTail = new string('x', 63) + "B";
             var email64 = $"p64-{slug}@test.local";
-            using var reg64 = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(email64, "User 64", pass64));
-            Assert.Equal(HttpStatusCode.Created, reg64.StatusCode);
-            createdUserIds.Add((await reg64.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId);
+            var dto64 = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                store.Id,
+                email64,
+                "User 64",
+                pass64);
+            createdUserIds.Add(dto64.UserId);
 
             using var login64Wrong = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/login",
                 new LoginCommand(email64, pass64WrongTail));
             Assert.Equal(HttpStatusCode.Unauthorized, login64Wrong.StatusCode);
 
-            var pass1024 = string.Concat(Enumerable.Repeat("AbCd1234", 128));
-            Assert.Equal(1024, pass1024.Length);
-            var email1024 = $"p1024-{slug}@test.local";
-            using var reg1024 = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(email1024, "User 1024", pass1024));
-            Assert.Equal(HttpStatusCode.Created, reg1024.StatusCode);
-            createdUserIds.Add((await reg1024.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId);
+            var pass128 = string.Concat(Enumerable.Repeat("AbCd1234", 16));
+            Assert.Equal(128, pass128.Length);
+            var email128 = $"p128-{slug}@test.local";
+            var dto128 = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                store.Id,
+                email128,
+                "User 128",
+                pass128);
+            createdUserIds.Add(dto128.UserId);
 
-            using var reg1025 = await client.PostAsJsonAsync(
+            using var reg129 = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand($"p1025-{slug}@test.local", "User 1025", pass1024 + "Z"));
-            Assert.False(reg1025.IsSuccessStatusCode);
+                new RegisterCustomerCommand($"p129-{slug}@test.local", "User 129", pass128 + "Z"));
+            Assert.False(reg129.IsSuccessStatusCode);
         }
         finally
         {
@@ -322,11 +332,15 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
             // Strong passphrase containing "retailflow" as an ordinary word is ACCEPTED (no substring false positive)
             var okEmail = $"ok-{slug}@test.local";
             const string strongWithWord = "blue mountain retailflow horizon";
-            using var regOk = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(okEmail, "Valid User", strongWithWord));
-            Assert.Equal(HttpStatusCode.Created, regOk.StatusCode);
-            createdUserIds.Add((await regOk.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId);
+            var okDto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                store.Id,
+                okEmail,
+                "Valid User",
+                strongWithWord);
+            createdUserIds.Add(okDto.UserId);
 
             // Online guessing protection: 5 failed attempts -> generic 401 Unauthorized (lockout enforced without enumeration per SEC-03)
             for (var attempt = 0; attempt < 5; attempt++)
@@ -358,6 +372,7 @@ public sealed class PasswordPolicyHardeningTests : IClassFixture<CatalogSqlTestF
                     DisplayName = "Legacy Short User",
                     StoreId = store.Id,
                     IsActive = true,
+                    EmailConfirmed = true,
                     SecurityStamp = Guid.NewGuid().ToString("N"),
                     ConcurrencyStamp = Guid.NewGuid().ToString("N"),
                     CreatedAtUtc = DateTimeOffset.UtcNow

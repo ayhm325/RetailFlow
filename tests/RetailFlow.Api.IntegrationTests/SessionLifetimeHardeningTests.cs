@@ -90,11 +90,15 @@ public sealed class SessionLifetimeHardeningTests : IClassFixture<CatalogSqlTest
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
-            var reg = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand($"idle-{slug}@test.local", "Idle User", "IdlePassphrase!2026"));
-            Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
-            userId = (await reg.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+            var regDto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                storeId,
+                $"idle-{slug}@test.local",
+                "Idle User",
+                "IdlePassphrase!2026");
+            userId = regDto.UserId;
 
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/stores/{slug}/cart")).StatusCode);
 
@@ -152,6 +156,7 @@ public sealed class SessionLifetimeHardeningTests : IClassFixture<CatalogSqlTest
                     DisplayName = "Abs Admin",
                     StoreId = null,
                     IsActive = true,
+                    EmailConfirmed = true,
                     CreatedAtUtc = clock.GetUtcNow()
                 };
                 Assert.True((await userManager.CreateAsync(admin, password)).Succeeded);

@@ -38,6 +38,9 @@ internal sealed class StoreSettingsConfiguration : IEntityTypeConfiguration<Stor
         builder.Property(x => x.FulfillmentAddress)
             .HasMaxLength(500);
 
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
+
         builder.HasOne<Store>()
             .WithOne(x => x.Settings)
             .HasForeignKey<StoreSettings>(x => x.StoreId)

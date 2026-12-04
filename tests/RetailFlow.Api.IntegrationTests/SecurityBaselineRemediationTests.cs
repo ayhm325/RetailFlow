@@ -51,13 +51,16 @@ public sealed class SecurityBaselineRemediationTests : IClassFixture<CatalogSqlT
             using var okResp = await client.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/register",
                 new { email = $"cust-{suffix}@example.com", displayName = "Customer", password = validPass });
-            Assert.Equal(HttpStatusCode.Created, okResp.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, okResp.StatusCode);
+            Assert.False(okResp.Headers.Contains("Set-Cookie"));
 
             using var freshClient = _fixture.CreateHttpsClient();
             using var dupResp = await freshClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/register",
                 new { email = $"cust-{suffix}@example.com", displayName = "Customer", password = validPass });
-            Assert.Equal(HttpStatusCode.Conflict, dupResp.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, dupResp.StatusCode);
+            Assert.False(dupResp.Headers.Contains("Set-Cookie"));
+            Assert.Equal(await okResp.Content.ReadAsStringAsync(), await dupResp.Content.ReadAsStringAsync());
         }
         finally
         {

@@ -400,6 +400,10 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
 
         try
         {
+            using (var confirmAdminScope = _fixture.CreateAsyncScope())
+            {
+                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmAdminScope.ServiceProvider, null, adminEmail);
+            }
             using (var adminLogin = await adminClient.PostAsJsonAsync("/api/platform/auth/login", new LoginCommand(adminEmail, "Adm1nPassphrase!99")))
                 Assert.Equal(HttpStatusCode.OK, adminLogin.StatusCode);
 
@@ -418,6 +422,10 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
                 $"/api/platform/stores/{store.Id}/merchant-owner",
                 new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1")))
                 Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
+            using (var confirmMerchScope = _fixture.CreateAsyncScope())
+            {
+                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmMerchScope.ServiceProvider, store.Id, merchantEmail);
+            }
 
             using (var merchLogin = await merchantClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/login",
@@ -442,10 +450,14 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
             Assert.Equal(HttpStatusCode.Created, prodResp.StatusCode);
             var product = (await prodResp.Content.ReadFromJsonAsync<MerchantProductDto>(JsonOptions))!;
 
-            using (var custReg = await customerClient.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand($"cust-wp04-{suffix}@example.com", "Customer", "CustPassphrase!1")))
-                Assert.Equal(HttpStatusCode.Created, custReg.StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                customerClient,
+                store.Slug,
+                store.Id,
+                $"cust-wp04-{suffix}@example.com",
+                "Customer",
+                "CustPassphrase!1");
 
             using (var addCartResp = await customerClient.PutAsJsonAsync(
                 $"/api/stores/{store.Slug}/cart/items",

@@ -14,13 +14,14 @@ RetailFlow هو Product Host لإدارة متاجر متعددة (multi-store /
 | MerchantOwner | يدير إعدادات المتجر والكتالوج والمخزون والطلبات | `MerchantOwner` |
 | PlatformAdmin | ينشئ المتاجر ويوافق/يرفض/يعلق المتاجر وينشئ حساب مالك متجر | `PlatformAdmin` |
 
-**CODE:** `src/RetailFlow.Domain/Identity/AppRole.cs`, `src/RetailFlow.Infrastructure/Identity/RetailFlowIdentityUser.cs`, `src/RetailFlow.Api/Hosting/ProductHostExtensions.cs`, `AuthEndpoints.cs`, `MerchantEndpoints.cs`, `PlatformAdminEndpoints.cs`.
+**CODE:** `src/RetailFlow.Domain/Identity/AppRole.cs`, `src/RetailFlow.Infrastructure/Identity/RetailFlowIdentityUser.cs`, `src/RetailFlow.Api/Hosting/ProductHostExtensions.cs`, `src/RetailFlow.Api/Auth/AuthEndpoints.cs`, `src/RetailFlow.Api/Merchant/MerchantEndpoints.cs`, `src/RetailFlow.Api/Platform/PlatformAdminEndpoints.cs`.
 
 ## 3. الحدود الحالية والقرارات المعتمدة
 
 - **نطاق MVP التجاري (`ADR-007`):** الهدف بناء MVP تجاري قابل للإنتاج (ليس Demo)، مع قصر الدفع على `COD` في هذه المرحلة دون بناء بوابة دفع إلكتروني، مع الحفاظ على فصل محاور الدفع والطلب للتوسع مستقبلاً.
-- **الواجهة المستهدفة (`ADR-007`):** الواجهة المستقبلية `React` ستُستضاف داخل ASP.NET Core Product Host بنمط Same-Origin؛ وحتى الآن لم يظهر كود React/TypeScript في المستودع (يوجد SPA fallback في `Program.cs` لتقديم `wwwroot/index.html` عند توفره).
-- **البريد الإلكتروني:** `SmtpEmailSender` و`IRetailFlowEmailSender` منفذان لدعم استعادة كلمة المرور وتأكيد البريد، لكن إعدادات SMTP الإنتاجية لا تزال معلقة قبل التشغيل الحي (`GAP-009`).
+- **الواجهة المستهدفة (`ADR-007`):** الواجهة المستقبلية `React` ستُستضاف داخل ASP.NET Core Product Host بنمط Same-Origin؛ وحتى الآن لم يظهر كود React/TypeScript في المستودع (يوجد SPA fallback في `ProductHostExtensions.cs` لتقديم `wwwroot/index.html` عند توفره).
+- **البريد الإلكتروني (`ADR-008`, `ADR-009`):** تم تنفيذ `EmailOutbox` الموثوق في SQL (`EmailOutboxProcessor`, `EmailOutboxRetentionProcessor`, `EmailOutboxHealthCheck`) مع `SqlEmailCooldownStore` و`SmtpEmailSender`/`IRetailFlowEmailSender` لدعم تأكيد البريد واستعادة كلمة المرور؛ بينما لا يزال اختيار مزود البريد الإنتاجي وتزويد إعداداته معلقاً (`D-06` / `GAP-009`).
+- **الضوابط الأمنية المنفذة (`Stage 2 D-01..D-04`):** يشمل التنفيذ الحالي تأكيد البريد الإلزامي (`RequireConfirmedEmail = true`)، التسجيل غير الكاشف (`200 OK`)، سياسة كلمات المرور (`15..128` Unicode code points + `NFC` + فحص HIBP k-anonymity بمهلة 5 ثوانٍ)، وتحديد المعدل الموزع عبر Redis بنمط fail-closed في الإنتاج.
 - لا يوجد دليل على تكامل شحن خارجي أو SMS أو تقارير مالية أو مخزون متعدد المستودعات.
 - `IdentitySpike` و`SessionTransportSpike` مشاريع مستقلة للتجارب؛ لا تخلطها مع مسار Product Host.
 

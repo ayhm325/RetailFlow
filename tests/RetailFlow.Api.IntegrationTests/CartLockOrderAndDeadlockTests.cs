@@ -610,6 +610,152 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
         }
     }
 
+    [Fact]
+    public async Task ConcurrentCrossCustomerCheckout_WithSharedInventoryInOppositeOrder_RemainsConsistentAndCapturesDeadlockIfAny()
+    {
+        var (storeId, productAId, productBId, customer1Id) = await SetupStoreProductsAndCustomerAsync();
+        var customer2Id = Guid.NewGuid();
+
+        try
+        {
+            await using (var seedScope1 = _fixture.CreateAsyncScope())
+            {
+                var cartSvc1 = seedScope1.ServiceProvider.GetRequiredService<ICartService>();
+                await cartSvc1.UpsertItemAsync(storeId, customer1Id, new UpsertCartItemCommand(productAId, 2), CancellationToken.None);
+                await cartSvc1.UpsertItemAsync(storeId, customer1Id, new UpsertCartItemCommand(productBId, 1), CancellationToken.None);
+            }
+
+            await using (var seedScope2 = _fixture.CreateAsyncScope())
+            {
+                var cartSvc2 = seedScope2.ServiceProvider.GetRequiredService<ICartService>();
+                await cartSvc2.UpsertItemAsync(storeId, customer2Id, new UpsertCartItemCommand(productBId, 2), CancellationToken.None);
+                await cartSvc2.UpsertItemAsync(storeId, customer2Id, new UpsertCartItemCommand(productAId, 1), CancellationToken.None);
+            }
+
+            using var sqlGate = new Barrier(2);
+            var gate1 = new SqlCommandGateInterceptor("UPDATE [InventoryItems]", sqlGate);
+            var gate2 = new SqlCommandGateInterceptor("UPDATE [InventoryItems]", sqlGate);
+            var key1 = $"cross-c1-{Guid.NewGuid():N}";
+            var key2 = $"cross-c2-{Guid.NewGuid():N}";
+
+            async Task<(Guid CustomerId, string Key, CheckoutResult? Result, Exception? Error)> RunCheckoutAsync(
+                Guid customerId,
+                string key,
+                SqlCommandGateInterceptor gate)
+            {
+                await using var scope = _fixture.CreateAsyncScope();
+                await using var db = CreateInterceptedDbContext(gate);
+                var scopeFactory = scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>();
+                var svc = new CheckoutService(
+                    db,
+                    scopeFactory,
+                    new ListLogger<CheckoutService>(),
+                    TimeProvider.System);
+
+                try
+                {
+                    var result = await svc.CheckoutAsync(
+                        storeId,
+                        customerId,
+                        key,
+                        new CheckoutCommand(FulfillmentMode.Pickup, null, null),
+                        CancellationToken.None);
+                    return (customerId, key, result, null);
+                }
+                catch (Exception ex)
+                {
+                    return (customerId, key, null, ex);
+                }
+            }
+
+            var outcomes = await Task.WhenAll(
+                RunCheckoutAsync(customer1Id, key1, gate1),
+                RunCheckoutAsync(customer2Id, key2, gate2));
+
+            var deadlockVictims = 0;
+            var conflictCount = 0;
+            var createdCount = 0;
+            foreach (var outcome in outcomes)
+            {
+                if (outcome.Error is not null)
+                {
+                    var sqlEx = outcome.Error as SqlException ?? outcome.Error.InnerException as SqlException;
+                    Assert.NotNull(sqlEx);
+                    Assert.Equal(1205, sqlEx!.Number);
+                    deadlockVictims++;
+                }
+                else
+                {
+                    Assert.NotNull(outcome.Result);
+                    if (outcome.Result!.Status == CheckoutOutcomeStatus.Created)
+                    {
+                        createdCount++;
+                    }
+                    else if (outcome.Result.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
+                    {
+                        conflictCount++;
+                    }
+                    else
+                    {
+                        Assert.Fail($"Unexpected CheckoutOutcomeStatus: {outcome.Result.Status}");
+                    }
+                }
+            }
+
+            Assert.Equal(2, createdCount + conflictCount + deadlockVictims);
+            Assert.True(createdCount >= 1, "At least one concurrent checkout must succeed.");
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var orders = await verifyDb.Orders
+                .Include(o => o.Items)
+                .Where(o => o.StoreId == storeId)
+                .ToListAsync();
+            Assert.Equal(createdCount, orders.Count);
+
+            var reservedByProduct = await verifyDb.InventoryItems
+                .AsNoTracking()
+                .Where(ii => ii.StoreId == storeId && (ii.ProductId == productAId || ii.ProductId == productBId))
+                .ToDictionaryAsync(ii => ii.ProductId, ii => ii.Reserved);
+
+            foreach (var productId in new[] { productAId, productBId })
+            {
+                var expectedReserved = orders
+                    .SelectMany(o => o.Items)
+                    .Where(oi => oi.ProductId == productId && oi.ReservationStatus == InventoryReservationStatus.Active)
+                    .Sum(oi => oi.Quantity);
+                Assert.Equal(expectedReserved, reservedByProduct[productId]);
+            }
+
+            foreach (var outcome in outcomes)
+            {
+                var claim = await verifyDb.CheckoutRequests
+                    .AsNoTracking()
+                    .SingleAsync(r => r.StoreId == storeId && r.IdempotencyKey == outcome.Key);
+                var remainingCartItems = await verifyDb.CartItems
+                    .AsNoTracking()
+                    .CountAsync(ci => ci.StoreId == storeId &&
+                                      verifyDb.Carts.Any(c => c.Id == ci.CartId && c.CustomerId == outcome.CustomerId));
+
+                if (outcome.Error is not null || outcome.Result?.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
+                {
+                    Assert.Equal(CheckoutRequestStatus.Failed, claim.Status);
+                    Assert.Null(claim.OrderId);
+                    Assert.Equal(2, remainingCartItems);
+                }
+                else
+                {
+                    Assert.Equal(CheckoutRequestStatus.Completed, claim.Status);
+                    Assert.NotNull(claim.OrderId);
+                    Assert.Equal(0, remainingCartItems);
+                }
+            }
+        }
+        finally
+        {
+            await CleanupAsync(storeId);
+        }
+    }
+
     private static void AssertOrder(List<string> statements, string expectedParentToken, string expectedChildToken)
     {
         var parentIdx = statements.FindIndex(s => s.Contains(expectedParentToken, StringComparison.OrdinalIgnoreCase));

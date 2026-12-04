@@ -60,11 +60,15 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
                 new CheckoutCommand(FulfillmentMode.Delivery, null, "Amman"));
             Assert.Equal(HttpStatusCode.Unauthorized, unauthCheckout.StatusCode);
 
-            // 2. Register Customer (sets __Host-RetailFlow.Session cookie)
-            using var regResp = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand($"cust-{suffix}@example.com", "Customer One", "Str0ngPassphrase!1"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+            // 2. Register, confirm, and sign in Customer (sets __Host-RetailFlow.Session cookie)
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                client,
+                store.Slug,
+                store.Id,
+                $"cust-{suffix}@example.com",
+                "Customer One",
+                "Str0ngPassphrase!1");
 
             // 3. Authenticated unsafe POST WITHOUT X-CSRF: 1 -> 403 ProblemDetails
             using var missingCsrf = await client.PostAsJsonAsync(
@@ -142,6 +146,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
                 DisplayName = "Platform Admin",
                 StoreId = null,
                 IsActive = true,
+                EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
             var created = await userManager.CreateAsync(admin, "Adm1nPassphrase!99");
@@ -188,6 +193,10 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
                 $"/api/platform/stores/{storeA.Id}/merchant-owner",
                 new CreateMerchantUserCommand(merchantEmail, "Merchant A", "MerchPassphrase!1"));
             Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
+            using (var confirmScope = _fixture.CreateAsyncScope())
+            {
+                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, storeA.Id, merchantEmail);
+            }
 
             // 2. Merchant A logs in, creates Zone, Category, Product (OnHand = 10)
             using var merchantClient = _fixture.CreateHttpsClient();
@@ -222,14 +231,18 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
             Assert.Equal(HttpStatusCode.Created, prodResp.StatusCode);
             var product = await prodResp.Content.ReadFromJsonAsync<MerchantProductDto>(JsonOptions);
 
-            // 3. Customer registers in Store A, adds 2 units to Cart, and checks out with Idempotency-Key
+            // 3. Customer registers, confirms, and logs in Store A, adds 2 units to Cart, and checks out with Idempotency-Key
             using var customerClient = _fixture.CreateHttpsClient();
             customerClient.DefaultRequestHeaders.Add("X-CSRF", "1");
 
-            using var custReg = await customerClient.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/register",
-                new RegisterCustomerCommand($"cust2-{suffix}@example.com", "Customer Two", "CustPassphrase!1"));
-            Assert.Equal(HttpStatusCode.Created, custReg.StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                customerClient,
+                storeA.Slug,
+                storeA.Id,
+                $"cust2-{suffix}@example.com",
+                "Customer Two",
+                "CustPassphrase!1");
 
             using var cartResp = await customerClient.PutAsJsonAsync(
                 $"/api/stores/{storeA.Slug}/cart/items",
@@ -403,10 +416,14 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
             using var client = _fixture.CreateHttpsClient();
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
-            using var reg = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand($"atomic-{suffix}@example.com", "Atomic User", "Str0ngPassphrase!1"));
-            Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                client,
+                store.Slug,
+                store.Id,
+                $"atomic-{suffix}@example.com",
+                "Atomic User",
+                "Str0ngPassphrase!1");
 
             await client.PutAsJsonAsync($"/api/stores/{store.Slug}/cart/items", new UpsertCartItemCommand(prod1.Id, 2));
             await client.PutAsJsonAsync($"/api/stores/{store.Slug}/cart/items", new UpsertCartItemCommand(prod2.Id, 2));

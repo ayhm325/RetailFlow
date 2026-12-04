@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using RetailFlow.Infrastructure.Persistence;
@@ -5,7 +6,7 @@ using RetailFlow.Infrastructure.Persistence;
 namespace RetailFlow.Api.Hosting;
 
 /// <summary>
-/// Verifies SQL Server connectivity for the /health/ready endpoint.
+/// Verifies SQL Server connectivity and checks for pending migrations for /health/ready.
 /// </summary>
 public sealed class DatabaseReadinessHealthCheck : IHealthCheck
 {
@@ -23,9 +24,23 @@ public sealed class DatabaseReadinessHealthCheck : IHealthCheck
         try
         {
             var canConnect = await _dbContext.Database.CanConnectAsync(cancellationToken);
-            return canConnect
-                ? HealthCheckResult.Healthy("Database connection succeeded.")
-                : HealthCheckResult.Unhealthy("Database readiness check failed.");
+            if (!canConnect)
+            {
+                return HealthCheckResult.Unhealthy("Database readiness check failed.");
+            }
+
+            if (_dbContext.Database.IsSqlServer())
+            {
+                var pending = (await _dbContext.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+                if (pending.Count > 0)
+                {
+                    return HealthCheckResult.Degraded(
+                        "Database connection succeeded, but pending migrations were detected.",
+                        data: new Dictionary<string, object> { ["pendingMigrationsCount"] = pending.Count });
+                }
+            }
+
+            return HealthCheckResult.Healthy("Database connection succeeded.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

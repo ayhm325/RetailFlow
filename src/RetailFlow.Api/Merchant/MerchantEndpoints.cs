@@ -28,6 +28,7 @@ public static class MerchantEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         var group = app.MapGroup("/api/stores/{slug}/merchant")
+            .WithTags("Merchant")
             .RequireAuthorization("MerchantOwner")
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>()
@@ -35,104 +36,311 @@ public static class MerchantEndpoints
 
         group.MapPut("/branding", async Task<IResult> (
             UpdateStoreBrandingCommand command,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var ok = await storeService.UpdateBrandingAsync(accessor.Current!.StoreId, command, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantStoreBrandingUpdated StoreId={StoreId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+            }
+
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
         group.MapPut("/addresses", async Task<IResult> (
             UpdateStoreAddressesCommand command,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantStoreService storeService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ok = await storeService.UpdateAddressesAsync(accessor.Current!.StoreId, command, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantStoreAddressesUpdated StoreId={StoreId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+            }
+
+            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+        });
+
+        group.MapPut("/fulfillment-options", async Task<IResult> (
+            UpdateFulfillmentOptionsCommand command,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantStoreService storeService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ok = await storeService.UpdateFulfillmentOptionsAsync(accessor.Current!.StoreId, command, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantFulfillmentOptionsUpdated StoreId={StoreId} DeliveryEnabled={DeliveryEnabled} PickupEnabled={PickupEnabled} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        command.DeliveryEnabled,
+                        command.PickupEnabled,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+            }
+
+            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+        });
+
+        group.MapGet("/delivery-zones", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
             CancellationToken ct) =>
         {
-            var ok = await storeService.UpdateAddressesAsync(accessor.Current!.StoreId, command, ct);
-            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+            var zones = await storeService.GetDeliveryZonesAsync(accessor.Current!.StoreId, ct);
+            return TypedResults.Ok(zones);
+        });
+
+        group.MapGet("/delivery-zones/{zoneId:guid}", async Task<IResult> (
+            Guid zoneId,
+            IStoreRequestContextAccessor accessor,
+            IMerchantStoreService storeService,
+            CancellationToken ct) =>
+        {
+            var zone = await storeService.GetDeliveryZoneByIdAsync(accessor.Current!.StoreId, zoneId, ct);
+            return zone is null ? TypedResults.NotFound() : TypedResults.Ok(zone);
         });
 
         group.MapPost("/delivery-zones", async Task<IResult> (
             CreateDeliveryZoneCommand command,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var zone = await storeService.CreateDeliveryZoneAsync(accessor.Current!.StoreId, command, ct);
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantDeliveryZoneCreated StoreId={StoreId} ZoneId={ZoneId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    zone.Id,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
             return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/delivery-zones", zone);
         });
 
         group.MapPut("/delivery-zones/{zoneId:guid}", async Task<IResult> (
             Guid zoneId,
             UpdateDeliveryZoneCommand command,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var zone = await storeService.UpdateDeliveryZoneAsync(accessor.Current!.StoreId, zoneId, command, ct);
-            return zone is null ? TypedResults.NotFound() : TypedResults.Ok(zone);
+            if (zone is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantDeliveryZoneUpdated StoreId={StoreId} ZoneId={ZoneId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    zone.Id,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
+            return TypedResults.Ok(zone);
         });
 
-        group.MapPost("/categories", async Task<IResult> (
-            CreateCategoryCommand command,
+        group.MapGet("/categories", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             CancellationToken ct) =>
         {
+            var categories = await catalogService.GetCategoriesAsync(accessor.Current!.StoreId, ct);
+            return TypedResults.Ok(categories);
+        });
+
+        group.MapGet("/categories/{categoryId:guid}", async Task<IResult> (
+            Guid categoryId,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            CancellationToken ct) =>
+        {
+            var category = await catalogService.GetCategoryByIdAsync(accessor.Current!.StoreId, categoryId, ct);
+            return category is null ? TypedResults.NotFound() : TypedResults.Ok(category);
+        });
+
+        group.MapPost("/categories", async Task<IResult> (
+            CreateCategoryCommand command,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
             var cat = await catalogService.CreateCategoryAsync(accessor.Current!.StoreId, command, ct);
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantCategoryCreated StoreId={StoreId} CategoryId={CategoryId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    cat.Id,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
             return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/catalog/categories", cat);
         });
 
         group.MapPut("/categories/{categoryId:guid}", async Task<IResult> (
             Guid categoryId,
             UpdateCategoryCommand command,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var cat = await catalogService.UpdateCategoryAsync(accessor.Current!.StoreId, categoryId, command, ct);
-            return cat is null ? TypedResults.NotFound() : TypedResults.Ok(cat);
+            if (cat is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantCategoryUpdated StoreId={StoreId} CategoryId={CategoryId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    cat.Id,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
+            return TypedResults.Ok(cat);
         });
 
         group.MapPost("/products", async Task<IResult> (
             CreateProductCommand command,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var product = await catalogService.CreateProductAsync(accessor.Current!.StoreId, command, ct);
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantProductCreated StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    product.Id,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
             return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/catalog/products/{product.Id}", product);
         });
 
         group.MapPut("/products/{productId:guid}", async Task<IResult> (
             Guid productId,
             UpdateProductCommand command,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var product = await catalogService.UpdateProductAsync(accessor.Current!.StoreId, productId, command, ct);
-            return product is null ? TypedResults.NotFound() : TypedResults.Ok(product);
+            if (product is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantProductUpdated StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    product.Id,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
+            return TypedResults.Ok(product);
         });
 
         group.MapPost("/products/{productId:guid}/publish", async Task<IResult> (
             Guid productId,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var ok = await catalogService.PublishProductAsync(accessor.Current!.StoreId, productId, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantProductPublished StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        productId,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+            }
+
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
         group.MapPost("/products/{productId:guid}/archive", async Task<IResult> (
             Guid productId,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ok = await catalogService.ArchiveProductAsync(accessor.Current!.StoreId, productId, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantProductArchived StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        productId,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+            }
+
+            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+        });
+
+        group.MapGet("/products", async Task<IResult> (
+            RetailFlow.Domain.Catalog.ProductStatus? status,
+            int? page,
+            int? pageSize,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             CancellationToken ct) =>
         {
-            var ok = await catalogService.ArchiveProductAsync(accessor.Current!.StoreId, productId, ct);
+            var products = await catalogService.GetProductsAsync(
+                accessor.Current!.StoreId,
+                status,
+                page ?? 1,
+                pageSize ?? 20,
+                ct);
+            return TypedResults.Ok(products);
+        });
+
+        group.MapGet("/products/{productId:guid}", async Task<IResult> (
+            Guid productId,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            CancellationToken ct) =>
+        {
+            var product = await catalogService.GetProductByIdAsync(accessor.Current!.StoreId, productId, ct);
+            return product is null ? TypedResults.NotFound() : TypedResults.Ok(product);
+        });
+
+        group.MapPost("/products/{productId:guid}/move-to-draft", async Task<IResult> (
+            Guid productId,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ok = await catalogService.MoveProductToDraftAsync(accessor.Current!.StoreId, productId, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantProductMovedToDraft StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        productId,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+            }
+
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
@@ -164,7 +372,8 @@ public static class MerchantEndpoints
                     });
             }
 
-            var ok = await catalogService.SetInventoryOnHandAsync(accessor.Current!.StoreId, productId, request.OnHand, ct);
+            var expectedVersion = ParseIfMatchVersion(httpContext.Request);
+            var ok = await catalogService.SetInventoryOnHandAsync(accessor.Current!.StoreId, productId, request.OnHand, ct, expectedVersion);
             if (ok)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
@@ -182,22 +391,45 @@ public static class MerchantEndpoints
         group.MapPost("/products/{productId:guid}/images", async Task<IResult> (
             Guid productId,
             AddProductImageCommand command,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var img = await catalogService.AddProductImageAsync(accessor.Current!.StoreId, productId, command, ct);
-            return img is null ? TypedResults.NotFound() : TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/catalog/products/{productId}", img);
+            if (img is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantProductImageAdded StoreId={StoreId} ProductId={ProductId} ImageId={ImageId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    productId,
+                    img.Id,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
+            return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/catalog/products/{productId}", img);
         });
 
         group.MapDelete("/products/{productId:guid}/images/{imageId:guid}", async Task<IResult> (
             Guid productId,
             Guid imageId,
+            ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var ok = await catalogService.RemoveProductImageAsync(accessor.Current!.StoreId, productId, imageId, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantProductImageRemoved StoreId={StoreId} ProductId={ProductId} ImageId={ImageId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        productId,
+                        imageId,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+            }
+
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
@@ -231,15 +463,24 @@ public static class MerchantEndpoints
 
         group.MapPost("/orders/{orderId:guid}/confirm", async Task<IResult> (
             Guid orderId,
+            HttpRequest httpRequest,
             HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var order = await orderService.ConfirmOrderAsync(accessor.Current!.StoreId, actorId, orderId, ct);
+            var expectedVersion = ParseIfMatchVersion(httpRequest);
+            var order = await orderService.ConfirmOrderAsync(accessor.Current!.StoreId, actorId, orderId, ct, expectedVersion);
             if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantOrderConfirmed StoreId={StoreId} OrderId={OrderId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    actorId);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
         });
@@ -252,6 +493,7 @@ public static class MerchantEndpoints
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500)
@@ -260,8 +502,15 @@ public static class MerchantEndpoints
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var order = await orderService.RejectOrderAsync(accessor.Current!.StoreId, actorId, orderId, request.Reason, ct);
+            var expectedVersion = ParseIfMatchVersion(httpContext.Request);
+            var order = await orderService.RejectOrderAsync(accessor.Current!.StoreId, actorId, orderId, request.Reason, ct, expectedVersion);
             if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantOrderRejected StoreId={StoreId} OrderId={OrderId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    actorId);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
         });
@@ -274,6 +523,7 @@ public static class MerchantEndpoints
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (request.NextStatus == FulfillmentStatus.Failed &&
@@ -288,6 +538,7 @@ public static class MerchantEndpoints
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var expectedVersion = ParseIfMatchVersion(httpContext.Request);
             var order = await orderService.AdvanceFulfillmentAsync(
                 accessor.Current!.StoreId,
                 actorId,
@@ -295,23 +546,76 @@ public static class MerchantEndpoints
                 request.NextStatus,
                 ct,
                 request.FailureReasonCode,
-                request.FailureNote);
+                request.FailureNote,
+                expectedVersion);
             if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantOrderFulfillmentAdvanced StoreId={StoreId} OrderId={OrderId} ActorId={ActorId} NextStatus={NextStatus}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    actorId,
+                    request.NextStatus);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
         });
 
         group.MapPost("/orders/{orderId:guid}/collect-payment", async Task<IResult> (
             Guid orderId,
+            HttpRequest httpRequest,
             HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var order = await orderService.CollectCodPaymentAsync(accessor.Current!.StoreId, actorId, orderId, ct);
+            var expectedVersion = ParseIfMatchVersion(httpRequest);
+            var order = await orderService.CollectCodPaymentAsync(accessor.Current!.StoreId, actorId, orderId, ct, expectedVersion);
             if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantCodPaymentCollected StoreId={StoreId} OrderId={OrderId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    actorId);
+            SetOrderETag(response, order.Version);
+            return TypedResults.Ok(order);
+        });
+
+        group.MapPut("/orders/{orderId:guid}/delivery/destination", async Task<IResult> (
+            Guid orderId,
+            UpdateDeliveryDestinationCommand command,
+            HttpContext httpContext,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IOrderService orderService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            if (command.DeliveryZoneId == Guid.Empty)
+            {
+                return ValidationError(httpContext, "DeliveryZoneId", "DeliveryZoneId is required.");
+            }
+
+            if (string.IsNullOrWhiteSpace(command.DeliveryAddress) || command.DeliveryAddress.Trim().Length > 500)
+            {
+                return ValidationError(httpContext, "DeliveryAddress", "DeliveryAddress is required and must not exceed 500 characters.");
+            }
+
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var expectedVersion = ParseIfMatchVersion(httpContext.Request);
+            var order = await orderService.UpdateDeliveryDestinationAsync(accessor.Current!.StoreId, actorId, orderId, command, expectedVersion, ct);
+            if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantDeliveryDestinationUpdated StoreId={StoreId} OrderId={OrderId} DeliveryZoneId={DeliveryZoneId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    command.DeliveryZoneId,
+                    actorId);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
         });
@@ -325,6 +629,7 @@ public static class MerchantEndpoints
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.ResolutionNote) || request.ResolutionNote.Trim().Length > 500)
@@ -335,6 +640,12 @@ public static class MerchantEndpoints
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var order = await orderService.ResolveDeliveryCorrectionAsync(accessor.Current!.StoreId, actorId, orderId, request.ResolutionNote, ParseIfMatchVersion(httpRequest), ct);
             if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantDeliveryCorrectionResolved StoreId={StoreId} OrderId={OrderId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    actorId);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
         });
@@ -348,6 +659,7 @@ public static class MerchantEndpoints
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var key = httpRequest.Headers["Idempotency-Key"].FirstOrDefault();
@@ -359,6 +671,12 @@ public static class MerchantEndpoints
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var order = await orderService.RetryDeliveryAsync(accessor.Current!.StoreId, actorId, orderId, key, request?.Note, ParseIfMatchVersion(httpRequest), ct);
             if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantDeliveryRetryInitiated StoreId={StoreId} OrderId={OrderId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    actorId);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
         });
@@ -372,6 +690,7 @@ public static class MerchantEndpoints
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500)
@@ -382,6 +701,12 @@ public static class MerchantEndpoints
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var order = await orderService.CancelByMerchantAsync(accessor.Current!.StoreId, actorId, orderId, request.Reason, ParseIfMatchVersion(httpRequest), ct);
             if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantOrderCancelled StoreId={StoreId} OrderId={OrderId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    actorId);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
         });
@@ -395,6 +720,7 @@ public static class MerchantEndpoints
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             if (request.FulfillmentAttemptId == Guid.Empty)
@@ -425,6 +751,13 @@ public static class MerchantEndpoints
             var cmds = request.Items.Select(i => new OrderItemDispositionCommand(i.OrderItemId, i.Disposition, i.Note)).ToList();
             var order = await orderService.ResolveInventoryDispositionAsync(accessor.Current!.StoreId, actorId, orderId, request.FulfillmentAttemptId, cmds, ParseIfMatchVersion(httpRequest), ct);
             if (order is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantInventoryDispositionResolved StoreId={StoreId} OrderId={OrderId} FulfillmentAttemptId={FulfillmentAttemptId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    orderId,
+                    request.FulfillmentAttemptId,
+                    actorId);
             SetOrderETag(response, order.Version);
             return TypedResults.Ok(order);
         });
@@ -479,6 +812,8 @@ public sealed class TenantClaimMatchEndpointFilter : IEndpointFilter
 
         if (store is null || !Guid.TryParse(claimStoreId, out var userStoreId) || userStoreId != store.StoreId)
         {
+            using var activity = RetailFlowTelemetry.StartSecurityActivity("security.tenant_boundary_violation", store?.StoreId);
+            RetailFlowTelemetry.TenantBoundaryViolations.Add(1);
             var loggerFactory = context.HttpContext.RequestServices.GetService<ILoggerFactory>();
             loggerFactory?.CreateLogger("RetailFlow.Audit.Security")
                 .LogWarning("Audit: TenantBoundaryViolation Path={Path}", context.HttpContext.Request.Path.Value);

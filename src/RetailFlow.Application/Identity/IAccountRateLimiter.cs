@@ -20,3 +20,13 @@ public sealed class RateLimitExceededException : Exception
 
     public int? RetryAfterSeconds { get; }
 }
+
+public sealed class RateLimitServiceUnavailableException : Exception
+{
+    public RateLimitServiceUnavailableException(
+        string message = "Rate limiting protection is temporarily unavailable. Please retry shortly.",
+        Exception? innerException = null)
+        : base(message, innerException)
+    {
+    }
+}

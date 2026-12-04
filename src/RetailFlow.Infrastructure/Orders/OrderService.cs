@@ -88,17 +88,22 @@ public sealed class OrderService : IOrderService
         Guid customerId,
         Guid orderId,
         string? reason,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? expectedVersion = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
-            .Include(o => o.History)
             .AsSplitQuery()
             .SingleOrDefaultAsync(o => o.StoreId == storeId && o.CustomerId == customerId && o.Id == orderId, cancellationToken);
 
         if (order is null)
         {
             return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        {
+            EnsureExpectedVersion(order, expectedVersion);
         }
 
         order.CancelByCustomer(customerId, reason, _timeProvider.GetUtcNow());
@@ -141,11 +146,11 @@ public sealed class OrderService : IOrderService
         Guid storeId,
         Guid actorUserId,
         Guid orderId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? expectedVersion = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
-            .Include(o => o.History)
             .Include(o => o.FulfillmentAttempts)
             .ThenInclude(a => a.Items)
             .AsSplitQuery()
@@ -154,6 +159,11 @@ public sealed class OrderService : IOrderService
         if (order is null)
         {
             return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        {
+            EnsureExpectedVersion(order, expectedVersion);
         }
 
         order.Confirm(actorUserId, "MerchantOwner", _timeProvider.GetUtcNow());
@@ -166,11 +176,11 @@ public sealed class OrderService : IOrderService
         Guid actorUserId,
         Guid orderId,
         string reason,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? expectedVersion = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
-            .Include(o => o.History)
             .Include(o => o.FulfillmentAttempts)
             .ThenInclude(a => a.Items)
             .AsSplitQuery()
@@ -179,6 +189,11 @@ public sealed class OrderService : IOrderService
         if (order is null)
         {
             return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        {
+            EnsureExpectedVersion(order, expectedVersion);
         }
 
         order.Reject(actorUserId, "MerchantOwner", reason, _timeProvider.GetUtcNow());
@@ -195,11 +210,11 @@ public sealed class OrderService : IOrderService
         FulfillmentStatus nextStatus,
         CancellationToken cancellationToken,
         DeliveryFailureReasonCode? failureReasonCode = null,
-        string? failureNote = null)
+        string? failureNote = null,
+        string? expectedVersion = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
-            .Include(o => o.History)
             .Include(o => o.FulfillmentAttempts)
             .ThenInclude(a => a.Items)
             .AsSplitQuery()
@@ -210,11 +225,16 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
+        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        {
+            EnsureExpectedVersion(order, expectedVersion);
+        }
+
         if (nextStatus == FulfillmentStatus.Preparing &&
             order.OrderStatus == OrderStatus.Confirmed &&
             order.FulfillmentStatus == FulfillmentStatus.Preparing &&
             (order.FulfillmentMode == FulfillmentMode.Pickup ||
-             (order.FulfillmentAttempts.Count == 1 && order.FulfillmentAttempts.Single().Status == FulfillmentAttemptStatus.Prepared)))
+             order.FulfillmentAttempts.Any(a => a.Status == FulfillmentAttemptStatus.Prepared)))
         {
             return Map(order);
         }
@@ -241,11 +261,11 @@ public sealed class OrderService : IOrderService
         Guid storeId,
         Guid actorUserId,
         Guid orderId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? expectedVersion = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
-            .Include(o => o.History)
             .Include(o => o.FulfillmentAttempts)
             .ThenInclude(a => a.Items)
             .AsSplitQuery()
@@ -256,10 +276,62 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
+        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        {
+            EnsureExpectedVersion(order, expectedVersion);
+        }
+
         order.CollectCodPayment(actorUserId, "MerchantOwner", _timeProvider.GetUtcNow());
         await CommitOrderReservationsAsync(order, cancellationToken);
         await SaveOrderChangesAsync(storeId, orderId, nameof(CollectCodPaymentAsync), cancellationToken);
 
+        return Map(order);
+    }
+
+    public async Task<OrderDto?> UpdateDeliveryDestinationAsync(
+        Guid storeId,
+        Guid actorUserId,
+        Guid orderId,
+        UpdateDeliveryDestinationCommand command,
+        string? expectedVersion,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var order = await LoadOrderAggregateAsync(storeId, orderId, cancellationToken);
+        if (order is null)
+        {
+            return null;
+        }
+
+        EnsureExpectedVersion(order, expectedVersion);
+
+        var settings = await _dbContext.StoreSettings
+            .AsNoTracking()
+            .Include(ss => ss.Currency)
+            .SingleOrDefaultAsync(ss => ss.StoreId == storeId, cancellationToken)
+            ?? throw new InvalidOperationException($"StoreSettings not found for store '{storeId}'.");
+
+        var currency = settings.Currency
+            ?? throw new InvalidOperationException($"Currency '{settings.CurrencyCode}' not found.");
+
+        var zone = await _dbContext.DeliveryZones
+            .AsNoTracking()
+            .SingleOrDefaultAsync(z => z.Id == command.DeliveryZoneId && z.StoreId == storeId && z.IsEnabled, cancellationToken)
+            ?? throw new ArgumentException("Selected delivery zone is unavailable.", nameof(command));
+
+        order.UpdateDeliveryDestination(
+            actorUserId,
+            "MerchantOwner",
+            zone.Id,
+            zone.Name,
+            command.DeliveryAddress,
+            zone.FlatFee,
+            settings,
+            currency,
+            _timeProvider.GetUtcNow());
+
+        await SaveOrderChangesAsync(storeId, orderId, nameof(UpdateDeliveryDestinationAsync), cancellationToken);
         return Map(order);
     }
 
@@ -582,7 +654,6 @@ public sealed class OrderService : IOrderService
 
                 var order = await unitDb.Orders
                     .Include(o => o.Items)
-                    .Include(o => o.History)
                     .AsSplitQuery()
                     .SingleOrDefaultAsync(o => o.Id == orderId, cancellationToken);
 
@@ -882,10 +953,12 @@ public sealed class OrderService : IOrderService
 
         foreach (var item in order.Items)
         {
-            if (inventories.TryGetValue(item.ProductId, out var inv))
+            if (!inventories.TryGetValue(item.ProductId, out var inv))
             {
-                inv.ReleaseReservation(item.Quantity);
+                throw new InvalidOperationException($"Inventory item not found for product '{item.ProductId}'.");
             }
+
+            inv.ReleaseReservation(item.Quantity);
         }
     }
 
@@ -901,10 +974,12 @@ public sealed class OrderService : IOrderService
 
         foreach (var item in order.Items)
         {
-            if (inventories.TryGetValue(item.ProductId, out var inv))
+            if (!inventories.TryGetValue(item.ProductId, out var inv))
             {
-                inv.CommitReservation(item.Quantity);
+                throw new InvalidOperationException($"Inventory item not found for product '{item.ProductId}'.");
             }
+
+            inv.CommitReservation(item.Quantity);
         }
     }
 

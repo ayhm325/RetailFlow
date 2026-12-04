@@ -1,5 +1,9 @@
 # تقرير التدقيق والتصحيح المنهجي لمصفوفة ASVS 5.0.0 (`ASVS-MAP-QUALITY-01`)
 
+> [!NOTE] Implementation & Verification Status (2026-12-04)
+> This historical Stage 1 audit report is preserved as recorded on `2026-12-03` (`966908f0133dde39c9286ebafa858e4a9145420e`).
+> Subsequent implementation on `feature/wp-b-supply-chain` (HEAD `1a20b7a6d95e46837a7afdd270742c3213be1dcd`) has added `RedisAccountRateLimiter` (`StackExchange.Redis` 3.5.0, fail-closed `503` in Production; live Redis server not tested locally), `15..128` `Rune` + NFC + HIBP k-Anonymity fail-closed password checks, `RequireConfirmedEmail = true` with non-enumerating `/auth/register` (`200 OK`), and `RetailFlow.Audit.Merchant` structured logging. TOTP remains enforced for `PlatformAdmin` (Passkeys deferred), and `EmailOutbox` + `SmtpEmailSender` are preserved. See [Security-Sign-Off.md](./Security-Sign-Off.md) and [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.0-Security-Requirements-Matrix.md) for current status.
+
 **البرنامج:** RetailFlow Security Assurance Program — Stage 1  
 **المعرف:** `ASVS-MAP-QUALITY-01`  
 **الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` @ `966908f0133dde39c9286ebafa858e4a9145420e`  

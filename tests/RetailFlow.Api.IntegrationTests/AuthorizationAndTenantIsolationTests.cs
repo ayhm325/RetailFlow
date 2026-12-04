@@ -58,6 +58,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
+                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = "500",
                         ["RateLimiting:AuthPermitLimit"] = "500"
                     };
@@ -135,6 +136,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
             DisplayName = $"{roleName} User",
             StoreId = storeId,
             IsActive = true,
+            EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 
@@ -346,8 +348,13 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
                 TwoFactorEnabled = true,
                 MfaEnrollmentStatus = MfaEnrollmentStatus.Enabled
             });
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-            var dto = (await regResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>(JsonOptions))!;
+            Assert.Equal(HttpStatusCode.OK, regResp.StatusCode);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, sA.Store.Id, email);
+            using var loginResp = await client.PostAsJsonAsync(
+                $"/api/stores/{sA.Store.Slug}/auth/login",
+                new LoginCommand(email, "BoplaStrongPass!2026"));
+            Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+            var dto = (await loginResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>(JsonOptions))!;
             registeredId = dto.UserId;
 
             Assert.Equal(sA.Store.Id, dto.StoreId);

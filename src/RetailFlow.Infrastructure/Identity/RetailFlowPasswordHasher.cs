@@ -76,12 +76,38 @@ public sealed class RetailFlowPasswordHasher : IPasswordHasher<RetailFlowIdentit
 
         if (hashedPassword.StartsWith("v1.", StringComparison.Ordinal))
         {
-            return VerifyLegacyV1(normalized, hashedPassword);
+            var v1Result = VerifyLegacyV1(normalized, hashedPassword);
+            if (v1Result != PasswordVerificationResult.Failed)
+            {
+                return v1Result;
+            }
+
+            if (!string.Equals(normalized, providedPassword, StringComparison.Ordinal) &&
+                providedPassword.Length <= MaxPasswordLength &&
+                VerifyLegacyV1(providedPassword, hashedPassword) != PasswordVerificationResult.Failed)
+            {
+                return PasswordVerificationResult.SuccessRehashNeeded;
+            }
+
+            return PasswordVerificationResult.Failed;
         }
 
         try
         {
-            return _identityHasher.VerifyHashedPassword(user, hashedPassword, normalized);
+            var v3Result = _identityHasher.VerifyHashedPassword(user, hashedPassword, normalized);
+            if (v3Result != PasswordVerificationResult.Failed)
+            {
+                return v3Result;
+            }
+
+            if (!string.Equals(normalized, providedPassword, StringComparison.Ordinal) &&
+                providedPassword.Length <= MaxPasswordLength &&
+                _identityHasher.VerifyHashedPassword(user, hashedPassword, providedPassword) != PasswordVerificationResult.Failed)
+            {
+                return PasswordVerificationResult.SuccessRehashNeeded;
+            }
+
+            return PasswordVerificationResult.Failed;
         }
         catch (FormatException)
         {

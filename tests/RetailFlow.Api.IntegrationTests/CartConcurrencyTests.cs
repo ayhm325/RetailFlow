@@ -70,11 +70,14 @@ public sealed class CartConcurrencyTests : IClassFixture<CatalogSqlTestFixture>
 
     private async Task<Guid> RegisterCustomerAsync(HttpClient client, string slug, string email)
     {
-        using var resp = await client.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/register",
-            new RegisterCustomerCommand(email, "Cart Tester", "CartPassphrase!2026"));
-        Assert.Equal(HttpStatusCode.Created, resp.StatusCode);
-        return (await resp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+        var dto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            _fixture,
+            client,
+            slug,
+            email,
+            "Cart Tester",
+            "CartPassphrase!2026");
+        return dto.UserId;
     }
 
     private async Task CleanupAsync(Guid storeId, params Guid[] userIds)

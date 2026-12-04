@@ -1,8 +1,8 @@
 # RetailFlow Security Assurance Program (Governance & Lifecycle)
 
-**Program Version:** `1.2.0` (Stage 0, Stage 1 & Stage 2 Formally Closed — Stage 3 Wave 1 Merged; WP-A in PR #34; WP-B Implemented Locally; Wave 2 Next)<br>
+**Program Version:** `1.2.1` (Stage 0, Stage 1 & Stage 2 Formally Closed — Stage 3 Wave 1 Merged; Wave 2 Controls `D-01`–`D-04` + Merchant Audit Implemented Locally on `feature/wp-b-supply-chain`)<br>
 **Repository:** `ayhm325/RetailFlow`
-**Branch / Baseline Commit:** `main` @ `69df5f3105bb957f0731b5aac595e38394767931` (after PR #33 merge)<br>
+**Branch / Baseline Commit:** `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`<br>
 **Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`
 **Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.3` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)
 **Approved Security Target:** **OWASP ASVS `5.0.0` — Level 2** *(with selective Level 3 controls where justified by threat model and business risk)*  
@@ -50,21 +50,21 @@ The RetailFlow Security Assurance Program establishes a durable, evidence-driven
 
 ## Section 2 — System Scope and Security Boundaries
 
-All system states below are grounded in actual repository inspection on `feature/security-asvs5-baseline` (Stage 1/2 inspection baseline `77f0e228`; current branch HEAD `115841dd` after `153d1580`):
+All system states below are grounded in actual repository inspection on `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`, updated `2026-12-04`):
 
 | Component / Boundary | Current Status | Evidence Anchor |
 |---|---|---|
 | **Product API Host (`.NET 10` Minimal APIs)** | **Implemented** | `src/RetailFlow.Api/Program.cs`, `Hosting/ProductHostExtensions.cs` |
 | **ASP.NET Core Identity & Tenancy Scope** | **Implemented** | `ScopedUserStore.cs`, `ScopedRoleStore.cs`, `RetailFlowIdentityScopeMiddleware.cs`, [ADR-006](../02-architecture/adr/ADR-006-ASP.NET-Core-Identity-Adoption.md) |
-| **Authentication, MFA & Passwords** | **Implemented** *(TOTP MFA for `PlatformAdmin`; `RequireConfirmedEmail=false`; Passkeys not implemented)* | `AuthService.cs`, `RetailFlowPasswordHasher.cs`, `RetailFlowPasswordValidator.cs`, `TotpCryptoHelper.cs` |
+| **Authentication, MFA & Passwords** | **Implemented** *(`RequireConfirmedEmail=true`; non-enumerating `/auth/register` `200 OK`; `15..128` `Rune` + NFC + legacy `SuccessRehashNeeded` + HIBP k-Anonymity `Add-Padding: true` 5s timeout fail-closed; TOTP MFA for `PlatformAdmin`; Passkeys deferred)* | `AuthService.cs`, `AuthEndpoints.cs`, `RetailFlowPasswordHasher.cs`, `RetailFlowPasswordValidator.cs`, `HibpCompromisedPasswordChecker.cs`, `TotpCryptoHelper.cs` |
 | **Cookie Auth & SQL Session Ticket Store** | **Implemented** | `__Host-RetailFlow.Session`, `SqlSessionTicketStore.cs`, `RetailFlowCookieEvents.cs`, [ADR-004](../02-architecture/adr/ADR-004-Cookie-Authentication-and-Server-Side-Tickets.md) |
 | **Multi-Tenant Data Isolation** | **Implemented** | `TenantClaimMatchEndpointFilter`, service `StoreId`/`CustomerId` filters, composite FKs (`WP-03`, `WP-04`, `WP-05M`), [ADR-003](../02-architecture/adr/ADR-003-Store-Scoped-Tenancy.md) |
 | **SQL Server 2022 & EF Core 10** | **Implemented** *(Code/Migrations)* / **Operational Pending** *(Least Privilege, TLS, TDE, Backup/Restore)* | `RetailFlowDbContext.cs`, `ConnectionStringResolver.cs`, [ADR-002](../02-architecture/adr/ADR-002-SQL-Server-and-EF-Core.md), `GAP-011` |
 | **Checkout, Orders, Inventory & Concurrency** | **Implemented** *(Load testing pending)* | `CheckoutService.cs`, `CartService.cs`, `OrderService.cs`, [ADR-005](../02-architecture/adr/ADR-005-Checkout-Idempotency-and-Inventory-Reservation.md), `GAP-018` |
 | **Email Cooldown & Durable Outbox** | **Implemented** *(Production SMTP & fingerprint secret pending)* | `SqlEmailCooldownStore.cs`, `EmailOutboxProcessor.cs`, [ADR-008](../02-architecture/adr/ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md), [ADR-009](../02-architecture/adr/ADR-009-Durable-SQL-Email-Outbox.md), `GAP-009` |
 | **Data Protection (`DataProtectionKeys`)** | **Implemented in Code** *(Production X.509 cert provisioning & rotation ops pending)* | `DataProtectionSetup.cs`, `GAP-004` |
-| **Rate Limiting & Abuse Prevention** | **Partially Implemented** *(In-memory IP limiter + Lockout + EmailCooldown; per-account distributed limiter missing)* | `ProductHostExtensions.cs`, [SEC-CODE-03-Rate-Limiting-Architecture-Decision.md](./SEC-CODE-03-Rate-Limiting-Architecture-Decision.md) |
-| **CI/CD & Software Supply Chain** | **Implemented (Wave 1) / Hardened (WP-B Local)** *(NuGet JSON vuln scan, Gitleaks, CodeQL C#, CycloneDX SBOM, Action SHA pinning, Product Host `packages.lock.json` merged in `main`; WP-B `experiments/` exclusion & `path: src` SBOM scope implemented locally pending CI)* | `.github/workflows/ci.yml`, `.github/workflows/security-supply-chain.yml`, [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md) |
+| **Rate Limiting & Abuse Prevention** | **Implemented in Code (Live Redis Pending)** *(`RedisAccountRateLimiter` via `StackExchange.Redis` 3.5.0, atomic Lua sliding window + TTL, HMAC-SHA256 keys, `Retry-After`, fail-closed `503` in Production; `InMemoryAccountRateLimiter` only when `UseRedis=false` or non-Production without Redis; live Redis server not tested locally)* | `RedisAccountRateLimiter.cs`, `InMemoryAccountRateLimiter.cs`, `DependencyInjection.cs`, `RetailFlowExceptionHandler.cs`, [SEC-CODE-03-Rate-Limiting-Architecture-Decision.md](./SEC-CODE-03-Rate-Limiting-Architecture-Decision.md) |
+| **CI/CD & Software Supply Chain** | **Implemented (Wave 1 + WP-B Local)** *(NuGet JSON vuln scan clean including `StackExchange.Redis` `3.5.0`, Gitleaks, CodeQL C#, CycloneDX SBOM, Action SHA pinning, `packages.lock.json` in `Api`/`Infrastructure`/`IntegrationTests`)* | `.github/workflows/ci.yml`, `.github/workflows/security-supply-chain.yml`, [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md) |
 | **React Frontend (Same-Origin SPA)** | **Planned / Not Yet Applicable** *(No `.tsx`/`.ts`/`.jsx`/`.js` frontend source in repo)* | [Repository-Baseline.md](../00-governance/Repository-Baseline.md), [ADR-007](../02-architecture/adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md), `GAP-006` |
 | **Production Infrastructure & Monitoring** | **Unknown / Operational Pending** *(No deployment manifests, OTLP/SIEM, or restore drills in repo)* | `GAP-011`, `GAP-015`, `GAP-018` |
 
@@ -174,10 +174,10 @@ Every security Work Package must have a unique, non-reusable identifier and use 
 
 ### 7.1 Live Program Status
 - **Date:** `2026-12-04`
-- **Current Phase:** **Stage 3 — Security Remediation Waves (Wave 1 Merged; WP-A in PR #34; WP-B Implemented Locally; Wave 2 Pending)** *(Production Security Readiness: **`Not Ready for Production`**)*
-- **Completed Phases:** **Stage 0 — Governance Establishment** (`966908f`)، **Stage 1 — Baseline Integrity** (`ASVS-MAP-QUALITY-01` + `R1` Independent Review `PASS`)، **Stage 2 — Risk Assessment & Architecture Decisions: Formally Closed** (`2026-12-04`, Product Owner Authorized — §5 analytical exit criteria closed; `D-01`–`D-08` approved as directions only with implementation deferred to Stage 3/4/5).
-- **Wave 1 & Closure Work Packages:** `SEC-CODE-07`, `SEC-CODE-06-T`, `SEC-CODE-02-T`, and `SEC-SUPPLY-02` merged into `main`; **WP-A** (`CustomerOrderEndpoints` chunked cancel, `OrderItemDisposition.Note` + Domain atomicity, `RetryDeliveryRequest.Note` Option A) pushed on `feature/wp-a-request-validation` (`c495e9d` / PR #34); **WP-B** (`experiments/Directory.Build.props` Policy B & `path: src` SBOM Option 2) implemented locally on `feature/wp-b-supply-chain`.
-- **Current `main` HEAD:** `69df5f3105bb957f0731b5aac595e38394767931` (`PR #33` merged; `PR #34` open for WP-A)
+- **Current Phase:** **Stage 3 — Security Remediation Waves (Wave 1 Merged; Wave 2 Controls `D-01`–`D-04` + `RetailFlow.Audit.Merchant` Implemented & Locally Tested on `feature/wp-b-supply-chain`)** *(Production Security Readiness: **`Not Ready for Production`**)*
+- **Completed Phases:** **Stage 0 — Governance Establishment** (`966908f`)، **Stage 1 — Baseline Integrity** (`ASVS-MAP-QUALITY-01` + `R1` Independent Review `PASS`)، **Stage 2 — Risk Assessment & Architecture Decisions: Formally Closed** (`2026-12-04`, Product Owner Authorized — §5 analytical exit criteria closed).
+- **Wave 1 & Wave 2 Implementation Status:** `SEC-CODE-07`, `SEC-CODE-06-T`, `SEC-CODE-02-T`, and `SEC-SUPPLY-02` merged into `main`; on `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`), Stage 2 controls (`D-01` `RedisAccountRateLimiter`, `D-02` `15..128` `Rune` + NFC + HIBP fail-closed, `D-03`/`D-04` `RequireConfirmedEmail=true` + non-enumerating `/auth/register`, and `RetailFlow.Audit.Merchant` in `MerchantEndpoints.cs`) are implemented and tested locally (except live multi-instance Redis execution).
+- **Branch HEAD:** `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
 - **Historical & Recent CI Runs:**
   - `8e026c4`: Run `47126900449` (`completed` / `success`)
   - `3261fa8`: Run `47129455248` (`completed` / `success`)

@@ -128,11 +128,10 @@ public sealed class CookieSecurityHardeningTests : IClassFixture<CatalogSqlTestF
             using var regResp = await regClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/register",
                 new RegisterCustomerCommand(customerEmail, customerName, customerPass));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, regResp.StatusCode);
+            Assert.False(regResp.Headers.Contains("Set-Cookie"));
 
-            var regBody = await regResp.Content.ReadAsStringAsync();
-            var regSetCookie = GetSessionSetCookieHeader(regResp);
-            AssertSessionCookieHardening(regSetCookie, regBody, customerEmail, customerName, store.Slug, store.Id.ToString("N"));
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, store.Id, customerEmail);
 
             using var loginClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
             using var loginResp = await loginClient.PostAsJsonAsync(
@@ -175,6 +174,7 @@ public sealed class CookieSecurityHardeningTests : IClassFixture<CatalogSqlTestF
                     DisplayName = "Cookie Platform Admin",
                     StoreId = null,
                     IsActive = true,
+                    EmailConfirmed = true,
                     CreatedAtUtc = DateTimeOffset.UtcNow
                 };
 
@@ -217,12 +217,24 @@ public sealed class CookieSecurityHardeningTests : IClassFixture<CatalogSqlTestF
         try
         {
             using var client = _fixture.CreateHttpsClient();
+            var regEmail = $"logout-{suffix}@retailflow.test";
+            const string regPass = "Logout-Passphrase-2026!";
             using var regResp = await client.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand($"logout-{suffix}@retailflow.test", "Logout User", "Logout-Passphrase-2026!"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+                new RegisterCustomerCommand(regEmail, "Logout User", regPass));
+            Assert.Equal(HttpStatusCode.OK, regResp.StatusCode);
 
-            var issuedCookieHeader = GetSessionSetCookieHeader(regResp);
+            await using (var scope = _fixture.CreateAsyncScope())
+            {
+                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, store.Id, regEmail);
+            }
+
+            using var loginResp = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/login",
+                new LoginCommand(regEmail, regPass));
+            Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+
+            var issuedCookieHeader = GetSessionSetCookieHeader(loginResp);
             var cookiePair = issuedCookieHeader.Split(';', 2)[0];
 
             using var logoutReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/auth/logout");

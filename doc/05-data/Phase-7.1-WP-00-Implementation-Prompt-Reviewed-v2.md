@@ -1,6 +1,9 @@
 # WP-00 — SQL Integration Test Isolation
 ## Tier 3 Implementation Specification (Gate T0 only)
 
+> [!NOTE] Reconciled Status (2026-12-04)
+> This historical WP-00 implementation specification is preserved as a record. `WP-00` and subsequent schema migrations (`21` total through `20261204191035_AddBackendIntegrityAndIndexes`) are implemented on `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`). For current database reality, see [Database-Architecture.md](./Database-Architecture.md) and [EF-Migrations.md](./EF-Migrations.md).
+
 **Project:** RetailFlow
 **Repository:** `ayhm325/RetailFlow`
 **Local worktree:** `C:\Users\ayhm3\source\RetailFlow`

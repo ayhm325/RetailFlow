@@ -483,6 +483,56 @@ public sealed class Order
         RecordHistory(actorUserId, actorRole, OrderStatus, OrderStatus, FulfillmentStatus, FulfillmentStatus, $"Delivery correction resolved: {resolutionNote.Trim()}", occurredAtUtc);
     }
 
+    public void UpdateDeliveryDestination(
+        Guid actorUserId,
+        string actorRole,
+        Guid deliveryZoneId,
+        string deliveryZoneName,
+        string deliveryAddress,
+        decimal deliveryFee,
+        StoreSettings storeSettings,
+        Currency currency,
+        DateTimeOffset occurredAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(storeSettings);
+        ArgumentNullException.ThrowIfNull(currency);
+
+        if (OrderStatus != OrderStatus.Confirmed || FulfillmentMode != FulfillmentMode.Delivery || FulfillmentStatus != FulfillmentStatus.Failed)
+        {
+            throw new OrderStateConflictException(
+                $"Cannot update delivery destination from OrderStatus='{OrderStatus}', FulfillmentMode='{FulfillmentMode}', FulfillmentStatus='{FulfillmentStatus}'.");
+        }
+
+        if (deliveryZoneId == Guid.Empty)
+        {
+            throw new ArgumentException("DeliveryZoneId cannot be empty.", nameof(deliveryZoneId));
+        }
+
+        if (string.IsNullOrWhiteSpace(deliveryZoneName))
+        {
+            throw new ArgumentException("DeliveryZoneName is required.", nameof(deliveryZoneName));
+        }
+
+        if (string.IsNullOrWhiteSpace(deliveryAddress) || deliveryAddress.Trim().Length > 500)
+        {
+            throw new ArgumentException("DeliveryAddress is required and must not exceed 500 characters.", nameof(deliveryAddress));
+        }
+
+        MoneyPrecision.EnsureValidAmount(deliveryFee, currency.MinorUnit, nameof(deliveryFee));
+        if (deliveryFee < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deliveryFee), "Delivery fee cannot be negative.");
+        }
+
+        DeliveryZoneId = deliveryZoneId;
+        DeliveryZoneName = deliveryZoneName.Trim();
+        DeliveryAddress = deliveryAddress.Trim();
+        DeliveryFee = deliveryFee;
+        Total = Subtotal + deliveryFee;
+        Version++;
+        RecordHistory(actorUserId, actorRole, OrderStatus, OrderStatus, FulfillmentStatus, FulfillmentStatus, $"Delivery destination updated (Zone='{DeliveryZoneName}')", occurredAtUtc);
+    }
+
     public FulfillmentAttempt RetryDelivery(
         Guid actorUserId,
         string actorRole,

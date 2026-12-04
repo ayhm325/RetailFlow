@@ -17,6 +17,7 @@ public static class CustomerOrderEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         var group = app.MapGroup("/api/stores/{slug}")
+            .WithTags("CustomerOrders")
             .RequireAuthorization("Customer")
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>()
@@ -243,7 +244,9 @@ public static class CustomerOrderEndpoints
             }
 
             var customerId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var order = await orderService.CancelByCustomerAsync(accessor.Current!.StoreId, customerId, orderId, request?.Reason, ct);
+            var rawIfMatch = httpRequest.Headers.IfMatch.FirstOrDefault();
+            var expectedVersion = string.IsNullOrWhiteSpace(rawIfMatch) ? null : rawIfMatch.Trim().Trim('"');
+            var order = await orderService.CancelByCustomerAsync(accessor.Current!.StoreId, customerId, orderId, request?.Reason, ct, expectedVersion);
             return order is null ? TypedResults.NotFound() : TypedResults.Ok(order);
         });
 

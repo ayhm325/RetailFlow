@@ -11,7 +11,7 @@ public sealed class BreachedPasswordOptions
 {
     public bool Enabled { get; set; }
     public string BaseAddress { get; set; } = "https://api.pwnedpasswords.com/";
-    public int TimeoutMilliseconds { get; set; } = 3000;
+    public int TimeoutMilliseconds { get; set; } = 5000;
 }
 
 /// <summary>

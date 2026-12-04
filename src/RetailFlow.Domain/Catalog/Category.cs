@@ -20,6 +20,8 @@ public sealed class Category
 
     public int SortOrder { get; private set; }
 
+    public byte[] RowVersion { get; private set; } = [];
+
     public static Category Create(
         Guid id,
         Guid storeId,

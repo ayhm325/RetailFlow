@@ -32,6 +32,9 @@ internal sealed class CheckoutRequestConfiguration : IEntityTypeConfiguration<Ch
             .IsUnique()
             .HasDatabaseName("UX_CheckoutRequests_StoreId_CustomerId_IdempotencyKey");
 
+        builder.HasIndex(x => new { x.ExpiresAtUtc, x.Id })
+            .HasDatabaseName("IX_CheckoutRequests_ExpiresAtUtc_Id");
+
         builder.HasOne<Store>()
             .WithMany()
             .HasForeignKey(x => x.StoreId)

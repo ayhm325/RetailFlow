@@ -54,6 +54,9 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
             .HasPrecision(3)
             .IsRequired();
 
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
+
         builder.HasIndex(x => x.Slug)
             .IsUnique()
             .HasDatabaseName("UX_Stores_Slug");

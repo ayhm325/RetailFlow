@@ -419,6 +419,7 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
                 DisplayName = "Cookie Admin",
                 StoreId = null,
                 IsActive = true,
+                EmailConfirmed = true,
                 CreatedAtUtc = now
             };
             Assert.True((await userManager.CreateAsync(admin, "Adm1nPassphrase!99")).Succeeded);
@@ -431,12 +432,14 @@ public sealed class CheckoutLeaseAndCookieScopeTests : IClassFixture<CatalogSqlT
             using var client = _fixture.CreateHttpsClient();
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
-            using var reg = await client.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/register",
-                new RegisterCustomerCommand(email, "Cookie User", "Str0ngPassphrase!1"));
-            Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
-            var userDto = await reg.Content.ReadFromJsonAsync<AuthenticatedUserDto>();
-            Assert.NotNull(userDto);
+            var userDto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                client,
+                storeA.Slug,
+                storeA.Id,
+                email,
+                "Cookie User",
+                "Str0ngPassphrase!1");
 
             // Tests A, B, C: Authenticated cookie on /health/live, /health/ready, /openapi/v1.json, and / (SPA/static fallback)
             using var live = await client.GetAsync("/health/live");

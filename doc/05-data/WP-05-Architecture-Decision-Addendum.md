@@ -1,5 +1,8 @@
 # WP-05 — Architecture Decision Addendum: Checkout Transaction Reordering & Rollback Safety
 
+> [!NOTE] Reconciled Status (2026-12-04)
+> This historical addendum is preserved as an engineering record. Both `WP-05` (`CheckoutService` transaction reordering) and `WP-05M` (`20261203122500_WP05M_AddCheckoutRequestOrderForeignKey`) are implemented in `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`). See [Database-Architecture.md](./Database-Architecture.md) and [EF-Migrations.md](./EF-Migrations.md) for current schema state.
+
 - **Status:** Approved (`Gate A4` Approved + `Gate D` Approved by Project Owner, 2026-12-01)
 - **Work Package:** WP-05 (`RetailFlow.Infrastructure.Orders.CheckoutService`)
 - **Amends / Supersedes:** Earlier descriptions of a bounded 5-second rollback token in `ADR-005` / Phase 7.1 planning notes for `CheckoutService` rollback execution.

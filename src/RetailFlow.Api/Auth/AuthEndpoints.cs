@@ -16,6 +16,7 @@ public static class AuthEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         var storeAuth = app.MapGroup("/api/stores/{slug}/auth")
+            .WithTags("StoreAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Store))
             .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>();
@@ -35,6 +36,21 @@ public static class AuthEndpoints
             .RequireAuthorization()
             .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
             .WithName("GetCurrentStoreUser");
+
+        storeAuth.MapPost("/change-password", ChangePasswordAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("ChangeStorePassword");
+
+        storeAuth.MapGet("/sessions", GetActiveSessionsAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("GetStoreUserSessions");
+
+        storeAuth.MapPost("/sessions/revoke-all", RevokeAllSessionsAsync)
+            .RequireAuthorization()
+            .AddEndpointFilter<TenantClaimMatchEndpointFilter>()
+            .WithName("RevokeStoreUserSessions");
 
         storeAuth.MapPost("/forgot-password", RequestStorePasswordResetAsync)
             .WithName("ForgotStorePassword");
@@ -79,6 +95,7 @@ public static class AuthEndpoints
             .WithName("RegenerateStoreRecoveryCodes");
 
         var platformAuth = app.MapGroup("/api/platform/auth")
+            .WithTags("PlatformAuth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Platform))
             .WithSensitiveNoStoreCacheControl();
 
@@ -89,11 +106,33 @@ public static class AuthEndpoints
             .RequireAuthorization("PlatformAdminEnrollment")
             .WithName("LogoutPlatformAdmin");
 
+        platformAuth.MapGet("/me", GetCurrentPlatformAdminAsync)
+            .RequireAuthorization("PlatformAdminEnrollment")
+            .WithName("GetCurrentPlatformAdmin");
+
+        platformAuth.MapPost("/change-password", ChangePasswordAsync)
+            .RequireAuthorization("PlatformAdminEnrollment")
+            .WithName("ChangePlatformAdminPassword");
+
+        platformAuth.MapGet("/sessions", GetActiveSessionsAsync)
+            .RequireAuthorization("PlatformAdminEnrollment")
+            .WithName("GetPlatformAdminSessions");
+
+        platformAuth.MapPost("/sessions/revoke-all", RevokeAllSessionsAsync)
+            .RequireAuthorization("PlatformAdminEnrollment")
+            .WithName("RevokePlatformAdminSessions");
+
         platformAuth.MapPost("/forgot-password", RequestPlatformPasswordResetAsync)
             .WithName("ForgotPlatformPassword");
 
         platformAuth.MapPost("/reset-password", ResetPasswordAsync)
             .WithName("ResetPlatformPassword");
+
+        platformAuth.MapPost("/confirm-email", ConfirmEmailAsync)
+            .WithName("ConfirmPlatformEmail");
+
+        platformAuth.MapPost("/resend-confirmation", ResendPlatformConfirmationAsync)
+            .WithName("ResendPlatformConfirmation");
 
         platformAuth.MapPost("/2fa/setup", BeginPlatformTwoFactorSetupAsync)
             .RequireAuthorization("PlatformAdminEnrollment")
@@ -147,15 +186,20 @@ public static class AuthEndpoints
             cancellationToken);
 
         var user = await authService.RegisterCustomerAsync(store.StoreId, command, cancellationToken);
-        loggerFactory.CreateLogger("RetailFlow.Audit.Auth")
-            .LogInformation("Audit: CustomerRegistered StoreId={StoreId} UserId={UserId}", store.StoreId, user.UserId);
-        return TypedResults.Created($"/api/stores/{store.StoreSlug}/auth/me", user);
+        if (user is not null)
+        {
+            loggerFactory.CreateLogger("RetailFlow.Audit.Auth")
+                .LogInformation("Audit: CustomerRegistered StoreId={StoreId} UserId={UserId}", store.StoreId, user.UserId);
+        }
+
+        return TypedResults.Ok(new { message = "If this address can be registered, further instructions will be sent." });
     }
 
     private static async Task<IResult> LoginStoreUserAsync(
         LoginCommand command,
         HttpContext httpContext,
         IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
         IAuthService authService,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
@@ -168,6 +212,14 @@ public static class AuthEndpoints
         var store = storeContextAccessor.Current
             ?? throw new InvalidOperationException("Store context was not resolved.");
 
+        await accountRateLimiter.EnforceAsync(
+            "login",
+            store.StoreSlug,
+            command.Email,
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        using var activity = RetailFlowTelemetry.StartSecurityActivity("auth.store.login", store.StoreId);
         var logger = loggerFactory.CreateLogger("RetailFlow.Audit.Auth");
         var result = await authService.SignInStoreUserAsync(store.StoreId, command, cancellationToken);
         if (result.Outcome != AuthSignInOutcome.Succeeded || result.User is null)
@@ -187,6 +239,7 @@ public static class AuthEndpoints
     private static async Task<IResult> LoginPlatformAdminAsync(
         LoginCommand command,
         HttpContext httpContext,
+        IAccountRateLimiter accountRateLimiter,
         IAuthService authService,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
@@ -196,6 +249,14 @@ public static class AuthEndpoints
             return ConflictActiveSessionRequired();
         }
 
+        await accountRateLimiter.EnforceAsync(
+            "login",
+            "platform",
+            command.Email,
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        using var activity = RetailFlowTelemetry.StartSecurityActivity("auth.platform.login");
         var logger = loggerFactory.CreateLogger("RetailFlow.Audit.Auth");
         var result = await authService.SignInPlatformAdminAsync(command, cancellationToken);
 
@@ -244,6 +305,79 @@ public static class AuthEndpoints
             DisplayName = principal.FindFirstValue(ClaimTypes.Name),
             Role = principal.FindFirstValue(ClaimTypes.Role)
         });
+    }
+
+    private static IResult GetCurrentPlatformAdminAsync(ClaimsPrincipal principal)
+    {
+        return TypedResults.Ok(new
+        {
+            UserId = principal.FindFirstValue(ClaimTypes.NameIdentifier),
+            Email = principal.FindFirstValue(ClaimTypes.Email),
+            DisplayName = principal.FindFirstValue(ClaimTypes.Name),
+            Role = principal.FindFirstValue(ClaimTypes.Role),
+            MfaEnrolled = principal.FindFirstValue("mfa_enrolled")
+        });
+    }
+
+    private static async Task<IResult> ChangePasswordAsync(
+        ChangePasswordCommand command,
+        HttpContext httpContext,
+        IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
+        ClaimsPrincipal principal,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var scopeKey = storeContextAccessor.Current?.StoreSlug ?? "platform";
+        await accountRateLimiter.EnforceAsync(
+            "change_password",
+            scopeKey,
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        using var activity = RetailFlowTelemetry.StartSecurityActivity("auth.change_password", storeContextAccessor.Current?.StoreId);
+        var changed = await authService.ChangePasswordAsync(userId, command, cancellationToken);
+        return changed
+            ? TypedResults.NoContent()
+            : TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Password change failed",
+                detail: "Current password is invalid or the new password does not satisfy security requirements.");
+    }
+
+    private static async Task<IResult> GetActiveSessionsAsync(
+        ClaimsPrincipal principal,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var sessions = await authService.GetActiveSessionsAsync(userId, cancellationToken);
+        return TypedResults.Ok(sessions);
+    }
+
+    private static async Task<IResult> RevokeAllSessionsAsync(
+        ClaimsPrincipal principal,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        using var activity = RetailFlowTelemetry.StartSecurityActivity("auth.sessions.revoke_all");
+        var result = await authService.RevokeAllSessionsAsync(userId, cancellationToken);
+        return TypedResults.Ok(result);
     }
 
     private static async Task<IResult> RequestStorePasswordResetAsync(
@@ -358,9 +492,29 @@ public static class AuthEndpoints
         return TypedResults.Accepted((string?)null, new { message = "If the account is eligible, a confirmation email has been sent." });
     }
 
+    private static async Task<IResult> ResendPlatformConfirmationAsync(
+        ResendConfirmationCommand command,
+        HttpContext httpContext,
+        IAccountRateLimiter accountRateLimiter,
+        IAuthService authService,
+        CancellationToken cancellationToken)
+    {
+        await accountRateLimiter.EnforceAsync(
+            "resend_confirmation",
+            "platform",
+            command.Email,
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        await authService.RequestEmailConfirmationAsync(command.Email, null, cancellationToken);
+        return TypedResults.Accepted((string?)null, new { message = "If the account is eligible, a confirmation email has been sent." });
+    }
+
     private static async Task<IResult> BeginStoreTwoFactorSetupAsync(
         BeginTwoFactorSetupCommand command,
+        HttpContext httpContext,
         IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken)
@@ -371,6 +525,13 @@ public static class AuthEndpoints
         }
 
         var store = storeContextAccessor.Current;
+        await accountRateLimiter.EnforceAsync(
+            "mfa_setup",
+            store?.StoreSlug ?? "platform",
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
         var issuer = store is not null ? $"RetailFlow ({store.StoreSlug})" : "RetailFlow";
         var setup = await authService.BeginTwoFactorSetupAsync(userId, issuer, command, cancellationToken);
         return setup is not null
@@ -383,6 +544,8 @@ public static class AuthEndpoints
 
     private static async Task<IResult> BeginPlatformTwoFactorSetupAsync(
         BeginTwoFactorSetupCommand command,
+        HttpContext httpContext,
+        IAccountRateLimiter accountRateLimiter,
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken)
@@ -391,6 +554,13 @@ public static class AuthEndpoints
         {
             return TypedResults.Unauthorized();
         }
+
+        await accountRateLimiter.EnforceAsync(
+            "mfa_setup",
+            "platform",
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
 
         var setup = await authService.BeginTwoFactorSetupAsync(userId, "RetailFlow Platform", command, cancellationToken);
         return setup is not null
@@ -403,6 +573,9 @@ public static class AuthEndpoints
 
     private static async Task<IResult> EnableTwoFactorAsync(
         EnableTwoFactorCommand command,
+        HttpContext httpContext,
+        IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken)
@@ -411,6 +584,13 @@ public static class AuthEndpoints
         {
             return TypedResults.Unauthorized();
         }
+
+        await accountRateLimiter.EnforceAsync(
+            "mfa_enable",
+            storeContextAccessor.Current?.StoreSlug ?? "platform",
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
 
         var recovery = await authService.EnableTwoFactorAsync(userId, command, cancellationToken);
         return recovery is not null
@@ -423,7 +603,9 @@ public static class AuthEndpoints
 
     private static async Task<IResult> BeginStoreTwoFactorReplacementAsync(
         BeginTwoFactorReplacementCommand command,
+        HttpContext httpContext,
         IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken)
@@ -434,6 +616,13 @@ public static class AuthEndpoints
         }
 
         var store = storeContextAccessor.Current;
+        await accountRateLimiter.EnforceAsync(
+            "mfa_replace_setup",
+            store?.StoreSlug ?? "platform",
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
         var issuer = store is not null ? $"RetailFlow ({store.StoreSlug})" : "RetailFlow";
         var setup = await authService.BeginTwoFactorReplacementAsync(userId, issuer, command, cancellationToken);
         return setup is not null
@@ -446,6 +635,8 @@ public static class AuthEndpoints
 
     private static async Task<IResult> BeginPlatformTwoFactorReplacementAsync(
         BeginTwoFactorReplacementCommand command,
+        HttpContext httpContext,
+        IAccountRateLimiter accountRateLimiter,
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken)
@@ -454,6 +645,13 @@ public static class AuthEndpoints
         {
             return TypedResults.Unauthorized();
         }
+
+        await accountRateLimiter.EnforceAsync(
+            "mfa_replace_setup",
+            "platform",
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
 
         var setup = await authService.BeginTwoFactorReplacementAsync(userId, "RetailFlow Platform", command, cancellationToken);
         return setup is not null
@@ -466,6 +664,9 @@ public static class AuthEndpoints
 
     private static async Task<IResult> ConfirmTwoFactorReplacementAsync(
         ConfirmTwoFactorReplacementCommand command,
+        HttpContext httpContext,
+        IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken)
@@ -474,6 +675,13 @@ public static class AuthEndpoints
         {
             return TypedResults.Unauthorized();
         }
+
+        await accountRateLimiter.EnforceAsync(
+            "mfa_replace_confirm",
+            storeContextAccessor.Current?.StoreSlug ?? "platform",
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
 
         var recovery = await authService.ConfirmTwoFactorReplacementAsync(userId, command, cancellationToken);
         return recovery is not null
@@ -486,6 +694,9 @@ public static class AuthEndpoints
 
     private static async Task<IResult> DisableTwoFactorAsync(
         DisableTwoFactorCommand command,
+        HttpContext httpContext,
+        IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken)
@@ -494,6 +705,13 @@ public static class AuthEndpoints
         {
             return TypedResults.Unauthorized();
         }
+
+        await accountRateLimiter.EnforceAsync(
+            "mfa_disable",
+            storeContextAccessor.Current?.StoreSlug ?? "platform",
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
 
         var disabled = await authService.DisableTwoFactorAsync(userId, command, cancellationToken);
         return disabled
@@ -506,6 +724,9 @@ public static class AuthEndpoints
 
     private static async Task<IResult> RegenerateRecoveryCodesAsync(
         RegenerateRecoveryCodesCommand command,
+        HttpContext httpContext,
+        IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken)
@@ -514,6 +735,13 @@ public static class AuthEndpoints
         {
             return TypedResults.Unauthorized();
         }
+
+        await accountRateLimiter.EnforceAsync(
+            "mfa_recovery_codes",
+            storeContextAccessor.Current?.StoreSlug ?? "platform",
+            userId.ToString("N"),
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
 
         var recovery = await authService.RegenerateRecoveryCodesAsync(userId, command, cancellationToken);
         return recovery is not null
@@ -529,15 +757,19 @@ public static class AuthEndpoints
         title: "Active session exists",
         detail: "Sign out of the current session before signing in or registering another account.");
 
-    private static IResult MapFailedSignIn(AuthSignInOutcome outcome) => outcome switch
+    private static IResult MapFailedSignIn(AuthSignInOutcome outcome)
     {
-        AuthSignInOutcome.RequiresTwoFactor => TypedResults.Problem(
-            statusCode: StatusCodes.Status401Unauthorized,
-            title: "Two-factor authentication required",
-            detail: "A valid two-factor authentication code or recovery code is required."),
-        _ => TypedResults.Problem(
-            statusCode: StatusCodes.Status401Unauthorized,
-            title: "Invalid credentials",
-            detail: "Email or password is invalid.")
-    };
+        RetailFlowTelemetry.AuthFailures.Add(1);
+        return outcome switch
+        {
+            AuthSignInOutcome.RequiresTwoFactor => TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "Two-factor authentication required",
+                detail: "A valid two-factor authentication code or recovery code is required."),
+            _ => TypedResults.Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "Invalid credentials",
+                detail: "Email or password is invalid.")
+        };
+    }
 }

@@ -19,6 +19,9 @@ internal sealed class DeliveryZoneConfiguration : IEntityTypeConfiguration<Deliv
 
         builder.HasKey(x => x.Id);
 
+        builder.HasAlternateKey(x => new { x.StoreId, x.Id })
+            .HasName("AK_DeliveryZones_StoreId_Id");
+
         builder.Property(x => x.StoreId)
             .IsRequired();
 
@@ -40,6 +43,9 @@ internal sealed class DeliveryZoneConfiguration : IEntityTypeConfiguration<Deliv
         builder.Property(x => x.CreatedAtUtc)
             .HasPrecision(3)
             .IsRequired();
+
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
 
         builder.HasOne<Store>()
             .WithMany()

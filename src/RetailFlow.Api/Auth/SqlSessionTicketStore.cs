@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Identity;
@@ -121,11 +122,35 @@ public sealed class SqlSessionTicketStore : ITicketStore
         var revokeOthers = ticket.Properties.Items.Remove(RevokeOtherSessionsPropertyKey);
         var serialized = TicketSerializer.Default.Serialize(ticket);
         var protectedPayload = CreateTicketProtector(key).Protect(serialized);
+        var stampClaimType = httpContext.RequestServices
+            .GetRequiredService<IOptions<IdentityOptions>>()
+            .Value.ClaimsIdentity.SecurityStampClaimType;
+        var expectedSecurityStamp = ticket.Principal.FindFirstValue(stampClaimType);
 
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+        if (user.Id != Guid.Empty)
+        {
+            await UserSessionLockHelper.AcquireTransactionLockAsync(db, tx, user.Id, cancellationToken);
+
+            var currentUserState = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == user.Id)
+                .Select(u => new { u.IsActive, u.SecurityStamp })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (currentUserState is null ||
+                !currentUserState.IsActive ||
+                string.IsNullOrWhiteSpace(currentUserState.SecurityStamp) ||
+                !string.Equals(expectedSecurityStamp, currentUserState.SecurityStamp, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "Session ticket issuance rejected because user state or security stamp changed concurrently.");
+            }
+        }
 
         db.SessionTickets.Add(SessionTicket.Create(
             key,
@@ -624,7 +649,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
         var entity = await db.SessionTickets
             .AsNoTracking()
-            .SingleOrDefaultAsync(t => t.Key == key);
+            .SingleOrDefaultAsync(t => t.Key == key, CancellationToken.None);
 
         if (entity is null)
         {
@@ -855,7 +880,7 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
         await db.SessionTickets
             .Where(t => t.Key == key)
-            .ExecuteDeleteAsync();
+            .ExecuteDeleteAsync(CancellationToken.None);
     }
 
     internal static (TimeSpan IdleLifetime, TimeSpan AbsoluteLifetime) GetLifetimes(ClaimsPrincipal principal)

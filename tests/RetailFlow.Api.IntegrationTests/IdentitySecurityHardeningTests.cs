@@ -123,12 +123,14 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
             });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
-            using var reg = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand(email, "MFA User", "Str0ngPassphrase!1"));
-            Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
-            var userDto = await reg.Content.ReadFromJsonAsync<AuthenticatedUserDto>();
-            Assert.NotNull(userDto);
+            var userDto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                store.Slug,
+                store.Id,
+                email,
+                "MFA User",
+                "Str0ngPassphrase!1");
 
             // 1. Setup with wrong password is rejected
             using var badSetup = await client.PostAsJsonAsync(
@@ -318,8 +320,8 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
             using var clientB = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
             clientB.DefaultRequestHeaders.Add("X-CSRF", "1");
 
-            await clientA.PostAsJsonAsync($"/api/stores/{storeA.Slug}/auth/register", new RegisterCustomerCommand(sharedEmail, "User A", "OldPassphraseA!1"));
-            await clientB.PostAsJsonAsync($"/api/stores/{storeB.Slug}/auth/register", new RegisterCustomerCommand(sharedEmail, "User B", "OldPassphraseB!1"));
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(factory.Services, clientA, storeA.Slug, storeA.Id, sharedEmail, "User A", "OldPassphraseA!1");
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(factory.Services, clientB, storeB.Slug, storeB.Id, sharedEmail, "User B", "OldPassphraseB!1");
 
             // Unknown email returns same 202 Accepted without sending email
             using var unknownForgot = await clientA.PostAsJsonAsync(
@@ -417,6 +419,7 @@ public sealed class IdentitySecurityHardeningTests : IClassFixture<CatalogSqlTes
                 DisplayName = "Enforced Admin",
                 StoreId = null,
                 IsActive = true,
+                EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
             Assert.True((await userManager.CreateAsync(admin, "Adm1nPassphrase!99")).Succeeded);

@@ -1,6 +1,6 @@
 # خط أساس المستودع
 
-**المرجع:** `main` عند `4aa37dd1673fa797370a8964fde7c1213236d4a4`، تاريخ التحديث 2026-12-03.
+**المرجع:** `feature/wp-b-supply-chain` عند `1a20b7a6d95e46837a7afdd270742c3213be1dcd` *(+ uncommitted local changes)*، تاريخ التحديث `2026-12-04`.
 
 ## ملخص التكوين
 
@@ -9,36 +9,45 @@
 | لغة المستودع الأساسية | C# |
 | Target Framework | `net10.0` للمشاريع الأساسية |
 | SDK pin | `10.0.404` في `global.json` مع `rollForward: latestPatch` |
-| Product Host projects | `RetailFlow.Api`, `Application`, `Domain`, `Infrastructure` |
+| Product Host projects | `RetailFlow.Api`, `RetailFlow.Application`, `RetailFlow.Domain`, `RetailFlow.Infrastructure` |
 | Product test projects | `RetailFlow.Api.IntegrationTests`, `RetailFlow.Domain.UnitTests` |
-| Persistence | EF Core SQL Server provider |
+| Persistence | EF Core SQL Server provider (`Microsoft.EntityFrameworkCore.SqlServer` `10.0.15`) |
+| Distributed Rate Limiting | `StackExchange.Redis` `3.5.0` (في `RetailFlow.Infrastructure.csproj`) |
 | Database في CI | SQL Server 2022 container |
 | API style | ASP.NET Core Minimal APIs |
-| Frontend source | لم يُعثر على ملفات `.tsx`, `.ts`, `.jsx`, `.js` في المستودع عند هذا الـ commit |
+| Frontend source | لم يُعثر على ملفات تطبيق React/TypeScript في المستودع حتى تاريخه (يوجد SPA fallback في `ProductHostExtensions.cs`) |
 | Deployment manifests | لم يُعثر على Dockerfile/docker-compose أو deployment workflow مستقل |
 | OpenAPI | `AddOpenApi` و`MapOpenApi` في Development فقط |
 
-## إحصاء شجرة الملفات
+## إحصاء شجرة الملفات والاختبارات
 
-هذه أرقام ناتجة من شجرة Git recursive عند baseline المحدد، وليست قياساً لتغطية مراجعة سطرية:
+هذه أرقام متحققة من شجرة المستودع ونتائج البناء/الاختبار في Release عند baseline المحدد:
 
-- 378 tracked blob files (`git ls-files`).
-- 14 ملف مشروع `.csproj`: 6 ضمن المنتج والاختبارات الأساسية، و8 ضمن التجارب.
-- 105 ملف C# في `src/` خارج مجلدات migrations.
-- 41 ملف C# ضمن migrations/model snapshot في `src/RetailFlow.Infrastructure/Persistence/Migrations/` (20 migrations + 20 designer files + 1 model snapshot).
-- 43 ملف C# ضمن `tests/` (`40` في `RetailFlow.Api.IntegrationTests` و`3` في `RetailFlow.Domain.UnitTests`).
-- 49 ملفاً متعقباً تحت `experiments/IdentitySpike/`.
-- 60 ملفاً متعقباً تحت `experiments/SessionTransportSpike/`.
-- 279 ملف C# إجمالاً في المستودع.
+- **Tracked files (`git ls-files`):** `423` ملفاً متعقباً (و`56` ملف توثيق ضمن `doc/`).
+- **مشاريع Product Host والاختبارات (في `RetailFlow.slnx`):** 6 مشاريع (`4` في `src/` و`2` في `tests/`).
+- **ملفات `src/`:**
+  - `RetailFlow.Domain`: `27` ملفاً
+  - `RetailFlow.Application`: `22` ملفاً
+  - `RetailFlow.Infrastructure`: `105` ملفات (بما في ذلك `21` EF Core migrations + `21` designer files + `1` model snapshot ضمن `Persistence/Migrations/`)
+  - `RetailFlow.Api`: `32` ملفاً
+- **ملفات `tests/`:**
+  - `RetailFlow.Domain.UnitTests`: `10` ملفات (`29` اختباراً)
+  - `RetailFlow.Api.IntegrationTests`: `61` ملفاً (`490` اختباراً)
+- **الحزم الأساسية (`*.csproj`):**
+  - `RetailFlow.Api`: `Microsoft.AspNetCore.OpenApi` (`10.0.15`), `Microsoft.EntityFrameworkCore.Design` (`10.0.15`)
+  - `RetailFlow.Infrastructure`: `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` (`10.0.15`), `Microsoft.AspNetCore.Identity.EntityFrameworkCore` (`10.0.15`), `Microsoft.EntityFrameworkCore.SqlServer` (`10.0.15`), `StackExchange.Redis` (`3.5.0`)
+  - `RetailFlow.Api.IntegrationTests`: `Microsoft.AspNetCore.Mvc.Testing` (`10.0.15`), `Microsoft.EntityFrameworkCore.SqlServer` (`10.0.15`), `Microsoft.NET.Test.Sdk` (`17.14.1`), `xunit` (`2.9.3`), `xunit.runner.visualstudio` (`3.1.4`)
+  - `RetailFlow.Domain.UnitTests`: `Microsoft.NET.Test.Sdk` (`17.14.1`), `xunit` (`2.9.3`), `xunit.runner.visualstudio` (`3.1.4`)
+- **التجارب (`experiments/`):** مجلدان (`IdentitySpike` و`SessionTransportSpike`) منفصلان عن Product Host.
 
 ## بنية Product Host
 
 ```text
 src/
-├── RetailFlow.Api/             # HTTP host, route groups, middleware, auth/session adapter
+├── RetailFlow.Api/             # HTTP host, route groups, middleware, auth/session adapter, health checks
 ├── RetailFlow.Application/    # Contracts and service interfaces
 ├── RetailFlow.Domain/         # Entities, enums, domain behavior and invariants
-└── RetailFlow.Infrastructure/ # EF Core, SQL Server, implementations and DI
+└── RetailFlow.Infrastructure/ # EF Core, SQL Server, Identity, Redis rate limiter, EmailOutbox, DI
 
 tests/
 ├── RetailFlow.Api.IntegrationTests/
@@ -49,16 +58,21 @@ experiments/
 └── SessionTransportSpike/     # Separate session/CSRF/Data Protection experiment
 ```
 
-## ملفات التشغيل والبناء المؤكدة
+## ملفات التشغيل والبناء والتحقق المؤكدة
 
 - `RetailFlow.slnx`: الحل الأساسي، يضم أربعة مشاريع إنتاجية ومشروعَي اختبار.
-- `global.json`: يحدد SDK.
-- `.github/workflows/ci.yml`: Workflow واحد شوهد في الشجرة، يبني المنتج والتجارب ويشغّل الاختبارات وSQL migrations وPlaywright.
+- `global.json`: يحدد SDK (`10.0.404`, `rollForward: latestPatch`).
+- **CI Workflows:**
+  - `.github/workflows/ci.yml`: يبني المنتج والتجارب ويشغّل الاختبارات وSQL migrations وPlaywright.
+  - `.github/workflows/security-supply-chain.yml`: فحوصات أمان سلسلة التوريد (Supply Chain Security).
 - `src/RetailFlow.Api/appsettings.json`: إعدادات Logging فقط؛ لا يحتوي `AllowedHosts` أو connection string.
 - `src/RetailFlow.Api/Properties/launchSettings.json`: Development profile على `https://localhost:56062` و`http://localhost:56063`.
+- **نتائج البناء والاختبار المحققة في Release:**
+  - `dotnet build RetailFlow.slnx -c Release`: ناجح (`0 warnings, 0 errors`).
+  - `RetailFlow.Domain.UnitTests`: `29/29` passed.
+  - `RetailFlow.Api.IntegrationTests` (بتشغيل متسلسل `xUnit.ParallelizeTestCollections=false`): `489/490` passed + `1` فشل SQL عابر (`InvalidOperationException`) في `Concurrent_Retry_WithDifferentIdempotencyKeys_ProducesSingleActiveAttempt` والذي نجح `1/1` عند إعادة التشغيل المستهدفة.
+  - **ملاحظة Redis:** خادم Redis حي غير متوفر محلياً؛ تم التحقق من سلوك fail-closed (`503`) وسكربت Lua برمجياً واختبارياً.
 
 ## حدود الفحص
 
-تم فحص شجرة المستودع، ملفات المشاريع الأساسية، نقاط الدخول والـ endpoint groups، الـ middleware، عقود Application، Domain entities الرئيسية، DI وDbContext، الخدمات الأساسية للكتالوج والهوية والسلة والـ checkout والطلبات، إعدادات EF الأساسية، migrations المحورية، اختبارات المنتج الظاهرة، وCI workflow.
-
-**لم يتم** تنفيذ clone/build/test محلياً داخل بيئة العمل هذه، ولم يتم تنفيذ مراجعة سطرية لكل 64 ملف C# أساسي أو لكل ملفات التجارب، ولم يتم فحص نظام Production حي أو تنفيذ اختبار اختراق. لذلك لا يجوز قراءة هذا baseline على أنه Full Code Audit أو Security Certification.
+لا يزال هذا baseline وصفياً مبنياً على الكود ونتائج البناء والاختبارات الموضحة أعلاه؛ ولا يمثّل شهادة جاهزية Production أو مراجعة اختراق حية أو اختباراً مقابل خادم Redis/SMTP حي في بيئة الإنتاج.

@@ -43,7 +43,8 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
                         ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                        ["Email:RequireConfiguredInProduction"] = "false"
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["RateLimiting:UseRedis"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     config.AddInMemoryCollection(values);
@@ -81,11 +82,14 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
     private async Task<Guid> RegisterAndLoginCustomerAsync(HttpClient client, string slug)
     {
         var email = $"chk-{Guid.NewGuid():N}@test.local";
-        using var resp = await client.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/register",
-            new RegisterCustomerCommand(email, "Checkout Tester", "CheckoutPassphrase!2026"));
-        Assert.Equal(HttpStatusCode.Created, resp.StatusCode);
-        return (await resp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+        var dto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            _fixture,
+            client,
+            slug,
+            email,
+            "Checkout Tester",
+            "CheckoutPassphrase!2026");
+        return dto.UserId;
     }
 
     private async Task CleanupAsync(Guid storeId, params Guid[] userIds)

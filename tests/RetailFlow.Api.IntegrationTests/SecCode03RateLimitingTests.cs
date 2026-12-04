@@ -1,14 +1,18 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Currencies;
 using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Identity;
 
 namespace RetailFlow.Api.IntegrationTests;
 
@@ -134,6 +138,71 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                 $"/api/stores/{store.Slug}/auth/reset-password",
                 new ResetPasswordCommand($"other-{Guid.NewGuid():N}@retailflow.test", "bad-token", "Str0ngPassphrase!2026"));
             Assert.NotEqual(HttpStatusCode.TooManyRequests, otherResp.StatusCode);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
+    {
+        public T CurrentValue => value;
+        public T Get(string? name) => value;
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
+    }
+
+    [Fact]
+    public async Task RedisAccountRateLimiter_WhenDisconnected_FailsClosedWithServiceUnavailable()
+    {
+        var opts = new FakeOptionsMonitor<AccountRateLimitingOptions>(new AccountRateLimitingOptions
+        {
+            AccountAuthPermitLimit = 2,
+            AccountGlobalPermitLimit = 5,
+            WindowSeconds = 60,
+            HmacKeyBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        });
+
+        using var limiter = new RedisAccountRateLimiter(
+            multiplexer: null,
+            opts,
+            NullLogger<RedisAccountRateLimiter>.Instance);
+
+        await Assert.ThrowsAsync<RateLimitServiceUnavailableException>(async () =>
+            await limiter.EnforceAsync("login", "demo", "user@retailflow.test", "127.0.0.1"));
+    }
+
+    [Fact]
+    public void RedisAccountRateLimiter_LuaScript_EnforcesAtomicSlidingWindowWithTtl()
+    {
+        Assert.Contains("ZREMRANGEBYSCORE", RedisAccountRateLimiter.SlidingWindowLuaScript, StringComparison.Ordinal);
+        Assert.Contains("ZCARD", RedisAccountRateLimiter.SlidingWindowLuaScript, StringComparison.Ordinal);
+        Assert.Contains("ZADD", RedisAccountRateLimiter.SlidingWindowLuaScript, StringComparison.Ordinal);
+        Assert.Contains("PEXPIRE", RedisAccountRateLimiter.SlidingWindowLuaScript, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AuthEndpoint_WithUseRedisAndUnavailableRedis_FailsClosedWith503()
+    {
+        var store = await SeedActiveStoreAsync("redis-failclosed");
+        try
+        {
+            using var factory = CreateFactory(new Dictionary<string, string?>
+            {
+                ["RateLimiting:UseRedis"] = "true",
+                ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false,connectTimeout=100"
+            });
+
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+            client.DefaultRequestHeaders.Add("X-CSRF", "1");
+            using var resp = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/reset-password",
+                new ResetPasswordCommand($"redis-test-{Guid.NewGuid():N}@retailflow.test", "bad-token", "Str0ngPassphrase!2026"));
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
+            Assert.True(resp.Headers.Contains("Retry-After"));
+            var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("rate_limit_unavailable", json.GetProperty("code").GetString());
         }
         finally
         {

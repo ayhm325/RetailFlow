@@ -1,45 +1,59 @@
-# الأخطاء والتحقق في API
+# الأخطاء والتحقق في API (Errors & Validation)
 
-## رموز HTTP الملحوظة
+> [!NOTE]
+> **الحالة الموثقة:** Current / Implemented — مستخرج من `RetailFlowExceptionHandler.cs`, `ProductHostExtensions.cs`, وEndpoint handlers  
+> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
 
-| الحالة | الاستخدام الموجود |
-|---|---|
-| 200 | نجاح قراءة أو عملية تُرجع DTO |
-| 201 | إنشاء Customer/Store/Product/Order أو موارد أخرى |
-| 204 | نجاح update/delete/action بدون body |
-| 400 | query validation، checkout validation، inventory negative `OnHand`، cart `Quantity <= 0`، أو merchant order reject `Reason` الفارغ (`validation_error`) |
-| 401 | بيانات دخول غير صحيحة أو مستخدم غير مصادق |
-| 403 | Authorization أو tenant mismatch أو CSRF marker missing |
-| 404 | متجر غير نشط/غير موجود، مورد لا يخص المتجر، أو منتج غير متاح في السلة (`product_unavailable`) |
-| 409 | Checkout in progress / concurrency, order state, or inventory conflict (`checkout_concurrent_in_flight`, `checkout_concurrency_conflict`, `cart_concurrency_conflict`, `order_state_conflict`, `order_concurrency_conflict`, `inventory_reservation_conflict`, `inventory_concurrency_conflict`) |
-| 412 | فشل شرط `If-Match` على Cart (`cart_concurrency_conflict`) أو على Order (`order_precondition_failed`) |
-| 422 | Idempotency key reused with a different request hash during the active retention window (`checkout_payload_mismatch`, `order_retry_payload_mismatch`) أو فشل قاعدة عمل في Checkout (`checkout_business_rule_failed`) |
-| 428 | غياب ترويسة `If-Match` المطلوبة لعمليات دورة حياة الطلب (`precondition_required`) |
-| 429 | Rate limit exceeded |
-| 500 | خطأ خادم داخلي معقم عبر `RetailFlowExceptionHandler` (`internal_server_error` + `traceId`) |
-| 503 | readiness dependency unavailable أو عطل قاعدة بيانات مؤقت (`service_unavailable`) |
+---
 
-## Problem Details
+## 1. خريطة رموز HTTP وأكواد الأخطاء (`RetailFlowExceptionHandler` & Endpoints)
 
-Product Host يسجل `AddProblemDetails`. في Production يمر عبر `UseExceptionHandler()`، ويحوّل RateLimiter وبعض المسارات أخطاءها إلى ProblemDetails. بعض handlers تبني `TypedResults.Problem` أو `ValidationProblem` مباشرة.
+| HTTP Status | `code` (في ProblemDetails) | المصدر / السبب الفعلي في الكود |
+|---|---|---|
+| `200` | — | نجاح قراءة، Replay لـ Checkout، أو `/auth/register` (استجابة عامة غير كاشفة دون جلسة) |
+| `201` | — | إنشاء Store / MerchantOwner / DeliveryZone / Category / Product / ProductImage / Order (Checkout) |
+| `202` | — | `forgot-password` و`resend-confirmation` (استجابة غير متزامنة غير كاشفة) |
+| `204` | — | نجاح update/delete/action بدون body |
+| `400` | `validation_error` / `bad_request` / `checkout_validation_failed` | فشل التحقق في Endpoint (`ValidationProblem`) أو `ArgumentException` أو `IdentityOperationException` / `StoreOperationException` (غير conflict) أو `BadHttpRequestException` |
+| `401` | `session_renewal_rejected` (أو ProblemDetails من `MapFailedSignIn`) | بيانات دخول غير صحيحة، متطلب 2FA (`RequiresTwoFactor`)، مستخدم غير مصادق، أو رفض تجديد الجلسة (مع حذف كوكي الجلسة) |
+| `403` | — | فشل Authorization policy أو `TenantClaimMatchEndpointFilter` |
+| `404` | `product_unavailable` (في السلة) | متجر غير نشط/غير موجود، مورد لا يخص المتجر، أو منتج غير متاح في السلة |
+| `409` | `order_state_conflict`, `order_concurrency_conflict`, `inventory_reservation_conflict`, `inventory_concurrency_conflict`, `cart_concurrency_conflict`, `checkout_concurrent_in_flight`, `checkout_concurrency_conflict`, `session_renewal_conflict`, `identity_conflict`, `store_conflict`, `concurrency_conflict`, `unique_constraint_conflict` | تعارض حالة الطلب، تعارض تزامن (`RowVersion` / `DbUpdateConcurrencyException`)، مخزون محجوز أقل من `OnHand`، تضارب مفتاح فريد SQL (`2601`/`2627`)، أو وجود جلسة نشطة عند التسجيل/الدخول |
+| `412` | `cart_concurrency_conflict`, `order_precondition_failed` | عدم تطابق `If-Match` على Cart أو Order (أو تعارض `OrderPreconditionException` مع `IsMissingPrecondition = false`) |
+| `413` | `payload_too_large` | تجاوز حد حجم الطلب (`DefaultMaxRequestBodyBytes = 1,048,576` bytes / 1 MiB) |
+| `422` | `checkout_payload_mismatch`, `checkout_business_rule_failed`, `order_retry_payload_mismatch` | إعادة استخدام `Idempotency-Key` بحمولة مختلفة أو فشل قاعدة عمل في Checkout |
+| `428` | `precondition_required` | غياب ترويسة `If-Match` المطلوبة لعمليات دورة حياة الطلب (`OrderPreconditionException` مع `IsMissingPrecondition = true`) |
+| `429` | `rate_limit_exceeded` (مع header `Retry-After` عند توفره) | تجاوز حد المعدل في `RateLimiter` أو `IAccountRateLimiter` (`RateLimitExceededException`) |
+| `499` | — | إلغاء الطلب من العميل (`OperationCanceledException` عندما `HttpContext.RequestAborted.IsCancellationRequested == true`) |
+| `500` | `internal_server_error` | خطأ داخلي غير متوقع معقم عبر `RetailFlowExceptionHandler` دون كشف stack trace أو تفاصيل SQL |
+| `503` | `rate_limit_unavailable` (مع `Retry-After: 5`), `service_unavailable` | تعذر خدمة Rate Limiting (`RateLimitServiceUnavailableException`) أو أعطال SQL/Timeout المؤقتة (`-2, 53, 4060, 10928, 10929, 40197, 40501, 40613`) أو فشل `/health/ready` |
 
-تُحوَّل استثناءات تعارض دورة حياة الطلب (`OrderStateConflictException` -> `order_state_conflict` و`OrderConcurrencyConflictException` -> `order_concurrency_conflict`) مركزياً عبر `RetailFlowExceptionHandler` إلى `409 Conflict` بصيغة RFC 9457 ProblemDetails (`type: "about:blank"`, `title: "Conflict"`, `code`, `detail`, `instance`, `traceId`)، بينما تبقى الاستثناءات غير المتوقعة الأخرى `500`/`503`. يُنصح باختبار كل مسار ورصد status codes الفعلية من `WebApplicationFactory`.
+---
 
-## Validation sources
+## 2. بنية RFC 9457 Problem Details
 
-- Catalog query validation: page>=1، pageSize 1..50، search<=100، sort من allowlist.
-- Product domain: اسم مطلوب، سعر غير سالب، عملة/دقة مبلغ صحيحة، CategoryId غير فارغ.
-- Cart: `quantity > 0` (يرد Endpoint بـ `400 validation_error` قبل استدعاء الخدمة)، وتوحيد عدم توفر المنتج أو انتمائه لمتجر آخر بـ `404 product_unavailable`.
-- Merchant order rejection: التحقق من `Reason` (`string.IsNullOrWhiteSpace`) في Endpoint قبل البحث عن الطلب (`400 validation_error` تسبق `404`/`409`).
-- Merchant failed-delivery lifecycle: التحقق من ترويسة `If-Match` (`428 precondition_required` عند الغياب، `412 order_precondition_failed` عند عدم التطابق أو تعارض `UX_FulfillmentAttempts_StoreId_OrderId_Active` أو `FulfillmentAttemptItem.RowVersion` بعد فحص إعادة التنفيذ المتماثلة)، والتحقق من `RetryIdempotencyKey` (`422 order_retry_payload_mismatch` عند اختلاف الحمولة) و`FulfillmentAttemptId` وحقول التصرف في المخزون (`400 validation_error`). تكرار `ResolveDeliveryCorrection` بنفس الملاحظة يُعامل كـ no-op (`200`) دون تعديل `ResolvedAtUtc`، وبملاحظة مختلفة يُرفض بـ `409 order_state_conflict`. انتهاكات قيود CHECK الحقيقية (`SQL 547`) تبقى `500 internal_server_error`.
-- Checkout: `Idempotency-Key` مطلوب وبحد أقصى 128 حرفاً. يحتفظ المفتاح المكتمل بسجل Idempotency لمدة 24 ساعة من وقت الاكتمال (`CompletedAtUtc + 24h`)، بينما يرتبط احتفاظ `Failed` ببداية المطالبة/الاسترداد الأخير (مع مهلة `LeaseRecoveryRetentionGrace = 5m` عند استرداد Lease منتهٍ). بعد انتهاء نافذة الاحتفاظ (ومع عدم وجود Lease نشط)، يُسترد السجل ذرياً (Atomic Reclaim) في خطوة واحدة كعملية جديدة (`201 Created`).
-- ProductImage: absolute HTTP/HTTPS URL وحدود طول.
-- Store/DeliveryZone: قيود على الحقول والرسوم والعملات ونوع المتجر.
+تُنتَج الاستجابات عبر `RetailFlowExceptionHandler` و`TypedResults.Problem` / `TypedResults.ValidationProblem` بالحقول القياسية:
+- `type`: `"about:blank"`
+- `status`: رمز HTTP
+- `title`: عنوان ثابت غير كاشف للتفاصيل الحساسة
+- `detail`: وصف آمن للخطأ
+- `instance`: مسار الطلب (`HttpContext.Request.Path`)
+- `extensions.code`: كود الخطأ الآلي (مثل `order_state_conflict`, `rate_limit_unavailable`)
+- `extensions.traceId`: `Activity.Current?.Id ?? httpContext.TraceIdentifier`
 
-## التوصيات العقدية
+---
 
-1. وثّق لكل endpoint الـ status codes وProblemDetails type وvalidation fields.
-2. اعتمد أخطاء ثابتة لا تكشف stack trace أو SQL details.
-3. لا تعِد تفاصيل exception الداخلية إلى العميل في Production.
-4. أضف contract tests لكل status code موثق.
-5. اتفق على شكل موحد لـ `traceId`, `type`, `title`, `status`, `detail`, `errors`.
+## 3. قواعد التحقق الرئيسية (Validation Boundaries)
+
+- **Catalog Query:** `page >= 1`، `pageSize` بين `1` و`50`، `search <= 100` حرفاً، `sort` من القائمة المسموحة (`newest`, `price_asc`, `price_desc`, `name_asc`, `name_desc`).
+- **Cart:** `Quantity > 0` (`400 validation_error`)؛ المنتج غير المنشور أو من متجر آخر يرجع `404 product_unavailable`؛ `If-Match` يضبط التزامن التفاؤلي (`412` / `409 cart_concurrency_conflict`).
+- **Checkout:** يتطلب header `Idempotency-Key` (بحد أقصى `128` حرفاً). نافذة الاحتفاظ `24h` ومدة الـ Lease `60s` مع مهلة استرداد `5m`.
+- **Merchant Order Lifecycle:**
+  - `If-Match` إلزامي لعمليات التعديل (`428 precondition_required` عند الغياب، `412 order_precondition_failed` عند الاختلاف).
+  - `Reject` و`Cancel`: يتطلبان `Reason` غير فارغ وبحد أقصى `500` حرف (`400 validation_error`).
+  - `AdvanceFulfillment` إلى `Failed`: يتطلب `FailureReasonCode` معرفاً ضمن `DeliveryFailureReasonCode` و`FailureNote <= 500`.
+  - `UpdateDeliveryDestination`: يتطلب `DeliveryZoneId` غير فارغ و`DeliveryAddress <= 500`.
+  - `ResolveDeliveryCorrection`: يتطلب `ResolutionNote` غير فارغ و`<= 500`.
+  - `RetryDelivery`: يتطلب header `Idempotency-Key` (`<= 128`)؛ اختلاف الحمولة يرجع `422 order_retry_payload_mismatch`.
+  - `ResolveInventoryDisposition`: يتطلب `FulfillmentAttemptId` وقائمة `Items` غير فارغة بمعرفات `OrderItemId` فريدة وتصرفاً من `{Restockable, Damaged, Lost}`.
+- **Customer Order Cancel:** `Reason <= 500` حرفاً (`400 validation_error`).

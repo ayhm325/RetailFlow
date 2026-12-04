@@ -35,6 +35,8 @@ public sealed class StoreSettings
     /// </summary>
     public string? FulfillmentAddress { get; private set; }
 
+    public byte[] RowVersion { get; private set; } = [];
+
     public Currency? Currency { get; private set; }
 
     public static StoreSettings Create(
