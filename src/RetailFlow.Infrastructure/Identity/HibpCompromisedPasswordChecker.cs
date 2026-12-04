@@ -1,0 +1,128 @@
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace RetailFlow.Infrastructure.Identity;
+
+public sealed class BreachedPasswordOptions
+{
+    public bool Enabled { get; set; }
+    public string BaseAddress { get; set; } = "https://api.pwnedpasswords.com/";
+    public int TimeoutMilliseconds { get; set; } = 3000;
+}
+
+/// <summary>
+/// Checks passwords against Have I Been Pwned Pwned Passwords Range API v3 using k-Anonymity
+/// (5-char SHA-1 prefix only + Add-Padding: true). SHA-1 is used solely for k-Anonymity range lookup,
+/// never for password storage. Fails closed (ServiceUnavailable) when enabled and upstream fails.
+/// </summary>
+public sealed class HibpCompromisedPasswordChecker : ICompromisedPasswordChecker
+{
+    private readonly HttpClient _httpClient;
+    private readonly IOptionsMonitor<BreachedPasswordOptions> _options;
+    private readonly ILogger<HibpCompromisedPasswordChecker> _logger;
+
+    public HibpCompromisedPasswordChecker(
+        HttpClient httpClient,
+        IOptionsMonitor<BreachedPasswordOptions> options,
+        ILogger<HibpCompromisedPasswordChecker> logger)
+    {
+        _httpClient = httpClient;
+        _options = options;
+        _logger = logger;
+    }
+
+    public async Task<CompromisedPasswordCheckOutcome> CheckAsync(
+        string normalizedPassword,
+        CancellationToken cancellationToken = default)
+    {
+        var current = _options.CurrentValue;
+        if (!current.Enabled)
+        {
+            return CompromisedPasswordCheckOutcome.NotCompromised;
+        }
+
+        if (string.IsNullOrEmpty(normalizedPassword))
+        {
+            return CompromisedPasswordCheckOutcome.NotCompromised;
+        }
+
+#pragma warning disable CA5350 // SHA-1 is required exclusively by the HIBP k-Anonymity Range API v3 protocol, not for password storage.
+        var sha1Hex = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(normalizedPassword)));
+#pragma warning restore CA5350
+        var prefix = sha1Hex[..5];
+        var suffix = sha1Hex[5..];
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(current.TimeoutMilliseconds, 250, 15000)));
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"range/{prefix}");
+            request.Headers.Add("Add-Padding", "true");
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/plain"));
+
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Audit: BreachedPasswordLookupFailed StatusCode={StatusCode}", (int)response.StatusCode);
+                return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                _logger.LogWarning("Audit: BreachedPasswordLookupEmptyResponse");
+                return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+            }
+
+            var validLines = 0;
+            using var reader = new StringReader(body);
+            string? line;
+            while ((line = reader.ReadLine()) is not null)
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    continue;
+                }
+
+                var colonIndex = line.IndexOf(':');
+                if (colonIndex <= 0 || colonIndex == line.Length - 1)
+                {
+                    _logger.LogWarning("Audit: BreachedPasswordLookupMalformedResponse");
+                    return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+                }
+
+                var lineSuffix = line[..colonIndex].Trim();
+                if (!int.TryParse(line[(colonIndex + 1)..].Trim(), out var count) || count < 0)
+                {
+                    _logger.LogWarning("Audit: BreachedPasswordLookupMalformedCount");
+                    return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+                }
+
+                validLines++;
+                if (count > 0 && string.Equals(lineSuffix, suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return CompromisedPasswordCheckOutcome.Compromised;
+                }
+            }
+
+            return validLines > 0
+                ? CompromisedPasswordCheckOutcome.NotCompromised
+                : CompromisedPasswordCheckOutcome.ServiceUnavailable;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("Audit: BreachedPasswordLookupTimedOut");
+            return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+        }
+        catch (HttpRequestException)
+        {
+            _logger.LogWarning("Audit: BreachedPasswordLookupNetworkError");
+            return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+        }
+    }
+}

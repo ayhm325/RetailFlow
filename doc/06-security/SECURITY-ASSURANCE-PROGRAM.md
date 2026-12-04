@@ -1,8 +1,8 @@
 # RetailFlow Security Assurance Program (Governance & Lifecycle)
 
-**Program Version:** `1.1.0` (Stage 0, Stage 1 & Stage 2 Formally Closed — Stage 3 Active: Wave 1 / `SEC-CODE-07`)<br>
+**Program Version:** `1.2.0` (Stage 0, Stage 1 & Stage 2 Formally Closed — Stage 3 Wave 1 Merged; WP-A in PR #34; WP-B Implemented Locally; Wave 2 Next)<br>
 **Repository:** `ayhm325/RetailFlow`
-**Branch / Baseline Commit:** `feature/sec-code-07-cache-control` (from `main` @ `8de2a69d4403badded197a63d0d1739eee366f09`)<br>
+**Branch / Baseline Commit:** `main` @ `69df5f3105bb957f0731b5aac595e38394767931` (after PR #33 merge)<br>
 **Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`
 **Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.3` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)
 **Approved Security Target:** **OWASP ASVS `5.0.0` — Level 2** *(with selective Level 3 controls where justified by threat model and business risk)*  
@@ -64,7 +64,7 @@ All system states below are grounded in actual repository inspection on `feature
 | **Email Cooldown & Durable Outbox** | **Implemented** *(Production SMTP & fingerprint secret pending)* | `SqlEmailCooldownStore.cs`, `EmailOutboxProcessor.cs`, [ADR-008](../02-architecture/adr/ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md), [ADR-009](../02-architecture/adr/ADR-009-Durable-SQL-Email-Outbox.md), `GAP-009` |
 | **Data Protection (`DataProtectionKeys`)** | **Implemented in Code** *(Production X.509 cert provisioning & rotation ops pending)* | `DataProtectionSetup.cs`, `GAP-004` |
 | **Rate Limiting & Abuse Prevention** | **Partially Implemented** *(In-memory IP limiter + Lockout + EmailCooldown; per-account distributed limiter missing)* | `ProductHostExtensions.cs`, [SEC-CODE-03-Rate-Limiting-Architecture-Decision.md](./SEC-CODE-03-Rate-Limiting-Architecture-Decision.md) |
-| **CI/CD & Software Supply Chain** | **Partially Implemented** *(Build, SQL tests, NuGet vuln scan active; Secret scan, SBOM, SAST, SHA pinning missing)* | `.github/workflows/ci.yml`, [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md) |
+| **CI/CD & Software Supply Chain** | **Implemented (Wave 1) / Hardened (WP-B Local)** *(NuGet JSON vuln scan, Gitleaks, CodeQL C#, CycloneDX SBOM, Action SHA pinning, Product Host `packages.lock.json` merged in `main`; WP-B `experiments/` exclusion & `path: src` SBOM scope implemented locally pending CI)* | `.github/workflows/ci.yml`, `.github/workflows/security-supply-chain.yml`, [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md) |
 | **React Frontend (Same-Origin SPA)** | **Planned / Not Yet Applicable** *(No `.tsx`/`.ts`/`.jsx`/`.js` frontend source in repo)* | [Repository-Baseline.md](../00-governance/Repository-Baseline.md), [ADR-007](../02-architecture/adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md), `GAP-006` |
 | **Production Infrastructure & Monitoring** | **Unknown / Operational Pending** *(No deployment manifests, OTLP/SIEM, or restore drills in repo)* | `GAP-011`, `GAP-015`, `GAP-018` |
 
@@ -174,11 +174,11 @@ Every security Work Package must have a unique, non-reusable identifier and use 
 
 ### 7.1 Live Program Status
 - **Date:** `2026-12-04`
-- **Current Phase:** **Stage 3 — Security Remediation Waves (Wave 1: `SEC-CODE-07` Active)** *(Production Security Readiness: **`Not Ready for Production`**)*
+- **Current Phase:** **Stage 3 — Security Remediation Waves (Wave 1 Merged; WP-A in PR #34; WP-B Implemented Locally; Wave 2 Pending)** *(Production Security Readiness: **`Not Ready for Production`**)*
 - **Completed Phases:** **Stage 0 — Governance Establishment** (`966908f`)، **Stage 1 — Baseline Integrity** (`ASVS-MAP-QUALITY-01` + `R1` Independent Review `PASS`)، **Stage 2 — Risk Assessment & Architecture Decisions: Formally Closed** (`2026-12-04`, Product Owner Authorized — §5 analytical exit criteria closed; `D-01`–`D-08` approved as directions only with implementation deferred to Stage 3/4/5).
-- **Active Work Package:** **Wave 1 / `SEC-CODE-07`** (`Cache-Control: no-store` — **`Partially Verified`** on `feature/sec-code-07-cache-control`; *Local verification evidence available; independent review and CI on the final committed SHA pending.*).
-- **Current Branch HEAD:** `8de2a69d4403badded197a63d0d1739eee366f09` (`main` merged PR `#30`; active branch `feature/sec-code-07-cache-control`)
-- **Historical & Current CI Runs:**
+- **Wave 1 & Closure Work Packages:** `SEC-CODE-07`, `SEC-CODE-06-T`, `SEC-CODE-02-T`, and `SEC-SUPPLY-02` merged into `main`; **WP-A** (`CustomerOrderEndpoints` chunked cancel, `OrderItemDisposition.Note` + Domain atomicity, `RetryDeliveryRequest.Note` Option A) pushed on `feature/wp-a-request-validation` (`c495e9d` / PR #34); **WP-B** (`experiments/Directory.Build.props` Policy B & `path: src` SBOM Option 2) implemented locally on `feature/wp-b-supply-chain`.
+- **Current `main` HEAD:** `69df5f3105bb957f0731b5aac595e38394767931` (`PR #33` merged; `PR #34` open for WP-A)
+- **Historical & Recent CI Runs:**
   - `8e026c4`: Run `47126900449` (`completed` / `success`)
   - `3261fa8`: Run `47129455248` (`completed` / `success`)
   - `966908f`: Run `47132321664` (`completed` / `success`)
@@ -187,7 +187,9 @@ Every security Work Package must have a unique, non-reusable identifier and use 
   - `77f0e228`: Run `47139125859` (`completed` / `success`)
   - `153d1580`: Run `47221581083` (`completed` / `failure`)
   - `420b1f10`: Run `47227592411` (`completed` / `success` — Run Number `161`)
-- **Next Authorized Action:** إكمال تنفيذ واختبارات ومراجعة **`SEC-CODE-07`** على `feature/sec-code-07-cache-control` فقط (دون الانتقال إلى `SEC-CODE-06-T` أو أي حزمة أخرى دون تفويض مستقل).
+  - `e46d3025`: Supply Chain Run `47299129138` (`completed` / `success`)
+  - `83aaaf0` (`PR #33`): CI Run `47301709848` (`completed` / `success`) & Supply Chain Run `47301709802` (`completed` / `success`)
+- **Next Authorized Action:** استكمال التحقق من **WP-C** (مزامنة الوثائق) ثم البدء بـ **Wave 2** (`SEC-CODE-03` → `SEC-CODE-05-R` → `SEC-CODE-01`).
 
 ### 7.2 Canonical Document Map (No Duplication)
 - **ASVS Requirement-Level Matrix:** [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.0-Security-Requirements-Matrix.md)

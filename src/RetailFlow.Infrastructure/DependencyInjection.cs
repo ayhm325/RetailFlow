@@ -99,6 +99,18 @@ public static class DependencyInjection
             .AddSignInManager()
             .AddDefaultTokenProviders();
 
+        services.Configure<AccountRateLimitingOptions>(configuration.GetSection("RateLimiting"));
+        services.AddSingleton<IAccountRateLimiter, InMemoryAccountRateLimiter>();
+
+        services.Configure<BreachedPasswordOptions>(configuration.GetSection("BreachedPassword"));
+        services.AddHttpClient<ICompromisedPasswordChecker, HibpCompromisedPasswordChecker>((sp, client) =>
+        {
+            var baseAddress = configuration["BreachedPassword:BaseAddress"];
+            client.BaseAddress = new Uri(string.IsNullOrWhiteSpace(baseAddress)
+                ? "https://api.pwnedpasswords.com/"
+                : baseAddress);
+        });
+
         services.AddScoped<IStoreRequestContextAccessor, StoreRequestContextAccessor>();
         services.AddScoped<IStoreDirectoryResolver, StoreDirectoryResolver>();
         services.AddScoped<IPublicCatalogQueryService, PublicCatalogQueryService>();
