@@ -209,4 +209,71 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
             await _fixture.DeleteStoresAsync(store.Id);
         }
     }
+
+    [Fact]
+    public async Task Production_WithUseRedisOmitted_DoesNotFallBackToInMemory_AndFailsClosedWith503()
+    {
+        var store = await SeedActiveStoreAsync("prod-redis-default");
+        try
+        {
+            using var factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder =>
+                {
+                    builder.UseEnvironment("Production");
+                    builder.ConfigureAppConfiguration((_, config) =>
+                    {
+                        var values = new Dictionary<string, string?>
+                        {
+                            ["AllowedHosts"] = "localhost",
+                            ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                            ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                            ["Email:RequireConfiguredInProduction"] = "false",
+                            ["PlatformBootstrap:RequireAdminInProduction"] = "false"
+                        };
+                        TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                        config.AddInMemoryCollection(values);
+                    });
+                });
+
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+            client.DefaultRequestHeaders.Add("X-CSRF", "1");
+            using var resp = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/auth/reset-password",
+                new ResetPasswordCommand($"prod-redis-{Guid.NewGuid():N}@retailflow.test", "bad-token", "Str0ngPassphrase!2026"));
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
+            var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("rate_limit_unavailable", json.GetProperty("code").GetString());
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public void Production_WithRedisConnectionWithoutHmacKey_FailsStartupValidation()
+    {
+        using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Production");
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    var values = new Dictionary<string, string?>
+                    {
+                        ["AllowedHosts"] = "retail.example.com",
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["PlatformBootstrap:RequireAdminInProduction"] = "false",
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false"
+                    };
+                    TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    config.AddInMemoryCollection(values);
+                });
+            });
+
+        Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+    }
 }

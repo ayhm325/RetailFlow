@@ -225,6 +225,7 @@ jobs:
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AtomicUserAndSessionRevocationTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.BackendGapCompletionTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.D03D04EmailConfirmationAndEnumerationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.D02HibpEndToEndTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.MerchantAuditLoggingTests.')
           SHARD3_FILTER="${SHARD3_FILTER%|}"
 

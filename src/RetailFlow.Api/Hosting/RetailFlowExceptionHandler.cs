@@ -187,6 +187,20 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 isWarning: false);
         }
 
+        if (exception is PasswordScreeningUnavailableException)
+        {
+            httpContext.Response.Headers.RetryAfter = "5";
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status503ServiceUnavailable,
+                "Service Unavailable",
+                "Password compromise screening is temporarily unavailable. Please retry shortly.",
+                "password_screening_unavailable",
+                traceId,
+                isWarning: false);
+        }
+
         if (exception is IdentityOperationException identityEx)
         {
             return await WriteProblemDetailsAsync(

@@ -42,7 +42,7 @@
 |---|---|---|
 | `RateLimiting:AccountAuthPermitLimit` | `10` | حد محاولات المصادقة لكل حساب+IP (`>= 1`) |
 | `RateLimiting:AccountGlobalPermitLimit` | `30` | الحد العام لكل حساب عبر جميع IPs (`>= 1`) |
-| `RateLimiting:HmacKeyBase64` | اختياري | مفتاح HMAC-SHA256 بترميز Base64 (`>= 32` بايت) لتسمية مفاتيح الحصص؛ إذا غاب يُولّد مفتاح عشوائي عند التشغيل |
+| `RateLimiting:HmacKeyBase64` | اختياري في `Development`؛ **إلزامي** خارج `Development` عند ضبط `RedisConnectionString` | مفتاح HMAC-SHA256 بترميز Base64 (`>= 32` بايت) لتسمية مفاتيح الحصص؛ إذا غاب في `Development` يُولّد مفتاح عشوائي عند التشغيل |
 | `RateLimiting:UseRedis` | `false` في `AccountRateLimitingOptions` (انظر سلوك الاختيار أدناه) | يتحكم في اختيار `RedisAccountRateLimiter` مقابل `InMemoryAccountRateLimiter` |
 | `RateLimiting:RedisConnectionString` (أو `ConnectionStrings:Redis`) | غير محدد | سلسلة اتصال Redis؛ تُقرأ من `RateLimiting:RedisConnectionString` ثم `ConnectionStrings:Redis` |
 
@@ -57,7 +57,7 @@
 
 | المفتاح | الافتراضي | الوصف والتحقق |
 |---|---|---|
-| `BreachedPassword:Enabled` | `false` | تفعيل فحص كلمات المرور عبر HIBP Pwned Passwords Range API v3 (k-Anonymity 5-char SHA-1 prefix + `Add-Padding: true`)؛ يفشل مغلقاً (`ServiceUnavailable`) عند التفعيل وفشل المصدر |
+| `BreachedPassword:Enabled` | `false` في `Development`؛ **`true` افتراضياً خارج `Development`** ما لم يُضبط صراحة | تفعيل فحص كلمات المرور عبر HIBP Pwned Passwords Range API v3 (k-Anonymity 5-char SHA-1 prefix + `Add-Padding: true`)؛ يفشل مغلقاً (`503 password_screening_unavailable`) عند التفعيل وفشل المصدر |
 | `BreachedPassword:BaseAddress` | `https://api.pwnedpasswords.com/` | يجب أن يكون URI مطلقاً بصيغة `https://` (`BreachedPasswordOptionsValidator`) |
 | `BreachedPassword:TimeoutMilliseconds` | `5000` | مهلة الطلب بالمللي ثانية (تُقيّد برمجياً بين `250` و`15000`) |
 
@@ -94,7 +94,7 @@
 | `DataProtection:PreviousCertificates` | قائمة شهادات سابقة لفك تشفير المفاتيح التاريخية أثناء تدوير الشهادة |
 | `DataProtection:DefaultKeyLifetimeDays` | الافتراضي `90` (مقيد بين `7` و`365`) |
 | `DataProtection:RequireCertificateInProduction` | الافتراضي `true`؛ شهادة X.509 إلزامية في `Production` |
-| سياسة كلمات المرور (`DependencyInjection.cs` / `RetailFlowPasswordValidator.cs`) | الحد الأدنى `15` حرفاً والأقصى `1024`، تطبيع Unicode NFC، قفل الحساب بعد `5` محاولات لمدة `15` دقيقة، صلاحية رمز البريد `30` دقيقة |
+| سياسة كلمات المرور (`DependencyInjection.cs` / `RetailFlowPasswordValidator.cs` / `RetailFlowPasswordHasher.cs`) | الحد الأدنى `15` Unicode Code Points والأقصى `128` Unicode Code Points في `RetailFlowPasswordValidator` (وحد داخلي `1024` UTF-16 في `RetailFlowPasswordHasher`)، تطبيع Unicode NFC، قفل الحساب بعد `5` محاولات لمدة `15` دقيقة، صلاحية رمز البريد `30` دقيقة |
 
 ## 6. Cookie / Session
 

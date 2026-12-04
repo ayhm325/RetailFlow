@@ -31,7 +31,7 @@
   - `RetailFlow.Infrastructure`: `105` ملفات (بما في ذلك `21` EF Core migrations + `21` designer files + `1` model snapshot ضمن `Persistence/Migrations/`)
   - `RetailFlow.Api`: `32` ملفاً
 - **ملفات `tests/`:**
-  - `RetailFlow.Domain.UnitTests`: `10` ملفات (`29` اختباراً)
+  - `RetailFlow.Domain.UnitTests`: `10` ملفات (`37` اختباراً)
   - `RetailFlow.Api.IntegrationTests`: `61` ملفاً (`490` اختباراً)
 - **الحزم الأساسية (`*.csproj`):**
   - `RetailFlow.Api`: `Microsoft.AspNetCore.OpenApi` (`10.0.15`), `Microsoft.EntityFrameworkCore.Design` (`10.0.15`)
@@ -69,7 +69,7 @@ experiments/
 - `src/RetailFlow.Api/Properties/launchSettings.json`: Development profile على `https://localhost:56062` و`http://localhost:56063`.
 - **نتائج البناء والاختبار المحققة في Release:**
   - `dotnet build RetailFlow.slnx -c Release`: ناجح (`0 warnings, 0 errors`).
-  - `RetailFlow.Domain.UnitTests`: `29/29` passed.
+  - `RetailFlow.Domain.UnitTests`: `37/37` passed.
   - `RetailFlow.Api.IntegrationTests` (بتشغيل متسلسل `xUnit.ParallelizeTestCollections=false`): `489/490` passed + `1` فشل SQL عابر (`InvalidOperationException`) في `Concurrent_Retry_WithDifferentIdempotencyKeys_ProducesSingleActiveAttempt` والذي نجح `1/1` عند إعادة التشغيل المستهدفة.
   - **ملاحظة Redis:** خادم Redis حي غير متوفر محلياً؛ تم التحقق من سلوك fail-closed (`503`) وسكربت Lua برمجياً واختبارياً.
 
