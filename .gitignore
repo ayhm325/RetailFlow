@@ -486,3 +486,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Serena local cache and machine-local config (keep .serena/project.yml tracked)
+.serena/cache/
+.serena/project.local.yml

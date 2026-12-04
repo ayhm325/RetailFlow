@@ -30,6 +30,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: Verify no local Serena cache or local config is tracked
+        run: |
+          if git ls-files .serena/cache .serena/project.local.yml | grep -q .; then
+            echo "Local Serena cache or project.local.yml must not be tracked in Git."
+            exit 1
+          fi
+
       - name: Start ephemeral SQL Server container
         run: |
           PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
