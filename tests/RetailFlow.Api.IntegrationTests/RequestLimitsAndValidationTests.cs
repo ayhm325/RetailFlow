@@ -257,7 +257,14 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
         }
 
         var custClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
-        Assert.Equal(HttpStatusCode.Created, (await custClient.PostAsJsonAsync($"/api/stores/{store.Slug}/auth/register", new RegisterCustomerCommand($"cust-{suffix}@retailflow.test", "Cust", "Cust-Pass-2026!Strong"))).StatusCode);
+        await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            factory.Services,
+            custClient,
+            store.Slug,
+            store.Id,
+            $"cust-{suffix}@retailflow.test",
+            "Cust",
+            "Cust-Pass-2026!Strong");
 
         using var cartResp = await custClient.GetAsync($"/api/stores/{store.Slug}/cart");
         using var putReq = WithCsrf(HttpMethod.Put, $"/api/stores/{store.Slug}/cart/items", new UpsertCartItemCommand(product.Id, 1));
