@@ -28,7 +28,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Start ephemeral SQL Server container
         run: |
@@ -65,32 +65,47 @@ jobs:
           exit 1
 
       - name: Setup .NET SDK from global.json
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.slnx', 'global.json') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj', '**/*.slnx', 'global.json') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
       - name: Restore .NET local tools
         run: dotnet tool restore --tool-manifest experiments/IdentitySpike/dotnet-tools.json
 
-      - name: Build RetailFlow Product Host (Release)
-        run: dotnet build RetailFlow.slnx --configuration Release
+      - name: Restore RetailFlow Product Host (Locked Mode)
+        run: dotnet restore RetailFlow.slnx --locked-mode
 
-      - name: Scan NuGet packages for known vulnerabilities
+      - name: Build RetailFlow Product Host (Release)
+        run: dotnet build RetailFlow.slnx --configuration Release --no-restore
+
+      - name: Scan NuGet packages for known vulnerabilities (JSON)
         run: |
-          VULN_OUT=$(dotnet list RetailFlow.slnx package --vulnerable --include-transitive)
-          echo "$VULN_OUT"
-          if echo "$VULN_OUT" | grep -qE "has the following vulnerable packages|Critical|High"; then
-            echo "Vulnerable NuGet packages detected."
-            exit 1
-          fi
+          set -o pipefail
+          dotnet list RetailFlow.slnx package --vulnerable --include-transitive --format json > /tmp/nuget-vuln.json
+          python3 - <<'PY'
+          import json, sys
+          with open('/tmp/nuget-vuln.json', encoding='utf-8') as f:
+              data = json.load(f)
+          vulns = []
+          for proj in data.get('projects', []):
+              for fw in proj.get('frameworks', []):
+                  for pkg in fw.get('topLevelPackages', []) + fw.get('transitivePackages', []):
+                      for v in pkg.get('vulnerabilities', []):
+                          vulns.append((proj.get('path'), pkg.get('id'), pkg.get('resolvedVersion'), v.get('severity'), v.get('advisoryurl')))
+          if vulns:
+              for item in vulns:
+                  print('VULNERABLE:', item)
+              sys.exit(1)
+          print('NuGet vulnerability scan passed: 0 vulnerable packages.')
+          PY
 
       - name: Build IdentitySpike (Release)
         run: dotnet build experiments/IdentitySpike/RetailFlow.IdentitySpike.slnx --configuration Release
@@ -317,7 +332,7 @@ jobs:
 
       - name: Upload test reports and Playwright diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ci-test-diagnostics
           if-no-files-found: warn
