@@ -1,10 +1,16 @@
 using System.Security.Claims;
+using System.Text.Json;
+
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
 
 using RetailFlow.Api.Catalog;
 using RetailFlow.Api.Hosting;
 using RetailFlow.Api.Merchant;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
+using RetailFlow.Domain.Orders;
 
 namespace RetailFlow.Api.Orders;
 
@@ -221,13 +227,13 @@ public static class CustomerOrderEndpoints
             IOrderService orderService,
             CancellationToken ct) =>
         {
-            CancelOrderRequest? request = null;
-            if (httpRequest.ContentLength is > 0)
+            var (request, parseError) = await ReadOptionalCancelOrderRequestAsync(httpRequest, ct);
+            if (parseError is not null)
             {
-                request = await httpRequest.ReadFromJsonAsync<CancelOrderRequest>(ct);
+                return parseError;
             }
 
-            if (request?.Reason is { Length: > 500 })
+            if (request?.Reason is not null && request.Reason.Trim().Length > Order.MaxCancellationReasonLength)
             {
                 return TypedResults.ValidationProblem(
                     errors: new Dictionary<string, string[]> { ["Reason"] = ["Cancellation reason must not exceed 500 characters."] },
@@ -248,6 +254,71 @@ public static class CustomerOrderEndpoints
         });
 
         return app;
+    }
+
+    private static async Task<(CancelOrderRequest? Request, IResult? Error)> ReadOptionalCancelOrderRequestAsync(
+        HttpRequest httpRequest,
+        CancellationToken ct)
+    {
+        if (httpRequest.ContentLength is 0)
+        {
+            return (null, null);
+        }
+
+        var bodyDetection = httpRequest.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>();
+        if (bodyDetection is { CanHaveBody: false })
+        {
+            return (null, null);
+        }
+
+        var probe = new byte[1];
+        var firstRead = await httpRequest.Body.ReadAsync(probe.AsMemory(0, 1), ct);
+        if (firstRead == 0)
+        {
+            return (null, null);
+        }
+
+        if (!httpRequest.HasJsonContentType())
+        {
+            return (null, TypedResults.Problem(
+                statusCode: StatusCodes.Status415UnsupportedMediaType,
+                title: "Unsupported Media Type",
+                detail: "Content-Type must be application/json when a request body is provided.",
+                instance: httpRequest.Path,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "unsupported_media_type",
+                    ["traceId"] = System.Diagnostics.Activity.Current?.Id ?? httpRequest.HttpContext.TraceIdentifier
+                }));
+        }
+
+        using var buffer = new MemoryStream();
+        buffer.WriteByte(probe[0]);
+        await httpRequest.Body.CopyToAsync(buffer, ct);
+        buffer.Position = 0;
+
+        var serializerOptions = httpRequest.HttpContext.RequestServices
+            .GetService<IOptions<JsonOptions>>()?.Value.SerializerOptions
+            ?? new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        try
+        {
+            var request = await JsonSerializer.DeserializeAsync<CancelOrderRequest>(buffer, serializerOptions, ct);
+            return (request, null);
+        }
+        catch (JsonException)
+        {
+            return (null, TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Bad Request",
+                detail: "The request body contains malformed JSON.",
+                instance: httpRequest.Path,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "bad_request",
+                    ["traceId"] = System.Diagnostics.Activity.Current?.Id ?? httpRequest.HttpContext.TraceIdentifier
+                }));
+        }
     }
 
     private static void SetCartETag(HttpResponse response, string version)

@@ -226,4 +226,286 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
             await _fixture.DeleteStoresAsync(store.Id);
         }
     }
+
+    private async Task<(Store Store, Guid OrderId, HttpClient CustomerClient)> CreatePendingCustomerOrderAsync(
+        WebApplicationFactory<Program> factory,
+        string suffix)
+    {
+        var store = Store.Create(Guid.NewGuid(), "Cancel Chunk Store", $"cancel-{suffix}", StoreType.Physical, StoreStatus.Active, DateTimeOffset.UtcNow);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, true, "Amman Pickup", null);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Cat", "cat", true, 1);
+        var product = Product.Create(Guid.NewGuid(), store.Id, category.Id, "Prod", 10.000m, settings, Jod, ProductStatus.Published, DateTimeOffset.UtcNow);
+        var inventory = InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, 10, 0);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.Add(category);
+            db.Products.Add(product);
+            db.InventoryItems.Add(inventory);
+            await db.SaveChangesAsync();
+        }
+
+        var custClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        Assert.Equal(HttpStatusCode.Created, (await custClient.PostAsJsonAsync($"/api/stores/{store.Slug}/auth/register", new RegisterCustomerCommand($"cust-{suffix}@retailflow.test", "Cust", "Cust-Pass-2026!Strong"))).StatusCode);
+
+        using var cartResp = await custClient.GetAsync($"/api/stores/{store.Slug}/cart");
+        using var putReq = WithCsrf(HttpMethod.Put, $"/api/stores/{store.Slug}/cart/items", new UpsertCartItemCommand(product.Id, 1));
+        putReq.Headers.IfMatch.Add(cartResp.Headers.ETag!);
+        using var putResp = await custClient.SendAsync(putReq);
+        Assert.Equal(HttpStatusCode.OK, putResp.StatusCode);
+
+        using var checkoutReq = WithCsrf(HttpMethod.Post, $"/api/stores/{store.Slug}/checkout", new CheckoutCommand(FulfillmentMode.Pickup, null, null));
+        checkoutReq.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
+        checkoutReq.Headers.IfMatch.Add(putResp.Headers.ETag!);
+        using var checkoutResp = await custClient.SendAsync(checkoutReq);
+        Assert.Equal(HttpStatusCode.Created, checkoutResp.StatusCode);
+        using var checkoutDoc = await JsonDocument.ParseAsync(await checkoutResp.Content.ReadAsStreamAsync());
+        var orderId = checkoutDoc.RootElement.GetProperty("id").GetGuid();
+
+        return (store, orderId, custClient);
+    }
+
+    [Fact]
+    public async Task CustomerCancelOrder_ChunkedEmptyBody_SucceedsWithDefaultReason()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = CreateCustomFactory();
+        var (store, orderId, custClient) = await CreatePendingCustomerOrderAsync(factory, suffix);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/orders/{orderId}/cancel");
+            req.Headers.Add("X-CSRF", "1");
+            req.Headers.TransferEncodingChunked = true;
+            req.Content = new ChunkedJsonContent([]);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            Assert.Null(req.Content.Headers.ContentLength);
+
+            using var resp = await custClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var dto = await resp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.NotNull(dto);
+            Assert.Equal(OrderStatus.Cancelled, dto!.OrderStatus);
+            Assert.Equal("Cancelled by customer", dto.CancellationReason);
+        }
+        finally
+        {
+            custClient.Dispose();
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task CustomerCancelOrder_ChunkedValidReason500Chars_SucceedsAndPersistsReason()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = CreateCustomFactory();
+        var (store, orderId, custClient) = await CreatePendingCustomerOrderAsync(factory, suffix);
+        try
+        {
+            var reason500 = new string('r', 500);
+            var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new CustomerOrderEndpoints.CancelOrderRequest(reason500)));
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/orders/{orderId}/cancel");
+            req.Headers.Add("X-CSRF", "1");
+            req.Headers.TransferEncodingChunked = true;
+            req.Content = new ChunkedJsonContent(payload);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            Assert.Null(req.Content.Headers.ContentLength);
+
+            using var resp = await custClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var dto = await resp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.NotNull(dto);
+            Assert.Equal(OrderStatus.Cancelled, dto!.OrderStatus);
+            Assert.Equal(reason500, dto.CancellationReason);
+        }
+        finally
+        {
+            custClient.Dispose();
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task CustomerCancelOrder_ChunkedReason501Chars_Returns400ValidationProblem()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = CreateCustomFactory();
+        var (store, orderId, custClient) = await CreatePendingCustomerOrderAsync(factory, suffix);
+        try
+        {
+            var reason501 = new string('r', 501);
+            var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new CustomerOrderEndpoints.CancelOrderRequest(reason501)));
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/orders/{orderId}/cancel");
+            req.Headers.Add("X-CSRF", "1");
+            req.Headers.TransferEncodingChunked = true;
+            req.Content = new ChunkedJsonContent(payload);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            Assert.Null(req.Content.Headers.ContentLength);
+
+            using var resp = await custClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            Assert.Equal("validation_error", doc.RootElement.GetProperty("code").GetString());
+
+            await using var db = _fixture.CreateDbContext();
+            var persisted = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.Orders, o => o.Id == orderId);
+            Assert.Equal(OrderStatus.Pending, persisted.OrderStatus);
+        }
+        finally
+        {
+            custClient.Dispose();
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task CustomerCancelOrder_ChunkedMalformedJson_Returns400BadRequest()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = CreateCustomFactory();
+        var (store, orderId, custClient) = await CreatePendingCustomerOrderAsync(factory, suffix);
+        try
+        {
+            var payload = Encoding.UTF8.GetBytes("{\"reason\": ");
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/orders/{orderId}/cancel");
+            req.Headers.Add("X-CSRF", "1");
+            req.Headers.TransferEncodingChunked = true;
+            req.Content = new ChunkedJsonContent(payload);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            Assert.Null(req.Content.Headers.ContentLength);
+
+            using var resp = await custClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+
+            await using var db = _fixture.CreateDbContext();
+            var persisted = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.Orders, o => o.Id == orderId);
+            Assert.Equal(OrderStatus.Pending, persisted.OrderStatus);
+        }
+        finally
+        {
+            custClient.Dispose();
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task CustomerCancelOrder_ChunkedBodyExceeding1MiB_Returns413PayloadTooLarge()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = CreateCustomFactory();
+        var (store, orderId, custClient) = await CreatePendingCustomerOrderAsync(factory, suffix);
+        try
+        {
+            var huge = new string('a', (int)ProductHostExtensions.DefaultMaxRequestBodyBytes + 1024);
+            var payload = Encoding.UTF8.GetBytes($"{{\"reason\":\"{huge}\"}}");
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/orders/{orderId}/cancel");
+            req.Headers.Add("X-CSRF", "1");
+            req.Headers.TransferEncodingChunked = true;
+            req.Content = new ChunkedJsonContent(payload);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            Assert.Null(req.Content.Headers.ContentLength);
+
+            using var resp = await custClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, resp.StatusCode);
+
+            await using var db = _fixture.CreateDbContext();
+            var persisted = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.Orders, o => o.Id == orderId);
+            Assert.Equal(OrderStatus.Pending, persisted.OrderStatus);
+        }
+        finally
+        {
+            custClient.Dispose();
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task CustomerCancelOrder_NonEmptyTextPlainBody_Returns415UnsupportedMediaType()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = CreateCustomFactory();
+        var (store, orderId, custClient) = await CreatePendingCustomerOrderAsync(factory, suffix);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/orders/{orderId}/cancel");
+            req.Headers.Add("X-CSRF", "1");
+            req.Content = new StringContent("{\"reason\":\"cancel\"}", Encoding.UTF8, "text/plain");
+
+            using var resp = await custClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.UnsupportedMediaType, resp.StatusCode);
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            Assert.Equal("unsupported_media_type", doc.RootElement.GetProperty("code").GetString());
+
+            await using var db = _fixture.CreateDbContext();
+            var persisted = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.Orders, o => o.Id == orderId);
+            Assert.Equal(OrderStatus.Pending, persisted.OrderStatus);
+            Assert.Null(persisted.CancellationReason);
+        }
+        finally
+        {
+            custClient.Dispose();
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task CustomerCancelOrder_PaddedReason500CharsAfterTrim_SucceedsAndPersistsTrimmedReason()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = CreateCustomFactory();
+        var (store, orderId, custClient) = await CreatePendingCustomerOrderAsync(factory, suffix);
+        try
+        {
+            var reason500 = new string('r', 500);
+            var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new CustomerOrderEndpoints.CancelOrderRequest($"  {reason500}  ")));
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/orders/{orderId}/cancel");
+            req.Headers.Add("X-CSRF", "1");
+            req.Headers.TransferEncodingChunked = true;
+            req.Content = new ChunkedJsonContent(payload);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+
+            using var resp = await custClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var dto = await resp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.NotNull(dto);
+            Assert.Equal(OrderStatus.Cancelled, dto!.OrderStatus);
+            Assert.Equal(reason500, dto.CancellationReason);
+        }
+        finally
+        {
+            custClient.Dispose();
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task CustomerCancelOrder_WhitespaceOnlyReason_SucceedsWithDefaultReason()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = CreateCustomFactory();
+        var (store, orderId, custClient) = await CreatePendingCustomerOrderAsync(factory, suffix);
+        try
+        {
+            var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new CustomerOrderEndpoints.CancelOrderRequest("   \t  ")));
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/orders/{orderId}/cancel");
+            req.Headers.Add("X-CSRF", "1");
+            req.Headers.TransferEncodingChunked = true;
+            req.Content = new ChunkedJsonContent(payload);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+
+            using var resp = await custClient.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var dto = await resp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.NotNull(dto);
+            Assert.Equal(OrderStatus.Cancelled, dto!.OrderStatus);
+            Assert.Equal("Cancelled by customer", dto.CancellationReason);
+        }
+        finally
+        {
+            custClient.Dispose();
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
 }

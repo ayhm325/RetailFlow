@@ -226,6 +226,8 @@ public sealed class Order
         RecordHistory(actorUserId, actorRole, prevOrder, OrderStatus, prevFulfillment, FulfillmentStatus, CancellationReason, occurredAtUtc);
     }
 
+    public const int MaxCancellationReasonLength = 500;
+
     /// <summary>
     /// OD-002 (Approved 2026-11-26): Customer self-cancellation is allowed ONLY while OrderStatus == Pending.
     /// </summary>
@@ -241,12 +243,18 @@ public sealed class Order
             throw new OrderStateConflictException($"Customer self-cancellation is only allowed in Pending status (current: '{OrderStatus}').");
         }
 
+        var normalizedReason = string.IsNullOrWhiteSpace(reason) ? "Cancelled by customer" : reason.Trim();
+        if (normalizedReason.Length > MaxCancellationReasonLength)
+        {
+            throw new ArgumentException($"CancellationReason cannot exceed {MaxCancellationReasonLength} characters.", nameof(reason));
+        }
+
         var prevOrder = OrderStatus;
         var prevFulfillment = FulfillmentStatus;
         OrderStatus = OrderStatus.Cancelled;
         FulfillmentStatus = FulfillmentStatus.Cancelled;
         PaymentStatus = PaymentStatus.Voided;
-        CancellationReason = string.IsNullOrWhiteSpace(reason) ? "Cancelled by customer" : reason.Trim();
+        CancellationReason = normalizedReason;
         foreach (var item in _items)
         {
             item.MarkReleased();
@@ -576,12 +584,14 @@ public sealed class Order
         }
 
         var isReplay = true;
-        foreach (var (orderItemId, disposition, _) in dispositions)
+        foreach (var (orderItemId, disposition, note) in dispositions)
         {
             if (disposition is not (ReturnDisposition.Restockable or ReturnDisposition.Damaged or ReturnDisposition.Lost))
             {
                 throw new ArgumentOutOfRangeException(nameof(dispositions), "Disposition must be Restockable, Damaged, or Lost.");
             }
+
+            FulfillmentAttemptItem.NormalizeAndValidateResolutionNote(note);
 
             var attemptItem = attempt.Items.SingleOrDefault(i => i.OrderItemId == orderItemId)
                 ?? throw new ArgumentException($"OrderItemId '{orderItemId}' does not belong to FulfillmentAttempt '{fulfillmentAttemptId}'.", nameof(dispositions));
