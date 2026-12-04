@@ -270,6 +270,11 @@ public static class ProductHostExtensions
                 return;
             }
 
+            if (context.Request.ContentLength is null && context.Request.Body.CanRead)
+            {
+                context.Request.Body = new BoundedRequestBodyStream(context.Request.Body, DefaultMaxRequestBodyBytes);
+            }
+
             await next();
         });
 
@@ -616,6 +621,68 @@ public static class ProductHostExtensions
             }
 
             return ValidateOptionsResult.Success;
+        }
+    }
+
+    private sealed class BoundedRequestBodyStream(Stream inner, long maxBytes) : Stream
+    {
+        private long _bytesRead;
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override void Flush() => inner.Flush();
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = inner.Read(buffer, offset, count);
+            TrackBytes(read);
+            return read;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var read = inner.Read(buffer);
+            TrackBytes(read);
+            return read;
+        }
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            var read = await inner.ReadAsync(buffer.AsMemory(offset, count), cancellationToken);
+            TrackBytes(read);
+            return read;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await inner.ReadAsync(buffer, cancellationToken);
+            TrackBytes(read);
+            return read;
+        }
+
+        private void TrackBytes(int read)
+        {
+            if (read > 0)
+            {
+                _bytesRead += read;
+                if (_bytesRead > maxBytes)
+                {
+                    throw new Microsoft.AspNetCore.Http.BadHttpRequestException(
+                        "The request payload exceeds the maximum allowed size.",
+                        StatusCodes.Status413PayloadTooLarge);
+                }
+            }
         }
     }
 }
