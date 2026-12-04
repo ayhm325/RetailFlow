@@ -45,7 +45,8 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
                         ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                        ["Email:RequireConfiguredInProduction"] = "false"
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["RateLimiting:UseRedis"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
 
@@ -96,6 +97,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             DisplayName = "Platform Admin Test",
             StoreId = null,
             IsActive = true,
+            EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 
@@ -385,11 +387,14 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             using var custClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://retail.example.com"), HandleCookies = true });
             custClient.DefaultRequestHeaders.Add("X-CSRF", "1");
             var custEmail = $"cust-{Guid.NewGuid():N}@retailflow.test";
-            using var regResp = await custClient.PostAsJsonAsync(
-                $"/api/stores/{storeSlug}/auth/register",
-                new RegisterCustomerCommand(custEmail, "Cust One", "CustPassphrase!123"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-            customerId = (await regResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+            customerId = (await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                custClient,
+                storeSlug,
+                store.Id,
+                custEmail,
+                "Cust One",
+                "CustPassphrase!123")).UserId;
 
             using var custBlocked = await custClient.PostAsJsonAsync(
                 "/api/platform/stores",

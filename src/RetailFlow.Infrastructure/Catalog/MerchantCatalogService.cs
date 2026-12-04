@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Orders;
+using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Infrastructure.Persistence;
@@ -14,6 +16,31 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
     public MerchantCatalogService(RetailFlowDbContext dbContext)
     {
         _dbContext = dbContext;
+    }
+
+    public async Task<IReadOnlyList<MerchantCategoryDto>> GetCategoriesAsync(
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.Categories
+            .AsNoTracking()
+            .Where(c => c.StoreId == storeId)
+            .OrderBy(c => c.SortOrder)
+            .ThenBy(c => c.Id)
+            .Select(c => new MerchantCategoryDto(c.Id, c.StoreId, c.Name, c.Slug, c.SortOrder, c.IsActive))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<MerchantCategoryDto?> GetCategoryByIdAsync(
+        Guid storeId,
+        Guid categoryId,
+        CancellationToken cancellationToken)
+    {
+        var category = await _dbContext.Categories
+            .AsNoTracking()
+            .SingleOrDefaultAsync(c => c.Id == categoryId && c.StoreId == storeId, cancellationToken);
+
+        return category is null ? null : Map(category);
     }
 
     public async Task<MerchantCategoryDto> CreateCategoryAsync(
@@ -59,6 +86,61 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         return Map(category);
     }
 
+    public async Task<MerchantPagedProductsDto> GetProductsAsync(
+        Guid storeId,
+        ProductStatus? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize, 1, 50);
+
+        var settings = await _dbContext.StoreSettings
+            .AsNoTracking()
+            .SingleOrDefaultAsync(ss => ss.StoreId == storeId, cancellationToken)
+            ?? throw new InvalidOperationException($"StoreSettings not found for store '{storeId}'.");
+
+        var query = _dbContext.Products
+            .AsNoTracking()
+            .Include(p => p.InventoryItem)
+            .Where(p => p.StoreId == storeId);
+
+        if (status.HasValue)
+        {
+            query = query.Where(p => p.Status == status.Value);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var products = await query
+            .OrderByDescending(p => p.CreatedAtUtc)
+            .ThenBy(p => p.Id)
+            .Skip((safePage - 1) * safePageSize)
+            .Take(safePageSize)
+            .ToListAsync(cancellationToken);
+
+        var items = products.Select(p => Map(p, settings.CurrencyCode, p.InventoryItem)).ToList();
+        return new MerchantPagedProductsDto(items, totalCount, safePage, safePageSize);
+    }
+
+    public async Task<MerchantProductDto?> GetProductByIdAsync(
+        Guid storeId,
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var settings = await _dbContext.StoreSettings
+            .AsNoTracking()
+            .SingleOrDefaultAsync(ss => ss.StoreId == storeId, cancellationToken)
+            ?? throw new InvalidOperationException($"StoreSettings not found for store '{storeId}'.");
+
+        var product = await _dbContext.Products
+            .AsNoTracking()
+            .Include(p => p.InventoryItem)
+            .SingleOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId, cancellationToken);
+
+        return product is null ? null : Map(product, settings.CurrencyCode, product.InventoryItem);
+    }
+
     public async Task<MerchantProductDto> CreateProductAsync(
         Guid storeId,
         CreateProductCommand command,
@@ -67,6 +149,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         ArgumentNullException.ThrowIfNull(command);
 
         var settings = await _dbContext.StoreSettings
+            .AsNoTracking()
             .Include(ss => ss.Currency)
             .SingleOrDefaultAsync(ss => ss.StoreId == storeId, cancellationToken)
             ?? throw new InvalidOperationException($"StoreSettings not found for store '{storeId}'.");
@@ -79,7 +162,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
 
         if (!categoryExistsInStore)
         {
-            throw new InvalidOperationException($"Category '{command.CategoryId}' does not belong to store '{storeId}'.");
+            throw new StoreOperationException($"Category '{command.CategoryId}' does not belong to store '{storeId}'.");
         }
 
         var product = Product.Create(
@@ -127,6 +210,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         }
 
         var settings = await _dbContext.StoreSettings
+            .AsNoTracking()
             .Include(ss => ss.Currency)
             .SingleOrDefaultAsync(ss => ss.StoreId == storeId, cancellationToken)
             ?? throw new InvalidOperationException($"StoreSettings not found for store '{storeId}'.");
@@ -139,7 +223,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
 
         if (!categoryExistsInStore)
         {
-            throw new InvalidOperationException($"Category '{command.CategoryId}' does not belong to store '{storeId}'.");
+            throw new StoreOperationException($"Category '{command.CategoryId}' does not belong to store '{storeId}'.");
         }
 
         product.UpdateDetails(
@@ -174,6 +258,24 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         return true;
     }
 
+    public async Task<bool> MoveProductToDraftAsync(
+        Guid storeId,
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var product = await _dbContext.Products
+            .SingleOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId, cancellationToken);
+
+        if (product is null)
+        {
+            return false;
+        }
+
+        product.MoveToDraft();
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<bool> ArchiveProductAsync(
         Guid storeId,
         Guid productId,
@@ -196,7 +298,8 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         Guid storeId,
         Guid productId,
         int onHand,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? expectedVersion = null)
     {
         var inventory = await _dbContext.InventoryItems
             .SingleOrDefaultAsync(i => i.ProductId == productId && i.StoreId == storeId, cancellationToken);
@@ -204,6 +307,17 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         if (inventory is null)
         {
             return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        {
+            var currentVersion = Convert.ToBase64String(inventory.RowVersion);
+            if (!string.Equals(expectedVersion.Trim().Trim('"'), currentVersion, StringComparison.Ordinal))
+            {
+                throw new OrderPreconditionException(
+                    "The inventory item version does not match the If-Match precondition. Refresh and retry.",
+                    isMissingPrecondition: false);
+            }
         }
 
         inventory.SetOnHand(onHand);
@@ -242,7 +356,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
 
         if (product.Status == ProductStatus.Archived)
         {
-            throw new InvalidOperationException("Cannot add images to an archived product.");
+            throw new StoreOperationException("Cannot add images to an archived product.", isConflict: true);
         }
 
         var image = ProductImage.Create(
@@ -301,5 +415,6 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
             currencyCode,
             product.Status,
             inventory?.OnHand ?? 0,
-            inventory?.Reserved ?? 0);
+            inventory?.Reserved ?? 0,
+            inventory is null || inventory.RowVersion.Length == 0 ? null : Convert.ToBase64String(inventory.RowVersion));
 }

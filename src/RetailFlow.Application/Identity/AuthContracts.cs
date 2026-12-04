@@ -10,6 +10,20 @@ public sealed record LoginCommand(string Email, string Password, string? TwoFact
 
 public sealed record ForgotPasswordCommand(string Email);
 
+public sealed record ChangePasswordCommand(
+    string CurrentPassword,
+    string NewPassword);
+
+public sealed record UserSessionDto(
+    string SessionId,
+    Guid? StoreId,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset LastSeenAtUtc,
+    DateTimeOffset ExpiresAtUtc);
+
+public sealed record RevokeSessionsResult(
+    int RevokedCount);
+
 public sealed record ResetPasswordCommand(string Email, string Token, string NewPassword);
 
 public sealed record ConfirmEmailCommand(Guid UserId, string Token);
@@ -81,7 +95,7 @@ public interface IRetailFlowEmailSender
 
 public interface IAuthService
 {
-    Task<AuthenticatedUserDto> RegisterCustomerAsync(
+    Task<AuthenticatedUserDto?> RegisterCustomerAsync(
         Guid storeId,
         RegisterCustomerCommand command,
         CancellationToken cancellationToken);
@@ -160,5 +174,18 @@ public interface IAuthService
     Task<TwoFactorRecoveryCodesDto?> RegenerateRecoveryCodesAsync(
         Guid userId,
         RegenerateRecoveryCodesCommand command,
+        CancellationToken cancellationToken);
+
+    Task<bool> ChangePasswordAsync(
+        Guid userId,
+        ChangePasswordCommand command,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<UserSessionDto>> GetActiveSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<RevokeSessionsResult> RevokeAllSessionsAsync(
+        Guid userId,
         CancellationToken cancellationToken);
 }

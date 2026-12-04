@@ -138,6 +138,7 @@ public sealed class CheckoutService : ICheckoutService
             }
 
             var store = await _dbContext.Stores
+                .AsNoTracking()
                 .Include(s => s.Settings)
                 .ThenInclude(ss => ss!.Currency)
                 .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
@@ -226,6 +227,12 @@ public sealed class CheckoutService : ICheckoutService
                         null,
                         "Checkout could not be completed because order preconditions or item availability were not satisfied.");
                 }
+            }
+
+            if (command.DeliveryAddress is not null && command.DeliveryAddress.Trim().Length > 500)
+            {
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
+                return new CheckoutResult(CheckoutOutcomeStatus.ValidationFailed, null, "DeliveryAddress cannot exceed 500 characters.");
             }
 
             Order order;

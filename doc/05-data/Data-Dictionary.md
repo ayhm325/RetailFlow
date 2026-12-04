@@ -1,40 +1,54 @@
-# قاموس البيانات
+# قاموس البيانات (Data Dictionary)
 
-هذا قاموس منطقي مختصر (Logical Summary) للكيانات والحقول الرئيسية المستخرجة من Domain models وEF configurations وMigrations، وليس مرجع DDL كاملاً. للحصول على DDL النهائي استخدم migrations على قاعدة البيانات المقصودة، ولا تعتبر هذا الملف بديلاً عن schema snapshot.
+> [!NOTE]
+> **الحالة الموثقة:** Current / Implemented — يغطي جميع الـ `21 DbSet` في `RetailFlowDbContext.cs` + جداول ASP.NET Core Identity  
+> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
 
-| Table / Entity | الأعمدة الأساسية | ضوابط/ملاحظات |
+هذا قاموس منطقي (Logical Summary) للكيانات والأعمدة والقيود الفعلية في Configurations وMigrations.
+
+---
+
+## 1. الجداول الأساسية (21 `DbSet` في `RetailFlowDbContext`)
+
+| # | DbSet / Table | الأعمدة الأساسية | القيود والفهارس والملاحظات |
+|---|---|---|---|
+| 1 | `Currencies` | `Code` (PK, char 3), `NumericCode` (char 3), `MinorUnit` (`0..4`), `IsActive` | كيان عام غير مملوك لمتجر؛ `Code` A-Z و`NumericCode` أرقام. |
+| 2 | `Stores` | `Id` (PK), `Name`, `Slug`, `StoreType`, `Status`, `LogoUrl?`, `PrimaryColor?`, `ContactEmail?`, `ContactPhone?`, `CreatedAtUtc`, `RowVersion` | `UX_Stores_Slug`؛ قيود CHECK على `StoreType` و`Status`؛ `RowVersion` مضاف في `20261204191035`. |
+| 3 | `StoreSettings` | `Id` (PK), `StoreId`, `CurrencyCode`, `TimeZoneId`, `DeliveryEnabled`, `PickupEnabled`, `PublicAddress?`, `FulfillmentAddress?`, `RowVersion` | `UX_StoreSettings_StoreId`؛ FKs إلى `Stores` و`Currencies`؛ `RowVersion` مضاف في `20261204191035`. |
+| 4 | `Categories` | `Id` (PK), `StoreId`, `Name`, `Slug`, `IsActive`, `SortOrder`, `RowVersion` | `AK_Categories_StoreId_Id`؛ `UX_Categories_StoreId_Slug`؛ `RowVersion` مضاف في `20261204191035`. |
+| 5 | `Products` | `Id` (PK), `StoreId`, `CategoryId`, `Name`, `Description?`, `Sku?`, `Price`, `Status`, `CreatedAtUtc`, `RowVersion` | `AK_Products_StoreId_Id`؛ `Price >= 0`؛ `UX_Products_StoreId_Sku` (filtered)؛ FK إلى `Categories(StoreId, CategoryId)`؛ `RowVersion` مضاف في `20261204191035`. |
+| 6 | `ProductImages` | `Id` (PK), `StoreId`, `ProductId`, `ImageUrl` (`<= 1000`), `AltText?` (`<= 250`), `SortOrder` | FK مركب `Products(StoreId, ProductId)`. |
+| 7 | `InventoryItems` | `Id` (PK), `StoreId`, `ProductId`, `OnHand`, `Reserved`, `RowVersion` | `OnHand >= 0`, `Reserved >= 0`, `Reserved <= OnHand`؛ `UX_InventoryItems_StoreId_ProductId`؛ `rowversion`. |
+| 8 | `DeliveryZones` | `Id` (PK), `StoreId`, `Name`, `NormalizedName`, `FlatFee`, `IsEnabled`, `CreatedAtUtc`, `RowVersion` | `FlatFee >= 0`؛ `UX_DeliveryZones_StoreId_NormalizedName`؛ `AK_DeliveryZones_StoreId_Id` و`RowVersion` مضافان في `20261204191035`. |
+| 9 | `Carts` | `Id` (PK), `StoreId`, `CustomerId`, `UpdatedAtUtc`, `RowVersion` | `UX_Carts_StoreId_CustomerId`؛ `AK_Carts_StoreId_Id`؛ `rowversion`. |
+| 10 | `CartItems` | `Id` (PK), `StoreId`, `CartId`, `ProductId`, `Quantity`, `RowVersion` | `Quantity > 0`؛ `UX_CartItems_StoreId_CartId_ProductId`؛ `FK_CartItems_Products_StoreId_ProductId` (`Restrict`) + `IX_CartItems_StoreId_ProductId`؛ `FK_CartItems_Carts_StoreId_CartId` (`Cascade`)؛ `rowversion`. |
+| 11 | `Orders` | `Id` (PK), `StoreId`, `CustomerId`, `OrderNumber`, `FulfillmentMode`, `OrderStatus`, `FulfillmentStatus`, `PaymentStatus`, `CurrencyCode`, `Subtotal`, `DeliveryFee`, `Total`, `DeliveryZoneId?`, `DeliveryZoneName?` (`nvarchar(200)`), `DeliveryAddress?`, `CancellationReason?`, `CreatedAtUtc`, `ReservationExpiresAtUtc`, `Version`, `RowVersion` | `AK_Orders_StoreId_Id`؛ `UX_Orders_StoreId_OrderNumber`؛ `FK_Orders_DeliveryZones_StoreId_DeliveryZoneId` (`Restrict`)؛ فهارس `IX_Orders_Pending_ReservationExpiresAtUtc_Id` و`IX_Orders_StoreId_CreatedAtUtc_Id` و`IX_Orders_StoreId_DeliveryZoneId`؛ `rowversion`. |
+| 12 | `OrderItems` | `Id` (PK), `StoreId`, `OrderId`, `ProductId`, `ProductName`, `Sku?`, `UnitPrice`, `Quantity`, `LineTotal`, `ReservationStatus` | `AK_OrderItems_StoreId_Id` و`AK_OrderItems_StoreId_OrderId_Id`؛ `FK_OrderItems_Products_StoreId_ProductId` (`Restrict`) + `IX_OrderItems_StoreId_ProductId`؛ `ReservationStatus` IN (1..5). |
+| 13 | `OrderStatusHistories` | `Id` (PK), `StoreId`, `OrderId`, `ActorUserId?`, `ActorRole`, `FromOrderStatus?`, `ToOrderStatus`, `FromFulfillmentStatus?`, `ToFulfillmentStatus`, `Note?`, `OccurredAtUtc` | FK `Orders(StoreId, OrderId)`؛ 4 قيود CHECK على `From/To OrderStatus` و`From/To FulfillmentStatus` مضافة في `20261204191035`. |
+| 14 | `FulfillmentAttempts` | `Id` (PK), `StoreId`, `OrderId`, `AttemptNumber?`, `Status`, `IsActive`, `PreparedAtUtc`, `DispatchedAtUtc?`, `DeliveredAtUtc?`, `FailedAtUtc?`, `CancelledAtUtc?`, `FailureReasonCode?`, `FailureCategory?`, `FailureNote?`, `ResolvedAtUtc?`, `ResolvedByUserId?`, `ResolutionNote?`, `RetryIdempotencyKey?`, `RetryRequestHash?` | `AK_FulfillmentAttempts_StoreId_OrderId_Id`؛ Filtered Unique Indexes: `UX_FulfillmentAttempts_StoreId_OrderId_Active`, `UX_FulfillmentAttempts_StoreId_OrderId_AttemptNumber`, `UX_FulfillmentAttempts_StoreId_OrderId_RetryIdempotencyKey`. |
+| 15 | `FulfillmentAttemptItems` | `Id` (PK), `StoreId`, `OrderId`, `FulfillmentAttemptId`, `OrderItemId`, `ProductId`, `Quantity`, `ReturnDisposition`, `ReturnedAtUtc?`, `ResolvedAtUtc?`, `ResolvedByUserId?`, `ResolutionNote?`, `RowVersion` | `AK_FulfillmentAttemptItems_StoreId_Id`؛ `UX_FulfillmentAttemptItems_Attempt_OrderItem`؛ Shadow `RowVersion` (`rowversion`). |
+| 16 | `InventoryAdjustments` | `Id` (PK), `StoreId`, `ProductId`, `OrderId`, `OrderItemId`, `FulfillmentAttemptItemId?`, `OperationType`, `OnHandDelta`, `ReservedDelta`, `ReasonCode?`, `ActorUserId`, `OccurredAtUtc`, `Note?` | `OperationType` IN (1, 2)؛ `OnHandDelta < 0 AND ReservedDelta < 0 AND OnHandDelta = ReservedDelta`؛ `UX_InventoryAdjustments_OrderItem_WriteOff`؛ FKs إلى `Products`, `Orders`, `OrderItems`, `FulfillmentAttemptItems?`. |
+| 17 | `CheckoutRequests` | `Id` (PK), `StoreId`, `CustomerId`, `IdempotencyKey` (`<= 128`), `RequestHash` (`char(64)`), `Status`, `ClaimToken`, `OrderId?`, `ResponseStatusCode?`, `CreatedAtUtc`, `LastAttemptAtUtc`, `LeaseExpiresAtUtc`, `CompletedAtUtc?`, `ExpiresAtUtc` | `UX_CheckoutRequests_StoreId_CustomerId_IdempotencyKey`؛ `FK_CheckoutRequests_Orders_StoreId_OrderId` (`Restrict`, nullable) + `IX_CheckoutRequests_StoreId_OrderId`؛ `IX_CheckoutRequests_ExpiresAtUtc_Id`. |
+| 18 | `SessionTickets` | `Key` (PK), `UserId`, `StoreId?`, `Value` (`varbinary(max)`), `ExpiresAtUtc`, `LastSeenAtUtc`, `CreatedAtUtc`, `AbsoluteExpiresAtUtc`, `RowVersion` | `FK_SessionTickets_AspNetUsers_UserId` (`Cascade`)؛ `FK_SessionTickets_Stores_StoreId` (`NoAction`, nullable)؛ Shadow `RowVersion` (`rowversion`)؛ فهارس انتهاء الصلاحية. |
+| 19 | `EmailCooldownReservations` | `Scope` (PK), `Purpose` (PK), `KeyHash` (PK, `binary(32)`), `NextAllowedAtUtc` | جدول مستقل بدون FKs؛ `IX_EmailCooldownReservations_NextAllowedAtUtc`. |
+| 20 | `EmailOutboxMessages` | `Id` (PK), `UserId`, `StoreId?`, `Purpose`, `SecurityStampHash` (`binary(32)`), `Status` (`1..5`), `CreatedAtUtc`, `NextAttemptAtUtc`, `AttemptCount`, `ClaimToken?`, `LeaseExpiresAtUtc?`, `CompletedAtUtc?`, `DeadLetteredAtUtc?`, `TerminalAtUtc?`, `LastFailureCode?` | جدول مستقل بدون FKs؛ `CK_EmailOutboxMessages_TerminalAtUtc`؛ `IX_EmailOutboxMessages_Status_TerminalAtUtc_Id` (filtered). |
+| 21 | `DataProtectionKeys` | `Id` (PK), `FriendlyName?`, `Xml?` | جدول ASP.NET Core `IDataProtectionKeyContext` مستقل تماماً. |
+
+---
+
+## 2. جداول ASP.NET Core Identity
+
+| Table | الأعمدة / الدور | الملاحظات |
 |---|---|---|
-| Currencies | Code, NumericCode, MinorUnit, IsActive | Code 3 أحرف A-Z؛ NumericCode 3 أرقام؛ MinorUnit 0..4؛ بيانات seed عبر CurrencyConfiguration |
-| Stores | Id, Name, Slug, StoreType, Status, branding/contact, CreatedAtUtc | unique slug؛ StoreType/Status check constraints |
-| StoreSettings | Id, StoreId, CurrencyCode, TimeZoneId, DeliveryEnabled, PickupEnabled, PublicAddress, FulfillmentAddress | unique StoreId؛ علاقة بالمتجر والعملة |
-| Categories | Id, StoreId, Name, Slug, IsActive, SortOrder | alternate key (StoreId, Id)، unique slug per store |
-| Products | Id, StoreId, CategoryId, Name, Description, Sku, Price, Status, CreatedAtUtc | alternate key (StoreId, Id)؛ price>=0؛ indexes للـ status/category/sort/price؛ unique SKU per store when present |
-| ProductImages | Id, StoreId, ProductId, ImageUrl, AltText, SortOrder | ترتبط بالمنتج عبر StoreId+ProductId |
-| InventoryItems | Id, StoreId, ProductId, OnHand, Reserved, RowVersion | OnHand>=0, Reserved>=0, Reserved<=OnHand؛ unique per store/product |
-| DeliveryZones | Id, StoreId, Name, NormalizedName, FlatFee, IsEnabled, CreatedAtUtc | flat fee>=0؛ unique normalized name per store |
-| AspNetUsers | Id, UserName, StoreId?, Email, NormalizedEmail, DisplayName, PasswordHash, SecurityStamp, LockoutEnd, AccessFailedCount, TwoFactorEnabled, MfaEnrollmentStatus, MfaPendingExpiresAtUtc, ProtectedPendingAuthenticatorKey, MfaFailedAttempts, MfaLockoutEndUtc, LastUsedTotpTimeStep, IsActive, CreatedAtUtc | ASP.NET Core Identity؛ `UserName` = `Id.ToString("N")`؛ فهارس تفرد للبريد ضمن `StoreId` أو المنصة (`StoreId IS NULL`) |
-| AspNetRoles / AspNetUserRoles | Role Id/Name (`Customer`, `MerchantOwner`, `PlatformAdmin`) | ربط الأدوار عبر Identity مع `AspNetUserTokens` / `AspNetUserClaims` / `AspNetUserLogins` / `AspNetRoleClaims` |
-| DataProtectionKeys | Id, FriendlyName, Xml | مفتاح تشفير ASP.NET Core Data Protection (`IDataProtectionKeyContext`) مشفرة في Production بشهادة X.509 |
-| SessionTickets | Key, UserId, StoreId?, Value, ExpiresAtUtc, LastSeenAtUtc, CreatedAtUtc, AbsoluteExpiresAtUtc, RowVersion | Key primary key؛ indexes على ExpiresAtUtc وAbsoluteExpiresAtUtc؛ Value varbinary(max)؛ `RowVersion` (Shadow Property, `rowversion`) للتزامن التفاؤلي |
-| EmailCooldownReservations | Scope, Purpose, KeyHash, NextAllowedAtUtc | PK `(Scope, Purpose, KeyHash)`؛ `Scope` IN (1,2)؛ `Purpose` IN (1,2)؛ `KeyHash` `binary(32)` (HMAC-SHA256 بمفتاح 64 بايت، بدون PII نصية)؛ `NextAllowedAtUtc` `datetimeoffset(3)` (ساعة SQL Server `SYSUTCDATETIME()`)؛ `IX_EmailCooldownReservations_NextAllowedAtUtc`؛ تنظيف دوري عند الانتهاء عبر `MaintenanceBackgroundService` |
-| EmailOutboxMessages | Id, UserId, StoreId?, Purpose, SecurityStampHash, Status, CreatedAtUtc, NextAttemptAtUtc, AttemptCount, ClaimToken?, LeaseExpiresAtUtc?, CompletedAtUtc?, DeadLetteredAtUtc?, TerminalAtUtc?, LastFailureCode? | PK `Id`؛ مراجع منطقية فقط (`UserId`, `StoreId?` بدون FK)؛ `SecurityStampHash` `binary(32)` (SHA-256 بدون بريد نصي أو توكنات أو روابط)؛ `Status` IN (1..5)؛ `CK_EmailOutboxMessages_TerminalAtUtc` (`Pending`/`Processing` = `NULL`, النهائية = `NOT NULL`)؛ `IX_EmailOutboxMessages_Status_NextAttemptAtUtc`, `IX_EmailOutboxMessages_Status_LeaseExpiresAtUtc`, والفهرس المفلتر `IX_EmailOutboxMessages_Status_TerminalAtUtc_Id`؛ تنظيف يومي محدود عبر `EmailOutboxRetentionBackgroundService` (30 يوماً `Completed`/`Cancelled`، 90 يوماً `DeadLettered`، حذف دائم) (`ADR-009`) |
-| Carts | Id, StoreId, CustomerId, UpdatedAtUtc, RowVersion | unique StoreId+CustomerId؛ alternate key StoreId+Id؛ `rowversion` للتزامن التفاؤلي على مستوى Aggregate |
-| CartItems | Id, StoreId, CartId, ProductId, Quantity, RowVersion | Quantity>0؛ unique StoreId+CartId+ProductId؛ FK مركّب `FK_CartItems_Products_StoreId_ProductId` (`Restrict`) وفهرس `IX_CartItems_StoreId_ProductId`؛ `rowversion` للتزامن التفاؤلي |
-| CheckoutRequests | Id, StoreId, CustomerId, IdempotencyKey, RequestHash, Status, ClaimToken, LeaseExpiresAtUtc, LastAttemptAtUtc, CompletedAtUtc, OrderId?, ResponseStatusCode?, CreatedAtUtc, ExpiresAtUtc | IdempotencyKey<=128؛ RequestHash char(64)؛ Lease 60s؛ Retention 24h؛ unique store/customer/key |
-| Orders | Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, delivery info, timestamps, RowVersion | unique StoreId+OrderNumber؛ check enums/totals؛ alternate key StoreId+Id |
-| OrderItems | Id, StoreId, OrderId, ProductId, ProductName, Sku, UnitPrice, Quantity, LineTotal, InventoryReservationStatus | quantity>0 والأسعار غير سالبة؛ `InventoryReservationStatus` IN (1..5)؛ `AK_OrderItems_StoreId_Id` و`AK_OrderItems_StoreId_OrderId_Id`؛ snapshot product fields |
-| OrderStatusHistories | Id, StoreId, OrderId, ActorUserId?, ActorRole, from/to statuses, Note, OccurredAtUtc | سجل انتقالات مرتبط بالطلب عبر `FK_OrderStatusHistories_Orders_StoreId_OrderId` (`Restrict`) |
-| FulfillmentAttempts | Id, StoreId, OrderId, AttemptNumber?, Status, IsActive, PreparedAtUtc, DispatchedAtUtc?, DeliveredAtUtc?, FailedAtUtc?, CancelledAtUtc?, FailureReasonCode?, FailureCategory?, FailureNote?, ResolvedAtUtc?, ResolvedByUserId?, ResolutionNote?, RetryIdempotencyKey?, RetryRequestHash? | PK `Id`; AK `AK_FulfillmentAttempts_StoreId_OrderId_Id`; FK `FK_FulfillmentAttempts_Orders_StoreId_OrderId` (`Restrict`); Filtered Unique Indexes: `UX_FulfillmentAttempts_StoreId_OrderId_Active` (`IsActive=1`), `UX_FulfillmentAttempts_StoreId_OrderId_AttemptNumber` (`1..3`), `UX_FulfillmentAttempts_StoreId_OrderId_RetryIdempotencyKey`; Check constraints للحالة والفئة |
-| FulfillmentAttemptItems | Id, StoreId, OrderId, FulfillmentAttemptId, OrderItemId, ProductId, Quantity, ReturnDisposition, ReturnedAtUtc?, ResolvedAtUtc?, ResolvedByUserId?, ResolutionNote?, RowVersion | PK `Id`; AK `AK_FulfillmentAttemptItems_StoreId_Id`; `RowVersion` (Shadow Property, `rowversion`); FKs: `FK_FulfillmentAttemptItems_FulfillmentAttempts_StoreId_OrderId_FulfillmentAttemptId` (`Restrict`) و`FK_FulfillmentAttemptItems_OrderItems_StoreId_OrderId_OrderItemId` (`Restrict`); Unique `UX_FulfillmentAttemptItems_Attempt_OrderItem`; `ProductId` و`ResolvedByUserId` مراجع تاريخية/تدقيقية |
-| InventoryAdjustments | Id, StoreId, ProductId, OrderId, OrderItemId, FulfillmentAttemptItemId?, OperationType, OnHandDelta, ReservedDelta, ReasonCode?, ActorUserId, OccurredAtUtc, Note? | PK `Id`; `OperationType` IN (1, 2); `OnHandDelta < 0 AND ReservedDelta < 0 AND OnHandDelta = ReservedDelta`; FKs (`Restrict`): `Products(StoreId, Id)`, `Orders(StoreId, Id)`, `OrderItems(StoreId, OrderId, Id)`, وnullable `FulfillmentAttemptItems(StoreId, Id)`; Filtered Unique `UX_InventoryAdjustments_OrderItem_WriteOff` (`OperationType IN (1, 2)`)؛ `ActorUserId` مرجع تدقيقي |
+| `AspNetUsers` | `Id` (PK, `Guid`), `UserName`, `StoreId?`, `Email`, `NormalizedEmail`, `DisplayName`, `PasswordHash`, `SecurityStamp`, `LockoutEnd`, `AccessFailedCount`, `TwoFactorEnabled`, `MfaEnrollmentStatus`, `MfaPendingExpiresAtUtc`, `ProtectedPendingAuthenticatorKey`, `MfaFailedAttempts`, `MfaLockoutEndUtc`, `LastUsedTotpTimeStep`, `IsActive`, `CreatedAtUtc` | `FK_AspNetUsers_Stores_StoreId` (`Restrict`, nullable)؛ فهارس تفرد للبريد ضمن `StoreId` أو المنصة (`StoreId IS NULL`). |
+| `AspNetRoles` | `Id`, `Name` (`Customer`, `MerchantOwner`, `PlatformAdmin`), `NormalizedName`, `ConcurrencyStamp` | أدوار النظام الثابتة. |
+| `AspNetUserRoles`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserTokens`, `AspNetRoleClaims` | جداول Identity القياسية | مرتبطة بـ `AspNetUsers` / `AspNetRoles` عبر `Cascade`. |
 
-## بيانات حساسة أو تشغيلية
+---
 
-- `AspNetUsers.PasswordHash` و`AspNetUserTokens.Value` (`AuthenticatorKey` المشفر ببادئة `dp:v1:`) و`ProtectedPendingAuthenticatorKey`: لا تسجلها في logs ولا expose في DTO.
-- `SessionTickets.Value`: serialized AuthenticationTicket؛ عاملها كبيانات حساسة وقيّد الوصول إلى قاعدة البيانات والنسخ الاحتياطية.
-- `StoreSettings.FulfillmentAddress`: موصوفة في domain بأنها داخلية ولا يجب إظهارها في responses العامة؛ اختبارات Public Store Identity تتأكد من عدم كشفها.
-- `Orders.DeliveryAddress`: عنوان يقدمه العميل ويجب التعامل معه كبيانات شخصية/حساسة.
+## 3. بيانات حساسة أو تشغيلية
 
-## مراجعات مطلوبة
-
-تحقق من سياسة الاحتفاظ بالطلبات والجلسات وسجلات الحالة، ومن تشفير النسخ الاحتياطية، ومن صلاحيات DB users، ومن عدم إدخال PII في telemetry.
+- `AspNetUsers.PasswordHash` و`AspNetUserTokens.Value` و`ProtectedPendingAuthenticatorKey`: بيانات مصادقة حساسة لا تُسجَّل ولا تُعرَض في DTOs.
+- `SessionTickets.Value`: تذكرة مصادقة مسلسلة حساسة.
+- `StoreSettings.FulfillmentAddress`: عنوان داخلي لا يُكشَف في الاستجابات العامة.
+- `Orders.DeliveryAddress`: عنوان شخصي للعميل.

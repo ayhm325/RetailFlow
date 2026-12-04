@@ -14,6 +14,7 @@ namespace RetailFlow.Infrastructure.Identity;
 public sealed class RetailFlowPasswordValidator : IPasswordValidator<RetailFlowIdentityUser>
 {
     public const int MinPasswordLength = 15;
+    public const int MaxPasswordCodePoints = 128;
 
     private static readonly HashSet<string> CommonAndProductBlocklist = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -112,12 +113,12 @@ public sealed class RetailFlowPasswordValidator : IPasswordValidator<RetailFlowI
                 $"Password must be at least {MinPasswordLength} characters.");
         }
 
-        if (normalized.Length > RetailFlowPasswordHasher.MaxPasswordLength)
+        if (codePointCount > MaxPasswordCodePoints)
         {
             return Reject(
                 user.Id,
                 "PasswordTooLong",
-                $"Password must not exceed {RetailFlowPasswordHasher.MaxPasswordLength} characters.");
+                $"Password must not exceed {MaxPasswordCodePoints} characters.");
         }
 
         if (CommonAndProductBlocklist.Contains(normalized))

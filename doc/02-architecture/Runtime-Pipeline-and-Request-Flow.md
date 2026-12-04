@@ -3,26 +3,31 @@
 ## Startup
 
 1. `WebApplication.CreateBuilder(args)`.
-2. `AddProductHostInfrastructure(configuration, environment)` لتسجيل ProblemDetails وOpenAPI وCookie Authentication وSQL `ITicketStore` وAuthorization policies وRateLimiter وHealthChecks وHostFiltering validation.
-3. `AddRetailFlowInfrastructure(...)` لتسجيل `RetailFlowDbContext` والتحقق من connection string وخدمات المجال.
+2. `AddProductHostInfrastructure(configuration, environment)` لتسجيل ProblemDetails و`RetailFlowExceptionHandler` وKestrel `MaxRequestBodySize` (`1_048_576` bytes) وOpenAPI وData Protection وCookie Authentication وSQL `ITicketStore` وAuthorization policies وRateLimiter وHealthChecks (`database`, `email_outbox`) وHostFiltering validation و4 خدمات خلفية (`MaintenanceBackgroundService`, `EmailOutboxBackgroundService`, `EmailOutboxRetentionBackgroundService`, `PlatformBootstrapHostedService`).
+3. `AddRetailFlowInfrastructure(configuration, isDevelopment)` لتسجيل `RetailFlowDbContext` والتحقق من connection string، وخيارات البريد و`EmailOutbox`، وIdentity (`RequireConfirmedEmail = true`, `15` min length, `RetailFlowPasswordValidator`, `HibpCompromisedPasswordChecker`)، و`IAccountRateLimiter` (`RedisAccountRateLimiter` في الإنتاج أو عند التفعيل، و`InMemoryAccountRateLimiter` في التطوير افتراضياً)، وخدمات المجال.
 4. `Build()` ثم `UseProductHostPipeline()`.
 5. Mapping endpoints للمجالات والـ health/OpenAPI/SPA fallback.
 
-## Middleware pipeline كما يرتبه الكود
+## Middleware pipeline كما يرتبه الكود (`ProductHostExtensions.UseProductHostPipeline`)
 
 ```text
-Forwarded Headers
-  → (Production) Exception Handler + HSTS
-  → HTTPS Redirection
-  → Security Response Headers
-  → Rate Limiter
-  → Routing
+Forwarded Headers (UseForwardedHeaders)
+  → Exception Handler (UseExceptionHandler -> RetailFlowExceptionHandler)
+  → CorrelationIdMiddleware (X-Correlation-ID + Logger Scope)
+  → StatusCodePages (ProblemDetails for /api/*)
+  → Bounded Request Body Size (1 MiB -> 413 Payload Too Large / BoundedRequestBodyStream)
+  → (Non-Development) HSTS (UseHsts)
+  → HTTPS Redirection (UseHttpsRedirection)
+  → Security Response Headers (nosniff, DENY, CSP, COOP, CORP, Referrer/Permissions)
+  → Routing (UseRouting)
+  → Sensitive Response No-Store (UseSensitiveResponseNoStore)
+  → Rate Limiter (UseRateLimiter)
   → RetailFlowIdentityScopeMiddleware
   → Authentication (Cookie + SqlSessionTicketStore + RetailFlowCookieEvents)
-  → X-CSRF marker + Sec-Fetch-Site/Origin check for authenticated unsafe methods
-  → Authorization
-  → Default Files / Static Files
-  → Endpoint execution / SPA fallback
+  → CSRF Protection (X-CSRF: 1 + IsSameOriginIfPresent for authenticated unsafe methods)
+  → Authorization (UseAuthorization)
+  → Default Files / Static Files (UseDefaultFiles, UseStaticFiles)
+  → Endpoint execution / SPA fallback (MapProductHostEndpoints)
 ```
 
 يجب الرجوع للكود عند تغيير ترتيب الـ middleware؛ الترتيب جزء من السلوك الأمني.

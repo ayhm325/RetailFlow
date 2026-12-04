@@ -11,6 +11,10 @@ public sealed record UpdateStoreAddressesCommand(
     string? PublicAddress,
     string? FulfillmentAddress);
 
+public sealed record UpdateFulfillmentOptionsCommand(
+    bool DeliveryEnabled,
+    bool PickupEnabled);
+
 public sealed record CreateDeliveryZoneCommand(
     string Name,
     decimal FlatFee,
@@ -18,7 +22,8 @@ public sealed record CreateDeliveryZoneCommand(
 
 public sealed record UpdateDeliveryZoneCommand(
     decimal FlatFee,
-    bool IsEnabled);
+    bool IsEnabled,
+    string? Name = null);
 
 public sealed record MerchantDeliveryZoneDto(
     Guid Id,
@@ -38,6 +43,20 @@ public interface IMerchantStoreService
     Task<bool> UpdateAddressesAsync(
         Guid storeId,
         UpdateStoreAddressesCommand command,
+        CancellationToken cancellationToken);
+
+    Task<bool> UpdateFulfillmentOptionsAsync(
+        Guid storeId,
+        UpdateFulfillmentOptionsCommand command,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<MerchantDeliveryZoneDto>> GetDeliveryZonesAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<MerchantDeliveryZoneDto?> GetDeliveryZoneByIdAsync(
+        Guid storeId,
+        Guid zoneId,
         CancellationToken cancellationToken);
 
     Task<MerchantDeliveryZoneDto> CreateDeliveryZoneAsync(

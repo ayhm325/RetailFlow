@@ -164,6 +164,7 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
                     DisplayName = "Len Admin",
                     StoreId = null,
                     IsActive = true,
+                    EmailConfirmed = true,
                     CreatedAtUtc = DateTimeOffset.UtcNow
                 };
 
@@ -178,9 +179,17 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
             const string merchantPass = "Len-Merchant-Pass-2026!";
             using var ownerReq = WithCsrf(HttpMethod.Post, $"/api/platform/stores/{store.Id}/merchant-owner", new CreateMerchantUserCommand(merchantEmail, "Merchant", merchantPass));
             Assert.Equal(HttpStatusCode.Created, (await adminClient.SendAsync(ownerReq)).StatusCode);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, store.Id, merchantEmail);
 
             using var custClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
-            Assert.Equal(HttpStatusCode.Created, (await custClient.PostAsJsonAsync($"/api/stores/{store.Slug}/auth/register", new RegisterCustomerCommand($"len-cust-{suffix}@retailflow.test", "Cust", "Len-Customer-Pass-2026!"))).StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                custClient,
+                store.Slug,
+                store.Id,
+                $"len-cust-{suffix}@retailflow.test",
+                "Cust",
+                "Len-Customer-Pass-2026!");
 
             using var cartResp = await custClient.GetAsync($"/api/stores/{store.Slug}/cart");
             using var putReq = WithCsrf(HttpMethod.Put, $"/api/stores/{store.Slug}/cart/items", new UpsertCartItemCommand(product.Id, 1));
@@ -248,7 +257,14 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
         }
 
         var custClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
-        Assert.Equal(HttpStatusCode.Created, (await custClient.PostAsJsonAsync($"/api/stores/{store.Slug}/auth/register", new RegisterCustomerCommand($"cust-{suffix}@retailflow.test", "Cust", "Cust-Pass-2026!Strong"))).StatusCode);
+        await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            factory.Services,
+            custClient,
+            store.Slug,
+            store.Id,
+            $"cust-{suffix}@retailflow.test",
+            "Cust",
+            "Cust-Pass-2026!Strong");
 
         using var cartResp = await custClient.GetAsync($"/api/stores/{store.Slug}/cart");
         using var putReq = WithCsrf(HttpMethod.Put, $"/api/stores/{store.Slug}/cart/items", new UpsertCartItemCommand(product.Id, 1));

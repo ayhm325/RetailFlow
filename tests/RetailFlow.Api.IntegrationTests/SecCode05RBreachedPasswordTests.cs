@@ -148,4 +148,54 @@ public sealed class SecCode05RBreachedPasswordTests
         Assert.False(unavailRes.Succeeded);
         Assert.Contains(unavailRes.Errors, e => e.Code == "PasswordScreeningUnavailable");
     }
+
+    [Fact]
+    public async Task PasswordValidator_Enforces128CodePointMaximum_AndNormalizesNfcBeforeHibp()
+    {
+        var user = new RetailFlowIdentityUser { Id = Guid.NewGuid(), Email = "unicode@retailflow.test" };
+        var okHandler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:0\n")
+        }));
+        var validator = new RetailFlowPasswordValidator(NullLogger<RetailFlowPasswordValidator>.Instance, CreateChecker(okHandler));
+
+        // 128 supplementary Unicode code points (256 UTF-16 chars) -> MUST be accepted
+        var max128Runes = string.Concat(Enumerable.Repeat("🔒", 128));
+        var maxRes = await validator.ValidateAsync(null!, user, max128Runes);
+        Assert.True(maxRes.Succeeded);
+
+        // 129 Unicode code points -> MUST be rejected
+        var over129Runes = max128Runes + "A";
+        var overRes = await validator.ValidateAsync(null!, user, over129Runes);
+        Assert.False(overRes.Succeeded);
+        Assert.Contains(overRes.Errors, e => e.Code == "PasswordTooLong");
+
+        // Decomposed NFD vs Composed NFC must evaluate identical HIBP prefix
+        var nfc = "caf\u00E9-passphrase-2026!";
+        var nfd = "cafe\u0301-passphrase-2026!";
+        await validator.ValidateAsync(null!, user, nfc);
+        var nfcPath = okHandler.LastPrefixPath;
+        await validator.ValidateAsync(null!, user, nfd);
+        var nfdPath = okHandler.LastPrefixPath;
+        Assert.Equal(nfcPath, nfdPath);
+    }
+
+    [Fact]
+    public void PasswordHasher_LegacyUnnormalizedV1Hash_VerifiesAndRequestsRehash()
+    {
+        var hasher = new RetailFlowPasswordHasher();
+        var user = new RetailFlowIdentityUser { Id = Guid.NewGuid(), Email = "legacy@retailflow.test" };
+
+        // Simulate legacy v1 hash created from NFD (un-normalized) password
+        var nfdPassword = "cafe\u0301-legacy-passphrase-2026!";
+        var nfcPassword = nfdPassword.Normalize(NormalizationForm.FormC);
+        Assert.NotEqual(nfdPassword, nfcPassword);
+
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var key = Rfc2898DeriveBytes.Pbkdf2(nfdPassword, salt, 310_000, HashAlgorithmName.SHA256, 32);
+        var legacyHash = $"v1.310000.{Convert.ToBase64String(salt)}.{Convert.ToBase64String(key)}";
+
+        var result = hasher.VerifyHashedPassword(user, legacyHash, nfdPassword);
+        Assert.Equal(Microsoft.AspNetCore.Identity.PasswordVerificationResult.SuccessRehashNeeded, result);
+    }
 }

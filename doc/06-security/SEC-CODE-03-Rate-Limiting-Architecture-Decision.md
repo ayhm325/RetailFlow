@@ -2,9 +2,9 @@
 
 **المعرف:** `SEC-CODE-03` (استكمال `SEC-01` — راجع قرار المالك `D-01` في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))  
 **الطبقة (Tier):** `Tier 3 — Security / Architecture / Data Integrity`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`115841dd`؛ خط الأساس: `77f0e228`)  
+**الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  
 **تاريخ التحديث:** `2026-12-04`  
-**الحالة:** **Owner Approved — Architecture Direction (`D-01`) | Implementation: Deferred — Stage 3** *(يغطي اعتماد المالك التوجه المعماري أدناه فقط؛ ولا يشمل القيم الرقمية أو اختيار مزودي البنية التحتية/التقنية النهائيين)*.
+**الحالة:** **Implemented in Code (`RedisAccountRateLimiter` + `InMemoryAccountRateLimiter`) | Live Multi-Instance Redis Execution: Pending Verification** *(تم تنفيذ التوجه المعماري `D-01` في الكود واختبار `503` عند عدم الاتصال وبنية سكربت Lua محلياً؛ بينما لم يُختبر خادم Redis حي متعدد الـ Instances محلياً، وتبقى `KnownProxies` وEdge/WAF مؤجلة للنشر).*
 
 ---
 
@@ -12,17 +12,21 @@
 
 يعتمد النظام حالياً على أربع آليات منفصلة في `src/`، لكل منها وظيفة محددة ولا تغني إحداها عن الأخرى:
 
-1. **IP-Based Fixed Window Rate Limiter** ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L124-L187)):
-   - `PartitionedRateLimiter` في الذاكرة لكل App Instance (غير موزع).
+1. **Distributed Per-Account & Account+IP Rate Limiter (`D-01`)** ([RedisAccountRateLimiter.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/RedisAccountRateLimiter.cs), [DependencyInjection.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/DependencyInjection.cs#L103-L141), [RetailFlowExceptionHandler.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/RetailFlowExceptionHandler.cs#L157-L188)):
+   - يستخدم `StackExchange.Redis` `3.5.0` لتنفيذ سكربت Lua ذري لنافذة منزلقة (`SlidingWindowLuaScript`) مع مهلة انتهاء صريحة (`PEXPIRE`) ومفاتيح مستعارة بـ `HMAC-SHA256` (`rl:acct_ip:{op}:{scope}:{hmac}:{ip}` و`rl:acct:{op}:{scope}:{hmac}`), وإرجاع `Retry-After` عند التجاوز (`RateLimitExceededException` -> `429`).
+   - يفشل مغلقاً (`RateLimitServiceUnavailableException` -> `503 Service Unavailable` مع `Retry-After: 5`) في `Production` عند تعذر الاتصال بـ Redis أو أخطاء Redis/Timeout.
+   - يستخدم `InMemoryAccountRateLimiter` فقط عند `RateLimiting:UseRedis=false` أو في البيئات غير الإنتاجية دون اتصال Redis.
+   - **حدود التحقق الحالي:** تم اختبار سلوك `503` عند عدم الاتصال وبنية سكربت Lua في `SecCode03RateLimitingTests`، **ولم يُختبر خادم Redis حي محلياً**.
+2. **IP-Based Fixed Window Rate Limiter** ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs)):
+   - `PartitionedRateLimiter` في الذاكرة لكل App Instance.
    - `PermitLimit = 120`، `AuthPermitLimit = 20`، `WindowSeconds = 60`، `QueueLimit = 0`.
    - يُقسم المسارات `/api/stores/{slug}/...` على `store:{slug}:ip:{ip}` (مع بادئة `auth:` للمسارات الحساسة)، وبقية المسارات على `global:ip:{ip}`، ويستثني `/health*`.
-2. **Identity Account Lockout** ([DependencyInjection.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/DependencyInjection.cs#L88-L90)):
-   - قفل الحساب بعد `5` محاولات كلمة مرور فاشلة لمدة `15` دقيقة (`MaxFailedAccessAttempts = 5`, `DefaultLockoutTimeSpan = 15m`)، وقفل MFA بعد `5` محاولات TOTP/Recovery فاشلة لمدة `15` دقيقة في [AuthService.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/AuthService.cs#L25-L26).
-   - **تمييز جوهري:** قفل الحساب (Account Lockout) يحمي من تخمين كلمة المرور على حساب معروف، لكنه **لا يمنع** استنزاف الموارد (CPU PBKDF2 `220,000` تكرار) أو هجمات الحرمان المتعمد (Attacker-induced Lockout) أو توزيع الطلبات على رموز `reset-password` / `confirm-email`.
-3. **Email Cooldown & Durable Outbox (`WP-SEC01-C` / `F-06`)** ([SqlEmailCooldownStore.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/SqlEmailCooldownStore.cs)):
-   - تحمي فقط `forgot-password` و`resend-confirmation` عبر SQL `dbo.EmailCooldownReservations` (`sp_getapplock` + بصمة HMAC-SHA256 للحساب والمستلم بـ `60s`).
-4. **Forwarded Headers** ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L214)):
-   - يعتمد `UseForwardedHeaders()` على الإعداد الافتراضي (Loopback فقط) ما لم تُضبط `KnownProxies`/`KnownNetworks` أو `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`.
+3. **Identity Account Lockout** ([DependencyInjection.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/DependencyInjection.cs#L89-L91)):
+   - قفل الحساب بعد `5` محاولات كلمة مرور فاشلة لمدة `15` دقيقة (`MaxFailedAccessAttempts = 5`, `DefaultLockoutTimeSpan = 15m`)، وقفل MFA بعد `5` محاولات TOTP/Recovery فاشلة لمدة `15` دقيقة في [AuthService.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/AuthService.cs).
+4. **Email Cooldown & Durable Outbox (`WP-SEC01-C` / `F-06`)** ([SqlEmailCooldownStore.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/SqlEmailCooldownStore.cs)):
+   - تحمي `forgot-password` و`resend-confirmation` و`register` عبر SQL `dbo.EmailCooldownReservations` (`sp_getapplock` + بصمة HMAC-SHA256 للحساب والمستلم بـ `60s`).
+5. **Forwarded Headers** ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs)):
+   - يعتمد `UseForwardedHeaders()` على الإعداد الافتراضي (Loopback فقط) ما لم تُضبط `KnownProxies`/`KnownNetworks`؛ وقد ثُبّت تجاهل ترويسة `X-Forwarded-For` غير الموثوقة في `SecCode03RateLimitingTests`.
 
 ---
 
@@ -110,5 +114,6 @@
 - اختبارات الأمان: distributed credential stuffing، إساءة التسجيل، إغراق استعادة كلمة المرور، والتزامن متعدد الـ Instances.
 - *(لا تُخترع أرقام أداء أو عتبات رقمية هنا؛ تُحدد من قياسات خط الأساس ومتطلبات المنتج).*
 
-### ب. القرارات المؤجلة والاعتماديات (Deferred)
-تبقى العناصر التالية مؤجلة لحين توفر معلومات الاستضافة ونتائج PoC (دون أي أرقام عتبات أو مزود استضافة معتمد مسبقاً): (1) الحدود الرقمية ومدد النوافذ؛ (2) اختيار/نشر مزود Redis؛ (3) بديل Managed API Gateway؛ (4) مزود CDN/WAF؛ (5) بيئة الاستضافة والطوبولوجيا؛ (6) عناوين وشبكات `KnownProxies`/`KnownNetworks`؛ (7) سياسة توافر وفشل العدادات الموزعة؛ (8) تفاصيل إدارة وتدوير مفاتيح HMAC؛ (9) أهداف SLO للأداء الإنتاجي.
+### ب. حالة التنفيذ والتحقق المتبقية (Implementation & Verification Status)
+- **منفذ في الكود:** `RedisAccountRateLimiter` (`StackExchange.Redis` `3.5.0`، سكربت Lua ذري لنافذة منزلقة مع TTL، مفاتيح `HMAC-SHA256`، `Retry-After`، فشل مغلق `503` في Production) و`InMemoryAccountRateLimiter` (عند `RateLimiting:UseRedis=false` أو خارج Production دون Redis).
+- **معلق للتحقق التشغيلي:** (1) اختبار خادم Redis حي متعدد الـ Instances (`Cross-instance enforcement`)؛ (2) ضبط `KnownProxies`/`KnownNetworks` في بيئة الاستضافة؛ (3) طبقة Edge/CDN/WAF؛ (4) اختبارات الحمل `P95`/`P99` و`GAP-018`؛ (5) تدوير مفاتيح `HMAC` ومقاييس الرصد.

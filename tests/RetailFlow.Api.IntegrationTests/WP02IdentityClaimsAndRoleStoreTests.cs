@@ -479,12 +479,15 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 seedScope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>()
                     .SetCurrent(IdentityLookupScope.ForStore(storeId));
 
-                var regResp = await client.PostAsJsonAsync(
-                    $"/api/stores/{slug}/auth/register",
-                    new RegisterCustomerCommand(email, "Dual Role Merchant", "Str0ngPassphrase!2026"));
-                Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-                var dto = await regResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>();
-                userId = dto!.UserId;
+                var dto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                    factory.Services,
+                    client,
+                    slug,
+                    storeId,
+                    email,
+                    "Dual Role Merchant",
+                    "Str0ngPassphrase!2026");
+                userId = dto.UserId;
 
                 var rm = seedScope.ServiceProvider.GetRequiredService<RoleManager<RetailFlowIdentityRole>>();
                 if (!await rm.RoleExistsAsync(nameof(AppRole.MerchantOwner)))
@@ -571,11 +574,14 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 Assert.True(await platform.ApproveStoreAsync(storeId, CancellationToken.None));
             }
 
-            var regResp = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(email, "Customer Only", "Str0ngPassphrase!2026"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-            userId = (await regResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+            userId = (await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                storeId,
+                email,
+                "Customer Only",
+                "Str0ngPassphrase!2026")).UserId;
 
             // Direct SQL/DB insert into AspNetUserClaims (without changing SecurityStamp)
             await using (var db = _fixture.CreateDbContext())
@@ -644,11 +650,14 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 Assert.True(await platform.ApproveStoreAsync(storeId, CancellationToken.None));
             }
 
-            var regResp = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(email, "Customer Only", "Str0ngPassphrase!2026"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-            userId = (await regResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+            userId = (await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                storeId,
+                email,
+                "Customer Only",
+                "Str0ngPassphrase!2026")).UserId;
 
             // Direct DB insert into AspNetRoleClaims for Customer role (without changing SecurityStamp)
             await using (var db = _fixture.CreateDbContext())
@@ -730,11 +739,14 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 seedScope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>()
                     .SetCurrent(IdentityLookupScope.ForStore(storeId));
 
-                var regResp = await client.PostAsJsonAsync(
-                    $"/api/stores/{slug}/auth/register",
-                    new RegisterCustomerCommand(email, "Dual Role", "Str0ngPassphrase!2026"));
-                Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-                userId = (await regResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+                userId = (await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                    factory.Services,
+                    client,
+                    slug,
+                    storeId,
+                    email,
+                    "Dual Role",
+                    "Str0ngPassphrase!2026")).UserId;
 
                 var um = seedScope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
                 var user = await um.FindByIdAsync(userId.ToString());
@@ -883,11 +895,14 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 Assert.True(await platform.ApproveStoreAsync(storeId, CancellationToken.None));
             }
 
-            var regResp = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(email, "Public Route User", "Str0ngPassphrase!2026"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-            userId = (await regResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+            userId = (await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                storeId,
+                email,
+                "Public Route User",
+                "Str0ngPassphrase!2026")).UserId;
 
             // Public unscoped route (/health/live) succeeds even with an authenticated cookie
             // without running tenant-scoped UserStore/claim collision lookups.

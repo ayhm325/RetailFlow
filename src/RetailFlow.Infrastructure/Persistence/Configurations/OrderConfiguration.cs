@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
+using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Currencies;
+using RetailFlow.Domain.Fulfillment;
 using RetailFlow.Domain.Orders;
 using RetailFlow.Domain.Stores;
 
@@ -36,7 +38,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.DeliveryFee).HasPrecision(19, 4).IsRequired();
         builder.Property(x => x.Total).HasPrecision(19, 4).IsRequired();
         builder.Property(x => x.DeliveryZoneId);
-        builder.Property(x => x.DeliveryZoneName).HasMaxLength(120);
+        builder.Property(x => x.DeliveryZoneName).HasMaxLength(200);
         builder.Property(x => x.DeliveryAddress).HasMaxLength(500);
         builder.Property(x => x.CancellationReason).HasMaxLength(500);
         builder.Property(x => x.CreatedAtUtc).HasColumnType("datetimeoffset(3)").IsRequired();
@@ -52,6 +54,14 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(x => new { x.StoreId, x.CustomerId, x.CreatedAtUtc })
             .HasDatabaseName("IX_Orders_StoreId_CustomerId_CreatedAtUtc");
 
+        builder.HasIndex(x => new { x.StoreId, x.CreatedAtUtc, x.Id })
+            .IsDescending(false, true, false)
+            .HasDatabaseName("IX_Orders_StoreId_CreatedAtUtc_Id");
+
+        builder.HasIndex(x => new { x.OrderStatus, x.ReservationExpiresAtUtc, x.Id })
+            .HasFilter("[OrderStatus] = 1")
+            .HasDatabaseName("IX_Orders_Pending_ReservationExpiresAtUtc_Id");
+
         builder.HasOne<Store>()
             .WithMany()
             .HasForeignKey(x => x.StoreId)
@@ -60,6 +70,13 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasOne<Currency>()
             .WithMany()
             .HasForeignKey(x => x.CurrencyCode)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<DeliveryZone>()
+            .WithMany()
+            .HasForeignKey(x => new { x.StoreId, x.DeliveryZoneId })
+            .HasPrincipalKey(x => new { x.StoreId, x.Id })
+            .HasConstraintName("FK_Orders_DeliveryZones_StoreId_DeliveryZoneId")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(x => x.Items)
@@ -111,6 +128,16 @@ internal sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderIte
             .HasConversion<int>()
             .IsRequired()
             .HasDefaultValue(InventoryReservationStatus.Active);
+
+        builder.HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(x => new { x.StoreId, x.ProductId })
+            .HasPrincipalKey(x => new { x.StoreId, x.Id })
+            .HasConstraintName("FK_OrderItems_Products_StoreId_ProductId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => new { x.StoreId, x.ProductId })
+            .HasDatabaseName("IX_OrderItems_StoreId_ProductId");
     }
 }
 
@@ -118,7 +145,13 @@ internal sealed class OrderStatusHistoryConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<OrderStatusHistory> builder)
     {
-        builder.ToTable("OrderStatusHistories");
+        builder.ToTable("OrderStatusHistories", t =>
+        {
+            t.HasCheckConstraint("CK_OrderStatusHistories_FromOrderStatus", "[FromOrderStatus] IS NULL OR [FromOrderStatus] IN (1, 2, 3, 4, 5)");
+            t.HasCheckConstraint("CK_OrderStatusHistories_ToOrderStatus", "[ToOrderStatus] IN (1, 2, 3, 4, 5)");
+            t.HasCheckConstraint("CK_OrderStatusHistories_FromFulfillmentStatus", "[FromFulfillmentStatus] IS NULL OR [FromFulfillmentStatus] IN (1, 2, 3, 4, 5, 6, 7, 8)");
+            t.HasCheckConstraint("CK_OrderStatusHistories_ToFulfillmentStatus", "[ToFulfillmentStatus] IN (1, 2, 3, 4, 5, 6, 7, 8)");
+        });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.StoreId).IsRequired();

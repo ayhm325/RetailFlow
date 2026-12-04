@@ -173,6 +173,7 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
             DisplayName = "Cache Test Admin",
             StoreId = null,
             IsActive = true,
+            EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 
@@ -206,22 +207,24 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
             var timeProvider = new TestTimeProvider(new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero));
             await using var factory = CreateCustomFactory(timeProvider: timeProvider);
 
-            // 1. Register (starts anonymous, issues session cookie + AuthenticatedUserDto)
+            // 1. Register (starts anonymous, returns 200 OK without session cookie)
             using var regClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
             using var regResp = await regClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/register",
                 new RegisterCustomerCommand(email, "Cache Customer", password));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-            Assert.True(regResp.Headers.Contains("Set-Cookie"));
+            Assert.Equal(HttpStatusCode.OK, regResp.StatusCode);
+            Assert.False(regResp.Headers.Contains("Set-Cookie"));
             AssertNoStoreHeader(regResp);
 
-            // 2. Duplicate register -> 409 via RetailFlowExceptionHandler on NoStore route
+            // 2. Duplicate register -> 200 OK non-enumerating on NoStore route
             using var dupClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
             using var dupResp = await dupClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/auth/register",
                 new RegisterCustomerCommand(email, "Cache Customer", password));
-            Assert.Equal(HttpStatusCode.Conflict, dupResp.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, dupResp.StatusCode);
             AssertNoStoreHeader(dupResp);
+
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, store.Id, email);
 
             // 3. Store Login (starts anonymous, issues session cookie + AuthenticatedUserDto)
             using var loginClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
@@ -380,17 +383,21 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
             using var createOwnerResp = await adminClient.SendAsync(createOwnerReq);
             Assert.Equal(HttpStatusCode.Created, createOwnerResp.StatusCode);
             AssertNoStoreHeader(createOwnerResp);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, store.Id, merchantEmail);
 
-            // Customer register, Cart (+ ETag), Checkout, Orders
+            // Customer register, confirm, login, Cart (+ ETag), Checkout, Orders
             using var custClient = factory.CreateClient(new WebApplicationFactoryClientOptions
             {
                 BaseAddress = new Uri("https://localhost")
             });
-            using var regResp = await custClient.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand($"cust-{suffix}@retailflow.test", "Customer", "Customer-Biz-Pass-2026!"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-            AssertNoStoreHeader(regResp);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                custClient,
+                store.Slug,
+                store.Id,
+                $"cust-{suffix}@retailflow.test",
+                "Customer",
+                "Customer-Biz-Pass-2026!");
 
             using var getCartResp = await custClient.GetAsync($"/api/stores/{store.Slug}/cart");
             Assert.Equal(HttpStatusCode.OK, getCartResp.StatusCode);
@@ -494,10 +501,14 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
 
             // 2. 403 Forbidden (Missing X-CSRF)
             using var custClient = _fixture.CreateHttpsClient();
-            using var regResp = await custClient.PostAsJsonAsync(
-                $"/api/stores/{storeA.Slug}/auth/register",
-                new RegisterCustomerCommand($"cust-{suffix}@retailflow.test", "Customer", "Early-Passphrase-2026!"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                custClient,
+                storeA.Slug,
+                storeA.Id,
+                $"cust-{suffix}@retailflow.test",
+                "Customer",
+                "Early-Passphrase-2026!");
 
             using var csrfFailResp = await custClient.PostAsJsonAsync(
                 $"/api/stores/{storeA.Slug}/checkout",
@@ -638,10 +649,14 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
                 BaseAddress = new Uri("https://localhost")
             });
 
-            using var regResp = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand($"cust-err-{suffix}@retailflow.test", "Err Customer", "Error-Passphrase-2026!"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                store.Slug,
+                store.Id,
+                $"cust-err-{suffix}@retailflow.test",
+                "Err Customer",
+                "Error-Passphrase-2026!");
 
             using var errResp = await client.GetAsync($"/api/stores/{store.Slug}/cart");
             Assert.Equal(HttpStatusCode.InternalServerError, errResp.StatusCode);
@@ -683,10 +698,14 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
                 BaseAddress = new Uri("https://localhost")
             });
 
-            using var regResp = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand($"cust-503-{suffix}@retailflow.test", "Transient Customer", "Transient-Passphrase-2026!"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                store.Slug,
+                store.Id,
+                $"cust-503-{suffix}@retailflow.test",
+                "Transient Customer",
+                "Transient-Passphrase-2026!");
 
             using var errResp = await client.GetAsync($"/api/stores/{store.Slug}/cart");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, errResp.StatusCode);

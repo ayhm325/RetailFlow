@@ -1,69 +1,131 @@
-# دورة التجارة والطلبات
+# دورة التجارة والطلبات (Commerce Lifecycle)
 
-## 1. إضافة عناصر إلى السلة
+> [!NOTE]
+> **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي (`Order.cs`, `FulfillmentAttempt.cs`, `CheckoutRequest.cs`, `EmailOutboxProcessor.cs`)  
+> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
 
-- العميل مصادق عليه بسياسة Customer.
-- المسار `/api/stores/{slug}` يحل المتجر، ثم يطابق `store_id` claim مع StoreId الحالي.
-- `CartService.UpsertItemAsync` يقبل المنتج إذا كان في المتجر نفسه، Published، وفئته موجودة وفعّالة.
-- الكمية يجب أن تكون أكبر من صفر.
-- Cart فريدة لكل StoreId/CustomerId، وCartItem فريدة لكل StoreId/CartId/ProductId.
-- لا يتم حجز المخزون عند تعديل Cart؛ يظهر `IsAvailable` عند قراءة السلة وفق Available الحالي.
+---
 
-## 2. Checkout
+## 1. مخططات دورة الحياة (State Diagrams)
 
-### الإدخال
+### 1.1 دورة حالة الطلب (`OrderStatus`)
 
-`POST /api/stores/{slug}/checkout` مع Cookie مصادقة وHeader `Idempotency-Key` وbody يحتوي FulfillmentMode وDeliveryZoneId? وDeliveryAddress?.
+```mermaid
+stateDiagram-v2
+  [*] --> Pending : Order.Create() [ReservationTimeout = 15m]
+  Pending --> Confirmed : Confirm() [MerchantOwner]
+  Pending --> Rejected : Reject() [MerchantOwner + Reason -> Releases Inventory]
+  Pending --> Cancelled : CancelByCustomer() [Customer Owner]
+  Pending --> Cancelled : CancelByMerchantOrTimeout() [Merchant / Maintenance]
+  Confirmed --> Cancelled : CancelByMerchantOrTimeout() [Before Delivered/PickedUp]
+  Confirmed --> Completed : CollectCodPayment() [After Delivered or PickedUp]
+  Rejected --> [*]
+  Cancelled --> [*]
+  Completed --> [*]
+```
 
-### الخطوات الملاحظة
+### 1.2 دورة التنفيذ ومحاولات التوصيل (`FulfillmentStatus` & `FulfillmentAttemptStatus`)
 
-1. قراءة Cart الحالية وبناء `cartSignature` (`ProductId:Quantity` مرتبة).
-2. إنشاء SHA-256 request hash من store/customer/fulfillment mode/delivery zone/address و`cartSignature`.
-3. إدراج CheckoutRequest بحالة InProgress (مع `ClaimToken` و`LeaseExpiresAtUtc=60s` و`ExpiresAtUtc=24h`) وحفظه.
-4. عند unique conflict: إذا انتهى `ExpiresAtUtc` يُحذف السجل المتقادم ويُعاد الاستحواذ؛ وإلا تحميل السجل الموجود ومقارنة hash (يعيد بناء `cartSignature` من `Order.Items` عند Replay)، ثم إرجاع PayloadMismatch أو ConcurrentInFlight (إذا كان Lease سارياً) أو استرداد ذري عند انتهاء Lease/فشل سابق أو Replayed عند وجود Order مكتمل.
-5. التحقق من أن المتجر Active وله Currency.
-6. في Delivery، يشترط وجود DeliveryZoneId صالح ومفعّل ضمن المتجر نفسه.
-7. جلب المنتجات مع Inventory وCategory والتحقق أنها Published وفئتها فعالة ولها Inventory.
-8. حجز كمية كل منتج عبر InventoryItem.Reserve.
-9. إنشاء Order وOrderItems، وتخزين delivery fee/zone name/address حيث يلزم.
-10. إزالة CartItems وتغيير CheckoutRequest إلى Completed وحفظ التغييرات.
+```mermaid
+stateDiagram-v2
+  [*] --> Unfulfilled : Order Created
 
-### نقاط مهمة
+  state "FulfillmentStatus (Order)" as FS {
+    Unfulfilled --> Preparing : AdvanceFulfillment() [Delivery or Pickup]
+    Preparing --> OutForDelivery : AdvanceFulfillment() [Delivery]
+    Preparing --> ReadyForPickup : AdvanceFulfillment() [Pickup]
+    OutForDelivery --> Delivered : AdvanceFulfillment() [Delivery]
+    OutForDelivery --> Failed : RecordDeliveryFailure() [Delivery]
+    ReadyForPickup --> PickedUp : AdvanceFulfillment() [Pickup]
+    Failed --> Preparing : RetryDelivery() [Attempt < 3, Inventory Active, Corrected if needed]
+    Unfulfilled --> Cancelled : Reject / Cancel
+    Preparing --> Cancelled : CancelByMerchantOrTimeout
+    ReadyForPickup --> Cancelled : CancelByMerchantOrTimeout
+    OutForDelivery --> Cancelled : CancelByMerchantOrTimeout
+    Failed --> Cancelled : CancelByMerchantOrTimeout
+  }
+```
 
-- يتم التحقق من المخزون عند Checkout، لا عند إضافة Cart.
-- التحقق من DeliveryEnabled على StoreSettings يجب أن يُراجع مقابل كل مسار checkout؛ لا تستنتج أن وجود delivery zone وحده يغطي كل سياسة تفعيل.
-- يتضمن request hash محتوى Cart والكميات (`cartSignature`)، ويُعاد بناؤه من `Order.Items` عند Replay.
-- الـ claim الأول يُحفظ قبل معاملة `ReadCommitted` التي تحفظ Order والمخزون وإفراغ السلة واكتمال الـ claim مع التحقق من `ClaimToken` و`LeaseExpiresAtUtc`.
-- يوجد `MaintenanceBackgroundService` مسجل في `ProductHostExtensions` يستدعي `ReleaseExpiredReservationsAsync` دورياً كل دقيقة عبر `PeriodicTimer` (مختبر في `MaintenanceBatchConcurrencyTests`).
+```mermaid
+stateDiagram-v2
+  [*] --> Prepared : CreatePrepared() [IsActive = true]
+  Prepared --> Dispatched : MarkDispatched(attemptNumber <= 3) [IsActive = true]
+  Prepared --> Abandoned : MarkAbandoned() [Order Cancelled while Preparing]
+  Dispatched --> Delivered : MarkDelivered() [IsActive = false]
+  Dispatched --> Failed : MarkFailed(reasonCode) [IsActive = false, Items -> ReturnPending]
+  Dispatched --> Cancelled : MarkCancelled() [Order Cancelled while OutForDelivery, Items -> ReturnPending]
+  Delivered --> [*]
+  Abandoned --> [*]
+  Failed --> [*]
+  Cancelled --> [*]
+```
 
-## 3. انتقالات الطلب
+> **ملاحظة:** عند فشل المحاولة (`Failed`) أو إلغائها أثناء التوصيل (`Cancelled`)، تنتقل عناصر `FulfillmentAttemptItem` إلى `ReturnDisposition = Pending` ويصبح `OrderItem.ReservationStatus = ReturnPending` إلى أن يسوّيها التاجر عبر `ResolveInventoryDisposition` (`Restockable` أو `Damaged` أو `Lost`).
 
-### OrderStatus
+### 1.3 دورة طلب الدفع الموحد (`CheckoutRequestStatus`)
 
-| من | إلى | الفاعل/الشرط |
-|---|---|---|
-| Pending | Confirmed | MerchantOwner |
-| Pending | Rejected | MerchantOwner مع سبب |
-| Pending | Cancelled | Customer المالك أو نظام انتهاء الحجز |
-| Pending / Confirmed | Cancelled | Merchant/System بحسب شروط `CancelByMerchantOrTimeout` |
-| Confirmed | Completed | بعد Delivered أو PickedUp ثم تحصيل COD |
+```mermaid
+stateDiagram-v2
+  [*] --> InProgress : CheckoutRequest.Claim() [Lease = 60s, Retention = 24h]
+  InProgress --> Completed : MarkCompleted(orderId, 201) [Valid ClaimToken & Lease]
+  InProgress --> Failed : MarkFailed(statusCode)
+  InProgress --> InProgress : Atomic Lease Recovery [LeaseExpiresAtUtc <= Now, new ClaimToken]
+  Completed --> [*] : Replay 200/201 within 24h | Purge/Reclaim after ExpiresAtUtc
+  Failed --> [*] : Reclaim after retention / grace (5m)
+```
 
-### FulfillmentStatus
+### 1.4 دورة رسائل البريد الصادرة (`EmailOutboxStatus`)
 
-| النمط | الانتقال |
-|---|---|
-| عام | Unfulfilled → Preparing |
-| Delivery | Preparing → OutForDelivery → Delivered أو Failed |
-| Pickup | Preparing → ReadyForPickup → PickedUp |
+```mermaid
+stateDiagram-v2
+  [*] --> Pending : CreatePending() [AttemptCount = 0]
+  Pending --> Processing : ClaimBatch() [NextAttemptAtUtc <= Now, AttemptCount < MaxAttempts]
+  Processing --> Processing : Re-claim [LeaseExpiresAtUtc <= Now, AttemptCount < MaxAttempts]
+  Processing --> Completed : MarkCompleted() [Valid ClaimToken]
+  Processing --> Cancelled : MarkCancelled() [Stale SecurityStamp / Unconfirmed / Inactive]
+  Processing --> Pending : MarkRetryScheduled() [Transient Failure + Backoff Delay]
+  Processing --> DeadLettered : MarkDeadLettered() [Terminal Failure or MaxAttempts Reached]
+  Pending --> DeadLettered : SweepExpiredMaxAttempts() [AttemptCount >= MaxAttempts]
+  Completed --> [*] : Retention Purge
+  Cancelled --> [*] : Retention Purge
+  DeadLettered --> [*] : Retention Purge
+```
 
-`Order.AdvanceFulfillment` يشترط أن OrderStatus = Confirmed. بعد تسليم الطلب أو استلامه، يقوم `CollectCodPayment` بتحويل PaymentStatus إلى Collected وOrderStatus إلى Completed.
+---
 
-## 4. تحرير المخزون
+## 2. إضافة العناصر إلى السلة (`Cart`)
 
-- Reject أو Cancel يحرر Reservations عبر `ReleaseOrderReservationsAsync`.
-- تحصيل COD يثبت الحجز/الخصم عبر `CommitOrderReservationsAsync`.
-- الطلبات Pending التي انتهى `ReservationExpiresAtUtc` يتم تحريرها دورياً بواسطة `MaintenanceBackgroundService` الذي يستدعي `OrderService.ReleaseExpiredReservationsAsync` كل دقيقة في Scope مستقل مع معاملة صريحة لكل طلب.
+- العميل مصادق عليه بسياسة `Customer` مع التحقق من تطابق `store_id` claim مع المتجر المحلول.
+- يقبل `CartService` المنتج إذا كان في المتجر نفسه، حالته `Published`، وفئته موجودة ومفعّلة (`IsActive`).
+- الكمية يجب أن تكون أكبر من صفر (`Quantity > 0`).
+- توجد `Cart` واحدة لكل `(StoreId, CustomerId)` و`CartItem` واحد لكل `(StoreId, CartId, ProductId)`، وكلاهما محمي بـ `RowVersion` للتزامن التفاؤلي.
+- لا يُحجز المخزون عند تعديل السلة؛ يتم فحص التوافر وحجزه ذرياً عند Checkout.
 
-## 5. تاريخ الحالات
+---
 
-`OrderStatusHistory` يحفظ actor role وfrom/to status وnote ووقت UTC. `OrderDto` الحالي لا يعرض History collection في contract المعاين، لذلك وجود السجل في DB لا يعني أن العميل يستطيع قراءته عبر API.
+## 3. عملية Checkout ومعالجة Idempotency
+
+1. قراءة `Cart` الحالية وبناء `cartSignature` (`ProductId:Quantity` مرتبة).
+2. حساب `SHA-256` `RequestHash` من المتجر والعميل ونمط التنفيذ ومنطقة/عنوان التوصيل و`cartSignature`.
+3. إدراج `CheckoutRequest` بحالة `InProgress` مع `ClaimToken` و`LeaseExpiresAtUtc` (`60s`) و`ExpiresAtUtc` (`24h`) في `SaveChangesAsync` أولى.
+4. عند تعارض المفتاح الفريد (`UX_CheckoutRequests_StoreId_CustomerId_IdempotencyKey`):
+   - إذا انتهى `ExpiresAtUtc` ولم يعد هناك Lease نشط، يُسترد السجل ذرياً كعملية جديدة.
+   - إذا اختلف `RequestHash` خلال نافذة الاحتفاظ، يُرجع `422 checkout_payload_mismatch`.
+   - إذا كان Lease سارياً في `InProgress`، يُرجع `409 checkout_concurrent_in_flight`.
+   - إذا اكتمل مسبقاً (`Completed`)، يُعاد بناء الاستجابة (`Replay`) من الطلب المرتبط.
+5. داخل معاملة `ReadCommitted` صريحة:
+   - التحقق من أن المتجر `Active` وله `Currency`، والتحقق من `DeliveryZone` المفعّلة عند اختيار `Delivery` أو صلاحية `Pickup` للمتاجر `Physical`.
+   - حجز كمية كل منتج عبر `InventoryItem.Reserve`.
+   - إنشاء `Order` بحالة `Pending` و`ReservationExpiresAtUtc = CreatedAtUtc + 15m`.
+   - إفراغ `CartItems` وتحويل `CheckoutRequest` إلى `Completed` مع التحقق من `ClaimToken` و`LeaseExpiresAtUtc`.
+
+---
+
+## 4. تحرير المخزون والتسوية بعد الفشل
+
+- **الرفض أو الإلغاء قبل الشحن (`Unfulfilled` / `Preparing` / `ReadyForPickup`):** يحرر الحجوزات (`ReleaseReservation` -> `OrderItem.ReservationStatus = Released`).
+- **الإلغاء أو الفشل أثناء التوصيل (`OutForDelivery` -> `Failed` / `Cancelled`):** تنتقل العناصر إلى `ReturnPending` ولا يُحرَّر المخزون تلقائياً حتى يسوّيها التاجر عبر `ResolveInventoryDisposition`:
+  - `Restockable`: يعيد العنصر إلى `Active` (إذا كان الطلب `Confirmed` وقابلاً لإعادة المحاولة) أو `Released` (إذا كان الطلب `Cancelled`).
+  - `Damaged` / `Lost`: ينفذ `WriteOffReservation` مع تسجيل `InventoryAdjustment` (`WriteOffDamaged` / `WriteOffLost`) إذا كان الطلب `Cancelled`، أو يُبقيها `ReturnPending` حتى التسوية النهائية.
+- **تحصيل الدفع (`CollectCodPayment`):** يثبت الحجز (`CommitReservation` -> `Committed`) ويحول `PaymentStatus = Collected` و`OrderStatus = Completed`.
+- **انتهاء مهلة الحجز (15 دقيقة):** يقوم `MaintenanceBackgroundService` دورياً كل دقيقة باستدعاء `OrderService.ReleaseExpiredReservationsAsync` لإلغاء الطلبات `Pending` المنتهية وتحرير مخزونها.

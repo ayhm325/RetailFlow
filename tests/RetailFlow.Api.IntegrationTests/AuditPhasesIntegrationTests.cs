@@ -59,6 +59,7 @@ public sealed class AuditPhasesIntegrationTests : IClassFixture<CatalogSqlTestFi
             ConcurrencyStamp = Guid.NewGuid().ToString(),
             LockoutEnabled = true,
             IsActive = true,
+            EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 
@@ -77,6 +78,7 @@ public sealed class AuditPhasesIntegrationTests : IClassFixture<CatalogSqlTestFi
             ConcurrencyStamp = Guid.NewGuid().ToString(),
             LockoutEnabled = true,
             IsActive = true,
+            EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 
@@ -372,7 +374,9 @@ public sealed class AuditPhasesIntegrationTests : IClassFixture<CatalogSqlTestFi
         var store = Store.Create(Guid.NewGuid(), "Page Shop", $"page-{suffix}", StoreType.Physical, StoreStatus.Active, sameTime);
         var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, true);
         var customerId = Guid.NewGuid();
-        var prodId = Guid.NewGuid();
+        var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", "cat", true, 1);
+        var prod = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Item", 2.000m, settings, Jod, ProductStatus.Published, sameTime);
+        var prodId = prod.Id;
 
         var orders = Enumerable.Range(1, 3).Select(idx =>
         {
@@ -397,6 +401,8 @@ public sealed class AuditPhasesIntegrationTests : IClassFixture<CatalogSqlTestFi
         {
             db.Stores.Add(store);
             db.StoreSettings.Add(settings);
+            db.Categories.Add(cat);
+            db.Products.Add(prod);
             db.Orders.AddRange(orders);
             await db.SaveChangesAsync();
         }

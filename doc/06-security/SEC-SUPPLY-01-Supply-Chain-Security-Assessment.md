@@ -2,8 +2,8 @@
 
 **المعرف:** `SEC-SUPPLY-01` (والمتابعة في `SEC-SUPPLY-02`)  
 **المرجع المعياري:** `NIST SP 800-218 v1.1 (SSDF)` + `OWASP ASVS 5.0.0 (V13, V15)` + `OWASP GitHub Actions Security Cheat Sheet`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`8e026c4`)  
-**تاريخ التقييم:** 2026-12-03
+**الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  
+**تاريخ التقييم:** `2026-12-04`
 
 ---
 
@@ -20,11 +20,11 @@ fi
 ```
 - **التحقق الفعلي:**
   - تم تنفيذه في GitHub Actions Run `47126900449` (Step 8: **success**) ومحلياً على `8e026c4` (**0 vulnerable packages**).
+  - على `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`): تمت إضافة حزمة `StackExchange.Redis` `3.5.0` في `src/RetailFlow.Infrastructure/RetailFlow.Infrastructure.csproj`، وتتوفر ملفات `packages.lock.json` في `src/RetailFlow.Api` و`src/RetailFlow.Infrastructure` و`tests/RetailFlow.Api.IntegrationTests`، وأظهر فحص `dotnet list package --vulnerable --include-transitive` نتيجة نظيفة (**0 vulnerable packages**).
   - يغطي التبعيات المباشرة والمتعدية (`--include-transitive`).
 - **ملاحظات الدقة (Precision Findings):**
-  1. الاعتماد على `grep` على المخرجات النصية قد يتأثر بتغير صياغة مخرجات `dotnet`؛ الأفضل في حزمة `SEC-SUPPLY-02` استخدام `--format json` (أو فحص أي سطر يحتوي `>` داخل جدول الثغرات) مع `set -o pipefail`.
-  2. لا يوجد `packages.lock.json` (`RestorePackagesWithLockFile`) حالياً في المشاريع، مما يجعل الاستعادة تعتمد على نطاقات `.csproj` ومصدر NuGet الحي.
-  3. **تحذير:** خلو الحزم من الثغرات المعروفة **لا يعني** خلو سلسلة التوريد من المخاطر (نقص Secret Scanning وSBOM وSAST وتثبيت Action SHAs).
+  1. تم اعتماد `packages.lock.json` لمشاريع Product Host والاختبارات (`SEC-SUPPLY-02`).
+  2. **تحذير:** خلو الحزم من الثغرات المعروفة **لا يعني** خلو سلسلة التوريد من المخاطر؛ وتبقى ضوابط `SEC-SUPPLY-02` المدمجة في `.github/workflows/security-supply-chain.yml` قيد التحقق المستمر في CI.
 
 ---
 
@@ -32,7 +32,7 @@ fi
 
 | الضابط (Control) | الحالة الحالية | الخطر | التوصية الهندسية (`SEC-SUPPLY-02`) | الاعتماديات |
 |---|---|---|---|---|
-| **NuGet Vulnerability Scan** | **Implemented (CI Step 8)** | متوسط (تطابق نصي بـ `grep` وغياب `packages.lock.json`) | الترقية إلى فحص JSON حتمي + تقييم تفعيل `RestorePackagesWithLockFile` | لا يوجد |
+| **NuGet Vulnerability Scan** | **Implemented (CI + Lockfiles)** (`StackExchange.Redis` `3.5.0`, `packages.lock.json` في `Api`/`Infrastructure`/`IntegrationTests`, نتيجة نظيفة `0` ثغرات) | منخفض | الإبقاء على الفحص الحتمي (`--locked-mode` + JSON) | لا يوجد |
 | **GitHub Actions Permissions** | **Implemented (`contents: read`)** في [ci.yml:13-14](file:///c:/Users/ayhm3/source/RetailFlow/.github/workflows/ci.yml#L13-L14) | منخفض | الإبقاء على أقل صلاحية (`contents: read`) | لا يوجد |
 | **Action Version Pinning** | **Partial** (`actions/checkout@v4`, `setup-dotnet@v4`, `cache@v4`, `upload-artifact@v4` تستخدم tags بدل commit SHA) | متوسط (Supply chain tag hijacking) | تثبيت جميع Actions على **Full Commit SHA** مع تعليق الإصدار | موافقة المالك / Dependabot |
 | **Secret Scanning & Push Protection** | **Not Verified / Not in CI** | عالٍ (احتمال تسرب مفاتيح أو سلاسل اتصال في PRs) | تفعيل GitHub Secret Scanning + Push Protection وإضافة `gitleaks` في CI | إعدادات المستودع / حزمة `SEC-SUPPLY-02` |

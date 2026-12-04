@@ -1,42 +1,156 @@
 # نموذج المجال (Domain Model)
 
-## الكيانات الأساسية
+> [!NOTE]
+> **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Domain/**`  
+> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
 
-| Aggregate/Entity | أهم الحقول | السلوك/الملاحظات |
+---
+
+## 1. مخطط الكيانات وحدود الـ Aggregates
+
+```mermaid
+flowchart TB
+  subgraph Global["نطاق عام (Global / Non-Tenant)"]
+    Currency["Currency\n(Code, NumericCode, MinorUnit, IsActive)"]
+    AppRole["AppRole\n(Customer, MerchantOwner, PlatformAdmin)"]
+  end
+
+  subgraph StoreAggregate["Store Aggregate"]
+    Store["Store (Root)\nId, Slug, StoreType, Status, RowVersion"]
+    StoreSettings["StoreSettings\nStoreId, CurrencyCode, DeliveryEnabled, PickupEnabled, RowVersion"]
+    Store -->|1:1| StoreSettings
+  end
+
+  StoreSettings -.->|CurrencyCode| Currency
+
+  subgraph CatalogAndInventory["Catalog & Inventory (Store-Scoped)"]
+    Category["Category\nId, StoreId, Slug, IsActive, SortOrder, RowVersion"]
+    Product["Product (Root)\nId, StoreId, CategoryId, Price, Status, RowVersion"]
+    ProductImage["ProductImage\nId, StoreId, ProductId, ImageUrl, SortOrder"]
+    InventoryItem["InventoryItem (Root)\nId, StoreId, ProductId, OnHand, Reserved, Available, RowVersion"]
+    InventoryAdjustment["InventoryAdjustment (Audit)\nId, StoreId, ProductId, OrderId, OrderItemId, OperationType"]
+
+    Product -->|StoreId, CategoryId| Category
+    Product -->|1:N| ProductImage
+    Product -->|1:1| InventoryItem
+  end
+
+  subgraph FulfillmentConfig["Fulfillment Config (Store-Scoped)"]
+    DeliveryZone["DeliveryZone\nId, StoreId, NormalizedName, FlatFee, IsEnabled, RowVersion"]
+  end
+
+  subgraph IdentitySession["Identity & Session"]
+    SessionTicket["SessionTicket\nKey, UserId, StoreId?, ExpiresAtUtc, AbsoluteExpiresAtUtc"]
+  end
+
+  subgraph CartAndCheckout["Cart & Checkout (Store + Customer Scoped)"]
+    Cart["Cart (Root)\nId, StoreId, CustomerId, RowVersion"]
+    CartItem["CartItem\nId, StoreId, CartId, ProductId, Quantity, RowVersion"]
+    CheckoutRequest["CheckoutRequest\nId, StoreId, CustomerId, IdempotencyKey, Status, ClaimToken, LeaseExpiresAtUtc, OrderId?"]
+
+    Cart -->|1:N| CartItem
+    CartItem -.->|StoreId, ProductId| Product
+  end
+
+  subgraph OrderAggregate["Order Aggregate (Store + Customer Scoped)"]
+    Order["Order (Root)\nId, StoreId, CustomerId, OrderNumber, OrderStatus, FulfillmentStatus, PaymentStatus, Version, RowVersion"]
+    OrderItem["OrderItem\nId, StoreId, OrderId, ProductId, UnitPrice, Quantity, LineTotal, ReservationStatus"]
+    OrderStatusHistory["OrderStatusHistory\nId, StoreId, OrderId, From/To Status, ActorRole, OccurredAtUtc"]
+    FulfillmentAttempt["FulfillmentAttempt\nId, StoreId, OrderId, AttemptNumber, Status, IsActive, FailureReasonCode?, FailureCategory?"]
+    FulfillmentAttemptItem["FulfillmentAttemptItem\nId, StoreId, OrderId, FulfillmentAttemptId, OrderItemId, ReturnDisposition"]
+
+    Order -->|1:N| OrderItem
+    Order -->|1:N| OrderStatusHistory
+    Order -->|1:N| FulfillmentAttempt
+    FulfillmentAttempt -->|1:N| FulfillmentAttemptItem
+  end
+
+  CheckoutRequest -.->|StoreId, OrderId?| Order
+  InventoryAdjustment -.->|OrderId / OrderItemId / FulfillmentAttemptItemId?| Order
+```
+
+---
+
+## 2. الكيانات الأساسية في `src/RetailFlow.Domain/`
+
+### 2.1 العملات (`Currencies/`)
+
+| الكيان / الأداة | أهم الحقول | السلوك والقيود (Invariants) |
 |---|---|---|
-| Store | Id, Name, Slug, StoreType, Status, Branding, CreatedAtUtc | Create, NormalizeSlug, UpdateBranding, Approve, Reject, Suspend |
-| StoreSettings | StoreId, CurrencyCode, TimeZoneId, DeliveryEnabled, PickupEnabled, PublicAddress, FulfillmentAddress | يمنع Pickup وعنوان الزيارة العام للـ OnlineOnly |
-| Currency | Code, NumericCode, MinorUnit, IsActive | تطبيع العملة والتحقق من دقة المبلغ |
-| Category | StoreId, Name, Slug, IsActive, SortOrder | Create/Update |
-| Product | StoreId, CategoryId, Name, Price, Status | تحقق من store/currency/amount، Publish/Archive/MoveToDraft |
-| ProductImage | StoreId, ProductId, ImageUrl, AltText, SortOrder | HTTP/HTTPS absolute URL وحدود طول ونظام ترتيب |
-| InventoryItem | StoreId, ProductId, OnHand, Reserved, RowVersion | Available = OnHand - Reserved؛ Reserve/Release/Commit/SetOnHand |
-| DeliveryZone | StoreId, Name, NormalizedName, FlatFee, IsEnabled | رسم ثابت غير سالب بعملة المتجر |
-| RetailFlowIdentityUser / AppRole | Id, StoreId?, Email, NormalizedEmail, IsActive, TwoFactorEnabled, MfaEnrollmentStatus | ASP.NET Core Identity (`AspNetUsers` + `AspNetRoles`: `Customer`, `MerchantOwner`, `PlatformAdmin`) |
-| SessionTicket | Key, UserId, StoreId?, Value, CreatedAtUtc, ExpiresAtUtc, LastSeenAtUtc, AbsoluteExpiresAtUtc | server-side ticket مع idle وabsolute timeout |
-| Cart / CartItem | StoreId, CustomerId, ProductId, Quantity, RowVersion | Cart واحدة لكل store/customer مع SQL `rowversion` للتزامن التفاؤلي |
-| CheckoutRequest | StoreId, CustomerId, IdempotencyKey, RequestHash, Status, ClaimToken, LeaseExpiresAtUtc, OrderId, ExpiresAtUtc | Claim / Lease (60s) / Recovery / MarkCompleted / MarkFailed |
-| Order | StoreId, CustomerId, OrderNumber, Status axes, totals, fulfillment details | Domain methods تتحكم بالانتقالات وتسجل History |
-| OrderItem | Product snapshot, SKU, unit price, quantity, line total | يحفظ بيانات المنتج وقت الطلب |
-| OrderStatusHistory | from/to statuses, actor, note, timestamp | يسجل الانتقالات |
+| `Currency` | `Code`, `NumericCode`, `MinorUnit`, `IsActive` | كيان عام غير مملوك لمتجر. `Code` من 3 أحرف ASCII كبيرة، `NumericCode` من 3 أرقام، و`MinorUnit` بين `0` و`4` (`MaxSupportedMinorUnit`). |
+| `MoneyPrecision` | `EnsureValidAmount`, `HasValidPrecision` | يتحقق من عدم سلبية المبلغ ومطابقته لعدد الخانات العشرية (`MinorUnit`) دون تقريب ضمني. |
 
-## Invariants بارزة في Domain
+### 2.2 المتاجر (`Stores/`)
 
-- Store Id واسم المتجر وslug مطلوبة؛ slug يُطبع lower-case.
-- لا يقبل Store إلا انتقالات lifecycle المعرفة في `Store`.
-- إعدادات OnlineOnly لا تسمح Pickup أو public visit address.
-- Product يتطلب StoreSettings وCurrency متطابقين مع StoreId/CurrencyCode، وسعر غير سالب ودقة متوافقة مع MinorUnit.
-- Inventory لا يسمح بقيم سالبة ولا Reserved أعلى من OnHand.
-- Cart quantity وOrderItem quantity يجب أن تكون موجبة.
-- ProductImage URL يجب أن يكون HTTP أو HTTPS مطلقاً.
-- DeliveryZone fee غير سالب ومتوافق مع عملة المتجر.
-- Order transition methods ترفض انتقالات غير صالحة.
+| الكيان / Enum | أهم الحقول / القيم | السلوك والقيود (Invariants) |
+|---|---|---|
+| `Store` | `Id`, `Name`, `Slug`, `StoreType`, `Status`, `LogoUrl?`, `PrimaryColor?`, `ContactEmail?`, `ContactPhone?`, `CreatedAtUtc`, `RowVersion`, `Settings?`, `IsPubliclyAccessible` | `Create`, `NormalizeSlug` (lower-case), `UpdateBranding`, `Approve` (من `PendingApproval` أو `Suspended` إلى `Active`), `Reject` (من `PendingApproval`), `Suspend` (من `Active`). |
+| `StoreSettings` | `Id`, `StoreId`, `CurrencyCode`, `TimeZoneId`, `DeliveryEnabled`, `PickupEnabled`, `PublicAddress?`, `FulfillmentAddress?`, `RowVersion`, `Currency?` | علاقة 1:1 مع `Store`. يمنع `PickupEnabled` و`PublicAddress` لمتاجر `OnlineOnly`؛ يتطلب `Currency` نشطة. |
+| `StoreType` (`short`) | `Physical = 1`, `OnlineOnly = 2` | يحدد أهلية الاستلام الميداني وعنوان الزيارة العام. |
+| `StoreStatus` (`short`) | `PendingApproval = 1`, `Active = 2`, `Suspended = 3`, `Rejected = 4` | يتحكم في `IsPubliclyAccessible` (`Status == Active`). |
 
-**CODE:** `src/RetailFlow.Domain/**` و`src/RetailFlow.Infrastructure/Persistence/Configurations/**`.
+### 2.3 الكتالوج (`Catalog/`)
 
-## ملاحظات تصميمية
+| الكيان / Enum | أهم الحقول / القيم | السلوك والقيود (Invariants) |
+|---|---|---|
+| `Category` | `Id`, `StoreId`, `Name`, `Slug`, `IsActive`, `SortOrder`, `RowVersion` | `Create`, `Update`؛ يُطبع `Slug` إلى lower-case. |
+| `Product` | `Id`, `StoreId`, `CategoryId`, `Name`, `Description?`, `Sku?`, `Price`, `Status`, `CreatedAtUtc`, `RowVersion`, `Category?`, `InventoryItem?`, `Images` | `Create`, `UpdateDetails`, `Publish`, `Archive`, `MoveToDraft`. يتطلب تطابق `StoreSettings.StoreId` و`Currency.Code` ودقة السعر غير السالب. |
+| `ProductImage` | `Id`, `StoreId`, `ProductId`, `ImageUrl`, `AltText?`, `SortOrder` | `ImageUrl` رابط HTTP/HTTPS مطلق بحد أقصى `1000` حرف؛ `AltText` بحد أقصى `250` حرفاً؛ `SortOrder >= 0`. |
+| `ProductStatus` (`short`) | `Draft = 1`, `Published = 2`, `Archived = 3` | حالة نشر المنتج في الكتالوج. |
 
-1. `OrderStatus`, `FulfillmentStatus`, `PaymentStatus` محاور منفصلة، وليست Enum واحدة.
-2. `OrderItem` يحتفظ باسم المنتج وSKU والسعر عند الطلب، فلا يعتمد عرض الطلب التاريخي على السعر الحالي للمنتج.
-3. بعض invariants موجودة في Domain وبعضها في SQL constraints/unique indexes؛ يجب عدم إزالة أحد المستويين دون مراجعة.
-4. لا يظهر في Product Host حتى baseline نموذج Refund أو ExternalPayment أو Shipment carrier.
+### 2.4 المخزون (`Inventory/`)
+
+| الكيان / Enum | أهم الحقول / القيم | السلوك والقيود (Invariants) |
+|---|---|---|
+| `InventoryItem` | `Id`, `StoreId`, `ProductId`, `OnHand`, `Reserved`, `RowVersion`, `Available` (`OnHand - Reserved`), `IsAvailable` | `OnHand >= 0`، `Reserved >= 0`، `Reserved <= OnHand`. العمليات: `SetOnHand` (يرمي `InventoryOnHandBelowReservedException` إذا قلّ عن `Reserved`)، `AdjustOnHand`، `Reserve`، `ReleaseReservation`، `CommitReservation`، `WriteOffReservation`. |
+| `InventoryAdjustment` | `Id`, `StoreId`, `ProductId`, `OrderId`, `OrderItemId`, `FulfillmentAttemptItemId?`, `OperationType`, `OnHandDelta`, `ReservedDelta`, `ReasonCode?`, `ActorUserId`, `OccurredAtUtc`, `Note?` | سجل تدقيق غير قابل للتعديل لعمليات الشطب (`CreateWriteOff`: ينقص `OnHandDelta` و`ReservedDelta` بمقدار `-quantity`). |
+| `InventoryAdjustmentOperationType` | `WriteOffDamaged = 1`, `WriteOffLost = 2` | نوع تسوية الشطب عند التلف أو الفقد أثناء التوصيل. |
+
+### 2.5 التوصيل (`Fulfillment/`)
+
+| الكيان | أهم الحقول | السلوك والقيود (Invariants) |
+|---|---|---|
+| `DeliveryZone` | `Id`, `StoreId`, `Name`, `NormalizedName`, `FlatFee`, `IsEnabled`, `CreatedAtUtc`, `RowVersion` | `Create`, `UpdateFee`, `SetEnabled`, `Rename`. `NormalizedName` بأحرف كبيرة؛ `FlatFee >= 0` ومتوافق مع عملة `StoreSettings`. |
+
+### 2.6 الهوية والجلسات (`Identity/`)
+
+| الكيان / Enum | أهم الحقول / القيم | السلوك والقيود (Invariants) |
+|---|---|---|
+| `AppRole` | `Customer = 1`, `MerchantOwner = 2`, `PlatformAdmin = 3` | أدوار النظام المعرّفة في `IdentityRoleNames`. (المستخدمون الفعليون `RetailFlowIdentityUser` و`IdentityRole<Guid>` في طبقة Infrastructure عبر ASP.NET Core Identity). |
+| `SessionTicket` | `Key`, `UserId`, `StoreId?`, `Value`, `ExpiresAtUtc`, `LastSeenAtUtc`, `CreatedAtUtc`, `AbsoluteExpiresAtUtc` | تذكرة جلسة مخزنة في الخادم مع مهلة خمول ومهلة مطلقة؛ تدعم `Create`, `Renew`, `RenewWithCanonicalAbsoluteExpiration`. |
+
+### 2.7 السلة وCheckout والطلبات (`Orders/`)
+
+| الكيان | أهم الحقول | السلوك والقيود (Invariants) |
+|---|---|---|
+| `Cart` | `Id`, `StoreId`, `CustomerId`, `UpdatedAtUtc`, `RowVersion`, `Items` | سلة واحدة لكل `(StoreId, CustomerId)` مع `RowVersion` للتزامن التفاؤلي. |
+| `CartItem` | `Id`, `StoreId`, `CartId`, `ProductId`, `Quantity`, `RowVersion` | `Quantity > 0` مع `RowVersion` للتزامن التفاؤلي. |
+| `CheckoutRequest` | `Id`, `StoreId`, `CustomerId`, `IdempotencyKey`, `RequestHash`, `Status`, `ClaimToken`, `OrderId?`, `ResponseStatusCode?`, `CreatedAtUtc`, `LastAttemptAtUtc`, `LeaseExpiresAtUtc`, `CompletedAtUtc?`, `ExpiresAtUtc` | سجل Idempotency ذري (ADR-0006): `DefaultLeaseDuration = 60s`، `DefaultRetentionDuration = 24h`، `LeaseRecoveryRetentionGrace = 5m`. الدوال: `Claim`, `MarkCompleted`, `MarkFailed`. |
+| `Order` | `Id`, `StoreId`, `CustomerId`, `OrderNumber`, `FulfillmentMode`, `OrderStatus`, `FulfillmentStatus`, `PaymentStatus`, `CurrencyCode`, `Subtotal`, `DeliveryFee`, `Total`, `DeliveryZoneId?`, `DeliveryZoneName?`, `DeliveryAddress?`, `CancellationReason?`, `CreatedAtUtc`, `ReservationExpiresAtUtc`, `Version`, `RowVersion`, `Items`, `History`, `FulfillmentAttempts`, `ReservationSummary` | مهلة حجز المخزون `ReservationTimeoutMinutes = 15` (OD-001). إجمالي محاولات التوصيل الفيزيائية بحد أقصى `3`. يرمي `OrderStateConflictException` عند الانتقالات غير الصالحة. |
+| `OrderItem` | `Id`, `StoreId`, `OrderId`, `ProductId`, `ProductName`, `Sku?`, `UnitPrice`, `Quantity`, `LineTotal`, `ReservationStatus` | لقطة تاريخية للمنتج والسعر وقت الطلب (`Quantity > 0`) مع تتبع حالة حجز المخزون لكل سطر. |
+| `OrderStatusHistory` | `Id`, `StoreId`, `OrderId`, `ActorUserId?`, `ActorRole`, `FromOrderStatus?`, `ToOrderStatus`, `FromFulfillmentStatus?`, `ToFulfillmentStatus`, `Note?`, `OccurredAtUtc` | سجل تاريخي غير قابل للتعديل لكل انتقال في حالة الطلب أو التنفيذ. |
+| `FulfillmentAttempt` | `Id`, `StoreId`, `OrderId`, `AttemptNumber?`, `Status`, `IsActive`, `PreparedAtUtc`, `DispatchedAtUtc?`, `DeliveredAtUtc?`, `FailedAtUtc?`, `CancelledAtUtc?`, `FailureReasonCode?`, `FailureCategory?`, `FailureNote?`, `ResolvedAtUtc?`, `ResolvedByUserId?`, `ResolutionNote?`, `RetryIdempotencyKey?`, `RetryRequestHash?`, `Items` | يتتبع محاولات التوصيل الفردية وتصنيف الفشل (`ClassifyFailureReason`) ومعالجة التصحيح (`RecordCorrection`). |
+| `FulfillmentAttemptItem` | `Id`, `StoreId`, `OrderId`, `FulfillmentAttemptId`, `OrderItemId`, `ProductId`, `Quantity`, `ReturnDisposition`, `ReturnedAtUtc?`, `ResolvedAtUtc?`, `ResolvedByUserId?`, `ResolutionNote?` | يتتبع تصرف الإرجاع (`ApplyDisposition`) لكل عنصر في محاولة التوصيل الفاشلة أو الملغاة. |
+
+### 2.8 تعدادات الطلبات والتنفيذ (`Orders/OrderEnums.cs`)
+
+- **`OrderStatus`**: `Pending = 1`, `Confirmed = 2`, `Completed = 3`, `Rejected = 4`, `Cancelled = 5`
+- **`FulfillmentMode`**: `Delivery = 1`, `Pickup = 2`
+- **`FulfillmentStatus`**: `Unfulfilled = 1`, `Preparing = 2`, `OutForDelivery = 3`, `ReadyForPickup = 4`, `Delivered = 5`, `PickedUp = 6`, `Failed = 7`, `Cancelled = 8`
+- **`PaymentStatus`**: `Pending = 1`, `Collected = 2`, `Voided = 3`
+- **`CheckoutRequestStatus`**: `InProgress = 1`, `Completed = 2`, `Failed = 3`
+- **`InventoryReservationStatus`**: `Active = 1`, `ReturnPending = 2`, `Released = 3`, `Committed = 4`, `WrittenOff = 5`
+- **`OrderReservationSummary`**: `Active = 1`, `ReturnPending = 2`, `PartiallyResolved = 3`, `Settled = 4`
+- **`FulfillmentAttemptStatus`**: `Prepared = 1`, `Dispatched = 2`, `Delivered = 3`, `Failed = 4`, `Abandoned = 5`, `Cancelled = 6`
+- **`ReturnDisposition`**: `NotRequired = 0`, `Pending = 1`, `Restockable = 2`, `Damaged = 3`, `Lost = 4`
+- **`DeliveryFailureCategory`**: `Temporary = 1`, `RequiresCorrection = 2`, `NonRecoverable = 3`
+- **`DeliveryFailureReasonCode`**: `CustomerUnavailable = 1`, `NoAnswer = 2`, `RescheduleRequested = 3` (`Temporary`), `IncompleteAddress = 4`, `WrongPhoneNumber = 5`, `AccessRestricted = 6`, `LegacyUnknown = 99` (`RequiresCorrection`), `CustomerRefused = 7`, `FraudSuspected = 8`, `RestrictedArea = 9`, `DamagedInTransit = 10`, `LostInTransit = 11` (`NonRecoverable`).
+
+---
+
+## 3. ملاحظات تصميمية
+
+1. `OrderStatus` و`FulfillmentStatus` و`PaymentStatus` و`InventoryReservationStatus` محاور مستقلة تتحقق من اتساقها طرق `Order` Domain aggregate.
+2. `OrderItem` يحتفظ بنسخة تاريخية من اسم المنتج و`Sku` و`UnitPrice` وقت الطلب، فلا يتأثر بتعديلات المنتج اللاحقة.
+3. توجد كيانات بنية تحتية مستقلة في `src/RetailFlow.Infrastructure/Persistence/` (`EmailCooldownReservation`, `EmailOutboxMessage`) لدعم البريد الإلكتروني وتبريد الإرسال خارج نطاق Domain.
+4. بعض القواعد مفروضة في Domain وبعضها في SQL constraints وfiltered unique indexes؛ يجب الحفاظ على المستويين معاً.

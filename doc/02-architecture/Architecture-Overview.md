@@ -60,8 +60,9 @@ RetailFlow.Application ───────────────► RetailFl
 
 - **التنفيذ الحالي:** Product Host يخدم HTTP Minimal APIs فقط؛ لا يوجد React client project في tree حتى الآن.
 - **البنية المستهدفة للواجهة (`ADR-007`):** استضافة React SPA مستقبلاً داخل ASP.NET Core Product Host نفسه بنمط Same-Origin.
-- **العامل الخلفي والصيانة:** يوجد `MaintenanceBackgroundService` (`PeriodicTimer`) مسجلاً في `ProductHostExtensions` لتحرير حجوزات المخزون المنتهية وتنظيف `CheckoutRequests` و`SessionTickets` المنتهية؛ كما يوجد `PlatformBootstrapHostedService` لتهيئة أول `PlatformAdmin`.
+- **العوامل الخلفية والصيانة:** يسجّل `ProductHostExtensions` أربع خدمات خلفية: `MaintenanceBackgroundService` (تحرير حجوزات المخزون المنتهية وتنظيف `CheckoutRequests` و`SessionTickets`)، `EmailOutboxBackgroundService` (معالجة رسائل `EmailOutbox` عبر `EmailOutboxProcessor`)، `EmailOutboxRetentionBackgroundService` (تنظيف `EmailOutbox` عبر `EmailOutboxRetentionProcessor`)، و`PlatformBootstrapHostedService` (تهيئة أول `PlatformAdmin`).
+- **تحديد المعدل الموزع (`Redis`):** يدعم `DependencyInjection.cs` و`RedisAccountRateLimiter` تحديد المعدل الموزع لكل حساب وحساب+IP عبر `StackExchange.Redis` (`3.5.0`) وسكربت Lua ذري بمفاتيح HMAC-SHA256، مع سياسة fail-closed (`503 Service Unavailable`) عند تعذر الاتصال بـ Redis في الإنتاج.
 - **حدود المعاملات:** في `CheckoutService` يُحفظ الـ claim (`CheckoutRequest`) أولاً في `SaveChangesAsync` مستقل (مع Lease 60s)، ثم تنفذ بقية العملية (Order + Inventory + Cart + Claim completion) داخل معاملة `ReadCommitted` صريحة.
-- لا يظهر Outbox، message broker، distributed cache، external payment adapter، أو object storage للصور، ولا توجد ملفات نشر IaC في الشجرة.
+- لا يظهر message broker خارجي، external payment adapter، أو object storage للصور، ولا توجد ملفات نشر IaC في الشجرة.
 
 هذه ملاحظات وصفية وليست توصية بأن النظام يجب أن يتبنى الخدمات الموزعة.

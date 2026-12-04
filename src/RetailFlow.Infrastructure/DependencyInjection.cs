@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Application.Catalog;
@@ -88,7 +89,7 @@ public static class DependencyInjection
                 options.Lockout.AllowedForNewUsers = true;
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-                options.SignIn.RequireConfirmedEmail = false;
+                options.SignIn.RequireConfirmedEmail = true;
             })
             .AddRoles<RetailFlowIdentityRole>()
             .AddEntityFrameworkStores<RetailFlowDbContext>()
@@ -100,9 +101,48 @@ public static class DependencyInjection
             .AddDefaultTokenProviders();
 
         services.Configure<AccountRateLimitingOptions>(configuration.GetSection("RateLimiting"));
-        services.AddSingleton<IAccountRateLimiter, InMemoryAccountRateLimiter>();
+        services.AddSingleton<IValidateOptions<AccountRateLimitingOptions>, AccountRateLimitingOptionsValidator>();
+        services.AddOptions<AccountRateLimitingOptions>().ValidateOnStart();
+        services.AddSingleton<IAccountRateLimiter>(sp =>
+        {
+            var resolvedConfig = sp.GetRequiredService<IConfiguration>();
+            var opts = sp.GetRequiredService<IOptionsMonitor<AccountRateLimitingOptions>>();
+            var redisConnStr = opts.CurrentValue.RedisConnectionString
+                ?? resolvedConfig["RateLimiting:RedisConnectionString"]
+                ?? resolvedConfig.GetConnectionString("Redis");
+            var explicitUseRedis = resolvedConfig["RateLimiting:UseRedis"];
+            var useRedis = !string.Equals(explicitUseRedis, "false", StringComparison.OrdinalIgnoreCase) &&
+                (!isDevelopment ||
+                 opts.CurrentValue.UseRedis ||
+                 string.Equals(explicitUseRedis, "true", StringComparison.OrdinalIgnoreCase) ||
+                 !string.IsNullOrWhiteSpace(redisConnStr));
+
+            if (!useRedis)
+            {
+                return new InMemoryAccountRateLimiter(
+                    opts,
+                    sp.GetRequiredService<ILogger<InMemoryAccountRateLimiter>>());
+            }
+
+            StackExchange.Redis.IConnectionMultiplexer? mux = null;
+            if (!string.IsNullOrWhiteSpace(redisConnStr))
+            {
+                var configOpts = StackExchange.Redis.ConfigurationOptions.Parse(redisConnStr);
+                configOpts.AbortOnConnectFail = false;
+                mux = StackExchange.Redis.ConnectionMultiplexer.Connect(configOpts);
+            }
+
+            return new RedisAccountRateLimiter(
+                mux,
+                opts,
+                sp.GetRequiredService<ILogger<RedisAccountRateLimiter>>(),
+                sp.GetService<TimeProvider>(),
+                ownsMultiplexer: mux is not null);
+        });
 
         services.Configure<BreachedPasswordOptions>(configuration.GetSection("BreachedPassword"));
+        services.AddSingleton<IValidateOptions<BreachedPasswordOptions>, BreachedPasswordOptionsValidator>();
+        services.AddOptions<BreachedPasswordOptions>().ValidateOnStart();
         services.AddHttpClient<ICompromisedPasswordChecker, HibpCompromisedPasswordChecker>((sp, client) =>
         {
             var baseAddress = configuration["BreachedPassword:BaseAddress"];
@@ -142,6 +182,52 @@ public static class DependencyInjection
             {
                 return ValidateOptionsResult.Fail(ex.Message);
             }
+        }
+    }
+
+    private sealed class AccountRateLimitingOptionsValidator : IValidateOptions<AccountRateLimitingOptions>
+    {
+        public ValidateOptionsResult Validate(string? name, AccountRateLimitingOptions options)
+        {
+            if (options.AccountAuthPermitLimit < 1 || options.AccountGlobalPermitLimit < 1 || options.WindowSeconds < 1)
+            {
+                return ValidateOptionsResult.Fail("RateLimiting account permit limits and window seconds must be at least 1.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.HmacKeyBase64))
+            {
+                try
+                {
+                    var keyBytes = Convert.FromBase64String(options.HmacKeyBase64);
+                    if (keyBytes.Length < 32)
+                    {
+                        return ValidateOptionsResult.Fail("RateLimiting:HmacKeyBase64 must decode to at least 32 bytes.");
+                    }
+                }
+                catch (FormatException)
+                {
+                    return ValidateOptionsResult.Fail("RateLimiting:HmacKeyBase64 must be valid Base64.");
+                }
+            }
+
+            return ValidateOptionsResult.Success;
+        }
+    }
+
+    private sealed class BreachedPasswordOptionsValidator : IValidateOptions<BreachedPasswordOptions>
+    {
+        public ValidateOptionsResult Validate(string? name, BreachedPasswordOptions options)
+        {
+            if (!string.IsNullOrWhiteSpace(options.BaseAddress))
+            {
+                if (!Uri.TryCreate(options.BaseAddress, UriKind.Absolute, out var uri) ||
+                    !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                {
+                    return ValidateOptionsResult.Fail("BreachedPassword:BaseAddress must be an absolute HTTPS URI.");
+                }
+            }
+
+            return ValidateOptionsResult.Success;
         }
     }
 }

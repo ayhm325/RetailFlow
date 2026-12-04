@@ -1,42 +1,69 @@
 # الصحة والتشغيل والمراقبة
 
-## Health endpoints
+**آخر تحديث:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **HEAD:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
 
-| Endpoint | ما يفحصه | Authentication |
-|---|---|---|
-| `/health/live` | العملية نفسها؛ predicate يستبعد dependency checks | غير محمي في الكود المعاين |
-| `/health/ready` | Health checks الموسومة `ready`؛ وتشمل SQL database check | غير محمي في الكود المعاين |
+## 1. Health Endpoints (`ProductHostExtensions.cs`)
 
-`DatabaseReadinessHealthCheck` يستخدم `Database.CanConnectAsync`، ويعيد Unhealthy عند فشل الاتصال، ويحافظ على cancellation.
+| Endpoint | ما يفحصه | رمز الاستجابة | Authentication |
+|---|---|---|---|
+| `/health/live` | العملية نفسها (`Predicate = _ => false`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`) | غير محمي في الكود المعاين |
+| `/health/ready` | الفحوصات الموسومة `ready` (`database` و`email_outbox`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`) | غير محمي في الكود المعاين |
+| `/health/ready/details` | نفس فحوصات `ready` مع استجابة JSON تفصيلية (`status`, `totalDurationMs`, `checks[]`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`) | غير محمي في الكود المعاين |
 
-## Logging
+- **`DatabaseReadinessHealthCheck` (`database`, `failureStatus: Unhealthy`, timeout `5s`):** يتحقق من `Database.CanConnectAsync` (يعيد `Unhealthy` عند الفشل)، وإذا كان المزود SQL Server يفحص `Database.GetPendingMigrationsAsync` ويعيد `Degraded` مع `pendingMigrationsCount` عند وجود migrations معلقة.
+- **`EmailOutboxHealthCheck` (`email_outbox`, `failureStatus: Degraded`, timeout `5s`):** يفحص `EmailOutboxMessages` ويعيد `Degraded` (مع `stalePendingCount` و`deadLetterCount`) إذا وُجدت رسائل `Pending` أقدم من `15` دقيقة أو رسائل `DeadLettered`.
 
-`src/RetailFlow.Api/appsettings.json` يحدد Default=Information وMicrosoft.AspNetCore=Warning. توجد سجلات تدقيق مهيكلة في الكود (`RetailFlow.Audit.Auth`, `RetailFlow.Audit.Platform`, `SqlSessionTicketStore`, `DataProtectionSetup`)، لكن لا يظهر حتى الآن إعداد OpenTelemetry أو metrics exporter أو distributed tracing (`GAP-015`).
+## 2. مخطط الصحة والمراقبة والتدقيق
 
-## ما يجب قياسه قبل Production
+```mermaid
+flowchart LR
+    Req["Incoming HTTP Request"] --> Corr["CorrelationIdMiddleware (X-Correlation-ID + Logger Scope: CorrelationId, TraceId)"]
+    Corr --> Pipeline["Product Host Pipeline & Endpoints"]
+
+    Pipeline --> Live["/health/live (Process Liveness)"]
+    Pipeline --> Ready["/health/ready & /health/ready/details"]
+    Ready --> DB["DatabaseReadinessHealthCheck (CanConnect + PendingMigrations)"]
+    Ready --> Outbox["EmailOutboxHealthCheck (StalePending > 15m / DeadLettered)"]
+
+    Pipeline --> Audit["Structured Audit Loggers"]
+    Audit --> AM["RetailFlow.Audit.Merchant (MerchantEndpoints)"]
+    Audit --> AS["RetailFlow.Audit.Security (RateLimit, CSRF, TenantBoundary)"]
+    Audit --> AA["RetailFlow.Audit.Auth & RetailFlow.Audit.Platform"]
+    Audit --> Tel["RetailFlowTelemetry (ActivitySource: RetailFlow.Api, Meter: RetailFlow.Security)"]
+```
+
+## 3. Correlation, Telemetry & Audit Logging
+
+- **`CorrelationIdMiddleware`:** يقرأ `X-Correlation-ID` من الطلب ويتحقق من سلامته (طول أقصى `128` ومحارف مسموحة فقط)، أو يولد معرّفاً من `Activity.Current?.Id ?? context.TraceIdentifier`، ويعيد الترويسة في الاستجابة، ويضيف `CorrelationId` و`TraceId` إلى `ILogger.BeginScope`.
+- **Logging:** `src/RetailFlow.Api/appsettings.json` يحدد `Default=Information` و`Microsoft.AspNetCore=Warning`.
+- **فئات التدقيق المهيكلة الموثقة في الكود:**
+  - `RetailFlow.Audit.Merchant` (`MerchantEndpoints.cs`: عمليات العلامة التجارية، العناوين، خيارات التوصيل، المناطق، التصنيفات، المنتجات، المخزون، التوصيل، إلغاء الطلبات، وحلول التسليم الفاشل).
+  - `RetailFlow.Audit.Security` (`ProductHostExtensions.cs`, `MerchantEndpoints.cs`: `RateLimitExceeded`, `CsrfValidationFailed`, `TenantBoundaryViolation`).
+  - `RetailFlow.Audit.Auth`، `RetailFlow.Audit.Platform`، `SqlSessionTicketStore`، `DataProtectionSetup`، و`RedisAccountRateLimiter` (`DistributedRateLimiterUnavailable`).
+- **Telemetry:** `RetailFlowTelemetry` (`src/RetailFlow.Api/Hosting/RetailFlowTelemetry.cs`) يوفر `ActivitySource("RetailFlow.Api")` و`Meter("RetailFlow.Security")` مع إخفاء الحقول الحساسة عبر `RedactValue`، لكن لا يوجد OTLP exporter مضاف بعد (`GAP-015`).
+
+## 4. ما يجب قياسه قبل Production
 
 - Request rate, error rate, p50/p95/p99 latency حسب endpoint.
-- SQL connection failures, query duration, deadlocks, lock waits.
-- Checkout conflict/replay/failure rates.
-- Inventory concurrency exceptions.
-- Active/expired SessionTickets and storage growth.
-- Failed login and rate-limit events.
-- 401/403 per route and tenant boundary violations.
+- SQL connection failures, query duration, deadlocks, lock waits، و`pendingMigrationsCount`.
+- Redis availability و`DistributedRateLimiterUnavailable` events.
+- Email Outbox lag (`stalePendingCount` و`deadLetterCount`).
+- Checkout conflict/replay/failure rates وinventory concurrency exceptions.
+- Active/expired `SessionTickets` وstorage growth.
+- Failed login، rate-limit events، و`401`/`403` و`TenantBoundaryViolation`.
 - Background reservation release lag (`MaintenanceBackgroundService`).
 
-## Data operations
+## 5. Data Operations
 
-- جدولة backups واختبار restores دورياً.
+- جدولة backups واختبار restores دورياً (`GAP-011`).
 - تحديد RPO/RTO مع مالك المنتج والتشغيل.
-- توثيق DB capacity/index maintenance/data retention.
-- حماية SQL credentials وbackups وSessionTickets وaddresses.
-- وضع retention/cleanup policy لـ CheckoutRequests وSessionTickets وOrderStatusHistories.
+- وضع retention/cleanup policy لـ `CheckoutRequests` و`SessionTickets` و`OrderStatusHistories`.
 - **Email Outbox Retention (`F06-OPS-01`, `ADR-009`):** `EmailOutboxRetentionBackgroundService` يشغّل `EmailOutboxRetentionProcessor` مرة عند بدء التشغيل ثم كل 24 ساعة عبر `TimeProvider` وقفل `sys.sp_getapplock` (`RetailFlow:EmailOutbox:Retention`) لحذف الصفوف النهائية دائماً دون أرشفة: `Completed` و`Cancelled` بعد 30 يوماً، و`DeadLettered` بعد 90 يوماً من `TerminalAtUtc` (حد أقصى `500` صف/دفعة × `10` دفعات = `5,000` صف/دورة)؛ ولا تُحذف صفوف `Pending`/`Processing` مطلقاً.
 
-## Incident triage
+## 6. Incident Triage
 
-1. تحقق من `/health/live` ثم `/health/ready`.
-2. راجع error/trace IDs وSQL availability.
-3. افحص آخر deploy والـ migration state.
+1. تحقق من `/health/live` ثم `/health/ready` و`/health/ready/details` (فحص `database` و`email_outbox`).
+2. راجع `X-Correlation-ID` و`TraceId` و`RetailFlow.Audit.*` logs وتوافر SQL Server وRedis.
+3. افحص آخر deploy وحالة EF Core migrations.
 4. عند checkout incidents، لا تحذف Idempotency rows أو reservations يدوياً قبل حفظ الحالة والتحقق من order/inventory consistency.
-5. عند session issue، لا تحذف SessionTickets بالجملة دون تقييم أثر logout على المستخدمين.
+5. عند session issue، لا تحذف `SessionTickets` بالجملة دون تقييم أثر logout على المستخدمين.

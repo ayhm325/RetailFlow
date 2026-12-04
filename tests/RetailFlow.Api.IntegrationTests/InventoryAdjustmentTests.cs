@@ -105,6 +105,7 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                 DisplayName = "Platform Admin",
                 StoreId = null,
                 IsActive = true,
+                EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
             Assert.True((await userManager.CreateAsync(admin, "Adm1nPassphrase!99")).Succeeded);
@@ -130,6 +131,10 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
             $"/api/platform/stores/{store.Id}/merchant-owner",
             new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
+        await using (var confirmScope = _fixture.CreateAsyncScope())
+        {
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, store.Id, merchantEmail);
+        }
 
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
@@ -348,7 +353,8 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                             ["AllowedHosts"] = "localhost",
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                            ["Email:RequireConfiguredInProduction"] = "false"
+                            ["Email:RequireConfiguredInProduction"] = "false",
+                            ["RateLimiting:UseRedis"] = "false"
                         };
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
                         config.AddInMemoryCollection(values);

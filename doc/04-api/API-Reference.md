@@ -1,91 +1,134 @@
 # مرجع API المستخرج من Endpoint Mapping
 
+> [!NOTE]
+> **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Api/**`  
+> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+
 **Base path:** `/api`  
-**Authentication:** ASP.NET Core Cookie Authentication، باستثناء المسارات العامة وعمليات الدخول/التسجيل.  
-**OpenAPI:** يُعرض من `MapOpenApi()` فقط في Development؛ لا توجد OpenAPI artifact ثابتة شوهدت في المستودع.
+**Authentication:** ASP.NET Core Cookie Authentication (`__Host-RetailFlow.Session` عبر `SqlSessionTicketStore` بمهلة 12 ساعة)، باستثناء المسارات العامة ومسارات الدخول/التسجيل/الاستعادة.  
+**Authorization Policies:** `Customer` (`AppRole.Customer`), `MerchantOwner` (`AppRole.MerchantOwner`), `PlatformAdminEnrollment` (`AppRole.PlatformAdmin`), `PlatformAdmin` (`AppRole.PlatformAdmin` + `mfa_enrolled=true` و`amr=mfa` عند تفعيل `RequireAdminMfa`).  
+**OpenAPI:** يُعرض عبر `MapOpenApi()` (`/openapi/v1.json`) في Development فقط؛ لا توجد OpenAPI artifact ثابتة في المستودع.
+
+---
 
 ## 1. Public Store API
 
-كل المسارات التالية تحل `{slug}` إلى Store نشط من خلال `StoreResolutionEndpointFilter` ولا تتطلب Authorization policy.
+Group: `/api/stores/{slug}`، يحل `{slug}` إلى متجر `Active` عبر `StoreResolutionEndpointFilter` ولا يتطلب Authorization policy.
 
-| Method | Path | الغرض |
-|---|---|---|
-| GET | `/api/stores/{slug}` | هوية المتجر العامة وbranding وخيارات التوصيل/الاستلام |
-| GET | `/api/stores/{slug}/delivery-zones` | مناطق التوصيل المفعّلة |
-| GET | `/api/stores/{slug}/catalog/categories` | الفئات النشطة |
-| GET | `/api/stores/{slug}/catalog/products` | قائمة المنتجات مع query params |
-| GET | `/api/stores/{slug}/catalog/products/{productId}` | تفاصيل منتج Published |
+| Method | Path | الغرض | الاستجابة الرئيسية |
+|---|---|---|---|
+| GET | `/api/stores/{slug}` | هوية المتجر العامة وbranding وخيارات التوصيل/الاستلام | `200 OK` (`PublicStoreIdentityDto`) / `404` |
+| GET | `/api/stores/{slug}/delivery-zones` | مناطق التوصيل المفعّلة | `200 OK` (`PublicDeliveryZonesResponse`) / `404` |
+| GET | `/api/stores/{slug}/catalog/categories` | الفئات النشطة | `200 OK` (`CatalogCategoriesResponse`) |
+| GET | `/api/stores/{slug}/catalog/products` | قائمة المنتجات المنشورة مع ترقيم الصفحات | `200 OK` (`CatalogProductsResponse`) / `400` |
+| GET | `/api/stores/{slug}/catalog/products/{productId:guid}` | تفاصيل منتج `Published` | `200 OK` (`CatalogProductDetailsDto`) / `404` |
 
-`GET products` query parameters: `page` default 1، `pageSize` default 20 وبحد أقصى 50، `search` بحد أقصى 100 char، `categoryId`, `categorySlug`, `sort` من `newest|price_asc|price_desc|name_asc|name_desc`.
+`GET products` query parameters: `page` (default `1`), `pageSize` (default `20`, max `50`), `search` (max `100` chars), `categoryId`, `categorySlug`, `sort` (`newest|price_asc|price_desc|name_asc|name_desc`).
 
-## 2. Store Authentication
+---
+
+## 2. Store Authentication (`/api/stores/{slug}/auth`)
+
+Group metadata: `IdentityScopeType.Store`، `WithSensitiveNoStoreCacheControl()`، و`StoreResolutionEndpointFilter`.
+
+| Method | Path | الغرض | الحماية / القيود |
+|---|---|---|---|
+| POST | `/api/stores/{slug}/auth/register` | تسجيل Customer جديد؛ يُرجع `200 OK` برسالة عامة غير كاشفة دون فتح جلسة (أو `409` عند وجود جلسة نشطة) | Store resolution + `IAccountRateLimiter` (`register`) |
+| POST | `/api/stores/{slug}/auth/login` | دخول مستخدم المتجر (يدعم `TwoFactorCode` / `RecoveryCode`) | Store resolution + `IAccountRateLimiter` (`login`) |
+| POST | `/api/stores/{slug}/auth/logout` | إنهاء الجلسة (`204 No Content`) | Authenticated + `TenantClaimMatchEndpointFilter` |
+| GET | `/api/stores/{slug}/auth/me` | بيانات المستخدم الحالي (`UserId, StoreId, Email, DisplayName, Role`) | Authenticated + `TenantClaimMatchEndpointFilter` |
+| POST | `/api/stores/{slug}/auth/change-password` | تغيير كلمة المرور (`204 No Content` أو `400`) | Authenticated + `TenantClaimMatch` + `IAccountRateLimiter` |
+| GET | `/api/stores/{slug}/auth/sessions` | قائمة الجلسات النشطة للمستخدم | Authenticated + `TenantClaimMatchEndpointFilter` |
+| POST | `/api/stores/{slug}/auth/sessions/revoke-all` | إبطال جميع جلسات المستخدم | Authenticated + `TenantClaimMatchEndpointFilter` |
+| POST | `/api/stores/{slug}/auth/forgot-password` | طلب رابط استعادة كلمة المرور (`202 Accepted` برسالة عامة) | Store resolution + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/reset-password` | إتمام استعادة كلمة المرور وإبطال الجلسات (`204` / `400`) | Store resolution + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/confirm-email` | توثيق البريد الإلكتروني بالتوكن (`204` / `400`) | Store resolution + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/resend-confirmation` | إعادة إرسال توثيق البريد (`202 Accepted` برسالة عامة) | Store resolution + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/2fa/setup` | بدء تسجيل TOTP (يتطلب `CurrentPassword`) | Authenticated + `TenantClaimMatch` + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/2fa/enable` | تفعيل TOTP وإصدار رموز الاسترداد | Authenticated + `TenantClaimMatch` + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/2fa/replace/setup` | بدء استبدال Authenticator (يتطلب Step-up) | Authenticated + `TenantClaimMatch` + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/2fa/replace/confirm` | تأكيد الاستبدال وإبطال الجلسات القديمة | Authenticated + `TenantClaimMatch` + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/2fa/disable` | تعطيل TOTP (`204` / `400`) | Authenticated + `TenantClaimMatch` + `IAccountRateLimiter` |
+| POST | `/api/stores/{slug}/auth/2fa/recovery-codes` | إعادة توليد رموز الاسترداد | Authenticated + `TenantClaimMatch` + `IAccountRateLimiter` |
+
+---
+
+## 3. Platform API (`/api/platform`)
+
+### 3.1 Platform Authentication (`/api/platform/auth`)
+
+Group metadata: `IdentityScopeType.Platform` و`WithSensitiveNoStoreCacheControl()`.
 
 | Method | Path | الغرض | الحماية |
 |---|---|---|---|
-| POST | `/api/stores/{slug}/auth/register` | تسجيل Customer جديد بالمتجر | Store resolution |
-| POST | `/api/stores/{slug}/auth/login` | دخول مستخدم المتجر (يدعم `TwoFactorCode` / `RecoveryCode`) | Store resolution + Auth rate limit |
-| POST | `/api/stores/{slug}/auth/logout` | إنهاء الجلسة | Authenticated |
-| GET | `/api/stores/{slug}/auth/me` | بيانات المستخدم الحالي | Authenticated + tenant claim check داخل handler |
-| POST | `/api/stores/{slug}/auth/forgot-password` | طلب رابط استعادة كلمة المرور (استجابة عامة `202`) | Store resolution + Auth rate limit |
-| POST | `/api/stores/{slug}/auth/reset-password` | إتمام استعادة كلمة المرور وإبطال الجلسات | Store resolution + Auth rate limit |
-| POST | `/api/stores/{slug}/auth/confirm-email` | توثيق البريد الإلكتروني بالتوكن | Store resolution |
-| POST | `/api/stores/{slug}/auth/resend-confirmation` | إعادة إرسال توثيق البريد (`202`) | Store resolution |
-| POST | `/api/stores/{slug}/auth/2fa/setup` | بدء تسجيل TOTP (يتطلب `CurrentPassword`؛ مرفوض إذا كان مفعّلاً) | Authenticated |
-| POST | `/api/stores/{slug}/auth/2fa/enable` | تفعيل TOTP وإصدار 10 رموز استرداد | Authenticated |
-| POST | `/api/stores/{slug}/auth/2fa/replace/setup` | بدء استبدال Authenticator (يتطلب Step-up) | Authenticated |
-| POST | `/api/stores/{slug}/auth/2fa/replace/confirm` | تأكيد الاستبدال وإبطال الجلسات القديمة | Authenticated |
-| POST | `/api/stores/{slug}/auth/2fa/disable` | تعطيل TOTP (يتطلب Step-up) وإبطال الجلسات | Authenticated |
-| POST | `/api/stores/{slug}/auth/2fa/recovery-codes` | إعادة توليد رموز الاسترداد (يتطلب TOTP حالي) | Authenticated |
+| POST | `/api/platform/auth/login` | دخول PlatformAdmin (يدعم MFA أو يفتح جلسة تسجيل MFA عند غيابه) | `IAccountRateLimiter` (`login`) |
+| POST | `/api/platform/auth/logout` | إنهاء جلسة PlatformAdmin (`204`) | `PlatformAdminEnrollment` |
+| GET | `/api/platform/auth/me` | بيانات PlatformAdmin الحالي (`UserId, Email, DisplayName, Role, MfaEnrolled`) | `PlatformAdminEnrollment` |
+| POST | `/api/platform/auth/change-password` | تغيير كلمة المرور (`204` / `400`) | `PlatformAdminEnrollment` + `IAccountRateLimiter` |
+| GET | `/api/platform/auth/sessions` | قائمة الجلسات النشطة | `PlatformAdminEnrollment` |
+| POST | `/api/platform/auth/sessions/revoke-all` | إبطال جميع الجلسات | `PlatformAdminEnrollment` |
+| POST | `/api/platform/auth/forgot-password` | طلب استعادة كلمة المرور (`202 Accepted`) | `IAccountRateLimiter` |
+| POST | `/api/platform/auth/reset-password` | إتمام الاستعادة (`204` / `400`) | `IAccountRateLimiter` |
+| POST | `/api/platform/auth/confirm-email` | توثيق البريد (`204` / `400`) | `IAccountRateLimiter` |
+| POST | `/api/platform/auth/resend-confirmation` | إعادة إرسال توثيق البريد (`202 Accepted`) | `IAccountRateLimiter` |
+| POST | `/api/platform/auth/2fa/setup` | بدء تسجيل TOTP الأولي | `PlatformAdminEnrollment` + `IAccountRateLimiter` |
+| POST | `/api/platform/auth/2fa/enable` | تفعيل TOTP وإصدار رموز الاسترداد | `PlatformAdminEnrollment` + `IAccountRateLimiter` |
+| POST | `/api/platform/auth/2fa/replace/setup` | بدء استبدال Authenticator | `PlatformAdmin` + `IAccountRateLimiter` |
+| POST | `/api/platform/auth/2fa/replace/confirm` | تأكيد الاستبدال وإبطال الجلسات القديمة | `PlatformAdmin` + `IAccountRateLimiter` |
+| POST | `/api/platform/auth/2fa/disable` | تعطيل TOTP (`204` / `400`) | `PlatformAdmin` + `IAccountRateLimiter` |
+| POST | `/api/platform/auth/2fa/recovery-codes` | إعادة توليد رموز الاسترداد | `PlatformAdmin` + `IAccountRateLimiter` |
 
-## 3. Platform API
+### 3.2 Platform Administration (`/api/platform/stores` & `/api/platform/users`)
 
 | Method | Path | الغرض | الحماية |
 |---|---|---|---|
-| POST | `/api/platform/auth/login` | دخول PlatformAdmin (يدعم `TwoFactorCode` / `RecoveryCode`؛ أو يفتح جلسة تسجيل فقط عند غياب MFA) | Credentials + Auth rate limit |
-| POST | `/api/platform/auth/logout` | إنهاء جلسة PlatformAdmin | `PlatformAdminEnrollment` |
-| POST | `/api/platform/auth/forgot-password` | طلب رابط استعادة كلمة المرور (`202`) | Auth rate limit |
-| POST | `/api/platform/auth/reset-password` | إتمام استعادة كلمة المرور وإبطال الجلسات | Auth rate limit |
-| POST | `/api/platform/auth/2fa/setup` | بدء تسجيل TOTP الأولي (يتطلب `CurrentPassword`) | `PlatformAdminEnrollment` + Auth rate limit |
-| POST | `/api/platform/auth/2fa/enable` | تأكيد وتفعيل TOTP وإصدار 10 رموز استرداد | `PlatformAdminEnrollment` + Auth rate limit |
-| POST | `/api/platform/auth/2fa/replace/setup` | بدء استبدال Authenticator (يتطلب Step-up) | `PlatformAdmin` + Auth rate limit |
-| POST | `/api/platform/auth/2fa/replace/confirm` | تأكيد الاستبدال وإبطال الجلسات القديمة | `PlatformAdmin` + Auth rate limit |
-| POST | `/api/platform/auth/2fa/disable` | تعطيل TOTP (يتطلب Step-up) وإبطال الجلسات | `PlatformAdmin` + Auth rate limit |
-| POST | `/api/platform/auth/2fa/recovery-codes` | إعادة توليد رموز الاسترداد (يتطلب TOTP حالي) | `PlatformAdmin` + Auth rate limit |
-| POST | `/api/platform/stores` | إنشاء متجر | `PlatformAdmin` |
-| POST | `/api/platform/stores/{storeId}/approve` | اعتماد/إعادة تنشيط متجر | `PlatformAdmin` |
-| POST | `/api/platform/stores/{storeId}/reject` | رفض متجر PendingApproval | `PlatformAdmin` |
-| POST | `/api/platform/stores/{storeId}/suspend` | تعليق متجر Active | `PlatformAdmin` |
-| POST | `/api/platform/stores/{storeId}/merchant-owner` | إنشاء حساب MerchantOwner لمتجر | `PlatformAdmin` |
+| POST | `/api/platform/stores` | إنشاء متجر (`201 Created`) | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/approve` | اعتماد أو إعادة تنشيط متجر (`204` / `404`) | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/reject` | رفض متجر `PendingApproval` (`204` / `404`) | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/suspend` | تعليق متجر `Active` (`204` / `404`) | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/merchant-owner` | إنشاء حساب `MerchantOwner` لمتجر (`201 Created`) | `PlatformAdmin` |
+| POST | `/api/platform/users/{userId:guid}/deactivate` | تعطيل حساب مستخدم وإبطال جلساته (`204` / `404`) | `PlatformAdmin` |
 
-## 4. Merchant API
+---
 
-Group: `/api/stores/{slug}/merchant`، يتطلب `MerchantOwner` ثم Store resolution و`TenantClaimMatchEndpointFilter`.
+## 4. Merchant API (`/api/stores/{slug}/merchant`)
 
-| Method | Suffix | الغرض |
-|---|---|---|
-| PUT | `/branding` | تحديث اسم/شعار/لون/بريد/هاتف المتجر |
-| PUT | `/addresses` | تحديث public/fulfillment addresses |
-| POST | `/delivery-zones` | إنشاء منطقة توصيل |
-| PUT | `/delivery-zones/{zoneId}` | تعديل رسم/تفعيل المنطقة |
-| POST | `/categories` | إنشاء فئة |
-| PUT | `/categories/{categoryId}` | تحديث فئة |
-| POST | `/products` | إنشاء منتج ومخزون أولي |
-| PUT | `/products/{productId}` | تحديث بيانات المنتج |
-| POST | `/products/{productId}/publish` | نشر منتج |
-| POST | `/products/{productId}/archive` | أرشفة منتج |
-| PUT | `/products/{productId}/inventory` | تعديل OnHand |
-| POST | `/products/{productId}/images` | إضافة صورة |
-| DELETE | `/products/{productId}/images/{imageId}` | حذف صورة |
-| GET | `/orders` | قائمة طلبات المتجر |
-| GET | `/orders/{orderId}` | تفاصيل طلب المتجر متضمنة محاولات التوصيل (`FulfillmentAttempts`) و`ETag` |
-| POST | `/orders/{orderId}/confirm` | تأكيد طلب |
-| POST | `/orders/{orderId}/reject` | رفض طلب |
-| POST | `/orders/{orderId}/fulfillment` | دفع FulfillmentStatus للانتقال التالي (بما في ذلك تسجيل فشل التوصيل `Failed`) |
-| POST | `/orders/{orderId}/delivery/correction` | معالجة تصحيح بيانات التوصيل (`DeliveryCorrection`) |
-| POST | `/orders/{orderId}/delivery/retry` | إعادة جدولة محاولة توصيل جديدة (`Idempotency-Key` إلزامي و`Note` اختياري كـ Idempotency metadata فقط بحد أقصى `500` حرفاً بعد `Trim`) |
-| POST | `/orders/{orderId}/cancel` | إلغاء طلب من التاجر قبل أو بعد الشحن مع `CancellationReason` |
-| POST | `/orders/{orderId}/inventory-disposition/resolve` | تسوية تصرف المخزون لعناصر محاولة توصيل (`FulfillmentAttemptId`) |
-| POST | `/orders/{orderId}/collect-payment` | تحصيل COD |
+يتطلب `MerchantOwner` ثم `StoreResolutionEndpointFilter` و`TenantClaimMatchEndpointFilter` مع `WithSensitiveNoStoreCacheControl()`.
+
+| Method | Suffix | الغرض | الاستجابة / الملاحظات |
+|---|---|---|---|
+| PUT | `/branding` | تحديث اسم/شعار/لون/بريد/هاتف المتجر | `204` / `404` |
+| PUT | `/addresses` | تحديث `PublicAddress` و`FulfillmentAddress` | `204` / `404` |
+| PUT | `/fulfillment-options` | تحديث `DeliveryEnabled` و`PickupEnabled` | `204` / `404` |
+| GET | `/delivery-zones` | قائمة مناطق التوصيل للمتجر | `200 OK` |
+| GET | `/delivery-zones/{zoneId:guid}` | تفاصيل منطقة توصيل | `200 OK` / `404` |
+| POST | `/delivery-zones` | إنشاء منطقة توصيل | `201 Created` |
+| PUT | `/delivery-zones/{zoneId:guid}` | تعديل منطقة توصيل | `200 OK` / `404` |
+| GET | `/categories` | قائمة الفئات للمتجر | `200 OK` |
+| GET | `/categories/{categoryId:guid}` | تفاصيل فئة | `200 OK` / `404` |
+| POST | `/categories` | إنشاء فئة | `201 Created` |
+| PUT | `/categories/{categoryId:guid}` | تحديث فئة | `200 OK` / `404` |
+| GET | `/products` | قائمة منتجات المتجر (`?status=&page=&pageSize=`) | `200 OK` (default `page=1`, `pageSize=20`) |
+| GET | `/products/{productId:guid}` | تفاصيل منتج للتاجر | `200 OK` / `404` |
+| POST | `/products` | إنشاء منتج ومخزون أولي | `201 Created` |
+| PUT | `/products/{productId:guid}` | تحديث بيانات المنتج | `200 OK` / `404` |
+| POST | `/products/{productId:guid}/publish` | نشر منتج | `204` / `404` |
+| POST | `/products/{productId:guid}/archive` | أرشفة منتج | `204` / `404` |
+| POST | `/products/{productId:guid}/move-to-draft` | إعادة منتج إلى مسودة (`Draft`) | `204` / `404` |
+| PUT | `/products/{productId:guid}/inventory` | تعديل `OnHand` (يدعم `If-Match`) | `204` / `404` / `400` / `409` |
+| POST | `/products/{productId:guid}/images` | إضافة صورة منتج | `201 Created` / `404` |
+| DELETE | `/products/{productId:guid}/images/{imageId:guid}` | حذف صورة منتج | `204` / `404` |
+| GET | `/orders` | قائمة طلبات المتجر (`?page=&pageSize=`) | `200 OK` (default `page=1`, `pageSize=20`) |
+| GET | `/orders/{orderId:guid}` | تفاصيل طلب مع `FulfillmentAttempts` و`ETag` | `200 OK` / `404` |
+| POST | `/orders/{orderId:guid}/confirm` | تأكيد طلب (يتطلب `If-Match`) | `200 OK` + `ETag` / `404` |
+| POST | `/orders/{orderId:guid}/reject` | رفض طلب مع `Reason` (يتطلب `If-Match`) | `200 OK` + `ETag` / `400` / `404` |
+| POST | `/orders/{orderId:guid}/fulfillment` | دفع `FulfillmentStatus` (بما فيه `Failed` مع `FailureReasonCode`) | `200 OK` + `ETag` / `400` / `404` |
+| PUT | `/orders/{orderId:guid}/delivery/destination` | تحديث وجهة التوصيل بعد الفشل (يتطلب `If-Match`) | `200 OK` + `ETag` / `400` / `404` |
+| POST | `/orders/{orderId:guid}/delivery/correction` | تسجيل معالجة تصحيح التوصيل (`ResolutionNote`) | `200 OK` + `ETag` / `400` / `404` |
+| POST | `/orders/{orderId:guid}/delivery/retry` | إعادة جدولة محاولة توصيل (`Idempotency-Key` + `If-Match` + `Note` اختياري حتى `500` حرفاً) | `200 OK` + `ETag` / `400` / `404` |
+| POST | `/orders/{orderId:guid}/cancel` | إلغاء طلب من التاجر مع `Reason` (يتطلب `If-Match`) | `200 OK` + `ETag` / `400` / `404` |
+| POST | `/orders/{orderId:guid}/inventory-disposition/resolve` | تسوية تصرف المخزون لعناصر محاولة توصيل (`FulfillmentAttemptId`) | `200 OK` + `ETag` / `400` / `404` |
+| POST | `/orders/{orderId:guid}/collect-payment` | تحصيل COD وإكمال الطلب (يتطلب `If-Match`) | `200 OK` + `ETag` / `404` |
 
 ### عقد طلب `POST /api/stores/{slug}/merchant/orders/{orderId}/delivery/retry`
 
@@ -95,32 +138,30 @@ Group: `/api/stores/{slug}/merchant`، يتطلب `MerchantOwner` ثم Store res
 - **البصمة وعدم الحفظ:** يدخل `Note` المطبَّع ضمن بصمة `SHA-256` (`RetryRequestHash`) في `FulfillmentAttempts` ولا يُحفظ نصه الخام في `FulfillmentAttempts` ولا يُعرض في استجابات DTOs.
 - **سلوك الإعادة والتعارض:** نفس `Idempotency-Key` مع نفس `Note` المطبَّع يُعيد نتيجة المحاولة السابقة (`200 OK`، مع فحص الإعادة قبل `If-Match`)، ونفس المفتاح مع `Note` مطبَّع مختلف يرجع `422 order_retry_payload_mismatch`.
 
-## 5. Customer commerce API
+---
 
-Group: `/api/stores/{slug}`، يتطلب `Customer` وStore resolution ومطابقة tenant claim.
+## 5. Customer Commerce API (`/api/stores/{slug}`)
+
+يتطلب `Customer` ثم `StoreResolutionEndpointFilter` و`TenantClaimMatchEndpointFilter` مع `WithSensitiveNoStoreCacheControl()`.
+
+| Method | Path | الغرض | الاستجابة / الملاحظات |
+|---|---|---|---|
+| GET | `/cart` | قراءة السلة وإرجاع `Version` و`ETag` | `200 OK` |
+| PUT | `/cart/items` | إضافة/تعديل كمية منتج (`Quantity > 0`، يدعم `If-Match`) | `200 OK` + `ETag` / `400` / `404` / `409` / `412` |
+| DELETE | `/cart/items/{productId:guid}` | حذف منتج من السلة (يدعم `If-Match`) | `200 OK` + `ETag` / `409` / `412` |
+| DELETE | `/cart` | إفراغ السلة (يدعم `If-Match`) | `204 No Content` / `409` / `412` |
+| POST | `/checkout` | تنفيذ Checkout مع header `Idempotency-Key` | `201 Created` / `200 OK` (Replay) / `400` / `409` / `422` |
+| GET | `/orders` | قائمة طلبات Customer الحالي (`?page=&pageSize=`) | `200 OK` (default `page=1`, `pageSize=20`) |
+| GET | `/orders/{orderId:guid}` | تفاصيل طلب يملكه Customer الحالي | `200 OK` / `404` |
+| POST | `/orders/{orderId:guid}/cancel` | إلغاء طلب `Pending` يملكه Customer (يدعم `If-Match`) | `200 OK` / `400` / `404` |
+
+---
+
+## 6. Host Endpoints (`ProductHostExtensions`)
 
 | Method | Path | الغرض |
 |---|---|---|
-| GET | `/cart` | قراءة Cart وإرجاع `Version` و`ETag` |
-| PUT | `/cart/items` | إضافة/تعديل كمية منتج مع دعم `If-Match` (`412`/`409` `cart_concurrency_conflict` عند التعارض) |
-| DELETE | `/cart/items/{productId}` | حذف منتج من Cart مع دعم `If-Match` |
-| DELETE | `/cart` | إفراغ Cart مع دعم `If-Match` |
-| POST | `/checkout` | تنفيذ Checkout مع `Idempotency-Key` |
-| GET | `/orders` | قائمة طلبات Customer الحالي |
-| GET | `/orders/{orderId}` | قراءة طلب يملكه Customer الحالي |
-| POST | `/orders/{orderId}/cancel` | إلغاء طلب Pending يملكه Customer |
-
-## 6. Host endpoints
-
-| Method | Path | الغرض |
-|---|---|---|
-| GET | `/health/live` | فحص بقاء العملية دون dependency check |
-| GET | `/health/ready` | فحص الجاهزية مع قاعدة البيانات |
-| GET | `/openapi/v1.json` | OpenAPI في Development فقط |
-
-## 7. ملاحظات عقد API
-
-- أسماء endpoint المعيّنة بـ `WithName` موجودة في بعض Public/Auth routes وليست موحدة في جميع المسارات.
-- لا توجد API version prefix مثل `/v1` في المسارات المعاينة.
-- لم يظهر pagination على customer/merchant order lists أو merchant product lists في العقود المعاينة.
-- يجب توليد OpenAPI من التطبيق بعد تشغيله في Development والتحقق من request/response schemas؛ الجداول أعلاه توثق routes ولا تُغني عن OpenAPI contract.
+| GET | `/health/live` | فحص بقاء العملية فقط (`Predicate = _ => false`) |
+| GET | `/health/ready` | فحص الجاهزية للمكونات الموسومة `"ready"` (بما فيها SQL Server وEmailOutbox) |
+| GET | `/health/ready/details` | تفاصيل فحص الجاهزية بصيغة JSON |
+| GET | `/openapi/v1.json` | مستند OpenAPI (في Development فقط) |

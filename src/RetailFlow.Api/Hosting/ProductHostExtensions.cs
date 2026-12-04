@@ -146,6 +146,8 @@ public static class ProductHostExtensions
             });
 
         services.Configure<ForwardedHeadersSettings>(configuration.GetSection("ForwardedHeaders"));
+        services.AddSingleton<IValidateOptions<ForwardedHeadersSettings>, ForwardedHeadersSettingsValidator>();
+        services.AddOptions<ForwardedHeadersSettings>().ValidateOnStart();
         services.AddOptions<ForwardedHeadersOptions>()
             .Configure<IOptions<ForwardedHeadersSettings>>((options, fhSettings) =>
             {
@@ -175,6 +177,8 @@ public static class ProductHostExtensions
             });
 
         services.Configure<RateLimitingOptions>(configuration.GetSection("RateLimiting"));
+        services.AddSingleton<IValidateOptions<RateLimitingOptions>, RateLimitingOptionsValidator>();
+        services.AddOptions<RateLimitingOptions>().ValidateOnStart();
         services.AddRateLimiter();
         services.AddOptions<RateLimiterOptions>()
             .Configure<IOptions<RateLimitingOptions>>((options, rateLimitOptions) =>
@@ -183,6 +187,7 @@ public static class ProductHostExtensions
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
                 options.OnRejected = async (context, cancellationToken) =>
                 {
+                    RetailFlowTelemetry.RateLimitRejections.Add(1);
                     var loggerFactory = context.HttpContext.RequestServices.GetService<ILoggerFactory>();
                     loggerFactory?.CreateLogger("RetailFlow.Audit.Security")
                         .LogWarning("Audit: RateLimitExceeded Path={Path}", context.HttpContext.Request.Path.Value);
@@ -266,7 +271,13 @@ public static class ProductHostExtensions
             .AddCheck<DatabaseReadinessHealthCheck>(
                 "database",
                 failureStatus: HealthStatus.Unhealthy,
-                tags: ["ready"]);
+                tags: ["ready"],
+                timeout: TimeSpan.FromSeconds(5))
+            .AddCheck<EmailOutboxHealthCheck>(
+                "email_outbox",
+                failureStatus: HealthStatus.Degraded,
+                tags: ["ready"],
+                timeout: TimeSpan.FromSeconds(5));
 
         services.AddSingleton<IValidateOptions<HostFilteringOptions>>(
             _ => new HostFilteringAllowedHostsValidator(environment));
@@ -289,9 +300,36 @@ public static class ProductHostExtensions
         //    so Kestrel must remain isolated behind App Service and live behavior must be verified).
         app.UseForwardedHeaders();
 
-        // 2. Centralized exception handling (returns RFC 9457 ProblemDetails
-        //    without exposing stack traces or internal details).
+        // 2. Centralized exception handling & correlation ID propagation.
         app.UseExceptionHandler();
+        app.UseMiddleware<CorrelationIdMiddleware>();
+        app.UseStatusCodePages(async statusCodeContext =>
+        {
+            var httpContext = statusCodeContext.HttpContext;
+            if (!httpContext.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var problemDetailsService = httpContext.RequestServices.GetService<IProblemDetailsService>();
+            if (problemDetailsService is not null)
+            {
+                await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    ProblemDetails = new ProblemDetails
+                    {
+                        Type = "about:blank",
+                        Status = httpContext.Response.StatusCode,
+                        Instance = httpContext.Request.Path,
+                        Extensions =
+                        {
+                            ["traceId"] = System.Diagnostics.Activity.Current?.Id ?? httpContext.TraceIdentifier
+                        }
+                    }
+                });
+            }
+        });
 
         // 2b. Enforce bounded request body size (ASVS V4 / API4) across Kestrel and TestServer.
         app.Use(async (context, next) =>
@@ -348,10 +386,17 @@ public static class ProductHostExtensions
             context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
             context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
             context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+            context.Response.Headers.TryAdd("Cross-Origin-Opener-Policy", "same-origin");
+            context.Response.Headers.TryAdd("Cross-Origin-Resource-Policy", "same-origin");
+            context.Response.Headers.TryAdd("X-Permitted-Cross-Domain-Policies", "none");
             if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) ||
                 context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
             {
                 context.Response.Headers.TryAdd("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+            }
+            else
+            {
+                context.Response.Headers.TryAdd("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
             }
             await next();
         });
@@ -454,6 +499,20 @@ public static class ProductHostExtensions
             new HealthCheckOptions
             {
                 Predicate = registration => registration.Tags.Contains("ready"),
+                ResultStatusCodes =
+                {
+                    [HealthStatus.Healthy] = StatusCodes.Status200OK,
+                    [HealthStatus.Degraded] = StatusCodes.Status200OK,
+                    [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+                }
+            });
+
+        app.MapHealthChecks(
+            "/health/ready/details",
+            new HealthCheckOptions
+            {
+                Predicate = registration => registration.Tags.Contains("ready"),
+                ResponseWriter = WriteHealthResponseAsync,
                 ResultStatusCodes =
                 {
                     [HealthStatus.Healthy] = StatusCodes.Status200OK,
@@ -746,6 +805,68 @@ public static class ProductHostExtensions
                         StatusCodes.Status413PayloadTooLarge);
                 }
             }
+        }
+    }
+
+    private static Task WriteHealthResponseAsync(HttpContext context, HealthReport report)
+    {
+        context.Response.ContentType = "application/json; charset=utf-8";
+        var payload = new
+        {
+            status = report.Status.ToString(),
+            totalDurationMs = report.TotalDuration.TotalMilliseconds,
+            checks = report.Entries.Select(entry => new
+            {
+                name = entry.Key,
+                status = entry.Value.Status.ToString(),
+                durationMs = entry.Value.Duration.TotalMilliseconds,
+                description = entry.Value.Description,
+                data = entry.Value.Data
+            })
+        };
+
+        return context.Response.WriteAsJsonAsync(payload, context.RequestAborted);
+    }
+
+    private sealed class RateLimitingOptionsValidator : IValidateOptions<RateLimitingOptions>
+    {
+        public ValidateOptionsResult Validate(string? name, RateLimitingOptions options)
+        {
+            if (options.PermitLimit < 1 || options.AuthPermitLimit < 1 || options.WindowSeconds < 1 || options.ExpensiveConcurrencyLimit < 1)
+            {
+                return ValidateOptionsResult.Fail("RateLimiting limits and window seconds must be at least 1.");
+            }
+
+            return ValidateOptionsResult.Success;
+        }
+    }
+
+    private sealed class ForwardedHeadersSettingsValidator : IValidateOptions<ForwardedHeadersSettings>
+    {
+        public ValidateOptionsResult Validate(string? name, ForwardedHeadersSettings options)
+        {
+            if (options.ForwardLimit < 1)
+            {
+                return ValidateOptionsResult.Fail("ForwardedHeaders:ForwardLimit must be at least 1.");
+            }
+
+            foreach (var proxy in options.KnownProxies)
+            {
+                if (!IPAddress.TryParse(proxy, out _))
+                {
+                    return ValidateOptionsResult.Fail($"ForwardedHeaders:KnownProxies contains invalid IP '{proxy}'.");
+                }
+            }
+
+            foreach (var network in options.KnownNetworks)
+            {
+                if (!System.Net.IPNetwork.TryParse(network, out _))
+                {
+                    return ValidateOptionsResult.Fail($"ForwardedHeaders:KnownNetworks contains invalid CIDR '{network}'.");
+                }
+            }
+
+            return ValidateOptionsResult.Success;
         }
     }
 }

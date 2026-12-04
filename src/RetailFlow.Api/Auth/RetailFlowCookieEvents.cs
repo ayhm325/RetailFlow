@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
+using RetailFlow.Api.Hosting;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Persistence;
@@ -145,6 +146,7 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
 
         if (hasStoreClaim && user.StoreId != claimStoreId)
         {
+            RetailFlowTelemetry.TenantBoundaryViolations.Add(1);
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
             return;

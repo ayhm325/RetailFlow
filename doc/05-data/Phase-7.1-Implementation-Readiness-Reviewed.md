@@ -1,5 +1,8 @@
 # Phase 7.1 — Implementation Readiness & Execution Sequencing
 
+> [!NOTE] Reconciled Status (2026-12-04)
+> This historical planning and gate-tracking document is preserved as an engineering record. For current implemented schema, 21 EF Core migrations (including `WP04`, `WP03`, `WP05M`, and `20261204191035_AddBackendIntegrityAndIndexes`), and 35 physical foreign keys on branch `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`), see [Database-Architecture.md](./Database-Architecture.md), [Data-Dictionary.md](./Data-Dictionary.md), and [EF-Migrations.md](./EF-Migrations.md).
+
 - **Project:** RetailFlow
 - **Repository:** `ayhm325/RetailFlow`
 - **Local Worktree:** `C:\Users\ayhm3\source\RetailFlow`

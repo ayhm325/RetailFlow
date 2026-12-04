@@ -1,7 +1,7 @@
 # نموذج التهديدات الأمنية (Threat Model)
 
 **المرجع:** `OWASP ASVS 5.0.0` + `OWASP API Security Top 10:2023` + `STRIDE`  
-**الفرع / Commit المرجعي:** `feature/security-asvs5-baseline` (`115841dd45dd6cbed0cf51b3daff60a6d83aacd7`؛ خط الأساس: `77f0e228`، يليه `153d1580`)  
+**الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  
 **تاريخ التحديث:** `2026-12-04` *(قرارات المالك في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))*
 
 ---
@@ -30,6 +30,8 @@ flowchart LR
 
     subgraph Data["طبقة البيانات والخدمات الخارجية"]
         SQL["SQL Server 2022 (Stores, Users, SessionTickets, DataProtectionKeys, Orders, EmailOutboxMessages)"]
+        Redis["Redis (StackExchange.Redis 3.5.0 - Distributed Rate Limiting)"]
+        HIBP["HIBP Range API v3 (k-Anonymity)"]
         SMTP["External SMTP Server (TLS)"]
     end
 
@@ -41,7 +43,11 @@ flowchart LR
     HostPipe --> StoreEndpoints
     HostPipe --> PlatformEndpoints
     StoreEndpoints --> SQL
+    StoreEndpoints --> Redis
+    StoreEndpoints --> HIBP
     PlatformEndpoints --> SQL
+    PlatformEndpoints --> Redis
+    PlatformEndpoints --> HIBP
     Workers --> SQL
     Workers --> SMTP
 ```
@@ -54,9 +60,9 @@ flowchart LR
 
 | الأصل | الفاعل | نقطة الدخول | حد الثقة | سيناريو التهديد | الضابط الحالي | الدليل | الخطر المتبقي | الأثر | الاحتمال | المعالجة المطلوبة | متطلبات الاختبار | الحالة |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| حسابات المستخدمين وCPU | Anonymous | `POST /auth/login` | Edge -> API | Credential Stuffing / Brute Force عبر IPs متعددة لاستنزاف PBKDF2 أو تخمين كلمة المرور | `AuthPermitLimit=20/60s` (IP محلي) + Identity/MFA Lockout `5/15m` | `ProductHostExtensions.cs`, `DependencyInjection.cs`, `AuthService.cs` | غياب `KnownProxies` وطبقة Edge/WAF والعدادات الموزعة لحماية CPU وتوزيع حدود IP *(قفل الحساب موجود بالفعل دون تكرار عداد SQL)* | عالٍ | متوسط-عالٍ | تنفيذ معمارية `SEC-CODE-03` (`D-01`: `Owner Approved — Architecture Direction`, التنفيذ `Deferred — Stage 3`) | اختبارات `KnownProxies`، التوزيع عبر Instances، وEdge/WAF | **Open (`SEC-CODE-03`)** |
-| خصوصية الحسابات | Anonymous | `/auth/login`, `/auth/forgot-password`, `/auth/register`, `/auth/resend-confirmation` | Edge -> API | Account Enumeration عبر اختلاف رسائل الخطأ أو التوقيت أو `409` عند التسجيل أو `Resend` | `401` موحد + `VerifyDummyPassword` + `100ms` floor (`login`/`forgot-password`) | `AuthEndpoints.cs`, `AuthService.cs` | `409` عند تكرار البريد في `register` العام (`D-04` معتمد كتوجّه: استجابة عامة `200`/`202` دون تعديل الحساب أو جلسة، والتنفيذ `Deferred — Stage 3`) | متوسط | متوسط | تنفيذ سياسة `D-04` (`SEC-CODE-01`) مع قيد تفرد DB واختبارات التوقيت الإحصائي | `AuthAccountEnumerationHardeningTests` + اختبارات `D-04` | **Partially Mitigated** |
-| قناة البريد وتوكنات الاستعادة وتأكيد الحساب | Anonymous / Unconfirmed | `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/confirm-email`, `/auth/resend-confirmation` | Edge -> API -> SQL/SMTP | إغراق البريد، تخمين توكن الاستعادة/التأكيد، أو استخدام جلسة كاملة قبل تأكيد ملكية البريد | `SqlEmailCooldownStore` (`60s`) + `EmailOutbox` (`30d/90d`) + `TokenLifespan=30m` | `SqlEmailCooldownStore.cs`, `EmailOutboxProcessor.cs`, `DependencyInjection.cs` | `RequireConfirmedEmail=false` حالياً وغياب العدادات الموزعة (`D-01` و`D-03` معتمدان كتوجّه، والتنفيذ `Deferred — Stage 3`) | متوسط-عالٍ | متوسط | تنفيذ `SEC-CODE-03` (`D-01`) ودورة حياة `D-03` عبر `Customer`/`MerchantOwner`/`PlatformAdmin` | `EmailCooldownProtectionTests` + اختبارات `D-01` و`D-03` | **Partially Mitigated** |
+| حسابات المستخدمين وCPU | Anonymous | `POST /auth/login` | Edge -> API | Credential Stuffing / Brute Force عبر IPs متعددة لاستنزاف PBKDF2 أو تخمين كلمة المرور | `RedisAccountRateLimiter` (`StackExchange.Redis` `3.5.0`، نافذة منزلقة ذرية بـ Lua + TTL، مفاتيح `HMAC-SHA256`، فشل مغلق `503` في Production) + `AuthPermitLimit=20/60s` + Identity/MFA Lockout `5/15m` | `RedisAccountRateLimiter.cs`, `ProductHostExtensions.cs`, `DependencyInjection.cs`, `AuthService.cs` | غياب `KnownProxies` وطبقة Edge/WAF، وعدم اختبار خادم Redis حي متعدد الـ Instances محلياً (اختُبر فقط `503` عند عدم الاتصال وبنية سكربت Lua) | عالٍ | متوسط-عالٍ | اختبار خادم Redis حي متعدد الـ Instances وضبط `KnownProxies` وEdge/WAF | `SecCode03RateLimitingTests` + اختبارات `KnownProxies` وRedis حي | **Partially Mitigated (Live Redis Pending)** |
+| خصوصية الحسابات | Anonymous | `/auth/login`, `/auth/forgot-password`, `/auth/register`, `/auth/resend-confirmation` | Edge -> API | Account Enumeration عبر اختلاف رسائل الخطأ أو التوقيت أو استجابة التسجيل المكرر | `401` موحد + `VerifyDummyPassword` + `100ms` floor + `/auth/register` يعيد دائماً `200 OK` برسالة عامة غير كاشفة و`null` عند تكرار البريد دون جلسة أو إغراق Outbox (`D-04`) | `AuthEndpoints.cs`, `AuthService.cs` | غياب اختبارات التوقيت الإحصائي تحت الحمل | متوسط | منخفض | الإبقاء والمراقبة | `AuthAccountEnumerationHardeningTests`, `D03D04EmailConfirmationAndEnumerationTests` | **Mitigated (Code + SQL Tests)** |
+| قناة البريد وتوكنات الاستعادة وتأكيد الحساب | Anonymous / Unconfirmed | `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/confirm-email`, `/auth/resend-confirmation` | Edge -> API -> SQL/SMTP | إغراق البريد، تخمين توكن الاستعادة/التأكيد، أو استخدام جلسة كاملة قبل تأكيد ملكية البريد | `RequireConfirmedEmail = true` (`D-03`) + `EmailConfirmation` عبر `EmailOutbox` + `SqlEmailCooldownStore` (`60s`) + `RedisAccountRateLimiter` + `TokenLifespan=30m` | `DependencyInjection.cs`, `SqlEmailCooldownStore.cs`, `EmailOutboxProcessor.cs`, `RedisAccountRateLimiter.cs` | عدم اختبار خادم Redis حي؛ استمرار `SmtpEmailSender` (`D-06` مؤجل) | متوسط-عالٍ | منخفض-متوسط | اختبار Redis حي + تنفيذ مزود البريد المُدار (`D-06`) | `EmailCooldownProtectionTests`, `D03D04EmailConfirmationAndEnumerationTests`, `SecCode03RateLimitingTests` | **Mitigated in Code (Live Redis & D-06 Pending)** |
 | توفر الخدمة وذاكرة الخادم | Anonymous | جميع Endpoints | Edge -> Kestrel/API | Request Flooding / Payloads ضخمة / Host Header Spoofing | `DefaultMaxRequestBodyBytes=1MiB`, `HostFiltering`, `RateLimiter` | `ProductHostExtensions.cs` | غياب اختبار chunked body وغياب `KnownProxies` | متوسط | متوسط | اختبار chunked (`SEC-CODE-02`) وضبط البروكسي | `SecurityBaselineRemediationTests`, `ProductHostIntegrationTests` | **Partially Mitigated** |
 
 ### ب. العميل (`Customer`)
@@ -73,7 +79,7 @@ flowchart LR
 | الأصل | الفاعل | نقطة الدخول | حد الثقة | سيناريو التهديد | الضابط الحالي | الدليل | الخطر المتبقي | الأثر | الاحتمال | المعالجة المطلوبة | متطلبات الاختبار | الحالة |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | مخزون وطلبات متجر آخر | MerchantOwner | `/api/stores/{slug}/merchant/*` | AuthZ -> Tenant Filter -> Service | Cross-Store Access / BFLA | سياسة `MerchantOwner` + `TenantClaimMatchEndpointFilter` + تصفية `StoreId` | `MerchantEndpoints.cs`, `MerchantCatalogService.cs` | منخفض جداً | حرج | منخفض | مراجعة كل endpoint جديد | `AuthorizationAndTenantIsolationTests` | **Mitigated** |
-| سلامة المخزون والطلبات | MerchantOwner | `/inventory`, `/orders/{id}/*` | API -> Domain -> SQL | Unauthorized Inventory Mutation / Concurrency Abuse | `RowVersion`, `ETag`/`If-Match`, `InventoryOnHandBelowReservedException`, `Audit: MerchantInventoryUpdated` | `MerchantCatalogService.cs`, `OrderService.cs` | غياب سجل `Audit:` لبقية تعديلات الكتالوج/الطلبات وتنقيح/SIEM (`GAP-015` / `D-08` معتمد كتوجّه، `Deferred — Stage 3`) | متوسط | منخفض | توسيع `Audit:` وتنفيذ `D-08` (`GAP-015`) | `InventoryAdjustmentTests`, `FailedDeliveryApiAndServiceTests` | **Partially Mitigated** |
+| سلامة المخزون والطلبات | MerchantOwner | `/inventory`, `/orders/{id}/*` | API -> Domain -> SQL | Unauthorized Inventory Mutation / Concurrency Abuse | `RowVersion`, `ETag`/`If-Match`, `InventoryOnHandBelowReservedException`, وسجلات `RetailFlow.Audit.Merchant` المهيكلة عبر عمليات التاجر في `MerchantEndpoints.cs` | `MerchantEndpoints.cs`, `MerchantCatalogService.cs`, `OrderService.cs` | غياب تصدير OTLP/SIEM والتنبيهات (`GAP-015` / `D-08`) | متوسط | منخفض | إكمال OTLP/SIEM وحوكمة `D-08` (`GAP-015`) | `InventoryAdjustmentTests`, `FailedDeliveryApiAndServiceTests`, `MerchantAuditLoggingTests` | **Partially Mitigated (SIEM Pending)** |
 | صلاحيات الحساب | MerchantOwner | `AspNetUserClaims` / Roles | Identity Store -> Cookie | Privilege Escalation إلى `PlatformAdmin` | `ScopedUserStore` + `ScopedRoleStore` + `PersistedRoleClaimCollisionGuard` | `WP02IdentityClaimsAndRoleStoreTests` | MFA اختياري حالياً للتاجر (`D-05` معتمد كتوجّه لإلزام MFA: Passkeys مفضلة وTOTP مبدئياً + Step-up، التنفيذ `Deferred — Stage 3`) | عالٍ | منخفض | تنفيذ سياسة `D-05` للتاجر بعد PoC | `WP02IdentityClaimsAndRoleStoreTests` + اختبارات `D-05` | **Mitigated (Role Isolation)** |
 
 ### د. مدير المنصة (`PlatformAdmin`)

@@ -65,6 +65,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
                 Email = adminEmail,
                 DisplayName = "Admin",
                 IsActive = true,
+                EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
             Assert.True((await userManager.CreateAsync(admin, "AdminPassphrase!1")).Succeeded);
@@ -91,6 +92,10 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
         await adminClient.PostAsJsonAsync(
             $"/api/platform/stores/{store.Id}/merchant-owner",
             new CreateMerchantUserCommand(merchEmail, "Merchant FD", "MerchPassphrase!1"));
+        using (var confirmScope = _fixture.CreateAsyncScope())
+        {
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, store.Id, merchEmail);
+        }
 
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
@@ -121,10 +126,14 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
 
         var customerClient = _fixture.CreateHttpsClient();
         customerClient.DefaultRequestHeaders.Add("X-CSRF", "1");
-        using var regResp = await customerClient.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/register",
-            new RegisterCustomerCommand($"cust-fd-{suffix}@retailflow.test", "Customer", "CustPassphrase!1"));
-        Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+        await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            _fixture,
+            customerClient,
+            slug,
+            store.Id,
+            $"cust-fd-{suffix}@retailflow.test",
+            "Customer",
+            "CustPassphrase!1");
 
         return (store.Id, slug, prodA!.Id, prodB!.Id, zone!.Id, merchantClient, customerClient);
     }
@@ -1048,6 +1057,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
                 DisplayName = "Merchant FD",
                 StoreId = storeId,
                 IsActive = true,
+                EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
             Assert.True((await userManager.CreateAsync(merchUser, "MerchPassphrase!1")).Succeeded);
@@ -1083,10 +1093,14 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
 
         using var cust = _fixture.CreateHttpsClient();
         cust.DefaultRequestHeaders.Add("X-CSRF", "1");
-        using var regResp = await cust.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/register",
-            new RegisterCustomerCommand($"cust-fd-{suffix}@retailflow.test", "Customer", "CustPassphrase!1"));
-        Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+        await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            _fixture,
+            cust,
+            slug,
+            storeId,
+            $"cust-fd-{suffix}@retailflow.test",
+            "Customer",
+            "CustPassphrase!1");
 
         var dispatched = await PlaceAndDispatchOrderAsync(slug, prodA!.Id, prodB!.Id, zone!.Id, merch, cust, 1, 1);
         using var failResp = await merch.PostAsJsonAsync(

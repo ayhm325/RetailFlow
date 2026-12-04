@@ -158,6 +158,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -209,6 +215,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Price")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("Sku")
                         .HasMaxLength(64)
@@ -404,10 +416,19 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("StoreId", "Id")
+                        .HasName("AK_DeliveryZones_StoreId_Id");
 
                     b.HasIndex("StoreId", "NormalizedName")
                         .IsUnique()
@@ -690,8 +711,10 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreId", "OrderId")
-                        .HasDatabaseName("IX_CheckoutRequests_StoreId_OrderId");
+                    b.HasIndex("ExpiresAtUtc", "Id")
+                        .HasDatabaseName("IX_CheckoutRequests_ExpiresAtUtc_Id");
+
+                    b.HasIndex("StoreId", "OrderId");
 
                     b.HasIndex("StoreId", "CustomerId", "IdempotencyKey")
                         .IsUnique()
@@ -895,8 +918,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("DeliveryZoneName")
-                        .HasMaxLength(120)
-                        .HasColumnType("nvarchar(120)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<int>("FulfillmentMode")
                         .HasColumnType("int");
@@ -947,9 +970,19 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CurrencyCode");
 
+                    b.HasIndex("StoreId", "DeliveryZoneId");
+
                     b.HasIndex("StoreId", "OrderNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_Orders_StoreId_OrderNumber");
+
+                    b.HasIndex("OrderStatus", "ReservationExpiresAtUtc", "Id")
+                        .HasDatabaseName("IX_Orders_Pending_ReservationExpiresAtUtc_Id")
+                        .HasFilter("[OrderStatus] = 1");
+
+                    b.HasIndex("StoreId", "CreatedAtUtc", "Id")
+                        .IsDescending(false, true, false)
+                        .HasDatabaseName("IX_Orders_StoreId_CreatedAtUtc_Id");
 
                     b.HasIndex("StoreId", "CustomerId", "CreatedAtUtc")
                         .HasDatabaseName("IX_Orders_StoreId_CustomerId_CreatedAtUtc");
@@ -1016,6 +1049,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("StoreId", "OrderId", "Id")
                         .HasName("AK_OrderItems_StoreId_OrderId_Id");
 
+                    b.HasIndex("StoreId", "ProductId")
+                        .HasDatabaseName("IX_OrderItems_StoreId_ProductId");
+
                     b.ToTable("OrderItems", null, t =>
                         {
                             t.HasCheckConstraint("CK_OrderItems_InventoryReservationStatus", "[InventoryReservationStatus] IN (1, 2, 3, 4, 5)");
@@ -1069,7 +1105,16 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("StoreId", "OrderId", "OccurredAtUtc")
                         .HasDatabaseName("IX_OrderStatusHistories_StoreId_OrderId_OccurredAtUtc");
 
-                    b.ToTable("OrderStatusHistories", (string)null);
+                    b.ToTable("OrderStatusHistories", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderStatusHistories_FromFulfillmentStatus", "[FromFulfillmentStatus] IS NULL OR [FromFulfillmentStatus] IN (1, 2, 3, 4, 5, 6, 7, 8)");
+
+                            t.HasCheckConstraint("CK_OrderStatusHistories_FromOrderStatus", "[FromOrderStatus] IS NULL OR [FromOrderStatus] IN (1, 2, 3, 4, 5)");
+
+                            t.HasCheckConstraint("CK_OrderStatusHistories_ToFulfillmentStatus", "[ToFulfillmentStatus] IN (1, 2, 3, 4, 5, 6, 7, 8)");
+
+                            t.HasCheckConstraint("CK_OrderStatusHistories_ToOrderStatus", "[ToOrderStatus] IN (1, 2, 3, 4, 5)");
+                        });
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Stores.Store", b =>
@@ -1102,6 +1147,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<string>("PrimaryColor")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("Slug")
                         .IsRequired()
@@ -1154,6 +1205,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<string>("PublicAddress")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uniqueidentifier");
@@ -1600,18 +1657,18 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.CheckoutRequest", b =>
                 {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("RetailFlow.Domain.Orders.Order", null)
                         .WithMany()
                         .HasForeignKey("StoreId", "OrderId")
                         .HasPrincipalKey("StoreId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_CheckoutRequests_Orders_StoreId_OrderId");
-
-                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
-                        .WithMany()
-                        .HasForeignKey("StoreId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.FulfillmentAttempt", b =>
@@ -1654,6 +1711,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasForeignKey("StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("RetailFlow.Domain.Fulfillment.DeliveryZone", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "DeliveryZoneId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Orders_DeliveryZones_StoreId_DeliveryZoneId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.OrderItem", b =>
@@ -1664,6 +1728,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("StoreId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("RetailFlow.Domain.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderItems_Products_StoreId_ProductId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.OrderStatusHistory", b =>

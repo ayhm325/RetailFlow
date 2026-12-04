@@ -62,6 +62,7 @@ public sealed class CartAndOrderValidationTests : IClassFixture<CatalogSqlTestFi
                 DisplayName = "Platform Admin",
                 StoreId = null,
                 IsActive = true,
+                EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
             Assert.True((await userManager.CreateAsync(admin, "Adm1nPassphrase!99")).Succeeded);
@@ -87,6 +88,10 @@ public sealed class CartAndOrderValidationTests : IClassFixture<CatalogSqlTestFi
             $"/api/platform/stores/{store.Id}/merchant-owner",
             new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
+        using (var confirmScope = _fixture.CreateAsyncScope())
+        {
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, store.Id, merchantEmail);
+        }
 
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
@@ -109,10 +114,14 @@ public sealed class CartAndOrderValidationTests : IClassFixture<CatalogSqlTestFi
 
         var customerClient = _fixture.CreateHttpsClient();
         customerClient.DefaultRequestHeaders.Add("X-CSRF", "1");
-        using var custReg = await customerClient.PostAsJsonAsync(
-            $"/api/stores/{store.Slug}/auth/register",
-            new RegisterCustomerCommand($"cust-val-{suffix}@example.com", "Customer", "CustPassphrase!1"));
-        Assert.Equal(HttpStatusCode.Created, custReg.StatusCode);
+        await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            _fixture,
+            customerClient,
+            store.Slug,
+            store.Id,
+            $"cust-val-{suffix}@example.com",
+            "Customer",
+            "CustPassphrase!1");
 
         return (adminId, store.Id, store.Slug, product.Id, merchantClient, customerClient);
     }

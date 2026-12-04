@@ -56,6 +56,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
+                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = "5000",
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };
@@ -302,10 +303,17 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
             using var regResp = await client.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/register",
                 new RegisterCustomerCommand(httpEmail, "HTTP User", "Sec06Passphrase!2026"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
-            var httpUserId = (await regResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+            Assert.Equal(HttpStatusCode.OK, regResp.StatusCode);
 
-            var setCookie = regResp.Headers.GetValues("Set-Cookie")
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, storeId, httpEmail);
+
+            using var loginResp = await client.PostAsJsonAsync(
+                $"/api/stores/{slug}/auth/login",
+                new LoginCommand(httpEmail, "Sec06Passphrase!2026"));
+            Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+            var httpUserId = (await loginResp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+
+            var setCookie = loginResp.Headers.GetValues("Set-Cookie")
                 .First(h => h.StartsWith("__Host-RetailFlow.Session=", StringComparison.Ordinal));
             var cookieVal = setCookie.Split(';', 2)[0]["__Host-RetailFlow.Session=".Length..];
 

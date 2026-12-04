@@ -1,11 +1,11 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
-**الإصدار:** 1.1.0 (Code-Derived & Reconciled Baseline)  
-**تاريخ التحديث:** 2026-12-03
+**الإصدار:** 1.2.0 (Code-Derived & Reconciled Baseline)  
+**تاريخ التحديث:** 2026-12-04
 **المستودع:** https://github.com/ayhm325/RetailFlow  
-**الفرع المرجعي:** `main`  
-**Commit المرجعي:** `4aa37dd1673fa797370a8964fde7c1213236d4a4`
-**حالة الوثائق:** Reviewed — Code-derived with Approved Product Decisions (`ADR-007`)
+**الفرع المرجعي:** `feature/wp-b-supply-chain`  
+**Commit المرجعي:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd` *(+ uncommitted local changes)*
+**حالة الوثائق:** Reviewed — Code-derived with Approved Product & Security Decisions (`ADR-007`, `ADR-009`, Stage 2 `D-01`..`D-08`)
 
 > هذه الحزمة أُنشئت انطلاقاً من الكود وإعدادات البناء والاختبارات في الـ commit أعلاه. لم يتم استخدام ملفات التوثيق الموجودة في المستودع كمصدر للحقيقة. عند التعارض، الكود هو دليل التنفيذ، والاختبارات دليل سلوك مختبَر، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
@@ -16,18 +16,18 @@
 ## شجرة الوثائق
 
 ```text
-RetailFlow_Documentation_v1.0/
+doc/
 ├── README.md
 ├── 00-governance/
 │   ├── Documentation-Standard.md
 │   └── Repository-Baseline.md
 ├── 01-product/
-│   ├── Product-Overview.md
-│   └── Implemented-Capabilities-and-Scope.md
+│   ├── Implemented-Capabilities-and-Scope.md
+│   └── Product-Overview.md
 ├── 02-architecture/
+│   ├── Architecture-Diagrams.md
 │   ├── Architecture-Overview.md
 │   ├── Runtime-Pipeline-and-Request-Flow.md
-│   ├── Architecture-Diagrams.md
 │   └── adr/
 │       ├── README.md
 │       ├── ADR-TEMPLATE.md
@@ -37,30 +37,49 @@ RetailFlow_Documentation_v1.0/
 │       ├── ADR-004-Cookie-Authentication-and-Server-Side-Tickets.md
 │       ├── ADR-005-Checkout-Idempotency-and-Inventory-Reservation.md
 │       ├── ADR-006-ASP.NET-Core-Identity-Adoption.md
-│       └── ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md
+│       ├── ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md
+│       ├── ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md
+│       └── ADR-009-Durable-SQL-Email-Outbox.md
 ├── 03-domain/
-│   ├── Domain-Model.md
-│   └── Commerce-Lifecycle.md
+│   ├── Commerce-Lifecycle.md
+│   └── Domain-Model.md
 ├── 04-api/
-│   ├── API-Reference.md
-│   └── API-Errors-and-Validation.md
+│   ├── API-Errors-and-Validation.md
+│   └── API-Reference.md
 ├── 05-data/
 │   ├── Database-Architecture.md
 │   ├── Data-Dictionary.md
-│   └── EF-Migrations.md
+│   ├── EF-Migrations.md
+│   ├── Phase-7.1-Implementation-Readiness-Reviewed.md
+│   ├── Phase-7.1-WP-00-Implementation-Prompt-Reviewed-v2.md
+│   ├── Relationship-Integrity-Audit.md
+│   ├── RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md
+│   └── WP-05-Architecture-Decision-Addendum.md
 ├── 06-security/
-│   ├── SECURITY-ASSURANCE-PROGRAM.md
 │   ├── ASVS-5.0-Security-Requirements-Matrix.md
+│   ├── ASVS-MAP-QUALITY-01-R1-Independent-Review.md
+│   ├── ASVS-MAP-QUALITY-01-Report.md
+│   ├── OWASP-Verification-Matrix.md
+│   ├── SEC-CODE-03-Rate-Limiting-Architecture-Decision.md
+│   ├── SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md
 │   ├── Security-Architecture.md
-│   └── OWASP-Verification-Matrix.md
+│   ├── SECURITY-ASSURANCE-PROGRAM.md
+│   ├── Security-Gap-Register.md
+│   ├── Security-Remediation-Backlog.md
+│   ├── Security-Sign-Off.md
+│   ├── Security-Test-Matrix.md
+│   ├── Stage-2-Owner-Decisions.md
+│   ├── Stage-2-Risk-Assessment-and-Architecture-Decisions.md
+│   └── Threat-Model.md
 ├── 07-quality/
-│   ├── Testing-Strategy.md
-│   └── CI-Pipeline.md
+│   ├── CI-Pipeline.md
+│   └── Testing-Strategy.md
 ├── 08-operations/
 │   ├── Configuration-Reference.md
-│   ├── Local-Development.md
 │   ├── Deployment-Runbook.md
-│   └── Health-and-Operations.md
+│   ├── Health-and-Operations.md
+│   ├── Local-Development.md
+│   └── Wave3-Production-Readiness-Runbooks.md
 ├── 09-traceability/
 │   └── Feature-Code-Test-Matrix.md
 ├── 10-open-items/

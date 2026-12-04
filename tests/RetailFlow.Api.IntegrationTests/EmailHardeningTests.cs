@@ -182,7 +182,8 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                         ["Email:EnableSsl"] = "true",
                         ["Email:FromAddress"] = "noreply@retail.example.com",
                         ["Email:PublicBaseUrl"] = "https://shop.retail.example.com",
-                        ["EmailOutbox:PollIntervalMilliseconds"] = "50"
+                        ["EmailOutbox:PollIntervalMilliseconds"] = "50",
+                        ["RateLimiting:UseRedis"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     config.AddInMemoryCollection(values);
@@ -219,11 +220,15 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             var email = $"user-{suffix}@test.local";
-            using var reg = await client.PostAsJsonAsync(
-                $"/api/stores/{slug}/auth/register",
-                new RegisterCustomerCommand(email, "Email User", "EmailPassphrase!2026"));
-            Assert.Equal(HttpStatusCode.Created, reg.StatusCode);
-            userId = (await reg.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+            var userDto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                client,
+                slug,
+                storeId,
+                email,
+                "Email User",
+                "EmailPassphrase!2026");
+            userId = userDto.UserId;
 
             // Attempt Host Header Injection
             using var forgotReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/forgot-password")

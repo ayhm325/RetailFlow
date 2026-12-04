@@ -15,6 +15,8 @@ public sealed class AccountRateLimitingOptions
     public int AccountGlobalPermitLimit { get; set; } = 30;
     public int WindowSeconds { get; set; } = 60;
     public string? HmacKeyBase64 { get; set; }
+    public bool UseRedis { get; set; }
+    public string? RedisConnectionString { get; set; }
 }
 
 /// <summary>

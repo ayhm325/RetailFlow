@@ -31,6 +31,8 @@ public sealed class Product
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
+    public byte[] RowVersion { get; private set; } = [];
+
     public Category? Category { get; private set; }
 
     public InventoryItem? InventoryItem { get; private set; }

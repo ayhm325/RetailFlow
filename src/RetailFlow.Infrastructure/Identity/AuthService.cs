@@ -87,12 +87,22 @@ public sealed class AuthService : IAuthService
         _logger = logger;
     }
 
-    public async Task<AuthenticatedUserDto> RegisterCustomerAsync(
+    public async Task<AuthenticatedUserDto?> RegisterCustomerAsync(
         Guid storeId,
         RegisterCustomerCommand command,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+
+        if (string.IsNullOrWhiteSpace(command.Email))
+        {
+            throw new IdentityOperationException("Email is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(command.DisplayName))
+        {
+            throw new IdentityOperationException("DisplayName is required.");
+        }
 
         if (string.IsNullOrWhiteSpace(command.Password) ||
             command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
@@ -103,13 +113,14 @@ public sealed class AuthService : IAuthService
         EnsureScopeMatches(IdentityLookupScope.ForStore(storeId));
         await EnsureSystemRolesSeededAsync();
 
+        var trimmedEmail = command.Email.Trim();
         var userId = Guid.NewGuid();
         var user = new RetailFlowIdentityUser
         {
             Id = userId,
             UserName = userId.ToString("N"),
-            Email = command.Email?.Trim() ?? string.Empty,
-            DisplayName = command.DisplayName?.Trim() ?? string.Empty,
+            Email = trimmedEmail,
+            DisplayName = command.DisplayName.Trim(),
             StoreId = storeId,
             IsActive = true,
             EmailConfirmed = false,
@@ -117,10 +128,43 @@ public sealed class AuthService : IAuthService
             MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
         };
 
+        foreach (var validator in _userManager.PasswordValidators)
+        {
+            var passwordValidation = await validator.ValidateAsync(_userManager, user, command.Password);
+            if (!passwordValidation.Succeeded)
+            {
+                throw BuildIdentityOperationException(passwordValidation);
+            }
+        }
+
+        var existing = await _userManager.FindByEmailAsync(trimmedEmail);
+        if (existing is not null)
+        {
+            return null;
+        }
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        var createResult = await _userManager.CreateAsync(user, command.Password);
+        IdentityResult createResult;
+        try
+        {
+            createResult = await _userManager.CreateAsync(user, command.Password);
+        }
+        catch (DbUpdateException)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return null;
+        }
+
         if (!createResult.Succeeded)
         {
+            if (createResult.Errors.Any(e =>
+                    string.Equals(e.Code, "DuplicateEmail", StringComparison.Ordinal) ||
+                    string.Equals(e.Code, "DuplicateUserName", StringComparison.Ordinal)))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return null;
+            }
+
             throw BuildIdentityOperationException(createResult);
         }
 
@@ -131,9 +175,18 @@ public sealed class AuthService : IAuthService
         }
 
         await tx.CommitAsync(cancellationToken);
-        if (_httpContextAccessor.HttpContext is not null)
+
+        if (!string.IsNullOrWhiteSpace(user.NormalizedEmail))
         {
-            await SignInSessionAsync(user, isPersistent: true, mfaVerifiedInSession: false);
+            var securityStampHash = SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(user.SecurityStamp ?? string.Empty));
+            await _emailCooldownStore.TryReserveAndEnqueueOutboxAsync(
+                user.Id,
+                user.NormalizedEmail,
+                user.StoreId,
+                EmailCooldownPurpose.EmailConfirmation,
+                securityStampHash,
+                cancellationToken);
         }
 
         return new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.Customer);
@@ -368,6 +421,9 @@ public sealed class AuthService : IAuthService
 
     public async Task<bool> DeactivateUserAsync(Guid userId, CancellationToken cancellationToken)
     {
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
         {
@@ -381,11 +437,17 @@ public sealed class AuthService : IAuthService
             return false;
         }
 
-        await _userManager.UpdateSecurityStampAsync(user);
+        var stampResult = await _userManager.UpdateSecurityStampAsync(user);
+        if (!stampResult.Succeeded)
+        {
+            return false;
+        }
+
         await _dbContext.SessionTickets
             .Where(t => t.UserId == user.Id)
             .ExecuteDeleteAsync(cancellationToken);
 
+        await tx.CommitAsync(cancellationToken);
         return true;
     }
 
@@ -413,6 +475,15 @@ public sealed class AuthService : IAuthService
             return false;
         }
 
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, user.Id, cancellationToken);
+
+        await _dbContext.Entry(user).ReloadAsync(cancellationToken);
+        if (!user.IsActive)
+        {
+            return false;
+        }
+
         var result = await _userManager.ResetPasswordAsync(user, command.Token, command.NewPassword);
         if (!result.Succeeded)
         {
@@ -422,6 +493,8 @@ public sealed class AuthService : IAuthService
         await _dbContext.SessionTickets
             .Where(t => t.UserId == user.Id)
             .ExecuteDeleteAsync(cancellationToken);
+
+        await tx.CommitAsync(cancellationToken);
 
         try
         {
@@ -620,6 +693,7 @@ public sealed class AuthService : IAuthService
         }
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, user.Id, cancellationToken);
 
         var tokenResult = await _userManager.SetAuthenticationTokenAsync(user, InternalLoginProvider, AuthenticatorKeyTokenName, rawSecret);
         if (!tokenResult.Succeeded)
@@ -743,6 +817,7 @@ public sealed class AuthService : IAuthService
         }
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, user.Id, cancellationToken);
 
         var tokenResult = await _userManager.SetAuthenticationTokenAsync(user, InternalLoginProvider, AuthenticatorKeyTokenName, rawSecret);
         if (!tokenResult.Succeeded)
@@ -809,6 +884,7 @@ public sealed class AuthService : IAuthService
         }
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, user.Id, cancellationToken);
 
         var disableResult = await _userManager.SetTwoFactorEnabledAsync(user, false);
         if (!disableResult.Succeeded)
@@ -887,6 +963,100 @@ public sealed class AuthService : IAuthService
 
         _logger.LogInformation("Audit: MfaRecoveryCodesRegenerated UserId={UserId}", user.Id);
         return new TwoFactorRecoveryCodesDto([.. codes]);
+    }
+
+    public async Task<bool> ChangePasswordAsync(
+        Guid userId,
+        ChangePasswordCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (string.IsNullOrEmpty(command.CurrentPassword) || string.IsNullOrEmpty(command.NewPassword))
+        {
+            return false;
+        }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null || !user.IsActive)
+        {
+            return false;
+        }
+
+        var result = await _userManager.ChangePasswordAsync(user, command.CurrentPassword, command.NewPassword);
+        if (!result.Succeeded)
+        {
+            return false;
+        }
+
+        await _userManager.UpdateSecurityStampAsync(user);
+        await _dbContext.SessionTickets
+            .Where(t => t.UserId == user.Id)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await tx.CommitAsync(cancellationToken);
+
+        if (_httpContextAccessor.HttpContext is not null)
+        {
+            await _signInManager.SignOutAsync();
+        }
+
+        _logger.LogInformation("Audit: PasswordChanged UserId={UserId}", user.Id);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<UserSessionDto>> GetActiveSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var now = _timeProvider.GetUtcNow();
+        var tickets = await _dbContext.SessionTickets
+            .AsNoTracking()
+            .Where(t => t.UserId == userId && t.ExpiresAtUtc > now)
+            .OrderByDescending(t => t.LastSeenAtUtc)
+            .Select(t => new { t.Key, t.StoreId, t.CreatedAtUtc, t.LastSeenAtUtc, t.ExpiresAtUtc })
+            .ToListAsync(cancellationToken);
+
+        return tickets
+            .Select(t => new UserSessionDto(
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(t.Key)))[..16],
+                t.StoreId,
+                t.CreatedAtUtc,
+                t.LastSeenAtUtc,
+                t.ExpiresAtUtc))
+            .ToList();
+    }
+
+    public async Task<RevokeSessionsResult> RevokeAllSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return new RevokeSessionsResult(0);
+        }
+
+        await _userManager.UpdateSecurityStampAsync(user);
+        var deleted = await _dbContext.SessionTickets
+            .Where(t => t.UserId == user.Id)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await tx.CommitAsync(cancellationToken);
+
+        if (_httpContextAccessor.HttpContext is not null)
+        {
+            await _signInManager.SignOutAsync();
+        }
+
+        _logger.LogInformation("Audit: AllSessionsRevoked UserId={UserId} Count={Count}", user.Id, deleted);
+        return new RevokeSessionsResult(deleted);
     }
 
     private async Task<AuthSignInResult> VerifyPasswordAndSignInAsync(

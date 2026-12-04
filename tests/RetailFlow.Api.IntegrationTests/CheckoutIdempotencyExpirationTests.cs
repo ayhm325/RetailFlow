@@ -546,10 +546,14 @@ public sealed class CheckoutIdempotencyExpirationTests : IClassFixture<CatalogSq
 
         try
         {
-            using var regResp = await client.PostAsJsonAsync(
-                $"/api/stores/{store.Slug}/auth/register",
-                new RegisterCustomerCommand($"cust-{suffix}@example.com", "Customer Reclaim", "CustPassphrase!1"));
-            Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                _fixture,
+                client,
+                store.Slug,
+                store.Id,
+                $"cust-{suffix}@example.com",
+                "Customer Reclaim",
+                "CustPassphrase!1");
 
             using var cartResp = await client.PutAsJsonAsync(
                 $"/api/stores/{store.Slug}/cart/items",

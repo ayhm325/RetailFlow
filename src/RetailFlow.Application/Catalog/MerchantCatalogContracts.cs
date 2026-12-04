@@ -49,7 +49,14 @@ public sealed record MerchantProductDto(
     string CurrencyCode,
     ProductStatus Status,
     int OnHand,
-    int Reserved);
+    int Reserved,
+    string? InventoryVersion = null);
+
+public sealed record MerchantPagedProductsDto(
+    IReadOnlyList<MerchantProductDto> Items,
+    int TotalCount,
+    int Page,
+    int PageSize);
 
 public sealed record AddProductImageCommand(
     string ImageUrl,
@@ -66,6 +73,15 @@ public sealed record MerchantProductImageDto(
 
 public interface IMerchantCatalogService
 {
+    Task<IReadOnlyList<MerchantCategoryDto>> GetCategoriesAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<MerchantCategoryDto?> GetCategoryByIdAsync(
+        Guid storeId,
+        Guid categoryId,
+        CancellationToken cancellationToken);
+
     Task<MerchantCategoryDto> CreateCategoryAsync(
         Guid storeId,
         CreateCategoryCommand command,
@@ -75,6 +91,18 @@ public interface IMerchantCatalogService
         Guid storeId,
         Guid categoryId,
         UpdateCategoryCommand command,
+        CancellationToken cancellationToken);
+
+    Task<MerchantPagedProductsDto> GetProductsAsync(
+        Guid storeId,
+        ProductStatus? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
+
+    Task<MerchantProductDto?> GetProductByIdAsync(
+        Guid storeId,
+        Guid productId,
         CancellationToken cancellationToken);
 
     Task<MerchantProductDto> CreateProductAsync(
@@ -93,6 +121,11 @@ public interface IMerchantCatalogService
         Guid productId,
         CancellationToken cancellationToken);
 
+    Task<bool> MoveProductToDraftAsync(
+        Guid storeId,
+        Guid productId,
+        CancellationToken cancellationToken);
+
     Task<bool> ArchiveProductAsync(
         Guid storeId,
         Guid productId,
@@ -102,7 +135,8 @@ public interface IMerchantCatalogService
         Guid storeId,
         Guid productId,
         int onHand,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? expectedVersion = null);
 
     Task<MerchantProductImageDto?> AddProductImageAsync(
         Guid storeId,

@@ -11,6 +11,7 @@ public static class PlatformAdminEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         var group = app.MapGroup("/api/platform/stores")
+            .WithTags("PlatformAdmin")
             .RequireAuthorization("PlatformAdmin")
             .WithSensitiveNoStoreCacheControl();
 
@@ -85,6 +86,27 @@ public static class PlatformAdminEndpoints
             loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                 .LogInformation("Audit: MerchantOwnerCreated StoreId={StoreId} UserId={UserId}", storeId, user.UserId);
             return TypedResults.Created($"/api/platform/stores/{storeId}/merchant-owner", user);
+        });
+
+        var usersGroup = app.MapGroup("/api/platform/users")
+            .WithTags("PlatformAdmin")
+            .RequireAuthorization("PlatformAdmin")
+            .WithSensitiveNoStoreCacheControl();
+
+        usersGroup.MapPost("/{userId:guid}/deactivate", async Task<IResult> (
+            Guid userId,
+            IAuthService authService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ok = await authService.DeactivateUserAsync(userId, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
+                    .LogInformation("Audit: UserDeactivated TargetUserId={TargetUserId}", userId);
+            }
+
+            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
         return app;

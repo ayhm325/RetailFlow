@@ -28,6 +28,8 @@ public sealed class DeliveryZone
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
+    public byte[] RowVersion { get; private set; } = [];
+
     public static DeliveryZone Create(
         Guid id,
         Guid storeId,
@@ -78,6 +80,18 @@ public sealed class DeliveryZone
     }
 
     public void SetEnabled(bool isEnabled) => IsEnabled = isEnabled;
+
+    public void Rename(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Delivery zone name is required.", nameof(name));
+        }
+
+        var trimmedName = name.Trim();
+        Name = trimmedName;
+        NormalizedName = trimmedName.ToUpperInvariant();
+    }
 
     private static void ValidateFee(
         Guid storeId,

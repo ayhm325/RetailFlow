@@ -54,6 +54,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["PlatformSecurity:RequireAdminMfa"] = requireAdminMfa ? "true" : "false",
+                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = "5000",
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };
@@ -137,6 +138,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
             DisplayName = $"{roleName} User",
             StoreId = storeId,
             IsActive = isActive,
+            EmailConfirmed = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };
 

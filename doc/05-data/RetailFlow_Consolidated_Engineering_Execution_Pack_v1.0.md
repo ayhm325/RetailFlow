@@ -1,5 +1,8 @@
 # RetailFlow — Consolidated Engineering & Execution Pack
 
+> [!NOTE] Reconciled Status (2026-12-04)
+> This historical consolidated execution pack (28 Nov 2026) is preserved for reference. Live schema and migration state on `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`, `21` migrations including `20261204191035_AddBackendIntegrityAndIndexes`) is documented in [Database-Architecture.md](./Database-Architecture.md), [Data-Dictionary.md](./Data-Dictionary.md), and [EF-Migrations.md](./EF-Migrations.md).
+
 **Document ID:** `RETAILFLOW-MASTER-PACK-7.1`  
 **Version:** `1.0`  
 **Issued:** `28 November 2026`  

@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
@@ -80,13 +81,16 @@ public sealed class CartEtagCheckoutTests : IClassFixture<CatalogSqlTestFixture>
         return (store.Id, store.Slug, prod.Id);
     }
 
-    private static async Task<Guid> RegisterCustomerAsync(HttpClient client, string slug, string email)
+    private async Task<Guid> RegisterCustomerAsync(HttpClient client, string slug, string email)
     {
-        using var resp = await client.PostAsJsonAsync(
-            $"/api/stores/{slug}/auth/register",
-            new RegisterCustomerCommand(email, "Cart ETag Tester", "CartPassphrase!2026"));
-        Assert.Equal(HttpStatusCode.Created, resp.StatusCode);
-        return (await resp.Content.ReadFromJsonAsync<AuthenticatedUserDto>())!.UserId;
+        var dto = await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            _fixture,
+            client,
+            slug,
+            email,
+            "Cart ETag Tester",
+            "CartPassphrase!2026");
+        return dto.UserId;
     }
 
     private sealed class FailOnCartItemDeleteInterceptor : DbCommandInterceptor
@@ -589,6 +593,127 @@ public sealed class CartEtagCheckoutTests : IClassFixture<CatalogSqlTestFixture>
             "Concurrent Cart modification must be preserved when Checkout fails with ConcurrencyConflict.");
         var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
         Assert.Equal(CheckoutRequestStatus.Failed, claim.Status);
+    }
+
+    // Scenario G — Direct CartItem.RowVersion conflict in SaveChanges #2 (without touching Cart.RowVersion) rolls back SaveChanges #1 under MARS off/on
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScenarioG_ConcurrentCartItemModificationDuringCheckout_ReturnsConcurrencyConflictAndPreservesState(bool enableMars)
+    {
+        await using var tempDb = await DisposableSqlTestDatabase.CreateAsync();
+        var connBuilder = new SqlConnectionStringBuilder(tempDb.TargetConnectionString)
+        {
+            MultipleActiveResultSets = enableMars
+        };
+        var connStr = connBuilder.ConnectionString;
+        var baseOptions = new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(connStr).Options;
+
+        await using (var db = new RetailFlowDbContext(baseOptions))
+        {
+            await db.Database.MigrateAsync();
+        }
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = DateTimeOffset.UtcNow;
+        var store = Store.Create(Guid.NewGuid(), "Concurrent CartItem Shop", $"conc-ci-{suffix}", StoreType.Physical, StoreStatus.Active, now);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, true);
+        var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", "cat", true, 1);
+        var prod = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Beans", 12.000m, settings, Jod, ProductStatus.Published, now);
+        var inv = InventoryItem.Create(Guid.NewGuid(), store.Id, prod.Id, onHand: 10, reserved: 0);
+        var customerId = Guid.NewGuid();
+        var cart = Cart.Create(Guid.NewGuid(), store.Id, customerId, now);
+        var cartItem = CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, prod.Id, 2);
+
+        byte[] cartRowVersionBefore;
+        await using (var db = new RetailFlowDbContext(baseOptions))
+        {
+            if (!await db.Currencies.AnyAsync(c => c.Code == "JOD"))
+            {
+                db.Currencies.Add(Jod);
+            }
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.Add(cat);
+            db.Products.Add(prod);
+            db.InventoryItems.Add(inv);
+            db.Carts.Add(cart);
+            db.CartItems.Add(cartItem);
+            await db.SaveChangesAsync();
+
+            cartRowVersionBefore = (await db.Carts.AsNoTracking().SingleAsync(c => c.Id == cart.Id)).RowVersion;
+        }
+
+        var hook = new BarrierFinalizationHook();
+        var concurrencyInterceptor = new CartItemConcurrencyCaptureInterceptor();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<RetailFlowDbContext>(o => o.UseSqlServer(connStr).AddInterceptors(concurrencyInterceptor));
+        await using var sp = services.BuildServiceProvider();
+        await using var scope = sp.CreateAsyncScope();
+
+        var svc = new CheckoutService(
+            scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>(),
+            scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<CheckoutService>.Instance,
+            TimeProvider.System,
+            hook);
+
+        var key = $"conc-ci-{enableMars}-{Guid.NewGuid():N}";
+        var checkoutTask = svc.CheckoutAsync(store.Id, customerId, key, new CheckoutCommand(FulfillmentMode.Pickup, null, null), CancellationToken.None);
+        await hook.Entered.WaitAsync(TimeSpan.FromSeconds(10));
+
+        byte[] competingCartItemRowVersion;
+        await using (var competingDb = new RetailFlowDbContext(baseOptions))
+        {
+            var updatedRows = await competingDb.CartItems
+                .Where(ci => ci.Id == cartItem.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(ci => ci.Quantity, 3));
+            Assert.Equal(1, updatedRows);
+
+            competingCartItemRowVersion = (await competingDb.CartItems.AsNoTracking().SingleAsync(ci => ci.Id == cartItem.Id)).RowVersion;
+        }
+
+        hook.Release();
+        var result = await checkoutTask;
+        Assert.Equal(CheckoutOutcomeStatus.ConcurrencyConflict, result.Status);
+        Assert.True(concurrencyInterceptor.ObservedCartItemConflict, "Expected DbUpdateConcurrencyException on CartItem during SaveChanges #2.");
+
+        await using var verifyDb = new RetailFlowDbContext(baseOptions);
+        Assert.Equal(0, await verifyDb.Orders.AsNoTracking().CountAsync(o => o.StoreId == store.Id));
+        Assert.Equal(0, await verifyDb.OrderItems.AsNoTracking().CountAsync(oi => oi.StoreId == store.Id));
+        var reloadedInv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
+        Assert.Equal(0, reloadedInv.Reserved);
+        var reloadedItems = await verifyDb.CartItems.AsNoTracking().Where(ci => ci.StoreId == store.Id).ToListAsync();
+        var reloadedItem = Assert.Single(reloadedItems);
+        Assert.Equal(3, reloadedItem.Quantity);
+        Assert.True(reloadedItem.RowVersion.SequenceEqual(competingCartItemRowVersion),
+            "Competing CartItem modification must be preserved when Checkout fails with ConcurrencyConflict.");
+        var reloadedCart = await verifyDb.Carts.AsNoTracking().SingleAsync(c => c.Id == cart.Id);
+        Assert.True(reloadedCart.RowVersion.SequenceEqual(cartRowVersionBefore),
+            "Failed Checkout must roll back Cart.RowVersion to its pre-checkout value.");
+        var claim = await verifyDb.CheckoutRequests.AsNoTracking().SingleAsync(r => r.StoreId == store.Id && r.IdempotencyKey == key);
+        Assert.Equal(CheckoutRequestStatus.Failed, claim.Status);
+        Assert.Equal(409, claim.ResponseStatusCode);
+    }
+
+    private sealed class CartItemConcurrencyCaptureInterceptor : SaveChangesInterceptor
+    {
+        public bool ObservedCartItemConflict { get; private set; }
+
+        public override ValueTask<InterceptionResult> ThrowingConcurrencyExceptionAsync(
+            ConcurrencyExceptionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.Exception is DbUpdateConcurrencyException dbEx &&
+                dbEx.Entries.Any(e => e.Entity is CartItem))
+            {
+                ObservedCartItemConflict = true;
+            }
+
+            return base.ThrowingConcurrencyExceptionAsync(eventData, result, cancellationToken);
+        }
     }
 
     private sealed class BarrierFinalizationHook : ICheckoutFinalizationHook

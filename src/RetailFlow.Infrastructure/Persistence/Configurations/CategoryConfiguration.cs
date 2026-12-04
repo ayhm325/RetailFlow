@@ -34,6 +34,9 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
         builder.Property(x => x.SortOrder)
             .IsRequired();
 
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
+
         builder.HasOne<Store>()
             .WithMany()
             .HasForeignKey(x => x.StoreId)

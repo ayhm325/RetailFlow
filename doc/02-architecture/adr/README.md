@@ -20,6 +20,20 @@
 
 قالب إضافة قرار جديد: [`ADR-TEMPLATE.md`](./ADR-TEMPLATE.md).
 
+## الربط مع قرارات مالك المنتج للمرحلة الثانية (`Stage-2-Owner-Decisions`)
+
+تُستكمل قرارات البنية الأساسية (`ADR-001`–`ADR-009`) بسجل قرارات المرحلة الثانية في [`doc/06-security/Stage-2-Owner-Decisions.md`](../../06-security/Stage-2-Owner-Decisions.md)، حيث نُفذت الضوابط البرمجية التالية من `D-01`–`D-07` في Product Host بينما تبقى القرارات التشغيلية/المزودين/الاستضافة مفتوحة حتى جاهزية الإنتاج:
+
+| Decision ID | الموضوع | الارتباط بـ ADRs | الحالة التنفيذية الحالية في الكود |
+|---|---|---|---|
+| `D-01` | Rate Limiting Architecture (Redis fail-closed + HMAC) | `ADR-001`, `ADR-004` | Implemented (`RedisAccountRateLimiter`, Lua script, `503` fail-closed); إعدادات الإنتاج/WAF مؤجلة |
+| `D-02` | Password Policy (`15..128` Runes, `NFC`, HIBP `k-Anonymity`) | `ADR-006` | Implemented (`RetailFlowPasswordValidator`, `HibpCompromisedPasswordChecker`, `5s` timeout) |
+| `D-03` | Confirmed Email & Account Lifecycle | `ADR-006`, `ADR-008`, `ADR-009` | Implemented (`RequireConfirmedEmail = true`, `EmailOutbox`) |
+| `D-04` | Public Registration Non-Disclosure (`200 OK`) | `ADR-006` | Implemented (`AuthEndpoints.RegisterCustomerAsync` -> `200 OK`) |
+| `D-05` | MFA & Passkeys Direction | `ADR-006` | TOTP لـ `PlatformAdmin` منفذ؛ Passkeys/WebAuthn مؤجلة لـ PoC |
+| `D-06` | Email Delivery Provider (`IRetailFlowEmailSender` / Outbox) | `ADR-008`, `ADR-009` | `EmailOutbox` منفذ؛ اختيار مزود البريد الإنتاجي مؤجل |
+| `D-07` | Production Infrastructure & SQL Server Security | `ADR-002`, `ADR-004` | `CorrelationIdMiddleware` و`EmailOutboxHealthCheck` وتدقيق التاجر منفذة؛ بنية الإنتاج/TDE/KMS مؤجلة |
+
 ## متى نضيف ADR؟
 
 عند تغيير authentication/session, tenant isolation, persistence, transaction boundaries, API versioning, hosting, integrations, or deployment topology. كل ADR يجب أن يحتوي Context, Decision, Alternatives, Consequences, Risks, Evidence, Status.

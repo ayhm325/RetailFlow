@@ -48,6 +48,7 @@ public sealed class CartService : ICartService
         var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
         var products = await _dbContext.Products
             .AsNoTracking()
+            .Include(p => p.Category)
             .Include(p => p.InventoryItem)
             .Where(p => p.StoreId == storeId && productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, cancellationToken);
@@ -64,6 +65,8 @@ public sealed class CartService : ICartService
             var lineTotal = product.Price * ci.Quantity;
             subtotal += lineTotal;
             var available = product.Status == ProductStatus.Published &&
+                            product.Category is not null &&
+                            product.Category.IsActive &&
                             product.InventoryItem is not null &&
                             product.InventoryItem.Available >= ci.Quantity;
 

@@ -1,5 +1,9 @@
 # مراجعة الأدلة المستهدفة والتصحيحات (`ASVS-MAP-QUALITY-01-R1`)
 
+> [!NOTE] Implementation & Verification Status (2026-12-04)
+> This historical Stage 1 independent review (`R1`) is preserved as recorded on `03125376ce8d373b59c50891572fbbcb035d71c0`.
+> Subsequent implementation on `feature/wp-b-supply-chain` (HEAD `1a20b7a6d95e46837a7afdd270742c3213be1dcd`) has implemented `RedisAccountRateLimiter` (`StackExchange.Redis` 3.5.0, fail-closed `503` in Production; live Redis server not tested locally), `15..128` `Rune` + NFC + HIBP k-Anonymity fail-closed password validation, `RequireConfirmedEmail = true` + non-enumerating `/auth/register` (`200 OK`), and `RetailFlow.Audit.Merchant` structured logging, while preserving `PlatformAdmin` TOTP (Passkeys deferred) and `EmailOutbox` + `SmtpEmailSender`. See [Security-Sign-Off.md](./Security-Sign-Off.md) for current status.
+
 **المستودع:** `ayhm325/RetailFlow`  
 **الفرع:** `feature/security-asvs5-baseline`  
 **Commit المراجَع:** `03125376ce8d373b59c50891572fbbcb035d71c0` (المبني على `3de3480f80ad8e6ae45727ae9abcd67db54eafec`)  

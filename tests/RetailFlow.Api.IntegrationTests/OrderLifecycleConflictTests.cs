@@ -143,6 +143,7 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                 DisplayName = "Platform Admin",
                 StoreId = null,
                 IsActive = true,
+                EmailConfirmed = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
             Assert.True((await userManager.CreateAsync(admin, "Adm1nPassphrase!99")).Succeeded);
@@ -168,6 +169,10 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
             $"/api/platform/stores/{store.Id}/merchant-owner",
             new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"));
         Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
+        using (var confirmScope = _fixture.CreateAsyncScope())
+        {
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, store.Id, merchantEmail);
+        }
 
         var merchantClient = _fixture.CreateHttpsClient();
         merchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
@@ -190,10 +195,14 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
 
         var customerClient = _fixture.CreateHttpsClient();
         customerClient.DefaultRequestHeaders.Add("X-CSRF", "1");
-        using var custReg = await customerClient.PostAsJsonAsync(
-            $"/api/stores/{store.Slug}/auth/register",
-            new RegisterCustomerCommand($"cust-oc-{suffix}@example.com", "Customer", "CustPassphrase!1"));
-        Assert.Equal(HttpStatusCode.Created, custReg.StatusCode);
+        await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+            _fixture,
+            customerClient,
+            store.Slug,
+            store.Id,
+            $"cust-oc-{suffix}@example.com",
+            "Customer",
+            "CustPassphrase!1");
 
         using var cartResp = await customerClient.PutAsJsonAsync(
             $"/api/stores/{store.Slug}/cart/items",
@@ -323,7 +332,8 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                         ["AllowedHosts"] = "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                        ["Email:RequireConfiguredInProduction"] = "false"
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["RateLimiting:UseRedis"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     config.AddInMemoryCollection(values);
@@ -493,7 +503,8 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                             ["AllowedHosts"] = "localhost",
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                            ["Email:RequireConfiguredInProduction"] = "false"
+                            ["Email:RequireConfiguredInProduction"] = "false",
+                        ["RateLimiting:UseRedis"] = "false"
                         };
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
                         config.AddInMemoryCollection(values);

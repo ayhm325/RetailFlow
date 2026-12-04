@@ -46,6 +46,7 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
+                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = permitLimit.ToString(),
                         ["RateLimiting:AuthPermitLimit"] = authPermitLimit.ToString(),
                         ["RateLimiting:WindowSeconds"] = "60"
@@ -126,10 +127,14 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
             clientB.DefaultRequestHeaders.Add("X-CSRF", "1");
 
             const string pass = "CrossTenantAuth!2026";
-            using var regB = await clientB.PostAsJsonAsync(
-                $"/api/stores/{storeB.Slug}/auth/register",
-                new RegisterCustomerCommand($"custb-{suffix}@retailflow.test", "Cust B", pass));
-            Assert.Equal(HttpStatusCode.Created, regB.StatusCode);
+            await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(
+                factory.Services,
+                clientB,
+                storeB.Slug,
+                storeB.Id,
+                $"custb-{suffix}@retailflow.test",
+                "Cust B",
+                pass);
 
             // Cross-store /2fa/setup and /logout on Store A must return 403 Forbidden
             using var cross2fa = await clientB.PostAsJsonAsync(
