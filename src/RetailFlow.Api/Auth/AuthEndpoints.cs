@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using RetailFlow.Api.Catalog;
+using RetailFlow.Api.Hosting;
 using RetailFlow.Api.Merchant;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
@@ -16,6 +17,7 @@ public static class AuthEndpoints
 
         var storeAuth = app.MapGroup("/api/stores/{slug}/auth")
             .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Store))
+            .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>();
 
         storeAuth.MapPost("/register", RegisterCustomerAsync)
@@ -77,7 +79,8 @@ public static class AuthEndpoints
             .WithName("RegenerateStoreRecoveryCodes");
 
         var platformAuth = app.MapGroup("/api/platform/auth")
-            .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Platform));
+            .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Platform))
+            .WithSensitiveNoStoreCacheControl();
 
         platformAuth.MapPost("/login", LoginPlatformAdminAsync)
             .WithName("LoginPlatformAdmin");

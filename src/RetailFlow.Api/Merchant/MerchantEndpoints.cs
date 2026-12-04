@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using RetailFlow.Api.Catalog;
+using RetailFlow.Api.Hosting;
 using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
@@ -28,6 +29,7 @@ public static class MerchantEndpoints
 
         var group = app.MapGroup("/api/stores/{slug}/merchant")
             .RequireAuthorization("MerchantOwner")
+            .WithSensitiveNoStoreCacheControl()
             .AddEndpointFilter<StoreResolutionEndpointFilter>()
             .AddEndpointFilter<TenantClaimMatchEndpointFilter>();
 
