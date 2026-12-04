@@ -203,4 +203,44 @@ public sealed class OrderDomainTests
         Assert.Equal(12, item.OnHand);
         Assert.Equal(4, item.Reserved);
     }
+
+    [Fact]
+    public void CancelByCustomer_Reason501CharsAfterTrim_ThrowsArgumentExceptionAndLeavesStatePending()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var store = Store.Create(Guid.NewGuid(), "Roastery", "roastery", StoreType.Physical, StoreStatus.Active, now);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", deliveryEnabled: true, pickupEnabled: true);
+        var orderId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var items = new[]
+        {
+            OrderItem.Create(Guid.NewGuid(), store.Id, orderId, Guid.NewGuid(), "Beans", "BN-1", 10.500m, 1, Jod)
+        };
+        var order = Order.Create(orderId, store, settings, Jod, customerId, "ORD-2001", FulfillmentMode.Pickup, items, 0m, null, null, null, now);
+
+        var reason501 = $"  {new string('r', 501)}  ";
+        Assert.Throws<ArgumentException>(() => order.CancelByCustomer(customerId, reason501, now.AddMinutes(1)));
+        Assert.Equal(OrderStatus.Pending, order.OrderStatus);
+        Assert.Null(order.CancellationReason);
+    }
+
+    [Fact]
+    public void CancelByCustomer_PaddedReason500CharsAfterTrim_TrimsAndCancels()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var store = Store.Create(Guid.NewGuid(), "Roastery", "roastery", StoreType.Physical, StoreStatus.Active, now);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", deliveryEnabled: true, pickupEnabled: true);
+        var orderId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var items = new[]
+        {
+            OrderItem.Create(Guid.NewGuid(), store.Id, orderId, Guid.NewGuid(), "Beans", "BN-1", 10.500m, 1, Jod)
+        };
+        var order = Order.Create(orderId, store, settings, Jod, customerId, "ORD-2002", FulfillmentMode.Pickup, items, 0m, null, null, null, now);
+
+        var reason500 = new string('r', 500);
+        order.CancelByCustomer(customerId, $"  {reason500}  ", now.AddMinutes(1));
+        Assert.Equal(OrderStatus.Cancelled, order.OrderStatus);
+        Assert.Equal(reason500, order.CancellationReason);
+    }
 }

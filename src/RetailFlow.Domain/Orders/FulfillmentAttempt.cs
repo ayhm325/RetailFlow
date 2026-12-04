@@ -238,6 +238,19 @@ public sealed class FulfillmentAttemptItem
         ReturnedAtUtc = null;
     }
 
+    public const int MaxResolutionNoteLength = 500;
+
+    internal static string? NormalizeAndValidateResolutionNote(string? note)
+    {
+        var normalizedNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (normalizedNote is { Length: > MaxResolutionNoteLength })
+        {
+            throw new ArgumentException($"ResolutionNote cannot exceed {MaxResolutionNoteLength} characters.", nameof(note));
+        }
+
+        return normalizedNote;
+    }
+
     internal void ApplyDisposition(
         ReturnDisposition disposition,
         Guid actorUserId,
@@ -260,12 +273,14 @@ public sealed class FulfillmentAttemptItem
                 $"Attempt item already resolved as '{ReturnDisposition}'; cannot change to '{disposition}'.");
         }
 
+        var normalizedNote = NormalizeAndValidateResolutionNote(note);
+
         ReturnDisposition = disposition;
         ReturnedAtUtc = disposition is ReturnDisposition.Restockable or ReturnDisposition.Damaged
             ? occurredAtUtc
             : null;
         ResolvedAtUtc = occurredAtUtc;
         ResolvedByUserId = actorUserId;
-        ResolutionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        ResolutionNote = normalizedNote;
     }
 }

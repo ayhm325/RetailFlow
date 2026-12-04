@@ -82,10 +82,18 @@ Group: `/api/stores/{slug}/merchant`، يتطلب `MerchantOwner` ثم Store res
 | POST | `/orders/{orderId}/reject` | رفض طلب |
 | POST | `/orders/{orderId}/fulfillment` | دفع FulfillmentStatus للانتقال التالي (بما في ذلك تسجيل فشل التوصيل `Failed`) |
 | POST | `/orders/{orderId}/delivery/correction` | معالجة تصحيح بيانات التوصيل (`DeliveryCorrection`) |
-| POST | `/orders/{orderId}/delivery/retry` | إعادة جدولة محاولة توصيل جديدة (`RetryIdempotencyKey`) |
+| POST | `/orders/{orderId}/delivery/retry` | إعادة جدولة محاولة توصيل جديدة (`Idempotency-Key` إلزامي و`Note` اختياري كـ Idempotency metadata فقط بحد أقصى `500` حرفاً بعد `Trim`) |
 | POST | `/orders/{orderId}/cancel` | إلغاء طلب من التاجر قبل أو بعد الشحن مع `CancellationReason` |
 | POST | `/orders/{orderId}/inventory-disposition/resolve` | تسوية تصرف المخزون لعناصر محاولة توصيل (`FulfillmentAttemptId`) |
 | POST | `/orders/{orderId}/collect-payment` | تحصيل COD |
+
+### عقد طلب `POST /api/stores/{slug}/merchant/orders/{orderId}/delivery/retry`
+
+- **الترويسات المطلوبة:** `Idempotency-Key` (إلزامي، بحد أقصى `128` حرفاً بعد `Trim`) و`If-Match` للطلب الجديد (`ETag`).
+- **جسم الطلب الاختياري (JSON):** `{ "note": string? }` حيث يمثل `Note` بيانات وصفية لهوية الطلب (`Idempotency Metadata`) فقط وليس ملاحظة أعمال أو تدقيق.
+- **التطبيع وحد الطول:** يُطبَّع `Note` عبر `Trim()` مع تكافؤ `null` و`""` والفراغات فقط (`string.Empty`)، والحد الأقصى للطول المطبَّع هو **`500` حرفاً** (`400 validation_error` على الحقل `Note` عند التجاوز قبل استدعاء خدمة الطلبات).
+- **البصمة وعدم الحفظ:** يدخل `Note` المطبَّع ضمن بصمة `SHA-256` (`RetryRequestHash`) في `FulfillmentAttempts` ولا يُحفظ نصه الخام في `FulfillmentAttempts` ولا يُعرض في استجابات DTOs.
+- **سلوك الإعادة والتعارض:** نفس `Idempotency-Key` مع نفس `Note` المطبَّع يُعيد نتيجة المحاولة السابقة (`200 OK`، مع فحص الإعادة قبل `If-Match`)، ونفس المفتاح مع `Note` مطبَّع مختلف يرجع `422 order_retry_payload_mismatch`.
 
 ## 5. Customer commerce API
 
