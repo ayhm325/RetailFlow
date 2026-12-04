@@ -202,7 +202,8 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
         {
             const string password = "CacheTest-Passphrase-2026!";
             var email = $"cust-{suffix}@retailflow.test";
-            var timeProvider = new TestTimeProvider(new DateTimeOffset(2026, 12, 4, 0, 0, 0, TimeSpan.Zero));
+            var now = DateTimeOffset.UtcNow;
+            var timeProvider = new TestTimeProvider(new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero));
             await using var factory = CreateCustomFactory(timeProvider: timeProvider);
 
             // 1. Register (starts anonymous, issues session cookie + AuthenticatedUserDto)
