@@ -11,6 +11,8 @@ namespace RetailFlow.Api.Merchant;
 
 public static class MerchantEndpoints
 {
+    public const int MaxRetryDeliveryNoteLength = 500;
+
     public sealed record SetInventoryRequest(int OnHand);
     public sealed record RejectOrderRequest(string? Reason);
     public sealed record AdvanceFulfillmentRequest(
@@ -668,6 +670,12 @@ public static class MerchantEndpoints
                 return ValidationError(httpContext, "Idempotency-Key", "Idempotency-Key header is required and must be at most 128 characters.");
             }
 
+            var normalizedNote = request?.Note?.Trim() ?? string.Empty;
+            if (normalizedNote.Length > MaxRetryDeliveryNoteLength)
+            {
+                return ValidationError(httpContext, "Note", $"Retry delivery note must not exceed {MaxRetryDeliveryNoteLength} characters.");
+            }
+
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var order = await orderService.RetryDeliveryAsync(accessor.Current!.StoreId, actorId, orderId, key, request?.Note, ParseIfMatchVersion(httpRequest), ct);
             if (order is null) return TypedResults.NotFound();
@@ -744,6 +752,11 @@ public static class MerchantEndpoints
                 if (item.Disposition is not (ReturnDisposition.Restockable or ReturnDisposition.Damaged or ReturnDisposition.Lost))
                 {
                     return ValidationError(httpContext, "Items", "Disposition must be Restockable, Damaged, or Lost.");
+                }
+
+                if (item.Note is not null && item.Note.Trim().Length > FulfillmentAttemptItem.MaxResolutionNoteLength)
+                {
+                    return ValidationError(httpContext, "Note", $"Disposition note must not exceed {FulfillmentAttemptItem.MaxResolutionNoteLength} characters.");
                 }
             }
 

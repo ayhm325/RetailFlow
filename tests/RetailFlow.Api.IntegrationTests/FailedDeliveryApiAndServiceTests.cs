@@ -833,4 +833,540 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
             await _fixture.DeleteStoresAsync(storeId);
         }
     }
+
+    [Fact]
+    public async Task OrderItemDisposition_Note500Chars_AcceptedAndPersisted()
+    {
+        var (storeId, slug, prodAId, prodBId, zoneId, merch, cust) = await SetupStoreAndClientsAsync(10, 10);
+        try
+        {
+            var dispatched = await PlaceAndDispatchOrderAsync(slug, prodAId, prodBId, zoneId, merch, cust, 1, 1);
+            using var failResp = await merch.PostAsJsonAsync(
+                $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/fulfillment",
+                new { NextStatus = FulfillmentStatus.Failed, FailureReasonCode = DeliveryFailureReasonCode.CustomerUnavailable });
+            Assert.Equal(HttpStatusCode.OK, failResp.StatusCode);
+            var failed = await failResp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+
+            var attemptId = failed!.FulfillmentAttempts![0].Id;
+            var itemAId = failed.Items.Single(i => i.ProductId == prodAId).OrderItemId;
+            var itemBId = failed.Items.Single(i => i.ProductId == prodBId).OrderItemId;
+            var note500 = new string('d', 500);
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/inventory-disposition/resolve");
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{failed.Version}\""));
+            req.Content = JsonContent.Create(new
+            {
+                FulfillmentAttemptId = attemptId,
+                Items = new[]
+                {
+                    new { OrderItemId = itemAId, Disposition = ReturnDisposition.Restockable, Note = $"  {note500}  " },
+                    new { OrderItemId = itemBId, Disposition = ReturnDisposition.Restockable, Note = "ok" }
+                }
+            });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+            await using var db = _fixture.CreateDbContext();
+            var itemA = await db.FulfillmentAttemptItems.AsNoTracking().SingleAsync(i => i.FulfillmentAttemptId == attemptId && i.OrderItemId == itemAId);
+            Assert.Equal(note500, itemA.ResolutionNote);
+            Assert.Equal(ReturnDisposition.Restockable, itemA.ReturnDisposition);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task OrderItemDisposition_Note501Chars_Returns400ValidationProblem()
+    {
+        var (storeId, slug, prodAId, prodBId, zoneId, merch, cust) = await SetupStoreAndClientsAsync(10, 10);
+        try
+        {
+            var dispatched = await PlaceAndDispatchOrderAsync(slug, prodAId, prodBId, zoneId, merch, cust, 1, 1);
+            using var failResp = await merch.PostAsJsonAsync(
+                $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/fulfillment",
+                new { NextStatus = FulfillmentStatus.Failed, FailureReasonCode = DeliveryFailureReasonCode.CustomerUnavailable });
+            Assert.Equal(HttpStatusCode.OK, failResp.StatusCode);
+            var failed = await failResp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+
+            var attemptId = failed!.FulfillmentAttempts![0].Id;
+            var itemAId = failed.Items.Single(i => i.ProductId == prodAId).OrderItemId;
+            var itemBId = failed.Items.Single(i => i.ProductId == prodBId).OrderItemId;
+            var note501 = new string('d', 501);
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/inventory-disposition/resolve");
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{failed.Version}\""));
+            req.Content = JsonContent.Create(new
+            {
+                FulfillmentAttemptId = attemptId,
+                Items = new[]
+                {
+                    new { OrderItemId = itemAId, Disposition = ReturnDisposition.Restockable, Note = note501 },
+                    new { OrderItemId = itemBId, Disposition = ReturnDisposition.Restockable, Note = "ok" }
+                }
+            });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            Assert.Equal("validation_error", doc.RootElement.GetProperty("code").GetString());
+            Assert.True(doc.RootElement.GetProperty("errors").TryGetProperty("Note", out _));
+
+            await using var db = _fixture.CreateDbContext();
+            var items = await db.FulfillmentAttemptItems.AsNoTracking().Where(i => i.FulfillmentAttemptId == attemptId).ToListAsync();
+            Assert.All(items, i => Assert.Equal(ReturnDisposition.Pending, i.ReturnDisposition));
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task OrderItemDisposition_WhitespaceNote_NormalizesToNull()
+    {
+        var (storeId, slug, prodAId, prodBId, zoneId, merch, cust) = await SetupStoreAndClientsAsync(10, 10);
+        try
+        {
+            var dispatched = await PlaceAndDispatchOrderAsync(slug, prodAId, prodBId, zoneId, merch, cust, 1, 1);
+            using var failResp = await merch.PostAsJsonAsync(
+                $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/fulfillment",
+                new { NextStatus = FulfillmentStatus.Failed, FailureReasonCode = DeliveryFailureReasonCode.CustomerUnavailable });
+            Assert.Equal(HttpStatusCode.OK, failResp.StatusCode);
+            var failed = await failResp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+
+            var attemptId = failed!.FulfillmentAttempts![0].Id;
+            var itemAId = failed.Items.Single(i => i.ProductId == prodAId).OrderItemId;
+            var itemBId = failed.Items.Single(i => i.ProductId == prodBId).OrderItemId;
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/inventory-disposition/resolve");
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{failed.Version}\""));
+            req.Content = JsonContent.Create(new
+            {
+                FulfillmentAttemptId = attemptId,
+                Items = new[]
+                {
+                    new { OrderItemId = itemAId, Disposition = ReturnDisposition.Restockable, Note = "   \t " },
+                    new { OrderItemId = itemBId, Disposition = ReturnDisposition.Restockable, Note = "" }
+                }
+            });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+            await using var db = _fixture.CreateDbContext();
+            var items = await db.FulfillmentAttemptItems.AsNoTracking().Where(i => i.FulfillmentAttemptId == attemptId).ToListAsync();
+            Assert.All(items, i => Assert.Null(i.ResolutionNote));
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task OrderItemDisposition_SecondItemNote501Chars_Returns400ValidationProblem_WithoutPartialMutation()
+    {
+        var (storeId, slug, prodAId, prodBId, zoneId, merch, cust) = await SetupStoreAndClientsAsync(10, 10);
+        try
+        {
+            var dispatched = await PlaceAndDispatchOrderAsync(slug, prodAId, prodBId, zoneId, merch, cust, 1, 1);
+            using var failResp = await merch.PostAsJsonAsync(
+                $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/fulfillment",
+                new { NextStatus = FulfillmentStatus.Failed, FailureReasonCode = DeliveryFailureReasonCode.CustomerUnavailable });
+            Assert.Equal(HttpStatusCode.OK, failResp.StatusCode);
+            var failed = await failResp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+
+            var attemptId = failed!.FulfillmentAttempts![0].Id;
+            var itemAId = failed.Items.Single(i => i.ProductId == prodAId).OrderItemId;
+            var itemBId = failed.Items.Single(i => i.ProductId == prodBId).OrderItemId;
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/inventory-disposition/resolve");
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{failed.Version}\""));
+            req.Content = JsonContent.Create(new
+            {
+                FulfillmentAttemptId = attemptId,
+                Items = new[]
+                {
+                    new { OrderItemId = itemAId, Disposition = ReturnDisposition.Restockable, Note = new string('a', 100) },
+                    new { OrderItemId = itemBId, Disposition = ReturnDisposition.Damaged, Note = new string('b', 501) }
+                }
+            });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            Assert.Equal("validation_error", doc.RootElement.GetProperty("code").GetString());
+            Assert.True(doc.RootElement.GetProperty("errors").TryGetProperty("Note", out _));
+
+            await using var db = _fixture.CreateDbContext();
+            var items = await db.FulfillmentAttemptItems.AsNoTracking().Where(i => i.FulfillmentAttemptId == attemptId).ToListAsync();
+            Assert.All(items, i =>
+            {
+                Assert.Equal(ReturnDisposition.Pending, i.ReturnDisposition);
+                Assert.Null(i.ResolutionNote);
+            });
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    private async Task<(Guid StoreId, string StoreSlug, OrderDto ReadyOrder, HttpClient MerchantClient)> PrepareOrderForRetryAsync(
+        int onHandA = 10,
+        int onHandB = 10)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var slug = $"fd-{suffix}";
+        var merchEmail = $"merch-fd-{suffix}@retailflow.test";
+        Guid storeId;
+
+        await using (var scope = _fixture.CreateAsyncScope())
+        {
+            var platform = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var store = await platform.CreateStoreAsync(
+                new CreateStoreCommand("FD Store", slug, StoreType.Physical, "JOD", "Asia/Amman", true, true, null, "Dock"),
+                CancellationToken.None);
+            storeId = store.Id;
+            Assert.True(await platform.ApproveStoreAsync(storeId, CancellationToken.None));
+
+            scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>()
+                .SetCurrent(IdentityLookupScope.ForStore(storeId));
+
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<RetailFlowIdentityRole>>();
+            if (!await roleManager.RoleExistsAsync(IdentityRoleNames.MerchantOwner))
+            {
+                await roleManager.CreateAsync(new RetailFlowIdentityRole
+                {
+                    Id = Guid.NewGuid(),
+                    Name = IdentityRoleNames.MerchantOwner,
+                    NormalizedName = IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+                });
+            }
+
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+            var merchId = Guid.NewGuid();
+            var merchUser = new RetailFlowIdentityUser
+            {
+                Id = merchId,
+                UserName = merchId.ToString("N"),
+                Email = merchEmail,
+                DisplayName = "Merchant FD",
+                StoreId = storeId,
+                IsActive = true,
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            };
+            Assert.True((await userManager.CreateAsync(merchUser, "MerchPassphrase!1")).Succeeded);
+            Assert.True((await userManager.AddToRoleAsync(merchUser, IdentityRoleNames.MerchantOwner)).Succeeded);
+        }
+
+        var merch = _fixture.CreateHttpsClient();
+        merch.DefaultRequestHeaders.Add("X-CSRF", "1");
+        using var merchLogin = await merch.PostAsJsonAsync(
+            $"/api/stores/{slug}/auth/login",
+            new LoginCommand(merchEmail, "MerchPassphrase!1"));
+        Assert.Equal(HttpStatusCode.OK, merchLogin.StatusCode);
+
+        var catResp = await merch.PostAsJsonAsync(
+            $"/api/stores/{slug}/merchant/categories",
+            new CreateCategoryCommand("Coffee", "coffee", 1, true));
+        var cat = await catResp.Content.ReadFromJsonAsync<MerchantCategoryDto>(JsonOptions);
+
+        var prodAResp = await merch.PostAsJsonAsync(
+            $"/api/stores/{slug}/merchant/products",
+            new CreateProductCommand(cat!.Id, "Beans A", "A", "A-1", 10.000m, ProductStatus.Published, onHandA));
+        var prodA = await prodAResp.Content.ReadFromJsonAsync<MerchantProductDto>(JsonOptions);
+
+        var prodBResp = await merch.PostAsJsonAsync(
+            $"/api/stores/{slug}/merchant/products",
+            new CreateProductCommand(cat.Id, "Beans B", "B", "B-1", 5.000m, ProductStatus.Published, onHandB));
+        var prodB = await prodBResp.Content.ReadFromJsonAsync<MerchantProductDto>(JsonOptions);
+
+        var zoneResp = await merch.PostAsJsonAsync(
+            $"/api/stores/{slug}/merchant/delivery-zones",
+            new CreateDeliveryZoneCommand("Amman", 2.000m, true));
+        var zone = await zoneResp.Content.ReadFromJsonAsync<MerchantDeliveryZoneDto>(JsonOptions);
+
+        using var cust = _fixture.CreateHttpsClient();
+        cust.DefaultRequestHeaders.Add("X-CSRF", "1");
+        using var regResp = await cust.PostAsJsonAsync(
+            $"/api/stores/{slug}/auth/register",
+            new RegisterCustomerCommand($"cust-fd-{suffix}@retailflow.test", "Customer", "CustPassphrase!1"));
+        Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+
+        var dispatched = await PlaceAndDispatchOrderAsync(slug, prodA!.Id, prodB!.Id, zone!.Id, merch, cust, 1, 1);
+        using var failResp = await merch.PostAsJsonAsync(
+            $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/fulfillment",
+            new { NextStatus = FulfillmentStatus.Failed, FailureReasonCode = DeliveryFailureReasonCode.CustomerUnavailable });
+        Assert.Equal(HttpStatusCode.OK, failResp.StatusCode);
+        var failed = await failResp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+
+        var attempt1Id = failed!.FulfillmentAttempts![0].Id;
+        var itemAId = failed.Items.Single(i => i.ProductId == prodA.Id).OrderItemId;
+        var itemBId = failed.Items.Single(i => i.ProductId == prodB.Id).OrderItemId;
+
+        using var resReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/inventory-disposition/resolve");
+        resReq.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{failed.Version}\""));
+        resReq.Content = JsonContent.Create(new
+        {
+            FulfillmentAttemptId = attempt1Id,
+            Items = new[]
+            {
+                new { OrderItemId = itemAId, Disposition = ReturnDisposition.Restockable, Note = "Restocked" },
+                new { OrderItemId = itemBId, Disposition = ReturnDisposition.Restockable, Note = "Restocked" }
+            }
+        });
+        using var resResp = await merch.SendAsync(resReq);
+        Assert.Equal(HttpStatusCode.OK, resResp.StatusCode);
+        var ready = (await resResp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions))!;
+        return (storeId, slug, ready, merch);
+    }
+
+    [Fact]
+    public async Task RetryDelivery_Note500Chars_Accepted()
+    {
+        var (storeId, slug, ready, merch) = await PrepareOrderForRetryAsync();
+        try
+        {
+            var note500 = new string('n', 500);
+            var key = $"retry-500-{Guid.NewGuid():N}";
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req.Headers.Add("Idempotency-Key", key);
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req.Content = JsonContent.Create(new { Note = note500 });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var retried = await resp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.NotNull(retried);
+            Assert.NotEqual(ready.Version, retried!.Version);
+            Assert.Equal(2, retried.FulfillmentAttempts!.Count);
+
+            await using var db = _fixture.CreateDbContext();
+            var attempt2 = await db.FulfillmentAttempts.AsNoTracking().SingleAsync(a => a.OrderId == ready.Id && a.IsActive);
+            Assert.Equal(key, attempt2.RetryIdempotencyKey);
+            Assert.False(string.IsNullOrWhiteSpace(attempt2.RetryRequestHash));
+        }
+        finally
+        {
+            merch.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task RetryDelivery_Note501Chars_Returns400ValidationProblem()
+    {
+        var (storeId, slug, ready, merch) = await PrepareOrderForRetryAsync();
+        try
+        {
+            var key = $"retry-501-{Guid.NewGuid():N}";
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req.Headers.Add("Idempotency-Key", key);
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req.Content = JsonContent.Create(new { Note = new string('n', 501) });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            Assert.Equal("validation_error", doc.RootElement.GetProperty("code").GetString());
+            Assert.True(doc.RootElement.GetProperty("errors").TryGetProperty("Note", out _));
+
+            await using var db = _fixture.CreateDbContext();
+            var order = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == ready.Id);
+            Assert.Equal(FulfillmentStatus.Failed, order.FulfillmentStatus);
+            var attempts = await db.FulfillmentAttempts.AsNoTracking().Where(a => a.OrderId == ready.Id).ToListAsync();
+            Assert.Single(attempts);
+            Assert.Null(attempts[0].RetryIdempotencyKey);
+            Assert.Null(attempts[0].RetryRequestHash);
+        }
+        finally
+        {
+            merch.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task RetryDelivery_PaddedNote500CharsAfterTrim_Accepted()
+    {
+        var (storeId, slug, ready, merch) = await PrepareOrderForRetryAsync();
+        try
+        {
+            var note500 = new string('p', 500);
+            var key = $"retry-pad500-{Guid.NewGuid():N}";
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req.Headers.Add("Idempotency-Key", key);
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req.Content = JsonContent.Create(new { Note = $"  {note500}  " });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var retried = await resp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.Equal(2, retried!.FulfillmentAttempts!.Count);
+        }
+        finally
+        {
+            merch.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task RetryDelivery_PaddedNote501CharsAfterTrim_Returns400()
+    {
+        var (storeId, slug, ready, merch) = await PrepareOrderForRetryAsync();
+        try
+        {
+            var key = $"retry-pad501-{Guid.NewGuid():N}";
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req.Headers.Add("Idempotency-Key", key);
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req.Content = JsonContent.Create(new { Note = $"  {new string('p', 501)}  " });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync());
+            Assert.Equal("validation_error", doc.RootElement.GetProperty("code").GetString());
+            Assert.True(doc.RootElement.GetProperty("errors").TryGetProperty("Note", out _));
+
+            await using var db = _fixture.CreateDbContext();
+            Assert.Single(await db.FulfillmentAttempts.AsNoTracking().Where(a => a.OrderId == ready.Id).ToListAsync());
+        }
+        finally
+        {
+            merch.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task RetryDelivery_WhitespaceOnlyNote_AcceptedAndNormalized()
+    {
+        var (storeId, slug, ready, merch) = await PrepareOrderForRetryAsync();
+        try
+        {
+            var key = $"retry-ws-{Guid.NewGuid():N}";
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req.Headers.Add("Idempotency-Key", key);
+            req.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req.Content = JsonContent.Create(new { Note = "   \t  " });
+
+            using var resp = await merch.SendAsync(req);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var retried = await resp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.Equal(2, retried!.FulfillmentAttempts!.Count);
+        }
+        finally
+        {
+            merch.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task RetryDelivery_NullAndWhitespaceNotes_UseSameFingerprint()
+    {
+        var (storeId, slug, ready, merch) = await PrepareOrderForRetryAsync();
+        try
+        {
+            var key = $"retry-eq-{Guid.NewGuid():N}";
+
+            using var req1 = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req1.Headers.Add("Idempotency-Key", key);
+            req1.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req1.Content = JsonContent.Create(new { Note = "   \t  " });
+            using var resp1 = await merch.SendAsync(req1);
+            Assert.Equal(HttpStatusCode.OK, resp1.StatusCode);
+
+            // Replay with Note = null and stale original ETag -> 200 OK, no duplicate attempt
+            using var req2 = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req2.Headers.Add("Idempotency-Key", key);
+            req2.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req2.Content = JsonContent.Create(new { Note = (string?)null });
+            using var resp2 = await merch.SendAsync(req2);
+            Assert.Equal(HttpStatusCode.OK, resp2.StatusCode);
+            var replayed = await resp2.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.Equal(2, replayed!.FulfillmentAttempts!.Count);
+        }
+        finally
+        {
+            merch.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task RetryDelivery_SameNormalizedNote_ReplaysExistingResult()
+    {
+        var (storeId, slug, ready, merch) = await PrepareOrderForRetryAsync();
+        try
+        {
+            var key = $"retry-norm-{Guid.NewGuid():N}";
+
+            using var req1 = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req1.Headers.Add("Idempotency-Key", key);
+            req1.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req1.Content = JsonContent.Create(new { Note = " Second try " });
+            using var resp1 = await merch.SendAsync(req1);
+            Assert.Equal(HttpStatusCode.OK, resp1.StatusCode);
+
+            using var req2 = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req2.Headers.Add("Idempotency-Key", key);
+            req2.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req2.Content = JsonContent.Create(new { Note = "Second try" });
+            using var resp2 = await merch.SendAsync(req2);
+            Assert.Equal(HttpStatusCode.OK, resp2.StatusCode);
+            var replayed = await resp2.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            Assert.Equal(2, replayed!.FulfillmentAttempts!.Count);
+        }
+        finally
+        {
+            merch.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task RetryDelivery_OversizedNoteOnExistingKey_Returns400BeforeReplay()
+    {
+        var (storeId, slug, ready, merch) = await PrepareOrderForRetryAsync();
+        try
+        {
+            var key = $"retry-prec-{Guid.NewGuid():N}";
+
+            using var req1 = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req1.Headers.Add("Idempotency-Key", key);
+            req1.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req1.Content = JsonContent.Create(new { Note = "Valid first try" });
+            using var resp1 = await merch.SendAsync(req1);
+            Assert.Equal(HttpStatusCode.OK, resp1.StatusCode);
+
+            using var req2 = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{ready.Id}/delivery/retry");
+            req2.Headers.Add("Idempotency-Key", key);
+            req2.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{ready.Version}\""));
+            req2.Content = JsonContent.Create(new { Note = new string('x', 501) });
+            using var resp2 = await merch.SendAsync(req2);
+            Assert.Equal(HttpStatusCode.BadRequest, resp2.StatusCode);
+            using var doc = await JsonDocument.ParseAsync(await resp2.Content.ReadAsStreamAsync());
+            Assert.Equal("validation_error", doc.RootElement.GetProperty("code").GetString());
+            Assert.True(doc.RootElement.GetProperty("errors").TryGetProperty("Note", out _));
+
+            await using var db = _fixture.CreateDbContext();
+            Assert.Equal(2, await db.FulfillmentAttempts.AsNoTracking().CountAsync(a => a.OrderId == ready.Id));
+        }
+        finally
+        {
+            merch.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
 }

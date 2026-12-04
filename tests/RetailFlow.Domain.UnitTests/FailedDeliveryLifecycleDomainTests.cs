@@ -359,4 +359,215 @@ public sealed class FailedDeliveryLifecycleDomainTests
         Assert.Equal(1, inv.Reserved);
         Assert.Equal(6, inv.Available);
     }
+
+    [Fact]
+    public void ResolveInventoryDisposition_Note500Chars_AcceptedAndTrimmed()
+    {
+        var (order, _, _) = CreateConfirmedDeliveryOrder();
+        var t = order.CreatedAtUtc.AddMinutes(2);
+        var merchantId = Guid.NewGuid();
+        var itemA = order.Items.ElementAt(0);
+        var itemB = order.Items.ElementAt(1);
+
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.Preparing, t);
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.OutForDelivery, t.AddMinutes(1));
+        order.RecordDeliveryFailure(merchantId, "MerchantOwner", DeliveryFailureReasonCode.CustomerUnavailable, "No one home", t.AddMinutes(2));
+        var attempt = order.FulfillmentAttempts.Single();
+
+        var note500 = new string('n', 500);
+        order.ResolveInventoryDisposition(
+            merchantId,
+            "MerchantOwner",
+            attempt.Id,
+            [(itemA.Id, ReturnDisposition.Restockable, $"  {note500}  "), (itemB.Id, ReturnDisposition.Restockable, "ok")],
+            t.AddMinutes(3));
+
+        var attemptItemA = attempt.Items.Single(i => i.OrderItemId == itemA.Id);
+        Assert.Equal(note500, attemptItemA.ResolutionNote);
+        Assert.Equal(ReturnDisposition.Restockable, attemptItemA.ReturnDisposition);
+    }
+
+    [Fact]
+    public void ResolveInventoryDisposition_Note501Chars_ThrowsArgumentExceptionAndLeavesStateUnchanged()
+    {
+        var (order, _, _) = CreateConfirmedDeliveryOrder();
+        var t = order.CreatedAtUtc.AddMinutes(2);
+        var merchantId = Guid.NewGuid();
+        var itemA = order.Items.ElementAt(0);
+        var itemB = order.Items.ElementAt(1);
+
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.Preparing, t);
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.OutForDelivery, t.AddMinutes(1));
+        order.RecordDeliveryFailure(merchantId, "MerchantOwner", DeliveryFailureReasonCode.CustomerUnavailable, "No one home", t.AddMinutes(2));
+        var attempt = order.FulfillmentAttempts.Single();
+
+        var note501 = new string('n', 501);
+        Assert.Throws<ArgumentException>(() =>
+            order.ResolveInventoryDisposition(
+                merchantId,
+                "MerchantOwner",
+                attempt.Id,
+                [(itemA.Id, ReturnDisposition.Restockable, note501), (itemB.Id, ReturnDisposition.Restockable, "ok")],
+                t.AddMinutes(3)));
+
+        var attemptItemA = attempt.Items.Single(i => i.OrderItemId == itemA.Id);
+        Assert.Equal(ReturnDisposition.Pending, attemptItemA.ReturnDisposition);
+        Assert.Null(attemptItemA.ResolutionNote);
+    }
+
+    [Fact]
+    public void ResolveInventoryDisposition_WhitespaceNote_NormalizesToNull()
+    {
+        var (order, _, _) = CreateConfirmedDeliveryOrder();
+        var t = order.CreatedAtUtc.AddMinutes(2);
+        var merchantId = Guid.NewGuid();
+        var itemA = order.Items.ElementAt(0);
+        var itemB = order.Items.ElementAt(1);
+
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.Preparing, t);
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.OutForDelivery, t.AddMinutes(1));
+        order.RecordDeliveryFailure(merchantId, "MerchantOwner", DeliveryFailureReasonCode.CustomerUnavailable, "No one home", t.AddMinutes(2));
+        var attempt = order.FulfillmentAttempts.Single();
+
+        order.ResolveInventoryDisposition(
+            merchantId,
+            "MerchantOwner",
+            attempt.Id,
+            [(itemA.Id, ReturnDisposition.Restockable, "   \t  "), (itemB.Id, ReturnDisposition.Restockable, "")],
+            t.AddMinutes(3));
+
+        Assert.Null(attempt.Items.Single(i => i.OrderItemId == itemA.Id).ResolutionNote);
+        Assert.Null(attempt.Items.Single(i => i.OrderItemId == itemB.Id).ResolutionNote);
+    }
+
+    [Fact]
+    public void ResolveInventoryDisposition_SecondItemNote501Chars_ThrowsWithoutPartialMutation()
+    {
+        var (order, _, _) = CreateConfirmedDeliveryOrder();
+        var t = order.CreatedAtUtc.AddMinutes(2);
+        var merchantId = Guid.NewGuid();
+        var itemA = order.Items.ElementAt(0);
+        var itemB = order.Items.ElementAt(1);
+
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.Preparing, t);
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.OutForDelivery, t.AddMinutes(1));
+        order.RecordDeliveryFailure(merchantId, "MerchantOwner", DeliveryFailureReasonCode.CustomerUnavailable, "No one home", t.AddMinutes(2));
+        var attempt = order.FulfillmentAttempts.Single();
+
+        var versionBefore = order.Version;
+        var historyCountBefore = order.History.Count;
+        var resStatusABefore = itemA.ReservationStatus;
+        var resStatusBBefore = itemB.ReservationStatus;
+
+        var validNote100 = new string('a', 100);
+        var invalidNote501 = new string('b', 501);
+
+        Assert.Throws<ArgumentException>(() =>
+            order.ResolveInventoryDisposition(
+                merchantId,
+                "MerchantOwner",
+                attempt.Id,
+                [(itemA.Id, ReturnDisposition.Restockable, validNote100), (itemB.Id, ReturnDisposition.Damaged, invalidNote501)],
+                t.AddMinutes(3)));
+
+        var attemptItemA = attempt.Items.Single(i => i.OrderItemId == itemA.Id);
+        var attemptItemB = attempt.Items.Single(i => i.OrderItemId == itemB.Id);
+
+        Assert.Equal(ReturnDisposition.Pending, attemptItemA.ReturnDisposition);
+        Assert.Equal(ReturnDisposition.Pending, attemptItemB.ReturnDisposition);
+        Assert.Null(attemptItemA.ResolutionNote);
+        Assert.Null(attemptItemB.ResolutionNote);
+        Assert.Null(attemptItemA.ResolvedAtUtc);
+        Assert.Null(attemptItemB.ResolvedAtUtc);
+        Assert.Null(attemptItemA.ResolvedByUserId);
+        Assert.Null(attemptItemB.ResolvedByUserId);
+        Assert.Equal(resStatusABefore, itemA.ReservationStatus);
+        Assert.Equal(resStatusBBefore, itemB.ReservationStatus);
+        Assert.Equal(versionBefore, order.Version);
+        Assert.Equal(historyCountBefore, order.History.Count);
+    }
+
+    [Fact]
+    public void ResolveInventoryDisposition_FirstItemNote501Chars_ThrowsWithoutPartialMutation()
+    {
+        var (order, _, _) = CreateConfirmedDeliveryOrder();
+        var t = order.CreatedAtUtc.AddMinutes(2);
+        var merchantId = Guid.NewGuid();
+        var itemA = order.Items.ElementAt(0);
+        var itemB = order.Items.ElementAt(1);
+
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.Preparing, t);
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.OutForDelivery, t.AddMinutes(1));
+        order.RecordDeliveryFailure(merchantId, "MerchantOwner", DeliveryFailureReasonCode.CustomerUnavailable, "No one home", t.AddMinutes(2));
+        var attempt = order.FulfillmentAttempts.Single();
+
+        var versionBefore = order.Version;
+        var historyCountBefore = order.History.Count;
+
+        Assert.Throws<ArgumentException>(() =>
+            order.ResolveInventoryDisposition(
+                merchantId,
+                "MerchantOwner",
+                attempt.Id,
+                [(itemA.Id, ReturnDisposition.Restockable, new string('a', 501)), (itemB.Id, ReturnDisposition.Restockable, "valid")],
+                t.AddMinutes(3)));
+
+        Assert.All(attempt.Items, ai =>
+        {
+            Assert.Equal(ReturnDisposition.Pending, ai.ReturnDisposition);
+            Assert.Null(ai.ResolutionNote);
+            Assert.Null(ai.ResolvedAtUtc);
+            Assert.Null(ai.ResolvedByUserId);
+        });
+        Assert.Equal(versionBefore, order.Version);
+        Assert.Equal(historyCountBefore, order.History.Count);
+    }
+
+    [Fact]
+    public void ResolveInventoryDisposition_ReplayWithValidAndOversizedNote_EnforcesValidationConsistently()
+    {
+        var (order, _, _) = CreateConfirmedDeliveryOrder();
+        var t = order.CreatedAtUtc.AddMinutes(2);
+        var merchantId = Guid.NewGuid();
+        var itemA = order.Items.ElementAt(0);
+        var itemB = order.Items.ElementAt(1);
+
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.Preparing, t);
+        order.AdvanceFulfillment(merchantId, "MerchantOwner", FulfillmentStatus.OutForDelivery, t.AddMinutes(1));
+        order.RecordDeliveryFailure(merchantId, "MerchantOwner", DeliveryFailureReasonCode.CustomerUnavailable, "No one home", t.AddMinutes(2));
+        var attempt = order.FulfillmentAttempts.Single();
+
+        order.ResolveInventoryDisposition(
+            merchantId,
+            "MerchantOwner",
+            attempt.Id,
+            [(itemA.Id, ReturnDisposition.Restockable, "Initial valid"), (itemB.Id, ReturnDisposition.Restockable, "Initial valid")],
+            t.AddMinutes(3));
+
+        var versionAfterResolve = order.Version;
+        var historyAfterResolve = order.History.Count;
+
+        // Valid replay remains idempotent
+        order.ResolveInventoryDisposition(
+            merchantId,
+            "MerchantOwner",
+            attempt.Id,
+            [(itemA.Id, ReturnDisposition.Restockable, "Initial valid"), (itemB.Id, ReturnDisposition.Restockable, "Initial valid")],
+            t.AddMinutes(4));
+
+        Assert.Equal(versionAfterResolve, order.Version);
+        Assert.Equal(historyAfterResolve, order.History.Count);
+
+        // Oversized note on replay must still fail validation
+        Assert.Throws<ArgumentException>(() =>
+            order.ResolveInventoryDisposition(
+                merchantId,
+                "MerchantOwner",
+                attempt.Id,
+                [(itemA.Id, ReturnDisposition.Restockable, "ok"), (itemB.Id, ReturnDisposition.Restockable, new string('x', 501))],
+                t.AddMinutes(5)));
+
+        Assert.Equal(versionAfterResolve, order.Version);
+        Assert.Equal(historyAfterResolve, order.History.Count);
+    }
 }

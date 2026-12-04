@@ -125,10 +125,18 @@ Group metadata: `IdentityScopeType.Platform` و`WithSensitiveNoStoreCacheControl
 | POST | `/orders/{orderId:guid}/fulfillment` | دفع `FulfillmentStatus` (بما فيه `Failed` مع `FailureReasonCode`) | `200 OK` + `ETag` / `400` / `404` |
 | PUT | `/orders/{orderId:guid}/delivery/destination` | تحديث وجهة التوصيل بعد الفشل (يتطلب `If-Match`) | `200 OK` + `ETag` / `400` / `404` |
 | POST | `/orders/{orderId:guid}/delivery/correction` | تسجيل معالجة تصحيح التوصيل (`ResolutionNote`) | `200 OK` + `ETag` / `400` / `404` |
-| POST | `/orders/{orderId:guid}/delivery/retry` | إعادة جدولة محاولة توصيل (`Idempotency-Key` + `If-Match`) | `200 OK` + `ETag` / `400` / `404` |
+| POST | `/orders/{orderId:guid}/delivery/retry` | إعادة جدولة محاولة توصيل (`Idempotency-Key` + `If-Match` + `Note` اختياري حتى `500` حرفاً) | `200 OK` + `ETag` / `400` / `404` |
 | POST | `/orders/{orderId:guid}/cancel` | إلغاء طلب من التاجر مع `Reason` (يتطلب `If-Match`) | `200 OK` + `ETag` / `400` / `404` |
 | POST | `/orders/{orderId:guid}/inventory-disposition/resolve` | تسوية تصرف المخزون لعناصر محاولة توصيل (`FulfillmentAttemptId`) | `200 OK` + `ETag` / `400` / `404` |
 | POST | `/orders/{orderId:guid}/collect-payment` | تحصيل COD وإكمال الطلب (يتطلب `If-Match`) | `200 OK` + `ETag` / `404` |
+
+### عقد طلب `POST /api/stores/{slug}/merchant/orders/{orderId}/delivery/retry`
+
+- **الترويسات المطلوبة:** `Idempotency-Key` (إلزامي، بحد أقصى `128` حرفاً بعد `Trim`) و`If-Match` للطلب الجديد (`ETag`).
+- **جسم الطلب الاختياري (JSON):** `{ "note": string? }` حيث يمثل `Note` بيانات وصفية لهوية الطلب (`Idempotency Metadata`) فقط وليس ملاحظة أعمال أو تدقيق.
+- **التطبيع وحد الطول:** يُطبَّع `Note` عبر `Trim()` مع تكافؤ `null` و`""` والفراغات فقط (`string.Empty`)، والحد الأقصى للطول المطبَّع هو **`500` حرفاً** (`400 validation_error` على الحقل `Note` عند التجاوز قبل استدعاء خدمة الطلبات).
+- **البصمة وعدم الحفظ:** يدخل `Note` المطبَّع ضمن بصمة `SHA-256` (`RetryRequestHash`) في `FulfillmentAttempts` ولا يُحفظ نصه الخام في `FulfillmentAttempts` ولا يُعرض في استجابات DTOs.
+- **سلوك الإعادة والتعارض:** نفس `Idempotency-Key` مع نفس `Note` المطبَّع يُعيد نتيجة المحاولة السابقة (`200 OK`، مع فحص الإعادة قبل `If-Match`)، ونفس المفتاح مع `Note` مطبَّع مختلف يرجع `422 order_retry_payload_mismatch`.
 
 ---
 
