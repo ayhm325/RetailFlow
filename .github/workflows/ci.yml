@@ -193,7 +193,8 @@ jobs:
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.IdentityAdoptionIntegrationTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.EmailHardeningTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.PasswordHasherTests.' \
-            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AuditPhasesIntegrationTests.')
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AuditPhasesIntegrationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.RequestLimitsAndValidationTests.')
           SHARD3_FILTER="${SHARD3_FILTER%|}"
 
           mkdir -p TestResults/ProductHost-Shard1 TestResults/ProductHost-Shard2 TestResults/ProductHost-Shard3
