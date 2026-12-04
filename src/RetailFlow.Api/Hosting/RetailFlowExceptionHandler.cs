@@ -154,6 +154,24 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 isWarning: true);
         }
 
+        if (exception is RateLimitExceededException rateLimitEx)
+        {
+            if (rateLimitEx.RetryAfterSeconds is { } retryAfter)
+            {
+                httpContext.Response.Headers.RetryAfter = retryAfter.ToString();
+            }
+
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status429TooManyRequests,
+                "Too Many Requests",
+                "Rate limit exceeded. Please retry later.",
+                "rate_limit_exceeded",
+                traceId,
+                isWarning: true);
+        }
+
         if (exception is IdentityOperationException identityEx)
         {
             return await WriteProblemDetailsAsync(

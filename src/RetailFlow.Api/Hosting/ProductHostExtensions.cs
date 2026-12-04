@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using System.Security.Cryptography.X509Certificates;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -143,6 +145,35 @@ public static class ProductHostExtensions
                 });
             });
 
+        services.Configure<ForwardedHeadersSettings>(configuration.GetSection("ForwardedHeaders"));
+        services.AddOptions<ForwardedHeadersOptions>()
+            .Configure<IOptions<ForwardedHeadersSettings>>((options, fhSettings) =>
+            {
+                var cfg = fhSettings.Value;
+                if (cfg.Enabled || cfg.KnownProxies.Length > 0 || cfg.KnownNetworks.Length > 0)
+                {
+                    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                    options.ForwardLimit = Math.Max(1, cfg.ForwardLimit);
+                    options.RequireHeaderSymmetry = false;
+                }
+
+                foreach (var proxy in cfg.KnownProxies)
+                {
+                    if (IPAddress.TryParse(proxy, out var ip))
+                    {
+                        options.KnownProxies.Add(ip);
+                    }
+                }
+
+                foreach (var network in cfg.KnownNetworks)
+                {
+                    if (System.Net.IPNetwork.TryParse(network, out var parsedNetwork))
+                    {
+                        options.KnownIPNetworks.Add(parsedNetwork);
+                    }
+                }
+            });
+
         services.Configure<RateLimitingOptions>(configuration.GetSection("RateLimiting"));
         services.AddRateLimiter();
         services.AddOptions<RateLimiterOptions>()
@@ -195,16 +226,39 @@ public static class ProductHostExtensions
                     var limit = isSensitiveAuth
                         ? Math.Min(Math.Max(1, settings.AuthPermitLimit), Math.Max(1, settings.PermitLimit))
                         : Math.Max(1, settings.PermitLimit);
+                    var window = TimeSpan.FromSeconds(Math.Max(1, settings.WindowSeconds));
 
-                    return RateLimitPartition.GetFixedWindowLimiter(
+                    if (isSensitiveAuth)
+                    {
+                        return RateLimitPartition.GetSlidingWindowLimiter(
+                            partitionKey,
+                            _ => new SlidingWindowRateLimiterOptions
+                            {
+                                PermitLimit = limit,
+                                Window = window,
+                                SegmentsPerWindow = Math.Min(4, limit),
+                                QueueLimit = 0,
+                                AutoReplenishment = true
+                            });
+                    }
+
+                    return RateLimitPartition.GetTokenBucketLimiter(
                         partitionKey,
-                        _ => new FixedWindowRateLimiterOptions
+                        _ => new TokenBucketRateLimiterOptions
                         {
-                            PermitLimit = limit,
-                            Window = TimeSpan.FromSeconds(Math.Max(1, settings.WindowSeconds)),
+                            TokenLimit = limit,
+                            TokensPerPeriod = limit,
+                            ReplenishmentPeriod = window,
                             QueueLimit = 0,
                             AutoReplenishment = true
                         });
+                });
+
+                options.AddConcurrencyLimiter("expensive-order", concurrency =>
+                {
+                    concurrency.PermitLimit = Math.Max(1, settings.ExpensiveConcurrencyLimit);
+                    concurrency.QueueLimit = 0;
+                    concurrency.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
                 });
             });
 
@@ -607,6 +661,15 @@ public static class ProductHostExtensions
         public int PermitLimit { get; set; } = 120;
         public int AuthPermitLimit { get; set; } = 20;
         public int WindowSeconds { get; set; } = 60;
+        public int ExpensiveConcurrencyLimit { get; set; } = 20;
+    }
+
+    private sealed class ForwardedHeadersSettings
+    {
+        public bool Enabled { get; set; }
+        public int ForwardLimit { get; set; } = 1;
+        public string[] KnownProxies { get; set; } = [];
+        public string[] KnownNetworks { get; set; } = [];
     }
 
     private sealed class PlatformSecurityOptionsValidator(IHostEnvironment environment)

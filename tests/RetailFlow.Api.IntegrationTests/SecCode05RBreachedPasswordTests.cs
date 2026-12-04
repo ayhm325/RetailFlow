@@ -1,0 +1,151 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using RetailFlow.Infrastructure.Identity;
+
+namespace RetailFlow.Api.IntegrationTests;
+
+public sealed class SecCode05RBreachedPasswordTests
+{
+    private sealed class FakeOptionsMonitor<T>(T value) : IOptionsMonitor<T>
+    {
+        public T CurrentValue => value;
+        public T Get(string? name) => value;
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
+    }
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        public HttpRequestMessage? LastRequest { get; private set; }
+        public string? LastPrefixPath { get; private set; }
+        public bool HadAddPaddingHeader { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastRequest = request;
+            LastPrefixPath = request.RequestUri?.AbsolutePath;
+            HadAddPaddingHeader = request.Headers.TryGetValues("Add-Padding", out var vals) && vals.Contains("true");
+            return handler(request, cancellationToken);
+        }
+    }
+
+    private static HibpCompromisedPasswordChecker CreateChecker(StubHttpMessageHandler handler, bool enabled = true, int timeoutMs = 3000)
+    {
+        var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.pwnedpasswords.com/") };
+        var opts = new FakeOptionsMonitor<BreachedPasswordOptions>(new BreachedPasswordOptions
+        {
+            Enabled = enabled,
+            TimeoutMilliseconds = timeoutMs
+        });
+        return new HibpCompromisedPasswordChecker(http, opts, NullLogger<HibpCompromisedPasswordChecker>.Instance);
+    }
+
+    [Fact]
+    public async Task HibpChecker_KnownBreachedPassword_SendsPrefixAndPadding_ReturnsCompromised()
+    {
+        const string candidate = "Unique-Test-Passphrase-2026!";
+#pragma warning disable CA5350
+        var hex = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(candidate)));
+#pragma warning restore CA5350
+        var prefix = hex[..5];
+        var suffix = hex[5..];
+
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($"00000000000000000000000000000000000:0\n{suffix}:42\n")
+        }));
+
+        var checker = CreateChecker(handler);
+        var outcome = await checker.CheckAsync(candidate);
+
+        Assert.Equal(CompromisedPasswordCheckOutcome.Compromised, outcome);
+        Assert.Equal($"/range/{prefix}", handler.LastPrefixPath);
+        Assert.True(handler.HadAddPaddingHeader);
+    }
+
+    [Fact]
+    public async Task HibpChecker_ZeroCountPaddedMatch_ReturnsNotCompromised()
+    {
+        const string candidate = "Safe-Unique-Passphrase-2026!";
+#pragma warning disable CA5350
+        var hex = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(candidate)));
+#pragma warning restore CA5350
+        var suffix = hex[5..];
+
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($"{suffix}:0\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:5\n")
+        }));
+
+        var checker = CreateChecker(handler);
+        var outcome = await checker.CheckAsync(candidate);
+
+        Assert.Equal(CompromisedPasswordCheckOutcome.NotCompromised, outcome);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "unavailable")]
+    [InlineData(HttpStatusCode.OK, "malformed-line-without-colon")]
+    [InlineData(HttpStatusCode.OK, "")]
+    public async Task HibpChecker_UpstreamFailureOrMalformedBody_FailsClosedAsServiceUnavailable(HttpStatusCode status, string body)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(status)
+        {
+            Content = new StringContent(body)
+        }));
+
+        var checker = CreateChecker(handler);
+        var outcome = await checker.CheckAsync("Any-Valid-Passphrase-2026!");
+
+        Assert.Equal(CompromisedPasswordCheckOutcome.ServiceUnavailable, outcome);
+    }
+
+    [Fact]
+    public async Task HibpChecker_Timeout_FailsClosedAsServiceUnavailable()
+    {
+        var handler = new StubHttpMessageHandler(async (_, ct) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var checker = CreateChecker(handler, timeoutMs: 250);
+        var outcome = await checker.CheckAsync("Any-Valid-Passphrase-2026!");
+
+        Assert.Equal(CompromisedPasswordCheckOutcome.ServiceUnavailable, outcome);
+    }
+
+    [Fact]
+    public async Task PasswordValidator_CountsUnicodeRunes_AndRejectsCompromisedOrUnavailable()
+    {
+        // 14 emojis = 28 UTF-16 chars, but only 14 Unicode Code Points (Runes) -> MUST reject as PasswordTooShort!
+        var fourteenEmojis = string.Concat(Enumerable.Repeat("🔒", 14));
+        var user = new RetailFlowIdentityUser { Id = Guid.NewGuid(), Email = "u@retailflow.test" };
+
+        var okHandler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:0\n")
+        }));
+        var validator = new RetailFlowPasswordValidator(NullLogger<RetailFlowPasswordValidator>.Instance, CreateChecker(okHandler));
+
+        var shortRes = await validator.ValidateAsync(null!, user, fourteenEmojis);
+        Assert.False(shortRes.Succeeded);
+        Assert.Contains(shortRes.Errors, e => e.Code == "PasswordTooShort");
+
+        // 15 emojis = 15 Unicode Code Points -> accepted when not compromised
+        var fifteenEmojis = string.Concat(Enumerable.Repeat("🔒", 15));
+        var okRes = await validator.ValidateAsync(null!, user, fifteenEmojis);
+        Assert.True(okRes.Succeeded);
+
+        // Upstream unavailable -> fails closed with PasswordScreeningUnavailable
+        var failHandler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
+        var failValidator = new RetailFlowPasswordValidator(NullLogger<RetailFlowPasswordValidator>.Instance, CreateChecker(failHandler));
+        var unavailRes = await failValidator.ValidateAsync(null!, user, fifteenEmojis);
+        Assert.False(unavailRes.Succeeded);
+        Assert.Contains(unavailRes.Errors, e => e.Code == "PasswordScreeningUnavailable");
+    }
+}

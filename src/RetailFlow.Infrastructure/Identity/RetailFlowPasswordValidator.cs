@@ -77,13 +77,17 @@ public sealed class RetailFlowPasswordValidator : IPasswordValidator<RetailFlowI
     };
 
     private readonly ILogger<RetailFlowPasswordValidator> _logger;
+    private readonly ICompromisedPasswordChecker? _compromisedPasswordChecker;
 
-    public RetailFlowPasswordValidator(ILogger<RetailFlowPasswordValidator> logger)
+    public RetailFlowPasswordValidator(
+        ILogger<RetailFlowPasswordValidator> logger,
+        ICompromisedPasswordChecker? compromisedPasswordChecker = null)
     {
         _logger = logger;
+        _compromisedPasswordChecker = compromisedPasswordChecker;
     }
 
-    public Task<IdentityResult> ValidateAsync(
+    public async Task<IdentityResult> ValidateAsync(
         UserManager<RetailFlowIdentityUser> manager,
         RetailFlowIdentityUser user,
         string? password)
@@ -92,54 +96,75 @@ public sealed class RetailFlowPasswordValidator : IPasswordValidator<RetailFlowI
 
         if (string.IsNullOrWhiteSpace(password))
         {
-            return Task.FromResult(Reject(user.Id, "PasswordEmpty", "Password cannot be empty or whitespace only."));
+            return Reject(user.Id, "PasswordEmpty", "Password cannot be empty or whitespace only.");
         }
 
         var normalized = password.IsNormalized(NormalizationForm.FormC)
             ? password
             : password.Normalize(NormalizationForm.FormC);
 
-        if (normalized.Length < MinPasswordLength)
+        var codePointCount = normalized.EnumerateRunes().Count();
+        if (codePointCount < MinPasswordLength)
         {
-            return Task.FromResult(Reject(
+            return Reject(
                 user.Id,
                 "PasswordTooShort",
-                $"Password must be at least {MinPasswordLength} characters."));
+                $"Password must be at least {MinPasswordLength} characters.");
         }
 
         if (normalized.Length > RetailFlowPasswordHasher.MaxPasswordLength)
         {
-            return Task.FromResult(Reject(
+            return Reject(
                 user.Id,
                 "PasswordTooLong",
-                $"Password must not exceed {RetailFlowPasswordHasher.MaxPasswordLength} characters."));
+                $"Password must not exceed {RetailFlowPasswordHasher.MaxPasswordLength} characters.");
         }
 
         if (CommonAndProductBlocklist.Contains(normalized))
         {
-            return Task.FromResult(Reject(
+            return Reject(
                 user.Id,
                 "PasswordTooCommon",
-                "Password is too common or known to be compromised. Choose a stronger passphrase."));
+                "Password is too common or known to be compromised. Choose a stronger passphrase.");
         }
 
         if (MatchesAccountIdentifier(normalized, user))
         {
-            return Task.FromResult(Reject(
+            return Reject(
                 user.Id,
                 "PasswordMatchesAccountInfo",
-                "Password must not match your email address, display name, or username."));
+                "Password must not match your email address, display name, or username.");
         }
 
         if (IsSingleRepeatedCharacter(normalized) || IsSimpleSequentialPattern(normalized))
         {
-            return Task.FromResult(Reject(
+            return Reject(
                 user.Id,
                 "PasswordTooPredictable",
-                "Password is too predictable. Avoid repeated or sequential characters."));
+                "Password is too predictable. Avoid repeated or sequential characters.");
         }
 
-        return Task.FromResult(IdentityResult.Success);
+        if (_compromisedPasswordChecker is not null)
+        {
+            var outcome = await _compromisedPasswordChecker.CheckAsync(normalized);
+            if (outcome == CompromisedPasswordCheckOutcome.Compromised)
+            {
+                return Reject(
+                    user.Id,
+                    "PasswordTooCommon",
+                    "Password is too common or known to be compromised. Choose a stronger passphrase.");
+            }
+
+            if (outcome == CompromisedPasswordCheckOutcome.ServiceUnavailable)
+            {
+                return Reject(
+                    user.Id,
+                    "PasswordScreeningUnavailable",
+                    "Password compromise screening is temporarily unavailable. Please try again shortly.");
+            }
+        }
+
+        return IdentityResult.Success;
     }
 
     private IdentityResult Reject(Guid userId, string code, string description)
