@@ -17,6 +17,7 @@
 | [ADR-007](./ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md) | Commercial MVP scope, Same-Origin React target & COD | Accepted (2026-11-26) |
 | [ADR-008](./ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md) | SQL-backed email cooldown & atomic recipient reservation | Owner Decision Implemented — Pending Final Sign-off |
 | [ADR-009](./ADR-009-Durable-SQL-Email-Outbox.md) | Durable SQL-backed transactional email outbox (F-06 & F06-OPS-01) | Accepted (2026-11-29) — Independently Reviewed & Approved for Integration |
+| [ADR-010](./ADR-010-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md) | Same-origin SPA custom-header CSRF amendment (amends ADR-007) | Proposed — owner review required |
 | [ADR-FE-001](./ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md) | React application boundary and same-origin hosting | Proposed — owner review required |
 | [ADR-FE-002](./ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md) | API contract ownership and TypeScript generation | Proposed — owner review required |
 | [ADR-FE-003](./ADR-FE-003-Browser-Session-and-CSRF-Integration.md) | Browser session and CSRF integration | Proposed — owner review required |

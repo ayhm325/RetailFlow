@@ -45,6 +45,7 @@ doc/
 │       ├── ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md
 │       ├── ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md
 │       ├── ADR-009-Durable-SQL-Email-Outbox.md
+│       ├── ADR-010-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md
 │       ├── ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md
 │       ├── ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md
 │       ├── ADR-FE-003-Browser-Session-and-CSRF-Integration.md

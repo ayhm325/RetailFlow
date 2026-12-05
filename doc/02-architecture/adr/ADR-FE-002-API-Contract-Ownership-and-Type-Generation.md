@@ -1,8 +1,7 @@
 # ADR-FE-002: API Contract Ownership and Type Generation
 
-**Status:** Proposed  
-**Decision:** Minimal API/OpenAPI is the contract source; generate a CI OpenAPI artifact and `openapi-typescript` declarations; own HTTP behavior in a small local wrapper.  
-**Context/evidence:** `AddOpenApi`, Development-only `MapOpenApi`, no current artifact/client, `GAP-013`.  
-**Alternatives:** hand-maintained TS DTOs (drift); generated operation/runtime client (more generated runtime policy).  
-**Consequences:** requires reproducible build-time generation, contract diff policy, and owner API-versioning decision. Types are not runtime validation.
-
+**Status:** Proposed — Owner Approval Required
+**Decision:** Minimal API/OpenAPI 3.1 is the single contract source of truth. Commit both the build-time OpenAPI 3.1 snapshot (`artifacts/openapi/retailflow.v1.json`) and generated `openapi-typescript` declarations (`web/src/api/generated/schema.d.ts`) for PR reviewability, enforced by a mandatory CI regeneration drift gate. Defer URL-based API versioning (`GAP-013`) under a first-party same-release compatibility model until external consumers or decoupled deployments are introduced. Register an OpenAPI transformer when enabling build-time generation so RetailFlow `ProblemDetails` extensions (`code`, `traceId`) are typed alongside RFC 9457 standard members.
+**Context/evidence:** `AddOpenApi()`, Development-only `MapOpenApi()`, `RetailFlowExceptionHandler` (`code` and `traceId` extensions), `GAP-013`, and [Frontend-API-Contract-Strategy.md](../../04-api/Frontend-API-Contract-Strategy.md).
+**Alternatives rejected:** Hand-maintained TS DTOs (contract drift); unversioned CI-only artifacts without PR diff visibility; premature `/api/v1` URL churn without external consumers.
+**Consequences:** Requires secret-free build-time OpenAPI generation and an OpenAPI `ProblemDetails` extension transformer in `WP-FE-01B`; never branch UI logic solely on display-oriented `title` strings.
