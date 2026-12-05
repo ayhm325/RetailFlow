@@ -27,7 +27,12 @@ doc/
 ├── 02-architecture/
 │   ├── Architecture-Diagrams.md
 │   ├── Architecture-Overview.md
+│   ├── Frontend-Foundation-Architecture.md
+│   ├── Frontend-Hosting-and-Routing-Contract.md
+│   ├── Frontend-Tenant-Cache-Strategy.md
 │   ├── Runtime-Pipeline-and-Request-Flow.md
+│   ├── WP-FE-01B-Implementation-Readiness.md
+│   ├── WP-00-Frontend-Deep-Audit.md
 │   └── adr/
 │       ├── README.md
 │       ├── ADR-TEMPLATE.md
@@ -39,12 +44,19 @@ doc/
 │       ├── ADR-006-ASP.NET-Core-Identity-Adoption.md
 │       ├── ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md
 │       ├── ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md
-│       └── ADR-009-Durable-SQL-Email-Outbox.md
+│       ├── ADR-009-Durable-SQL-Email-Outbox.md
+│       ├── ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md
+│       ├── ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md
+│       ├── ADR-FE-003-Browser-Session-and-CSRF-Integration.md
+│       ├── ADR-FE-004-Tenant-Context-and-Client-Cache-Isolation.md
+│       ├── ADR-FE-005-Routing-Error-Handling-and-SPA-Host-Contract.md
+│       └── ADR-FE-006-Frontend-CI-and-Quality-Gates.md
 ├── 03-domain/
 │   ├── Commerce-Lifecycle.md
 │   └── Domain-Model.md
 ├── 04-api/
 │   ├── API-Errors-and-Validation.md
+│   ├── Frontend-API-Contract-Strategy.md
 │   └── API-Reference.md
 ├── 05-data/
 │   ├── Database-Architecture.md
@@ -68,11 +80,13 @@ doc/
 │   ├── Security-Remediation-Backlog.md
 │   ├── Security-Sign-Off.md
 │   ├── Security-Test-Matrix.md
+│   ├── Frontend-Session-and-CSRF-Integration.md
 │   ├── Stage-2-Owner-Decisions.md
 │   ├── Stage-2-Risk-Assessment-and-Architecture-Decisions.md
 │   └── Threat-Model.md
 ├── 07-quality/
 │   ├── CI-Pipeline.md
+│   ├── Frontend-CI-Quality-Gates.md
 │   └── Testing-Strategy.md
 ├── 08-operations/
 │   ├── Configuration-Reference.md
