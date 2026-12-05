@@ -14,8 +14,9 @@
 | **Contract Compatibility Policy** | Rules governing additive vs breaking DTO/endpoint changes | **Same-release first-party lockstep** in MVP |
 | **Deployment Compatibility** | Runtime coupling between React SPA and Product Host | **Atomic same-origin release** (`wwwroot/` bundled with `RetailFlow.Api` per `ADR-007`) |
 
-### `GAP-013` Resolution Proposal (First-Party Same-Release Model)
-- **Do not introduce URL-based `/api/v1/...` versioning for the Commercial MVP.** Because the React SPA is hosted inside `RetailFlow.Api` (`wwwroot/`) and ships atomically with the backend in the same release (`ADR-007`), URL versioning adds route churn without an active external consumer.
+### `GAP-013` Resolution Proposal (Remains `Open` Pending Owner Approval)
+- **Current status:** `GAP-013` in [Production-Gaps-and-Decision-Backlog.md](../10-open-items/Production-Gaps-and-Decision-Backlog.md) remains **`Open`** and `ADR-FE-002` remains **`Proposed`** until formal owner approval.
+- **Proposed MVP model (First-Party Same-Release):** Do not introduce URL-based `/api/v1/...` versioning for the Commercial MVP. Because the React SPA is hosted inside `RetailFlow.Api` (`wwwroot/`) and ships atomically with the backend in the same release (`ADR-007`), URL versioning adds route churn without an active external consumer.
 - **Additive changes** (new optional response fields, new endpoints): Safe within the same release; regenerate OpenAPI + TS declarations in the same PR.
 - **Breaking changes** (removing/renaming fields, changing status codes or required fields): Allowed **only** when the Product Host and React SPA are updated together in the same PR and validated by TypeScript compilation (`tsc --noEmit`) + integration/E2E tests.
 - **Formal versioning trigger:** Introduce explicit API versioning (`/api/v1/...` or header versioning) **only** when third-party API consumers, mobile clients, or independent SPA/API deployment cadences are approved.
@@ -26,7 +27,7 @@
 
 To guarantee deterministic builds, offline developer productivity, and reviewable contract diffs in PRs:
 1. **Commit both generated artifacts:**
-   - OpenAPI 3.1 snapshot: `artifacts/openapi/retailflow.v1.json` (generated at build time without live SQL/secrets).
+   - OpenAPI 3.1 snapshot: `artifacts/openapi/retailflow.openapi-3.1.json` (generated at build time without live SQL/secrets; filename reflects OpenAPI 3.1 format rather than an unadopted `/api/v1` URL version).
    - TypeScript declarations: `web/src/api/generated/schema.d.ts` (generated via `openapi-typescript`).
 2. **Never hand-edit generated files.**
 3. **Mandatory CI Schema-Drift Gate:** CI must regenerate the OpenAPI 3.1 document from `RetailFlow.Api` and re-run `openapi-typescript`, failing the build if `git diff` detects any drift against committed artifacts.

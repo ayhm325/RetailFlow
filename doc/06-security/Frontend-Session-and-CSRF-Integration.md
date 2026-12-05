@@ -158,7 +158,7 @@ A repository-wide search across `src/` confirmed **zero** occurrences of `IAntif
 | **`403` Authorization failure** | Display access-denied feedback; **do not** automatically log out or clear the entire session |
 | **`403` CSRF failure** (`title === "CSRF Validation Failed"`) | Treat as a request security validation failure; surface recoverable error and log/investigate request context; **do not** automatically retry or silently clear session |
 | **Network failure / `503`** (`rate_limit_unavailable` / `password_screening_unavailable`) | Show recoverable communication/service-unavailable message (respecting `Retry-After` guidance where present) |
-| **Successful login** | Refresh authoritative identity via `/auth/me` (or login DTO `AuthenticatedUserDto`) and re-scope client cache |
+| **Successful login** | Refresh authoritative identity via `GET /api/stores/{slug}/auth/me` (or `GET /api/platform/auth/me`) and re-scope client cache |
 | **Logout (`POST .../auth/logout`)** | Send with `X-CSRF: 1`; clear user-scoped and store-scoped client cache regardless of `204` or terminal `401` |
 | **Session expiration** | Cancel in-flight private requests, purge sensitive cached state, and transition to unauthenticated state |
 
@@ -167,9 +167,10 @@ A repository-wide search across `src/` confirmed **zero** occurrences of `IAntif
 ## 11. Tenant Cache Interaction
 
 Verified backend identity bootstrap endpoints (`AuthEndpoints.cs`):
-- `GET /api/stores/{slug}/auth/me` (protected by `RequireAuthorization()`, `StoreResolutionEndpointFilter`, and `TenantClaimMatchEndpointFilter`) returns `AuthenticatedUserDto(Guid UserId, Guid? StoreId, string Email, string DisplayName, AppRole Role, bool MfaRequiredForPlatformAccess)`.
-- `GET /api/platform/auth/me` (protected by `RequireAuthorization("PlatformAdminEnrollment")`) returns `AuthenticatedUserDto` with `StoreId = null`.
-- Note: No separate opaque `SessionId` is returned on `/auth/me` (`UserSessionDto.SessionId` is exposed only on `/auth/sessions`); `UserId` + confirmed `StoreId` + `Role` form the authoritative client identity context.
+- `GET /api/stores/{slug}/auth/me` (`GetCurrentUserAsync`, protected by `RequireAuthorization()`, `StoreResolutionEndpointFilter`, and `TenantClaimMatchEndpointFilter`) returns `{ UserId, StoreId, Email, DisplayName, Role }`. It does **not** return `MfaRequiredForPlatformAccess`.
+- `GET /api/platform/auth/me` (`GetCurrentPlatformAdminAsync`, protected by `RequireAuthorization("PlatformAdminEnrollment")`) returns `{ UserId, Email, DisplayName, Role, MfaEnrolled }` (where `MfaEnrolled` is the `"mfa_enrolled"` claim string). It does **not** return `StoreId` or `MfaRequiredForPlatformAccess`.
+- `POST /api/stores/{slug}/auth/login` and `POST /api/platform/auth/login` return `AuthenticatedUserDto(Guid UserId, Guid? StoreId, string Email, string DisplayName, AppRole Role, bool MfaRequiredForPlatformAccess = false)` (and return `409 Conflict` `"Active session exists"` if an authenticated session is already active).
+- Note: No separate opaque `SessionId` is returned on `/auth/me` (`UserSessionDto.SessionId` is exposed only on `/auth/sessions`); `UserId` + `StoreId` + `Role` (store) or `UserId` + `Role` + `MfaEnrolled` (platform) form the authoritative client identity context.
 
 ```mermaid
 sequenceDiagram
@@ -177,23 +178,24 @@ sequenceDiagram
   participant API as "RetailFlow.Api"
   participant C as "Client Query Cache"
   B->>API: "GET /api/stores/{slug}/auth/me (credentials: same-origin)"
-  API-->>B: "200 AuthenticatedUserDto (UserId, StoreId, Role) or 401/403"
-  B->>C: "Key queries by ['store', confirmedStoreId, userId, resource, params]"
+  API-->>B: "200 { UserId, StoreId, Email, DisplayName, Role } or 401/403"
+  B->>C: "Public: ['store-public', normalizedSlug, ...]; Private: ['store-private', StoreId, UserId, ...]"
   B->>API: "POST/PUT/DELETE + cookie + X-CSRF: 1"
   alt "401 / Session Expired or Logout"
     B->>C: "Cancel in-flight requests and purge private/store-scoped cache"
   else "403 Authorization or CSRF Failure"
-    B->>B: "Show scoped error; retain session; do not purge whole session"
+    B->>B: "Show scoped error; retain valid same-store session; never confuse 403 body with audit code"
   else "Store Switch (slug A -> slug B) or Identity Change"
-    B->>C: "Cancel old-context fetches and remove previous store/user queries before rendering"
+    B->>C: "Cancel old-context fetches and remove previous store-private queries before rendering"
   end
 ```
 
 ### Mandatory Tenant Cache Invariants
-1. Include authoritative server-confirmed `StoreId` (and user context for private data) in query keys; never key private data solely by `{slug}` without resolving context.
-2. Never treat `{slug}` or cached `StoreId` as authorization.
-3. On store transition (`Store A -> Store B`), logout, `401`, or identity change: cancel in-flight requests (`AbortController`) and remove previous-context cache entries so late responses cannot repopulate stale UI.
-4. Do not persist sensitive tenant caches to `localStorage`/`sessionStorage`.
+1. Use `['store-public', normalizedStoreSlug, resource, params]` for anonymous storefront queries (`PublicStoreIdentityDto` does not expose `StoreId`).
+2. Use `['store-private', confirmedStoreId, userId, resource, params]` only after `GET /api/stores/{slug}/auth/me` confirms `StoreId` and `UserId`, and `['platform-private', userId, resource, params]` after `GET /api/platform/auth/me` confirms `UserId`.
+3. Never treat `{slug}` or cached `StoreId` as authorization.
+4. On store transition (`Store A -> Store B`), logout, `401`, or identity change: cancel in-flight requests (`AbortController`) and remove previous-context private cache entries so late responses cannot repopulate stale UI.
+5. Do not persist sensitive tenant caches to `localStorage`/`sessionStorage`.
 
 ---
 
@@ -235,4 +237,4 @@ sequenceDiagram
 
 1. **No live SPA or Playwright verification yet:** All frontend client requirements and browser test scenarios remain `Proposed` until a React application is implemented under an approved delivery work package.
 2. **Cross-origin / CORS expansion:** Any future move away from same-origin hosting (`ADR-007`) or introduction of credentialed CORS invalidates the custom-header-only assumption and requires a new threat assessment and owner decision (potentially adopting `IAntiforgery` synchronizer tokens).
-3. **Auth/me session identifier:** `/auth/me` currently returns `UserId`, `StoreId`, `Email`, `DisplayName`, `Role`, and `MfaRequiredForPlatformAccess`, not a separate opaque `SessionId`; frontend cache scoping uses confirmed `StoreId` + `UserId`.
+3. **Auth/me session identifier & shape:** Store `/auth/me` returns `{ UserId, StoreId, Email, DisplayName, Role }` (no `MfaRequiredForPlatformAccess` or `SessionId`), and Platform `/auth/me` returns `{ UserId, Email, DisplayName, Role, MfaEnrolled }` (no `StoreId` or `SessionId`); frontend cache scoping uses confirmed `StoreId` + `UserId` for stores and `UserId` for PlatformAdmin.
