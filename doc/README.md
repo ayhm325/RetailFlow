@@ -1,10 +1,10 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
-**الإصدار:** 1.2.0 (Code-Derived & Reconciled Baseline)  
-**تاريخ التحديث:** 2026-12-04
+**الإصدار:** 1.2.1 (Code-Derived & Reconciled Baseline + Frontend Architecture Contracts)  
+**تاريخ التحديث:** 2026-12-05
 **المستودع:** https://github.com/ayhm325/RetailFlow  
-**الفرع المرجعي:** `feature/wp-b-supply-chain`  
-**Commit المرجعي:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd` *(+ uncommitted local changes)*
+**الفرع المرجعي:** `main` (`docs/wp-fe-sec-01-session-csrf-contract` للحزمة الأمامية المقترحة)  
+**Commit المرجعي:** `2c014d80092560b6f7960c52a1e8961866b55e24` *(+ توثيق WP-FE-01 / WP-FE-SEC-01)*
 **حالة الوثائق:** Reviewed — Code-derived with Approved Product & Security Decisions (`ADR-007`, `ADR-009`, Stage 2 `D-01`..`D-08`)
 
 > هذه الحزمة أُنشئت انطلاقاً من الكود وإعدادات البناء والاختبارات في الـ commit أعلاه. لم يتم استخدام ملفات التوثيق الموجودة في المستودع كمصدر للحقيقة. عند التعارض، الكود هو دليل التنفيذ، والاختبارات دليل سلوك مختبَر، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.

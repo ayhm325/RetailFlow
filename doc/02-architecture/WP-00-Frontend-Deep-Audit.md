@@ -22,7 +22,7 @@ The decisive readiness issue is therefore implementation absence, not a defect i
 | Working tree before audit output | clean (`git status --short` produced no entries) |
 | Product runtime | ASP.NET Core Minimal API, .NET `net10.0`; four Product Host projects under `src/` |
 | Frontend project discovery | No `ClientApp/`; no tracked React/TypeScript/Vite/Tailwind/package manifest or frontend lockfile. Generated JavaScript under experimental Playwright artifacts is excluded from Product Host evidence. |
-| Documentation discrepancy | `doc/README.md` and `Repository-Baseline.md` still identify `feature/wp-b-supply-chain` / `1a20b7a`; code inspection is at the commit above. This report does not rewrite their historic baseline claim. |
+| Documentation alignment | Reconciled with `main @ 2c014d80092560b6f7960c52a1e8961866b55e24`; `doc/README.md` updated accordingly (historical `1a20b7a` records preserved where applicable). |
 | Governing decisions | ADR-007 is **Accepted** and makes same-origin React a target architecture. ADR-001–006 have mixed inferred/pending statuses in `doc/02-architecture/adr/README.md`; this audit makes no new decision. |
 
 Sources inspected include `doc/README.md`, `doc/00-governance/Repository-Baseline.md`, `doc/10-open-items/Production-Gaps-and-Decision-Backlog.md`, `doc/01-product/Implemented-Capabilities-and-Scope.md`, architecture/security documentation, ADR-007, endpoint source, and `.github/workflows/ci.yml`.
@@ -45,15 +45,15 @@ No frontend dependency is installed, so there is no version, duplication, licenc
 
 ```mermaid
 flowchart LR
-  B[Browser client\nNot implemented] -. target only .-> SPA[React SPA\nNot implemented]
-  SPA -. same-origin target .-> H[RetailFlow.Api Product Host]
-  H --> MW[ProductHostExtensions\nsecurity, auth, CSRF, static files]
-  H --> EP[Endpoint groups\npublic / auth / customer / merchant / platform]
-  EP --> APP[Application contracts]
-  H --> INF[Infrastructure]
-  APP --> DOM[Domain]
-  INF --> DB[(SQL Server)]
-  H -. conditional static serving/fallback .-> WWW[wwwroot/index.html\nNot present]
+  B["Browser client (Not implemented)"] -. "target only" .-> SPA["React SPA (Not implemented)"]
+  SPA -. "same-origin target" .-> H["RetailFlow.Api Product Host"]
+  H --> MW["ProductHostExtensions (security, auth, CSRF, static files)"]
+  H --> EP["Endpoint groups (public / auth / customer / merchant / platform)"]
+  EP --> APP["Application contracts"]
+  H --> INF["Infrastructure"]
+  APP --> DOM["Domain"]
+  INF --> DB[("SQL Server")]
+  H -. "conditional static serving/fallback" .-> WWW["wwwroot/index.html (Not present)"]
 ```
 
 `Program.cs` composes the Host and maps `MapAuthEndpoints`, `MapPublicCatalogEndpoints`, `MapMerchantEndpoints`, `MapCustomerOrderEndpoints`, `MapPlatformAdminEndpoints`, and `MapProductHostEndpoints`. No frontend entry point, provider, router, layout, feature module, shared component, client state, or API client relationship is present to map. `UseDefaultFiles`, `UseStaticFiles`, and `MapFallback` are conditional hosting support only: `MapProductHostEndpoints` returns 404 unless `wwwroot/index.html` exists and the navigation request qualifies.
