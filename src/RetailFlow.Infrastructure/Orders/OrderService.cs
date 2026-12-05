@@ -400,7 +400,7 @@ public sealed class OrderService : IOrderService
             await _dbContext.SaveChangesAsync(cancellationToken);
             return Map(order);
         }
-        catch (Exception ex) when (ex is DbUpdateConcurrencyException || IsRetryIdempotencyUniqueViolation(ex) || IsActiveAttemptUniqueViolation(ex))
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException || IsRetryIdempotencyUniqueViolation(ex) || IsActiveAttemptUniqueViolation(ex) || IsSqlDeadlock(ex))
         {
             _dbContext.ChangeTracker.Clear();
 
@@ -940,6 +940,19 @@ public sealed class OrderService : IOrderService
         dbEx.InnerException is SqlException sqlEx &&
         sqlEx.Number is 2601 or 2627 &&
         sqlEx.Message.Contains("UX_FulfillmentAttempts_StoreId_OrderId_Active", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSqlDeadlock(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException { Number: 1205 })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static async Task ReleaseOrderReservationsAsync(
         RetailFlowDbContext dbContext,
