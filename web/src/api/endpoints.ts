@@ -6,15 +6,19 @@ import type {
   CatalogProductDetailsDto,
   CatalogProductsResponse,
   CatalogSort,
+  CreateStoreCommand,
   FulfillmentMode,
   MerchantCategoryDto,
   MerchantDeliveryZoneDto,
   MerchantPagedProductsDto,
   MerchantProductDto,
   OrderDto,
+  PagedOrdersResponse,
+  PlatformStoreDto,
   ProductStatus,
   PublicDeliveryZonesResponse,
   PublicStoreIdentityDto,
+  RegisterCustomerResponse,
 } from './contracts';
 
 const enc = (value: string) => encodeURIComponent(value.trim());
@@ -80,7 +84,7 @@ export const storeAuthApi = {
     slug: string,
     payload: { email: string; displayName: string; password: string }
   ) =>
-    apiRequest<AuthenticatedUserDto>(`/api/stores/${enc(slug)}/auth/register`, {
+    apiRequest<RegisterCustomerResponse>(`/api/stores/${enc(slug)}/auth/register`, {
       method: 'POST',
       body: payload,
     }),
@@ -119,8 +123,13 @@ export const customerApi = {
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
 
-  getOrders: (slug: string, signal?: AbortSignal) =>
-    apiRequest<OrderDto[]>(`/api/stores/${enc(slug)}/orders`, { signal }),
+  getOrders: (slug: string, page = 1, pageSize = 20, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    return apiRequest<PagedOrdersResponse>(
+      `/api/stores/${enc(slug)}/orders?${query.toString()}`,
+      { signal }
+    );
+  },
 
   cancelOrder: (slug: string, orderId: string, reason?: string, version?: string) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/orders/${enc(orderId)}/cancel`, {
@@ -183,8 +192,13 @@ export const merchantApi = {
       headers: expectedVersion ? { 'If-Match': `"${expectedVersion}"` } : undefined,
     }),
 
-  getOrders: (slug: string, signal?: AbortSignal) =>
-    apiRequest<OrderDto[]>(`/api/stores/${enc(slug)}/merchant/orders`, { signal }),
+  getOrders: (slug: string, page = 1, pageSize = 20, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    return apiRequest<PagedOrdersResponse>(
+      `/api/stores/${enc(slug)}/merchant/orders?${query.toString()}`,
+      { signal }
+    );
+  },
 
   confirmOrder: (slug: string, orderId: string, version?: string) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/confirm`, {
@@ -218,12 +232,8 @@ export const platformApi = {
 
   logout: () => apiRequest<void>('/api/platform/auth/logout', { method: 'POST' }),
 
-  createStore: (payload: {
-    name: string;
-    slug: string;
-    storeType: number;
-    currencyCode: string;
-  }) => apiRequest<{ id: string; slug: string; name: string }>('/api/platform/stores', { method: 'POST', body: payload }),
+  createStore: (payload: CreateStoreCommand) =>
+    apiRequest<PlatformStoreDto>('/api/platform/stores', { method: 'POST', body: payload }),
 
   approveStore: (storeId: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/approve`, { method: 'POST' }),

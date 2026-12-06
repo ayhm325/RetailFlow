@@ -18,6 +18,7 @@ interface StoreAuthPageProps {
 
 export function StoreAuthPage({ slug, onAuthenticated, onNavigate }: StoreAuthPageProps) {
   const { isAr } = useAppPreferences();
+  const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -26,6 +27,7 @@ export function StoreAuthPage({ slug, onAuthenticated, onNavigate }: StoreAuthPa
   const [regPassword, setRegPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
+  const [regConfirmation, setRegConfirmation] = useState<string | null>(null);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -62,14 +64,15 @@ export function StoreAuthPage({ slug, onAuthenticated, onNavigate }: StoreAuthPa
     }
     setSubmitting(true);
     setError(null);
+    setRegConfirmation(null);
     try {
-      const user = await storeAuthApi.register(slug, {
+      const res = await storeAuthApi.register(slug, {
         displayName: regName.trim(),
         email: regEmail.trim(),
         password: regPassword,
       });
-      onAuthenticated(user);
-      onNavigate(`/s/${encodeURIComponent(slug)}`);
+      setRegPassword('');
+      setRegConfirmation(res.message);
     } catch (err) {
       setError(err as ApiError);
     } finally {
@@ -88,8 +91,29 @@ export function StoreAuthPage({ slug, onAuthenticated, onNavigate }: StoreAuthPa
         </CardHeader>
         <CardContent className="space-y-4">
           <ApiErrorBanner error={error} />
+          {regConfirmation && (
+            <div
+              role="status"
+              className="space-y-2 rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg p-3 text-sm text-ok-ink"
+            >
+              <p className="font-semibold">{regConfirmation}</p>
+              <p className="text-xs">
+                {isAr
+                  ? 'بعد تأكيد البريد الإلكتروني، يمكنك تسجيل الدخول بحسابك.'
+                  : 'After confirming your email, sign in with your account.'}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setActiveTab('login')}
+              >
+                {isAr ? 'الانتقال إلى تسجيل الدخول' : 'Go to Sign In'}
+              </Button>
+            </div>
+          )}
 
-          <Tabs defaultValue="login">
+          <Tabs value={activeTab} onValueChange={v => setActiveTab(v as 'login' | 'register')}>
             <TabsList className="w-full">
               <TabsTrigger value="login" className="flex-1">
                 {isAr ? 'تسجيل الدخول' : 'Sign In'}

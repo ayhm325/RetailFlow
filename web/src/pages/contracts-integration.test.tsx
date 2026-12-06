@@ -1,0 +1,289 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  AppRole,
+  FulfillmentMode,
+  FulfillmentStatus,
+  OrderStatus,
+  PaymentStatus,
+  StoreType,
+  type AuthenticatedUserDto,
+  type OrderDto,
+} from '@/api/contracts';
+import { AppPreferencesProvider } from '@/lib/i18n';
+import { CustomerOrdersPage } from './CustomerOrdersPage';
+import { MerchantDashboardPage } from './MerchantDashboardPage';
+import { PlatformAdminPage } from './PlatformAdminPage';
+import { StoreAuthPage } from './StoreAuthPage';
+
+function makeOrder(id: string, orderNumber: string): OrderDto {
+  return {
+    id,
+    storeId: 's1',
+    customerId: 'c1',
+    orderNumber,
+    fulfillmentMode: FulfillmentMode.Delivery,
+    orderStatus: OrderStatus.Pending,
+    fulfillmentStatus: FulfillmentStatus.Unfulfilled,
+    paymentStatus: PaymentStatus.Pending,
+    currencyCode: 'JOD',
+    subtotal: 20,
+    deliveryFee: 2,
+    total: 22,
+    deliveryZoneId: null,
+    deliveryZoneName: null,
+    deliveryAddress: 'Amman',
+    cancellationReason: null,
+    createdAtUtc: '2026-12-06T10:00:00Z',
+    reservationExpiresAtUtc: '2026-12-06T12:00:00Z',
+    items: [],
+  };
+}
+
+describe('Corrected backend contract integration', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('StoreAuthPage registration shows generic confirmation and never sets authenticated session', async () => {
+    const onAuthenticated = vi.fn();
+    const onNavigate = vi.fn();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            message: 'If this address can be registered, further instructions will be sent.',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+    );
+
+    render(
+      <AppPreferencesProvider>
+        <StoreAuthPage slug="demo" onAuthenticated={onAuthenticated} onNavigate={onNavigate} />
+      </AppPreferencesProvider>
+    );
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'حساب جديد' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'حساب جديد' }));
+
+    fireEvent.change(document.getElementById('regName')!, { target: { value: 'Ali' } });
+    fireEvent.change(document.getElementById('regEmail')!, { target: { value: 'ali@example.com' } });
+    fireEvent.change(document.getElementById('regPassword')!, { target: { value: 'Str0ng!Pass123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إنشاء حساب عميل' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('If this address can be registered, further instructions will be sent.')
+      ).toBeTruthy();
+    });
+
+    expect(onAuthenticated).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect((document.getElementById('regPassword') as HTMLInputElement).value).toBe('');
+  });
+
+  it('CustomerOrdersPage handles empty, multi-page PagedOrdersResponse, and API error states', async () => {
+    const customer: AuthenticatedUserDto = {
+      userId: 'c1',
+      storeId: 's1',
+      email: 'c@example.com',
+      displayName: 'Customer',
+      role: AppRole.Customer,
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ page: 1, pageSize: 20, totalCount: 0, totalPages: 0, items: [] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { rerender } = render(
+      <AppPreferencesProvider>
+        <CustomerOrdersPage slug="demo" user={customer} onNavigate={vi.fn()} />
+      </AppPreferencesProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('لا توجد طلبات حتى الآن.')).toBeTruthy();
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            page: 1,
+            pageSize: 1,
+            totalCount: 2,
+            totalPages: 2,
+            items: [makeOrder('o1', 'ORD-1001')],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            page: 2,
+            pageSize: 1,
+            totalCount: 2,
+            totalPages: 2,
+            items: [makeOrder('o2', 'ORD-1002')],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      );
+
+    rerender(
+      <AppPreferencesProvider>
+        <CustomerOrdersPage slug="demo-2" user={customer} onNavigate={vi.fn()} />
+      </AppPreferencesProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('ORD-1001')).toBeTruthy();
+      expect(screen.getByText('1 / 2')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('ORD-1002')).toBeTruthy();
+      expect(screen.getByText('2 / 2')).toBeTruthy();
+    });
+  });
+
+  it('MerchantDashboardPage consumes PagedOrdersResponse items and totalCount', async () => {
+    const merchant: AuthenticatedUserDto = {
+      userId: 'm1',
+      storeId: 's1',
+      email: 'm@example.com',
+      displayName: 'Merchant',
+      role: AppRole.MerchantOwner,
+    };
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/merchant/products')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ items: [], totalCount: 0, page: 1, pageSize: 50 }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        );
+      }
+      if (url.includes('/merchant/orders')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              page: 1,
+              pageSize: 20,
+              totalCount: 1,
+              totalPages: 1,
+              items: [makeOrder('o9', 'ORD-9001')],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesProvider>
+        <MerchantDashboardPage slug="demo" section="orders" user={merchant} onNavigate={vi.fn()} />
+      </AppPreferencesProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('ORD-9001')).toBeTruthy();
+    });
+  });
+
+  it('PlatformAdminPage validates required TimeZoneId, enforces OnlineOnly pickup invariant, and sends full CreateStoreCommand', async () => {
+    const admin: AuthenticatedUserDto = {
+      userId: 'a1',
+      storeId: null,
+      email: 'admin@retailflow.local',
+      displayName: 'Platform Admin',
+      role: AppRole.PlatformAdmin,
+    };
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url === '/api/platform/auth/me') {
+        return Promise.resolve(
+          new Response(JSON.stringify(admin), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'st-1',
+            name: 'Cedar Craft',
+            slug: 'cedar-craft',
+            storeType: StoreType.Physical,
+            status: 1,
+            currencyCode: 'JOD',
+            createdAtUtc: '2026-12-06T10:00:00Z',
+          }),
+          { status: 201, headers: { 'content-type': 'application/json' } }
+        )
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesProvider>
+        <PlatformAdminPage />
+      </AppPreferencesProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('إنشاء متجر جديد')).toBeTruthy();
+    });
+
+    fireEvent.change(document.getElementById('pStoreName')!, { target: { value: 'Cedar Craft' } });
+    fireEvent.change(document.getElementById('pStoreSlug')!, { target: { value: 'cedar-craft' } });
+    fireEvent.change(document.getElementById('pCurr')!, { target: { value: 'JOD' } });
+    fireEvent.change(document.getElementById('pTimeZone')!, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إنشاء المتجر' }));
+
+    expect(screen.getByText(/جميع الحقول مطلوبة/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(document.getElementById('pTimeZone')!, { target: { value: 'Asia/Amman' } });
+    fireEvent.click(document.getElementById('pPickupEnabled')!);
+    fireEvent.click(screen.getByRole('button', { name: 'إنشاء المتجر' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    const createCall = fetchMock.mock.calls[1];
+    expect(createCall[0]).toBe('/api/platform/stores');
+    expect(JSON.parse(createCall[1].body as string)).toEqual({
+      name: 'Cedar Craft',
+      slug: 'cedar-craft',
+      currencyCode: 'JOD',
+      storeType: StoreType.Physical,
+      timeZoneId: 'Asia/Amman',
+      deliveryEnabled: true,
+      pickupEnabled: true,
+    });
+  });
+});

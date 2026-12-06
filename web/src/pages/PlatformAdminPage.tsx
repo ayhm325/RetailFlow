@@ -25,11 +25,14 @@ export function PlatformAdminPage() {
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [storeName, setStoreName] = useState('');
   const [storeSlug, setStoreSlug] = useState('');
-  const [currencyCode, setCurrencyCode] = useState('JOD');
+  const [currencyCode, setCurrencyCode] = useState('');
+  const [timeZoneId, setTimeZoneId] = useState('');
   const [storeType, setStoreType] = useState<StoreType>(StoreType.Physical);
+  const [deliveryEnabled, setDeliveryEnabled] = useState(true);
+  const [pickupEnabled, setPickupEnabled] = useState(false);
   const [targetStoreId, setTargetStoreId] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
+  const [error, setError] = useState<ApiError | string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,12 +66,40 @@ export function PlatformAdminPage() {
     e.preventDefault();
     setError(null);
     setStatusMsg(null);
+
+    const trimmedName = storeName.trim();
+    const trimmedSlug = storeSlug.trim().toLowerCase();
+    const trimmedCurrency = currencyCode.trim().toUpperCase();
+    const trimmedTz = timeZoneId.trim();
+    const effectivePickup = storeType === StoreType.OnlineOnly ? false : pickupEnabled;
+
+    if (!trimmedName || !trimmedSlug || !/^[A-Z]{3}$/.test(trimmedCurrency) || !trimmedTz) {
+      setError(
+        isAr
+          ? 'جميع الحقول مطلوبة: الاسم، المعرف (Slug)، رمز العملة من 3 أحرف، والمنطقة الزمنية (TimeZoneId).'
+          : 'Name, slug, 3-letter currency code, and TimeZoneId are required.'
+      );
+      return;
+    }
+
+    if (storeType === StoreType.OnlineOnly && pickupEnabled) {
+      setError(
+        isAr
+          ? 'المتاجر الإلكترونية فقط (OnlineOnly) لا يمكنها تفعيل الاستلام من المتجر.'
+          : 'OnlineOnly stores cannot enable pickup.'
+      );
+      return;
+    }
+
     try {
       const created = await platformApi.createStore({
-        name: storeName.trim(),
-        slug: storeSlug.trim().toLowerCase(),
-        currencyCode: currencyCode.trim().toUpperCase(),
+        name: trimmedName,
+        slug: trimmedSlug,
+        currencyCode: trimmedCurrency,
         storeType,
+        timeZoneId: trimmedTz,
+        deliveryEnabled,
+        pickupEnabled: effectivePickup,
       });
       setTargetStoreId(created.id);
       setStatusMsg(`${isAr ? 'تم إنشاء المتجر:' : 'Created store:'} ${created.slug} (${created.id})`);
@@ -155,13 +186,27 @@ export function PlatformAdminPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label htmlFor="pCurr">{isAr ? 'العملة' : 'Currency'}</Label>
-                  <Input id="pCurr" dir="ltr" value={currencyCode} onChange={e => setCurrencyCode(e.target.value)} required />
+                  <Label htmlFor="pCurr">{isAr ? 'العملة (ISO)' : 'Currency (ISO)'}</Label>
+                  <Input
+                    id="pCurr"
+                    dir="ltr"
+                    placeholder="JOD"
+                    value={currencyCode}
+                    onChange={e => setCurrencyCode(e.target.value)}
+                    required
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>{isAr ? 'النوع' : 'Type'}</Label>
-                  <Select value={String(storeType)} onValueChange={v => setStoreType(Number(v) as StoreType)}>
-                    <SelectTrigger>
+                  <Select
+                    value={String(storeType)}
+                    onValueChange={v => {
+                      const next = Number(v) as StoreType;
+                      setStoreType(next);
+                      if (next === StoreType.OnlineOnly) setPickupEnabled(false);
+                    }}
+                  >
+                    <SelectTrigger aria-label={isAr ? 'نوع المتجر' : 'Store Type'}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -170,6 +215,38 @@ export function PlatformAdminPage() {
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pTimeZone">{isAr ? 'المنطقة الزمنية (TimeZoneId)' : 'TimeZoneId'}</Label>
+                <Input
+                  id="pTimeZone"
+                  dir="ltr"
+                  placeholder="Asia/Amman"
+                  value={timeZoneId}
+                  onChange={e => setTimeZoneId(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex flex-wrap gap-4 pt-1 text-sm">
+                <label className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    id="pDeliveryEnabled"
+                    type="checkbox"
+                    checked={deliveryEnabled}
+                    onChange={e => setDeliveryEnabled(e.target.checked)}
+                  />
+                  <span>{isAr ? 'تفعيل التوصيل' : 'Delivery Enabled'}</span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    id="pPickupEnabled"
+                    type="checkbox"
+                    checked={storeType === StoreType.OnlineOnly ? false : pickupEnabled}
+                    disabled={storeType === StoreType.OnlineOnly}
+                    onChange={e => setPickupEnabled(e.target.checked)}
+                  />
+                  <span>{isAr ? 'تفعيل الاستلام من المتجر' : 'Pickup Enabled'}</span>
+                </label>
               </div>
               <Button type="submit" className="w-full">
                 {isAr ? 'إنشاء المتجر' : 'Create Store'}

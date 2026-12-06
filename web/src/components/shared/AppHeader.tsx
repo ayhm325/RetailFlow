@@ -24,15 +24,15 @@ export function AppHeader({
   const { isAr, density, toggleLang, toggleDensity } = useAppPreferences();
 
   return (
-    <header className="rf-specular-interactive sticky top-0 z-30 border-b border-border bg-card/90 px-4 py-3 backdrop-blur-md sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] px-4 py-3 text-[var(--sidebar-fg)] backdrop-blur-md sm:px-6">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => onNavigate(slug ? `/s/${encodeURIComponent(slug)}` : '/')}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-control)] px-2 py-1 text-base font-bold text-foreground hover:bg-well"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-control)] px-2 py-1 text-base font-bold text-[var(--sidebar-fg)] transition-colors hover:bg-[var(--sidebar-hover)] focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--specular-rim)]"
           >
-            <Store className="size-5 text-primary" aria-hidden="true" />
+            <Store className="size-5 text-[var(--specular-rim)]" aria-hidden="true" />
             <span>{store?.storeName ?? 'RetailFlow'}</span>
           </button>
 
@@ -41,6 +41,11 @@ export function AppHeader({
               <Button
                 size="sm"
                 variant={activePath === `/s/${slug}` ? 'default' : 'ghost'}
+                className={
+                  activePath === `/s/${slug}`
+                    ? undefined
+                    : 'text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]'
+                }
                 onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
               >
                 {isAr ? 'الكتالوج' : 'Catalog'}
@@ -48,6 +53,11 @@ export function AppHeader({
               <Button
                 size="sm"
                 variant={activePath === `/s/${slug}/cart` ? 'default' : 'ghost'}
+                className={
+                  activePath === `/s/${slug}/cart`
+                    ? undefined
+                    : 'text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]'
+                }
                 onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/cart`)}
               >
                 <ShoppingCart className="size-4" aria-hidden="true" />
@@ -57,6 +67,11 @@ export function AppHeader({
                 <Button
                   size="sm"
                   variant={activePath === `/s/${slug}/orders` ? 'default' : 'ghost'}
+                  className={
+                    activePath === `/s/${slug}/orders`
+                      ? undefined
+                      : 'text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]'
+                  }
                   onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/orders`)}
                 >
                   {isAr ? 'طلباتي' : 'My Orders'}
@@ -65,7 +80,12 @@ export function AppHeader({
               {user?.role === AppRole.MerchantOwner && (
                 <Button
                   size="sm"
-                  variant={activePath.startsWith(`/s/${slug}/merchant`) ? 'secondary' : 'outline'}
+                  variant={activePath.startsWith(`/s/${slug}/merchant`) ? 'default' : 'ghost'}
+                  className={
+                    activePath.startsWith(`/s/${slug}/merchant`)
+                      ? undefined
+                      : 'border border-[var(--sidebar-border)] text-[var(--sidebar-active-fg)] hover:bg-[var(--sidebar-hover)]'
+                  }
                   onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/merchant`)}
                 >
                   {isAr ? 'لوحة التاجر' : 'Merchant'}
@@ -76,7 +96,13 @@ export function AppHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button id="btnDensity" variant="outline" size="sm" onClick={toggleDensity}>
+          <Button
+            id="btnDensity"
+            variant="ghost"
+            size="sm"
+            className="border border-[var(--sidebar-border)] text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]"
+            onClick={toggleDensity}
+          >
             {density === 'sculpted'
               ? isAr
                 ? 'المنحوت'
@@ -85,7 +111,13 @@ export function AppHeader({
                 ? 'التحريري'
                 : 'Editorial'}
           </Button>
-          <Button id="btnLang" variant="outline" size="sm" onClick={toggleLang}>
+          <Button
+            id="btnLang"
+            variant="ghost"
+            size="sm"
+            className="border border-[var(--sidebar-border)] text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]"
+            onClick={toggleLang}
+          >
             {isAr ? 'EN' : 'AR'}
           </Button>
 
@@ -99,7 +131,12 @@ export function AppHeader({
             <div className="flex items-center gap-2">
               <Badge variant="secondary">{user.displayName}</Badge>
               {onLogout && (
-                <Button size="sm" variant="ghost" onClick={onLogout}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]"
+                  onClick={onLogout}
+                >
                   {isAr ? 'خروج' : 'Sign Out'}
                 </Button>
               )}

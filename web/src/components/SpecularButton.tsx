@@ -432,8 +432,8 @@ const SpecularButton = ({
       const pull = 1 - Math.min(0.35 * (height / 2), Math.hypot(rimX, rimY)) / Math.max(Math.hypot(rimX, rimY), 0.0001);
       gl.uniform1f(uniforms.uSpot, state.spot);
       gl.uniform2f(uniforms.uEntry, rimX * pull * scaleX, rimY * pull * scaleY);
-      gl.uniform3fv(uniforms.uLineColor, toRgb(s.lineColor, [0.97, 0.89, 0.79]));
-      gl.uniform3fv(uniforms.uBaseColor, toRgb(s.baseColor, [0.56, 0.47, 0.36]));
+      gl.uniform3fv(uniforms.uLineColor, toRgb(s.lineColor, [0.96, 0.87, 0.76]));
+      gl.uniform3fv(uniforms.uBaseColor, toRgb(s.baseColor, [0.70, 0.45, 0.30]));
       gl.uniform1f(uniforms.uIntensity, s.intensity * (state.level + state.press * 0.8));
       gl.uniform2f(uniforms.uWindow, s.shineSize / 360 + state.press * 0.06, s.shineFade / 360 + 0.0001);
       gl.uniform1f(uniforms.uThickness, s.thickness);

@@ -214,7 +214,42 @@ describe('SpecularButton & Button effect integration', () => {
       expect(gl.createBuffer.mock.calls.length).toBe(initialBuffers + 1);
       expect(gl.createVertexArray.mock.calls.length).toBe(initialVaos + 1);
 
+      act(() => {
+        canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      });
+      expect(btn.getAttribute('data-specular-fallback')).toBe('true');
+
+      act(() => {
+        canvas.dispatchEvent(new Event('webglcontextrestored'));
+      });
+      expect(btn.getAttribute('data-specular-fallback')).toBe('false');
+      expect(gl.createProgram.mock.calls.length).toBe(initialPrograms + 2);
+
       unmount();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+    }
+  });
+
+  it('cleans up compiled vertex shader when fragment compilation fails', () => {
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const { gl } = createMockWebGL2({
+      getShaderParameter: vi
+        .fn()
+        .mockReturnValueOnce(true)
+        .mockReturnValueOnce(false)
+    });
+
+    HTMLCanvasElement.prototype.getContext = vi.fn((type: string) =>
+      type === 'webgl2' ? (gl as unknown as WebGL2RenderingContext) : null
+    ) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+    try {
+      render(<SpecularButton>Shader Fail</SpecularButton>);
+      const btn = screen.getByRole('button', { name: 'Shader Fail' });
+      expect(btn.getAttribute('data-specular-fallback')).toBe('true');
+      expect(gl.deleteShader).toHaveBeenCalledTimes(2);
+      expect(gl.createProgram).not.toHaveBeenCalled();
     } finally {
       HTMLCanvasElement.prototype.getContext = origGetContext;
     }

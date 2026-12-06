@@ -65,6 +65,10 @@ export interface ProblemDetails {
   errors?: Record<string, string[]>;
 }
 
+export interface RegisterCustomerResponse {
+  message: string;
+}
+
 export interface AuthenticatedUserDto {
   userId: string;
   storeId: string | null;
@@ -204,6 +208,36 @@ export interface OrderDto {
   reservationExpiresAtUtc: string;
   items: OrderItemDto[];
   version?: string;
+}
+
+export interface PagedOrdersResponse {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  items: OrderDto[];
+}
+
+export interface CreateStoreCommand {
+  name: string;
+  slug: string;
+  storeType: StoreType;
+  currencyCode: string;
+  timeZoneId: string;
+  deliveryEnabled: boolean;
+  pickupEnabled: boolean;
+  publicAddress?: string | null;
+  fulfillmentAddress?: string | null;
+}
+
+export interface PlatformStoreDto {
+  id: string;
+  name: string;
+  slug: string;
+  storeType: StoreType;
+  status: number;
+  currencyCode: string;
+  createdAtUtc: string;
 }
 
 export interface MerchantCategoryDto {

@@ -18,7 +18,6 @@ export default defineConfig({
       "/api": {
         target: process.env.RETAILFLOW_API_ORIGIN ?? "https://localhost:56062",
         changeOrigin: false,
-        secure: false,
       },
     },
   },

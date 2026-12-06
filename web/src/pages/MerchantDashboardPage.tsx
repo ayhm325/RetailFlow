@@ -10,7 +10,7 @@ import {
   type MerchantCategoryDto,
   type MerchantDeliveryZoneDto,
   type MerchantProductDto,
-  type OrderDto,
+  type PagedOrdersResponse,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import { MerchantSidebar, type MerchantNavItem } from '@/components/navigation/MerchantSidebar';
@@ -62,7 +62,8 @@ export function MerchantDashboardPage({
   const { isAr, locale } = useAppPreferences();
   const [products, setProducts] = useState<MerchantProductDto[]>([]);
   const [categories, setCategories] = useState<MerchantCategoryDto[]>([]);
-  const [orders, setOrders] = useState<OrderDto[]>([]);
+  const [ordersPage, setOrdersPage] = useState<PagedOrdersResponse | null>(null);
+  const [ordersPageNum, setOrdersPageNum] = useState(1);
   const [zones, setZones] = useState<MerchantDeliveryZoneDto[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
@@ -95,7 +96,7 @@ export function MerchantDashboardPage({
         controller.signal
       ),
       merchantApi.getCategories(slug, controller.signal),
-      merchantApi.getOrders(slug, controller.signal),
+      merchantApi.getOrders(slug, ordersPageNum, 20, controller.signal),
       merchantApi.getDeliveryZones(slug, controller.signal),
     ])
       .then(([prodRes, catRes, ordRes, zoneRes]) => {
@@ -103,7 +104,7 @@ export function MerchantDashboardPage({
         setProducts(prodRes.items);
         setCategories(catRes);
         setProdCategoryId(prev => prev || catRes[0]?.id || '');
-        setOrders(ordRes);
+        setOrdersPage(ordRes);
         setZones(zoneRes);
         setError(null);
       })
@@ -114,7 +115,7 @@ export function MerchantDashboardPage({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [slug, isMerchant, statusFilter, reloadTick]);
+  }, [slug, isMerchant, statusFilter, ordersPageNum, reloadTick]);
 
   if (!user || !isMerchant) {
     return (
@@ -215,7 +216,9 @@ export function MerchantDashboardPage({
             <Card interactive>
               <CardHeader>
                 <CardDescription>{isAr ? 'الطلبات' : 'Orders'}</CardDescription>
-                <CardTitle className="text-2xl">{formatNumber(orders.length, locale)}</CardTitle>
+                <CardTitle className="text-2xl">
+                  {formatNumber(ordersPage?.totalCount ?? 0, locale)}
+                </CardTitle>
               </CardHeader>
             </Card>
             <Card interactive>
@@ -229,24 +232,34 @@ export function MerchantDashboardPage({
 
         {section === 'orders' && (
           <Card>
-            <CardHeader>
+            <CardHeader className="flex-row items-center justify-between">
               <CardTitle>{isAr ? 'إدارة الطلبات' : 'Order Management'}</CardTitle>
+              {ordersPage && (
+                <span className="text-xs text-muted-foreground">
+                  {formatNumber(ordersPage.totalCount, locale)} {isAr ? 'طلب' : 'orders'}
+                </span>
+              )}
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
               {loading ? (
                 <p className="text-sm text-muted-foreground">{isAr ? 'جارٍ التحميل...' : 'Loading...'}</p>
+              ) : !ordersPage || ordersPage.items.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  {isAr ? 'لا توجد طلبات حتى الآن.' : 'No orders yet.'}
+                </p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{isAr ? 'رقم الطلب' : 'Order #'}</TableHead>
-                      <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
-                      <TableHead>{isAr ? 'الإجمالي' : 'Total'}</TableHead>
-                      <TableHead>{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {orders.map(o => (
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{isAr ? 'رقم الطلب' : 'Order #'}</TableHead>
+                        <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                        <TableHead>{isAr ? 'الإجمالي' : 'Total'}</TableHead>
+                        <TableHead>{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {ordersPage.items.map(o => (
                       <TableRow key={o.id}>
                         <TableCell className="font-mono font-semibold">
                           <bdi dir="ltr">{o.orderNumber}</bdi>
@@ -297,8 +310,33 @@ export function MerchantDashboardPage({
                         </TableCell>
                       </TableRow>
                     ))}
-                  </TableBody>
-                </Table>
+                    </TableBody>
+                  </Table>
+
+                  {ordersPage.totalPages > 1 && (
+                    <div className="flex items-center justify-center gap-3">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={ordersPageNum <= 1}
+                        onClick={() => setOrdersPageNum(p => Math.max(1, p - 1))}
+                      >
+                        {isAr ? 'السابق' : 'Previous'}
+                      </Button>
+                      <span className="text-sm font-medium">
+                        {formatNumber(ordersPage.page, locale)} / {formatNumber(ordersPage.totalPages, locale)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={ordersPageNum >= ordersPage.totalPages}
+                        onClick={() => setOrdersPageNum(p => p + 1)}
+                      >
+                        {isAr ? 'التالي' : 'Next'}
+                      </Button>
+                    </div>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
