@@ -1,0 +1,442 @@
+import { useState, type FormEvent } from 'react';
+import type { ApiError } from '@/api/client';
+import type { AuthenticatedUserDto } from '@/api/contracts';
+import { storeAuthApi } from '@/api/endpoints';
+import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useAppPreferences } from '@/lib/app-preferences';
+import './Login.css';
+
+export interface LoginProps {
+  slug: string;
+  onAuthenticated: (user: AuthenticatedUserDto) => void;
+  onNavigate: (to: string) => void;
+}
+
+export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
+  const { isAr } = useAppPreferences();
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [showRecovery, setShowRecovery] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<ApiError | string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const isRegister = mode === 'register';
+
+  const switchMode = (next: 'login' | 'register') => {
+    setMode(next);
+    setError(null);
+    setFeedback(null);
+  };
+
+  const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!loginEmail.trim() || !loginPassword) {
+      setError(
+        isAr
+          ? 'البريد الإلكتروني وكلمة المرور مطلوبان.'
+          : 'Email and password are required.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const user = await storeAuthApi.login(slug, {
+        email: loginEmail.trim(),
+        password: loginPassword,
+        twoFactorCode: twoFactorCode.trim() || undefined,
+        recoveryCode: recoveryCode.trim() || undefined,
+      });
+      onAuthenticated(user);
+      onNavigate(`/s/${encodeURIComponent(slug)}`);
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRegister = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!regName.trim() || !regEmail.trim() || !regPassword) {
+      setError(
+        isAr
+          ? 'الاسم والبريد الإلكتروني وكلمة المرور مطلوبة.'
+          : 'Display name, email, and password are required.'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const res = await storeAuthApi.register(slug, {
+        displayName: regName.trim(),
+        email: regEmail.trim(),
+        password: regPassword,
+      });
+      setRegPassword('');
+      setFeedback(res.message);
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const targetEmail = (forgotEmail || loginEmail).trim();
+    if (!targetEmail) {
+      setError(isAr ? 'أدخل البريد الإلكتروني أولاً.' : 'Enter your email address first.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await storeAuthApi.forgotPassword(slug, { email: targetEmail });
+      setFeedback(res.message);
+      setShowForgot(false);
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="rf-auth-page">
+      <section
+        className={`rf-auth-card${isRegister ? ' is-register' : ''}`}
+        aria-label={isAr ? 'بوابة حساب المتجر' : 'Store Account Portal'}
+      >
+        <div className="rf-auth-card-bg" aria-hidden="true" />
+
+        {/* Welcome Hero: Login Active */}
+        <div
+          className="rf-auth-hero rf-auth-hero--login"
+          aria-hidden={isRegister}
+          inert={isRegister ? true : undefined}
+        >
+          <span className="rf-auth-hero-eyebrow">
+            <bdi dir="ltr">{slug}</bdi>
+          </span>
+          <h1 className="rf-auth-hero-title">
+            {isAr ? 'أهلاً بعودتك إلى متجرك' : 'Welcome back to your store'}
+          </h1>
+          <p className="rf-auth-hero-copy">
+            {isAr
+              ? 'سجّل الدخول لمتابعة طلباتك وإدارة سلة التسوق أو الانتقال إلى لوحة التاجر.'
+              : 'Sign in to track your orders, manage your cart, or access your merchant workspace.'}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            className="border border-[var(--sidebar-border)] text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]"
+            onClick={() => switchMode('register')}
+          >
+            {isAr ? 'إنشاء حساب جديد' : 'Create an account'}
+          </Button>
+        </div>
+
+        {/* Welcome Hero: Register Active */}
+        <div
+          className="rf-auth-hero rf-auth-hero--register"
+          aria-hidden={!isRegister}
+          inert={!isRegister ? true : undefined}
+        >
+          <span className="rf-auth-hero-eyebrow">
+            <bdi dir="ltr">{slug}</bdi>
+          </span>
+          <h2 className="rf-auth-hero-title">
+            {isAr ? 'انضم إلى عملاء المتجر' : 'Join the storefront'}
+          </h2>
+          <p className="rf-auth-hero-copy">
+            {isAr
+              ? 'أنشئ حساب عميل جديد لإتمام الطلبات بسهولة ومتابعة حالة التوصيل.'
+              : 'Create a customer account to place COD orders and follow delivery status.'}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            className="border border-[var(--sidebar-border)] text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]"
+            onClick={() => switchMode('login')}
+          >
+            {isAr ? 'لدي حساب بالفعل' : 'Already have an account'}
+          </Button>
+        </div>
+
+        {/* Login Form Panel */}
+        <div
+          className="rf-auth-form rf-auth-form--login"
+          aria-hidden={isRegister}
+          inert={isRegister ? true : undefined}
+        >
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold text-foreground">
+              {isAr ? 'تسجيل الدخول' : 'Sign In'}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {isAr ? 'استخدم بريدك الإلكتروني وكلمة المرور' : 'Enter your credentials to continue'}
+            </p>
+          </div>
+
+          {!isRegister && <ApiErrorBanner error={error} />}
+          {!isRegister && feedback && (
+            <div
+              role="status"
+              className="rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg p-3 text-xs font-semibold text-ok-ink"
+            >
+              {feedback}
+            </div>
+          )}
+
+          {showForgot ? (
+            <form onSubmit={handleForgotPassword} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="forgotEmail">
+                  {isAr ? 'البريد الإلكتروني للاستعادة' : 'Recovery Email'}
+                </Label>
+                <Input
+                  id="forgotEmail"
+                  type="email"
+                  dir="ltr"
+                  autoComplete="email"
+                  value={forgotEmail}
+                  onChange={e => setForgotEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={submitting}>
+                  {submitting
+                    ? isAr
+                      ? 'جارٍ الإرسال...'
+                      : 'Sending...'
+                    : isAr
+                      ? 'إرسال رابط الاستعادة'
+                      : 'Send reset link'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setShowForgot(false)}
+                >
+                  {isAr ? 'رجوع' : 'Back'}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="loginEmail">{isAr ? 'البريد الإلكتروني' : 'Email'}</Label>
+                <Input
+                  id="loginEmail"
+                  type="email"
+                  dir="ltr"
+                  autoComplete="email"
+                  value={loginEmail}
+                  onChange={e => setLoginEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="loginPassword">{isAr ? 'كلمة المرور' : 'Password'}</Label>
+                <Input
+                  id="loginPassword"
+                  type="password"
+                  dir="ltr"
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={e => setLoginPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="login2fa">
+                  {isAr ? 'رمز التحقق الثنائي (اختياري)' : '2FA Code (optional)'}
+                </Label>
+                <Input
+                  id="login2fa"
+                  dir="ltr"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={twoFactorCode}
+                  onChange={e => setTwoFactorCode(e.target.value)}
+                />
+              </div>
+
+              {showRecovery && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="loginRecoveryCode">
+                    {isAr ? 'رمز الاسترداد (Recovery Code)' : 'Recovery Code'}
+                  </Label>
+                  <Input
+                    id="loginRecoveryCode"
+                    dir="ltr"
+                    value={recoveryCode}
+                    onChange={e => setRecoveryCode(e.target.value)}
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setShowRecovery(r => !r)}
+                  className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {showRecovery
+                    ? isAr
+                      ? 'إخفاء رمز الاسترداد'
+                      : 'Hide recovery code'
+                    : isAr
+                      ? 'استخدام رمز استرداد'
+                      : 'Use recovery code'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotEmail(loginEmail);
+                    setShowForgot(true);
+                  }}
+                  className="cursor-pointer font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                </button>
+              </div>
+
+              <Button
+                type="submit"
+                effect="specular"
+                className="w-full"
+                disabled={submitting}
+              >
+                {submitting
+                  ? isAr
+                    ? 'جارٍ الدخول...'
+                    : 'Signing in...'
+                  : isAr
+                    ? 'دخول'
+                    : 'Sign In'}
+              </Button>
+            </form>
+          )}
+        </div>
+
+        {/* Register Form Panel */}
+        <div
+          className="rf-auth-form rf-auth-form--register"
+          aria-hidden={!isRegister}
+          inert={!isRegister ? true : undefined}
+        >
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold text-foreground">
+              {isAr ? 'حساب عميل جديد' : 'Create Customer Account'}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {isAr
+                ? 'سيتم إرسال تعليمات التأكيد إلى بريدك الإلكتروني'
+                : 'Confirmation instructions will be sent to your email'}
+            </p>
+          </div>
+
+          {isRegister && <ApiErrorBanner error={error} />}
+          {isRegister && feedback && (
+            <div
+              role="status"
+              className="space-y-2 rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg p-3 text-sm text-ok-ink"
+            >
+              <p className="font-semibold">{feedback}</p>
+              <p className="text-xs">
+                {isAr
+                  ? 'بعد تأكيد البريد الإلكتروني، يمكنك تسجيل الدخول بحسابك.'
+                  : 'After confirming your email, sign in with your account.'}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => switchMode('login')}
+              >
+                {isAr ? 'الانتقال إلى تسجيل الدخول' : 'Go to Sign In'}
+              </Button>
+            </div>
+          )}
+
+          <form onSubmit={handleRegister} className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="regName">{isAr ? 'الاسم الكامل' : 'Display Name'}</Label>
+              <Input
+                id="regName"
+                autoComplete="name"
+                value={regName}
+                onChange={e => setRegName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="regEmail">{isAr ? 'البريد الإلكتروني' : 'Email'}</Label>
+              <Input
+                id="regEmail"
+                type="email"
+                dir="ltr"
+                autoComplete="email"
+                value={regEmail}
+                onChange={e => setRegEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="regPassword">{isAr ? 'كلمة المرور' : 'Password'}</Label>
+              <Input
+                id="regPassword"
+                type="password"
+                dir="ltr"
+                autoComplete="new-password"
+                value={regPassword}
+                onChange={e => setRegPassword(e.target.value)}
+                required
+              />
+            </div>
+            <Button
+              type="submit"
+              effect="specular"
+              className="w-full"
+              disabled={submitting}
+            >
+              {submitting
+                ? isAr
+                  ? 'جارٍ الإنشاء...'
+                  : 'Creating...'
+                : isAr
+                  ? 'إنشاء حساب عميل'
+                  : 'Create Customer Account'}
+            </Button>
+          </form>
+        </div>
+      </section>
+    </main>
+  );
+}

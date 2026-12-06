@@ -91,6 +91,12 @@ export const storeAuthApi = {
 
   logout: (slug: string) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/auth/logout`, { method: 'POST' }),
+
+  forgotPassword: (slug: string, payload: { email: string }) =>
+    apiRequest<RegisterCustomerResponse>(`/api/stores/${enc(slug)}/auth/forgot-password`, {
+      method: 'POST',
+      body: payload,
+    }),
 };
 
 export const customerApi = {
