@@ -27,6 +27,7 @@ doc/
 ├── 02-architecture/
 │   ├── Architecture-Diagrams.md
 │   ├── Architecture-Overview.md
+│   ├── Frontend-Accessibility-UX-and-Performance-Standards.md
 │   ├── Frontend-Foundation-Architecture.md
 │   ├── Frontend-Hosting-and-Routing-Contract.md
 │   ├── Frontend-Tenant-Cache-Strategy.md
@@ -96,10 +97,12 @@ doc/
 │   ├── Local-Development.md
 │   └── Wave3-Production-Readiness-Runbooks.md
 ├── 09-traceability/
-│   └── Feature-Code-Test-Matrix.md
+│   ├── Feature-Code-Test-Matrix.md
+│   └── Frontend-Standards-Traceability-Matrix.md
 ├── 10-open-items/
 │   └── Production-Gaps-and-Decision-Backlog.md
 └── 11-references/
+    ├── Frontend-Official-Documentation-Register.md
     └── Standards-and-References.md
 ```
 

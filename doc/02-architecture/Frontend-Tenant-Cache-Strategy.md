@@ -1,6 +1,8 @@
 # Frontend Tenant Cache Strategy
 
-**Status:** Proposed (`ADR-FE-004`); backend authorization remains authoritative.
+**Status:** `PROPOSED` (`ADR-FE-004`); backend authorization remains authoritative.
+**Official References:** [Frontend-Official-Documentation-Register.md](../11-references/Frontend-Official-Documentation-Register.md) (`REF-B-10`, `REF-B-14`, `REF-B-17`)
+**Traceability:** [Frontend-Standards-Traceability-Matrix.md](../09-traceability/Frontend-Standards-Traceability-Matrix.md) (`FE-REQ-06`)
 
 **Verified Server Contracts:**
 - [StoreResolutionEndpointFilter.cs](../../src/RetailFlow.Api/Catalog/StoreResolutionEndpointFilter.cs)
@@ -22,7 +24,7 @@
 
 ## 2. Three Explicit Query-Cache Namespaces
 
-| Namespace | Required Key Prefix | Contents | Isolation & Eviction Rules |
+| Namespace | Required Key Prefix (`MUST`) | Contents | Isolation & Eviction Rules (`MUST`) |
 |---|---|---|---|
 | **Store Public** | `['store-public', normalizedStoreSlug, resource, params]` | Store identity (`PublicStoreIdentityDto`), delivery zones, public categories/products | Keyed by canonical normalized `storeSlug` + all query/filter/pagination params (`StoreId` is absent from public DTOs); never treated as authorization |
 | **Store Private** | `['store-private', confirmedStoreId, userId, resource, params]` | Store `/auth/me`, cart, checkout, customer orders, merchant workspace | Created **only** after Store `/auth/me` confirms `StoreId` and `UserId`; purged on logout, `401`, identity change, or route change to another store |
@@ -33,18 +35,18 @@
 ## 3. Generic `403` vs Tenant Mismatch & Store Logout Recovery
 
 `TenantClaimMatchEndpointFilter` returns `TypedResults.Forbid()` (`403 Forbidden`) and logs `Audit: TenantBoundaryViolation` server-side — **it does not emit a response-level machine-readable error code**. Therefore:
-- The frontend **must not** assume it can detect a tenant mismatch from a response `code` that the backend does not return.
-- **On any store route change (`slugA -> slugB`):** Immediately cancel in-flight `store-private` requests (`AbortController`) and purge `store-private` cache entries for Store A **before** rendering Store B's protected views.
-- **Generic same-store `403`:** If the user has a valid confirmed session in Store A and receives `403` on a forbidden action within Store A (e.g., Customer calling a Merchant route), show an access-denied message and **do not** automatically destroy the valid session.
+- The frontend **MUST NOT** assume it can detect a tenant mismatch from a response `code` that the backend does not return.
+- **On any store route change (`slugA -> slugB`):** The frontend **MUST** immediately cancel in-flight `store-private` requests (`AbortController`) and purge `store-private` cache entries for Store A **before** rendering Store B's protected views.
+- **Generic same-store `403`:** If the user has a valid confirmed session in Store A and receives `403` on a forbidden action within Store A (e.g., Customer calling a Merchant route), the frontend **SHOULD** show an access-denied message and **MUST NOT** automatically destroy the valid session.
 
 ### Store Logout Recovery Options (Store A Session Opening Store B Directly)
 Because `LoginStoreUserAsync` returns `409 Conflict` when an active cookie exists and `LogoutAsync` is store-scoped (`TenantClaimMatchEndpointFilter`), a browser holding a Store A cookie that reloads or navigates directly to Store B encounters `403` on `/api/stores/{slugB}/auth/me` (or `409` on `/api/stores/{slugB}/auth/login`).
 
 | Option | Mechanism | Usability & Limitations | Security & Compatibility |
 |---|---|---|---|
-| **Option A — Non-sensitive session navigation hint *(Recommended MVP)*** | Store the last authenticated `storeSlug` in `sessionStorage` / in-memory state solely as an untrusted navigation hint | Allows the SPA to offer a one-click "Sign out of Store A" button targeting `POST /api/stores/{hintedSlug}/auth/logout` with `X-CSRF: 1`; falls back to Option B if tab storage is empty | Never treated as a credential or authorization input; fully compatible with existing backend endpoints without server changes |
-| **Option B — Manual recovery UX *(Required Fallback)*** | Clear recovery prompt instructing the user to return to their signed-in store to log out before signing into Store B | Always works even in a fresh tab or cleared `sessionStorage`, though requires manual user navigation | Zero backend or storage assumptions |
-| **Option C — Backend global logout endpoint *(Deferred)*** | Add an unscoped `POST /api/auth/logout` endpoint on Product Host | Eliminates missing-hint edge cases across tabs | Requires backend code change, security review, and owner approval; **not** authorized in this documentation package |
+| **Option A — Non-sensitive session navigation hint *(`PROPOSED` MVP)*** | Store the last authenticated `storeSlug` in `sessionStorage` / in-memory state solely as an untrusted navigation hint | Allows the SPA to offer a one-click "Sign out of Store A" button targeting `POST /api/stores/{hintedSlug}/auth/logout` with `X-CSRF: 1`; falls back to Option B if tab storage is empty | Never treated as a credential or authorization input; fully compatible with existing backend endpoints without server changes |
+| **Option B — Manual recovery UX *(`MUST` Required Fallback)*** | Clear recovery prompt instructing the user to return to their signed-in store to log out before signing into Store B | Always works even in a fresh tab or cleared `sessionStorage`, though requires manual user navigation | Zero backend or storage assumptions |
+| **Option C — Backend global logout endpoint *(`DEFERRED`)*** | Add an unscoped `POST /api/auth/logout` endpoint on Product Host | Eliminates missing-hint edge cases across tabs | Requires backend code change, security review, and owner approval; **not** authorized in this documentation package |
 
 ```mermaid
 sequenceDiagram
@@ -66,13 +68,13 @@ sequenceDiagram
 ```
 
 ### Mandatory Invariants
-1. Never persist `store-private`, `platform-private`, or sensitive data in `localStorage`, `sessionStorage`, or IndexedDB (only the non-sensitive `storeSlug` navigation hint in Option A is permitted in `sessionStorage`).
-2. Never render Store A private data on Store B after a `403` or `409`.
-3. Never treat `storeSlug` as an authorization control.
+1. **`MUST`:** Never persist `store-private`, `platform-private`, or sensitive data in `localStorage`, `sessionStorage`, or IndexedDB (only the non-sensitive `storeSlug` navigation hint in Option A is permitted in `sessionStorage`).
+2. **`MUST`:** Never render Store A private data on Store B after a `403` or `409`.
+3. **`MUST`:** Never treat `storeSlug` as an authorization control.
 
 ---
 
-## 4. Required Future Playwright Recovery Scenarios *(Planned — Not Yet Implemented)*
+## 4. Required Future Playwright Recovery Scenarios *(`PROPOSED` — Not Yet Implemented)*
 1. Login to Store A (`POST /api/stores/{slugA}/auth/login`).
 2. Navigate to Store B (`{slugB}`) and verify Store A private data is immediately cancelled and purged.
 3. Reload directly on Store B while holding Store A's `__Host-RetailFlow.Session` cookie.

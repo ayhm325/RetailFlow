@@ -1,9 +1,11 @@
 # Frontend Session and CSRF Integration
 
-**Work Package:** `WP-FE-SEC-01`  
-**Status:** Verified Backend Contract & Proposed Frontend Client Integration (`ADR-FE-003` — `Proposed`, no server code change)  
-**Target Architecture:** Same-Origin React SPA hosted by `RetailFlow.Api` (`ADR-007`, `ADR-004`)  
+**Work Package:** `WP-FE-SEC-01`
+**Status:** Verified Backend Contract & Proposed Frontend Client Integration (`ADR-FE-003` — `Proposed`, `ADR-010` — `Proposed`, no server code change)
+**Target Architecture:** Same-Origin React SPA hosted by `RetailFlow.Api` (`ADR-007`, `ADR-004`)
 **Source Verification Commit:** `2c014d80092560b6f7960c52a1e8961866b55e24` (`main`)
+**Official References:** [Frontend-Official-Documentation-Register.md](../11-references/Frontend-Official-Documentation-Register.md) (`REF-A-01`, `REF-B-03`, `REF-B-05`, `REF-B-06`, `REF-B-07`, `REF-B-08`, `REF-B-09`)
+**Traceability:** [Frontend-Standards-Traceability-Matrix.md](../09-traceability/Frontend-Standards-Traceability-Matrix.md) (`FE-REQ-04`, `FE-REQ-05`)
 
 ---
 
@@ -85,9 +87,15 @@ Verified in `ProductHostExtensions.UseProductHostPipeline` ([ProductHostExtensio
 
 ## 5. Anonymous versus Authenticated Request Behavior
 
-- **Anonymous public auth mutations** (`/api/stores/{slug}/auth/register`, `/login`, `/forgot-password`, `/reset-password`, `/confirm-email`, `/resend-confirmation`, and `/api/platform/auth/*` equivalents) are not blocked by the CSRF middleware when the caller has no authenticated session. They remain protected by `AccountRateLimiter` (`RedisAccountRateLimiter` / `InMemoryAccountRateLimiter`), ASP.NET Core Rate Limiting (`UseRateLimiter`), strict input validation, and non-enumerating responses.
+- **Anonymous public auth mutations** (`/api/stores/{slug}/auth/register`, `/login`, `/forgot-password`, `/reset-password`, `/confirm-email`, `/resend-confirmation`, and `/api/platform/auth/*` equivalents) are not blocked by the CSRF middleware when the caller has no authenticated session.
 - **Authenticated mutations** (including `/auth/logout`, `/auth/change-password`, `/auth/sessions/revoke-all`, `/auth/2fa/*`, `/cart/*`, `/checkout`, `/orders/*`, `/merchant/*`, `/api/platform/stores/*`, `/api/platform/users/*`) require **both** a valid `__Host-RetailFlow.Session` cookie **and** `X-CSRF: 1` + valid same-origin context.
 - **Note for React SPA:** Sending `X-CSRF: 1` uniformly on all same-origin unsafe API requests (`POST`, `PUT`, `PATCH`, `DELETE`) — even anonymous ones — is safe and avoids edge cases where a browser still holds an active session cookie during a login/auth transition.
+
+### Anonymous Authentication Mutations & Residual Login-CSRF Risk
+Verified in [AuthEndpoints.cs](../../src/RetailFlow.Api/Auth/AuthEndpoints.cs):
+- **JSON-only request binding:** Anonymous auth mutation endpoints (`/auth/login`, `/register`, `/forgot-password`, `/reset-password`, `/confirm-email`, `/resend-confirmation`) bind JSON request bodies via ASP.NET Core Minimal API parameter binding. Cross-site simple HTML `<form>` submissions (`application/x-www-form-urlencoded`, `multipart/form-data`, or `text/plain`) are rejected with **`415 Unsupported Media Type`**.
+- **Middleware & rate-limiting posture:** When unauthenticated (`context.User.Identity?.IsAuthenticated != true`), these routes bypass the authenticated-session CSRF middleware and rely on JSON content-type enforcement, `AccountRateLimiter` (`RedisAccountRateLimiter` / `InMemoryAccountRateLimiter`), ASP.NET Core `UseRateLimiter()`, strict input validation, non-enumerating responses, and the absence of credentialed CORS.
+- **Residual Login-CSRF Risk (Owner Review Required):** Because an anonymous caller does not yet hold `__Host-RetailFlow.Session` and no pre-auth synchronizer token exists, an attacker who could trigger a cross-origin JSON `POST` (which is blocked by CORS preflight for `application/json` in standard browsers) or abuse an unauthenticated edge case would not be stopped by the authenticated-session CSRF middleware alone. This residual Login-CSRF risk is explicitly documented for owner review (`FE-REQ-05` in [Frontend-Standards-Traceability-Matrix.md](../09-traceability/Frontend-Standards-Traceability-Matrix.md)); `ADR-010` remains `Proposed`.
 
 ---
 
@@ -147,6 +155,16 @@ A repository-wide search across `src/` confirmed **zero** occurrences of `IAntif
 5. **Cancellation & Redirects:** Pass `AbortSignal` for query/navigation cancellation; do not silently follow unexpected external redirects (`redirect: 'error'` or explicit status inspection where appropriate).
 6. **Error Normalization & Non-Idempotent Retries:** Normalize `ProblemDetails` (`status`, `code`, `title`, `detail`, `errors`). **Never** automatically retry non-idempotent mutations (`POST` without idempotency guarantees, `PUT`/`DELETE` side effects) on `403`, `409`, `412`, or `5xx`.
 7. **Typed Contracts:** Align TypeScript DTOs with `src/RetailFlow.Application/` contracts (e.g., `AuthenticatedUserDto`, `ProblemDetails`).
+
+### Client-Side CSRF Controls (Mandatory per OWASP)
+Per OWASP's Cross-Site Request Forgery Prevention Cheat Sheet (`REF-B-06`), custom-header and `SameSite` defenses can still be undermined if client-side routing or fetch helpers allow attacker-controlled URLs or methods to reach the authenticated transport wrapper. Therefore, the React API client **MUST** enforce:
+1. **Fixed API Endpoint Definitions:** Define API endpoints in a typed, static endpoint registry/builder rather than concatenating arbitrary strings.
+2. **Allowed Route Construction:** Validate dynamic path segments (such as `slug` or resource IDs) so they cannot inject path traversals (`..`), query strings, or scheme/authority overrides.
+3. **Method Restrictions:** Bind each operation to an explicit, fixed HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`); never derive HTTP methods from URL parameters, query strings, or `postMessage` payloads.
+4. **Strict Same-Origin URL Allowlisting:** Enforce that the authenticated transport accepts only first-party `/api/...` relative paths on the current origin; reject any absolute URL (`https://...`, `http://...`), protocol-relative URL (`//...`), or non-`/api/` path.
+5. **Zero `fetch(userProvidedUrl)` Through Authenticated Transport:** Never pass user-supplied, query-string, hash-fragment, or `postMessage`-sourced URLs into the authenticated API client.
+6. **No Untrusted State-Changing Request Construction:** Never construct or trigger state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) directly from untrusted URL query parameters, hash fragments, or `postMessage` events without explicit user intent and typed validation.
+7. **Separate Policies for External Resources vs First-Party `/api/*`:** Any external asset/resource fetch (if ever permitted by CSP) **MUST** use an unauthenticated, cookie-free helper (`credentials: 'omit'`, no `X-CSRF` header) completely separate from the first-party `/api/*` client.
 
 ---
 
