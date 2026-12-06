@@ -1,0 +1,76 @@
+/* RetailFlow Shared Specular Effects System
+ * Level 1 (.rf-specular-subtle): CSS-only edge highlight & focus/hover response (0 WebGL).
+ * Level 2 (.rf-specular-interactive): CSS-only surface sheen & soft glow (0 WebGL).
+ * Level 3 (SpecularButton): Shader-driven WebGL2 rim light for opt-in hero/CTA controls.
+ */
+
+.rf-specular-subtle {
+  box-shadow: inset 0 1px 0 var(--specular-edge);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.rf-specular-subtle:hover:not(:disabled):not([aria-disabled="true"]),
+.rf-specular-subtle:focus-visible,
+.rf-specular-subtle:focus-within {
+  box-shadow:
+    inset 0 1px 0 var(--specular-edge),
+    0 2px 10px -4px var(--specular-glow);
+}
+
+.rf-specular-interactive {
+  position: relative;
+  box-shadow:
+    inset 0 1px 0 var(--specular-edge),
+    var(--shadow-ambient);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.rf-specular-interactive:hover:not(:disabled):not([aria-disabled="true"]),
+.rf-specular-interactive:focus-within,
+.rf-specular-interactive[data-state="open"],
+.rf-specular-interactive[aria-selected="true"],
+.rf-specular-interactive[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--border));
+  box-shadow:
+    inset 0 1px 0 var(--specular-edge),
+    inset 0 0 0 1px color-mix(in srgb, var(--specular-rim) 35%, transparent),
+    0 8px 22px -12px var(--specular-glow);
+}
+
+.rf-specular-row {
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.rf-specular-row:hover,
+.rf-specular-row[data-selected="true"] {
+  background-color: color-mix(in srgb, var(--well) 62%, var(--card));
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+[dir="rtl"] .rf-specular-row:hover,
+[dir="rtl"] .rf-specular-row[data-selected="true"] {
+  box-shadow: inset -3px 0 0 var(--primary);
+}
+
+.rf-specular-fallback {
+  border: 1px solid color-mix(in srgb, var(--specular-base) 55%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--specular-edge),
+    0 6px 18px -8px var(--specular-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-specular-subtle,
+  .rf-specular-interactive,
+  .rf-specular-row {
+    transition-duration: 0.001ms !important;
+  }
+}
+
+[data-reduced-motion="true"] .rf-specular-subtle,
+[data-reduced-motion="true"] .rf-specular-interactive,
+[data-reduced-motion="true"] .rf-specular-row,
+[data-reduced-motion="true"] button {
+  transition-duration: 0.001ms !important;
+  animation-duration: 0.001ms !important;
+}

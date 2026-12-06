@@ -27,6 +27,12 @@
   --radius-card: 16px;
   --radius-control: 11px;
   --shadow-ambient: 0 2px 4px rgba(30, 22, 17, 0.05), 0 12px 28px -12px rgba(30, 22, 17, 0.14);
+  --specular-rim: #f9e7d2;
+  --specular-base: #b58d6d;
+  --specular-edge: rgba(250, 245, 238, 0.65);
+  --specular-sheen: rgba(250, 245, 238, 0.42);
+  --specular-glow: rgba(168, 62, 29, 0.22);
+  --specular-intensity: 0.95;
 }
 
 /* Editorial Precision (Dense Operational Data & Tables) */
@@ -48,6 +54,22 @@
   --radius-card: 2px;
   --radius-control: 2px;
   --shadow-ambient: none;
+  --specular-rim: #f3dec8;
+  --specular-base: #9c8572;
+  --specular-edge: rgba(249, 244, 236, 0.45);
+  --specular-sheen: rgba(249, 244, 236, 0.25);
+  --specular-glow: rgba(115, 28, 50, 0.14);
+  --specular-intensity: 0.65;
+}
+
+/* Expressive Utility (Promotional & Hero Surfaces) */
+[data-surface="expressive"] {
+  --specular-rim: #fff0dc;
+  --specular-base: #c28e64;
+  --specular-edge: rgba(255, 248, 238, 0.78);
+  --specular-sheen: rgba(255, 248, 238, 0.55);
+  --specular-glow: rgba(168, 62, 29, 0.3);
+  --specular-intensity: 1.1;
 }
 
 @theme inline {

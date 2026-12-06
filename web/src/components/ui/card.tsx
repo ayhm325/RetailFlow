@@ -1,12 +1,18 @@
 import * as React from "react"
 import { cn } from "cn"
 
-function Card({ className, ...props }: React.ComponentProps<"div">) {
+function Card({
+  className,
+  interactive = false,
+  ...props
+}: React.ComponentProps<"div"> & { interactive?: boolean }) {
   return (
     <div
       data-slot="card"
+      data-interactive={interactive ? "true" : undefined}
       className={cn(
         "flex flex-col gap-5 rounded-[var(--radius-card)] border border-border bg-card py-5 text-card-foreground shadow-[var(--shadow-ambient)]",
+        interactive && "rf-specular-interactive",
         className
       )}
       {...props}

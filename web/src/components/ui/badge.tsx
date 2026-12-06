@@ -17,7 +17,7 @@ function Badge({
     <Comp
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant }), className)}
+      className={cn(badgeVariants({ variant }), "rf-specular-subtle", className)}
       {...props}
     />
   )

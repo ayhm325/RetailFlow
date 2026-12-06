@@ -137,6 +137,7 @@
 
 .rf-sidebar-control:hover {
   background: color-mix(in srgb, var(--well) 55%, transparent);
+  box-shadow: inset 0 1px 0 var(--specular-edge), 0 4px 12px -6px var(--specular-glow);
 }
 
 .rf-sidebar-control[aria-expanded="true"] {
@@ -147,6 +148,11 @@
   background: color-mix(in srgb, var(--primary) 14%, var(--well));
   color: var(--primary);
   font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--specular-edge), inset 3px 0 0 var(--primary);
+}
+
+[dir="rtl"] .rf-sidebar-control[aria-current="page"] {
+  box-shadow: inset 0 1px 0 var(--specular-edge), inset -3px 0 0 var(--primary);
 }
 
 .rf-sidebar-label {
