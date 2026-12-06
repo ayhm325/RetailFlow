@@ -6,7 +6,9 @@ import { AppPreferencesProvider } from '@/lib/i18n';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { CartCheckoutPage } from '@/pages/CartCheckoutPage';
 import { CustomerOrdersPage } from '@/pages/CustomerOrdersPage';
+import { EmailConfirmationPage } from '@/pages/EmailConfirmationPage';
 import { MerchantDashboardPage } from '@/pages/MerchantDashboardPage';
+import { PasswordResetPage } from '@/pages/PasswordResetPage';
 import { PlatformAdminPage } from '@/pages/PlatformAdminPage';
 import { PortalPage } from '@/pages/PortalPage';
 import { StoreAuthPage } from '@/pages/StoreAuthPage';
@@ -20,6 +22,8 @@ function AppShell() {
   const activeSlug =
     route.kind === 'storefront' ||
     route.kind === 'store-auth' ||
+    route.kind === 'store-confirm-email' ||
+    route.kind === 'store-reset-password' ||
     route.kind === 'cart' ||
     route.kind === 'orders' ||
     route.kind === 'merchant'
@@ -49,6 +53,14 @@ function AppShell() {
 
       {route.kind === 'platform' && <PlatformAdminPage />}
 
+      {route.kind === 'platform-confirm-email' && (
+        <EmailConfirmationPage scope="platform" onNavigate={navigate} />
+      )}
+
+      {route.kind === 'platform-reset-password' && (
+        <PasswordResetPage scope="platform" onNavigate={navigate} />
+      )}
+
       {route.kind === 'storefront' && (
         <StorefrontPage
           slug={route.slug}
@@ -64,6 +76,14 @@ function AppShell() {
           onAuthenticated={user => session.setUser(user)}
           onNavigate={navigate}
         />
+      )}
+
+      {route.kind === 'store-confirm-email' && (
+        <EmailConfirmationPage scope="store" slug={route.slug} onNavigate={navigate} />
+      )}
+
+      {route.kind === 'store-reset-password' && (
+        <PasswordResetPage scope="store" slug={route.slug} onNavigate={navigate} />
       )}
 
       {route.kind === 'cart' && (

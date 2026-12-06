@@ -384,7 +384,10 @@ public static class ProductHostExtensions
         {
             context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
             context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
-            context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+            var referrerPolicy = IsSensitiveRecoveryPath(context.Request.Path)
+                ? "no-referrer"
+                : "strict-origin-when-cross-origin";
+            context.Response.Headers.TryAdd("Referrer-Policy", referrerPolicy);
             context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
             context.Response.Headers.TryAdd("Cross-Origin-Opener-Policy", "same-origin");
             context.Response.Headers.TryAdd("Cross-Origin-Resource-Policy", "same-origin");
@@ -466,6 +469,32 @@ public static class ProductHostExtensions
         app.UseStaticFiles();
 
         return app;
+    }
+
+    private static bool IsSensitiveRecoveryPath(PathString path)
+    {
+        var value = path.Value?.TrimEnd('/');
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        if (value.Equals("/platform/confirm-email", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("/platform/reset-password", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!value.StartsWith("/s/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length == 3 &&
+               segments[0].Equals("s", StringComparison.OrdinalIgnoreCase) &&
+               (segments[2].Equals("confirm-email", StringComparison.OrdinalIgnoreCase) ||
+                segments[2].Equals("reset-password", StringComparison.OrdinalIgnoreCase));
     }
 
     public static WebApplication MapProductHostEndpoints(

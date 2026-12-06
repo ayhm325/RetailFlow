@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ApiError } from '@/api/client';
 import type { AuthenticatedUserDto } from '@/api/contracts';
 import { storeAuthApi } from '@/api/endpoints';
@@ -22,7 +22,7 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
   const [loginPassword, setLoginPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
-  const [showRecovery, setShowRecovery] = useState(false);
+  const [mfaMethod, setMfaMethod] = useState<'totp' | 'recovery'>('totp');
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
 
@@ -32,14 +32,52 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedbackKey, setFeedbackKey] = useState<'register-sent' | 'forgot-sent' | null>(null);
+
+  const loginHeadingRef = useRef<HTMLHeadingElement>(null);
+  const registerHeadingRef = useRef<HTMLHeadingElement>(null);
+  const hasMountedRef = useRef(false);
 
   const isRegister = mode === 'register';
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+
+    if (mode === 'register') {
+      registerHeadingRef.current?.focus();
+    } else {
+      loginHeadingRef.current?.focus();
+    }
+  }, [mode]);
+
+  const feedback =
+    feedbackKey === 'register-sent'
+      ? isAr
+        ? 'إذا كان هذا البريد مؤهلاً للتسجيل، فسيتم إرسال تعليمات التأكيد إليه.'
+        : 'If this address can be registered, further instructions will be sent.'
+      : feedbackKey === 'forgot-sent'
+        ? isAr
+          ? 'إذا كان الحساب موجوداً، فسيتم إرسال تعليمات إعادة تعيين كلمة المرور إليه.'
+          : 'If the account exists, a password reset instruction has been sent.'
+        : null;
 
   const switchMode = (next: 'login' | 'register') => {
     setMode(next);
     setError(null);
-    setFeedback(null);
+    setFeedbackKey(null);
+  };
+
+  const switchMfaMethod = (next: 'totp' | 'recovery') => {
+    setMfaMethod(next);
+    setError(null);
+    if (next === 'recovery') {
+      setTwoFactorCode('');
+    } else {
+      setRecoveryCode('');
+    }
   };
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
@@ -55,14 +93,14 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
 
     setSubmitting(true);
     setError(null);
-    setFeedback(null);
+    setFeedbackKey(null);
 
     try {
       const user = await storeAuthApi.login(slug, {
         email: loginEmail.trim(),
         password: loginPassword,
-        twoFactorCode: twoFactorCode.trim() || undefined,
-        recoveryCode: recoveryCode.trim() || undefined,
+        twoFactorCode: mfaMethod === 'totp' ? twoFactorCode.trim() || undefined : undefined,
+        recoveryCode: mfaMethod === 'recovery' ? recoveryCode.trim() || undefined : undefined,
       });
       onAuthenticated(user);
       onNavigate(`/s/${encodeURIComponent(slug)}`);
@@ -86,16 +124,16 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
 
     setSubmitting(true);
     setError(null);
-    setFeedback(null);
+    setFeedbackKey(null);
 
     try {
-      const res = await storeAuthApi.register(slug, {
+      await storeAuthApi.register(slug, {
         displayName: regName.trim(),
         email: regEmail.trim(),
         password: regPassword,
       });
       setRegPassword('');
-      setFeedback(res.message);
+      setFeedbackKey('register-sent');
     } catch (err) {
       setError(err as ApiError);
     } finally {
@@ -113,10 +151,10 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
 
     setSubmitting(true);
     setError(null);
-    setFeedback(null);
+    setFeedbackKey(null);
     try {
-      const res = await storeAuthApi.forgotPassword(slug, { email: targetEmail });
-      setFeedback(res.message);
+      await storeAuthApi.forgotPassword(slug, { email: targetEmail });
+      setFeedbackKey('forgot-sent');
       setShowForgot(false);
     } catch (err) {
       setError(err as ApiError);
@@ -194,7 +232,11 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
           inert={isRegister ? true : undefined}
         >
           <div className="space-y-1">
-            <h2 className="text-xl font-bold text-foreground">
+            <h2
+              ref={loginHeadingRef}
+              tabIndex={-1}
+              className="text-xl font-bold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               {isAr ? 'تسجيل الدخول' : 'Sign In'}
             </h2>
             <p className="text-xs text-muted-foreground">
@@ -273,21 +315,21 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
                   required
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="login2fa">
-                  {isAr ? 'رمز التحقق الثنائي (اختياري)' : '2FA Code (optional)'}
-                </Label>
-                <Input
-                  id="login2fa"
-                  dir="ltr"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={twoFactorCode}
-                  onChange={e => setTwoFactorCode(e.target.value)}
-                />
-              </div>
-
-              {showRecovery && (
+              {mfaMethod === 'totp' ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="login2fa">
+                    {isAr ? 'رمز التحقق الثنائي (اختياري)' : '2FA Code (optional)'}
+                  </Label>
+                  <Input
+                    id="login2fa"
+                    dir="ltr"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={twoFactorCode}
+                    onChange={e => setTwoFactorCode(e.target.value)}
+                  />
+                </div>
+              ) : (
                 <div className="space-y-1.5">
                   <Label htmlFor="loginRecoveryCode">
                     {isAr ? 'رمز الاسترداد (Recovery Code)' : 'Recovery Code'}
@@ -304,16 +346,16 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <button
                   type="button"
-                  onClick={() => setShowRecovery(r => !r)}
+                  onClick={() => switchMfaMethod(mfaMethod === 'totp' ? 'recovery' : 'totp')}
                   className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
                 >
-                  {showRecovery
+                  {mfaMethod === 'totp'
                     ? isAr
-                      ? 'إخفاء رمز الاسترداد'
-                      : 'Hide recovery code'
-                    : isAr
                       ? 'استخدام رمز استرداد'
-                      : 'Use recovery code'}
+                      : 'Use recovery code'
+                    : isAr
+                      ? 'استخدام رمز التحقق الثنائي'
+                      : 'Use authenticator code'}
                 </button>
                 <button
                   type="button"
@@ -352,7 +394,11 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
           inert={!isRegister ? true : undefined}
         >
           <div className="space-y-1">
-            <h2 className="text-xl font-bold text-foreground">
+            <h2
+              ref={registerHeadingRef}
+              tabIndex={-1}
+              className="text-xl font-bold text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               {isAr ? 'حساب عميل جديد' : 'Create Customer Account'}
             </h2>
             <p className="text-xs text-muted-foreground">

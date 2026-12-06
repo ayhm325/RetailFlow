@@ -4,6 +4,7 @@ import { ApiError, apiRequest, registerUnauthorizedHandler } from './client';
 describe('apiRequest transport contract', () => {
   afterEach(() => {
     registerUnauthorizedHandler(null);
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 

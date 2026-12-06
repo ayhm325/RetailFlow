@@ -23,6 +23,12 @@ export function PlatformAdminPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [authMode, setAuthMode] = useState<'login' | 'forgot'>('login');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotSubmitted, setForgotSubmitted] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
+  const [forgotError, setForgotError] = useState<ApiError | string | null>(null);
   const [storeName, setStoreName] = useState('');
   const [storeSlug, setStoreSlug] = useState('');
   const [currencyCode, setCurrencyCode] = useState('');
@@ -59,6 +65,34 @@ export function PlatformAdminPage() {
       setAdmin(u);
     } catch (err) {
       setError(err as ApiError);
+    }
+  };
+
+  const handleForgotPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setForgotError(null);
+    const trimmed = forgotEmail.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setForgotError(
+        isAr ? 'يرجى إدخال بريد إلكتروني صالح.' : 'Please enter a valid email address.'
+      );
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const res = await platformApi.forgotPassword({ email: trimmed });
+      setForgotSubmitted(true);
+      setForgotMessage(
+        res.message ||
+          (isAr
+            ? 'إذا كان البريد الإلكتروني مسجلاً، فسيتم إرسال رابط إعادة التعيين.'
+            : 'If an account matches that email, a password reset link has been sent.')
+      );
+    } catch (err) {
+      setForgotError(err as ApiError);
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -111,6 +145,90 @@ export function PlatformAdminPage() {
   };
 
   if (!admin) {
+    if (authMode === 'forgot') {
+      return (
+        <main className="mx-auto flex min-h-[calc(100vh-72px)] max-w-md items-center justify-center p-4 sm:p-6">
+          <Card className="w-full">
+            <CardHeader>
+              <CardTitle>
+                {isAr ? 'إعادة تعيين كلمة مرور المنصة' : 'Platform Password Reset'}
+              </CardTitle>
+              <CardDescription>/api/platform/auth/forgot-password</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <ApiErrorBanner error={forgotError} />
+              {forgotSubmitted ? (
+                <div className="space-y-3">
+                  <div
+                    role="status"
+                    className="rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-3 text-sm"
+                  >
+                    {forgotMessage}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setForgotError(null);
+                      setForgotSubmitted(false);
+                      setForgotMessage(null);
+                    }}
+                  >
+                    {isAr ? 'العودة إلى تسجيل الدخول' : 'Back to Sign In'}
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={handleForgotPassword} className="space-y-3" noValidate>
+                  <div className="space-y-1">
+                    <Label htmlFor="platForgotEmail">
+                      {isAr ? 'البريد الإلكتروني' : 'Email'}
+                    </Label>
+                    <Input
+                      id="platForgotEmail"
+                      type="email"
+                      dir="ltr"
+                      value={forgotEmail}
+                      onChange={e => setForgotEmail(e.target.value)}
+                      disabled={forgotLoading}
+                      required
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    effect="specular"
+                    className="w-full"
+                    disabled={forgotLoading}
+                  >
+                    {forgotLoading
+                      ? isAr
+                        ? 'جارٍ الإرسال...'
+                        : 'Sending...'
+                      : isAr
+                        ? 'إرسال رابط إعادة التعيين'
+                        : 'Send Reset Link'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={forgotLoading}
+                    onClick={() => {
+                      setAuthMode('login');
+                      setForgotError(null);
+                    }}
+                  >
+                    {isAr ? 'العودة إلى تسجيل الدخول' : 'Back to Sign In'}
+                  </Button>
+                </form>
+              )}
+            </CardContent>
+          </Card>
+        </main>
+      );
+    }
+
     return (
       <main className="mx-auto flex min-h-[calc(100vh-72px)] max-w-md items-center justify-center p-4 sm:p-6">
         <Card className="w-full">
@@ -136,6 +254,25 @@ export function PlatformAdminPage() {
               <Button type="submit" effect="specular" className="w-full">
                 {isAr ? 'دخول' : 'Sign In'}
               </Button>
+              <div className="text-center">
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={() => {
+                    setAuthMode('forgot');
+                    setError(null);
+                    setForgotError(null);
+                    setForgotSubmitted(false);
+                    setForgotMessage(null);
+                    if (email.trim() && !forgotEmail) {
+                      setForgotEmail(email.trim());
+                    }
+                  }}
+                >
+                  {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                </Button>
+              </div>
             </form>
           </CardContent>
         </Card>

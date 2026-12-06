@@ -46,6 +46,7 @@ function makeOrder(id: string, orderNumber: string): OrderDto {
 
 describe('Corrected backend contract integration', () => {
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -80,7 +81,7 @@ describe('Corrected backend contract integration', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText('If this address can be registered, further instructions will be sent.')
+        screen.getByText('إذا كان هذا البريد مؤهلاً للتسجيل، فسيتم إرسال تعليمات التأكيد إليه.')
       ).toBeTruthy();
     });
 

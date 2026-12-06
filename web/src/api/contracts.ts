@@ -129,8 +129,21 @@ export interface ProblemDetails {
   errors?: Record<string, string[]>;
 }
 
-export interface RegisterCustomerResponse {
+export interface AuthMessageResponse {
   message: string;
+}
+
+export type RegisterCustomerResponse = AuthMessageResponse;
+
+export interface ConfirmEmailCommand {
+  userId: string;
+  token: string;
+}
+
+export interface ResetPasswordCommand {
+  email: string;
+  token: string;
+  newPassword: string;
 }
 
 export interface AuthenticatedUserDto {

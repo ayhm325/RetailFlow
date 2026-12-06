@@ -1,11 +1,13 @@
 import { apiRequest } from './client';
 import type {
+  AuthMessageResponse,
   AuthenticatedUserDto,
   CartDto,
   CatalogCategoriesResponse,
   CatalogProductDetailsDto,
   CatalogProductsResponse,
   CatalogSort,
+  ConfirmEmailCommand,
   CreateStoreCommand,
   FulfillmentMode,
   MerchantCategoryDto,
@@ -18,7 +20,7 @@ import type {
   ProductStatus,
   PublicDeliveryZonesResponse,
   PublicStoreIdentityDto,
-  RegisterCustomerResponse,
+  ResetPasswordCommand,
 } from './contracts';
 
 const enc = (value: string) => encodeURIComponent(value.trim());
@@ -84,7 +86,7 @@ export const storeAuthApi = {
     slug: string,
     payload: { email: string; displayName: string; password: string }
   ) =>
-    apiRequest<RegisterCustomerResponse>(`/api/stores/${enc(slug)}/auth/register`, {
+    apiRequest<AuthMessageResponse>(`/api/stores/${enc(slug)}/auth/register`, {
       method: 'POST',
       body: payload,
     }),
@@ -93,7 +95,19 @@ export const storeAuthApi = {
     apiRequest<void>(`/api/stores/${enc(slug)}/auth/logout`, { method: 'POST' }),
 
   forgotPassword: (slug: string, payload: { email: string }) =>
-    apiRequest<RegisterCustomerResponse>(`/api/stores/${enc(slug)}/auth/forgot-password`, {
+    apiRequest<AuthMessageResponse>(`/api/stores/${enc(slug)}/auth/forgot-password`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  confirmEmail: (slug: string, payload: ConfirmEmailCommand) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/auth/confirm-email`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  resetPassword: (slug: string, payload: ResetPasswordCommand) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/auth/reset-password`, {
       method: 'POST',
       body: payload,
     }),
@@ -237,6 +251,24 @@ export const platformApi = {
     apiRequest<AuthenticatedUserDto>('/api/platform/auth/login', { method: 'POST', body: payload }),
 
   logout: () => apiRequest<void>('/api/platform/auth/logout', { method: 'POST' }),
+
+  forgotPassword: (payload: { email: string }) =>
+    apiRequest<AuthMessageResponse>('/api/platform/auth/forgot-password', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  confirmEmail: (payload: ConfirmEmailCommand) =>
+    apiRequest<void>('/api/platform/auth/confirm-email', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  resetPassword: (payload: ResetPasswordCommand) =>
+    apiRequest<void>('/api/platform/auth/reset-password', {
+      method: 'POST',
+      body: payload,
+    }),
 
   createStore: (payload: CreateStoreCommand) =>
     apiRequest<PlatformStoreDto>('/api/platform/stores', { method: 'POST', body: payload }),

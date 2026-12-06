@@ -302,7 +302,7 @@ public sealed class EmailOutboxProcessor
                 var encodedToken = UrlEncoder.Default.Encode(token);
                 var resetPath = string.IsNullOrWhiteSpace(storeSlug)
                     ? "/platform/reset-password"
-                    : $"/stores/{UrlEncoder.Default.Encode(storeSlug)}/reset-password";
+                    : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/reset-password";
                 var resetLink = $"{baseUrl}{resetPath}?email={encodedEmail}&token={encodedToken}";
 
                 reachedSmtp = true;
@@ -315,7 +315,7 @@ public sealed class EmailOutboxProcessor
                 var encodedToken = UrlEncoder.Default.Encode(token);
                 var confirmPath = string.IsNullOrWhiteSpace(storeSlug)
                     ? "/platform/confirm-email"
-                    : $"/stores/{UrlEncoder.Default.Encode(storeSlug)}/confirm-email";
+                    : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/confirm-email";
                 var confirmationLink = $"{baseUrl}{confirmPath}?userId={encodedUserId}&token={encodedToken}";
 
                 reachedSmtp = true;

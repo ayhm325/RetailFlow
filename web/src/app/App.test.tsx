@@ -12,8 +12,18 @@ describe('App routing & Portal', () => {
   it('parses storefront, auth, cart, orders, merchant, platform, and 404 routes', () => {
     expect(parseRoute('/')).toEqual({ kind: 'portal' });
     expect(parseRoute('/platform')).toEqual({ kind: 'platform' });
+    expect(parseRoute('/platform/confirm-email')).toEqual({ kind: 'platform-confirm-email' });
+    expect(parseRoute('/platform/reset-password')).toEqual({ kind: 'platform-reset-password' });
     expect(parseRoute('/s/dar-al-hiraf')).toEqual({ kind: 'storefront', slug: 'dar-al-hiraf' });
     expect(parseRoute('/s/dar-al-hiraf/auth')).toEqual({ kind: 'store-auth', slug: 'dar-al-hiraf' });
+    expect(parseRoute('/s/dar-al-hiraf/confirm-email')).toEqual({
+      kind: 'store-confirm-email',
+      slug: 'dar-al-hiraf',
+    });
+    expect(parseRoute('/s/dar-al-hiraf/reset-password')).toEqual({
+      kind: 'store-reset-password',
+      slug: 'dar-al-hiraf',
+    });
     expect(parseRoute('/s/dar-al-hiraf/cart')).toEqual({ kind: 'cart', slug: 'dar-al-hiraf' });
     expect(parseRoute('/s/dar-al-hiraf/orders')).toEqual({ kind: 'orders', slug: 'dar-al-hiraf' });
     expect(parseRoute('/s/dar-al-hiraf/merchant/products')).toEqual({
@@ -24,7 +34,7 @@ describe('App routing & Portal', () => {
     expect(parseRoute('/unknown/route')).toEqual({ kind: 'not-found', path: '/unknown/route' });
   });
 
-  it('renders Portal in Arabic RTL, validates store slug, and toggles language/density', () => {
+  it('renders Portal in Arabic RTL, validates store slug, and toggles language', () => {
     render(<App />);
 
     expect(document.documentElement.lang).toBe('ar');
@@ -38,8 +48,5 @@ describe('App routing & Portal', () => {
     fireEvent.click(document.getElementById('btnLang')!);
     expect(document.documentElement.lang).toBe('en');
     expect(document.documentElement.dir).toBe('ltr');
-
-    fireEvent.click(document.getElementById('btnDensity')!);
-    expect(document.documentElement.dataset.density).toBe('editorial');
   });
 });
