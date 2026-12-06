@@ -37,12 +37,25 @@ Verified in the current repository (`main`):
 | **Deployment Compatibility** | Runtime coupling between React SPA and Product Host | **Atomic same-origin release** (`wwwroot/` bundled with `RetailFlow.Api` per `ADR-007`) |
 
 ### Critical Build-Time OpenAPI Generation Concern
-Because `Microsoft.Extensions.ApiDescription.Server` executes `Program.cs` during build-time OpenAPI extraction, `AddProductHostInfrastructure` and `AddRetailFlowInfrastructure` run their `ValidateOnStart()` validators (`HostFiltering`, `RateLimiting`, `AccountRateLimiting`, `DataProtection` certificate checks outside `Development`, `BreachedPassword`, etc.) and register background hosted services. Consequently, build-time OpenAPI generation cannot be assumed to succeed in an arbitrary `Production` environment without secrets or SQL connectivity. Reproducible build-time generation **MUST** run in a secret-free, SQL-free `Development` (or dedicated build-time) configuration and be empirically proven in `WP-FE-01B` before claiming full CI isolation.
+`Microsoft.Extensions.ApiDescription.Server` executes the application's entry point (`Program.cs`) with a mock server implementation during build-time OpenAPI extraction. In RetailFlow's source code:
+- **Entry point & DI registration:** `Program.cs` calls `AddProductHostInfrastructure` and `AddRetailFlowInfrastructure`.
+- **`ValidateOnStart()` registration vs execution:** Options validators (`HostFiltering`, `RateLimiting`, `AccountRateLimiting`, `DataProtection` certificate checks outside `Development`, `BreachedPassword`) are registered via `ValidateOnStart()`, which executes during host startup.
+- **Hosted-service registration vs startup:** **5** hosted services are registered in source (`4` in [ProductHostExtensions.cs](../../src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L60-L63): `MaintenanceBackgroundService`, `EmailOutboxBackgroundService`, `EmailOutboxRetentionBackgroundService`, `PlatformBootstrapHostedService`; plus `1` in [DataProtectionSetup.cs](../../src/RetailFlow.Api/Hosting/DataProtectionSetup.cs#L131): `DataProtectionDiagnosticsHostedService`). Registration alone does not prove all 5 `StartAsync` loops execute during OpenAPI extraction, but Microsoft warns that startup logic and configuration reads can run.
+
+Therefore, `WP-FE-01B` `MUST` execute a reproducible build-time generation experiment (before claiming CI isolation) capturing:
+1. Exact build/CLI command.
+2. Target environment (`ASPNETCORE_ENVIRONMENT=Development` or dedicated build-time profile).
+3. Configuration sources loaded.
+4. Startup log evidence.
+5. Any SQL Server connection attempts observed.
+6. Any external HTTP/Redis/SMTP attempts observed.
+7. Resulting OpenAPI output (`artifacts/openapi/retailflow.openapi-3.1.json`).
+8. Process exit status.
 
 ### Numeric Precision Assessment
 - **64-bit integers:** Verified `src/RetailFlow.Application/` DTOs contain **zero** `long`/`Int64` fields, so there is no immediate `Number.MAX_SAFE_INTEGER` ($2^{53}-1$) truncation risk in current contracts.
 - **Monetary `decimal` fields:** C# `decimal` values (`FlatFee`, `Price`, `UnitPrice`, `LineTotal`, `Subtotal`, `DeliveryFee`, `Total`) serialize as JSON numbers, which JavaScript parses into IEEE 754 `double`-precision floating-point values subject to the $2^{53}-1$ safe integer limit and binary rounding artifacts (e.g., `0.1 + 0.2 !== 0.3`).
-- **Financial authority:** Backend `decimal` combined with [MoneyPrecision.cs](../../src/RetailFlow.Domain/Currencies/MoneyPrecision.cs) **MUST** remain the sole financial authority. The frontend **MUST** format monetary values for display only (e.g., via `Intl.NumberFormat` using store `CurrencyCode`) and **MUST NOT** perform authoritative price, subtotal, delivery-fee, or order-total arithmetic.
+- **Financial authority:** Backend `decimal` combined with [Currency.cs](../../src/RetailFlow.Domain/Currencies/Currency.cs) (`MinorUnit` `0..4`) and [MoneyPrecision.cs](../../src/RetailFlow.Domain/Currencies/MoneyPrecision.cs) **MUST** remain the sole financial authority. Note that `PublicStoreIdentityDto` currently exposes `CurrencyCode` without `MinorUnit`. The frontend **MUST** format monetary values for display only (using the store's `CurrencyCode` via `Intl.NumberFormat`, without hardcoding `JOD` or 2 decimal places) and **MUST NOT** perform authoritative price, subtotal, delivery-fee, or order-total arithmetic.
 
 ---
 

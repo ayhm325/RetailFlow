@@ -38,11 +38,11 @@ Accessibility conformance cannot be retrofitted cheaply after checkout, catalog,
 | `2.4.3 Focus Order` | **A** | Focusable components receive focus in an order that preserves meaning and operability | `MUST` align DOM order with visual order in both `ltr` and `rtl`; modals/drawers `MUST` trap or scope focus and restore focus to the trigger on close. |
 | `2.4.7 Focus Visible` | **AA** | Any keyboard-operable UI has a mode of operation where the keyboard focus indicator is visible | `MUST NOT` use `outline: none` without a high-contrast replacement (`:focus-visible` ring). |
 | `2.4.11 Focus Not Obscured (Minimum)` | **AA** | When a UI component receives keyboard focus, the component is not entirely hidden by author-created content | `MUST` ensure sticky headers, cookie/announcement bars, or floating cart summaries do not completely cover focused elements (`scroll-margin-top` / `scroll-padding-top`). |
-| `2.5.8 Target Size (Minimum)` | **AA** | Target size for pointer inputs is at least `24x24` CSS pixels (with spacing/inline/essential exceptions) | `MUST` enforce `>= 24x24` CSS px on icon buttons, pagination controls, quantity steppers, and table row actions (`SHOULD` target `44x44` CSS px on touch primary actions). |
+| `2.5.8 Target Size (Minimum)` | **AA** | Target size for pointer inputs is at least `24x24` CSS pixels, **except** when any of the 5 normative exceptions applies: **Spacing**, **Equivalent**, **Inline**, **User Agent Control**, or **Essential** (`REF-A-02`, `REF-B-20`) | **Project Rule (Stricter than WCAG):** RetailFlow `PROPOSED` design tokens target `>= 24x24` CSS px across all interactive component-library controls (`SHOULD` target `44x44` CSS px on primary touch actions), while documenting any intentional normative exception (e.g., **Inline** links inside prose or **User Agent Control** native inputs). |
 | `3.3.1 Error Identification` | **A** | If an input error is automatically detected, the item in error is identified and described to the user in text | `MUST` pair field-level error text (`aria-describedby` + `aria-invalid="true"`) with clear ProblemDetails/validation mapping; never rely on color alone. |
 | `3.3.3 Error Suggestion` | **AA** | If an input error is automatically detected and suggestions for correction are known, provide them unless security/purpose forbids | `MUST` provide actionable correction hints (e.g., expected phone/email format, min/max quantity) without leaking sensitive account existence on auth forms. |
 | `3.3.7 Redundant Entry` | **A** | Information previously entered by or provided to the user in the same process `MUST` be auto-populated or available for selection | `MUST` pre-fill or allow selection of previously entered shipping/contact details across multi-step checkout unless re-entry is required for security. |
-| `3.3.8 Accessible Authentication (Minimum)` | **AA** | No cognitive function test (e.g., remembering passwords, solving puzzles) is required for any step in an authentication process unless an alternative or mechanism (such as copy/paste) is provided | `MUST` allow password-manager autofill and paste (`onPaste` `MUST NOT` be blocked) on login, registration, and password-reset forms; avoid puzzle CAPTCHAs. |
+| `3.3.8 Accessible Authentication (Minimum)` | **AA** | Applies to authentication of existing users (not directly account creation): a cognitive function test is not required for **any step** in an authentication process (including MFA and recovery flows) unless at least one of the 4 normative exceptions applies: **Alternative**, **Mechanism**, **Object Recognition**, or **Personal Content** (`REF-A-02`, `REF-B-20`) | `MUST` satisfy SC 3.3.8 across password login, PlatformAdmin TOTP MFA, and recovery flows via **Mechanism** (allowing password-manager autofill/paste and OTP paste without blocking `onPaste`) or **Alternative**. **RetailFlow Project Policy:** Independently `SHOULD` preserve password-manager/paste support during registration as well (even though account creation is outside SC 3.3.8's normative scope). |
 | `4.1.2 Name, Role, Value` | **A** | For all UI components, name and role can be programmatically determined; states, properties, and values can be set and notified | `MUST` use semantic HTML first (`<button>`, `<a href>`, `<input>`) and valid ARIA attributes for custom widgets, live status regions, and loading states. |
 
 #### Proposed Decision
@@ -54,10 +54,12 @@ Accessibility conformance cannot be retrofitted cheaply after checkout, catalog,
 
 ---
 
-### F.2 WAI-ARIA Authoring Practices Guide (APG) & Radix Evaluation
+### F.2 WAI-ARIA Specification vs Informative APG & Radix Evaluation
 
 #### Official Requirement
-W3C WAI-ARIA APG (`REF-A-03`) specifies expected roles, states, properties, and keyboard interaction models for composite widgets. Radix UI Primitives (`REF-B-15`) provide unstyled React primitives implementing many APG behaviors.
+- **Normative Specifications:** W3C WCAG 2.2 (`REF-A-02`) and WAI-ARIA 1.2 (`REF-A-03`) define binding technical requirements and conformance rules.
+- **Informative Guidance:** W3C WAI-ARIA Authoring Practices Guide (APG, `REF-B-19`) is **explicitly informative, not normative** — it has no formal conformance model, meaning a pattern deviation is not an automatic WCAG/ARIA failure if normative criteria (`2.1.1`, `4.1.2`) are satisfied. However, APG provides the canonical baseline for widget keyboard interactions and ARIA wiring.
+- **Radix UI Primitives (`REF-B-15`):** Candidate unstyled React primitives implementing many APG patterns.
 
 #### RetailFlow Evidence
 - No component library is installed or approved yet; `Frontend-Foundation-Architecture.md` explicitly leaves accessible primitives as an owner decision after UX/design-system work.
@@ -119,7 +121,7 @@ Automated `axe-core` rules detect only a subset of WCAG criteria (~30–57% of i
 W3C WCAG 2.2 requires programmatic language identification (`3.1.1 Language of Page`, `3.1.2 Language of Parts`) and meaningful sequence (`1.3.2`), while full bidirectional UI mirroring, typography, numeric/currency formatting, and cultural localization extend beyond WCAG's scope.
 
 #### RetailFlow Evidence
-- RetailFlow targets bilingual commerce (Arabic RTL and English LTR; `JOD` currency with 3 decimal places is referenced in domain/commerce expectations).
+- RetailFlow targets bilingual commerce (Arabic RTL and English LTR). `PublicStoreIdentityDto.CurrencyCode` exposes the active store's ISO currency code, while [Currency.cs](../../src/RetailFlow.Domain/Currencies/Currency.cs) and [MoneyPrecision.cs](../../src/RetailFlow.Domain/Currencies/MoneyPrecision.cs) define `MinorUnit` (`0..4`, `MaxSupportedMinorUnit = 4`; e.g., `JOD` uses 3 decimal places). Note: `PublicStoreIdentityDto` currently returns `CurrencyCode` without `MinorUnit`.
 - No frontend i18n framework or CSS layout exists yet.
 
 #### Engineering Interpretation
@@ -135,14 +137,17 @@ W3C WCAG 2.2 requires programmatic language identification (`3.1.1 Language of P
    - `MUST` isolate embedded LTR tokens inside RTL text (SKUs, order IDs, email addresses, URLs, phone numbers, coupon codes) using `<bdi>` or CSS `unicode-bidi: isolate` (`dir="ltr"` on phone/code inputs) so punctuation and numbers do not scramble.
 4. **Typography, Numerals, Currency & Dates:**
    - `SHOULD` load appropriate Arabic + Latin font stacks with matched x-height and line-height (`line-height` in Arabic typically needs slightly more vertical breathing room than Latin).
-   - `MUST` format numbers, dates, and currency via `Intl.NumberFormat` and `Intl.DateTimeFormat` using explicit locale and currency codes (e.g., `JOD` with 3 decimal places, `USD`/`SAR` with 2 decimal places as returned/configured by backend), never hardcoded `$` or `.toFixed(2)`.
+   - `MUST` format numbers, dates, and currency via `Intl.NumberFormat` and `Intl.DateTimeFormat` using the store's actual `PublicStoreIdentityDto.CurrencyCode` (never hardcoding `JOD` or `$`, and never assuming 2 decimal places — e.g., `JOD` uses 3 decimal places, `JPY` uses 0, `USD`/`SAR` use 2).
+   - `MUST NOT` duplicate currency-precision business rules independently in the UI; keep formatting aligned with authoritative backend `CurrencyCode` / `MinorUnit` metadata (`FE-REQ-03`).
    - Backend `decimal` values `MUST` remain authoritative for all financial calculations (`FE-REQ-03`).
 5. **Directional Icons & Component Alignment:**
    - Directional icons (chevrons, back/forward arrows, bread-crumb separators, sidebar collapse icons) `MUST` mirror in RTL (`rtl:rotate-180` or logical icon variants).
    - Non-directional icons (checkmarks, search magnifying glass, lock, clock, trash, cart) `MUST NOT` be mirrored.
    - Checkboxes, radio labels, table column alignments, and toast positions `MUST` mirror along the inline axis.
-6. **Keyboard Arrow Reversal:**
-   - Horizontal composite widgets (`Tabs`, `Slider`, horizontal `Menu`/toolbar, `Carousel`) `MUST` reverse `ArrowLeft` / `ArrowRight` behavior when `dir="rtl"` so `ArrowLeft` moves visually left (forward in RTL).
+6. **Component-Specific RTL Keyboard Behavior:**
+   - `MUST NOT` apply a single blanket `ArrowLeft`/`ArrowRight` reversal rule to all widgets.
+   - Keyboard arrow behavior `MUST` follow each composite widget's actual orientation and visual/logical model (informed by WAI-ARIA APG `REF-B-19`, as a project UX/a11y requirement): horizontal widgets (`Tabs`, horizontal `Toolbar`, horizontal `Slider`) mirror `ArrowLeft`/`ArrowRight` with `dir="rtl"`, whereas vertical widgets (`Listbox`, vertical `Menu`, `Accordion`) retain `ArrowUp`/`ArrowDown` and `Dialog`/`AlertDialog` focus trapping remains direction-agnostic.
+   - Component-level tests `MUST` verify the exact keyboard contract per widget type in both `ltr` and `rtl`.
 
 #### Proposed Decision
 - `PROPOSED`: Mandate logical CSS properties, `<html dir>`, `<bdi>` isolation, `Intl.*` formatting, and RTL-aware Radix/composite keyboard handling from the first UI work package (`WP-FE-03`).
@@ -160,7 +165,7 @@ W3C WCAG 2.2 requires programmatic language identification (`3.1.1 Language of P
 #### Official / Expert Reference
 - **Nielsen Norman Group — 10 Usability Heuristics (`REF-C-01`):** Visibility of system status, match between system and real world, user control and freedom, consistency and standards, error prevention, recognition rather than recall, flexibility and efficiency of use, aesthetic and minimalist design, help users recognize/diagnose/recover from errors, help and documentation.
 - **Baymard Institute — E-Commerce Checkout & Cart Usability (`REF-C-02`):** Minimize checkout steps and form fields, clear inline validation on blur/submit, transparent shipping/COD fee breakdown before final confirmation, clear guest vs authenticated checkout paths.
-- **GOV.UK / Shopify Polaris / IBM Carbon (`REF-C-03`):**
+- **GOV.UK / Shopify Polaris / IBM Carbon (`REF-C-03`, `REF-C-04`, `REF-C-05`):**
   - *GOV.UK Error Summary & Form Pattern:* Summary banner at top of form on submit linking directly to each invalid field, paired with inline field error text.
   - *Shopify Polaris:* Dense merchant data-table patterns (bulk selection bars, clear empty states, filter chips, resource status badges).
   - *IBM Carbon:* Structured form validation timing and keyboard-accessible data-table action patterns.
