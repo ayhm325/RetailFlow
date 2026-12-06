@@ -20,4 +20,3 @@
 | 6 | Add foundation CI gates | clean `npm ci`, generate-check, type/lint/unit/build gates |
 
 **Explicit non-scope:** dashboard, storefront, merchant workflows, design tokens/visual system, full UI library, business forms, payment, and visual regression/performance budgets. Each later package must retain tenant isolation and server authorization.
-

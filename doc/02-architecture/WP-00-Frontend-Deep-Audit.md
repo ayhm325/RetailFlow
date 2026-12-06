@@ -1,10 +1,10 @@
 # WP-00 — Frontend Deep Audit
 
-**Status:** Verified pre-implementation baseline  
-**Audit date:** 2026-12-05  
-**Repository evidence:** `main` at `2c014d80092560b6f7960c52a1e8961866b55e24`  
-**Scope:** documentation-only audit of the frontend currently present in this repository, its intended host boundary, and the API/security contracts a future SPA must consume.  
-**Non-scope:** no application, dependency, CI, or configuration changes; no claim of production readiness, ASVS conformance, WCAG conformance, or measured browser performance.
+- **Status:** Verified pre-implementation baseline
+- **Audit date:** 2026-12-05
+- **Repository evidence:** `main` at `2c014d80092560b6f7960c52a1e8961866b55e24`
+- **Scope:** documentation-only audit of the frontend currently present in this repository, its intended host boundary, and the API/security contracts a future SPA must consume.
+- **Non-scope:** no application, dependency, CI, or configuration changes; no claim of production readiness, ASVS conformance, WCAG conformance, or measured browser performance.
 
 ## Executive summary
 
