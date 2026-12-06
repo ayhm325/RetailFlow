@@ -1,0 +1,27 @@
+import { StrictMode, Suspense, lazy } from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './app/App.tsx'
+import './styles/index.css'
+
+const previewKind = import.meta.env.DEV
+  ? new URLSearchParams(window.location.search).get('preview')
+  : null
+
+const DevPreview =
+  previewKind === 'design-system'
+    ? lazy(() => import('./app/DesignSystemPreview.tsx'))
+    : previewKind === 'magic-bento'
+      ? lazy(() => import('./app/MagicBentoPreview.tsx'))
+      : null
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    {DevPreview ? (
+      <Suspense fallback={null}>
+        <DevPreview />
+      </Suspense>
+    ) : (
+      <App />
+    )}
+  </StrictMode>,
+)

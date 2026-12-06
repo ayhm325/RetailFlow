@@ -496,3 +496,8 @@ $RECYCLE.BIN/
 .serena/project.local.yml
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# Frontend Vite build & cache outputs
+web/dist/
+web/.vite/
+*.tsbuildinfo

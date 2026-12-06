@@ -30,6 +30,7 @@ doc/
 │   ├── Frontend-Accessibility-UX-and-Performance-Standards.md
 │   ├── Frontend-Foundation-Architecture.md
 │   ├── Frontend-Hosting-and-Routing-Contract.md
+│   ├── Frontend-Localization-and-Formatting-Standards.md
 │   ├── Frontend-Tenant-Cache-Strategy.md
 │   ├── Runtime-Pipeline-and-Request-Flow.md
 │   ├── WP-FE-01B-Implementation-Readiness.md
