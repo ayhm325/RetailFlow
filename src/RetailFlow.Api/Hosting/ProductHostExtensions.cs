@@ -485,14 +485,10 @@ public static class ProductHostExtensions
             return true;
         }
 
-        if (!value.StartsWith("/s/", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
         var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
         return segments.Length == 3 &&
-               segments[0].Equals("s", StringComparison.OrdinalIgnoreCase) &&
+               (segments[0].Equals("s", StringComparison.OrdinalIgnoreCase) ||
+                segments[0].Equals("stores", StringComparison.OrdinalIgnoreCase)) &&
                (segments[2].Equals("confirm-email", StringComparison.OrdinalIgnoreCase) ||
                 segments[2].Equals("reset-password", StringComparison.OrdinalIgnoreCase));
     }

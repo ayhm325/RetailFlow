@@ -1,5 +1,6 @@
-import { Globe, LogOut, ShoppingCart, Store } from 'lucide-react';
+import { LogOut, ShoppingCart, Store } from 'lucide-react';
 import { AppRole, type AuthenticatedUserDto, type PublicStoreIdentityDto } from '@/api/contracts';
+import PillNav, { type PillNavItem } from '@/components/PillNav';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAppPreferences } from '@/lib/app-preferences';
@@ -23,10 +24,47 @@ export function AppHeader({
 }: AppHeaderProps) {
   const { isAr, toggleLang } = useAppPreferences();
 
-  const navLinkClass = (isActive: boolean) =>
-    isActive
-      ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-fg)] font-semibold hover:bg-[var(--sidebar-active-bg)] hover:text-[var(--sidebar-active-fg)]'
-      : 'text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-fg)]';
+  const navItems: PillNavItem[] = slug
+    ? [
+        {
+          label: isAr ? 'الكتالوج' : 'Catalog',
+          href: `/s/${encodeURIComponent(slug)}`,
+        },
+        {
+          label: isAr ? 'السلة' : 'Cart',
+          href: `/s/${encodeURIComponent(slug)}/cart`,
+          icon: <ShoppingCart className="size-3.5" aria-hidden="true" />,
+        },
+        ...(user
+          ? [
+              {
+                label: isAr ? 'طلباتي' : 'My Orders',
+                href: `/s/${encodeURIComponent(slug)}/orders`,
+              },
+            ]
+          : []),
+        ...(user?.role === AppRole.MerchantOwner
+          ? [
+              {
+                label: isAr ? 'لوحة التاجر' : 'Merchant',
+                href: `/s/${encodeURIComponent(slug)}/merchant`,
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const activeNavHref = slug
+    ? activePath.startsWith(`/s/${slug}/merchant`)
+      ? `/s/${encodeURIComponent(slug)}/merchant`
+      : activePath === `/s/${slug}/cart`
+        ? `/s/${encodeURIComponent(slug)}/cart`
+        : activePath === `/s/${slug}/orders`
+          ? `/s/${encodeURIComponent(slug)}/orders`
+          : activePath === `/s/${slug}`
+            ? `/s/${encodeURIComponent(slug)}`
+            : undefined
+    : undefined;
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] px-4 py-2.5 text-[var(--sidebar-fg)] backdrop-blur-md sm:px-6">
@@ -43,64 +81,65 @@ export function AppHeader({
             <span>{store?.storeName ?? 'RetailFlow'}</span>
           </button>
 
-          {slug && (
-            <nav
-              aria-label={isAr ? 'تنقل المتجر' : 'Store Navigation'}
-              className="flex flex-wrap items-center gap-1"
-            >
-              <Button
-                size="sm"
-                variant="ghost"
-                className={navLinkClass(activePath === `/s/${slug}`)}
-                onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
-              >
-                {isAr ? 'الكتالوج' : 'Catalog'}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className={navLinkClass(activePath === `/s/${slug}/cart`)}
-                onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/cart`)}
-              >
-                <ShoppingCart className="size-4" aria-hidden="true" />
-                {isAr ? 'السلة' : 'Cart'}
-              </Button>
-              {user && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className={navLinkClass(activePath === `/s/${slug}/orders`)}
-                  onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/orders`)}
-                >
-                  {isAr ? 'طلباتي' : 'My Orders'}
-                </Button>
-              )}
-              {user?.role === AppRole.MerchantOwner && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className={navLinkClass(activePath.startsWith(`/s/${slug}/merchant`))}
-                  onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/merchant`)}
-                >
-                  {isAr ? 'لوحة التاجر' : 'Merchant'}
-                </Button>
-              )}
-            </nav>
+          {slug && navItems.length > 0 && (
+            <PillNav
+              items={navItems}
+              activeHref={activeNavHref}
+              onItemClick={(item, _idx, e) => {
+                e.preventDefault();
+                if (item.href) onNavigate(item.href);
+              }}
+              ariaLabel={isAr ? 'تنقل المتجر' : 'Store Navigation'}
+              theme="dark"
+              layout="joined"
+              size="sm"
+              surface="solid"
+              collapse="never"
+              barColor="var(--sidebar-hover)"
+              textColor="var(--sidebar-muted)"
+              highlightColor="var(--sidebar-active-bg)"
+              highlightTextColor="var(--sidebar-active-fg)"
+            />
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
+          <div
             id="btnLang"
-            variant="ghost"
-            size="sm"
+            role="group"
             aria-label={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
-            className="gap-1.5 text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-fg)]"
-            onClick={toggleLang}
+            className="inline-flex items-center"
+            onClick={e => {
+              if (e.target === e.currentTarget) {
+                toggleLang();
+              }
+            }}
           >
-            <Globe className="size-4" aria-hidden="true" />
-            <span>{isAr ? 'EN' : 'AR'}</span>
-          </Button>
+            <PillNav
+              items={[
+                {
+                  label: isAr ? 'EN' : 'AR',
+                  href: '#toggle-lang',
+                  ariaLabel: isAr ? 'Switch to English' : 'التبديل إلى العربية',
+                },
+              ]}
+              onItemClick={(_item, _idx, e) => {
+                e.preventDefault();
+                toggleLang();
+              }}
+              ariaLabel={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
+              theme="dark"
+              layout="joined"
+              size="sm"
+              surface="solid"
+              collapse="never"
+              indicator="none"
+              barColor="var(--sidebar-hover)"
+              textColor="var(--sidebar-fg)"
+              highlightColor="var(--sidebar-active-bg)"
+              highlightTextColor="var(--sidebar-active-fg)"
+            />
+          </div>
 
           {slug && !user && (
             <Button

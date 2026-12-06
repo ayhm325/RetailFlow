@@ -3,19 +3,19 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-function isSensitiveRecoveryUrl(rawUrl: string | undefined): boolean {
+export function isSensitiveRecoveryUrl(rawUrl: string | undefined): boolean {
   if (!rawUrl) return false;
-  const pathname = rawUrl.split("?")[0].replace(/\/+$/, "");
+  const pathname = rawUrl.split("?")[0].replace(/\/+$/, "").toLowerCase();
   if (
     pathname === "/platform/confirm-email" ||
     pathname === "/platform/reset-password"
   ) {
     return true;
   }
-  return /^\/s\/[^/]+\/(confirm-email|reset-password)$/.test(pathname);
+  return /^\/(?:s|stores)\/[^/]+\/(confirm-email|reset-password)$/.test(pathname);
 }
 
-function recoveryReferrerPolicyPlugin(): Plugin {
+export function recoveryReferrerPolicyPlugin(): Plugin {
   const applyHeader = (
     req: { url?: string },
     res: { setHeader: (name: string, value: string) => void },
