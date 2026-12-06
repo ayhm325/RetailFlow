@@ -5,6 +5,7 @@ import {
   FulfillmentMode,
   FulfillmentStatus,
   OrderStatus,
+  OrderReservationSummary,
   PaymentStatus,
   StoreType,
   type AuthenticatedUserDto,
@@ -37,6 +38,9 @@ function makeOrder(id: string, orderNumber: string): OrderDto {
     createdAtUtc: '2026-12-06T10:00:00Z',
     reservationExpiresAtUtc: '2026-12-06T12:00:00Z',
     items: [],
+    reservationSummary: OrderReservationSummary.Active,
+    version: 'v1',
+    fulfillmentAttempts: null,
   };
 }
 
@@ -67,8 +71,7 @@ describe('Corrected backend contract integration', () => {
       </AppPreferencesProvider>
     );
 
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'حساب جديد' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'حساب جديد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إنشاء حساب جديد' }));
 
     fireEvent.change(document.getElementById('regName')!, { target: { value: 'Ali' } });
     fireEvent.change(document.getElementById('regEmail')!, { target: { value: 'ali@example.com' } });
