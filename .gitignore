@@ -494,3 +494,5 @@ $RECYCLE.BIN/
 # Serena local cache and machine-local config (keep .serena/project.yml tracked)
 .serena/cache/
 .serena/project.local.yml
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
