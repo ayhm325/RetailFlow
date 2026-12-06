@@ -1,75 +1,84 @@
 :root {
-  /* Sculpted Modern (Default Foundation) */
-  --background: #dfd3c3;
-  --foreground: #1e1611;
-  --card: #eae0d2;
-  --card-foreground: #1e1611;
-  --well: #d2c3af;
-  --popover: #eae0d2;
-  --popover-foreground: #1e1611;
-  --primary: #a83e1d;
-  --primary-foreground: #faf5ee;
-  --secondary: #395038;
-  --secondary-foreground: #faf5ee;
-  --muted: #d2c3af;
-  --muted-foreground: #4e4036;
-  --accent: #c5b29a;
-  --accent-foreground: #1e1611;
-  --destructive: #8f221a;
-  --destructive-foreground: #faf5ee;
-  --ok-bg: #d0dec9;
-  --ok-ink: #233a21;
-  --warn-bg: #ead3a8;
-  --warn-ink: #623903;
-  --border: rgba(30, 22, 17, 0.14);
-  --input: #7a6858;
-  --ring: #a83e1d;
+  /* RetailFlow Premium Warm Dashboard — Sculpted Modern (Default Foundation) */
+  --background: #F0EADA;
+  --foreground: #302722;
+  --card: #FCF4ED;
+  --card-foreground: #302722;
+  --well: #E8DDCA;
+  --popover: #FFF9F2;
+  --popover-foreground: #302722;
+  --primary: #9E593D;
+  --primary-foreground: #FFF9F2;
+  --secondary: #E8DDCA;
+  --secondary-foreground: #2A211D;
+  --muted: #E8DDCA;
+  --muted-foreground: #685B52;
+  --accent: #D5C7B5;
+  --accent-foreground: #2A211D;
+  --destructive: #8C332A;
+  --destructive-foreground: #FFF9F2;
+  --ok-bg: #DCE8DF;
+  --ok-ink: #2E4A35;
+  --warn-bg: #F4E4C8;
+  --warn-ink: #6C4B1A;
+  --border: #D5C7B5;
+  --input: #8E785C;
+  --ring: #9E593D;
+
+  /* Espresso Navigation Tokens */
+  --sidebar-bg: #2A211D;
+  --sidebar-fg: #F0EADA;
+  --sidebar-muted: #C9B9A6;
+  --sidebar-hover: rgba(248, 228, 201, 0.10);
+  --sidebar-active-bg: rgba(158, 89, 61, 0.24);
+  --sidebar-active-fg: #F8E4C9;
+  --sidebar-border: rgba(248, 228, 201, 0.14);
+
+  /* Coordinated Warm Data Visualization Tokens */
+  --chart-1: #2A211D;
+  --chart-2: #8E785C;
+  --chart-3: #9E593D;
+  --chart-4: #C4B199;
+  --chart-5: #42624A;
+
+  /* Geometry & Ambient Elevation */
   --radius-card: 16px;
   --radius-control: 11px;
-  --shadow-ambient: 0 2px 4px rgba(30, 22, 17, 0.05), 0 12px 28px -12px rgba(30, 22, 17, 0.14);
-  --specular-rim: #f9e7d2;
-  --specular-base: #b58d6d;
-  --specular-edge: rgba(250, 245, 238, 0.65);
-  --specular-sheen: rgba(250, 245, 238, 0.42);
-  --specular-glow: rgba(168, 62, 29, 0.22);
-  --specular-intensity: 0.95;
+  --shadow-ambient: 0 2px 4px rgba(42, 33, 29, 0.05), 0 12px 28px -12px rgba(42, 33, 29, 0.14);
+
+  /* Champagne Specular Tokens */
+  --specular-rim: #F8E4C9;
+  --specular-base: #8E785C;
+  --specular-edge: rgba(255, 249, 242, 0.72);
+  --specular-sheen: rgba(248, 228, 201, 0.42);
+  --specular-glow: rgba(158, 89, 61, 0.20);
+  --specular-intensity: 0.90;
 }
 
-/* Editorial Precision (Dense Operational Data & Tables) */
+/* Editorial Precision (Dense Operational Data & Tables — Same Warm Palette) */
 [data-density="editorial"] {
-  --background: #e2d9cb;
-  --foreground: #1b1410;
-  --card: #ece5d9;
-  --card-foreground: #1b1410;
-  --well: #d6cab8;
-  --primary: #731c32;
-  --primary-foreground: #f9f4ec;
-  --secondary: #7d4d00;
-  --secondary-foreground: #f9f4ec;
-  --muted: #d6cab8;
-  --muted-foreground: #4b3f37;
-  --border: #b8aa98;
-  --input: #6e5e50;
-  --ring: #731c32;
+  --background: #F0EADA;
+  --card: #FCF4ED;
+  --well: #E8DDCA;
+  --popover: #FFF9F2;
+  --border: #D5C7B5;
   --radius-card: 2px;
   --radius-control: 2px;
   --shadow-ambient: none;
-  --specular-rim: #f3dec8;
-  --specular-base: #9c8572;
-  --specular-edge: rgba(249, 244, 236, 0.45);
-  --specular-sheen: rgba(249, 244, 236, 0.25);
-  --specular-glow: rgba(115, 28, 50, 0.14);
+  --specular-edge: rgba(255, 249, 242, 0.50);
+  --specular-sheen: rgba(248, 228, 201, 0.24);
+  --specular-glow: rgba(158, 89, 61, 0.14);
   --specular-intensity: 0.65;
 }
 
-/* Expressive Utility (Promotional & Hero Surfaces) */
+/* Expressive Utility (Promotional & Hero Surfaces — Same Warm Palette) */
 [data-surface="expressive"] {
-  --specular-rim: #fff0dc;
-  --specular-base: #c28e64;
-  --specular-edge: rgba(255, 248, 238, 0.78);
-  --specular-sheen: rgba(255, 248, 238, 0.55);
-  --specular-glow: rgba(168, 62, 29, 0.3);
-  --specular-intensity: 1.1;
+  --specular-rim: #F8E4C9;
+  --specular-base: #9E593D;
+  --specular-edge: rgba(255, 249, 242, 0.82);
+  --specular-sheen: rgba(248, 228, 201, 0.52);
+  --specular-glow: rgba(158, 89, 61, 0.28);
+  --specular-intensity: 1.05;
 }
 
 @theme inline {

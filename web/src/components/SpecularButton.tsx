@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { Slot } from 'radix-ui';
 
 const SIZES: Record<SpecularButtonSize, string> = {
   sm: 'min-h-9 px-3 py-2 text-xs',
@@ -38,6 +39,8 @@ export interface SpecularButtonProps extends Omit<ButtonHTMLAttributes<HTMLButto
   proximity?: number;
   autoAnimate?: boolean;
   reducedMotion?: boolean;
+  asChild?: boolean;
+  ref?: Ref<HTMLElement>;
   type?: 'button' | 'submit' | 'reset';
 }
 
@@ -205,8 +208,17 @@ const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
 const link = (gl: WebGL2RenderingContext) => {
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
   const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
+  if (!vertex || !fragment) {
+    if (vertex) gl.deleteShader(vertex);
+    if (fragment) gl.deleteShader(fragment);
+    return null;
+  }
   const program = gl.createProgram();
-  if (!vertex || !fragment || !program) return null;
+  if (!program) {
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+    return null;
+  }
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.bindAttribLocation(program, 0, 'aPosition');
@@ -228,17 +240,19 @@ const SpecularButton = ({
   textColor = 'var(--primary-foreground)',
   lineColor = 'var(--specular-rim)',
   baseColor = 'var(--specular-base)',
-  intensity = 0.95,
-  idleIntensity = 0.32,
+  intensity = 0.9,
+  idleIntensity = 0.3,
   shineSize = 10,
   shineFade = 34,
   thickness = 1.2,
-  glow = 0.85,
+  glow = 0.78,
   speed = 0.35,
   followMouse = true,
   proximity = 220,
   autoAnimate = false,
   reducedMotion = false,
+  asChild = false,
+  ref,
   disabled = false,
   onClick,
   className = '',
@@ -246,10 +260,16 @@ const SpecularButton = ({
   style,
   ...rest
 }: SpecularButtonProps) => {
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
   const [fallbackMode, setFallbackMode] = useState(false);
+
+  const setMergedRef = (node: HTMLElement | null) => {
+    buttonRef.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
   const settings: Settings = {
     radius: Math.max(0, radius),
     lineColor: String(lineColor),
@@ -283,22 +303,49 @@ const SpecularButton = ({
       setFallbackMode(true);
       return undefined;
     }
-    const program = link(gl);
-    if (!program) {
+
+    type GpuResources = {
+      program: WebGLProgram;
+      buffer: WebGLBuffer;
+      vao: WebGLVertexArrayObject;
+      uniforms: Record<string, WebGLUniformLocation | null>;
+    };
+
+    const destroyGpuResources = (res: GpuResources | null) => {
+      if (!res) return;
+      gl.deleteBuffer(res.buffer);
+      gl.deleteVertexArray(res.vao);
+      gl.deleteProgram(res.program);
+    };
+
+    const initGpuResources = (): GpuResources | null => {
+      const program = link(gl);
+      if (!program) return null;
+      const buffer = gl.createBuffer();
+      const vao = gl.createVertexArray();
+      if (!buffer || !vao) {
+        if (buffer) gl.deleteBuffer(buffer);
+        if (vao) gl.deleteVertexArray(vao);
+        gl.deleteProgram(program);
+        return null;
+      }
+      const uniforms: Record<string, WebGLUniformLocation | null> = {};
+      for (const name of UNIFORMS) uniforms[name] = gl.getUniformLocation(program, name);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+      return { program, buffer, vao, uniforms };
+    };
+
+    let gpu = initGpuResources();
+    if (!gpu) {
       setFallbackMode(true);
       return undefined;
     }
     setFallbackMode(false);
-    const uniforms: Record<string, WebGLUniformLocation | null> = {};
-    for (const name of UNIFORMS) uniforms[name] = gl.getUniformLocation(program, name);
-    const buffer = gl.createBuffer();
-    const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindVertexArray(null);
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     const mediaQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -314,26 +361,29 @@ const SpecularButton = ({
     let visible = true;
     let contextLost = false;
 
-    const resolveCssColor = (value: string): string => {
-      const trimmed = value.trim();
-      const match = /^var\((--[^,\s)]+)(?:,\s*([^)]+))?\)$/.exec(trimmed);
-      if (!match) return trimmed;
-      const computed = getComputedStyle(button).getPropertyValue(match[1]).trim();
-      return computed || (match[2]?.trim() ?? '#a83e1d');
+    const resolveCssVars = (value: string, depth = 0): string => {
+      if (depth > 4 || !value.includes('var(')) return value.trim();
+      const computed = getComputedStyle(button);
+      return value.replace(/var\((--[^,\s)]+)(?:,\s*([^)]+))?\)/g, (_m, name: string, fallback?: string) => {
+        const v = computed.getPropertyValue(name).trim();
+        if (v) return resolveCssVars(v, depth + 1);
+        return fallback ? resolveCssVars(fallback, depth + 1) : '';
+      });
     };
 
-    const toRgb = (value: string): number[] => {
-      const resolved = resolveCssColor(value);
-      let rgb = [0.66, 0.24, 0.11];
-      if (probe) {
-        probe.clearRect(0, 0, 1, 1);
-        probe.fillStyle = '#000000';
-        probe.fillStyle = resolved;
-        probe.fillRect(0, 0, 1, 1);
-        const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
-        rgb = [r / 255, g / 255, b / 255];
+    const toRgb = (value: string, fallbackRgb: [number, number, number]): number[] => {
+      const resolved = resolveCssVars(value);
+      if (!probe || !resolved) return fallbackRgb;
+      const sentinel = '#010203';
+      probe.fillStyle = sentinel;
+      probe.fillStyle = resolved;
+      if (probe.fillStyle === sentinel && resolved.toLowerCase() !== sentinel) {
+        return fallbackRgb;
       }
-      return rgb;
+      probe.clearRect(0, 0, 1, 1);
+      probe.fillRect(0, 0, 1, 1);
+      const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+      return [r / 255, g / 255, b / 255];
     };
 
     const cornerRadius = (s: Settings) => Math.min(s.radius, view.width / 2, view.height / 2);
@@ -364,6 +414,8 @@ const SpecularButton = ({
     };
 
     const draw = (s: Settings) => {
+      if (!gpu || contextLost) return;
+      const { program, uniforms, vao } = gpu;
       const { width, height } = view;
       const scaleX = canvas.width / (width + PAD * 2);
       const scaleY = canvas.height / (height + PAD * 2);
@@ -380,8 +432,8 @@ const SpecularButton = ({
       const pull = 1 - Math.min(0.35 * (height / 2), Math.hypot(rimX, rimY)) / Math.max(Math.hypot(rimX, rimY), 0.0001);
       gl.uniform1f(uniforms.uSpot, state.spot);
       gl.uniform2f(uniforms.uEntry, rimX * pull * scaleX, rimY * pull * scaleY);
-      gl.uniform3fv(uniforms.uLineColor, toRgb(s.lineColor));
-      gl.uniform3fv(uniforms.uBaseColor, toRgb(s.baseColor));
+      gl.uniform3fv(uniforms.uLineColor, toRgb(s.lineColor, [0.97, 0.89, 0.79]));
+      gl.uniform3fv(uniforms.uBaseColor, toRgb(s.baseColor, [0.56, 0.47, 0.36]));
       gl.uniform1f(uniforms.uIntensity, s.intensity * (state.level + state.press * 0.8));
       gl.uniform2f(uniforms.uWindow, s.shineSize / 360 + state.press * 0.06, s.shineFade / 360 + 0.0001);
       gl.uniform1f(uniforms.uThickness, s.thickness);
@@ -486,25 +538,47 @@ const SpecularButton = ({
       contextLost = true;
       cancelAnimationFrame(raf);
       raf = 0;
+      destroyGpuResources(gpu);
+      gpu = null;
       setFallbackMode(true);
     };
 
     const onContextRestored = () => {
+      gpu = initGpuResources();
+      if (!gpu) {
+        setFallbackMode(true);
+        return;
+      }
       contextLost = false;
+      state.ready = false;
       setFallbackMode(false);
-      wake();
+      measure();
     };
 
-    const resizeObserver = new ResizeObserver(entries => measure(entries[entries.length - 1]));
-    resizeObserver.observe(button);
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
-      if (visible) {
-        last = 0;
-        wake();
-      }
+    const themeObserver = new MutationObserver(() => {
+      wake();
     });
-    intersection.observe(button);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-density', 'data-reduced-motion']
+    });
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(entries => measure(entries[entries.length - 1]))
+        : null;
+    resizeObserver?.observe(button);
+    const intersection =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(entries => {
+            visible = entries.some(entry => entry.isIntersecting);
+            if (visible) {
+              last = 0;
+              wake();
+            }
+          })
+        : null;
+    intersection?.observe(button);
     mediaQuery?.addEventListener('change', onMediaChange);
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
@@ -519,8 +593,9 @@ const SpecularButton = ({
     return () => {
       cancelAnimationFrame(raf);
       wakeRef.current = null;
-      resizeObserver.disconnect();
-      intersection.disconnect();
+      themeObserver.disconnect();
+      resizeObserver?.disconnect();
+      intersection?.disconnect();
       mediaQuery?.removeEventListener('change', onMediaChange);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
@@ -529,9 +604,8 @@ const SpecularButton = ({
       window.removeEventListener('pointercancel', onPointerEnd);
       document.documentElement.removeEventListener('pointerleave', onPointerLeave);
       button.removeEventListener('pointerdown', onPointerDown);
-      gl.deleteBuffer(buffer);
-      gl.deleteVertexArray(vao);
-      gl.deleteProgram(program);
+      destroyGpuResources(gpu);
+      gpu = null;
       if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, []);
@@ -541,31 +615,52 @@ const SpecularButton = ({
     wakeRef.current?.();
   });
 
+  const sharedClassName = `${BUTTON} ${SIZES[size] ?? SIZES.md}${fallbackMode ? ' rf-specular-fallback' : ''}${className ? ` ${className}` : ''}`;
+  const sharedStyle = {
+    '--sb-radius': `${radius}px`,
+    '--sb-tint': tint,
+    '--sb-tint-opacity': tintOpacity,
+    '--sb-blur': `${blur}px`,
+    '--sb-text-color': textColor,
+    ...style
+  } as CSSProperties;
+
+  const canvasNode = (
+    <canvas
+      ref={canvasRef}
+      className="pointer-events-none absolute -inset-6 z-[1] block h-[calc(100%+48px)] w-[calc(100%+48px)]"
+      aria-hidden="true"
+    />
+  );
+
+  if (asChild) {
+    return (
+      <Slot.Root
+        ref={setMergedRef}
+        onClick={onClick}
+        data-specular-fallback={fallbackMode ? 'true' : 'false'}
+        className={sharedClassName}
+        style={sharedStyle}
+        {...rest}
+      >
+        {canvasNode}
+        <Slot.Slottable>{children}</Slot.Slottable>
+      </Slot.Root>
+    );
+  }
+
   return (
     <button
-      ref={buttonRef}
+      ref={setMergedRef}
       type={type}
       disabled={disabled}
       onClick={onClick}
       data-specular-fallback={fallbackMode ? 'true' : 'false'}
-      className={`${BUTTON} ${SIZES[size] ?? SIZES.md}${fallbackMode ? ' rf-specular-fallback' : ''}${className ? ` ${className}` : ''}`}
-      style={
-        {
-          '--sb-radius': `${radius}px`,
-          '--sb-tint': tint,
-          '--sb-tint-opacity': tintOpacity,
-          '--sb-blur': `${blur}px`,
-          '--sb-text-color': textColor,
-          ...style
-        } as CSSProperties
-      }
+      className={sharedClassName}
+      style={sharedStyle}
       {...rest}
     >
-      <canvas
-        ref={canvasRef}
-        className="pointer-events-none absolute -inset-6 z-[1] block h-[calc(100%+48px)] w-[calc(100%+48px)]"
-        aria-hidden="true"
-      />
+      {canvasNode}
       <span className="relative z-[2] inline-flex items-center gap-[inherit]">{children}</span>
     </button>
   );

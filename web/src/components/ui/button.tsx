@@ -76,12 +76,13 @@ function Button({
     effect?: ButtonEffect
     specularProps?: Partial<Omit<SpecularButtonProps, "children" | "size" | "type" | "disabled" | "onClick" | "className">>
   }) {
-  if (effect === "specular" && !asChild) {
+  if (effect === "specular") {
     const resolvedVariant = variant ?? "default"
     const resolvedSize = size ?? "default"
     const themePreset = SPECULAR_VARIANT_MAP[resolvedVariant]
     return (
       <SpecularButton
+        asChild={asChild}
         data-slot="button"
         data-variant={resolvedVariant}
         data-size={resolvedSize}

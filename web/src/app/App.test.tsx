@@ -1,0 +1,45 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+import { parseRoute } from './router';
+
+describe('App routing & Portal', () => {
+  afterEach(() => {
+    window.history.pushState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('parses storefront, auth, cart, orders, merchant, platform, and 404 routes', () => {
+    expect(parseRoute('/')).toEqual({ kind: 'portal' });
+    expect(parseRoute('/platform')).toEqual({ kind: 'platform' });
+    expect(parseRoute('/s/dar-al-hiraf')).toEqual({ kind: 'storefront', slug: 'dar-al-hiraf' });
+    expect(parseRoute('/s/dar-al-hiraf/auth')).toEqual({ kind: 'store-auth', slug: 'dar-al-hiraf' });
+    expect(parseRoute('/s/dar-al-hiraf/cart')).toEqual({ kind: 'cart', slug: 'dar-al-hiraf' });
+    expect(parseRoute('/s/dar-al-hiraf/orders')).toEqual({ kind: 'orders', slug: 'dar-al-hiraf' });
+    expect(parseRoute('/s/dar-al-hiraf/merchant/products')).toEqual({
+      kind: 'merchant',
+      slug: 'dar-al-hiraf',
+      section: 'products',
+    });
+    expect(parseRoute('/unknown/route')).toEqual({ kind: 'not-found', path: '/unknown/route' });
+  });
+
+  it('renders Portal in Arabic RTL, validates store slug, and toggles language/density', () => {
+    render(<App />);
+
+    expect(document.documentElement.lang).toBe('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+
+    const slugInput = document.getElementById('portalStoreSlug') as HTMLInputElement;
+    fireEvent.change(slugInput, { target: { value: 'invalid slug!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'فتح المتجر' }));
+    expect(screen.getByText(/أدخل معرف متجر صالحاً/)).toBeTruthy();
+
+    fireEvent.click(document.getElementById('btnLang')!);
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+
+    fireEvent.click(document.getElementById('btnDensity')!);
+    expect(document.documentElement.dataset.density).toBe('editorial');
+  });
+});

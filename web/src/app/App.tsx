@@ -1,17 +1,115 @@
-export function App() {
+import { AppHeader } from '@/components/shared/AppHeader';
+import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { AppPreferencesProvider } from '@/lib/i18n';
+import { useAppPreferences } from '@/lib/app-preferences';
+import { CartCheckoutPage } from '@/pages/CartCheckoutPage';
+import { CustomerOrdersPage } from '@/pages/CustomerOrdersPage';
+import { MerchantDashboardPage } from '@/pages/MerchantDashboardPage';
+import { PlatformAdminPage } from '@/pages/PlatformAdminPage';
+import { PortalPage } from '@/pages/PortalPage';
+import { StoreAuthPage } from '@/pages/StoreAuthPage';
+import { StorefrontPage } from '@/pages/StorefrontPage';
+import { useStoreSession } from '@/state/store-session';
+import { useSpaRouter } from './router';
+
+function AppShell() {
+  const { isAr } = useAppPreferences();
+  const { pathname, route, navigate } = useSpaRouter();
+  const activeSlug =
+    route.kind === 'storefront' ||
+    route.kind === 'store-auth' ||
+    route.kind === 'cart' ||
+    route.kind === 'orders' ||
+    route.kind === 'merchant'
+      ? route.slug
+      : null;
+
+  const session = useStoreSession(activeSlug);
+
   return (
-    <main className="min-h-screen flex items-center justify-center p-6">
-      <div className="max-w-md w-full space-y-2 text-start">
-        <p className="text-sm font-medium">RetailFlow Web</p>
-        <h1 className="text-2xl font-semibold">
-          بيئة الواجهة الأمامية جاهزة للتحقق
-        </h1>
-        <p className="text-sm opacity-80">
-          React + TypeScript + Vite + Tailwind CSS v4 (RTL Baseline)
-        </p>
-      </div>
-    </main>
-  )
+    <div className="min-h-screen bg-background text-foreground">
+      <AppHeader
+        slug={activeSlug ?? undefined}
+        store={session.store}
+        user={session.user}
+        activePath={pathname}
+        onNavigate={navigate}
+        onLogout={activeSlug ? () => void session.logout() : undefined}
+      />
+
+      {activeSlug && session.error && (
+        <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
+          <ApiErrorBanner error={session.error} />
+        </div>
+      )}
+
+      {route.kind === 'portal' && <PortalPage onNavigate={navigate} />}
+
+      {route.kind === 'platform' && <PlatformAdminPage />}
+
+      {route.kind === 'storefront' && (
+        <StorefrontPage
+          slug={route.slug}
+          store={session.store}
+          user={session.user}
+          onNavigate={navigate}
+        />
+      )}
+
+      {route.kind === 'store-auth' && (
+        <StoreAuthPage
+          slug={route.slug}
+          onAuthenticated={user => session.setUser(user)}
+          onNavigate={navigate}
+        />
+      )}
+
+      {route.kind === 'cart' && (
+        <CartCheckoutPage slug={route.slug} user={session.user} onNavigate={navigate} />
+      )}
+
+      {route.kind === 'orders' && (
+        <CustomerOrdersPage slug={route.slug} user={session.user} onNavigate={navigate} />
+      )}
+
+      {route.kind === 'merchant' && (
+        <MerchantDashboardPage
+          slug={route.slug}
+          section={route.section}
+          user={session.user}
+          onNavigate={navigate}
+        />
+      )}
+
+      {route.kind === 'not-found' && (
+        <main className="mx-auto max-w-lg p-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>{isAr ? 'الصفحة غير موجودة' : 'Page Not Found'}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                <bdi dir="ltr">{route.path}</bdi>
+              </p>
+              <Button onClick={() => navigate('/')}>
+                {isAr ? 'العودة إلى الرئيسية' : 'Back to Home'}
+              </Button>
+            </CardContent>
+          </Card>
+        </main>
+      )}
+    </div>
+  );
 }
 
-export default App
+export function App() {
+  return (
+    <AppPreferencesProvider>
+      <AppShell />
+    </AppPreferencesProvider>
+  );
+}
+
+export default App;

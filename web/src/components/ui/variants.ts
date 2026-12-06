@@ -6,7 +6,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-[0_3px_10px_-2px_rgba(168,62,29,0.4)] hover:bg-primary/90",
+          "bg-primary text-primary-foreground shadow-[0_3px_10px_-2px_var(--specular-glow)] hover:bg-primary/90",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/90",
         outline:
@@ -42,6 +42,21 @@ export const badgeVariants = cva(
         warning: "bg-warn-bg text-warn-ink border-warn-ink/25",
         destructive: "bg-destructive text-destructive-foreground",
         outline: "border-input bg-card text-foreground",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+    },
+  }
+)
+
+export const tabsListVariants = cva(
+  "group/tabs-list inline-flex w-fit items-center justify-center rounded-[var(--radius-control)] p-[3px] text-muted-foreground group-data-[orientation=horizontal]/tabs:h-10 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
+  {
+    variants: {
+      variant: {
+        default: "bg-well",
+        line: "gap-1 bg-transparent",
       },
     },
     defaultVariants: {

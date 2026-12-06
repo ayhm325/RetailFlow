@@ -14,5 +14,12 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
+    proxy: {
+      "/api": {
+        target: process.env.RETAILFLOW_API_ORIGIN ?? "https://localhost:56062",
+        changeOrigin: false,
+        secure: false,
+      },
+    },
   },
 });
