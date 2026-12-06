@@ -1,7 +1,7 @@
 # Frontend API Contract Strategy
 
 **Status:** Proposed (`ADR-FE-002`, `WP-FE-01A-R1`); depends on owner approval of `ADR-FE-002` and `GAP-013`.
-**Official References:** [Frontend-Official-Documentation-Register.md](../11-references/Frontend-Official-Documentation-Register.md) (`REF-A-04`, `REF-A-05`, `REF-B-01`, `REF-B-02`, `REF-B-11`, `REF-B-13`)
+**Official References:** [Frontend-Official-Documentation-Register.md](../11-references/Frontend-Official-Documentation-Register.md) (`REF-A-04`, `REF-A-05`, `REF-A-06`, `REF-B-01`, `REF-B-02`, `REF-B-11`, `REF-B-13`)
 **Traceability:** [Frontend-Standards-Traceability-Matrix.md](../09-traceability/Frontend-Standards-Traceability-Matrix.md) (`FE-REQ-02`, `FE-REQ-03`)
 
 ---

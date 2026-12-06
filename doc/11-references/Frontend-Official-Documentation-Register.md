@@ -1,6 +1,6 @@
 # Frontend Official Documentation Register
 
-**Work Package:** `WP-FE-DOC-01` (Remediated by `WP-FE-DOC-01-R1`)
+**Work Package:** `WP-FE-DOC-01` (Remediated by `WP-FE-DOC-01-R1` & `WP-FE-DOC-01-R2`)
 **Verified Date:** `2026-12-06`
 **Baseline:** `main @ 2c014d80092560b6f7960c52a1e8961866b55e24` (`docs/wp-fe-sec-01-session-csrf-contract`)
 **Scope:** Centralized register of normative standards (Category A), official product/framework documentation & informative W3C guides (Category B), and expert UX/design research (Category C) governing RetailFlow's future React SPA.
