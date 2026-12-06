@@ -1,6 +1,6 @@
 # Frontend Localization and Formatting Standards
 
-**Status:** Approved Product Owner Policy (Numeric Display) / `Partially Verified` Foundation Utilities (`WP-FE-02`: `web/src/lib/format.ts`, `web/src/components/ui/numeric-input.tsx`)  
+**Status:** Approved Product Owner Policy (Numeric Display) / `Partially Verified` Foundation Utilities & Dev Preview (`WP-FE-02`: `web/src/lib/format.ts`, `web/src/components/ui/numeric-input.tsx`, `web/src/components/navigation/MerchantSidebar.tsx`, `web/src/app/DesignSystemPreview.test.tsx`)
 **Baseline:** `main @ 2c014d80092560b6f7960c52a1e8961866b55e24` (`docs/wp-fe-sec-01-session-csrf-contract`)  
 **Official Sources:** [Frontend-Official-Documentation-Register.md](../11-references/Frontend-Official-Documentation-Register.md) (`REF-A-06`, `REF-B-25`, `REF-B-26`, `REF-B-27`)  
 **Traceability:** [Frontend-Standards-Traceability-Matrix.md](../09-traceability/Frontend-Standards-Traceability-Matrix.md) (`FE-REQ-11`, `FE-REQ-03`, `FE-REQ-08`)
