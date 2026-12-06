@@ -1,0 +1,304 @@
+/* RetailFlow Merchant Sidebar — Adapted from supplied floating glass reference
+   using warm RetailFlow tokens & 100% CSS Logical Properties (RTL/LTR) */
+
+.rf-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 260px;
+  padding-block: 0 12px;
+  padding-inline: 14px;
+  border-radius: 28px;
+  border: 2px solid var(--border);
+  background: color-mix(in srgb, var(--card) 86%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow: var(--shadow-ambient);
+  color: var(--foreground);
+  box-sizing: border-box;
+  transition:
+    width 0.3s ease,
+    padding 0.3s ease;
+}
+
+.rf-sidebar--floating {
+  position: fixed;
+  inset-block: 24px;
+  inset-inline-start: 24px;
+  z-index: 40;
+}
+
+.rf-sidebar.is-collapsed {
+  width: 76px;
+  padding-inline: 10px;
+}
+
+.rf-sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 68px;
+  min-height: 68px;
+  padding-block: 10px 0;
+  padding-inline: 12px;
+  transition: padding 0.3s ease;
+}
+
+.rf-sidebar-brand {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rf-sidebar.is-collapsed .rf-sidebar-header {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.rf-sidebar.is-collapsed .rf-sidebar-brand {
+  display: none;
+}
+
+.rf-sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  margin-inline-start: auto;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.rf-sidebar-toggle:hover {
+  background: color-mix(in srgb, var(--well) 70%, transparent);
+}
+
+.rf-sidebar.is-collapsed .rf-sidebar-toggle {
+  margin-inline-start: 0;
+}
+
+.rf-sidebar-nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.rf-sidebar-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  min-height: 0;
+}
+
+.rf-sidebar-item--bottom {
+  margin-block-start: auto;
+  padding-block-end: 4px;
+}
+
+.rf-sidebar-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+  width: 100%;
+  padding-block: 0;
+  padding-inline: 14px;
+  border: none;
+  border-radius: var(--radius-control);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--foreground);
+  background: transparent;
+  text-decoration: none;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    padding 0.2s ease;
+}
+
+.rf-sidebar-control:hover {
+  background: color-mix(in srgb, var(--well) 55%, transparent);
+}
+
+.rf-sidebar-control[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--well) 75%, transparent);
+}
+
+.rf-sidebar-control[aria-current="page"] {
+  background: color-mix(in srgb, var(--primary) 14%, var(--well));
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.rf-sidebar-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rf-sidebar-chevron {
+  flex-shrink: 0;
+  transition: transform 0.25s ease;
+}
+
+.rf-sidebar-control[aria-expanded="true"] .rf-sidebar-chevron {
+  transform: rotate(-180deg);
+}
+
+.rf-sidebar.is-collapsed .rf-sidebar-control {
+  justify-content: center;
+  padding-inline: 0;
+  gap: 0;
+}
+
+.rf-sidebar.is-collapsed .rf-sidebar-label,
+.rf-sidebar.is-collapsed .rf-sidebar-chevron,
+.rf-sidebar.is-collapsed .rf-sidebar-submenu {
+  display: none;
+}
+
+/* Submenu */
+.rf-sidebar-submenu {
+  overflow: hidden;
+  transition: height 0.3s ease;
+}
+
+.rf-sidebar-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  padding: 4px 0 4px 0;
+  margin: 0;
+}
+
+.rf-sidebar-sublink {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  width: 100%;
+  padding-inline-start: 46px;
+  padding-inline-end: 14px;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  text-align: start;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.rf-sidebar-sublink::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 22px;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--muted-foreground);
+  opacity: 0.55;
+}
+
+.rf-sidebar-sublink:hover {
+  background: color-mix(in srgb, var(--well) 55%, transparent);
+  color: var(--foreground);
+}
+
+.rf-sidebar-sublink[aria-current="page"] {
+  background: color-mix(in srgb, var(--primary) 12%, var(--well));
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.rf-sidebar-sublink[aria-current="page"]::before {
+  background-color: var(--primary);
+  opacity: 1;
+}
+
+.rf-sidebar-control:focus-visible,
+.rf-sidebar-sublink:focus-visible,
+.rf-sidebar-toggle:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Mobile Drawer Overlay */
+.rf-sidebar-mobile-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-inline: 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--input);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rf-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(30, 22, 17, 0.48);
+  backdrop-filter: blur(4px);
+}
+
+.rf-drawer-content {
+  position: fixed;
+  inset-block: 12px;
+  inset-inline-start: 12px;
+  z-index: 100;
+  max-width: calc(100vw - 24px);
+  display: flex;
+}
+
+@media (max-width: 767px) {
+  .rf-sidebar-desktop-only {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .rf-sidebar-mobile-only {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-sidebar,
+  .rf-sidebar-header,
+  .rf-sidebar-toggle,
+  .rf-sidebar-control,
+  .rf-sidebar-chevron,
+  .rf-sidebar-submenu,
+  .rf-sidebar-sublink {
+    transition-duration: 0.001ms !important;
+  }
+}
