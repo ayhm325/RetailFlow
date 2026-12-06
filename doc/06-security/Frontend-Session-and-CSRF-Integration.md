@@ -11,7 +11,7 @@
 
 ## 1. Executive Summary
 
-RetailFlow's existing backend authentication, cookie, and CSRF protection in [ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs) is an **intentional, operational security design** built for a same-origin React SPA hosted by the Product Host.
+RetailFlow's existing backend authentication, cookie, and CSRF protection in [ProductHostExtensions.cs](../../src/RetailFlow.Api/Hosting/ProductHostExtensions.cs) is an **intentional, operational security design** built for a same-origin React SPA hosted by the Product Host.
 
 Key verified conclusions:
 - The session cookie (`__Host-RetailFlow.Session`) is host-only, `HttpOnly`, `Secure` (`CookieSecurePolicy.Always`), `SameSite=Lax`, scoped to `/`, and backed by server-side `ITicketStore` (`SqlSessionTicketStore`).
@@ -23,7 +23,7 @@ Key verified conclusions:
 
 ## 2. Verified Cookie Configuration
 
-Verified in `ProductHostExtensions.AddProductHostInfrastructure` ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L64-L96)) and [RetailFlowCookieEvents.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Auth/RetailFlowCookieEvents.cs):
+Verified in `ProductHostExtensions.AddProductHostInfrastructure` ([ProductHostExtensions.cs](../../src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L64-L96)) and [RetailFlowCookieEvents.cs](../../src/RetailFlow.Api/Auth/RetailFlowCookieEvents.cs):
 
 | Property | Verified Configuration | Security Purpose |
 |---|---|---|
@@ -43,7 +43,7 @@ Auxiliary Identity cookies (`IdentityConstants.ExternalScheme` -> `__Host-Retail
 
 ## 3. Verified CSRF Middleware Behavior
 
-Verified in `ProductHostExtensions.UseProductHostPipeline` ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L406-L462)):
+Verified in `ProductHostExtensions.UseProductHostPipeline` ([ProductHostExtensions.cs](../../src/RetailFlow.Api/Hosting/ProductHostExtensions.cs#L406-L462)):
 
 ### Exact Middleware Execution Order
 1. `UseForwardedHeaders()`

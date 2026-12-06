@@ -55,7 +55,16 @@ Therefore, `WP-FE-01B` `MUST` execute a reproducible build-time generation exper
 ### Numeric Precision Assessment
 - **64-bit integers:** Verified `src/RetailFlow.Application/` DTOs contain **zero** `long`/`Int64` fields, so there is no immediate `Number.MAX_SAFE_INTEGER` ($2^{53}-1$) truncation risk in current contracts.
 - **Monetary `decimal` fields:** C# `decimal` values (`FlatFee`, `Price`, `UnitPrice`, `LineTotal`, `Subtotal`, `DeliveryFee`, `Total`) serialize as JSON numbers, which JavaScript parses into IEEE 754 `double`-precision floating-point values subject to the $2^{53}-1$ safe integer limit and binary rounding artifacts (e.g., `0.1 + 0.2 !== 0.3`).
-- **Financial authority:** Backend `decimal` combined with [Currency.cs](../../src/RetailFlow.Domain/Currencies/Currency.cs) (`MinorUnit` `0..4`) and [MoneyPrecision.cs](../../src/RetailFlow.Domain/Currencies/MoneyPrecision.cs) **MUST** remain the sole financial authority. Note that `PublicStoreIdentityDto` currently exposes `CurrencyCode` without `MinorUnit`. The frontend **MUST** format monetary values for display only (using the store's `CurrencyCode` via `Intl.NumberFormat`, without hardcoding `JOD` or 2 decimal places) and **MUST NOT** perform authoritative price, subtotal, delivery-fee, or order-total arithmetic.
+- **Financial authority & ECMA-402 currency precision (`REF-A-06`):** Backend `decimal` combined with [Currency.cs](../../src/RetailFlow.Domain/Currencies/Currency.cs) (`MinorUnit` `0..4`), [CurrencyConfiguration.cs](../../src/RetailFlow.Infrastructure/Persistence/Configurations/CurrencyConfiguration.cs) (seeded from SIX Financial Information ISO 4217 List One), and [MoneyPrecision.cs](../../src/RetailFlow.Domain/Currencies/MoneyPrecision.cs) **MUST** remain the sole financial authority. Note that `PublicStoreIdentityDto` currently exposes `CurrencyCode` without `MinorUnit`, and ECMA-402 (`13th Edition, June 2026`, §`16.5.1 CurrencyDigits`) defines currency-digit resolution as **implementation-defined** — so `Intl.NumberFormat` is **not** guaranteed by ECMA-402 to match RetailFlow's persisted `Currency.MinorUnit` across all runtimes. The frontend **MUST NOT** perform authoritative price, subtotal, delivery-fee, or order-total arithmetic.
+
+### Unresolved Currency Precision Metadata Decision (`PROPOSED` / Owner Decision Required)
+Because `PublicStoreIdentityDto` exposes `CurrencyCode` without `MinorUnit`, choose and approve one synchronization contract before `WP-FE-03` storefront formatting:
+
+| Option | Approach | Trade-offs & Compatibility | Source-of-Truth Ownership |
+|---|---|---|---|
+| **Option A** | Expose `MinorUnit` (`byte`) in `PublicStoreIdentityDto` (and relevant currency DTOs) | Additive DTO change; guarantees exact UI display precision matching `MoneyPrecision` without runtime guesswork | Backend `Currency.MinorUnit` (`Currencies` table) |
+| **Option B** | Keep `CurrencyCode` only; format via `Intl.NumberFormat` with a maintained compatibility rule and verification against RetailFlow's seeded currency list | Zero backend DTO change; requires CI/unit verification across active `Currency` codes because ECMA-402 `CurrencyDigits` is implementation-defined | Backend `CurrencyConfiguration` (verified in client tests) |
+| **Option C** | Expose a dedicated public currency metadata endpoint (`GET /api/currencies`) | Decouples store identity from currency catalog; adds an extra public endpoint and request round-trip | Backend `Currencies` table |
 
 ---
 
