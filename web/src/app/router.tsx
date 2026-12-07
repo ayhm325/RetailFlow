@@ -90,9 +90,10 @@ export function useSpaRouter() {
 
   const navigate = useCallback((to: string) => {
     if (!isSafeLocalPath(to)) return;
-    if (window.location.pathname === to) return;
+    const current = window.location.pathname + window.location.search;
+    if (current === to) return;
     window.history.pushState(null, '', to);
-    setPathname(to);
+    setPathname(window.location.pathname);
   }, []);
 
   return {

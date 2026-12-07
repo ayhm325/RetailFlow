@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react';
+import { CheckCircle2, RotateCcw } from 'lucide-react';
 import type { ApiError } from '@/api/client';
-import { OrderStatus, type AuthenticatedUserDto, type PagedOrdersResponse } from '@/api/contracts';
+import { OrderStatus, type AuthenticatedUserDto, type OrderDto, type PagedOrdersResponse } from '@/api/contracts';
 import { customerApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Table,
   TableBody,
@@ -17,6 +26,7 @@ import {
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import {
+  getFulfillmentModeLabel,
   getFulfillmentStatusLabel,
   getFulfillmentStatusVariant,
   getOrderStatusLabel,
@@ -39,6 +49,9 @@ export function CustomerOrdersPage({
   const [page, setPage] = useState(1);
   const [settledKey, setSettledKey] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<OrderDto | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const queryKey = `${slug}|${user?.userId ?? ''}|${page}|${reloadTick}`;
   const loading = Boolean(user) && settledKey !== queryKey;
@@ -85,6 +98,30 @@ export function CustomerOrdersPage({
   return (
     <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <ApiErrorBanner error={error} />
+      {error && (
+        <div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setError(null);
+              setReloadTick(t => t + 1);
+            }}
+          >
+            <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
+            {isAr ? 'إعادة المحاولة' : 'Retry'}
+          </Button>
+        </div>
+      )}
+      {feedback && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg px-4 py-2.5 text-sm font-semibold text-ok-ink"
+        >
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          <span>{feedback}</span>
+        </div>
+      )}
       <Card>
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle>{isAr ? 'سجل الطلبات' : 'Order History'}</CardTitle>
@@ -108,6 +145,7 @@ export function CustomerOrdersPage({
                   <TableRow>
                     <TableHead>{isAr ? 'رقم الطلب' : 'Order #'}</TableHead>
                     <TableHead>{isAr ? 'التاريخ' : 'Date'}</TableHead>
+                    <TableHead>{isAr ? 'طريقة الاستلام' : 'Fulfillment Mode'}</TableHead>
                     <TableHead>{isAr ? 'حالة الطلب' : 'Order'}</TableHead>
                     <TableHead>{isAr ? 'التنفيذ' : 'Fulfillment'}</TableHead>
                     <TableHead>{isAr ? 'الدفع' : 'Payment'}</TableHead>
@@ -122,6 +160,7 @@ export function CustomerOrdersPage({
                         <bdi dir="ltr">{o.orderNumber}</bdi>
                       </TableCell>
                       <TableCell>{formatDateTime(new Date(o.createdAtUtc), locale)}</TableCell>
+                      <TableCell>{getFulfillmentModeLabel(o.fulfillmentMode, isAr)}</TableCell>
                       <TableCell>
                         <Badge variant={getOrderStatusVariant(o.orderStatus)}>
                           {getOrderStatusLabel(o.orderStatus, isAr)}
@@ -155,16 +194,8 @@ export function CustomerOrdersPage({
                             <Button
                               size="sm"
                               variant="destructive"
-                              onClick={async () => {
-                                setError(null);
-                                try {
-                                  await customerApi.cancelOrder(slug, o.id, undefined, o.version);
-                                  setReloadTick(t => t + 1);
-                                } catch (err) {
-                                  setError(err as ApiError);
-                                  setReloadTick(t => t + 1);
-                                }
-                              }}
+                              disabled={cancelling}
+                              onClick={() => setCancelTarget(o)}
                             >
                               {isAr ? 'إلغاء' : 'Cancel'}
                             </Button>
@@ -203,6 +234,56 @@ export function CustomerOrdersPage({
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(cancelTarget)} onOpenChange={open => !open && !cancelling && setCancelTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'تأكيد إلغاء الطلب' : 'Confirm Order Cancellation'}</DialogTitle>
+            <DialogDescription>
+              {cancelTarget
+                ? isAr
+                  ? `هل تريد إلغاء الطلب ${cancelTarget.orderNumber}؟`
+                  : `Cancel order ${cancelTarget.orderNumber}?`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={cancelling} onClick={() => setCancelTarget(null)}>
+              {isAr ? 'تراجع' : 'Keep Order'}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={cancelling}
+              onClick={async () => {
+                if (!cancelTarget) return;
+                setCancelling(true);
+                setError(null);
+                setFeedback(null);
+                try {
+                  await customerApi.cancelOrder(slug, cancelTarget.id, undefined, cancelTarget.version);
+                  setCancelTarget(null);
+                  setFeedback(isAr ? 'تم إلغاء الطلب بنجاح.' : 'Order cancelled successfully.');
+                  setReloadTick(t => t + 1);
+                } catch (err) {
+                  setCancelTarget(null);
+                  setError(err as ApiError);
+                  setReloadTick(t => t + 1);
+                } finally {
+                  setCancelling(false);
+                }
+              }}
+            >
+              {cancelling
+                ? isAr
+                  ? 'جارٍ الإلغاء...'
+                  : 'Cancelling...'
+                : isAr
+                  ? 'تأكيد الإلغاء'
+                  : 'Confirm Cancellation'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

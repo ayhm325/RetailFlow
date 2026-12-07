@@ -67,6 +67,9 @@ export function CustomerOrderDetailPage({
 
   const queryKey = `${slug}|${user?.userId ?? ''}|${orderId}|${reloadTick}`;
   const loading = Boolean(user) && settledKey !== queryKey;
+  const isConfirmedLanding =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('confirmed') === '1';
 
   useEffect(() => {
     if (!user) return;
@@ -147,6 +150,28 @@ export function CustomerOrderDetailPage({
       </div>
 
       <ApiErrorBanner error={error} />
+      {isConfirmedLanding && order && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg px-4 py-3 text-sm text-ok-ink"
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
+            <span>
+              {isAr
+                ? `تم إنشاء طلبك (${order.orderNumber}) بنجاح. الدفع عند الاستلام (COD).`
+                : `Order ${order.orderNumber} placed successfully. Payment method: Cash on Delivery (COD).`}
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+          >
+            {isAr ? 'متابعة التسوق' : 'Continue Shopping'}
+          </Button>
+        </div>
+      )}
       {feedback && (
         <div
           role="status"

@@ -1,11 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, MapPin, Trash2 } from 'lucide-react';
+import { AlertTriangle, MapPin, RotateCcw, ShoppingBag, Trash2 } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   FulfillmentMode,
   type AuthenticatedUserDto,
   type CartDto,
-  type OrderDto,
   type PublicDeliveryZoneDto,
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
@@ -34,7 +33,6 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
-import { getFulfillmentModeLabel } from '@/lib/order-labels';
 
 interface CartCheckoutPageProps {
   slug: string;
@@ -52,7 +50,8 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
   const [address, setAddress] = useState('');
   const [loading, setLoading] = useState(Boolean(user));
   const [submitting, setSubmitting] = useState(false);
-  const [confirmedOrder, setConfirmedOrder] = useState<OrderDto | null>(null);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -68,6 +67,9 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
         setCart(c);
         setZones(z.zones);
         setZoneId(prev => prev || z.zones[0]?.id || '');
+        if (z.zones.length === 0 && store?.pickupEnabled) {
+          setFulfillmentMode(FulfillmentMode.Pickup);
+        }
       })
       .catch(err => {
         if (!controller.signal.aborted) setError(err as ApiError);
@@ -76,7 +78,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [slug, user, reloadTick]);
+  }, [slug, user, reloadTick, store?.pickupEnabled]);
 
   if (!user) {
     return (
@@ -98,66 +100,9 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
     );
   }
 
-  if (confirmedOrder) {
-    return (
-      <main className="mx-auto max-w-2xl space-y-5 p-4 sm:p-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2 text-ok-ink">
-              <CheckCircle2 className="size-6 shrink-0" aria-hidden="true" />
-              <CardTitle>{isAr ? 'تم إنشاء الطلب بنجاح' : 'Order Placed Successfully'}</CardTitle>
-            </div>
-            <CardDescription>
-              {isAr
-                ? 'تم اعتماد طلبك وحجز المخزون بنجاح. الدفع عند الاستلام (COD).'
-                : 'Your order is confirmed and inventory has been reserved. Payment method: Cash on Delivery (COD).'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 text-sm">
-            <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-control)] border border-border/70 p-4 sm:grid-cols-2">
-              <div>
-                <p className="text-xs text-muted-foreground">{isAr ? 'رقم الطلب' : 'Order Number'}</p>
-                <p className="font-mono font-bold">
-                  <bdi dir="ltr">{confirmedOrder.orderNumber}</bdi>
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">{isAr ? 'طريقة الاستلام' : 'Fulfillment'}</p>
-                <p className="font-semibold">{getFulfillmentModeLabel(confirmedOrder.fulfillmentMode, isAr)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">{isAr ? 'المجموع الفرعي' : 'Subtotal'}</p>
-                <p>
-                  {formatNumber(confirmedOrder.subtotal, locale)} <bdi dir="ltr">{confirmedOrder.currencyCode}</bdi>
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">{isAr ? 'رسوم التوصيل' : 'Delivery Fee'}</p>
-                <p>
-                  {formatNumber(confirmedOrder.deliveryFee, locale)} <bdi dir="ltr">{confirmedOrder.currencyCode}</bdi>
-                </p>
-              </div>
-              <div className="sm:col-span-2 border-t border-border/60 pt-2">
-                <p className="text-xs text-muted-foreground">{isAr ? 'الإجمالي النهائي المعتمد' : 'Authoritative Total'}</p>
-                <p className="text-lg font-bold text-primary">
-                  {formatNumber(confirmedOrder.total, locale)} <bdi dir="ltr">{confirmedOrder.currencyCode}</bdi>
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(confirmedOrder.id)}`)}>
-                {isAr ? 'عرض تفاصيل الطلب' : 'View Order Details'}
-              </Button>
-              <Button variant="outline" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}>
-                {isAr ? 'متابعة التسوق' : 'Continue Shopping'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </main>
-    );
-  }
-
+  const hasUnavailableItems = Boolean(cart?.items.some(i => !i.isAvailable));
+  const deliveryAvailable = (store?.deliveryEnabled ?? true) && zones.length > 0;
+  const pickupAvailable = store?.pickupEnabled ?? true;
   const selectedZone = zones.find(z => z.id === zoneId) ?? null;
   const estimatedDeliveryFee =
     fulfillmentMode === FulfillmentMode.Delivery ? (selectedZone?.flatFee ?? 0) : 0;
@@ -165,12 +110,12 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
 
   const handleCheckout = async (e: FormEvent) => {
     e.preventDefault();
-    if (!cart || cart.items.length === 0) return;
-    if (fulfillmentMode === FulfillmentMode.Delivery && (!zoneId || !address.trim())) {
+    if (submitting || !cart || cart.items.length === 0 || hasUnavailableItems) return;
+    if (fulfillmentMode === FulfillmentMode.Delivery && (!deliveryAvailable || !zoneId || !address.trim())) {
       setError(
         isAr
-          ? 'اختر منطقة التوصيل وأدخل العنوان الكامل.'
-          : 'Select a delivery zone and enter a delivery address.'
+          ? 'اختر منطقة توصيل صالحة وأدخل العنوان الكامل.'
+          : 'Select an active delivery zone and enter a delivery address.'
       );
       return;
     }
@@ -187,7 +132,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
         },
         idempotencyKey
       );
-      setConfirmedOrder(created);
+      onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(created.id)}?confirmed=1`);
     } catch (err) {
       setError(err as ApiError);
       setReloadTick(t => t + 1);
@@ -199,6 +144,21 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       <ApiErrorBanner error={error} />
+      {error && (
+        <div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setError(null);
+              setReloadTick(t => t + 1);
+            }}
+          >
+            <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
+            {isAr ? 'تحديث السلة' : 'Refresh Cart'}
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -215,12 +175,27 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
               <Button
                 size="sm"
                 variant="ghost"
+                disabled={clearing || busyItemId !== null}
                 onClick={async () => {
-                  await customerApi.clearCart(slug);
-                  setReloadTick(t => t + 1);
+                  setClearing(true);
+                  setError(null);
+                  try {
+                    await customerApi.clearCart(slug);
+                    setReloadTick(t => t + 1);
+                  } catch (err) {
+                    setError(err as ApiError);
+                  } finally {
+                    setClearing(false);
+                  }
                 }}
               >
-                {isAr ? 'إفراغ السلة' : 'Clear Cart'}
+                {clearing
+                  ? isAr
+                    ? 'جارٍ الإفراغ...'
+                    : 'Clearing...'
+                  : isAr
+                    ? 'إفراغ السلة'
+                    : 'Clear Cart'}
               </Button>
             )}
           </CardHeader>
@@ -228,14 +203,19 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
             {loading ? (
               <p className="text-sm text-muted-foreground">{isAr ? 'جارٍ التحميل...' : 'Loading...'}</p>
             ) : !cart || cart.items.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                {isAr ? 'السلة فارغة حالياً.' : 'Your cart is currently empty.'}
-              </p>
+              <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-muted-foreground">
+                <ShoppingBag className="size-8 opacity-75" aria-hidden="true" />
+                <p>{isAr ? 'السلة فارغة حالياً.' : 'Your cart is currently empty.'}</p>
+                <Button size="sm" variant="outline" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}>
+                  {isAr ? 'العودة إلى المتجر' : 'Back to Storefront'}
+                </Button>
+              </div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{isAr ? 'المنتج' : 'Product'}</TableHead>
+                    <TableHead>{isAr ? 'السعر' : 'Unit Price'}</TableHead>
                     <TableHead>{isAr ? 'الكمية' : 'Qty'}</TableHead>
                     <TableHead>{isAr ? 'المجموع' : 'Total'}</TableHead>
                     <TableHead />
@@ -244,21 +224,42 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
                 <TableBody>
                   {cart.items.map(item => (
                     <TableRow key={item.productId}>
-                      <TableCell className="font-medium">{item.productName}</TableCell>
+                      <TableCell className="font-medium">
+                        <div>{item.productName}</div>
+                        {!item.isAvailable && (
+                          <Badge variant="warning" className="mt-1 gap-1 text-[11px]">
+                            <AlertTriangle className="size-3" aria-hidden="true" />
+                            <span>{isAr ? 'غير متوفر حالياً' : 'Unavailable'}</span>
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {formatNumber(item.unitPrice, locale)} <bdi dir="ltr">{cart.currencyCode}</bdi>
+                      </TableCell>
                       <TableCell className="w-28">
                         <NumericInput
                           allowDecimal={false}
+                          disabled={busyItemId === item.productId || clearing}
                           value={String(item.quantity)}
                           aria-label={item.productName}
                           onValueChange={async val => {
                             const qty = Number.parseInt(val || '1', 10);
                             if (qty > 0) {
-                              const updated = await customerApi.upsertCartItem(
-                                slug,
-                                { productId: item.productId, quantity: qty },
-                                cart.version
-                              );
-                              setCart(updated);
+                              setBusyItemId(item.productId);
+                              setError(null);
+                              try {
+                                const updated = await customerApi.upsertCartItem(
+                                  slug,
+                                  { productId: item.productId, quantity: qty },
+                                  cart.version
+                                );
+                                setCart(updated);
+                              } catch (err) {
+                                setError(err as ApiError);
+                                setReloadTick(t => t + 1);
+                              } finally {
+                                setBusyItemId(null);
+                              }
                             }
                           }}
                         />
@@ -270,10 +271,19 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
                         <Button
                           size="icon"
                           variant="ghost"
+                          disabled={busyItemId === item.productId || clearing}
                           aria-label={isAr ? 'حذف' : 'Remove'}
                           onClick={async () => {
-                            const updated = await customerApi.removeCartItem(slug, item.productId);
-                            setCart(updated);
+                            setBusyItemId(item.productId);
+                            setError(null);
+                            try {
+                              const updated = await customerApi.removeCartItem(slug, item.productId);
+                              setCart(updated);
+                            } catch (err) {
+                              setError(err as ApiError);
+                            } finally {
+                              setBusyItemId(null);
+                            }
                           }}
                         >
                           <Trash2 className="size-4" aria-hidden="true" />
@@ -303,17 +313,32 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={String(FulfillmentMode.Delivery)}>
-                      {isAr ? 'توصيل للعنوان' : 'Delivery'}
-                    </SelectItem>
-                    <SelectItem value={String(FulfillmentMode.Pickup)}>
-                      {isAr ? 'استلام من المتجر' : 'Store Pickup'}
-                    </SelectItem>
+                    {deliveryAvailable && (
+                      <SelectItem value={String(FulfillmentMode.Delivery)}>
+                        {isAr ? 'توصيل للعنوان' : 'Delivery'}
+                      </SelectItem>
+                    )}
+                    {pickupAvailable && (
+                      <SelectItem value={String(FulfillmentMode.Pickup)}>
+                        {isAr ? 'استلام من المتجر' : 'Store Pickup'}
+                      </SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
 
-              {fulfillmentMode === FulfillmentMode.Delivery && (
+              {fulfillmentMode === FulfillmentMode.Delivery && !deliveryAvailable && (
+                <div
+                  role="status"
+                  className="rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-3 py-2 text-xs text-warn-ink"
+                >
+                  {isAr
+                    ? 'التوصيل غير متاح حالياً لعدم توفر مناطق توصيل مفعّلة في هذا المتجر.'
+                    : 'Delivery is currently unavailable because no active delivery zones are configured for this store.'}
+                </div>
+              )}
+
+              {fulfillmentMode === FulfillmentMode.Delivery && deliveryAvailable && (
                 <>
                   <div className="space-y-1.5">
                     <Label>{isAr ? 'منطقة التوصيل' : 'Delivery Zone'}</Label>
@@ -401,7 +426,13 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
                 type="submit"
                 effect="specular"
                 className="w-full"
-                disabled={submitting || !cart || cart.items.length === 0}
+                disabled={
+                  submitting ||
+                  !cart ||
+                  cart.items.length === 0 ||
+                  hasUnavailableItems ||
+                  (fulfillmentMode === FulfillmentMode.Delivery && !deliveryAvailable)
+                }
               >
                 {submitting
                   ? isAr
