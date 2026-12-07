@@ -296,13 +296,17 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-muted-foreground">
             <Package className="size-8" aria-hidden="true" />
             <p className="font-medium">
-              {hasActiveFilters
+              {search.trim()
                 ? isAr
-                  ? 'لا توجد منتجات تطابق بحثك أو التصنيف المحدد.'
-                  : 'No products match your current search or filter.'
-                : isAr
-                  ? 'لا توجد منتجات منشورة في هذا المتجر حالياً.'
-                  : 'No published products are available in this store yet.'}
+                  ? 'لا توجد منتجات تطابق عبارة البحث.'
+                  : 'No products match your search query.'
+                : categorySlug !== 'all'
+                  ? isAr
+                    ? 'لا توجد منتجات في هذا التصنيف حالياً.'
+                    : 'No products in this category yet.'
+                  : isAr
+                    ? 'لا توجد منتجات منشورة في هذا المتجر حالياً.'
+                    : 'No published products are available in this store yet.'}
             </p>
             {hasActiveFilters && (
               <Button
@@ -412,7 +416,27 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
                 <DialogTitle>{detail.name}</DialogTitle>
                 <DialogDescription>{detail.categoryName}</DialogDescription>
               </DialogHeader>
-              <div className="space-y-3 text-sm">
+              <div
+                className="space-y-3 text-sm"
+                onKeyDown={e => {
+                  if (sortedGalleryImages.length <= 1) return;
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    setGalleryIndex(i =>
+                      isAr
+                        ? (i - 1 + sortedGalleryImages.length) % sortedGalleryImages.length
+                        : (i + 1) % sortedGalleryImages.length
+                    );
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    setGalleryIndex(i =>
+                      isAr
+                        ? (i + 1) % sortedGalleryImages.length
+                        : (i - 1 + sortedGalleryImages.length) % sortedGalleryImages.length
+                    );
+                  }
+                }}
+              >
                 <ProductImage
                   src={activeGalleryImage?.imageUrl}
                   alt={activeGalleryImage?.altText?.trim() || detail.name}

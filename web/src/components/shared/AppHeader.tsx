@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { LogOut, ShoppingCart, Store } from 'lucide-react';
 import { AppRole, type AuthenticatedUserDto, type PublicStoreIdentityDto } from '@/api/contracts';
 import { shouldHandleSpaNavigation } from '@/app/router';
@@ -24,6 +25,8 @@ export function AppHeader({
   onLogout,
 }: AppHeaderProps) {
   const { isAr, toggleLang } = useAppPreferences();
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const showLogo = Boolean(store?.logoUrl && failedLogoUrl !== store.logoUrl);
 
   const navItems: PillNavItem[] = slug
     ? [
@@ -76,8 +79,17 @@ export function AppHeader({
             onClick={() => onNavigate(slug ? `/s/${encodeURIComponent(slug)}` : '/')}
             className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] py-1 pe-2 text-base font-bold tracking-tight text-[var(--sidebar-fg)] transition-colors hover:text-[var(--specular-rim)] focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--specular-rim)]"
           >
-            <span className="flex size-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--sidebar-active-bg)] text-[var(--specular-rim)]">
-              <Store className="size-4" aria-hidden="true" />
+            <span className="flex size-8 items-center justify-center overflow-hidden rounded-[var(--radius-control)] bg-[var(--sidebar-active-bg)] text-[var(--specular-rim)]">
+              {showLogo ? (
+                <img
+                  src={store!.logoUrl!}
+                  alt=""
+                  onError={() => setFailedLogoUrl(store!.logoUrl!)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <Store className="size-4" aria-hidden="true" />
+              )}
             </span>
             <span>{store?.storeName ?? 'RetailFlow'}</span>
           </button>
