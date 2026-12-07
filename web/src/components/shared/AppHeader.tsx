@@ -1,5 +1,6 @@
 import { LogOut, ShoppingCart, Store } from 'lucide-react';
 import { AppRole, type AuthenticatedUserDto, type PublicStoreIdentityDto } from '@/api/contracts';
+import { shouldHandleSpaNavigation } from '@/app/router';
 import PillNav, { type PillNavItem } from '@/components/PillNav';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -67,13 +68,13 @@ export function AppHeader({
     : undefined;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] px-4 py-2.5 text-[var(--sidebar-fg)] backdrop-blur-md sm:px-6">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-5">
+    <header className="sticky top-0 z-30 overflow-x-clip border-b border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] px-4 py-2.5 text-[var(--sidebar-fg)] backdrop-blur-md sm:px-6">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-5">
           <button
             type="button"
             onClick={() => onNavigate(slug ? `/s/${encodeURIComponent(slug)}` : '/')}
-            className="inline-flex cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] py-1 pe-2 text-base font-bold tracking-tight text-[var(--sidebar-fg)] transition-colors hover:text-[var(--specular-rim)] focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--specular-rim)]"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] py-1 pe-2 text-base font-bold tracking-tight text-[var(--sidebar-fg)] transition-colors hover:text-[var(--specular-rim)] focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--specular-rim)]"
           >
             <span className="flex size-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--sidebar-active-bg)] text-[var(--specular-rim)]">
               <Store className="size-4" aria-hidden="true" />
@@ -82,28 +83,33 @@ export function AppHeader({
           </button>
 
           {slug && navItems.length > 0 && (
-            <PillNav
-              items={navItems}
-              activeHref={activeNavHref}
-              onItemClick={(item, _idx, e) => {
-                e.preventDefault();
-                if (item.href) onNavigate(item.href);
-              }}
-              ariaLabel={isAr ? 'تنقل المتجر' : 'Store Navigation'}
-              theme="dark"
-              layout="joined"
-              size="sm"
-              surface="solid"
-              collapse="never"
-              barColor="var(--sidebar-hover)"
-              textColor="var(--sidebar-muted)"
-              highlightColor="var(--sidebar-active-bg)"
-              highlightTextColor="var(--sidebar-active-fg)"
-            />
+            <div className="min-w-0 flex-1">
+              <PillNav
+                items={navItems}
+                activeHref={activeNavHref}
+                onItemClick={(item, _idx, e) => {
+                  if (!item.href || !shouldHandleSpaNavigation(e)) return;
+                  e.preventDefault();
+                  onNavigate(item.href);
+                }}
+                ariaLabel={isAr ? 'تنقل المتجر' : 'Store Navigation'}
+                openMenuLabel={isAr ? 'فتح قائمة التنقل' : 'Open navigation menu'}
+                closeMenuLabel={isAr ? 'إغلاق قائمة التنقل' : 'Close navigation menu'}
+                theme="dark"
+                layout="joined"
+                size="sm"
+                surface="solid"
+                collapse="auto"
+                barColor="var(--sidebar-hover)"
+                textColor="var(--sidebar-fg)"
+                highlightColor="var(--sidebar-active-bg)"
+                highlightTextColor="var(--sidebar-active-fg)"
+              />
+            </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <div
             id="btnLang"
             role="group"
@@ -119,12 +125,10 @@ export function AppHeader({
               items={[
                 {
                   label: isAr ? 'EN' : 'AR',
-                  href: '#toggle-lang',
                   ariaLabel: isAr ? 'Switch to English' : 'التبديل إلى العربية',
                 },
               ]}
-              onItemClick={(_item, _idx, e) => {
-                e.preventDefault();
+              onItemClick={() => {
                 toggleLang();
               }}
               ariaLabel={isAr ? 'Switch to English' : 'التبديل إلى العربية'}

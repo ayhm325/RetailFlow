@@ -1,3 +1,9 @@
+/*
+ * Adapted from React Bits (https://reactbits.dev / https://github.com/DavidHDev/react-bits)
+ * Copyright (c) David Haz (React Bits). Licensed under MIT + Commons Clause License Condition v1.0.
+ * Modified for RetailFlow: React 19 ref/effect lint compliance, jsdom ResizeObserver/WAAPI guards,
+ * logical RTL alignment, localized disclosure labels, and WCAG 2.2 AA contrast preservation.
+ */
 'use client';
 
 import {
@@ -46,6 +52,8 @@ export interface PillNavProps {
   intro?: boolean;
   collapse?: 'auto' | 'always' | 'never';
   onMenuToggle?: (open: boolean) => void;
+  openMenuLabel?: string;
+  closeMenuLabel?: string;
   ariaLabel?: string;
   className?: string;
   style?: CSSProperties;
@@ -182,10 +190,10 @@ const LINE_TOP =
 const LINE_BOTTOM =
   'absolute left-0 top-[7px] h-[1.5px] w-full rounded-[2px] bg-current transition-[top,rotate] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[open]/nav:top-[4.25px] group-data-[open]/nav:-rotate-45 motion-reduce:transition-none';
 const PANEL =
-  'absolute inset-x-0 top-0 z-[1] box-border rounded-[24px] px-[6px] pb-[6px] pt-[calc(var(--pn-h)_+_10px)] group-data-[layout=joined]/nav:pt-[calc(var(--pn-h)_+_4px)]';
+  'absolute start-0 top-0 z-[1] box-border min-w-[180px] max-w-[calc(100vw-2rem)] rounded-[24px] px-[6px] pb-[6px] pt-[calc(var(--pn-h)_+_10px)] group-data-[layout=joined]/nav:pt-[calc(var(--pn-h)_+_4px)]';
 const MENU = 'm-0 flex list-none flex-col gap-[2px] p-0';
 const ROW =
-  'box-border flex h-[calc(var(--pn-h)_+_2px)] w-full cursor-pointer items-center gap-[10px] rounded-[18px] border-0 px-[16px] text-left [background:none] [font-family:inherit] text-[length:calc(var(--pn-font)_+_1px)] leading-none font-medium text-[var(--pn-strong)] no-underline outline-none transition-[background-color] duration-200 ease-[ease] [&_svg]:h-[1.15em] [&_svg]:w-[1.15em] [&_svg]:flex-none hover:[background:var(--pn-row-hover)] aria-[current=page]:[background:var(--pn-pill)] aria-[current=page]:[box-shadow:var(--pn-pill-shadow)] aria-[current=page]:text-[var(--pn-pill-ink)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--pn-ring)] motion-reduce:transition-none';
+  'box-border flex h-[calc(var(--pn-h)_+_2px)] w-full cursor-pointer items-center gap-[10px] rounded-[18px] border-0 px-[16px] text-start [background:none] [font-family:inherit] text-[length:calc(var(--pn-font)_+_1px)] leading-none font-medium text-[var(--pn-strong)] no-underline outline-none transition-[background-color] duration-200 ease-[ease] [&_svg]:h-[1.15em] [&_svg]:w-[1.15em] [&_svg]:flex-none hover:[background:var(--pn-row-hover)] aria-[current=page]:[background:var(--pn-pill)] aria-[current=page]:[box-shadow:var(--pn-pill-shadow)] aria-[current=page]:text-[var(--pn-pill-ink)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--pn-ring)] motion-reduce:transition-none';
 const MEASURE = 'pointer-events-none invisible absolute left-0 top-0 flex gap-[2px]';
 
 const DEFAULT_ITEMS: PillNavItem[] = [
@@ -246,6 +254,8 @@ const PillNav = ({
   intro = true,
   collapse = 'auto',
   onMenuToggle,
+  openMenuLabel = 'Open menu',
+  closeMenuLabel = 'Close menu',
   ariaLabel = 'Main',
   className = '',
   style
@@ -313,7 +323,7 @@ const PillNav = ({
   }
   if (textColor) {
     vars['--pn-strong'] = textColor;
-    vars['--pn-text'] = `color-mix(in srgb, ${textColor} 64%, transparent)`;
+    vars['--pn-text'] = `color-mix(in srgb, ${textColor} 88%, transparent)`;
   }
   if (highlightColor) {
     vars['--pn-pill'] = highlightColor;
@@ -631,6 +641,9 @@ const PillNav = ({
       const available =
         parent.clientWidth - (parseFloat(styles.paddingLeft) || 0) - (parseFloat(styles.paddingRight) || 0);
       const listWidth = measureListRef.current?.offsetWidth ?? 0;
+      if (parent.clientWidth === 0 && listWidth === 0) {
+        return;
+      }
       const height = readVar(root, '--pn-h');
       const pad = readVar(root, '--pn-pad');
       const gap = readVar(root, '--pn-gap');
@@ -905,7 +918,7 @@ const PillNav = ({
           className={[TOGGLE, joined ? TOGGLE_BARE : SURFACE].join(' ')}
           aria-expanded={open}
           aria-controls={panelId}
-          aria-label={open ? 'Close menu' : 'Open menu'}
+          aria-label={open ? closeMenuLabel : openMenuLabel}
           onClick={toggle}
         >
           <span className={BURGER} aria-hidden="true">
@@ -942,13 +955,15 @@ const PillNav = ({
         </div>
       )}
 
-      <div ref={measureRef} className={MEASURE} aria-hidden="true">
-        <div ref={measureListRef} className={LIST}>
-          {items.map((item, index) => (
-            <span key={`${item.label}-${index}`} className={INK_ITEM}>
-              {face(item)}
-            </span>
-          ))}
+      <div className="pointer-events-none invisible absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div ref={measureRef} className={MEASURE}>
+          <div ref={measureListRef} className={LIST}>
+            {items.map((item, index) => (
+              <span key={`${item.label}-${index}`} className={INK_ITEM}>
+                {face(item)}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
