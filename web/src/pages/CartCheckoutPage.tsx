@@ -306,11 +306,27 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
               <div className="space-y-1.5">
                 <Label>{isAr ? 'طريقة الاستلام' : 'Fulfillment Mode'}</Label>
                 <Select
-                  value={String(fulfillmentMode)}
+                  value={
+                    (fulfillmentMode === FulfillmentMode.Delivery && deliveryAvailable) ||
+                    (fulfillmentMode === FulfillmentMode.Pickup && pickupAvailable)
+                      ? String(fulfillmentMode)
+                      : ''
+                  }
                   onValueChange={v => setFulfillmentMode(Number(v) as FulfillmentMode)}
+                  disabled={!deliveryAvailable && !pickupAvailable}
                 >
-                  <SelectTrigger>
-                    <SelectValue />
+                  <SelectTrigger className="w-full">
+                    <SelectValue
+                      placeholder={
+                        !deliveryAvailable && !pickupAvailable
+                          ? isAr
+                            ? 'لا تتوفر طرق استلام حالياً'
+                            : 'No fulfillment modes available'
+                          : isAr
+                            ? 'اختر طريقة الاستلام'
+                            : 'Select fulfillment mode'
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {deliveryAvailable && (
@@ -343,7 +359,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
                   <div className="space-y-1.5">
                     <Label>{isAr ? 'منطقة التوصيل' : 'Delivery Zone'}</Label>
                     <Select value={zoneId} onValueChange={setZoneId}>
-                      <SelectTrigger>
+                      <SelectTrigger className="w-full">
                         <SelectValue placeholder={isAr ? 'اختر المنطقة' : 'Select zone'} />
                       </SelectTrigger>
                       <SelectContent>
@@ -413,7 +429,10 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
                     </span>
                   </div>
                   <div className="pt-1">
-                    <Badge variant="outline" className="text-[11px]">
+                    <Badge
+                      variant="outline"
+                      className="h-auto max-w-full whitespace-normal py-1 text-start text-[11px] leading-relaxed"
+                    >
                       {isAr
                         ? 'الدفع عند الاستلام — الإجمالي النهائي يحدده الخادم عند إنشاء الطلب'
                         : 'COD — Final total is authoritative from server on order creation'}
