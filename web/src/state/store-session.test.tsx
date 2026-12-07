@@ -187,4 +187,34 @@ describe('useStoreSession recovery & error isolation', () => {
     expect(result.current.logoutError?.status).toBe(500);
     expect(result.current.user?.userId).toBe('u-b');
   });
+
+  it('handles direct reload on Store B with tenant-mismatch 403 and preserves same-store 403 session', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/store-b') return jsonRes(storeBIdentity);
+      if (url === '/api/stores/store-b/auth/me') {
+        return jsonRes({ title: 'Forbidden', status: 403 }, 403);
+      }
+      if (url === '/api/stores/store-a') return jsonRes(storeAIdentity);
+      if (url === '/api/stores/store-a/auth/me') return jsonRes(userA);
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    // Direct load on Store B when user holds a Store A cookie
+    const { result, rerender } = renderHook(({ slug }) => useStoreSession(slug), {
+      initialProps: { slug: 'store-b' as string | null },
+    });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.authStatus).toBe('tenant-mismatch');
+    expect(result.current.user).toBeNull();
+    expect(result.current.authError?.status).toBe(403);
+
+    // Same-store authenticated session: a 403 on a non-/auth/me resource must NOT invalidate session
+    rerender({ slug: 'store-a' });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.authStatus).toBe('authenticated');
+    expect(result.current.user?.userId).toBe('u-a');
+  });
 });

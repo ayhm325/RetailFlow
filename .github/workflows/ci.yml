@@ -199,7 +199,8 @@ jobs:
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SqlSessionTicketPayloadProtectionTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CheckoutIdempotencyExpirationTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SecurityBaselineRemediationTests.' \
-            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.MaintenanceBatchConcurrencyTests.')
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.MaintenanceBatchConcurrencyTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.MerchantCatalogConcurrencyTests.')
           SHARD2_FILTER="${SHARD2_FILTER%|}"
 
           SHARD3_FILTER=$(printf '%s|' \

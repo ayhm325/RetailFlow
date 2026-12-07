@@ -232,11 +232,19 @@ public sealed class MerchantCatalogConcurrencyTests : IClassFixture<CatalogSqlTe
             Assert.False(string.IsNullOrWhiteSpace(prod.InventoryVersion));
             Assert.Equal($"\"{prod.ProductVersion}\"", createProdResp.Headers.ETag?.ToString());
 
-            // 1. Inventory update without If-Match -> 428
+            // 1. Inventory update without If-Match -> 428, and with stale If-Match -> 412
             using var missingInvResp = await client.PutAsJsonAsync(
                 $"/api/stores/{slug}/merchant/products/{prod.Id}/inventory",
                 new { OnHand = 15 });
             Assert.Equal(HttpStatusCode.PreconditionRequired, missingInvResp.StatusCode);
+
+            using var staleInvReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{prod.Id}/inventory")
+            {
+                Content = JsonContent.Create(new { OnHand = 15 })
+            };
+            staleInvReq.Headers.TryAddWithoutValidation("If-Match", "\"AAAAAAAAAAE=\"");
+            using var staleInvResp = await client.SendAsync(staleInvReq);
+            Assert.Equal(HttpStatusCode.PreconditionFailed, staleInvResp.StatusCode);
 
             // 2. Inventory update with valid InventoryVersion -> 204 + new ETag, ProductVersion unchanged
             using var invReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{prod.Id}/inventory")
@@ -250,11 +258,19 @@ public sealed class MerchantCatalogConcurrencyTests : IClassFixture<CatalogSqlTe
             Assert.False(string.IsNullOrWhiteSpace(newInvETag));
             Assert.NotEqual($"\"{prod.InventoryVersion}\"", newInvETag);
 
-            // 3. Product update still works with original ProductVersion (independent from InventoryVersion!)
+            // 3. Product update still works with original ProductVersion (independent from InventoryVersion!), and stale ProductVersion -> 412
             using var updateProdMissing = await client.PutAsJsonAsync(
                 $"/api/stores/{slug}/merchant/products/{prod.Id}",
                 new UpdateProductCommand(cat.Id, "Espresso 2", "Rich", "ESP-1", 5.000m));
             Assert.Equal(HttpStatusCode.PreconditionRequired, updateProdMissing.StatusCode);
+
+            using var updateProdStaleReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{prod.Id}")
+            {
+                Content = JsonContent.Create(new UpdateProductCommand(cat.Id, "Espresso Stale", "Rich", "ESP-1", 5.000m))
+            };
+            updateProdStaleReq.Headers.TryAddWithoutValidation("If-Match", "\"AAAAAAAAAAE=\"");
+            using var updateProdStaleResp = await client.SendAsync(updateProdStaleReq);
+            Assert.Equal(HttpStatusCode.PreconditionFailed, updateProdStaleResp.StatusCode);
 
             using var updateProdReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{prod.Id}")
             {
@@ -385,6 +401,108 @@ public sealed class MerchantCatalogConcurrencyTests : IClassFixture<CatalogSqlTe
             await using var db = _fixture.CreateDbContext();
             await db.SessionTickets.Where(t => t.UserId == adminId).ExecuteDeleteAsync();
             await db.Users.Where(u => u.Id == adminId).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Category_And_Product_ConcurrentSaveRace_And_CrossTenant_IfMatch_PreventLostUpdates()
+    {
+        var (adminIdA, storeIdA, slugA, clientA) = await SetupMerchantStoreAsync();
+        var (adminIdB, storeIdB, slugB, clientB) = await SetupMerchantStoreAsync();
+        try
+        {
+            var catA = (await (await clientA.PostAsJsonAsync(
+                $"/api/stores/{slugA}/merchant/categories",
+                new CreateCategoryCommand("Bakery", "bakery", 1, true))).Content.ReadFromJsonAsync<MerchantCategoryDto>())!;
+            var prodA = (await (await clientA.PostAsJsonAsync(
+                $"/api/stores/{slugA}/merchant/products",
+                new CreateProductCommand(catA.Id, "Croissant", "Butter", "CRO-1", 2.500m, ProductStatus.Draft, 10))).Content.ReadFromJsonAsync<MerchantProductDto>())!;
+            var zoneA = (await (await clientA.PostAsJsonAsync(
+                $"/api/stores/{slugA}/merchant/delivery-zones",
+                new CreateDeliveryZoneCommand("Sweifieh", 1.500m, true))).Content.ReadFromJsonAsync<MerchantDeliveryZoneDto>())!;
+
+            // 1. Concurrent Category SaveChangesAsync race -> 412 (OrderPreconditionException), no Lost Update
+            var catRace = new CompetingRowSaveInterceptor<Category>(async ct =>
+            {
+                await using var competingDb = _fixture.CreateDbContext();
+                await competingDb.Categories
+                    .Where(c => c.Id == catA.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Name, "Winner Bakery"), ct);
+            });
+            await using (var interceptedCatDb = new RetailFlowDbContext(
+                new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(_fixture.ConnectionString).AddInterceptors(catRace).Options))
+            {
+                var svc = new MerchantCatalogService(interceptedCatDb);
+                var ex = await Assert.ThrowsAsync<OrderPreconditionException>(() =>
+                    svc.UpdateCategoryAsync(
+                        storeIdA,
+                        catA.Id,
+                        new UpdateCategoryCommand("Lost Bakery", "bakery", 2, false),
+                        IfMatchPrecondition.FromVersion(catA.Version),
+                        CancellationToken.None));
+                Assert.False(ex.IsMissingPrecondition);
+            }
+
+            // 2. Concurrent Product SaveChangesAsync race -> 412 (OrderPreconditionException), no Lost Update
+            var prodRace = new CompetingRowSaveInterceptor<Product>(async ct =>
+            {
+                await using var competingDb = _fixture.CreateDbContext();
+                await competingDb.Products
+                    .Where(p => p.Id == prodA.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Name, "Winner Croissant"), ct);
+            });
+            await using (var interceptedProdDb = new RetailFlowDbContext(
+                new DbContextOptionsBuilder<RetailFlowDbContext>().UseSqlServer(_fixture.ConnectionString).AddInterceptors(prodRace).Options))
+            {
+                var svc = new MerchantCatalogService(interceptedProdDb);
+                var ex = await Assert.ThrowsAsync<OrderPreconditionException>(() =>
+                    svc.UpdateProductAsync(
+                        storeIdA,
+                        prodA.Id,
+                        new UpdateProductCommand(catA.Id, "Lost Croissant", "Butter", "CRO-1", 9.000m),
+                        IfMatchPrecondition.FromVersion(prodA.ProductVersion),
+                        CancellationToken.None));
+                Assert.False(ex.IsMissingPrecondition);
+            }
+
+            // 3. Cross-tenant resource IDs with Store A's valid If-Match must return 404 and not mutate Store A
+            using var crossCatReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slugB}/merchant/categories/{catA.Id}")
+            {
+                Content = JsonContent.Create(new UpdateCategoryCommand("Hacked", "hacked", 99, false))
+            };
+            crossCatReq.Headers.TryAddWithoutValidation("If-Match", $"\"{catA.Version}\"");
+            Assert.Equal(HttpStatusCode.NotFound, (await clientB.SendAsync(crossCatReq)).StatusCode);
+
+            using var crossProdReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slugB}/merchant/products/{prodA.Id}")
+            {
+                Content = JsonContent.Create(new UpdateProductCommand(catA.Id, "Hacked", "Hacked", "HACK", 0.500m))
+            };
+            crossProdReq.Headers.TryAddWithoutValidation("If-Match", $"\"{prodA.ProductVersion}\"");
+            Assert.Equal(HttpStatusCode.NotFound, (await clientB.SendAsync(crossProdReq)).StatusCode);
+
+            using var crossZoneReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slugB}/merchant/delivery-zones/{zoneA.Id}")
+            {
+                Content = JsonContent.Create(new UpdateDeliveryZoneCommand(0.100m, false, "Hacked"))
+            };
+            crossZoneReq.Headers.TryAddWithoutValidation("If-Match", $"\"{zoneA.Version}\"");
+            Assert.Equal(HttpStatusCode.NotFound, (await clientB.SendAsync(crossZoneReq)).StatusCode);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var dbCat = await verifyDb.Categories.AsNoTracking().SingleAsync(c => c.Id == catA.Id);
+            var dbProd = await verifyDb.Products.AsNoTracking().SingleAsync(p => p.Id == prodA.Id);
+            var dbZone = await verifyDb.DeliveryZones.AsNoTracking().SingleAsync(z => z.Id == zoneA.Id);
+            Assert.Equal("Winner Bakery", dbCat.Name);
+            Assert.Equal("Winner Croissant", dbProd.Name);
+            Assert.Equal("Sweifieh", dbZone.Name);
+        }
+        finally
+        {
+            clientA.Dispose();
+            clientB.Dispose();
+            await _fixture.DeleteStoresAsync(storeIdA, storeIdB);
+            await using var db = _fixture.CreateDbContext();
+            await db.SessionTickets.Where(t => t.UserId == adminIdA || t.UserId == adminIdB).ExecuteDeleteAsync();
+            await db.Users.Where(u => u.Id == adminIdA || u.Id == adminIdB).ExecuteDeleteAsync();
         }
     }
 }
