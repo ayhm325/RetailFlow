@@ -96,9 +96,12 @@ function AppShell() {
 
       {route.kind === 'merchant' && (
         <MerchantDashboardPage
+          key={route.slug}
           slug={route.slug}
           section={route.section}
+          store={session.store}
           user={session.user}
+          sessionLoading={session.loading}
           onNavigate={navigate}
         />
       )}

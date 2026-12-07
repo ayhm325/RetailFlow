@@ -352,6 +352,20 @@ export interface PlatformStoreDto {
   createdAtUtc: string;
 }
 
+export interface CreateCategoryCommand {
+  name: string;
+  slug: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+export interface UpdateCategoryCommand {
+  name: string;
+  slug: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
 export interface MerchantCategoryDto {
   id: string;
   storeId: string;
@@ -359,6 +373,24 @@ export interface MerchantCategoryDto {
   slug: string;
   sortOrder: number;
   isActive: boolean;
+}
+
+export interface CreateProductCommand {
+  categoryId: string;
+  name: string;
+  description?: string | null;
+  sku?: string | null;
+  price: number;
+  initialStatus?: ProductStatus;
+  initialOnHand?: number;
+}
+
+export interface UpdateProductCommand {
+  categoryId: string;
+  name: string;
+  description?: string | null;
+  sku?: string | null;
+  price: number;
 }
 
 export interface MerchantProductDto {
@@ -383,10 +415,29 @@ export interface MerchantPagedProductsDto {
   pageSize: number;
 }
 
+export interface CreateDeliveryZoneCommand {
+  name: string;
+  flatFee: number;
+  isEnabled?: boolean;
+}
+
+export interface UpdateDeliveryZoneCommand {
+  flatFee: number;
+  isEnabled: boolean;
+  name?: string | null;
+}
+
 export interface MerchantDeliveryZoneDto {
   id: string;
   storeId: string;
   name: string;
   flatFee: number;
-  isActive: boolean;
+  isEnabled: boolean;
+  createdAtUtc: string;
+}
+
+export interface AdvanceFulfillmentCommand {
+  nextStatus: FulfillmentStatus;
+  failureReasonCode?: DeliveryFailureReasonCode | null;
+  failureNote?: string | null;
 }

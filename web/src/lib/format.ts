@@ -46,6 +46,68 @@ export function formatDateTime(
 }
 
 /**
+ * Authoritative currency MinorUnit map synchronized with
+ * src/RetailFlow.Infrastructure/Persistence/Configurations/CurrencyConfiguration.cs
+ * (SIX Financial Information ISO 4217 List One).
+ */
+export const BACKEND_CURRENCY_MINOR_UNITS: Readonly<Record<string, number>> = {
+  JOD: 3,
+  KWD: 3,
+  SAR: 2,
+  AED: 2,
+  USD: 2,
+  EUR: 2,
+  GBP: 2,
+  JPY: 0,
+}
+
+export function getCurrencyMinorUnit(currencyCode: string | null | undefined): number | null {
+  if (!currencyCode) return null
+  const normalized = currencyCode.trim().toUpperCase()
+  return Object.prototype.hasOwnProperty.call(BACKEND_CURRENCY_MINOR_UNITS, normalized)
+    ? BACKEND_CURRENCY_MINOR_UNITS[normalized]!
+    : null
+}
+
+/**
+ * Formats a monetary decimal using the authoritative Backend MinorUnit configuration
+ * and numberingSystem: "latn" (FE-REQ-11). Never infers MinorUnit from browser locale.
+ */
+export function formatMoneyAmount(
+  value: number,
+  locale: string,
+  currencyCode?: string | null,
+): string {
+  const minorUnit = getCurrencyMinorUnit(currencyCode)
+  if (minorUnit !== null) {
+    return createNumberFormatter(locale, {
+      minimumFractionDigits: minorUnit,
+      maximumFractionDigits: minorUnit,
+    }).format(value)
+  }
+  return createNumberFormatter(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  }).format(value)
+}
+
+/**
+ * Validates that a normalized Latin numeric string is a non-negative number
+ * whose decimal precision does not exceed the store currency's MinorUnit.
+ */
+export function hasValidCurrencyPrecision(
+  rawValue: string,
+  currencyCode?: string | null,
+): boolean {
+  const trimmed = rawValue.trim()
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return false
+  const parts = trimmed.split('.')
+  const decimals = parts[1]?.length ?? 0
+  const maxDecimals = getCurrencyMinorUnit(currencyCode) ?? 4
+  return decimals <= maxDecimals
+}
+
+/**
  * Formats a currency fixture using explicit authoritative fraction digits.
  * Does not infer MinorUnit from browser locale (pending backend MinorUnit DTO decision).
  */

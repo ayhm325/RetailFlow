@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BACKEND_CURRENCY_MINOR_UNITS,
   createDateTimeFormatter,
   createNumberFormatter,
   formatCurrencyFixture,
   formatDateTime,
+  formatMoneyAmount,
   formatNumber,
   formatPercent,
+  getCurrencyMinorUnit,
+  hasValidCurrencyPrecision,
   normalizeLatinDigits,
 } from '@/lib/format'
 
@@ -58,5 +62,33 @@ describe('FE-REQ-11 Latin-only numeric formatting', () => {
     expect(normalizeLatinDigits('۱۲۳۴۵۶۷۸۹۰')).toBe('1234567890')
     expect(normalizeLatinDigits('SKU-١٢-abc')).toBe('SKU-12-abc')
     expect(normalizeLatinDigits('28.75')).toBe('28.75')
+  })
+
+  it('respects authoritative Backend CurrencyConfiguration MinorUnit values across locales', () => {
+    expect(BACKEND_CURRENCY_MINOR_UNITS).toMatchObject({
+      JOD: 3,
+      KWD: 3,
+      SAR: 2,
+      AED: 2,
+      USD: 2,
+      EUR: 2,
+      GBP: 2,
+      JPY: 0,
+    })
+    expect(getCurrencyMinorUnit('jod')).toBe(3)
+    expect(getCurrencyMinorUnit('JPY')).toBe(0)
+    expect(getCurrencyMinorUnit('UNKNOWN')).toBeNull()
+
+    expect(formatMoneyAmount(12.5, 'ar-JO', 'JOD')).toBe('12.500')
+    expect(formatMoneyAmount(12.5, 'ar-JO', 'USD')).toBe('12.50')
+    expect(formatMoneyAmount(1200, 'ar-JO', 'JPY')).toBe('1,200')
+    expect(formatMoneyAmount(12.5, 'ar-JO', 'JOD')).not.toMatch(ARABIC_INDIC_REGEX)
+
+    expect(hasValidCurrencyPrecision('12.345', 'JOD')).toBe(true)
+    expect(hasValidCurrencyPrecision('12.3456', 'JOD')).toBe(false)
+    expect(hasValidCurrencyPrecision('12.34', 'USD')).toBe(true)
+    expect(hasValidCurrencyPrecision('12.345', 'USD')).toBe(false)
+    expect(hasValidCurrencyPrecision('120', 'JPY')).toBe(true)
+    expect(hasValidCurrencyPrecision('120.5', 'JPY')).toBe(false)
   })
 })

@@ -1,29 +1,63 @@
 import { apiRequest } from './client';
-import type {
-  AuthMessageResponse,
-  AuthenticatedUserDto,
-  CartDto,
-  CatalogCategoriesResponse,
-  CatalogProductDetailsDto,
-  CatalogProductsResponse,
-  CatalogSort,
-  ConfirmEmailCommand,
-  CreateStoreCommand,
-  FulfillmentMode,
-  MerchantCategoryDto,
-  MerchantDeliveryZoneDto,
-  MerchantPagedProductsDto,
-  MerchantProductDto,
-  OrderDto,
-  PagedOrdersResponse,
-  PlatformStoreDto,
-  ProductStatus,
-  PublicDeliveryZonesResponse,
-  PublicStoreIdentityDto,
-  ResetPasswordCommand,
+import {
+  AppRole,
+  type AdvanceFulfillmentCommand,
+  type AuthMessageResponse,
+  type AuthenticatedUserDto,
+  type CartDto,
+  type CatalogCategoriesResponse,
+  type CatalogProductDetailsDto,
+  type CatalogProductsResponse,
+  type CatalogSort,
+  type ConfirmEmailCommand,
+  type CreateCategoryCommand,
+  type CreateDeliveryZoneCommand,
+  type CreateProductCommand,
+  type CreateStoreCommand,
+  type FulfillmentMode,
+  type MerchantCategoryDto,
+  type MerchantDeliveryZoneDto,
+  type MerchantPagedProductsDto,
+  type MerchantProductDto,
+  type OrderDto,
+  type PagedOrdersResponse,
+  type PlatformStoreDto,
+  type ProductStatus,
+  type PublicDeliveryZonesResponse,
+  type PublicStoreIdentityDto,
+  type ResetPasswordCommand,
+  type UpdateCategoryCommand,
+  type UpdateDeliveryZoneCommand,
+  type UpdateProductCommand,
 } from './contracts';
 
 const enc = (value: string) => encodeURIComponent(value.trim());
+
+type RawAuthenticatedUser = Omit<AuthenticatedUserDto, 'role' | 'storeId'> & {
+  role: AppRole | string;
+  storeId?: string | null;
+};
+
+function normalizeAppRole(raw: AppRole | string): AppRole {
+  if (typeof raw === 'number') return raw;
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned === 'merchantowner' || cleaned === '2') return AppRole.MerchantOwner;
+  if (cleaned === 'platformadmin' || cleaned === '3') return AppRole.PlatformAdmin;
+  return AppRole.Customer;
+}
+
+function normalizeAuthenticatedUser(raw: RawAuthenticatedUser): AuthenticatedUserDto {
+  return {
+    userId: raw.userId,
+    storeId: raw.storeId ?? null,
+    email: raw.email,
+    displayName: raw.displayName,
+    role: normalizeAppRole(raw.role),
+    ...(raw.mfaRequiredForPlatformAccess !== undefined
+      ? { mfaRequiredForPlatformAccess: raw.mfaRequiredForPlatformAccess }
+      : {}),
+  };
+}
 
 export const storePublicApi = {
   getIdentity: (slug: string, signal?: AbortSignal) =>
@@ -68,19 +102,19 @@ export const storePublicApi = {
 
 export const storeAuthApi = {
   me: (slug: string, signal?: AbortSignal) =>
-    apiRequest<AuthenticatedUserDto>(`/api/stores/${enc(slug)}/auth/me`, {
+    apiRequest<RawAuthenticatedUser>(`/api/stores/${enc(slug)}/auth/me`, {
       signal,
       notifyOn401: false,
-    }),
+    }).then(normalizeAuthenticatedUser),
 
   login: (
     slug: string,
     payload: { email: string; password: string; twoFactorCode?: string; recoveryCode?: string }
   ) =>
-    apiRequest<AuthenticatedUserDto>(`/api/stores/${enc(slug)}/auth/login`, {
+    apiRequest<RawAuthenticatedUser>(`/api/stores/${enc(slug)}/auth/login`, {
       method: 'POST',
       body: payload,
-    }),
+    }).then(normalizeAuthenticatedUser),
 
   register: (
     slug: string,
@@ -163,11 +197,26 @@ export const merchantApi = {
   getCategories: (slug: string, signal?: AbortSignal) =>
     apiRequest<MerchantCategoryDto[]>(`/api/stores/${enc(slug)}/merchant/categories`, { signal }),
 
-  createCategory: (slug: string, payload: { name: string; slug: string; sortOrder?: number; isActive?: boolean }) =>
+  getCategoryById: (slug: string, categoryId: string, signal?: AbortSignal) =>
+    apiRequest<MerchantCategoryDto>(
+      `/api/stores/${enc(slug)}/merchant/categories/${enc(categoryId)}`,
+      { signal }
+    ),
+
+  createCategory: (slug: string, payload: CreateCategoryCommand) =>
     apiRequest<MerchantCategoryDto>(`/api/stores/${enc(slug)}/merchant/categories`, {
       method: 'POST',
       body: payload,
     }),
+
+  updateCategory: (slug: string, categoryId: string, payload: UpdateCategoryCommand) =>
+    apiRequest<MerchantCategoryDto>(
+      `/api/stores/${enc(slug)}/merchant/categories/${enc(categoryId)}`,
+      {
+        method: 'PUT',
+        body: payload,
+      }
+    ),
 
   getProducts: (slug: string, status?: ProductStatus, page = 1, pageSize = 20, signal?: AbortSignal) => {
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
@@ -178,25 +227,34 @@ export const merchantApi = {
     );
   },
 
-  createProduct: (
-    slug: string,
-    payload: {
-      categoryId: string;
-      name: string;
-      description?: string | null;
-      sku?: string | null;
-      price: number;
-      initialStatus?: ProductStatus;
-      initialOnHand?: number;
-    }
-  ) =>
+  getProductById: (slug: string, productId: string, signal?: AbortSignal) =>
+    apiRequest<MerchantProductDto>(
+      `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}`,
+      { signal }
+    ),
+
+  createProduct: (slug: string, payload: CreateProductCommand) =>
     apiRequest<MerchantProductDto>(`/api/stores/${enc(slug)}/merchant/products`, {
       method: 'POST',
       body: payload,
     }),
 
+  updateProduct: (slug: string, productId: string, payload: UpdateProductCommand) =>
+    apiRequest<MerchantProductDto>(
+      `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}`,
+      {
+        method: 'PUT',
+        body: payload,
+      }
+    ),
+
   publishProduct: (slug: string, productId: string) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/publish`, {
+      method: 'POST',
+    }),
+
+  moveProductToDraft: (slug: string, productId: string) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/move-to-draft`, {
       method: 'POST',
     }),
 
@@ -220,16 +278,36 @@ export const merchantApi = {
     );
   },
 
+  getOrderById: (slug: string, orderId: string, signal?: AbortSignal) =>
+    apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}`, { signal }),
+
   confirmOrder: (slug: string, orderId: string, version?: string) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/confirm`, {
       method: 'POST',
       headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
-  rejectOrder: (slug: string, orderId: string, reason?: string, version?: string) =>
-    apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/reject`, {
+  rejectOrder: (slug: string, orderId: string, reason: string, version?: string) => {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      throw new Error('Rejection reason is required.');
+    }
+    return apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/reject`, {
       method: 'POST',
-      body: { reason: reason ?? null },
+      body: { reason: trimmed },
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
+    });
+  },
+
+  advanceFulfillment: (
+    slug: string,
+    orderId: string,
+    payload: AdvanceFulfillmentCommand,
+    version?: string
+  ) =>
+    apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/fulfillment`, {
+      method: 'POST',
+      body: payload,
       headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
@@ -241,14 +319,41 @@ export const merchantApi = {
 
   getDeliveryZones: (slug: string, signal?: AbortSignal) =>
     apiRequest<MerchantDeliveryZoneDto[]>(`/api/stores/${enc(slug)}/merchant/delivery-zones`, { signal }),
+
+  getDeliveryZoneById: (slug: string, zoneId: string, signal?: AbortSignal) =>
+    apiRequest<MerchantDeliveryZoneDto>(
+      `/api/stores/${enc(slug)}/merchant/delivery-zones/${enc(zoneId)}`,
+      { signal }
+    ),
+
+  createDeliveryZone: (slug: string, payload: CreateDeliveryZoneCommand) =>
+    apiRequest<MerchantDeliveryZoneDto>(`/api/stores/${enc(slug)}/merchant/delivery-zones`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  updateDeliveryZone: (slug: string, zoneId: string, payload: UpdateDeliveryZoneCommand) =>
+    apiRequest<MerchantDeliveryZoneDto>(
+      `/api/stores/${enc(slug)}/merchant/delivery-zones/${enc(zoneId)}`,
+      {
+        method: 'PUT',
+        body: payload,
+      }
+    ),
 };
 
 export const platformApi = {
   me: (signal?: AbortSignal) =>
-    apiRequest<AuthenticatedUserDto>('/api/platform/auth/me', { signal, notifyOn401: false }),
+    apiRequest<RawAuthenticatedUser>('/api/platform/auth/me', {
+      signal,
+      notifyOn401: false,
+    }).then(normalizeAuthenticatedUser),
 
   login: (payload: { email: string; password: string; twoFactorCode?: string; recoveryCode?: string }) =>
-    apiRequest<AuthenticatedUserDto>('/api/platform/auth/login', { method: 'POST', body: payload }),
+    apiRequest<RawAuthenticatedUser>('/api/platform/auth/login', {
+      method: 'POST',
+      body: payload,
+    }).then(normalizeAuthenticatedUser),
 
   logout: () => apiRequest<void>('/api/platform/auth/logout', { method: 'POST' }),
 
