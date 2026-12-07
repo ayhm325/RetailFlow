@@ -1,18 +1,18 @@
 :root {
   /* RetailFlow Warm Ivory, Alabaster, Deep Plum-Espresso, Amber-Bronze & Burgundy */
-  --background: #FFFFFF;
-  --foreground: #241B19;
-  --card: #FFFFFF;
-  --card-foreground: #241B19;
-  --well: #F4F4F5;
-  --popover: #FFFFFF;
-  --popover-foreground: #241B19;
+  --background: #FAF6F0;
+  --foreground: #21171A;
+  --card: #FFFDF9;
+  --card-foreground: #21171A;
+  --well: #F3ECE2;
+  --popover: #FFFDF9;
+  --popover-foreground: #21171A;
   --primary: #8A2432;
   --primary-foreground: #FFFDF9;
-  --secondary: #F4F4F5;
-  --secondary-foreground: #241B19;
-  --muted: #F4F4F5;
-  --muted-foreground: #6F6057;
+  --secondary: #F3ECE2;
+  --secondary-foreground: #21171A;
+  --muted: #F3ECE2;
+  --muted-foreground: #66564E;
   --accent: #B2744C;
   --accent-foreground: #FFFDF9;
   --destructive: #9B2C2C;
@@ -21,7 +21,7 @@
   --ok-ink: #2C623E;
   --warn-bg: #FDF3DC;
   --warn-ink: #8C5814;
-  --border: #E4E4E7;
+  --border: #E5DDD2;
   --input: #9E8A7B;
   --ring: #8A2432;
 

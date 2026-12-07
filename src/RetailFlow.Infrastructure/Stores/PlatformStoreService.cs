@@ -1,20 +1,300 @@
+using System.Net.Mail;
+using System.Security.Cryptography;
+
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Currencies;
+using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Stores;
 
 public sealed class PlatformStoreService : IPlatformStoreService
 {
-    private readonly RetailFlowDbContext _dbContext;
+    public const int MaxPageSize = 50;
+    public static readonly TimeSpan DefaultInvitationLifetime = TimeSpan.FromHours(72);
+    internal const string OutboxTokenProtectorPurpose = "RetailFlow.MerchantInvitation.Outbox.v1";
 
-    public PlatformStoreService(RetailFlowDbContext dbContext)
+    private readonly RetailFlowDbContext _dbContext;
+    private readonly IDataProtectionProvider _dataProtectionProvider;
+    private readonly TimeProvider _timeProvider;
+
+    public PlatformStoreService(
+        RetailFlowDbContext dbContext,
+        IDataProtectionProvider dataProtectionProvider,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
+        _dataProtectionProvider = dataProtectionProvider;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public async Task<PlatformOverviewDto> GetOverviewAsync(CancellationToken cancellationToken)
+    {
+        var nowUtc = _timeProvider.GetUtcNow();
+
+        var statusCounts = await _dbContext.Stores
+            .AsNoTracking()
+            .GroupBy(s => s.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var totalStores = statusCounts.Sum(x => x.Count);
+        var activeStores = statusCounts.FirstOrDefault(x => x.Status == StoreStatus.Active)?.Count ?? 0;
+        var pendingStores = statusCounts.FirstOrDefault(x => x.Status == StoreStatus.PendingApproval)?.Count ?? 0;
+        var suspendedStores = statusCounts.FirstOrDefault(x => x.Status == StoreStatus.Suspended)?.Count ?? 0;
+        var rejectedStores = statusCounts.FirstOrDefault(x => x.Status == StoreStatus.Rejected)?.Count ?? 0;
+
+        var totalProducts = await _dbContext.Products
+            .AsNoTracking()
+            .CountAsync(cancellationToken);
+
+        var storesWithoutActiveMerchant = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Status != StoreStatus.Rejected)
+            .CountAsync(
+                s => !(from u in _dbContext.Users
+                       join ur in _dbContext.UserRoles on u.Id equals ur.UserId
+                       join r in _dbContext.Roles on ur.RoleId equals r.Id
+                       where u.StoreId == s.Id && u.IsActive && r.Name == IdentityRoleNames.MerchantOwner
+                       select u.Id).Any(),
+                cancellationToken);
+
+        var pendingInvitations = await _dbContext.MerchantInvitations
+            .AsNoTracking()
+            .CountAsync(
+                i => i.Status == MerchantInvitationStatus.Pending && i.ExpiresAtUtc > nowUtc,
+                cancellationToken);
+
+        return new PlatformOverviewDto(
+            totalStores,
+            activeStores,
+            pendingStores,
+            suspendedStores,
+            rejectedStores,
+            totalProducts,
+            storesWithoutActiveMerchant,
+            pendingInvitations);
+    }
+
+    public async Task<PagedPlatformStoresDto> ListStoresAsync(
+        PlatformStoreListQuery query,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        if (query.Page < 1)
+        {
+            throw new StoreOperationException("Page must be greater than or equal to 1.");
+        }
+
+        if (query.PageSize < 1 || query.PageSize > MaxPageSize)
+        {
+            throw new StoreOperationException($"PageSize must be between 1 and {MaxPageSize}.");
+        }
+
+        var sort = string.IsNullOrWhiteSpace(query.Sort)
+            ? "created_desc"
+            : query.Sort.Trim().ToLowerInvariant();
+
+        if (sort is not ("created_desc" or "created_asc" or "name_asc" or "name_desc" or "status_asc"))
+        {
+            throw new StoreOperationException($"Unsupported sort option '{query.Sort}'.");
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        var storesQuery = _dbContext.Stores.AsNoTracking();
+
+        if (query.Status.HasValue)
+        {
+            if (!Enum.IsDefined(query.Status.Value))
+            {
+                throw new StoreOperationException("Invalid store status filter.");
+            }
+            storesQuery = storesQuery.Where(s => s.Status == query.Status.Value);
+        }
+
+        if (query.StoreType.HasValue)
+        {
+            if (!Enum.IsDefined(query.StoreType.Value))
+            {
+                throw new StoreOperationException("Invalid store type filter.");
+            }
+            storesQuery = storesQuery.Where(s => s.StoreType == query.StoreType.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim();
+            var normalizedTerm = term.ToUpperInvariant();
+            var hasGuid = Guid.TryParse(term, out var parsedStoreId);
+
+            storesQuery = storesQuery.Where(s =>
+                (hasGuid && s.Id == parsedStoreId) ||
+                s.Name.Contains(term) ||
+                s.Slug.Contains(term.ToLower()) ||
+                (from u in _dbContext.Users
+                 join ur in _dbContext.UserRoles on u.Id equals ur.UserId
+                 join r in _dbContext.Roles on ur.RoleId equals r.Id
+                 where u.StoreId == s.Id
+                       && r.Name == IdentityRoleNames.MerchantOwner
+                       && u.NormalizedEmail != null
+                       && u.NormalizedEmail.Contains(normalizedTerm)
+                 select u.Id).Any());
+        }
+
+        var totalCount = await storesQuery.CountAsync(cancellationToken);
+
+        IOrderedQueryable<Store> ordered = sort switch
+        {
+            "created_asc" => storesQuery.OrderBy(s => s.CreatedAtUtc).ThenBy(s => s.Id),
+            "name_asc" => storesQuery.OrderBy(s => s.Name).ThenBy(s => s.Id),
+            "name_desc" => storesQuery.OrderByDescending(s => s.Name).ThenBy(s => s.Id),
+            "status_asc" => storesQuery.OrderBy(s => s.Status).ThenByDescending(s => s.CreatedAtUtc).ThenBy(s => s.Id),
+            _ => storesQuery.OrderByDescending(s => s.CreatedAtUtc).ThenBy(s => s.Id)
+        };
+
+        var items = await ordered
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(s => new PlatformStoreListItemDto(
+                s.Id,
+                s.Name,
+                s.Slug,
+                s.StoreType,
+                s.Status,
+                s.Settings != null ? s.Settings.CurrencyCode : string.Empty,
+                _dbContext.Products.Count(p => p.StoreId == s.Id),
+                _dbContext.Categories.Count(c => c.StoreId == s.Id),
+                (from u in _dbContext.Users
+                 join ur in _dbContext.UserRoles on u.Id equals ur.UserId
+                 join r in _dbContext.Roles on ur.RoleId equals r.Id
+                 where u.StoreId == s.Id && r.Name == IdentityRoleNames.MerchantOwner
+                 orderby u.IsActive descending, u.CreatedAtUtc ascending
+                 select u.Email).FirstOrDefault(),
+                (from u in _dbContext.Users
+                 join ur in _dbContext.UserRoles on u.Id equals ur.UserId
+                 join r in _dbContext.Roles on ur.RoleId equals r.Id
+                 where u.StoreId == s.Id && u.IsActive && r.Name == IdentityRoleNames.MerchantOwner
+                 select u.Id).Count(),
+                _dbContext.MerchantInvitations.Count(
+                    i => i.StoreId == s.Id && i.Status == MerchantInvitationStatus.Pending && i.ExpiresAtUtc > nowUtc),
+                s.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        return new PagedPlatformStoresDto(items, totalCount, query.Page, query.PageSize);
+    }
+
+    public async Task<PlatformStoreDetailsDto?> GetStoreDetailsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var store = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Id == storeId)
+            .Select(s => new
+            {
+                s.Id,
+                s.Name,
+                s.Slug,
+                s.StoreType,
+                s.Status,
+                s.LogoUrl,
+                s.PrimaryColor,
+                s.ContactEmail,
+                s.ContactPhone,
+                s.CreatedAtUtc,
+                CurrencyCode = s.Settings != null ? s.Settings.CurrencyCode : string.Empty,
+                TimeZoneId = s.Settings != null ? s.Settings.TimeZoneId : string.Empty,
+                DeliveryEnabled = s.Settings != null && s.Settings.DeliveryEnabled,
+                PickupEnabled = s.Settings != null && s.Settings.PickupEnabled,
+                PublicAddress = s.Settings != null ? s.Settings.PublicAddress : null,
+                FulfillmentAddress = s.Settings != null ? s.Settings.FulfillmentAddress : null,
+                CategoryCount = _dbContext.Categories.Count(c => c.StoreId == s.Id),
+                ProductCount = _dbContext.Products.Count(p => p.StoreId == s.Id)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (store is null)
+        {
+            return null;
+        }
+
+        var merchants = await QueryStoreMerchantsAsync(storeId, cancellationToken);
+        var invitations = await QueryStoreInvitationsAsync(storeId, cancellationToken);
+
+        return new PlatformStoreDetailsDto(
+            store.Id,
+            store.Name,
+            store.Slug,
+            store.StoreType,
+            store.Status,
+            store.CurrencyCode,
+            store.TimeZoneId,
+            store.DeliveryEnabled,
+            store.PickupEnabled,
+            store.PublicAddress,
+            store.FulfillmentAddress,
+            store.LogoUrl,
+            store.PrimaryColor,
+            store.ContactEmail,
+            store.ContactPhone,
+            store.CategoryCount,
+            store.ProductCount,
+            store.CreatedAtUtc,
+            merchants,
+            invitations);
+    }
+
+    public async Task<IReadOnlyList<PlatformMerchantAccountDto>?> ListStoreMerchantsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var exists = await _dbContext.Stores
+            .AsNoTracking()
+            .AnyAsync(s => s.Id == storeId, cancellationToken);
+        if (!exists)
+        {
+            return null;
+        }
+
+        return await QueryStoreMerchantsAsync(storeId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<PlatformMerchantInvitationDto>?> ListStoreInvitationsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var exists = await _dbContext.Stores
+            .AsNoTracking()
+            .AnyAsync(s => s.Id == storeId, cancellationToken);
+        if (!exists)
+        {
+            return null;
+        }
+
+        return await QueryStoreInvitationsAsync(storeId, cancellationToken);
     }
 
     public async Task<PlatformStoreDto> CreateStoreAsync(
@@ -35,7 +315,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
             command.Slug,
             command.StoreType,
             StoreStatus.PendingApproval,
-            DateTimeOffset.UtcNow);
+            _timeProvider.GetUtcNow());
 
         var settings = StoreSettings.Create(
             Guid.NewGuid(),
@@ -98,6 +378,16 @@ public sealed class PlatformStoreService : IPlatformStoreService
         }
 
         store.Reject();
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        var pendingInvitations = await _dbContext.MerchantInvitations
+            .Where(i => i.StoreId == storeId && i.Status == MerchantInvitationStatus.Pending)
+            .ToListAsync(cancellationToken);
+        foreach (var invitation in pendingInvitations)
+        {
+            invitation.Revoke(nowUtc);
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -117,5 +407,328 @@ public sealed class PlatformStoreService : IPlatformStoreService
         store.Suspend();
         await _dbContext.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    public async Task<PlatformMerchantInvitationDto?> CreateMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitedByUserId,
+        CreateMerchantInvitationCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (storeId == Guid.Empty)
+        {
+            return null;
+        }
+
+        if (invitedByUserId == Guid.Empty)
+        {
+            throw new StoreOperationException("Inviting principal is required.");
+        }
+
+        var email = ValidateEmail(command.Email);
+        var normalizedEmail = email.ToUpperInvariant();
+        var nowUtc = _timeProvider.GetUtcNow();
+
+        var store = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Id == storeId)
+            .Select(s => new { s.Id, s.Status })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (store is null)
+        {
+            return null;
+        }
+
+        if (store.Status != StoreStatus.Active)
+        {
+            throw new StoreOperationException(
+                "Merchant invitations can only be issued when the store is Active.",
+                isConflict: true);
+        }
+
+        var existingUserInStore = await _dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(
+                u => u.StoreId == storeId && u.NormalizedEmail == normalizedEmail,
+                cancellationToken);
+
+        if (existingUserInStore)
+        {
+            throw new StoreOperationException(
+                "An account with this email already exists in this store.",
+                isConflict: true);
+        }
+
+        var existingPending = await _dbContext.MerchantInvitations
+            .Where(i => i.StoreId == storeId && i.NormalizedEmail == normalizedEmail && i.Status == MerchantInvitationStatus.Pending)
+            .ToListAsync(cancellationToken);
+
+        foreach (var pending in existingPending)
+        {
+            if (pending.ExpiresAtUtc <= nowUtc)
+            {
+                pending.MarkExpired();
+            }
+            else
+            {
+                throw new StoreOperationException(
+                    "An active pending invitation already exists for this email in this store.",
+                    isConflict: true);
+            }
+        }
+
+        var (tokenHash, protectedDeliveryToken) = GenerateProtectedInvitationToken();
+        var invitation = MerchantInvitation.Create(
+            Guid.NewGuid(),
+            storeId,
+            email,
+            invitedByUserId,
+            tokenHash,
+            protectedDeliveryToken,
+            nowUtc,
+            nowUtc.Add(DefaultInvitationLifetime));
+
+        var outboxStampHash = SHA256.HashData(tokenHash);
+        var outbox = EmailOutboxMessage.CreatePending(
+            Guid.NewGuid(),
+            invitation.Id,
+            storeId,
+            EmailCooldownPurpose.MerchantInvitation,
+            outboxStampHash,
+            nowUtc);
+
+        _dbContext.MerchantInvitations.Add(invitation);
+        _dbContext.EmailOutboxMessages.Add(outbox);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
+        {
+            throw new StoreOperationException(
+                "An active pending invitation already exists for this email in this store.",
+                isConflict: true);
+        }
+
+        return MapInvitation(invitation, nowUtc);
+    }
+
+    public async Task<PlatformMerchantInvitationDto?> ResendMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty || invitationId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var store = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Id == storeId)
+            .Select(s => new { s.Id, s.Status })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (store is null)
+        {
+            return null;
+        }
+
+        var invitation = await _dbContext.MerchantInvitations
+            .SingleOrDefaultAsync(i => i.Id == invitationId && i.StoreId == storeId, cancellationToken);
+
+        if (invitation is null)
+        {
+            return null;
+        }
+
+        if (store.Status != StoreStatus.Active)
+        {
+            throw new StoreOperationException(
+                "Merchant invitations can only be resent when the store is Active.",
+                isConflict: true);
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        if (invitation.Status != MerchantInvitationStatus.Pending)
+        {
+            throw new StoreOperationException(
+                $"Cannot resend invitation in status '{invitation.Status}'.",
+                isConflict: true);
+        }
+
+        if (invitation.ExpiresAtUtc <= nowUtc)
+        {
+            invitation.MarkExpired();
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            throw new StoreOperationException(
+                "Invitation has expired. Create a new invitation instead.",
+                isConflict: true);
+        }
+
+        var (tokenHash, protectedDeliveryToken) = GenerateProtectedInvitationToken();
+        invitation.RefreshForResend(
+            tokenHash,
+            protectedDeliveryToken,
+            nowUtc,
+            nowUtc.Add(DefaultInvitationLifetime));
+
+        var outboxStampHash = SHA256.HashData(tokenHash);
+        var outbox = EmailOutboxMessage.CreatePending(
+            Guid.NewGuid(),
+            invitation.Id,
+            storeId,
+            EmailCooldownPurpose.MerchantInvitation,
+            outboxStampHash,
+            nowUtc);
+
+        _dbContext.EmailOutboxMessages.Add(outbox);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return MapInvitation(invitation, nowUtc);
+    }
+
+    public async Task<bool> RevokeMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty || invitationId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var invitation = await _dbContext.MerchantInvitations
+            .SingleOrDefaultAsync(i => i.Id == invitationId && i.StoreId == storeId, cancellationToken);
+
+        if (invitation is null)
+        {
+            return false;
+        }
+
+        if (invitation.Status != MerchantInvitationStatus.Pending)
+        {
+            throw new StoreOperationException(
+                $"Cannot revoke invitation in status '{invitation.Status}'.",
+                isConflict: true);
+        }
+
+        invitation.Revoke(_timeProvider.GetUtcNow());
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task<IReadOnlyList<PlatformMerchantAccountDto>> QueryStoreMerchantsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        var rows = await (
+            from u in _dbContext.Users.AsNoTracking()
+            join ur in _dbContext.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+            join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where u.StoreId == storeId && r.Name == IdentityRoleNames.MerchantOwner
+            orderby u.CreatedAtUtc ascending
+            select new
+            {
+                u.Id,
+                u.DisplayName,
+                Email = u.Email ?? string.Empty,
+                Role = r.Name ?? IdentityRoleNames.MerchantOwner,
+                u.IsActive,
+                u.EmailConfirmed,
+                u.MfaEnrollmentStatus,
+                u.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .Select(x => new PlatformMerchantAccountDto(
+                x.Id,
+                x.DisplayName,
+                x.Email,
+                x.Role,
+                x.IsActive,
+                x.EmailConfirmed,
+                x.MfaEnrollmentStatus.ToString(),
+                x.CreatedAtUtc))
+            .ToList();
+    }
+
+    private async Task<IReadOnlyList<PlatformMerchantInvitationDto>> QueryStoreInvitationsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        var nowUtc = _timeProvider.GetUtcNow();
+        var rows = await _dbContext.MerchantInvitations
+            .AsNoTracking()
+            .Where(i => i.StoreId == storeId)
+            .OrderByDescending(i => i.CreatedAtUtc)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(i => MapInvitation(i, nowUtc)).ToList();
+    }
+
+    private static PlatformMerchantInvitationDto MapInvitation(
+        MerchantInvitation invitation,
+        DateTimeOffset nowUtc)
+    {
+        var effectiveStatus = invitation.Status == MerchantInvitationStatus.Pending && invitation.ExpiresAtUtc <= nowUtc
+            ? MerchantInvitationStatus.Expired
+            : invitation.Status;
+
+        return new PlatformMerchantInvitationDto(
+            invitation.Id,
+            invitation.StoreId,
+            invitation.IntendedEmail,
+            invitation.Role.ToString(),
+            effectiveStatus.ToString(),
+            invitation.InvitedByUserId,
+            invitation.CreatedAtUtc,
+            invitation.ExpiresAtUtc,
+            invitation.AcceptedAtUtc,
+            invitation.RevokedAtUtc);
+    }
+
+    private (byte[] TokenHash, string ProtectedDeliveryToken) GenerateProtectedInvitationToken()
+    {
+        var rawToken = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        var tokenHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawToken));
+        var protector = _dataProtectionProvider.CreateProtector(OutboxTokenProtectorPurpose);
+        var protectedToken = protector.Protect(rawToken);
+        return (tokenHash, protectedToken);
+    }
+
+    private static string ValidateEmail(string? rawEmail)
+    {
+        if (string.IsNullOrWhiteSpace(rawEmail))
+        {
+            throw new StoreOperationException("Email address is required.");
+        }
+
+        var trimmed = rawEmail.Trim();
+        if (trimmed.Length > 256)
+        {
+            throw new StoreOperationException("Email address cannot exceed 256 characters.");
+        }
+
+        try
+        {
+            var addr = new MailAddress(trimmed);
+            if (!string.Equals(addr.Address, trimmed, StringComparison.Ordinal))
+            {
+                throw new StoreOperationException("A valid email address is required.");
+            }
+        }
+        catch (FormatException)
+        {
+            throw new StoreOperationException("A valid email address is required.");
+        }
+
+        return trimmed;
     }
 }

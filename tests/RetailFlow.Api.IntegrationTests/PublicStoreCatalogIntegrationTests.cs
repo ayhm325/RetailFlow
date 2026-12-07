@@ -1577,6 +1577,7 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.CartItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Carts.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.SessionTickets.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
+        await db.MerchantInvitations.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Users.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
         await db.ProductImages.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.InventoryItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();

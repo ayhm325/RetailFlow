@@ -168,6 +168,18 @@ internal sealed class SmtpEmailSender : IRetailFlowEmailSender
     public Task SendSecurityNotificationAsync(string toEmail, string subject, string message, CancellationToken cancellationToken) =>
         SendAsync(toEmail, subject, message, "SecurityNotification", cancellationToken);
 
+    public Task SendMerchantInvitationAsync(
+        string toEmail,
+        string storeName,
+        string invitationLink,
+        CancellationToken cancellationToken) =>
+        SendAsync(
+            toEmail,
+            $"RetailFlow Merchant Invitation — {storeName}",
+            $"You have been invited to manage '{storeName}' on RetailFlow. Open the following link to accept your invitation and set your password:\n\n{invitationLink}\n\nIf you did not expect this invitation, you can safely ignore this email.",
+            "MerchantInvitation",
+            cancellationToken);
+
     private async Task SendAsync(
         string toEmail,
         string subject,

@@ -352,6 +352,105 @@ export interface PlatformStoreDto {
   createdAtUtc: string;
 }
 
+export interface PlatformOverviewDto {
+  totalStores: number;
+  activeStores: number;
+  pendingApprovalStores: number;
+  suspendedStores: number;
+  rejectedStores: number;
+  totalProducts: number;
+  storesWithoutActiveMerchantOwner: number;
+  pendingInvitations: number;
+}
+
+export interface PlatformStoreListQuery {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: number | null;
+  storeType?: StoreType | null;
+  sort?: 'created_desc' | 'created_asc' | 'name_asc' | 'name_desc' | 'status_asc';
+}
+
+export interface PlatformStoreListItemDto {
+  id: string;
+  name: string;
+  slug: string;
+  storeType: StoreType;
+  status: number;
+  currencyCode: string;
+  productCount: number;
+  categoryCount: number;
+  primaryMerchantEmail?: string | null;
+  activeMerchantCount: number;
+  pendingInvitationCount: number;
+  createdAtUtc: string;
+}
+
+export interface PagedPlatformStoresDto {
+  items: PlatformStoreListItemDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PlatformMerchantAccountDto {
+  userId: string;
+  displayName: string;
+  email: string;
+  role: string;
+  isActive: boolean;
+  emailConfirmed: boolean;
+  mfaEnrollmentStatus: string;
+  createdAtUtc: string;
+}
+
+export interface PlatformMerchantInvitationDto {
+  id: string;
+  storeId: string;
+  intendedEmail: string;
+  role: string;
+  status: 'Pending' | 'Accepted' | 'Expired' | 'Revoked' | string;
+  invitedByUserId: string;
+  createdAtUtc: string;
+  expiresAtUtc: string;
+  acceptedAtUtc?: string | null;
+  revokedAtUtc?: string | null;
+}
+
+export interface PlatformStoreDetailsDto {
+  id: string;
+  name: string;
+  slug: string;
+  storeType: StoreType;
+  status: number;
+  currencyCode: string;
+  timeZoneId: string;
+  deliveryEnabled: boolean;
+  pickupEnabled: boolean;
+  publicAddress?: string | null;
+  fulfillmentAddress?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  categoryCount: number;
+  productCount: number;
+  createdAtUtc: string;
+  merchants: PlatformMerchantAccountDto[];
+  invitations: PlatformMerchantInvitationDto[];
+}
+
+export interface CreateMerchantInvitationCommand {
+  email: string;
+}
+
+export interface AcceptMerchantInvitationCommand {
+  token: string;
+  displayName: string;
+  password: string;
+}
+
 export interface CreateCategoryCommand {
   name: string;
   slug: string;

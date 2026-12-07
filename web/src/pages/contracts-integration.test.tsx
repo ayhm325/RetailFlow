@@ -225,13 +225,61 @@ describe('Corrected backend contract integration', () => {
       role: AppRole.PlatformAdmin,
     };
 
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       if (url === '/api/platform/auth/me') {
         return Promise.resolve(
           new Response(JSON.stringify(admin), {
             status: 200,
             headers: { 'content-type': 'application/json' },
           })
+        );
+      }
+      if (url === '/api/platform/overview') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              totalStores: 0,
+              activeStores: 0,
+              pendingApprovalStores: 0,
+              suspendedStores: 0,
+              rejectedStores: 0,
+              totalProducts: 0,
+              storesWithoutActiveMerchantOwner: 0,
+              pendingInvitations: 0,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        );
+      }
+      if (url.startsWith('/api/platform/stores') && (!init?.method || init.method === 'GET')) {
+        if (url === '/api/platform/stores/st-1') {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                id: 'st-1',
+                name: 'Cedar Craft',
+                slug: 'cedar-craft',
+                storeType: StoreType.Physical,
+                status: 1,
+                currencyCode: 'JOD',
+                timeZoneId: 'Asia/Amman',
+                deliveryEnabled: true,
+                pickupEnabled: true,
+                categoryCount: 0,
+                productCount: 0,
+                createdAtUtc: '2026-12-06T10:00:00Z',
+                merchants: [],
+                invitations: [],
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } }
+            )
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ items: [], totalCount: 0, page: 1, pageSize: 10 }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
         );
       }
       return Promise.resolve(
@@ -261,26 +309,30 @@ describe('Corrected backend contract integration', () => {
       expect(screen.getByText('إنشاء متجر جديد')).toBeTruthy();
     });
 
-    fireEvent.change(document.getElementById('pStoreName')!, { target: { value: 'Cedar Craft' } });
-    fireEvent.change(document.getElementById('pStoreSlug')!, { target: { value: 'cedar-craft' } });
-    fireEvent.change(document.getElementById('pCurr')!, { target: { value: 'JOD' } });
-    fireEvent.change(document.getElementById('pTimeZone')!, { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'إنشاء المتجر' }));
+    fireEvent.change(document.getElementById('storeName')!, { target: { value: 'Cedar Craft' } });
+    fireEvent.change(document.getElementById('storeSlug')!, { target: { value: 'cedar-craft' } });
+    fireEvent.change(document.getElementById('currencyCode')!, { target: { value: 'JOD' } });
+    fireEvent.change(document.getElementById('timeZoneId')!, { target: { value: '   ' } });
+    fireEvent.submit(document.getElementById('storeName')!.closest('form')!);
 
-    expect(screen.getByText(/جميع الحقول مطلوبة/)).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/المنطقة الزمنية مطلوبة/)).toBeTruthy();
 
-    fireEvent.change(document.getElementById('pTimeZone')!, { target: { value: 'Asia/Amman' } });
-    fireEvent.click(document.getElementById('pPickupEnabled')!);
-    fireEvent.click(screen.getByRole('button', { name: 'إنشاء المتجر' }));
+    fireEvent.change(document.getElementById('timeZoneId')!, { target: { value: 'Asia/Amman' } });
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    fireEvent.click(checkboxes[1]!);
+    fireEvent.submit(document.getElementById('storeName')!.closest('form')!);
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const postCalls = fetchMock.mock.calls.filter(
+        c => c[0] === '/api/platform/stores' && (c[1] as RequestInit | undefined)?.method === 'POST'
+      );
+      expect(postCalls.length).toBe(1);
     });
 
-    const createCall = fetchMock.mock.calls[1];
-    expect(createCall[0]).toBe('/api/platform/stores');
-    expect(JSON.parse(createCall[1].body as string)).toEqual({
+    const createCall = fetchMock.mock.calls.find(
+      c => c[0] === '/api/platform/stores' && (c[1] as RequestInit | undefined)?.method === 'POST'
+    )!;
+    expect(JSON.parse((createCall[1] as RequestInit).body as string)).toEqual({
       name: 'Cedar Craft',
       slug: 'cedar-craft',
       currencyCode: 'JOD',

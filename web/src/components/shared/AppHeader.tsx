@@ -71,15 +71,15 @@ export function AppHeader({
     : undefined;
 
   return (
-    <header className="sticky top-0 z-30 overflow-x-clip border-b border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] px-4 py-2.5 text-[var(--sidebar-fg)] backdrop-blur-md sm:px-6">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 sm:gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-5">
+    <header className="sticky top-0 z-30 overflow-x-clip border-b border-[var(--sidebar-border)] bg-[var(--sidebar-bg)]/95 px-3 py-2.5 text-[var(--sidebar-fg)] backdrop-blur-md sm:px-6">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-5">
           <button
             type="button"
             onClick={() => onNavigate(slug ? `/s/${encodeURIComponent(slug)}` : '/')}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] py-1 pe-2 text-base font-bold tracking-tight text-[var(--sidebar-fg)] transition-colors hover:text-[var(--specular-rim)] focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--specular-rim)]"
+            className="inline-flex min-w-0 shrink cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] py-1 pe-1.5 text-sm font-bold tracking-tight text-[var(--sidebar-fg)] transition-colors hover:text-[var(--specular-rim)] focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--specular-rim)] sm:shrink-0 sm:pe-2 sm:text-base"
           >
-            <span className="flex size-8 items-center justify-center overflow-hidden rounded-[var(--radius-control)] bg-[var(--sidebar-active-bg)] text-[var(--specular-rim)]">
+            <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-[var(--sidebar-active-bg)] text-[var(--specular-rim)]">
               {showLogo ? (
                 <img
                   src={store!.logoUrl!}
@@ -91,7 +91,7 @@ export function AppHeader({
                 <Store className="size-4" aria-hidden="true" />
               )}
             </span>
-            <span>{store?.storeName ?? 'RetailFlow'}</span>
+            <span className="truncate">{store?.storeName ?? 'RetailFlow'}</span>
           </button>
 
           {slug && navItems.length > 0 && (
@@ -167,10 +167,10 @@ export function AppHeader({
           )}
 
           {user && (
-            <div className="flex items-center gap-2 border-s border-[var(--sidebar-border)] ps-2.5">
+            <div className="flex items-center gap-1.5 border-s border-[var(--sidebar-border)] ps-2 sm:gap-2 sm:ps-2.5">
               <Badge
                 variant="secondary"
-                className="border border-[var(--sidebar-border)] bg-[var(--sidebar-hover)] text-[var(--sidebar-fg)]"
+                className="hidden border border-[var(--sidebar-border)] bg-[var(--sidebar-hover)] text-[var(--sidebar-fg)] sm:inline-flex"
               >
                 {user.displayName}
               </Badge>
@@ -182,7 +182,7 @@ export function AppHeader({
                   onClick={onLogout}
                 >
                   <LogOut className="size-3.5" aria-hidden="true" />
-                  <span>{isAr ? 'خروج' : 'Sign Out'}</span>
+                  <span className="sr-only sm:not-sr-only">{isAr ? 'خروج' : 'Sign Out'}</span>
                 </Button>
               )}
             </div>

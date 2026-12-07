@@ -4,6 +4,7 @@ export type ParsedRoute =
   | { kind: 'portal' }
   | { kind: 'storefront'; slug: string }
   | { kind: 'store-auth'; slug: string }
+  | { kind: 'store-accept-invitation'; slug: string }
   | { kind: 'store-confirm-email'; slug: string }
   | { kind: 'store-reset-password'; slug: string }
   | { kind: 'cart'; slug: string }
@@ -33,6 +34,7 @@ export function parseRoute(pathname: string): ParsedRoute {
     const slug = decodeURIComponent(segments[1]);
     if (segments.length === 2) return { kind: 'storefront', slug };
     if (segments[2] === 'auth') return { kind: 'store-auth', slug };
+    if (segments[2] === 'accept-invitation') return { kind: 'store-accept-invitation', slug };
     if (segments[2] === 'confirm-email') return { kind: 'store-confirm-email', slug };
     if (segments[2] === 'reset-password') return { kind: 'store-reset-password', slug };
     if (segments[2] === 'cart' || segments[2] === 'checkout') return { kind: 'cart', slug };

@@ -1,39 +1,18 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, RotateCcw } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import type { ApiError } from '@/api/client';
-import { OrderStatus, type AuthenticatedUserDto, type OrderDto, type PagedOrdersResponse } from '@/api/contracts';
+import type { AuthenticatedUserDto, OrderDto, PagedOrdersResponse } from '@/api/contracts';
 import { customerApi } from '@/api/endpoints';
+import { CancelOrderDialog } from '@/components/orders/CancelOrderDialog';
+import { CustomerOrderCard } from '@/components/orders/CustomerOrderCard';
+import { CustomerOrdersEmptyState } from '@/components/orders/CustomerOrdersEmptyState';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { formatDateTime, formatNumber } from '@/lib/format';
-import {
-  getFulfillmentModeLabel,
-  getFulfillmentStatusLabel,
-  getFulfillmentStatusVariant,
-  getOrderStatusLabel,
-  getOrderStatusVariant,
-  getPaymentStatusLabel,
-  getPaymentStatusVariant,
-} from '@/lib/order-labels';
+import { formatNumber } from '@/lib/format';
 
 export function CustomerOrdersPage({
   slug,
@@ -53,6 +32,7 @@ export function CustomerOrdersPage({
   const [cancelTarget, setCancelTarget] = useState<OrderDto | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+
   const queryKey = `${slug}|${user?.userId ?? ''}|${page}|${reloadTick}`;
   const loading = Boolean(user) && settledKey !== queryKey;
 
@@ -78,14 +58,20 @@ export function CustomerOrdersPage({
 
   if (!user) {
     return (
-      <main className="mx-auto max-w-2xl p-6">
-        <Card>
+      <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+        <Card className="border-border bg-card">
           <CardHeader>
             <CardTitle>{isAr ? 'طلباتي' : 'My Orders'}</CardTitle>
+            <CardDescription>
+              {isAr ? 'سجّل الدخول لعرض سجل طلباتك.' : 'Sign in to view your order history.'}
+            </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-wrap gap-3">
             <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}>
               {isAr ? 'تسجيل الدخول' : 'Sign In'}
+            </Button>
+            <Button variant="outline" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}>
+              {isAr ? 'العودة إلى المتجر' : 'Back to Storefront'}
             </Button>
           </CardContent>
         </Card>
@@ -95,8 +81,58 @@ export function CustomerOrdersPage({
 
   const items = ordersPage?.items ?? [];
 
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget || cancelling) return;
+    setCancelling(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await customerApi.cancelOrder(slug, cancelTarget.id, undefined, cancelTarget.version);
+      setCancelTarget(null);
+      setFeedback(isAr ? 'تم إلغاء الطلب بنجاح.' : 'Order cancelled successfully.');
+      setReloadTick(t => t + 1);
+    } catch (err) {
+      setCancelTarget(null);
+      setError(err as ApiError);
+      setReloadTick(t => t + 1);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   return (
-    <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {isAr ? 'طلباتي' : 'My Orders'}
+            </h1>
+            {ordersPage && (
+              <Badge variant="secondary" className="border border-border tabular-nums">
+                {formatNumber(ordersPage.totalCount, locale)} {isAr ? 'طلب' : 'orders'}
+              </Badge>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {isAr
+              ? 'تابع حالة طلباتك وتفاصيل التوصيل والدفع.'
+              : 'Review your placed orders, fulfillment progress, and payment status.'}
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+          className="gap-1.5 bg-card"
+        >
+          <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+          <span>{isAr ? 'العودة إلى المتجر' : 'Continue Shopping'}</span>
+        </Button>
+      </div>
+
       <ApiErrorBanner error={error} />
       {error && (
         <div>
@@ -113,6 +149,7 @@ export function CustomerOrdersPage({
           </Button>
         </div>
       )}
+
       {feedback && (
         <div
           role="status"
@@ -122,168 +159,77 @@ export function CustomerOrdersPage({
           <span>{feedback}</span>
         </div>
       )}
-      <Card>
-        <CardHeader className="flex-row items-center justify-between">
-          <CardTitle>{isAr ? 'سجل الطلبات' : 'Order History'}</CardTitle>
-          {ordersPage && (
-            <span className="text-xs text-muted-foreground">
-              {formatNumber(ordersPage.totalCount, locale)} {isAr ? 'طلب' : 'orders'}
-            </span>
-          )}
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {loading ? (
-            <p className="text-sm text-muted-foreground">{isAr ? 'جارٍ التحميل...' : 'Loading...'}</p>
-          ) : items.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              {isAr ? 'لا توجد طلبات حتى الآن.' : 'No orders yet.'}
-            </p>
-          ) : (
-            <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{isAr ? 'رقم الطلب' : 'Order #'}</TableHead>
-                    <TableHead>{isAr ? 'التاريخ' : 'Date'}</TableHead>
-                    <TableHead>{isAr ? 'طريقة الاستلام' : 'Fulfillment Mode'}</TableHead>
-                    <TableHead>{isAr ? 'حالة الطلب' : 'Order'}</TableHead>
-                    <TableHead>{isAr ? 'التنفيذ' : 'Fulfillment'}</TableHead>
-                    <TableHead>{isAr ? 'الدفع' : 'Payment'}</TableHead>
-                    <TableHead>{isAr ? 'الإجمالي' : 'Total'}</TableHead>
-                    <TableHead />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map(o => (
-                    <TableRow key={o.id}>
-                      <TableCell className="font-mono font-semibold">
-                        <bdi dir="ltr">{o.orderNumber}</bdi>
-                      </TableCell>
-                      <TableCell>{formatDateTime(new Date(o.createdAtUtc), locale)}</TableCell>
-                      <TableCell>{getFulfillmentModeLabel(o.fulfillmentMode, isAr)}</TableCell>
-                      <TableCell>
-                        <Badge variant={getOrderStatusVariant(o.orderStatus)}>
-                          {getOrderStatusLabel(o.orderStatus, isAr)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={getFulfillmentStatusVariant(o.fulfillmentStatus)}>
-                          {getFulfillmentStatusLabel(o.fulfillmentStatus, isAr)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={getPaymentStatusVariant(o.paymentStatus)}>
-                          {getPaymentStatusLabel(o.paymentStatus, isAr)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {formatNumber(o.total, locale)} <bdi dir="ltr">{o.currencyCode}</bdi>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(o.id)}`)
-                            }
-                          >
-                            {isAr ? 'التفاصيل' : 'Details'}
-                          </Button>
-                          {o.orderStatus === OrderStatus.Pending && (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              disabled={cancelling}
-                              onClick={() => setCancelTarget(o)}
-                            >
-                              {isAr ? 'إلغاء' : 'Cancel'}
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
 
-              {ordersPage && ordersPage.totalPages > 1 && (
-                <div className="flex items-center justify-center gap-3">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={page <= 1}
-                    onClick={() => setPage(p => Math.max(1, p - 1))}
-                  >
-                    {isAr ? 'السابق' : 'Previous'}
-                  </Button>
-                  <span className="text-sm font-medium">
-                    {formatNumber(ordersPage.page, locale)} / {formatNumber(ordersPage.totalPages, locale)}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={page >= ordersPage.totalPages}
-                    onClick={() => setPage(p => p + 1)}
-                  >
-                    {isAr ? 'التالي' : 'Next'}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
+      {loading ? (
+        <div className="space-y-4">
+          {[1, 2, 3].map(n => (
+            <Skeleton key={n} className="h-36 w-full rounded-[var(--radius-card)]" />
+          ))}
+        </div>
+      ) : error && items.length === 0 ? null : items.length === 0 ? (
+        <CustomerOrdersEmptyState
+          isAr={isAr}
+          onBackToStorefront={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+        />
+      ) : (
+        <div className="space-y-4">
+          {items.map(order => (
+            <CustomerOrderCard
+              key={order.id}
+              order={order}
+              isAr={isAr}
+              locale={locale}
+              cancelling={cancelling}
+              onViewDetails={id =>
+                onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(id)}`)
+              }
+              onRequestCancel={setCancelTarget}
+            />
+          ))}
 
-      <Dialog open={Boolean(cancelTarget)} onOpenChange={open => !open && !cancelling && setCancelTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{isAr ? 'تأكيد إلغاء الطلب' : 'Confirm Order Cancellation'}</DialogTitle>
-            <DialogDescription>
-              {cancelTarget
-                ? isAr
-                  ? `هل تريد إلغاء الطلب ${cancelTarget.orderNumber}؟`
-                  : `Cancel order ${cancelTarget.orderNumber}?`
-                : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" disabled={cancelling} onClick={() => setCancelTarget(null)}>
-              {isAr ? 'تراجع' : 'Keep Order'}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={cancelling}
-              onClick={async () => {
-                if (!cancelTarget) return;
-                setCancelling(true);
-                setError(null);
-                setFeedback(null);
-                try {
-                  await customerApi.cancelOrder(slug, cancelTarget.id, undefined, cancelTarget.version);
-                  setCancelTarget(null);
-                  setFeedback(isAr ? 'تم إلغاء الطلب بنجاح.' : 'Order cancelled successfully.');
-                  setReloadTick(t => t + 1);
-                } catch (err) {
-                  setCancelTarget(null);
-                  setError(err as ApiError);
-                  setReloadTick(t => t + 1);
-                } finally {
-                  setCancelling(false);
-                }
-              }}
+          {ordersPage && ordersPage.totalPages > 1 && (
+            <nav
+              aria-label={isAr ? 'ترقيم صفحات الطلبات' : 'Orders pagination'}
+              className="flex items-center justify-center gap-3 pt-2"
             >
-              {cancelling
-                ? isAr
-                  ? 'جارٍ الإلغاء...'
-                  : 'Cancelling...'
-                : isAr
-                  ? 'تأكيد الإلغاء'
-                  : 'Confirm Cancellation'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page <= 1}
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+                className="gap-1 bg-card"
+              >
+                <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+                <span>{isAr ? 'السابق' : 'Previous'}</span>
+              </Button>
+              <span className="text-sm font-medium text-muted-foreground tabular-nums">
+                <bdi dir="ltr">
+                  {formatNumber(ordersPage.page, locale)} / {formatNumber(ordersPage.totalPages, locale)}
+                </bdi>
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={page >= ordersPage.totalPages}
+                onClick={() => setPage(p => p + 1)}
+                className="gap-1 bg-card"
+              >
+                <span>{isAr ? 'التالي' : 'Next'}</span>
+                <ChevronRight className="size-4 rtl:rotate-180" aria-hidden="true" />
+              </Button>
+            </nav>
+          )}
+        </div>
+      )}
+
+      <CancelOrderDialog
+        order={cancelTarget}
+        open={Boolean(cancelTarget)}
+        onOpenChange={open => !open && setCancelTarget(null)}
+        cancelling={cancelling}
+        isAr={isAr}
+        onConfirm={handleConfirmCancel}
+      />
     </main>
   );
 }

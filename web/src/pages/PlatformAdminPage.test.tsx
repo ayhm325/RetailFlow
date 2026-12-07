@@ -137,10 +137,24 @@ describe('PlatformAdminPage Forgot Password', () => {
 
   it('supports Store Provisioning, Manual Lifecycle Confirmation, Owner Assignment without credential leakage, and blocks fake queues', async () => {
     const storeGuid = '11111111-1111-1111-1111-111111111111';
-    let failOwnerOnce = true;
+    let storeStatus = 1;
+    let storeCreated = false;
+    let invitations: Array<{
+      id: string;
+      storeId: string;
+      intendedEmail: string;
+      role: string;
+      status: string;
+      invitedByUserId: string;
+      createdAtUtc: string;
+      expiresAtUtc: string;
+    }> = [];
+    let failInviteOnce = true;
 
-    const fetchMock = vi.fn<typeof fetch>((input) => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+
       if (url.endsWith('/api/platform/auth/me')) {
         return Promise.resolve(
           new Response(
@@ -155,7 +169,83 @@ describe('PlatformAdminPage Forgot Password', () => {
           )
         );
       }
-      if (url.endsWith('/api/platform/stores')) {
+
+      if (url.endsWith('/api/platform/overview')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              totalStores: storeCreated ? 1 : 0,
+              activeStores: storeStatus === 2 ? 1 : 0,
+              pendingApprovalStores: storeCreated && storeStatus === 1 ? 1 : 0,
+              suspendedStores: storeStatus === 3 ? 1 : 0,
+              rejectedStores: 0,
+              totalProducts: 0,
+              storesWithoutActiveMerchantOwner: storeCreated ? 1 : 0,
+              pendingInvitations: invitations.filter(i => i.status === 'Pending').length,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+
+      if (url.includes('/api/platform/stores') && method === 'GET' && !url.includes(storeGuid)) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: storeCreated
+                ? [
+                    {
+                      id: storeGuid,
+                      name: 'Cedar Craft',
+                      slug: 'cedar',
+                      storeType: 1,
+                      status: storeStatus,
+                      currencyCode: 'JOD',
+                      productCount: 0,
+                      categoryCount: 0,
+                      primaryMerchantEmail: null,
+                      activeMerchantCount: 0,
+                      pendingInvitationCount: invitations.filter(i => i.status === 'Pending').length,
+                      createdAtUtc: '2026-12-08T00:00:00Z',
+                    },
+                  ]
+                : [],
+              totalCount: storeCreated ? 1 : 0,
+              page: 1,
+              pageSize: 10,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+
+      if (url.endsWith(`/api/platform/stores/${storeGuid}`) && method === 'GET') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: storeGuid,
+              name: 'Cedar Craft',
+              slug: 'cedar',
+              storeType: 1,
+              status: storeStatus,
+              currencyCode: 'JOD',
+              timeZoneId: 'Asia/Amman',
+              deliveryEnabled: true,
+              pickupEnabled: false,
+              categoryCount: 0,
+              productCount: 0,
+              createdAtUtc: '2026-12-08T00:00:00Z',
+              merchants: [],
+              invitations,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+
+      if (url.endsWith('/api/platform/stores') && method === 'POST') {
+        storeCreated = true;
+        storeStatus = 1;
         return Promise.resolve(
           new Response(
             JSON.stringify({
@@ -164,38 +254,58 @@ describe('PlatformAdminPage Forgot Password', () => {
               slug: 'cedar',
               storeType: 1,
               status: 1,
+              currencyCode: 'JOD',
               createdAtUtc: '2026-12-08T00:00:00Z',
             }),
             { status: 201, headers: { 'Content-Type': 'application/json' } }
           )
         );
       }
+
       if (url.endsWith(`/api/platform/stores/${storeGuid}/approve`)) {
+        storeStatus = 2;
         return Promise.resolve(new Response(null, { status: 204 }));
       }
-      if (url.endsWith(`/api/platform/stores/${storeGuid}/merchant-owner`)) {
-        if (failOwnerOnce) {
-          failOwnerOnce = false;
+
+      if (url.endsWith(`/api/platform/stores/${storeGuid}/suspend`)) {
+        storeStatus = 3;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+
+      if (url.endsWith(`/api/platform/stores/${storeGuid}/invitations`) && method === 'POST') {
+        if (failInviteOnce) {
+          failInviteOnce = false;
           return Promise.resolve(
             new Response(
-              JSON.stringify({ title: 'Bad Request', status: 400, detail: 'Password too weak.' }),
-              { status: 400, headers: { 'Content-Type': 'application/problem+json' } }
+              JSON.stringify({ title: 'Conflict', status: 409, detail: 'Active invitation already exists.' }),
+              { status: 409, headers: { 'Content-Type': 'application/problem+json' } }
             )
           );
         }
+        const inv = {
+          id: 'inv-1',
+          storeId: storeGuid,
+          intendedEmail: 'owner@cedar.test',
+          role: 'MerchantOwner',
+          status: 'Pending',
+          invitedByUserId: 'admin-1',
+          createdAtUtc: '2026-12-08T00:00:00Z',
+          expiresAtUtc: '2026-12-11T00:00:00Z',
+        };
+        invitations = [inv];
         return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              userId: 'owner-1',
-              storeId: storeGuid,
-              email: 'owner@cedar.test',
-              displayName: 'Cedar Owner',
-              role: 'MerchantOwner',
-            }),
-            { status: 201, headers: { 'Content-Type': 'application/json' } }
-          )
+          new Response(JSON.stringify(inv), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          })
         );
       }
+
+      if (url.endsWith(`/api/platform/stores/${storeGuid}/invitations/inv-1/revoke`)) {
+        invitations = [{ ...invitations[0], status: 'Revoked' }];
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+
       return Promise.resolve(new Response(null, { status: 404 }));
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -208,49 +318,42 @@ describe('PlatformAdminPage Forgot Password', () => {
     );
 
     fireEvent.click(document.getElementById('platToggleLang')!);
-    await waitFor(() => expect(screen.getByText('Platform Overview & Capability Boundaries')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Platform Admin Console')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('No matching stores')).toBeTruthy());
 
-    // No fake store/user table rendered
-    expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.getByText(/neither GET \/api\/platform\/stores nor GET \/api\/platform\/users exists/)).toBeTruthy();
-
-    // 1. Provision Store
+    // 1. Provision Store -> Pending Approval
     fireEvent.change(screen.getByLabelText('Store Name'), { target: { value: 'Cedar Craft' } });
-    fireEvent.change(screen.getByLabelText('Slug'), { target: { value: 'cedar' } });
-    fireEvent.change(screen.getByLabelText('Currency (ISO)'), { target: { value: 'JOD' } });
-    fireEvent.change(screen.getByLabelText('TimeZoneId'), { target: { value: 'Asia/Amman' } });
+    fireEvent.change(screen.getByLabelText('Store Slug'), { target: { value: 'cedar' } });
+    fireEvent.change(screen.getByLabelText('Currency Code'), { target: { value: 'JOD' } });
+    fireEvent.change(screen.getByLabelText('TimeZoneId (IANA)'), { target: { value: 'Asia/Amman' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Store' }));
 
-    await waitFor(() => expect(screen.getByText('Store Provisioning Summary')).toBeTruthy());
-    expect(screen.getByText('Pending Approval')).toBeTruthy();
-    expect(screen.getByText('Merchant Owner Not Yet Assigned')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Store Details & Lifecycle')).toBeTruthy());
+    expect(screen.getByText(/Store must be Active before issuing Merchant Owner invitations/)).toBeTruthy();
 
     // 2. Approve Store via Confirmation Dialog
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    await waitFor(() => expect(screen.getByText('Confirm Store Approval')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Approve Store' }));
+    await waitFor(() => expect(screen.getByText('Confirm Store Approval / Reactivation')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(screen.getByText('Active (Approved)')).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText('Active (Approved)').length).toBeGreaterThan(0));
 
-    // 3. Assign Owner fails first -> partial provisioning preserved
-    fireEvent.change(screen.getByLabelText('Owner Email'), { target: { value: 'owner@cedar.test' } });
-    fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'Cedar Owner' } });
-    fireEvent.change(screen.getByLabelText('Initial Password'), { target: { value: 'SecretPass!99' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Assign Merchant Owner' }));
-    await waitFor(() => expect(screen.getByText(/Password too weak\./)).toBeTruthy());
-    expect(screen.getByText('Store Provisioning Summary')).toBeTruthy();
+    // 3. Invite Merchant Owner (no password field) -> 409 error first, then retry succeeds
+    expect(screen.queryByLabelText(/Password/i)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Merchant Email'), { target: { value: 'owner@cedar.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Invite Merchant' }));
+    await waitFor(() => expect(screen.getByText(/Active invitation already exists\./)).toBeTruthy());
 
-    // 4. Retry Assign Owner succeeds -> password cleared and never leaked
-    fireEvent.click(screen.getByRole('button', { name: 'Assign Merchant Owner' }));
-    await waitFor(() =>
-      expect(screen.getByText(/Owner Assigned: owner@cedar\.test/)).toBeTruthy()
-    );
-    expect((screen.getByLabelText('Initial Password') as HTMLInputElement).value).toBe('');
-    expect(screen.queryByText(/SecretPass!99/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Invite Merchant' }));
+    await waitFor(() => expect(screen.getAllByText('owner@cedar.test').length).toBeGreaterThan(0));
+    expect(screen.getByText('Pending')).toBeTruthy();
+
+    // 4. Revoke Invitation via Confirmation Dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    await waitFor(() => expect(screen.getByText('Confirm Invitation Revocation')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke Invitation' }));
+    await waitFor(() => expect(screen.getByText('Revoked')).toBeTruthy());
+
     expect(Object.keys(localStorage)).toEqual(['retailflow.lang']);
     expect(sessionStorage.length).toBe(0);
-    expect(screen.getByRole('link', { name: /Open Merchant Workspace Route/ })).toHaveAttribute(
-      'href',
-      '/s/cedar/merchant'
-    );
   });
 });

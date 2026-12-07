@@ -1,6 +1,7 @@
 import { apiRequest } from './client';
 import {
   AppRole,
+  type AcceptMerchantInvitationCommand,
   type AddProductImageCommand,
   type AdvanceFulfillmentCommand,
   type AuthMessageResponse,
@@ -13,6 +14,7 @@ import {
   type ConfirmEmailCommand,
   type CreateCategoryCommand,
   type CreateDeliveryZoneCommand,
+  type CreateMerchantInvitationCommand,
   type CreateProductCommand,
   type CreateStoreCommand,
   type FulfillmentMode,
@@ -23,7 +25,13 @@ import {
   type MerchantProductImageDto,
   type OrderDto,
   type PagedOrdersResponse,
+  type PagedPlatformStoresDto,
+  type PlatformMerchantAccountDto,
+  type PlatformMerchantInvitationDto,
+  type PlatformOverviewDto,
+  type PlatformStoreDetailsDto,
   type PlatformStoreDto,
+  type PlatformStoreListQuery,
   type ProductStatus,
   type PublicDeliveryZonesResponse,
   type PublicStoreIdentityDto,
@@ -146,6 +154,12 @@ export const storeAuthApi = {
       method: 'POST',
       body: payload,
     }),
+
+  acceptInvitation: (slug: string, payload: AcceptMerchantInvitationCommand) =>
+    apiRequest<RawAuthenticatedUser>(`/api/stores/${enc(slug)}/auth/accept-invitation`, {
+      method: 'POST',
+      body: payload,
+    }).then(normalizeAuthenticatedUser),
 
   resetPassword: (slug: string, payload: ResetPasswordCommand) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/auth/reset-password`, {
@@ -505,6 +519,18 @@ export const platformApi = {
       body: payload,
     }),
 
+  setupTwoFactor: (payload: { currentPassword: string }) =>
+    apiRequest<{ sharedKey: string; authenticatorUri: string; expiresAtUtc: string }>(
+      '/api/platform/auth/2fa/setup',
+      { method: 'POST', body: payload },
+    ),
+
+  enableTwoFactor: (payload: { code: string }) =>
+    apiRequest<{ recoveryCodes: string[] }>('/api/platform/auth/2fa/enable', {
+      method: 'POST',
+      body: payload,
+    }),
+
   confirmEmail: (payload: ConfirmEmailCommand) =>
     apiRequest<void>('/api/platform/auth/confirm-email', {
       method: 'POST',
@@ -516,6 +542,38 @@ export const platformApi = {
       method: 'POST',
       body: payload,
     }),
+
+  getOverview: (signal?: AbortSignal) =>
+    apiRequest<PlatformOverviewDto>('/api/platform/overview', { signal }),
+
+  listStores: (params: PlatformStoreListQuery = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.status != null) query.set('status', String(params.status));
+    if (params.storeType != null) query.set('storeType', String(params.storeType));
+    if (params.sort) query.set('sort', params.sort);
+    const qs = query.toString();
+    return apiRequest<PagedPlatformStoresDto>(`/api/platform/stores${qs ? `?${qs}` : ''}`, {
+      signal,
+    });
+  },
+
+  getStoreDetails: (storeId: string, signal?: AbortSignal) =>
+    apiRequest<PlatformStoreDetailsDto>(`/api/platform/stores/${enc(storeId)}`, { signal }),
+
+  listStoreMerchants: (storeId: string, signal?: AbortSignal) =>
+    apiRequest<PlatformMerchantAccountDto[]>(
+      `/api/platform/stores/${enc(storeId)}/merchants`,
+      { signal },
+    ),
+
+  listStoreInvitations: (storeId: string, signal?: AbortSignal) =>
+    apiRequest<PlatformMerchantInvitationDto[]>(
+      `/api/platform/stores/${enc(storeId)}/invitations`,
+      { signal },
+    ),
 
   createStore: (payload: CreateStoreCommand) =>
     apiRequest<PlatformStoreDto>('/api/platform/stores', { method: 'POST', body: payload }),
@@ -535,12 +593,24 @@ export const platformApi = {
       body: { reason: reason ?? null },
     }),
 
-  assignMerchantOwner: (
-    storeId: string,
-    payload: { email: string; displayName: string; password: string }
-  ) =>
-    apiRequest<RawAuthenticatedUser>(`/api/platform/stores/${enc(storeId)}/merchant-owner`, {
-      method: 'POST',
-      body: payload,
-    }).then(normalizeAuthenticatedUser),
+  inviteMerchantOwner: (storeId: string, payload: CreateMerchantInvitationCommand) =>
+    apiRequest<PlatformMerchantInvitationDto>(
+      `/api/platform/stores/${enc(storeId)}/invitations`,
+      { method: 'POST', body: payload },
+    ),
+
+  resendMerchantInvitation: (storeId: string, invitationId: string) =>
+    apiRequest<PlatformMerchantInvitationDto>(
+      `/api/platform/stores/${enc(storeId)}/invitations/${enc(invitationId)}/resend`,
+      { method: 'POST' },
+    ),
+
+  revokeMerchantInvitation: (storeId: string, invitationId: string) =>
+    apiRequest<void>(
+      `/api/platform/stores/${enc(storeId)}/invitations/${enc(invitationId)}/revoke`,
+      { method: 'POST' },
+    ),
+
+  deactivateUser: (userId: string) =>
+    apiRequest<void>(`/api/platform/users/${enc(userId)}/deactivate`, { method: 'POST' }),
 };

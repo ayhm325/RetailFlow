@@ -7,7 +7,10 @@ interface ProductImageProps {
   alt: string;
   emptyLabel: string;
   unavailableLabel: string;
+  eyebrow?: string;
   className?: string;
+  aspectClassName?: string;
+  imageClassName?: string;
 }
 
 export function ProductImage({
@@ -15,7 +18,10 @@ export function ProductImage({
   alt,
   emptyLabel,
   unavailableLabel,
+  eyebrow,
   className,
+  aspectClassName = 'aspect-[4/3]',
+  imageClassName,
 }: ProductImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
@@ -28,16 +34,43 @@ export function ProductImage({
     return (
       <div
         className={cn(
-          'flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-border/70 bg-muted/40 p-3 text-center text-muted-foreground',
+          'relative flex w-full flex-col items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border/80 bg-well/70 p-4 text-center text-muted-foreground',
+          aspectClassName,
           className
         )}
       >
-        {hasError ? (
-          <ImageOff className="size-7 opacity-75" aria-hidden="true" />
-        ) : (
-          <Package className="size-7 opacity-75" aria-hidden="true" />
-        )}
-        <span className="text-xs font-medium">{hasError ? unavailableLabel : emptyLabel}</span>
+        <div
+          className="pointer-events-none absolute inset-3 rounded-[calc(var(--radius-control)-4px)] border border-dashed border-border/80"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-10 flex max-w-[14rem] flex-col items-center gap-2.5 px-2">
+          <div
+            className={cn(
+              'flex size-12 items-center justify-center rounded-full border shadow-xs',
+              hasError
+                ? 'border-warn-ink/25 bg-warn-bg/80 text-warn-ink'
+                : 'border-border bg-card text-accent'
+            )}
+          >
+            {hasError ? (
+              <ImageOff className="size-5" aria-hidden="true" />
+            ) : (
+              <Package className="size-5" aria-hidden="true" />
+            )}
+          </div>
+
+          <div className="space-y-1">
+            {eyebrow && (
+              <p className="text-[10px] font-semibold tracking-wider text-accent uppercase">
+                {eyebrow}
+              </p>
+            )}
+            <p className="text-xs font-semibold tracking-wide text-foreground/80">
+              {hasError ? unavailableLabel : emptyLabel}
+            </p>
+          </div>
+        </div>
       </div>
     );
   }
@@ -45,13 +78,14 @@ export function ProductImage({
   return (
     <div
       className={cn(
-        'relative aspect-[4/3] w-full overflow-hidden rounded-[var(--radius-control)] border border-border/70 bg-muted/30',
+        'relative w-full overflow-hidden rounded-[var(--radius-control)] border border-border/80 bg-well/50',
+        aspectClassName,
         className
       )}
     >
       {!isLoaded && (
         <div
-          className="absolute inset-0 animate-pulse bg-muted/60"
+          className="absolute inset-0 animate-pulse bg-well"
           aria-hidden="true"
         />
       )}
@@ -62,8 +96,9 @@ export function ProductImage({
         onLoad={() => setLoadedSrc(trimmed)}
         onError={() => setFailedSrc(trimmed)}
         className={cn(
-          'h-full w-full object-cover transition-opacity duration-200',
-          isLoaded ? 'opacity-100' : 'opacity-0'
+          'h-full w-full object-cover transition-opacity duration-300',
+          isLoaded ? 'opacity-100' : 'opacity-0',
+          imageClassName
         )}
       />
     </div>

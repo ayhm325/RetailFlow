@@ -35,6 +35,9 @@ const PlatformAdminPage = lazy(() =>
 const StoreAuthPage = lazy(() =>
   import('@/pages/StoreAuthPage').then(m => ({ default: m.StoreAuthPage }))
 );
+const AcceptInvitationPage = lazy(() =>
+  import('@/pages/AcceptInvitationPage').then(m => ({ default: m.AcceptInvitationPage }))
+);
 const StorefrontPage = lazy(() =>
   import('@/pages/StorefrontPage').then(m => ({ default: m.StorefrontPage }))
 );
@@ -45,6 +48,7 @@ function AppShell() {
   const activeSlug =
     route.kind === 'storefront' ||
     route.kind === 'store-auth' ||
+    route.kind === 'store-accept-invitation' ||
     route.kind === 'store-confirm-email' ||
     route.kind === 'store-reset-password' ||
     route.kind === 'cart' ||
@@ -124,6 +128,10 @@ function AppShell() {
             onAuthenticated={user => session.setUser(user)}
             onNavigate={navigate}
           />
+        )}
+
+        {route.kind === 'store-accept-invitation' && (
+          <AcceptInvitationPage slug={route.slug} onNavigate={navigate} />
         )}
 
         {route.kind === 'store-confirm-email' && (

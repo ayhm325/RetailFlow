@@ -9,7 +9,8 @@ public enum EmailCooldownScope : byte
 public enum EmailCooldownPurpose : byte
 {
     PasswordReset = 1,
-    EmailConfirmation = 2
+    EmailConfirmation = 2,
+    MerchantInvitation = 3
 }
 
 public sealed class EmailCooldownReservation

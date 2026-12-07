@@ -1,46 +1,25 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Banknote, CheckCircle2, MapPin, Package, Truck, XCircle } from 'lucide-react';
+import { ArrowLeft, Banknote, CheckCircle2, MapPin, Package, RotateCcw, Truck, XCircle } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   FulfillmentMode,
   OrderStatus,
+  PaymentStatus,
   type AuthenticatedUserDto,
   type OrderDto,
 } from '@/api/contracts';
 import { customerApi } from '@/api/endpoints';
+import { CancelOrderDialog } from '@/components/orders/CancelOrderDialog';
+import { OrderConfirmationHeader } from '@/components/orders/OrderConfirmationHeader';
+import { OrderStatusGrid } from '@/components/orders/OrderStatusGrid';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
-import { Badge } from '@/components/ui/badge';
+import { ProductImage } from '@/components/shared/ProductImage';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { formatDateTime, formatNumber } from '@/lib/format';
-import {
-  getFulfillmentModeLabel,
-  getFulfillmentStatusLabel,
-  getFulfillmentStatusVariant,
-  getOrderStatusLabel,
-  getOrderStatusVariant,
-  getPaymentStatusLabel,
-  getPaymentStatusVariant,
-} from '@/lib/order-labels';
+import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
+import { getFulfillmentModeLabel, getPaymentStatusLabel } from '@/lib/order-labels';
 
 interface CustomerOrderDetailPageProps {
   slug: string;
@@ -93,17 +72,20 @@ export function CustomerOrderDetailPage({
 
   if (!user) {
     return (
-      <main className="mx-auto max-w-2xl p-6">
-        <Card>
+      <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+        <Card className="border-border bg-card">
           <CardHeader>
             <CardTitle>{isAr ? 'تفاصيل الطلب' : 'Order Details'}</CardTitle>
             <CardDescription>
               {isAr ? 'سجّل الدخول لعرض تفاصيل هذا الطلب.' : 'Sign in to view this order.'}
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-wrap gap-3">
             <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}>
               {isAr ? 'تسجيل الدخول' : 'Sign In'}
+            </Button>
+            <Button variant="outline" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}>
+              {isAr ? 'العودة إلى المتجر' : 'Back to Storefront'}
             </Button>
           </CardContent>
         </Card>
@@ -112,7 +94,7 @@ export function CustomerOrderDetailPage({
   }
 
   const handleCancelOrder = async () => {
-    if (!order) return;
+    if (!order || cancelling) return;
     setCancelling(true);
     setError(null);
     setFeedback(null);
@@ -137,41 +119,44 @@ export function CustomerOrderDetailPage({
   };
 
   return (
-    <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
           size="sm"
           variant="outline"
+          className="bg-card"
           onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/orders`)}
         >
           <ArrowLeft className="me-1.5 size-4 rtl:rotate-180" aria-hidden="true" />
           {isAr ? 'العودة إلى الطلبات' : 'Back to Orders'}
         </Button>
+
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+        >
+          {isAr ? 'متابعة التسوق' : 'Continue Shopping'}
+        </Button>
       </div>
 
       <ApiErrorBanner error={error} />
-      {isConfirmedLanding && order && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg px-4 py-3 text-sm text-ok-ink"
-        >
-          <div className="flex items-center gap-2 font-semibold">
-            <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
-            <span>
-              {isAr
-                ? `تم إنشاء طلبك (${order.orderNumber}) بنجاح. الدفع عند الاستلام (COD).`
-                : `Order ${order.orderNumber} placed successfully. Payment method: Cash on Delivery (COD).`}
-            </span>
-          </div>
+      {error && (
+        <div>
           <Button
             size="sm"
             variant="outline"
-            onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+            onClick={() => {
+              setError(null);
+              setReloadTick(t => t + 1);
+            }}
           >
-            {isAr ? 'متابعة التسوق' : 'Continue Shopping'}
+            <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
+            {isAr ? 'إعادة المحاولة' : 'Retry'}
           </Button>
         </div>
       )}
+
       {feedback && (
         <div
           role="status"
@@ -183,33 +168,65 @@ export function CustomerOrderDetailPage({
       )}
 
       {loading ? (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            {isAr ? 'جارٍ تحميل تفاصيل الطلب...' : 'Loading order details...'}
-          </CardContent>
-        </Card>
+        <div className="space-y-4">
+          <Skeleton className="h-36 w-full rounded-[var(--radius-card)]" />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <Skeleton className="h-64 rounded-[var(--radius-card)] lg:col-span-7" />
+            <Skeleton className="h-64 rounded-[var(--radius-card)] lg:col-span-5" />
+          </div>
+        </div>
       ) : !order ? (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            {isAr ? 'تعذر العثور على الطلب.' : 'Order not found.'}
+        <Card className="border-border bg-card">
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center text-muted-foreground">
+            <Package className="size-8 opacity-75" aria-hidden="true" />
+            <p className="text-base font-medium text-foreground">
+              {isAr ? 'تعذر العثور على الطلب.' : 'Order not found.'}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/orders`)}
+            >
+              {isAr ? 'العودة إلى الطلبات' : 'Back to Orders'}
+            </Button>
           </CardContent>
         </Card>
       ) : (
         <>
-          <Card>
-            <CardHeader>
+          {isConfirmedLanding && (
+            <OrderConfirmationHeader
+              order={order}
+              isAr={isAr}
+              locale={locale}
+              onViewOrders={() => onNavigate(`/s/${encodeURIComponent(slug)}/orders`)}
+              onContinueShopping={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+            />
+          )}
+
+          <Card className="border-border bg-card">
+            <CardHeader className="border-b border-border/70 pb-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-xl">
-                    <span>{isAr ? 'طلب' : 'Order'}</span>
-                    <bdi dir="ltr" className="font-mono">
-                      {order.orderNumber}
-                    </bdi>
-                  </CardTitle>
-                  <CardDescription className="mt-1">
+                <div className="space-y-1">
+                  {isConfirmedLanding ? (
+                    <h2 className="flex items-center gap-2 text-lg font-bold text-foreground sm:text-xl">
+                      <span>{isAr ? 'ملخص الطلب' : 'Order'}</span>
+                      <bdi dir="ltr" className="font-mono">
+                        {order.orderNumber}
+                      </bdi>
+                    </h2>
+                  ) : (
+                    <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                      <span>{isAr ? 'طلب' : 'Order'}</span>
+                      <bdi dir="ltr" className="font-mono">
+                        {order.orderNumber}
+                      </bdi>
+                    </h1>
+                  )}
+                  <CardDescription>
                     {formatDateTime(new Date(order.createdAtUtc), locale)}
                   </CardDescription>
                 </div>
+
                 {order.orderStatus === OrderStatus.Pending && (
                   <Button
                     size="sm"
@@ -222,163 +239,170 @@ export function CustomerOrderDetailPage({
                 )}
               </div>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-[var(--radius-control)] border border-border/70 p-3">
-                  <p className="text-xs text-muted-foreground">{isAr ? 'حالة الطلب' : 'Order State'}</p>
-                  <div className="mt-1.5">
-                    <Badge variant={getOrderStatusVariant(order.orderStatus)}>
-                      {getOrderStatusLabel(order.orderStatus, isAr)}
-                    </Badge>
-                  </div>
-                </div>
-                <div className="rounded-[var(--radius-control)] border border-border/70 p-3">
-                  <p className="text-xs text-muted-foreground">{isAr ? 'حالة التنفيذ' : 'Fulfillment State'}</p>
-                  <div className="mt-1.5">
-                    <Badge variant={getFulfillmentStatusVariant(order.fulfillmentStatus)}>
-                      {getFulfillmentStatusLabel(order.fulfillmentStatus, isAr)}
-                    </Badge>
-                  </div>
-                </div>
-                <div className="rounded-[var(--radius-control)] border border-border/70 p-3">
-                  <p className="text-xs text-muted-foreground">{isAr ? 'حالة الدفع' : 'Payment State'}</p>
-                  <div className="mt-1.5">
-                    <Badge variant={getPaymentStatusVariant(order.paymentStatus)} className="gap-1">
-                      <Banknote className="size-3" aria-hidden="true" />
-                      {getPaymentStatusLabel(order.paymentStatus, isAr)}
-                    </Badge>
-                  </div>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="space-y-1 rounded-[var(--radius-control)] border border-border/70 p-3 text-sm">
-                  <p className="flex items-center gap-1.5 font-semibold">
+            <CardContent className="pt-5">
+              <OrderStatusGrid order={order} isAr={isAr} />
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+            <Card className="border-border bg-card lg:col-span-7">
+              <CardHeader className="border-b border-border/70 pb-4">
+                <CardTitle className="flex items-center gap-2 text-lg font-bold text-foreground">
+                  <Package className="size-4 text-accent" aria-hidden="true" />
+                  <span>{isAr ? 'عناصر الطلب' : 'Order Items'}</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="divide-y divide-border/70 pt-4">
+                {order.items.length === 0 ? (
+                  <p className="py-4 text-sm text-muted-foreground">
+                    {isAr ? 'لا توجد عناصر مسجلة في هذا الطلب.' : 'No line items recorded for this order.'}
+                  </p>
+                ) : (
+                  order.items.map(item => (
+                    <div
+                      key={item.orderItemId}
+                      className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                        <ProductImage
+                          src={undefined}
+                          alt={item.productName}
+                          emptyLabel={isAr ? 'صورة' : 'Item'}
+                          unavailableLabel={isAr ? 'غير متوفرة' : 'Unavailable'}
+                          aspectClassName="aspect-square"
+                          className="size-16 shrink-0 rounded-[var(--radius-control)] p-1.5"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <p className="font-semibold text-foreground">{item.productName}</p>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                            <span className="tabular-nums">
+                              {formatNumber(item.quantity, locale)} ×{' '}
+                              {formatMoneyAmount(item.unitPrice, locale, order.currencyCode)}{' '}
+                              <bdi dir="ltr">{order.currencyCode}</bdi>
+                            </span>
+                            {item.sku && (
+                              <span>
+                                SKU: <bdi dir="ltr" className="font-mono">{item.sku}</bdi>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="shrink-0 text-sm font-bold text-primary tabular-nums sm:text-base">
+                        {formatMoneyAmount(item.lineTotal, locale, order.currencyCode)}{' '}
+                        <bdi dir="ltr" className="text-[11px] font-semibold text-muted-foreground">
+                          {order.currencyCode}
+                        </bdi>
+                      </p>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <div className="space-y-6 lg:col-span-5">
+              <Card className="border-border bg-card">
+                <CardHeader className="border-b border-border/70 pb-3.5">
+                  <CardTitle className="flex items-center gap-2 text-base font-bold text-foreground">
                     {order.fulfillmentMode === FulfillmentMode.Delivery ? (
-                      <Truck className="size-4 text-primary" aria-hidden="true" />
+                      <Truck className="size-4 text-accent" aria-hidden="true" />
                     ) : (
-                      <MapPin className="size-4 text-primary" aria-hidden="true" />
+                      <MapPin className="size-4 text-accent" aria-hidden="true" />
                     )}
                     <span>{getFulfillmentModeLabel(order.fulfillmentMode, isAr)}</span>
-                  </p>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 pt-4 text-sm">
                   {order.deliveryZoneName && (
                     <p className="text-muted-foreground">
-                      {isAr ? 'المنطقة:' : 'Zone:'} {order.deliveryZoneName}
+                      <span className="font-medium text-foreground">
+                        {isAr ? 'المنطقة:' : 'Zone:'}
+                      </span>{' '}
+                      {order.deliveryZoneName}
                     </p>
                   )}
                   {order.deliveryAddress && (
                     <p className="text-muted-foreground">
-                      {isAr ? 'العنوان:' : 'Address:'} {order.deliveryAddress}
+                      <span className="font-medium text-foreground">
+                        {isAr ? 'العنوان:' : 'Address:'}
+                      </span>{' '}
+                      {order.deliveryAddress}
+                    </p>
+                  )}
+                  {order.fulfillmentMode === FulfillmentMode.Pickup && !order.deliveryAddress && (
+                    <p className="text-muted-foreground">
+                      {isAr
+                        ? 'استلام شخصي من فرع المتجر عند الجاهزية.'
+                        : 'Customer pickup from the store once ready.'}
                     </p>
                   )}
                   {order.cancellationReason && (
-                    <p className="text-destructive">
-                      {isAr ? 'سبب الإلغاء:' : 'Cancellation reason:'} {order.cancellationReason}
-                    </p>
+                    <div className="rounded-[var(--radius-control)] border border-destructive/25 bg-destructive/5 p-3 text-xs text-destructive">
+                      <span className="font-semibold">
+                        {isAr ? 'سبب الإلغاء:' : 'Cancellation reason:'}
+                      </span>{' '}
+                      {order.cancellationReason}
+                    </div>
                   )}
-                </div>
+                </CardContent>
+              </Card>
 
-                <div className="space-y-1.5 rounded-[var(--radius-control)] border border-border/70 p-3 text-sm">
+              <Card className="border-border bg-card">
+                <CardHeader className="border-b border-border/70 pb-3.5">
+                  <CardTitle className="flex items-center gap-2 text-base font-bold text-foreground">
+                    <Banknote className="size-4 text-accent" aria-hidden="true" />
+                    <span>{isAr ? 'الملخص المالي' : 'Financial Summary'}</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2.5 pt-4 text-sm">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{isAr ? 'المجموع الفرعي' : 'Subtotal'}</span>
-                    <span>
-                      {formatNumber(order.subtotal, locale)} <bdi dir="ltr">{order.currencyCode}</bdi>
+                    <span className="font-medium tabular-nums">
+                      {formatMoneyAmount(order.subtotal, locale, order.currencyCode)}{' '}
+                      <bdi dir="ltr">{order.currencyCode}</bdi>
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{isAr ? 'رسوم التوصيل' : 'Delivery Fee'}</span>
-                    <span>
-                      {formatNumber(order.deliveryFee, locale)} <bdi dir="ltr">{order.currencyCode}</bdi>
+                    <span className="font-medium tabular-nums">
+                      {formatMoneyAmount(order.deliveryFee, locale, order.currencyCode)}{' '}
+                      <bdi dir="ltr">{order.currencyCode}</bdi>
                     </span>
                   </div>
-                  <div className="flex justify-between border-t border-border/60 pt-1.5 font-bold text-primary">
+                  <div className="flex justify-between border-t border-border pt-2.5 text-base font-bold text-primary">
                     <span>{isAr ? 'الإجمالي النهائي' : 'Order Total'}</span>
-                    <span>
-                      {formatNumber(order.total, locale)} <bdi dir="ltr">{order.currencyCode}</bdi>
+                    <span className="tabular-nums">
+                      {formatMoneyAmount(order.total, locale, order.currencyCode)}{' '}
+                      <bdi dir="ltr">{order.currencyCode}</bdi>
                     </span>
                   </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Package className="size-4" aria-hidden="true" />
-                <span>{isAr ? 'عناصر الطلب' : 'Order Items'}</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{isAr ? 'المنتج' : 'Product'}</TableHead>
-                    <TableHead>{isAr ? 'SKU' : 'SKU'}</TableHead>
-                    <TableHead>{isAr ? 'سعر الوحدة' : 'Unit Price'}</TableHead>
-                    <TableHead>{isAr ? 'الكمية' : 'Qty'}</TableHead>
-                    <TableHead>{isAr ? 'المجموع' : 'Line Total'}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {order.items.map(item => (
-                    <TableRow key={item.orderItemId}>
-                      <TableCell className="font-medium">{item.productName}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {item.sku ? <bdi dir="ltr">{item.sku}</bdi> : '—'}
-                      </TableCell>
-                      <TableCell>
-                        {formatNumber(item.unitPrice, locale)} <bdi dir="ltr">{order.currencyCode}</bdi>
-                      </TableCell>
-                      <TableCell>{formatNumber(item.quantity, locale)}</TableCell>
-                      <TableCell className="font-semibold">
-                        {formatNumber(item.lineTotal, locale)} <bdi dir="ltr">{order.currencyCode}</bdi>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                  <p className="pt-1 text-xs text-muted-foreground">
+                    {order.paymentStatus === PaymentStatus.Collected
+                      ? getPaymentStatusLabel(order.paymentStatus, isAr)
+                      : isAr
+                        ? 'الدفع عند الاستلام (COD) — يُحصّل المبلغ عند التسليم.'
+                        : 'Cash on Delivery (COD) — collected upon fulfillment.'}
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
         </>
       )}
 
-      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{isAr ? 'تأكيد إلغاء الطلب' : 'Confirm Order Cancellation'}</DialogTitle>
-            <DialogDescription>
-              {isAr
-                ? 'يمكن إلغاء الطلب ما دام في حالة قيد الانتظار. سيتم تحرير المخزون المحجوز.'
-                : 'Pending orders can be cancelled. Reserved inventory will be released.'}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="customerCancelReason">
-              {isAr ? 'سبب الإلغاء (اختياري)' : 'Cancellation reason (optional)'}
-            </Label>
-            <Textarea
-              id="customerCancelReason"
-              value={cancelReason}
-              onChange={e => setCancelReason(e.target.value)}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCancelOpen(false)} disabled={cancelling}>
-              {isAr ? 'تراجع' : 'Keep Order'}
-            </Button>
-            <Button variant="destructive" onClick={handleCancelOrder} disabled={cancelling}>
-              {cancelling
-                ? isAr
-                  ? 'جارٍ الإلغاء...'
-                  : 'Cancelling...'
-                : isAr
-                  ? 'تأكيد الإلغاء'
-                  : 'Confirm Cancellation'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CancelOrderDialog
+        order={order}
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
+        reason={cancelReason}
+        onReasonChange={setCancelReason}
+        showReasonField
+        cancelling={cancelling}
+        isAr={isAr}
+        onConfirm={handleCancelOrder}
+      />
     </main>
   );
 }

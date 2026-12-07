@@ -440,6 +440,86 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Identity.MerchantInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("AcceptedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<Guid?>("AcceptedUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("IntendedEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("InvitedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ProtectedDeliveryToken")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_MerchantInvitations");
+
+                    b.HasIndex("TokenHash")
+                        .HasDatabaseName("IX_MerchantInvitations_TokenHash");
+
+                    b.HasIndex("StoreId", "NormalizedEmail")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantInvitations_StoreId_NormalizedEmail_Pending")
+                        .HasFilter("[Status] = 1");
+
+                    b.HasIndex("StoreId", "Status")
+                        .HasDatabaseName("IX_MerchantInvitations_StoreId_Status");
+
+                    b.ToTable("MerchantInvitations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantInvitations_Role", "[Role] = 2");
+
+                            t.HasCheckConstraint("CK_MerchantInvitations_Status", "[Status] IN (1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("CK_MerchantInvitations_TokenHash_Len", "DATALENGTH([TokenHash]) = 32");
+                        });
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Identity.SessionTicket", b =>
                 {
                     b.Property<string>("Key")
@@ -1461,7 +1541,7 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_EmailOutboxMessages_AttemptCount", "[AttemptCount] >= 0");
 
-                            t.HasCheckConstraint("CK_EmailOutboxMessages_Purpose", "[Purpose] IN (1, 2)");
+                            t.HasCheckConstraint("CK_EmailOutboxMessages_Purpose", "[Purpose] IN (1, 2, 3)");
 
                             t.HasCheckConstraint("CK_EmailOutboxMessages_Status", "[Status] IN (1, 2, 3, 4, 5)");
 
@@ -1569,6 +1649,16 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_DeliveryZones_Stores_StoreId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Identity.MerchantInvitation", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MerchantInvitations_Stores_StoreId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Identity.SessionTicket", b =>

@@ -91,7 +91,18 @@ public interface IRetailFlowEmailSender
         string subject,
         string message,
         CancellationToken cancellationToken);
+
+    Task SendMerchantInvitationAsync(
+        string toEmail,
+        string storeName,
+        string invitationLink,
+        CancellationToken cancellationToken) => Task.CompletedTask;
 }
+
+public sealed record AcceptMerchantInvitationCommand(
+    string Token,
+    string DisplayName,
+    string Password);
 
 public interface IAuthService
 {
@@ -103,6 +114,11 @@ public interface IAuthService
     Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
         Guid storeId,
         CreateMerchantUserCommand command,
+        CancellationToken cancellationToken);
+
+    Task<AuthenticatedUserDto> AcceptMerchantInvitationAsync(
+        Guid storeId,
+        AcceptMerchantInvitationCommand command,
         CancellationToken cancellationToken);
 
     Task<AuthSignInResult> SignInStoreUserAsync(

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -237,6 +238,7 @@ public sealed class EmailOutboxProcessor
             var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
 
             string? storeSlug = null;
+            string? storeName = null;
             if (message.StoreId.HasValue)
             {
                 if (message.StoreId.Value == Guid.Empty)
@@ -248,7 +250,7 @@ public sealed class EmailOutboxProcessor
                 var store = await db.Stores
                     .AsNoTracking()
                     .Where(s => s.Id == message.StoreId.Value && s.Status == StoreStatus.Active)
-                    .Select(s => new { s.Id, s.Slug })
+                    .Select(s => new { s.Id, s.Slug, s.Name })
                     .SingleOrDefaultAsync(stoppingToken);
 
                 if (store is null)
@@ -258,6 +260,7 @@ public sealed class EmailOutboxProcessor
                 }
 
                 storeSlug = store.Slug;
+                storeName = store.Name;
                 scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(store.Id));
             }
             else
@@ -265,66 +268,118 @@ public sealed class EmailOutboxProcessor
                 scopeAccessor.SetCurrent(IdentityLookupScope.ForPlatform());
             }
 
-            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
-            var user = await userManager.FindByIdAsync(message.UserId.ToString());
-            if (user is null ||
-                !user.IsActive ||
-                user.StoreId != message.StoreId ||
-                string.IsNullOrWhiteSpace(user.Email))
-            {
-                await TransitionToCancelledAsync(db, message, "UserIneligibleOrScopeMismatch", stoppingToken);
-                return;
-            }
-
-            var currentStampHash = SHA256.HashData(
-                Encoding.UTF8.GetBytes(user.SecurityStamp ?? string.Empty));
-            if (!CryptographicOperations.FixedTimeEquals(currentStampHash, message.SecurityStampHash))
-            {
-                await TransitionToCancelledAsync(db, message, "SecurityStampChanged", stoppingToken);
-                return;
-            }
-
-            if (message.Purpose == EmailCooldownPurpose.EmailConfirmation && user.EmailConfirmed)
-            {
-                await TransitionToCancelledAsync(db, message, "AlreadyConfirmed", stoppingToken);
-                return;
-            }
-
             var emailSender = scope.ServiceProvider.GetRequiredService<IRetailFlowEmailSender>();
             var baseUrl = string.IsNullOrWhiteSpace(_emailSettings.PublicBaseUrl)
                 ? "https://localhost"
                 : _emailSettings.PublicBaseUrl.TrimEnd('/');
 
-            if (message.Purpose == EmailCooldownPurpose.PasswordReset)
+            if (message.Purpose == EmailCooldownPurpose.MerchantInvitation)
             {
-                var token = await userManager.GeneratePasswordResetTokenAsync(user);
-                var encodedEmail = UrlEncoder.Default.Encode(user.Email);
-                var encodedToken = UrlEncoder.Default.Encode(token);
-                var resetPath = string.IsNullOrWhiteSpace(storeSlug)
-                    ? "/platform/reset-password"
-                    : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/reset-password";
-                var resetLink = $"{baseUrl}{resetPath}?email={encodedEmail}&token={encodedToken}";
+                if (!message.StoreId.HasValue || string.IsNullOrWhiteSpace(storeSlug))
+                {
+                    await TransitionToCancelledAsync(db, message, "InvalidInvitationStoreScope", stoppingToken);
+                    return;
+                }
+
+                var invitation = await db.MerchantInvitations
+                    .SingleOrDefaultAsync(
+                        i => i.Id == message.UserId && i.StoreId == message.StoreId.Value,
+                        stoppingToken);
+
+                var timeProvider = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+                var nowUtc = timeProvider.GetUtcNow();
+
+                if (invitation is null ||
+                    invitation.Status != MerchantInvitationStatus.Pending ||
+                    invitation.ExpiresAtUtc <= nowUtc ||
+                    string.IsNullOrWhiteSpace(invitation.ProtectedDeliveryToken))
+                {
+                    await TransitionToCancelledAsync(db, message, "InvitationIneligible", stoppingToken);
+                    return;
+                }
+
+                var expectedHash = SHA256.HashData(invitation.TokenHash);
+                if (!CryptographicOperations.FixedTimeEquals(expectedHash, message.SecurityStampHash))
+                {
+                    await TransitionToCancelledAsync(db, message, "InvitationTokenRotated", stoppingToken);
+                    return;
+                }
+
+                var dpProvider = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
+                var protector = dpProvider.CreateProtector("RetailFlow.MerchantInvitation.Outbox.v1");
+                var rawToken = protector.Unprotect(invitation.ProtectedDeliveryToken);
+
+                var inviteLink =
+                    $"{baseUrl}/s/{UrlEncoder.Default.Encode(storeSlug)}/accept-invitation#token={UrlEncoder.Default.Encode(rawToken)}";
 
                 reachedSmtp = true;
-                await emailSender.SendPasswordResetAsync(user.Email, resetLink, stoppingToken);
-            }
-            else if (message.Purpose == EmailCooldownPurpose.EmailConfirmation)
-            {
-                var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
-                var encodedUserId = UrlEncoder.Default.Encode(user.Id.ToString());
-                var encodedToken = UrlEncoder.Default.Encode(token);
-                var confirmPath = string.IsNullOrWhiteSpace(storeSlug)
-                    ? "/platform/confirm-email"
-                    : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/confirm-email";
-                var confirmationLink = $"{baseUrl}{confirmPath}?userId={encodedUserId}&token={encodedToken}";
+                await emailSender.SendMerchantInvitationAsync(
+                    invitation.IntendedEmail,
+                    storeName ?? storeSlug,
+                    inviteLink,
+                    stoppingToken);
 
-                reachedSmtp = true;
-                await emailSender.SendEmailConfirmationAsync(user.Email, confirmationLink, stoppingToken);
+                invitation.ClearDeliveryToken();
+                await db.SaveChangesAsync(stoppingToken);
             }
             else
             {
-                await TransitionToCancelledAsync(db, message, "UnsupportedPurpose", stoppingToken);
-                return;
+                var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+                var user = await userManager.FindByIdAsync(message.UserId.ToString());
+                if (user is null ||
+                    !user.IsActive ||
+                    user.StoreId != message.StoreId ||
+                    string.IsNullOrWhiteSpace(user.Email))
+                {
+                    await TransitionToCancelledAsync(db, message, "UserIneligibleOrScopeMismatch", stoppingToken);
+                    return;
+                }
+
+                var currentStampHash = SHA256.HashData(
+                    Encoding.UTF8.GetBytes(user.SecurityStamp ?? string.Empty));
+                if (!CryptographicOperations.FixedTimeEquals(currentStampHash, message.SecurityStampHash))
+                {
+                    await TransitionToCancelledAsync(db, message, "SecurityStampChanged", stoppingToken);
+                    return;
+                }
+
+                if (message.Purpose == EmailCooldownPurpose.EmailConfirmation && user.EmailConfirmed)
+                {
+                    await TransitionToCancelledAsync(db, message, "AlreadyConfirmed", stoppingToken);
+                    return;
+                }
+
+                if (message.Purpose == EmailCooldownPurpose.PasswordReset)
+                {
+                    var token = await userManager.GeneratePasswordResetTokenAsync(user);
+                    var encodedEmail = UrlEncoder.Default.Encode(user.Email);
+                    var encodedToken = UrlEncoder.Default.Encode(token);
+                    var resetPath = string.IsNullOrWhiteSpace(storeSlug)
+                        ? "/platform/reset-password"
+                        : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/reset-password";
+                    var resetLink = $"{baseUrl}{resetPath}?email={encodedEmail}&token={encodedToken}";
+
+                    reachedSmtp = true;
+                    await emailSender.SendPasswordResetAsync(user.Email, resetLink, stoppingToken);
+                }
+                else if (message.Purpose == EmailCooldownPurpose.EmailConfirmation)
+                {
+                    var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
+                    var encodedUserId = UrlEncoder.Default.Encode(user.Id.ToString());
+                    var encodedToken = UrlEncoder.Default.Encode(token);
+                    var confirmPath = string.IsNullOrWhiteSpace(storeSlug)
+                        ? "/platform/confirm-email"
+                        : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/confirm-email";
+                    var confirmationLink = $"{baseUrl}{confirmPath}?userId={encodedUserId}&token={encodedToken}";
+
+                    reachedSmtp = true;
+                    await emailSender.SendEmailConfirmationAsync(user.Email, confirmationLink, stoppingToken);
+                }
+                else
+                {
+                    await TransitionToCancelledAsync(db, message, "UnsupportedPurpose", stoppingToken);
+                    return;
+                }
             }
 
             var completedRows = await MarkCompletedAsync(db, message, stoppingToken);
