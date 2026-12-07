@@ -1309,6 +1309,22 @@ export function MerchantOrdersSection({
                       : prev
                   );
                 }}
+                onRefreshOrder={() => {
+                  void merchantApi
+                    .getOrderById(slug, detailsOrder.id)
+                    .then(fresh => {
+                      setDetailsOrder(fresh);
+                      setOrdersPage(prev =>
+                        prev
+                          ? {
+                              ...prev,
+                              items: prev.items.map(o => (o.id === fresh.id ? fresh : o)),
+                            }
+                          : prev
+                      );
+                    })
+                    .catch(() => {});
+                }}
               />
             </div>
           )}
