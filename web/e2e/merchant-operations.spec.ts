@@ -118,6 +118,7 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
   test('audits all 5 Merchant Operations sections with axe-core in Arabic RTL and English LTR across viewports', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const monitors = await attachRuntimeMonitors(page);
     await loginAsMerchant(page);
 

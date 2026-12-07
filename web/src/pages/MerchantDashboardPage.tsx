@@ -44,6 +44,7 @@ export interface MerchantDashboardPageProps {
   store?: PublicStoreIdentityDto | null;
   user: AuthenticatedUserDto | null;
   sessionLoading?: boolean;
+  onRefreshStore?: () => void;
   onNavigate: (to: string) => void;
 }
 
@@ -53,6 +54,7 @@ export function MerchantDashboardPage({
   store,
   user,
   sessionLoading = false,
+  onRefreshStore,
   onNavigate,
 }: MerchantDashboardPageProps) {
   const { isAr } = useAppPreferences();
@@ -236,6 +238,7 @@ export function MerchantDashboardPage({
             key={`settings:${slug}`}
             slug={slug}
             store={store}
+            onRefreshStore={onRefreshStore}
             onNavigate={onNavigate}
           />
         )}

@@ -164,6 +164,7 @@ function AppShell() {
             store={session.store}
             user={session.user}
             sessionLoading={session.loading}
+            onRefreshStore={session.refresh}
             onNavigate={navigate}
           />
         )}

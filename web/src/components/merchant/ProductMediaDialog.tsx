@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   ProductStatus,
+  type CatalogProductImageDto,
   type MerchantProductDto,
   type MerchantProductImageDto,
 } from '@/api/contracts';
-import { merchantApi } from '@/api/endpoints';
+import { merchantApi, storePublicApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { Badge } from '@/components/ui/badge';
@@ -36,10 +37,42 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
   const [imageUrl, setImageUrl] = useState('');
   const [altText, setAltText] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [loadedPublic, setLoadedPublic] = useState<{
+    productId: string;
+    images: CatalogProductImageDto[];
+  } | null>(null);
   const [addedImages, setAddedImages] = useState<MerchantProductImageDto[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+
+  useEffect(() => {
+    if (!product || product.status !== ProductStatus.Published) {
+      return;
+    }
+    const controller = new AbortController();
+    storePublicApi
+      .getProductDetails(slug, product.id, controller.signal)
+      .then(res => {
+        if (!controller.signal.aborted) {
+          setLoadedPublic({ productId: product.id, images: res.images ?? [] });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setLoadedPublic({ productId: product.id, images: [] });
+        }
+      });
+    return () => controller.abort();
+  }, [slug, product]);
+
+  const existingPublicImages =
+    product &&
+    product.status === ProductStatus.Published &&
+    loadedPublic?.productId === product.id
+      ? loadedPublic.images
+      : [];
 
   const productImages = product
     ? addedImages.filter(img => img.productId === product.id).sort((a, b) => a.sortOrder - b.sortOrder)
@@ -47,7 +80,17 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
 
   const handleAddImage = async (e: FormEvent) => {
     e.preventDefault();
-    if (!product || !imageUrl.trim()) return;
+    setUrlError(null);
+    const trimmedUrl = imageUrl.trim();
+    if (!product || !trimmedUrl) return;
+    if (!/^https?:\/\//i.test(trimmedUrl)) {
+      setUrlError(
+        isAr
+          ? 'رابط الصورة يجب أن يكون رابطاً كاملاً يبدأ بـ http:// أو https://.'
+          : 'Image URL must be an absolute URL starting with http:// or https://.'
+      );
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -99,6 +142,11 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
             </DialogHeader>
 
             <ApiErrorBanner error={error} />
+            {urlError && (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {urlError}
+              </p>
+            )}
 
             {product.status === ProductStatus.Archived ? (
               <p className="rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-3 py-2 text-xs text-warn-ink">
@@ -114,7 +162,7 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
                     id="mProdImgUrl"
                     value={imageUrl}
                     onChange={e => setImageUrl(e.target.value)}
-                    placeholder="/images/product.jpg"
+                    placeholder="https://example.com/product.jpg"
                     required
                   />
                 </div>
@@ -157,6 +205,40 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
                       : 'Add Image'}
                 </Button>
               </form>
+            )}
+
+            {productImages.length === 0 && existingPublicImages.length === 0 ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                {isAr ? 'لا توجد صور مضافة لهذا المنتج حتى الآن.' : 'No images added for this product yet.'}
+              </p>
+            ) : null}
+
+            {existingPublicImages.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground">
+                  {isAr
+                    ? 'الصور المنشورة الحالية (للمعاينة — عقد التاجر لا يعيد معرّفات الحذف للصور السابقة)'
+                    : 'Current published images (preview — merchant DTO does not expose prior image IDs)'}
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {existingPublicImages.map((img, idx) => (
+                    <div
+                      key={`${img.imageUrl}-${idx}`}
+                      className="space-y-1.5 rounded-[var(--radius-control)] border border-border/70 p-2.5"
+                    >
+                      <ProductImage
+                        src={img.imageUrl}
+                        alt={img.altText || product.name}
+                        emptyLabel={isAr ? 'لا توجد صورة' : 'No image'}
+                        unavailableLabel={isAr ? 'تعذر التحميل' : 'Image unavailable'}
+                      />
+                      <Badge variant="outline">
+                        {isAr ? 'الترتيب' : 'Order'}: {formatNumber(img.sortOrder, locale)}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
 
             {productImages.length > 0 && (
