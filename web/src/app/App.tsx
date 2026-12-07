@@ -1,20 +1,40 @@
+import { Suspense, lazy } from 'react';
 import { AppHeader } from '@/components/shared/AppHeader';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { SessionRecoveryBanner } from '@/components/shared/SessionRecoveryBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { CartCheckoutPage } from '@/pages/CartCheckoutPage';
-import { CustomerOrdersPage } from '@/pages/CustomerOrdersPage';
-import { EmailConfirmationPage } from '@/pages/EmailConfirmationPage';
-import { MerchantDashboardPage } from '@/pages/MerchantDashboardPage';
-import { PasswordResetPage } from '@/pages/PasswordResetPage';
-import { PlatformAdminPage } from '@/pages/PlatformAdminPage';
 import { PortalPage } from '@/pages/PortalPage';
-import { StoreAuthPage } from '@/pages/StoreAuthPage';
-import { StorefrontPage } from '@/pages/StorefrontPage';
 import { useStoreSession } from '@/state/store-session';
 import { useSpaRouter } from './router';
+
+const CartCheckoutPage = lazy(() =>
+  import('@/pages/CartCheckoutPage').then(m => ({ default: m.CartCheckoutPage }))
+);
+const CustomerOrdersPage = lazy(() =>
+  import('@/pages/CustomerOrdersPage').then(m => ({ default: m.CustomerOrdersPage }))
+);
+const EmailConfirmationPage = lazy(() =>
+  import('@/pages/EmailConfirmationPage').then(m => ({ default: m.EmailConfirmationPage }))
+);
+const MerchantDashboardPage = lazy(() =>
+  import('@/pages/MerchantDashboardPage').then(m => ({ default: m.MerchantDashboardPage }))
+);
+const PasswordResetPage = lazy(() =>
+  import('@/pages/PasswordResetPage').then(m => ({ default: m.PasswordResetPage }))
+);
+const PlatformAdminPage = lazy(() =>
+  import('@/pages/PlatformAdminPage').then(m => ({ default: m.PlatformAdminPage }))
+);
+const StoreAuthPage = lazy(() =>
+  import('@/pages/StoreAuthPage').then(m => ({ default: m.StoreAuthPage }))
+);
+const StorefrontPage = lazy(() =>
+  import('@/pages/StorefrontPage').then(m => ({ default: m.StorefrontPage }))
+);
 
 function AppShell() {
   const { isAr } = useAppPreferences();
@@ -49,62 +69,87 @@ function AppShell() {
         </div>
       )}
 
+      {activeSlug && (
+        <SessionRecoveryBanner
+          slug={activeSlug}
+          authStatus={session.authStatus}
+          authError={session.authError}
+          logoutError={session.logoutError}
+          lastAuthenticatedSlug={session.lastAuthenticatedSlug}
+          onRetrySession={session.refresh}
+          onLogoutFromSlug={session.logoutFromSlug}
+          onRetryLogout={session.logout}
+          onDismissLogoutError={session.clearLogoutError}
+          onNavigate={navigate}
+        />
+      )}
+
       {route.kind === 'portal' && <PortalPage onNavigate={navigate} />}
 
-      {route.kind === 'platform' && <PlatformAdminPage />}
+      <Suspense
+        fallback={
+          <main className="mx-auto max-w-7xl p-6" role="status" aria-live="polite">
+            <Skeleton className="h-24 w-full" />
+          </main>
+        }
+      >
+        {route.kind === 'platform' && <PlatformAdminPage />}
 
-      {route.kind === 'platform-confirm-email' && (
-        <EmailConfirmationPage scope="platform" onNavigate={navigate} />
-      )}
+        {route.kind === 'platform-confirm-email' && (
+          <EmailConfirmationPage scope="platform" onNavigate={navigate} />
+        )}
 
-      {route.kind === 'platform-reset-password' && (
-        <PasswordResetPage scope="platform" onNavigate={navigate} />
-      )}
+        {route.kind === 'platform-reset-password' && (
+          <PasswordResetPage scope="platform" onNavigate={navigate} />
+        )}
 
-      {route.kind === 'storefront' && (
-        <StorefrontPage
-          slug={route.slug}
-          store={session.store}
-          user={session.user}
-          onNavigate={navigate}
-        />
-      )}
+        {route.kind === 'storefront' && (
+          <StorefrontPage
+            slug={route.slug}
+            store={session.store}
+            user={session.user}
+            onNavigate={navigate}
+          />
+        )}
 
-      {route.kind === 'store-auth' && (
-        <StoreAuthPage
-          slug={route.slug}
-          onAuthenticated={user => session.setUser(user)}
-          onNavigate={navigate}
-        />
-      )}
+        {route.kind === 'store-auth' && (
+          <StoreAuthPage
+            slug={route.slug}
+            previousStoreSlug={session.lastAuthenticatedSlug}
+            onLogoutFromSlug={session.logoutFromSlug}
+            onAuthenticated={user => session.setUser(user)}
+            onNavigate={navigate}
+          />
+        )}
 
-      {route.kind === 'store-confirm-email' && (
-        <EmailConfirmationPage scope="store" slug={route.slug} onNavigate={navigate} />
-      )}
+        {route.kind === 'store-confirm-email' && (
+          <EmailConfirmationPage scope="store" slug={route.slug} onNavigate={navigate} />
+        )}
 
-      {route.kind === 'store-reset-password' && (
-        <PasswordResetPage scope="store" slug={route.slug} onNavigate={navigate} />
-      )}
+        {route.kind === 'store-reset-password' && (
+          <PasswordResetPage scope="store" slug={route.slug} onNavigate={navigate} />
+        )}
 
-      {route.kind === 'cart' && (
-        <CartCheckoutPage slug={route.slug} user={session.user} onNavigate={navigate} />
-      )}
+        {route.kind === 'cart' && (
+          <CartCheckoutPage slug={route.slug} user={session.user} onNavigate={navigate} />
+        )}
 
-      {route.kind === 'orders' && (
-        <CustomerOrdersPage slug={route.slug} user={session.user} onNavigate={navigate} />
-      )}
+        {route.kind === 'orders' && (
+          <CustomerOrdersPage slug={route.slug} user={session.user} onNavigate={navigate} />
+        )}
 
-      {route.kind === 'merchant' && (
-        <MerchantDashboardPage
-          key={route.slug}
-          slug={route.slug}
-          section={route.section}
-          store={session.store}
-          user={session.user}
-          sessionLoading={session.loading}
-          onNavigate={navigate}
-        />
-      )}
+        {route.kind === 'merchant' && (
+          <MerchantDashboardPage
+            key={route.slug}
+            slug={route.slug}
+            section={route.section}
+            store={session.store}
+            user={session.user}
+            sessionLoading={session.loading}
+            onNavigate={navigate}
+          />
+        )}
+      </Suspense>
 
       {route.kind === 'not-found' && (
         <main className="mx-auto max-w-lg p-6">

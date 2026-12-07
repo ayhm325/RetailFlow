@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { ApiError } from '@/api/client';
+import { ApiError } from '@/api/client';
 import type { AuthenticatedUserDto } from '@/api/contracts';
 import { storeAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
@@ -11,11 +11,19 @@ import './Login.css';
 
 export interface LoginProps {
   slug: string;
+  previousStoreSlug?: string | null;
+  onLogoutFromSlug?: (targetSlug: string) => Promise<void>;
   onAuthenticated: (user: AuthenticatedUserDto) => void;
   onNavigate: (to: string) => void;
 }
 
-export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
+export function Login({
+  slug,
+  previousStoreSlug,
+  onLogoutFromSlug,
+  onAuthenticated,
+  onNavigate,
+}: LoginProps) {
   const { isAr } = useAppPreferences();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [loginEmail, setLoginEmail] = useState('');
@@ -33,6 +41,8 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
   const [feedbackKey, setFeedbackKey] = useState<'register-sent' | 'forgot-sent' | null>(null);
+  const [recoverySlugInput, setRecoverySlugInput] = useState('');
+  const [recoveringSession, setRecoveringSession] = useState(false);
 
   const loginHeadingRef = useRef<HTMLHeadingElement>(null);
   const registerHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -244,7 +254,85 @@ export function Login({ slug, onAuthenticated, onNavigate }: LoginProps) {
             </p>
           </div>
 
-          {!isRegister && <ApiErrorBanner error={error} />}
+          {!isRegister && error instanceof ApiError && error.status === 409 ? (
+            <div
+              role="alert"
+              data-testid="active-session-recovery"
+              className="space-y-2.5 rounded-[var(--radius-control)] border border-warn-ink/35 bg-warn-bg p-3 text-xs text-foreground"
+            >
+              <p className="font-semibold text-warn-ink">
+                {isAr
+                  ? 'توجد جلسة نشطة بالفعل في هذا المتصفح'
+                  : 'An Active Session Already Exists'}
+              </p>
+              <p className="text-foreground/90">
+                {isAr
+                  ? 'لا يمكن بدء جلسة جديدة قبل إنهاء الجلسة الحالية (قد تكون مرتبطة بمتجر آخر أو بحساب مختلف).'
+                  : 'You must sign out of the active session (which may belong to another store) before signing in here.'}
+              </p>
+              {previousStoreSlug && previousStoreSlug !== slug && onLogoutFromSlug ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={recoveringSession}
+                  onClick={async () => {
+                    setRecoveringSession(true);
+                    try {
+                      await onLogoutFromSlug(previousStoreSlug);
+                      setError(null);
+                    } finally {
+                      setRecoveringSession(false);
+                    }
+                  }}
+                >
+                  {isAr
+                    ? `تسجيل الخروج من ${previousStoreSlug}`
+                    : `Sign out from ${previousStoreSlug}`}
+                </Button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {onLogoutFromSlug && (
+                    <>
+                      <Input
+                        value={recoverySlugInput}
+                        onChange={(e) => setRecoverySlugInput(e.target.value)}
+                        placeholder={isAr ? 'معرف المتجر السابق' : 'Previous store slug'}
+                        aria-label={isAr ? 'معرف المتجر السابق' : 'Previous store slug'}
+                        className="h-8 w-44 bg-background"
+                        dir="ltr"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={recoveringSession || !recoverySlugInput.trim()}
+                        onClick={async () => {
+                          setRecoveringSession(true);
+                          try {
+                            await onLogoutFromSlug(recoverySlugInput.trim());
+                            setError(null);
+                          } finally {
+                            setRecoveringSession(false);
+                          }
+                        }}
+                      >
+                        {isAr ? 'إنهاء الجلسة' : 'Sign out'}
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onNavigate('/')}
+                  >
+                    {isAr ? 'العودة إلى البوابة' : 'Portal'}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            !isRegister && <ApiErrorBanner error={error} />
+          )}
           {!isRegister && feedback && (
             <div
               role="status"
