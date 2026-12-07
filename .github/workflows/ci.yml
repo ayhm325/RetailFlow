@@ -446,4 +446,3 @@ jobs:
           path: |
             web/playwright-report
             web/test-results
-          path: web/test-results/**
