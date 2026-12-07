@@ -373,6 +373,7 @@ export interface MerchantCategoryDto {
   slug: string;
   sortOrder: number;
   isActive: boolean;
+  version: string;
 }
 
 export interface CreateProductCommand {
@@ -406,6 +407,7 @@ export interface MerchantProductDto {
   onHand: number;
   reserved: number;
   inventoryVersion?: string | null;
+  productVersion: string;
 }
 
 export interface MerchantPagedProductsDto {
@@ -434,6 +436,7 @@ export interface MerchantDeliveryZoneDto {
   flatFee: number;
   isEnabled: boolean;
   createdAtUtc: string;
+  version: string;
 }
 
 export interface AdvanceFulfillmentCommand {

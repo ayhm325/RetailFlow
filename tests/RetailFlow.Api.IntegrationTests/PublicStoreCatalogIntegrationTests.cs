@@ -13,6 +13,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using RetailFlow.Api.Hosting;
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Currencies;
@@ -1232,6 +1233,7 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
                 storeB.Id,
                 zone.Id,
                 new UpdateDeliveryZoneCommand(1.000m, false),
+                IfMatchPrecondition.FromVersion(zone.Version),
                 CancellationToken.None);
             Assert.Null(crossTenantZoneUpdate);
 
@@ -1248,11 +1250,11 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             Assert.Equal(12, product.OnHand);
 
             // Cross-tenant storeB cannot publish or update storeA's product or stock
-            Assert.False(await catalogService.PublishProductAsync(storeB.Id, product.Id, CancellationToken.None));
-            Assert.False(await catalogService.SetInventoryOnHandAsync(storeB.Id, product.Id, 0, CancellationToken.None));
+            Assert.Null(await catalogService.PublishProductAsync(storeB.Id, product.Id, IfMatchPrecondition.FromVersion(product.ProductVersion), CancellationToken.None));
+            Assert.Null(await catalogService.SetInventoryOnHandAsync(storeB.Id, product.Id, 0, IfMatchPrecondition.FromVersion(product.InventoryVersion), CancellationToken.None));
 
-            Assert.True(await catalogService.PublishProductAsync(storeA.Id, product.Id, CancellationToken.None));
-            Assert.True(await catalogService.SetInventoryOnHandAsync(storeA.Id, product.Id, 20, CancellationToken.None));
+            Assert.NotNull(await catalogService.PublishProductAsync(storeA.Id, product.Id, IfMatchPrecondition.FromVersion(product.ProductVersion), CancellationToken.None));
+            Assert.NotNull(await catalogService.SetInventoryOnHandAsync(storeA.Id, product.Id, 20, IfMatchPrecondition.FromVersion(product.InventoryVersion), CancellationToken.None));
 
             using var client = _fixture.CreateHttpsClient();
             var catalogResponse = await client.GetAsync($"/api/stores/{storeA.Slug}/catalog/products");

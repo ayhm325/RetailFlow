@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
+using RetailFlow.Application.Common;
+using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Fulfillment;
 using RetailFlow.Infrastructure.Persistence;
@@ -91,13 +93,14 @@ public sealed class MerchantStoreService : IMerchantStoreService
         Guid storeId,
         CancellationToken cancellationToken)
     {
-        return await _dbContext.DeliveryZones
+        var zones = await _dbContext.DeliveryZones
             .AsNoTracking()
             .Where(z => z.StoreId == storeId)
             .OrderBy(z => z.Name)
             .ThenBy(z => z.Id)
-            .Select(z => new MerchantDeliveryZoneDto(z.Id, z.StoreId, z.Name, z.FlatFee, z.IsEnabled, z.CreatedAtUtc))
             .ToListAsync(cancellationToken);
+
+        return zones.Select(Map).ToList();
     }
 
     public async Task<MerchantDeliveryZoneDto?> GetDeliveryZoneByIdAsync(
@@ -152,9 +155,11 @@ public sealed class MerchantStoreService : IMerchantStoreService
         Guid storeId,
         Guid zoneId,
         UpdateDeliveryZoneCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(ifMatch);
 
         var zone = await _dbContext.DeliveryZones
             .SingleOrDefaultAsync(z => z.Id == zoneId && z.StoreId == storeId, cancellationToken);
@@ -163,6 +168,8 @@ public sealed class MerchantStoreService : IMerchantStoreService
         {
             return null;
         }
+
+        ifMatch.EnsureMatches(zone.RowVersion, "delivery zone");
 
         var settings = await _dbContext.StoreSettings
             .AsNoTracking()
@@ -181,10 +188,31 @@ public sealed class MerchantStoreService : IMerchantStoreService
         zone.UpdateFee(command.FlatFee, settings, currency);
         zone.SetEnabled(command.IsEnabled);
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new OrderPreconditionException(
+                "The delivery zone was modified concurrently. Refresh and retry.",
+                isMissingPrecondition: false,
+                ex);
+        }
+
         return Map(zone);
     }
 
+    private static string EncodeRowVersion(byte[] rowVersion) =>
+        rowVersion.Length == 0 ? string.Empty : Convert.ToBase64String(rowVersion);
+
     private static MerchantDeliveryZoneDto Map(DeliveryZone zone) =>
-        new(zone.Id, zone.StoreId, zone.Name, zone.FlatFee, zone.IsEnabled, zone.CreatedAtUtc);
+        new(
+            zone.Id,
+            zone.StoreId,
+            zone.Name,
+            zone.FlatFee,
+            zone.IsEnabled,
+            zone.CreatedAtUtc,
+            EncodeRowVersion(zone.RowVersion));
 }

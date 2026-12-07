@@ -209,12 +209,18 @@ export const merchantApi = {
       body: payload,
     }),
 
-  updateCategory: (slug: string, categoryId: string, payload: UpdateCategoryCommand) =>
+  updateCategory: (
+    slug: string,
+    categoryId: string,
+    payload: UpdateCategoryCommand,
+    version?: string
+  ) =>
     apiRequest<MerchantCategoryDto>(
       `/api/stores/${enc(slug)}/merchant/categories/${enc(categoryId)}`,
       {
         method: 'PUT',
         body: payload,
+        headers: version ? { 'If-Match': `"${version}"` } : undefined,
       }
     ),
 
@@ -239,28 +245,37 @@ export const merchantApi = {
       body: payload,
     }),
 
-  updateProduct: (slug: string, productId: string, payload: UpdateProductCommand) =>
+  updateProduct: (
+    slug: string,
+    productId: string,
+    payload: UpdateProductCommand,
+    version?: string
+  ) =>
     apiRequest<MerchantProductDto>(
       `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}`,
       {
         method: 'PUT',
         body: payload,
+        headers: version ? { 'If-Match': `"${version}"` } : undefined,
       }
     ),
 
-  publishProduct: (slug: string, productId: string) =>
+  publishProduct: (slug: string, productId: string, version?: string) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/publish`, {
       method: 'POST',
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
-  moveProductToDraft: (slug: string, productId: string) =>
+  moveProductToDraft: (slug: string, productId: string, version?: string) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/move-to-draft`, {
       method: 'POST',
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
-  archiveProduct: (slug: string, productId: string) =>
+  archiveProduct: (slug: string, productId: string, version?: string) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/archive`, {
       method: 'POST',
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
   setInventory: (slug: string, productId: string, onHand: number, expectedVersion?: string | null) =>
@@ -332,12 +347,18 @@ export const merchantApi = {
       body: payload,
     }),
 
-  updateDeliveryZone: (slug: string, zoneId: string, payload: UpdateDeliveryZoneCommand) =>
+  updateDeliveryZone: (
+    slug: string,
+    zoneId: string,
+    payload: UpdateDeliveryZoneCommand,
+    version?: string
+  ) =>
     apiRequest<MerchantDeliveryZoneDto>(
       `/api/stores/${enc(slug)}/merchant/delivery-zones/${enc(zoneId)}`,
       {
         method: 'PUT',
         body: payload,
+        headers: version ? { 'If-Match': `"${version}"` } : undefined,
       }
     ),
 };

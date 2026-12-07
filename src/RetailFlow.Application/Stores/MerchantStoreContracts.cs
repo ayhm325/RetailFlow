@@ -1,3 +1,5 @@
+using RetailFlow.Application.Common;
+
 namespace RetailFlow.Application.Stores;
 
 public sealed record UpdateStoreBrandingCommand(
@@ -31,7 +33,8 @@ public sealed record MerchantDeliveryZoneDto(
     string Name,
     decimal FlatFee,
     bool IsEnabled,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string Version = "");
 
 public interface IMerchantStoreService
 {
@@ -68,5 +71,6 @@ public interface IMerchantStoreService
         Guid storeId,
         Guid zoneId,
         UpdateDeliveryZoneCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 }

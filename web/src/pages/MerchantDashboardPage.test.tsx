@@ -97,6 +97,7 @@ function makeProduct(overrides: Partial<MerchantProductDto> = {}): MerchantProdu
     onHand: 18,
     reserved: 3,
     inventoryVersion: 'inv-rv-1',
+    productVersion: 'prod-rv-1',
     ...overrides,
   };
 }
@@ -109,6 +110,7 @@ function makeCategory(overrides: Partial<MerchantCategoryDto> = {}): MerchantCat
     slug: 'ceramics',
     sortOrder: 1,
     isActive: true,
+    version: 'cat-rv-1',
     ...overrides,
   };
 }
@@ -121,6 +123,7 @@ function makeZone(overrides: Partial<MerchantDeliveryZoneDto> = {}): MerchantDel
     flatFee: 2.5,
     isEnabled: true,
     createdAtUtc: '2026-12-07T08:00:00Z',
+    version: 'zone-rv-1',
     ...overrides,
   };
 }

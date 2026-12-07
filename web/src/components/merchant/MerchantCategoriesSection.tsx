@@ -42,8 +42,12 @@ import {
 } from '@/components/ui/table';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
-import { OperationNoticeBanner, SectionErrorState } from './MerchantFeedbackBanners';
-import { isAbortError, toApiError } from './merchant-labels';
+import {
+  ConcurrencyConflictBanner,
+  OperationNoticeBanner,
+  SectionErrorState,
+} from './MerchantFeedbackBanners';
+import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
 import { useCompactViewport } from './use-compact-viewport';
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -70,6 +74,7 @@ export function MerchantCategoriesSection({
   const [categories, setCategories] = useState<MerchantCategoryDto[] | null>(null);
   const [settledKey, setSettledKey] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
+  const [conflictError, setConflictError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -186,6 +191,7 @@ export function MerchantCategoriesSection({
 
     setValidationError(null);
     setFormApiError(null);
+    setConflictError(null);
     setSubmitting(true);
     setNotice(null);
 
@@ -205,12 +211,17 @@ export function MerchantCategoriesSection({
         setModalMode(null);
         reloadCategories();
       } else if (editingCategory) {
-        const updated = await merchantApi.updateCategory(slug, editingCategory.id, {
-          name: trimmedName,
-          slug: normalizedSlug,
-          sortOrder: parsedSortOrder,
-          isActive,
-        });
+        const updated = await merchantApi.updateCategory(
+          slug,
+          editingCategory.id,
+          {
+            name: trimmedName,
+            slug: normalizedSlug,
+            sortOrder: parsedSortOrder,
+            isActive,
+          },
+          editingCategory.version
+        );
         setCategories(prev =>
           prev
             ? prev
@@ -227,7 +238,15 @@ export function MerchantCategoriesSection({
         setEditingCategory(null);
       }
     } catch (err) {
-      setFormApiError(toApiError(err, 'Failed to save category'));
+      const apiErr = toApiError(err, 'Failed to save category');
+      if (isConcurrencyConflictError(apiErr)) {
+        setConflictError(apiErr);
+        setModalMode(null);
+        setEditingCategory(null);
+        reloadCategories();
+      } else {
+        setFormApiError(apiErr);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -235,6 +254,11 @@ export function MerchantCategoriesSection({
 
   return (
     <div className="space-y-4">
+      <ConcurrencyConflictBanner
+        error={conflictError}
+        onDismiss={() => setConflictError(null)}
+        onRetryRefresh={reloadCategories}
+      />
       <OperationNoticeBanner message={notice} onDismiss={() => setNotice(null)} />
 
       <Card>

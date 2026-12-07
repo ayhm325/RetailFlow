@@ -257,7 +257,9 @@ public sealed class BackendGapCompletionTests : IClassFixture<CatalogSqlTestFixt
             }
 
             // Move to draft
-            var draftResp = await client.PostAsync($"/api/stores/{store.Slug}/merchant/products/{prod.Id}/move-to-draft", null);
+            using var draftReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/merchant/products/{prod.Id}/move-to-draft");
+            draftReq.Headers.TryAddWithoutValidation("If-Match", $"\"{pagedProds.Items[0].ProductVersion}\"");
+            var draftResp = await client.SendAsync(draftReq);
             Assert.Equal(HttpStatusCode.NoContent, draftResp.StatusCode);
 
             var prodByIdResp = await client.GetAsync($"/api/stores/{store.Slug}/merchant/products/{prod.Id}");
@@ -271,9 +273,14 @@ public sealed class BackendGapCompletionTests : IClassFixture<CatalogSqlTestFixt
             var zones = await zonesResp.Content.ReadFromJsonAsync<List<MerchantDeliveryZoneDto>>();
             Assert.Equal(2, zones!.Count);
 
-            var renameZoneResp = await client.PutAsJsonAsync(
-                $"/api/stores/{store.Slug}/merchant/delivery-zones/{zone1.Id}",
-                new UpdateDeliveryZoneCommand(2.500m, true, "North Updated"));
+            using var renameZoneReq = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{store.Slug}/merchant/delivery-zones/{zone1.Id}")
+            {
+                Content = JsonContent.Create(new UpdateDeliveryZoneCommand(2.500m, true, "North Updated"))
+            };
+            renameZoneReq.Headers.TryAddWithoutValidation("If-Match", $"\"{zones.Single(z => z.Id == zone1.Id).Version}\"");
+            var renameZoneResp = await client.SendAsync(renameZoneReq);
             Assert.Equal(HttpStatusCode.OK, renameZoneResp.StatusCode);
             var updatedZone = await renameZoneResp.Content.ReadFromJsonAsync<MerchantDeliveryZoneDto>();
             Assert.Equal("North Updated", updatedZone!.Name);

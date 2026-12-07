@@ -112,16 +112,20 @@ public static class MerchantEndpoints
 
         group.MapGet("/delivery-zones/{zoneId:guid}", async Task<IResult> (
             Guid zoneId,
+            HttpResponse response,
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
             CancellationToken ct) =>
         {
             var zone = await storeService.GetDeliveryZoneByIdAsync(accessor.Current!.StoreId, zoneId, ct);
-            return zone is null ? TypedResults.NotFound() : TypedResults.Ok(zone);
+            if (zone is null) return TypedResults.NotFound();
+            SetETag(response, zone.Version);
+            return TypedResults.Ok(zone);
         });
 
         group.MapPost("/delivery-zones", async Task<IResult> (
             CreateDeliveryZoneCommand command,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
@@ -135,19 +139,23 @@ public static class MerchantEndpoints
                     accessor.Current.StoreId,
                     zone.Id,
                     user.FindFirstValue(ClaimTypes.NameIdentifier));
+            SetETag(response, zone.Version);
             return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/delivery-zones", zone);
         });
 
         group.MapPut("/delivery-zones/{zoneId:guid}", async Task<IResult> (
             Guid zoneId,
             UpdateDeliveryZoneCommand command,
+            HttpRequest httpRequest,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var zone = await storeService.UpdateDeliveryZoneAsync(accessor.Current!.StoreId, zoneId, command, ct);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            var zone = await storeService.UpdateDeliveryZoneAsync(accessor.Current!.StoreId, zoneId, command, ifMatch, ct);
             if (zone is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -155,6 +163,7 @@ public static class MerchantEndpoints
                     accessor.Current.StoreId,
                     zone.Id,
                     user.FindFirstValue(ClaimTypes.NameIdentifier));
+            SetETag(response, zone.Version);
             return TypedResults.Ok(zone);
         });
 
@@ -169,16 +178,20 @@ public static class MerchantEndpoints
 
         group.MapGet("/categories/{categoryId:guid}", async Task<IResult> (
             Guid categoryId,
+            HttpResponse response,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             CancellationToken ct) =>
         {
             var category = await catalogService.GetCategoryByIdAsync(accessor.Current!.StoreId, categoryId, ct);
-            return category is null ? TypedResults.NotFound() : TypedResults.Ok(category);
+            if (category is null) return TypedResults.NotFound();
+            SetETag(response, category.Version);
+            return TypedResults.Ok(category);
         });
 
         group.MapPost("/categories", async Task<IResult> (
             CreateCategoryCommand command,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
@@ -192,19 +205,23 @@ public static class MerchantEndpoints
                     accessor.Current.StoreId,
                     cat.Id,
                     user.FindFirstValue(ClaimTypes.NameIdentifier));
+            SetETag(response, cat.Version);
             return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/catalog/categories", cat);
         });
 
         group.MapPut("/categories/{categoryId:guid}", async Task<IResult> (
             Guid categoryId,
             UpdateCategoryCommand command,
+            HttpRequest httpRequest,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var cat = await catalogService.UpdateCategoryAsync(accessor.Current!.StoreId, categoryId, command, ct);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            var cat = await catalogService.UpdateCategoryAsync(accessor.Current!.StoreId, categoryId, command, ifMatch, ct);
             if (cat is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -212,11 +229,13 @@ public static class MerchantEndpoints
                     accessor.Current.StoreId,
                     cat.Id,
                     user.FindFirstValue(ClaimTypes.NameIdentifier));
+            SetETag(response, cat.Version);
             return TypedResults.Ok(cat);
         });
 
         group.MapPost("/products", async Task<IResult> (
             CreateProductCommand command,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
@@ -230,19 +249,23 @@ public static class MerchantEndpoints
                     accessor.Current.StoreId,
                     product.Id,
                     user.FindFirstValue(ClaimTypes.NameIdentifier));
+            SetETag(response, product.ProductVersion);
             return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/catalog/products/{product.Id}", product);
         });
 
         group.MapPut("/products/{productId:guid}", async Task<IResult> (
             Guid productId,
             UpdateProductCommand command,
+            HttpRequest httpRequest,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var product = await catalogService.UpdateProductAsync(accessor.Current!.StoreId, productId, command, ct);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            var product = await catalogService.UpdateProductAsync(accessor.Current!.StoreId, productId, command, ifMatch, ct);
             if (product is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -250,51 +273,58 @@ public static class MerchantEndpoints
                     accessor.Current.StoreId,
                     product.Id,
                     user.FindFirstValue(ClaimTypes.NameIdentifier));
+            SetETag(response, product.ProductVersion);
             return TypedResults.Ok(product);
         });
 
         group.MapPost("/products/{productId:guid}/publish", async Task<IResult> (
             Guid productId,
+            HttpRequest httpRequest,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var ok = await catalogService.PublishProductAsync(accessor.Current!.StoreId, productId, ct);
-            if (ok)
-            {
-                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
-                    .LogInformation(
-                        "Audit: MerchantProductPublished StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
-                        accessor.Current.StoreId,
-                        productId,
-                        user.FindFirstValue(ClaimTypes.NameIdentifier));
-            }
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            var newVersion = await catalogService.PublishProductAsync(accessor.Current!.StoreId, productId, ifMatch, ct);
+            if (newVersion is null) return TypedResults.NotFound();
 
-            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantProductPublished StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    productId,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
+
+            SetETag(response, newVersion);
+            return TypedResults.NoContent();
         });
 
         group.MapPost("/products/{productId:guid}/archive", async Task<IResult> (
             Guid productId,
+            HttpRequest httpRequest,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var ok = await catalogService.ArchiveProductAsync(accessor.Current!.StoreId, productId, ct);
-            if (ok)
-            {
-                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
-                    .LogInformation(
-                        "Audit: MerchantProductArchived StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
-                        accessor.Current.StoreId,
-                        productId,
-                        user.FindFirstValue(ClaimTypes.NameIdentifier));
-            }
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            var newVersion = await catalogService.ArchiveProductAsync(accessor.Current!.StoreId, productId, ifMatch, ct);
+            if (newVersion is null) return TypedResults.NotFound();
 
-            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantProductArchived StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    productId,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
+
+            SetETag(response, newVersion);
+            return TypedResults.NoContent();
         });
 
         group.MapGet("/products", async Task<IResult> (
@@ -316,34 +346,40 @@ public static class MerchantEndpoints
 
         group.MapGet("/products/{productId:guid}", async Task<IResult> (
             Guid productId,
+            HttpResponse response,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             CancellationToken ct) =>
         {
             var product = await catalogService.GetProductByIdAsync(accessor.Current!.StoreId, productId, ct);
-            return product is null ? TypedResults.NotFound() : TypedResults.Ok(product);
+            if (product is null) return TypedResults.NotFound();
+            SetETag(response, product.ProductVersion);
+            return TypedResults.Ok(product);
         });
 
         group.MapPost("/products/{productId:guid}/move-to-draft", async Task<IResult> (
             Guid productId,
+            HttpRequest httpRequest,
+            HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
             IMerchantCatalogService catalogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var ok = await catalogService.MoveProductToDraftAsync(accessor.Current!.StoreId, productId, ct);
-            if (ok)
-            {
-                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
-                    .LogInformation(
-                        "Audit: MerchantProductMovedToDraft StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
-                        accessor.Current.StoreId,
-                        productId,
-                        user.FindFirstValue(ClaimTypes.NameIdentifier));
-            }
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            var newVersion = await catalogService.MoveProductToDraftAsync(accessor.Current!.StoreId, productId, ifMatch, ct);
+            if (newVersion is null) return TypedResults.NotFound();
 
-            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantProductMovedToDraft StoreId={StoreId} ProductId={ProductId} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    productId,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier));
+
+            SetETag(response, newVersion);
+            return TypedResults.NoContent();
         });
 
         group.MapPut("/products/{productId:guid}/inventory", async Task<IResult> (
@@ -374,20 +410,20 @@ public static class MerchantEndpoints
                     });
             }
 
-            var expectedVersion = ParseIfMatchVersion(httpContext.Request);
-            var ok = await catalogService.SetInventoryOnHandAsync(accessor.Current!.StoreId, productId, request.OnHand, ct, expectedVersion);
-            if (ok)
-            {
-                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
-                    .LogInformation(
-                        "Audit: MerchantInventoryUpdated StoreId={StoreId} ProductId={ProductId} ActorId={ActorId} OnHand={OnHand}",
-                        accessor.Current.StoreId,
-                        productId,
-                        user.FindFirstValue(ClaimTypes.NameIdentifier),
-                        request.OnHand);
-            }
+            var ifMatch = IfMatchHeaderParser.Parse(httpContext.Request);
+            var newVersion = await catalogService.SetInventoryOnHandAsync(accessor.Current!.StoreId, productId, request.OnHand, ifMatch, ct);
+            if (newVersion is null) return TypedResults.NotFound();
 
-            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantInventoryUpdated StoreId={StoreId} ProductId={ProductId} ActorId={ActorId} OnHand={OnHand}",
+                    accessor.Current.StoreId,
+                    productId,
+                    user.FindFirstValue(ClaimTypes.NameIdentifier),
+                    request.OnHand);
+
+            SetETag(httpContext.Response, newVersion);
+            return TypedResults.NoContent();
         });
 
         group.MapPost("/products/{productId:guid}/images", async Task<IResult> (
@@ -791,7 +827,7 @@ public static class MerchantEndpoints
                 ["traceId"] = System.Diagnostics.Activity.Current?.Id ?? httpContext.TraceIdentifier
             });
 
-    private static void SetOrderETag(HttpResponse response, string version)
+    private static void SetETag(HttpResponse response, string version)
     {
         if (!string.IsNullOrWhiteSpace(version))
         {
@@ -799,13 +835,18 @@ public static class MerchantEndpoints
         }
     }
 
+    private static void SetOrderETag(HttpResponse response, string version) =>
+        SetETag(response, version);
+
     private static string? ParseIfMatchVersion(HttpRequest request)
     {
-        var raw = request.Headers.IfMatch.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-        var trimmed = raw.Trim();
-        if (trimmed.StartsWith("W/", StringComparison.OrdinalIgnoreCase)) trimmed = trimmed[2..].Trim();
-        return trimmed.Trim('"');
+        var parsed = IfMatchHeaderParser.Parse(request);
+        if (parsed.IsMissing || parsed.IsInvalid || parsed.IsWildcard)
+        {
+            return null;
+        }
+
+        return parsed.StrongTags.FirstOrDefault();
     }
 }
 

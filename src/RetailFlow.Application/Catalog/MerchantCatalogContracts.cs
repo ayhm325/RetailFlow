@@ -1,3 +1,4 @@
+using RetailFlow.Application.Common;
 using RetailFlow.Domain.Catalog;
 
 namespace RetailFlow.Application.Catalog;
@@ -20,7 +21,8 @@ public sealed record MerchantCategoryDto(
     string Name,
     string Slug,
     int SortOrder,
-    bool IsActive);
+    bool IsActive,
+    string Version = "");
 
 public sealed record CreateProductCommand(
     Guid CategoryId,
@@ -50,7 +52,8 @@ public sealed record MerchantProductDto(
     ProductStatus Status,
     int OnHand,
     int Reserved,
-    string? InventoryVersion = null);
+    string? InventoryVersion = null,
+    string ProductVersion = "");
 
 public sealed record MerchantPagedProductsDto(
     IReadOnlyList<MerchantProductDto> Items,
@@ -91,6 +94,7 @@ public interface IMerchantCatalogService
         Guid storeId,
         Guid categoryId,
         UpdateCategoryCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
     Task<MerchantPagedProductsDto> GetProductsAsync(
@@ -114,29 +118,33 @@ public interface IMerchantCatalogService
         Guid storeId,
         Guid productId,
         UpdateProductCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
-    Task<bool> PublishProductAsync(
+    Task<string?> PublishProductAsync(
         Guid storeId,
         Guid productId,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
-    Task<bool> MoveProductToDraftAsync(
+    Task<string?> MoveProductToDraftAsync(
         Guid storeId,
         Guid productId,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
-    Task<bool> ArchiveProductAsync(
+    Task<string?> ArchiveProductAsync(
         Guid storeId,
         Guid productId,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
-    Task<bool> SetInventoryOnHandAsync(
+    Task<string?> SetInventoryOnHandAsync(
         Guid storeId,
         Guid productId,
         int onHand,
-        CancellationToken cancellationToken,
-        string? expectedVersion = null);
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken);
 
     Task<MerchantProductImageDto?> AddProductImageAsync(
         Guid storeId,

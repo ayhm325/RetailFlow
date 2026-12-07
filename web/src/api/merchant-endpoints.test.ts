@@ -49,14 +49,19 @@ describe('merchantApi contract wrappers', () => {
       .mockResolvedValueOnce(jsonOk(null, 204));
     vi.stubGlobal('fetch', fetchMock);
 
-    await merchantApi.updateProduct('cedar', 'p1', {
-      categoryId: 'cat-1',
-      name: 'Olive Soap',
-      description: 'Cold-pressed',
-      sku: 'SKU-OLV-01',
-      price: 6.5,
-    });
-    await merchantApi.moveProductToDraft('cedar', 'p1');
+    await merchantApi.updateProduct(
+      'cedar',
+      'p1',
+      {
+        categoryId: 'cat-1',
+        name: 'Olive Soap',
+        description: 'Cold-pressed',
+        sku: 'SKU-OLV-01',
+        price: 6.5,
+      },
+      'prod-rv-1'
+    );
+    await merchantApi.moveProductToDraft('cedar', 'p1', 'prod-rv-2');
     await merchantApi.setInventory('cedar', 'p1', 24, 'inv-rv-7');
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -64,6 +69,7 @@ describe('merchantApi contract wrappers', () => {
     const [updateUrl, updateInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(updateUrl).toBe('/api/stores/cedar/merchant/products/p1');
     expect(updateInit.method).toBe('PUT');
+    expect(new Headers(updateInit.headers).get('If-Match')).toBe('"prod-rv-1"');
     expect(JSON.parse(updateInit.body as string)).toEqual({
       categoryId: 'cat-1',
       name: 'Olive Soap',
@@ -75,6 +81,7 @@ describe('merchantApi contract wrappers', () => {
     const [draftUrl, draftInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(draftUrl).toBe('/api/stores/cedar/merchant/products/p1/move-to-draft');
     expect(draftInit.method).toBe('POST');
+    expect(new Headers(draftInit.headers).get('If-Match')).toBe('"prod-rv-2"');
 
     const [invUrl, invInit] = fetchMock.mock.calls[2] as [string, RequestInit];
     expect(invUrl).toBe('/api/stores/cedar/merchant/products/p1/inventory');
@@ -121,12 +128,17 @@ describe('merchantApi contract wrappers', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
 
-    await merchantApi.updateCategory('cedar', 'cat-1', {
-      name: 'Ceramics',
-      slug: 'ceramics',
-      sortOrder: 2,
-      isActive: false,
-    });
+    await merchantApi.updateCategory(
+      'cedar',
+      'cat-1',
+      {
+        name: 'Ceramics',
+        slug: 'ceramics',
+        sortOrder: 2,
+        isActive: false,
+      },
+      'cat-rv-1'
+    );
 
     const createdZone = await merchantApi.createDeliveryZone('cedar', {
       name: 'West Amman',
@@ -135,16 +147,22 @@ describe('merchantApi contract wrappers', () => {
     });
     expect(createdZone.isEnabled).toBe(true);
 
-    const updatedZone = await merchantApi.updateDeliveryZone('cedar', 'z-1', {
-      name: 'West Amman',
-      flatFee: 3.0,
-      isEnabled: false,
-    });
+    const updatedZone = await merchantApi.updateDeliveryZone(
+      'cedar',
+      'z-1',
+      {
+        name: 'West Amman',
+        flatFee: 3.0,
+        isEnabled: false,
+      },
+      'zone-rv-1'
+    );
     expect(updatedZone.isEnabled).toBe(false);
 
     const [catUrl, catInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(catUrl).toBe('/api/stores/cedar/merchant/categories/cat-1');
     expect(catInit.method).toBe('PUT');
+    expect(new Headers(catInit.headers).get('If-Match')).toBe('"cat-rv-1"');
 
     const [createZoneUrl, createZoneInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(createZoneUrl).toBe('/api/stores/cedar/merchant/delivery-zones');
@@ -158,6 +176,7 @@ describe('merchantApi contract wrappers', () => {
     const [updateZoneUrl, updateZoneInit] = fetchMock.mock.calls[2] as [string, RequestInit];
     expect(updateZoneUrl).toBe('/api/stores/cedar/merchant/delivery-zones/z-1');
     expect(updateZoneInit.method).toBe('PUT');
+    expect(new Headers(updateZoneInit.headers).get('If-Match')).toBe('"zone-rv-1"');
     expect(JSON.parse(updateZoneInit.body as string)).toEqual({
       name: 'West Amman',
       flatFee: 3.0,

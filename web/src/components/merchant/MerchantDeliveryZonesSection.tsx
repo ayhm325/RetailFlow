@@ -48,8 +48,12 @@ import {
   getCurrencyMinorUnit,
   hasValidCurrencyPrecision,
 } from '@/lib/format';
-import { OperationNoticeBanner, SectionErrorState } from './MerchantFeedbackBanners';
-import { isAbortError, toApiError } from './merchant-labels';
+import {
+  ConcurrencyConflictBanner,
+  OperationNoticeBanner,
+  SectionErrorState,
+} from './MerchantFeedbackBanners';
+import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
 import { useCompactViewport } from './use-compact-viewport';
 
 export function MerchantDeliveryZonesSection({
@@ -69,6 +73,7 @@ export function MerchantDeliveryZonesSection({
   const [settledKey, setSettledKey] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [mutationError, setMutationError] = useState<ApiError | null>(null);
+  const [conflictError, setConflictError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -154,14 +159,20 @@ export function MerchantDeliveryZonesSection({
     if (busyZoneIds[zone.id]) return;
     setZoneBusy(zone.id, true);
     setMutationError(null);
+    setConflictError(null);
     setNotice(null);
 
     try {
-      const updated = await merchantApi.updateDeliveryZone(slug, zone.id, {
-        name: zone.name,
-        flatFee: zone.flatFee,
-        isEnabled: !zone.isEnabled,
-      });
+      const updated = await merchantApi.updateDeliveryZone(
+        slug,
+        zone.id,
+        {
+          name: zone.name,
+          flatFee: zone.flatFee,
+          isEnabled: !zone.isEnabled,
+        },
+        zone.version
+      );
       setZones(prev =>
         prev ? prev.map(z => (z.id === updated.id ? updated : z)) : [updated]
       );
@@ -175,7 +186,13 @@ export function MerchantDeliveryZonesSection({
             : `Disabled delivery zone "${updated.name}".`
       );
     } catch (err) {
-      setMutationError(toApiError(err, 'Failed to update delivery zone'));
+      const apiErr = toApiError(err, 'Failed to update delivery zone');
+      if (isConcurrencyConflictError(apiErr)) {
+        setConflictError(apiErr);
+        reloadZones();
+      } else {
+        setMutationError(apiErr);
+      }
     } finally {
       setZoneBusy(zone.id, false);
     }
@@ -223,6 +240,7 @@ export function MerchantDeliveryZonesSection({
 
     setValidationError(null);
     setFormApiError(null);
+    setConflictError(null);
     setSubmitting(true);
     setNotice(null);
 
@@ -245,11 +263,16 @@ export function MerchantDeliveryZonesSection({
         );
         setModalMode(null);
       } else if (editingZone) {
-        const updated = await merchantApi.updateDeliveryZone(slug, editingZone.id, {
-          name: trimmedName,
-          flatFee: parsedFee,
-          isEnabled,
-        });
+        const updated = await merchantApi.updateDeliveryZone(
+          slug,
+          editingZone.id,
+          {
+            name: trimmedName,
+            flatFee: parsedFee,
+            isEnabled,
+          },
+          editingZone.version
+        );
         setZones(prev =>
           prev ? prev.map(z => (z.id === updated.id ? updated : z)) : [updated]
         );
@@ -262,7 +285,15 @@ export function MerchantDeliveryZonesSection({
         setEditingZone(null);
       }
     } catch (err) {
-      setFormApiError(toApiError(err, 'Failed to save delivery zone'));
+      const apiErr = toApiError(err, 'Failed to save delivery zone');
+      if (isConcurrencyConflictError(apiErr)) {
+        setConflictError(apiErr);
+        setModalMode(null);
+        setEditingZone(null);
+        reloadZones();
+      } else {
+        setFormApiError(apiErr);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -302,6 +333,11 @@ export function MerchantDeliveryZonesSection({
 
   return (
     <div className="space-y-4">
+      <ConcurrencyConflictBanner
+        error={conflictError}
+        onDismiss={() => setConflictError(null)}
+        onRetryRefresh={reloadZones}
+      />
       <OperationNoticeBanner message={notice} onDismiss={() => setNotice(null)} />
       {mutationError && <ApiErrorBanner error={mutationError} />}
 

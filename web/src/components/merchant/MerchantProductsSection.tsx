@@ -363,13 +363,18 @@ export function MerchantProductsSection({
         setPage(1);
         reloadAll();
       } else if (editingProduct) {
-        const updated = await merchantApi.updateProduct(slug, editingProduct.id, {
-          categoryId: formCategoryId,
-          name: trimmedName,
-          description: trimmedDesc || null,
-          sku: trimmedSku || null,
-          price: numericPrice,
-        });
+        const updated = await merchantApi.updateProduct(
+          slug,
+          editingProduct.id,
+          {
+            categoryId: formCategoryId,
+            name: trimmedName,
+            description: trimmedDesc || null,
+            sku: trimmedSku || null,
+            price: numericPrice,
+          },
+          editingProduct.productVersion
+        );
         setProductsPage(prev =>
           prev
             ? {
@@ -387,7 +392,16 @@ export function MerchantProductsSection({
         setEditingProduct(null);
       }
     } catch (err) {
-      setFormApiError(toApiError(err, 'Failed to save product'));
+      const apiErr = toApiError(err, 'Failed to save product');
+      if (isConcurrencyConflictError(apiErr) && editingProduct) {
+        const targetId = editingProduct.id;
+        setProductModalMode(null);
+        setEditingProduct(null);
+        setConflictError(apiErr);
+        await refreshSingleOrPage(targetId);
+      } else {
+        setFormApiError(apiErr);
+      }
     } finally {
       setFormSubmitting(false);
     }
@@ -405,9 +419,9 @@ export function MerchantProductsSection({
 
     try {
       if (action === 'publish') {
-        await merchantApi.publishProduct(slug, product.id);
+        await merchantApi.publishProduct(slug, product.id, product.productVersion);
       } else {
-        await merchantApi.moveProductToDraft(slug, product.id);
+        await merchantApi.moveProductToDraft(slug, product.id, product.productVersion);
       }
       await refreshSingleOrPage(product.id);
       setNotice(
@@ -420,7 +434,13 @@ export function MerchantProductsSection({
             : `Moved "${product.name}" to Draft.`
       );
     } catch (err) {
-      setMutationError(toApiError(err, 'Failed to update product status'));
+      const apiErr = toApiError(err, 'Failed to update product status');
+      if (isConcurrencyConflictError(apiErr)) {
+        setConflictError(apiErr);
+        await refreshSingleOrPage(product.id);
+      } else {
+        setMutationError(apiErr);
+      }
     } finally {
       setProductBusy(product.id, false);
     }
@@ -434,7 +454,7 @@ export function MerchantProductsSection({
     setNotice(null);
 
     try {
-      await merchantApi.archiveProduct(slug, archiveTarget.id);
+      await merchantApi.archiveProduct(slug, archiveTarget.id, archiveTarget.productVersion);
       await refreshSingleOrPage(archiveTarget.id);
       setNotice(
         isAr
@@ -443,8 +463,15 @@ export function MerchantProductsSection({
       );
       setArchiveTarget(null);
     } catch (err) {
-      setMutationError(toApiError(err, 'Failed to archive product'));
+      const apiErr = toApiError(err, 'Failed to archive product');
+      const targetId = archiveTarget.id;
       setArchiveTarget(null);
+      if (isConcurrencyConflictError(apiErr)) {
+        setConflictError(apiErr);
+        await refreshSingleOrPage(targetId);
+      } else {
+        setMutationError(apiErr);
+      }
     } finally {
       setArchiveSubmitting(false);
       setProductBusy(archiveTarget.id, false);
