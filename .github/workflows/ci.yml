@@ -403,4 +403,47 @@ jobs:
         with:
           name: frontend-test-results
           if-no-files-found: ignore
+
+  frontend-e2e:
+    name: Frontend Browser E2E & Axe-Core (Playwright)
+    needs: frontend-quality-gates
+    if: ${{ vars.PLAYWRIGHT_E2E_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies from lockfile
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+
+      - name: Run Playwright E2E and Axe-Core suite
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ vars.PLAYWRIGHT_BASE_URL }}
+        run: npm run e2e
+
+      - name: Upload Playwright report and traces on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: frontend-e2e-diagnostics
+          if-no-files-found: ignore
+          path: |
+            web/playwright-report
+            web/test-results
           path: web/test-results/**

@@ -1,13 +1,24 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AppPreferencesContext, type AppDensity, type AppLang } from './app-preferences';
+import {
+  AppPreferencesContext,
+  LANG_STORAGE_KEY,
+  readPersistedLang,
+  type AppDensity,
+  type AppLang,
+} from './app-preferences';
 
 export function AppPreferencesProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<AppLang>('ar');
+  const [lang, setLang] = useState<AppLang>(() => readPersistedLang());
   const [density, setDensity] = useState<AppDensity>('sculpted');
 
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // Ignore storage access errors in restricted/private browsing modes.
+    }
   }, [lang]);
 
   useEffect(() => {

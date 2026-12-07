@@ -8,4 +8,7 @@ if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
 
 afterEach(() => {
   cleanup()
+  if (typeof window !== 'undefined' && window.localStorage) {
+    window.localStorage.clear()
+  }
 })

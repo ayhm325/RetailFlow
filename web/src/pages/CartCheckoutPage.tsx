@@ -304,7 +304,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
           <CardContent>
             <form onSubmit={handleCheckout} className="space-y-4">
               <div className="space-y-1.5">
-                <Label>{isAr ? 'طريقة الاستلام' : 'Fulfillment Mode'}</Label>
+                <Label htmlFor="checkoutFulfillment">{isAr ? 'طريقة الاستلام' : 'Fulfillment Mode'}</Label>
                 <Select
                   value={
                     (fulfillmentMode === FulfillmentMode.Delivery && deliveryAvailable) ||
@@ -315,7 +315,11 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
                   onValueChange={v => setFulfillmentMode(Number(v) as FulfillmentMode)}
                   disabled={!deliveryAvailable && !pickupAvailable}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger
+                    id="checkoutFulfillment"
+                    aria-label={isAr ? 'طريقة الاستلام' : 'Fulfillment Mode'}
+                    className="w-full"
+                  >
                     <SelectValue
                       placeholder={
                         !deliveryAvailable && !pickupAvailable
@@ -357,9 +361,13 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
               {fulfillmentMode === FulfillmentMode.Delivery && deliveryAvailable && (
                 <>
                   <div className="space-y-1.5">
-                    <Label>{isAr ? 'منطقة التوصيل' : 'Delivery Zone'}</Label>
+                    <Label htmlFor="checkoutZone">{isAr ? 'منطقة التوصيل' : 'Delivery Zone'}</Label>
                     <Select value={zoneId} onValueChange={setZoneId}>
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger
+                        id="checkoutZone"
+                        aria-label={isAr ? 'منطقة التوصيل' : 'Delivery Zone'}
+                        className="w-full"
+                      >
                         <SelectValue placeholder={isAr ? 'اختر المنطقة' : 'Select zone'} />
                       </SelectTrigger>
                       <SelectContent>

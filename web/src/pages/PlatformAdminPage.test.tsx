@@ -246,7 +246,7 @@ describe('PlatformAdminPage Forgot Password', () => {
     );
     expect((screen.getByLabelText('Initial Password') as HTMLInputElement).value).toBe('');
     expect(screen.queryByText(/SecretPass!99/)).toBeNull();
-    expect(localStorage.length).toBe(0);
+    expect(Object.keys(localStorage)).toEqual(['retailflow.lang']);
     expect(sessionStorage.length).toBe(0);
     expect(screen.getByRole('link', { name: /Open Merchant Workspace Route/ })).toHaveAttribute(
       'href',

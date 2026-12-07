@@ -1,0 +1,247 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+const STORE_SLUG = process.env.E2E_STORE_SLUG ?? 'cedar';
+const CUSTOMER_EMAIL = process.env.E2E_CUSTOMER_EMAIL ?? 'customer@cedar.test';
+const CUSTOMER_PASSWORD = process.env.E2E_CUSTOMER_PASSWORD ?? 'CustPassphrase!1';
+
+interface CspViolation {
+  violatedDirective: string;
+  blockedURI: string;
+  sourceFile: string;
+  lineNumber: number;
+  sample: string;
+}
+
+async function attachRuntimeMonitors(page: Page) {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+
+  page.on('console', msg => {
+    if (msg.type() === 'error') {
+      const text = msg.text();
+      if (/status of (401|403)\b/.test(text)) {
+        return;
+      }
+      consoleErrors.push(text);
+    }
+  });
+  page.on('pageerror', err => {
+    pageErrors.push(err.message);
+  });
+  await page.addInitScript(() => {
+    (window as unknown as { __cspViolations: CspViolation[] }).__cspViolations = [];
+    document.addEventListener('securitypolicyviolation', e => {
+      (window as unknown as { __cspViolations: CspViolation[] }).__cspViolations.push({
+        violatedDirective: e.violatedDirective,
+        blockedURI: e.blockedURI,
+        sourceFile: e.sourceFile,
+        lineNumber: e.lineNumber,
+        sample: e.sample,
+      });
+    });
+  });
+
+  return {
+    async assertClean() {
+      const cspViolations = await page.evaluate(
+        () => (window as unknown as { __cspViolations?: CspViolation[] }).__cspViolations ?? [],
+      );
+      expect(consoleErrors, 'Expected zero console errors').toEqual([]);
+      expect(pageErrors, 'Expected zero uncaught page errors').toEqual([]);
+      expect(cspViolations, 'Expected zero CSP violations').toEqual([]);
+    },
+  };
+}
+
+async function assertAxeClean(page: Page, contextLabel: string) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    results.violations,
+    `Axe accessibility violations on ${contextLabel}: ${JSON.stringify(results.violations, null, 2)}`,
+  ).toEqual([]);
+}
+
+async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(
+    overflow.scrollWidth,
+    `Horizontal overflow detected on ${contextLabel}: scrollWidth=${overflow.scrollWidth} > innerWidth=${overflow.innerWidth}`,
+  ).toBeLessThanOrEqual(overflow.innerWidth + 1);
+}
+
+test.describe('Customer Journey, Language Persistence, Responsive & Accessibility Gates', () => {
+  test('persists language preference across reloads and toggles RTL/LTR cleanly', async ({ page }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/s/${STORE_SLUG}`);
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+
+    await page.locator('#btnLang').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+
+    const storedLang = await page.evaluate(() => window.localStorage.getItem('retailflow.lang'));
+    expect(storedLang).toBe('en');
+
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+
+    await page.locator('#btnLang').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+
+    await monitors.assertClean();
+  });
+
+  test('passes axe-core and overflow checks on Storefront across Desktop, Tablet, and Mobile in RTL & LTR', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    const viewports = [
+      { name: 'desktop', width: 1440, height: 900 },
+      { name: 'tablet', width: 768, height: 1024 },
+      { name: 'mobile', width: 390, height: 844 },
+    ];
+
+    await page.goto(`/s/${STORE_SLUG}`);
+    await expect(page.locator('main')).toBeVisible();
+
+    for (const vp of viewports) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+
+      // Arabic RTL
+      await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+      await assertNoHorizontalOverflow(page, `storefront-${vp.name}-ar`);
+      await assertAxeClean(page, `storefront-${vp.name}-ar`);
+
+      // Switch to English LTR
+      await page.locator('#btnLang').click();
+      await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+      await assertNoHorizontalOverflow(page, `storefront-${vp.name}-en`);
+      await assertAxeClean(page, `storefront-${vp.name}-en`);
+
+      // Restore Arabic for next viewport iteration
+      await page.locator('#btnLang').click();
+    }
+
+    await monitors.assertClean();
+  });
+
+  test('supports keyboard-only dialog open/Escape focus-return and catalog sort on Storefront', async ({ page }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/s/${STORE_SLUG}`);
+
+    const detailsBtn = page.getByRole('button', { name: /التفاصيل|Details/i }).first();
+    await expect(detailsBtn).toBeVisible();
+    await detailsBtn.focus();
+    await page.keyboard.press('Enter');
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await assertAxeClean(page, 'storefront-product-dialog');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(detailsBtn).toBeFocused();
+
+    // Sort select interaction
+    const sortSelect = page.locator('select').last();
+    if (await sortSelect.isVisible()) {
+      await sortSelect.selectOption('name_desc');
+    }
+
+    await monitors.assertClean();
+  });
+
+  test('completes Customer Auth -> Cart -> COD Checkout -> Confirmation -> Orders -> Detail with zero axe violations', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 1. Store Auth
+    await page.goto(`/s/${STORE_SLUG}/auth`);
+    await assertNoHorizontalOverflow(page, 'store-auth-desktop-ar');
+    await assertAxeClean(page, 'store-auth-desktop-ar');
+
+    await page.locator('#loginEmail').fill(CUSTOMER_EMAIL);
+    await page.locator('#loginPassword').fill(CUSTOMER_PASSWORD);
+    await page.locator('form button[type="submit"]').first().click();
+    await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/?$`));
+
+    // 2. Add first product to cart and wait for cart update
+    const addButton = page.getByRole('button', { name: /أضف للسلة|Add to cart/i }).first();
+    await expect(addButton).toBeVisible();
+    await Promise.all([
+      page.waitForResponse(r => r.url().includes('/cart/items') && r.request().method() === 'PUT' && r.ok()),
+      addButton.click(),
+    ]);
+
+    // 3. Cart & COD Checkout
+    await page.getByRole('link', { name: /السلة|Cart/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/cart$`));
+    await expect(page.locator('#checkoutAddress')).toBeVisible();
+    await assertNoHorizontalOverflow(page, 'cart-checkout-desktop-ar');
+    await assertAxeClean(page, 'cart-checkout-desktop-ar');
+
+    const zoneTrigger = page.locator('#checkoutZone');
+    if (await zoneTrigger.isVisible()) {
+      await zoneTrigger.click();
+      const firstZoneOption = page.getByRole('option').first();
+      if (await firstZoneOption.isVisible()) {
+        await firstZoneOption.click();
+      }
+    }
+
+    await page.locator('#checkoutAddress').fill('Abdoun, Street 14, Building 7');
+    await page.getByRole('button', { name: /تأكيد الطلب|Place Order/i }).click();
+
+    // 4. Order Confirmation (?confirmed=1)
+    await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/orders/[^/]+\\?confirmed=1$`));
+    await assertNoHorizontalOverflow(page, 'order-confirmation-desktop-ar');
+    await assertAxeClean(page, 'order-confirmation-desktop-ar');
+
+    await page.reload();
+    await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/orders/[^/]+\\?confirmed=1$`));
+
+    // 5. Customer Orders list
+    await page.goto(`/s/${STORE_SLUG}/orders`);
+    await expect(page.locator('main')).toBeVisible();
+    await assertNoHorizontalOverflow(page, 'customer-orders-desktop-ar');
+    await assertAxeClean(page, 'customer-orders-desktop-ar');
+
+    // 6. Customer Order Details
+    const detailBtn = page.getByRole('button', { name: /التفاصيل|Details/i }).first();
+    await expect(detailBtn).toBeVisible();
+    await detailBtn.click();
+    await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/orders/[^/?]+$`));
+    await assertNoHorizontalOverflow(page, 'customer-order-detail-desktop-ar');
+    await assertAxeClean(page, 'customer-order-detail-desktop-ar');
+
+    await monitors.assertClean();
+  });
+
+  test('passes axe-core and overflow checks on Platform Console in Desktop & Mobile', async ({ page }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/platform');
+    await assertNoHorizontalOverflow(page, 'platform-desktop-ar');
+    await assertAxeClean(page, 'platform-desktop-ar');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertNoHorizontalOverflow(page, 'platform-mobile-ar');
+    await assertAxeClean(page, 'platform-mobile-ar');
+
+    await monitors.assertClean();
+  });
+});
