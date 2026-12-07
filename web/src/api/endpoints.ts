@@ -539,8 +539,8 @@ export const platformApi = {
     storeId: string,
     payload: { email: string; displayName: string; password: string }
   ) =>
-    apiRequest<void>(`/api/platform/stores/${enc(storeId)}/merchant-owner`, {
+    apiRequest<RawAuthenticatedUser>(`/api/platform/stores/${enc(storeId)}/merchant-owner`, {
       method: 'POST',
       body: payload,
-    }),
+    }).then(normalizeAuthenticatedUser),
 };
