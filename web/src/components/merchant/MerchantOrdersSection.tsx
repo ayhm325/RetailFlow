@@ -70,6 +70,7 @@ import {
   toApiError,
 } from './merchant-labels';
 import { useCompactViewport } from './use-compact-viewport';
+import { MerchantOrderRecoveryPanel } from './MerchantOrderRecoveryPanel';
 
 const ORDERS_PAGE_SIZE = 20;
 const MAX_REASON_LENGTH = 500;
@@ -1294,6 +1295,21 @@ export function MerchantOrdersSection({
                   </div>
                 </div>
               )}
+              <MerchantOrderRecoveryPanel
+                slug={slug}
+                order={detailsOrder}
+                onOrderUpdated={updated => {
+                  setDetailsOrder(updated);
+                  setOrdersPage(prev =>
+                    prev
+                      ? {
+                          ...prev,
+                          items: prev.items.map(o => (o.id === updated.id ? updated : o)),
+                        }
+                      : prev
+                  );
+                }}
+              />
             </div>
           )}
         </DialogContent>

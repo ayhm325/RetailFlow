@@ -1,6 +1,7 @@
 import { apiRequest } from './client';
 import {
   AppRole,
+  type AddProductImageCommand,
   type AdvanceFulfillmentCommand,
   type AuthMessageResponse,
   type AuthenticatedUserDto,
@@ -19,6 +20,7 @@ import {
   type MerchantDeliveryZoneDto,
   type MerchantPagedProductsDto,
   type MerchantProductDto,
+  type MerchantProductImageDto,
   type OrderDto,
   type PagedOrdersResponse,
   type PlatformStoreDto,
@@ -26,9 +28,14 @@ import {
   type PublicDeliveryZonesResponse,
   type PublicStoreIdentityDto,
   type ResetPasswordCommand,
+  type ResolveInventoryDispositionRequest,
   type UpdateCategoryCommand,
+  type UpdateDeliveryDestinationCommand,
   type UpdateDeliveryZoneCommand,
+  type UpdateFulfillmentOptionsCommand,
   type UpdateProductCommand,
+  type UpdateStoreAddressesCommand,
+  type UpdateStoreBrandingCommand,
 } from './contracts';
 
 const enc = (value: string) => encodeURIComponent(value.trim());
@@ -184,6 +191,9 @@ export const customerApi = {
       { signal }
     );
   },
+
+  getOrder: (slug: string, orderId: string, signal?: AbortSignal) =>
+    apiRequest<OrderDto>(`/api/stores/${enc(slug)}/orders/${enc(orderId)}`, { signal }),
 
   cancelOrder: (slug: string, orderId: string, reason?: string, version?: string) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/orders/${enc(orderId)}/cancel`, {
@@ -359,6 +369,117 @@ export const merchantApi = {
         method: 'PUT',
         body: payload,
         headers: version ? { 'If-Match': `"${version}"` } : undefined,
+      }
+    ),
+
+  updateBranding: (slug: string, payload: UpdateStoreBrandingCommand) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/branding`, {
+      method: 'PUT',
+      body: payload,
+    }),
+
+  updateAddresses: (slug: string, payload: UpdateStoreAddressesCommand) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/addresses`, {
+      method: 'PUT',
+      body: payload,
+    }),
+
+  updateFulfillmentOptions: (slug: string, payload: UpdateFulfillmentOptionsCommand) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/fulfillment-options`, {
+      method: 'PUT',
+      body: payload,
+    }),
+
+  addProductImage: (slug: string, productId: string, payload: AddProductImageCommand) =>
+    apiRequest<MerchantProductImageDto>(
+      `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/images`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    ),
+
+  removeProductImage: (slug: string, productId: string, imageId: string) =>
+    apiRequest<void>(
+      `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/images/${enc(imageId)}`,
+      {
+        method: 'DELETE',
+      }
+    ),
+
+  updateDeliveryDestination: (
+    slug: string,
+    orderId: string,
+    payload: UpdateDeliveryDestinationCommand,
+    version: string
+  ) =>
+    apiRequest<OrderDto>(
+      `/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/delivery/destination`,
+      {
+        method: 'PUT',
+        body: payload,
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  resolveDeliveryCorrection: (
+    slug: string,
+    orderId: string,
+    resolutionNote: string,
+    version: string
+  ) =>
+    apiRequest<OrderDto>(
+      `/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/delivery/correction`,
+      {
+        method: 'POST',
+        body: { resolutionNote },
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  retryDelivery: (
+    slug: string,
+    orderId: string,
+    note: string | null | undefined,
+    idempotencyKey: string,
+    version: string
+  ) =>
+    apiRequest<OrderDto>(
+      `/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/delivery/retry`,
+      {
+        method: 'POST',
+        body: { note: note ?? null },
+        headers: {
+          'If-Match': `"${version}"`,
+          'Idempotency-Key': idempotencyKey,
+        },
+      }
+    ),
+
+  cancelOrderByMerchant: (
+    slug: string,
+    orderId: string,
+    reason: string,
+    version: string
+  ) =>
+    apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/cancel`, {
+      method: 'POST',
+      body: { reason },
+      headers: { 'If-Match': `"${version}"` },
+    }),
+
+  resolveInventoryDisposition: (
+    slug: string,
+    orderId: string,
+    payload: ResolveInventoryDispositionRequest,
+    version: string
+  ) =>
+    apiRequest<OrderDto>(
+      `/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/inventory-disposition/resolve`,
+      {
+        method: 'POST',
+        body: payload,
+        headers: { 'If-Match': `"${version}"` },
       }
     ),
 };

@@ -8,6 +8,7 @@ export type ParsedRoute =
   | { kind: 'store-reset-password'; slug: string }
   | { kind: 'cart'; slug: string }
   | { kind: 'orders'; slug: string }
+  | { kind: 'order-detail'; slug: string; orderId: string }
   | { kind: 'merchant'; slug: string; section: string }
   | { kind: 'platform' }
   | { kind: 'platform-confirm-email' }
@@ -35,7 +36,10 @@ export function parseRoute(pathname: string): ParsedRoute {
     if (segments[2] === 'confirm-email') return { kind: 'store-confirm-email', slug };
     if (segments[2] === 'reset-password') return { kind: 'store-reset-password', slug };
     if (segments[2] === 'cart' || segments[2] === 'checkout') return { kind: 'cart', slug };
-    if (segments[2] === 'orders') return { kind: 'orders', slug };
+    if (segments[2] === 'orders') {
+      if (segments[3]) return { kind: 'order-detail', slug, orderId: decodeURIComponent(segments[3]) };
+      return { kind: 'orders', slug };
+    }
     if (segments[2] === 'merchant') {
       return { kind: 'merchant', slug, section: segments[3] || 'overview' };
     }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Package, Search } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Mail, MapPin, Package, Phone, RotateCcw, Search, XCircle } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type {
   AuthenticatedUserDto,
@@ -11,6 +11,7 @@ import type {
 } from '@/api/contracts';
 import { customerApi, storePublicApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { ProductImage } from '@/components/shared/ProductImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -51,9 +52,17 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
   const [error, setError] = useState<ApiError | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [detail, setDetail] = useState<CatalogProductDetailsDto | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [addingId, setAddingId] = useState<string | null>(null);
-  const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}`;
+  const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${reloadTick}`;
   const loading = settledKey !== queryKey;
+
+  const safePrimaryColor =
+    store?.primaryColor && /^#[0-9a-fA-F]{3,8}$/.test(store.primaryColor.trim())
+      ? store.primaryColor.trim()
+      : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,7 +104,7 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
         if (!controller.signal.aborted) setSettledKey(queryKey);
       });
     return () => controller.abort();
-  }, [slug, page, search, categorySlug, sort, queryKey]);
+  }, [slug, page, search, categorySlug, sort, reloadTick, queryKey]);
 
   const handleAddToCart = async (productId: string) => {
     if (!user) {
@@ -118,19 +127,55 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
   const openDetails = async (productId: string) => {
     try {
       const res = await storePublicApi.getProductDetails(slug, productId);
+      setGalleryIndex(0);
       setDetail(res);
     } catch (err) {
       setError(err as ApiError);
     }
   };
 
+  const sortedGalleryImages = detail
+    ? [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)
+    : [];
+  const activeGalleryImage = sortedGalleryImages[galleryIndex] ?? null;
+  const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || sort !== 'newest');
+
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
       {store && (
-        <Card interactive>
+        <Card
+          interactive
+          style={safePrimaryColor ? { borderTopWidth: '4px', borderTopColor: safePrimaryColor } : undefined}
+        >
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-xl">{store.storeName}</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                {store.logoUrl && !logoFailed ? (
+                  <img
+                    src={store.logoUrl}
+                    alt={store.storeName}
+                    onError={() => setLogoFailed(true)}
+                    className="size-12 rounded-[var(--radius-control)] border border-border object-cover"
+                  />
+                ) : (
+                  <div
+                    className="flex size-12 items-center justify-center rounded-[var(--radius-control)] border border-border bg-primary/10 text-base font-bold text-primary"
+                    style={safePrimaryColor ? { backgroundColor: `${safePrimaryColor}1a`, color: safePrimaryColor } : undefined}
+                    aria-hidden="true"
+                  >
+                    {store.storeName.trim().slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <CardTitle className="text-xl">{store.storeName}</CardTitle>
+                  {store.publicAddress && (
+                    <CardDescription className="mt-0.5 flex items-center gap-1">
+                      <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{store.publicAddress}</span>
+                    </CardDescription>
+                  )}
+                </div>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {store.deliveryEnabled && (
                   <Badge variant="success">{isAr ? 'توصيل متاح' : 'Delivery Enabled'}</Badge>
@@ -143,12 +188,42 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
                 </Badge>
               </div>
             </div>
-            {store.publicAddress && <CardDescription>{store.publicAddress}</CardDescription>}
+            {(store.contactEmail || store.contactPhone) && (
+              <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
+                {store.contactPhone && (
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="size-3.5" aria-hidden="true" />
+                    <bdi dir="ltr">{store.contactPhone}</bdi>
+                  </span>
+                )}
+                {store.contactEmail && (
+                  <span className="inline-flex items-center gap-1">
+                    <Mail className="size-3.5" aria-hidden="true" />
+                    <bdi dir="ltr">{store.contactEmail}</bdi>
+                  </span>
+                )}
+              </div>
+            )}
           </CardHeader>
         </Card>
       )}
 
       <ApiErrorBanner error={error} />
+      {error && (
+        <div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setError(null);
+              setReloadTick(t => t + 1);
+            }}
+          >
+            <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
+            {isAr ? 'إعادة المحاولة' : 'Retry'}
+          </Button>
+        </div>
+      )}
       {feedback && (
         <div
           role="status"
@@ -205,6 +280,7 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
             <SelectItem value="price_asc">{isAr ? 'السعر: الأقل أولاً' : 'Price: Low to High'}</SelectItem>
             <SelectItem value="price_desc">{isAr ? 'السعر: الأعلى أولاً' : 'Price: High to Low'}</SelectItem>
             <SelectItem value="name_asc">{isAr ? 'الاسم: أ-ي' : 'Name: A-Z'}</SelectItem>
+            <SelectItem value="name_desc">{isAr ? 'الاسم: ي-أ' : 'Name: Z-A'}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -217,11 +293,31 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
         </div>
       ) : !products || products.items.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-muted-foreground">
             <Package className="size-8" aria-hidden="true" />
             <p className="font-medium">
-              {isAr ? 'لا توجد منتجات مطابقة حالياً.' : 'No matching products found.'}
+              {hasActiveFilters
+                ? isAr
+                  ? 'لا توجد منتجات تطابق بحثك أو التصنيف المحدد.'
+                  : 'No products match your current search or filter.'
+                : isAr
+                  ? 'لا توجد منتجات منشورة في هذا المتجر حالياً.'
+                  : 'No published products are available in this store yet.'}
             </p>
+            {hasActiveFilters && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSearch('');
+                  setCategorySlug('all');
+                  setSort('newest');
+                  setPage(1);
+                }}
+              >
+                {isAr ? 'مسح الفلاتر' : 'Clear Filters'}
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -229,10 +325,21 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {products.items.map(item => (
               <Card key={item.id} interactive className="justify-between">
-                <CardHeader>
+                <CardHeader className="space-y-3">
+                  <ProductImage
+                    src={item.primaryImageUrl}
+                    alt={item.name}
+                    emptyLabel={isAr ? 'لا توجد صورة' : 'No image'}
+                    unavailableLabel={isAr ? 'تعذر تحميل الصورة' : 'Image unavailable'}
+                  />
                   <div className="flex items-start justify-between gap-2">
                     <CardTitle className="text-base">{item.name}</CardTitle>
-                    <Badge variant={item.isAvailable ? 'success' : 'warning'}>
+                    <Badge variant={item.isAvailable ? 'success' : 'warning'} className="shrink-0 gap-1">
+                      {item.isAvailable ? (
+                        <CheckCircle2 className="size-3" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="size-3" aria-hidden="true" />
+                      )}
                       {item.isAvailable
                         ? isAr
                           ? 'متوفر'
@@ -306,6 +413,66 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
                 <DialogDescription>{detail.categoryName}</DialogDescription>
               </DialogHeader>
               <div className="space-y-3 text-sm">
+                <ProductImage
+                  src={activeGalleryImage?.imageUrl}
+                  alt={activeGalleryImage?.altText?.trim() || detail.name}
+                  emptyLabel={isAr ? 'لا توجد صور لهذا المنتج' : 'No images for this product'}
+                  unavailableLabel={isAr ? 'تعذر تحميل الصورة' : 'Image unavailable'}
+                />
+                {sortedGalleryImages.length > 1 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label={isAr ? 'الصورة السابقة' : 'Previous image'}
+                        onClick={() =>
+                          setGalleryIndex(i => (i - 1 + sortedGalleryImages.length) % sortedGalleryImages.length)
+                        }
+                      >
+                        <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+                      </Button>
+                      <span className="text-xs text-muted-foreground">
+                        {formatNumber(galleryIndex + 1, locale)} / {formatNumber(sortedGalleryImages.length, locale)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label={isAr ? 'الصورة التالية' : 'Next image'}
+                        onClick={() => setGalleryIndex(i => (i + 1) % sortedGalleryImages.length)}
+                      >
+                        <ChevronRight className="size-4 rtl:rotate-180" aria-hidden="true" />
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {sortedGalleryImages.map((img, idx) => (
+                        <button
+                          key={`${img.imageUrl}-${idx}`}
+                          type="button"
+                          onClick={() => setGalleryIndex(idx)}
+                          aria-label={
+                            img.altText?.trim() ||
+                            (isAr ? `عرض الصورة ${formatNumber(idx + 1, locale)}` : `View image ${idx + 1}`)
+                          }
+                          aria-pressed={idx === galleryIndex}
+                          className={`size-12 overflow-hidden rounded-[var(--radius-control)] border transition ${
+                            idx === galleryIndex
+                              ? 'border-primary ring-2 ring-primary/30'
+                              : 'border-border opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <img
+                            src={img.imageUrl}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {detail.sku && (
                   <p className="text-muted-foreground">
                     SKU: <bdi dir="ltr">{detail.sku}</bdi>

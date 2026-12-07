@@ -1,4 +1,4 @@
-import { FolderTree, Home, MapPin, Package, ShoppingCart, ShieldAlert } from 'lucide-react';
+import { FolderTree, Home, MapPin, Package, Settings, ShoppingCart, ShieldAlert } from 'lucide-react';
 import {
   AppRole,
   type AuthenticatedUserDto,
@@ -9,13 +9,20 @@ import { MerchantDeliveryZonesSection } from '@/components/merchant/MerchantDeli
 import { MerchantOrdersSection } from '@/components/merchant/MerchantOrdersSection';
 import { MerchantOverviewSection } from '@/components/merchant/MerchantOverviewSection';
 import { MerchantProductsSection } from '@/components/merchant/MerchantProductsSection';
+import { MerchantSettingsSection } from '@/components/merchant/MerchantSettingsSection';
 import { MerchantSidebar, type MerchantNavItem } from '@/components/navigation/MerchantSidebar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 
-export type MerchantSectionId = 'overview' | 'orders' | 'products' | 'categories' | 'zones';
+export type MerchantSectionId =
+  | 'overview'
+  | 'orders'
+  | 'products'
+  | 'categories'
+  | 'zones'
+  | 'settings';
 
 const VALID_SECTIONS = new Set<MerchantSectionId>([
   'overview',
@@ -23,6 +30,7 @@ const VALID_SECTIONS = new Set<MerchantSectionId>([
   'products',
   'categories',
   'zones',
+  'settings',
 ]);
 
 function normalizeSection(raw: string): MerchantSectionId {
@@ -155,6 +163,12 @@ export function MerchantDashboardPage({
       href: `${base}/zones`,
       icon: MapPin,
     },
+    {
+      id: 'settings',
+      label: isAr ? 'إعدادات المتجر' : 'Store Settings',
+      href: `${base}/settings`,
+      icon: Settings,
+    },
   ];
 
   return (
@@ -211,6 +225,15 @@ export function MerchantDashboardPage({
         {activeSection === 'zones' && (
           <MerchantDeliveryZonesSection
             key={`zones:${slug}`}
+            slug={slug}
+            store={store}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'settings' && (
+          <MerchantSettingsSection
+            key={`settings:${slug}`}
             slug={slug}
             store={store}
             onNavigate={onNavigate}

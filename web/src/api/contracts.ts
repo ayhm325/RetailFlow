@@ -429,6 +429,55 @@ export interface UpdateDeliveryZoneCommand {
   name?: string | null;
 }
 
+export interface UpdateStoreBrandingCommand {
+  name: string;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+}
+
+export interface UpdateStoreAddressesCommand {
+  publicAddress?: string | null;
+  fulfillmentAddress?: string | null;
+}
+
+export interface UpdateFulfillmentOptionsCommand {
+  deliveryEnabled: boolean;
+  pickupEnabled: boolean;
+}
+
+export interface AddProductImageCommand {
+  imageUrl: string;
+  sortOrder?: number;
+  altText?: string | null;
+}
+
+export interface MerchantProductImageDto {
+  id: string;
+  storeId: string;
+  productId: string;
+  imageUrl: string;
+  altText: string | null;
+  sortOrder: number;
+}
+
+export interface UpdateDeliveryDestinationCommand {
+  deliveryZoneId: string;
+  deliveryAddress: string;
+}
+
+export interface OrderItemDispositionRequest {
+  orderItemId: string;
+  disposition: ReturnDisposition;
+  note?: string | null;
+}
+
+export interface ResolveInventoryDispositionRequest {
+  fulfillmentAttemptId: string;
+  items: OrderItemDispositionRequest[];
+}
+
 export interface MerchantDeliveryZoneDto {
   id: string;
   storeId: string;

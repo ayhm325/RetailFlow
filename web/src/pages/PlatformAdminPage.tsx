@@ -1,6 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { ExternalLink, Info, UserPlus } from 'lucide-react';
 import type { ApiError } from '@/api/client';
-import { AppRole, StoreType, type AuthenticatedUserDto } from '@/api/contracts';
+import {
+  AppRole,
+  StoreType,
+  type AuthenticatedUserDto,
+  type PlatformStoreDto,
+} from '@/api/contracts';
 import { platformApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
@@ -37,6 +43,12 @@ export function PlatformAdminPage() {
   const [deliveryEnabled, setDeliveryEnabled] = useState(true);
   const [pickupEnabled, setPickupEnabled] = useState(false);
   const [targetStoreId, setTargetStoreId] = useState('');
+  const [provisionedStore, setProvisionedStore] = useState<PlatformStoreDto | null>(null);
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerDisplayName, setOwnerDisplayName] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
+  const [assigningOwner, setAssigningOwner] = useState(false);
+  const [ownerAssignedSlug, setOwnerAssignedSlug] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | string | null>(null);
 
@@ -136,11 +148,45 @@ export function PlatformAdminPage() {
         pickupEnabled: effectivePickup,
       });
       setTargetStoreId(created.id);
+      setProvisionedStore(created);
+      setOwnerAssignedSlug(null);
       setStatusMsg(`${isAr ? 'تم إنشاء المتجر:' : 'Created store:'} ${created.slug} (${created.id})`);
       setStoreName('');
       setStoreSlug('');
     } catch (err) {
       setError(err as ApiError);
+    }
+  };
+
+  const handleAssignOwner = async (e: FormEvent) => {
+    e.preventDefault();
+    const id = targetStoreId.trim();
+    if (!id || !ownerEmail.trim() || !ownerDisplayName.trim() || !ownerPassword) return;
+    setAssigningOwner(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await platformApi.assignMerchantOwner(id, {
+        email: ownerEmail.trim(),
+        displayName: ownerDisplayName.trim(),
+        password: ownerPassword,
+      });
+      // Immediately clear sensitive password from memory/input
+      setOwnerPassword('');
+      setOwnerEmail('');
+      setOwnerDisplayName('');
+      if (provisionedStore && provisionedStore.id === id) {
+        setOwnerAssignedSlug(provisionedStore.slug);
+      }
+      setStatusMsg(
+        isAr
+          ? 'تم تعيين مالك المتجر بنجاح وإرسال رسالة تأكيد البريد الإلكتروني.'
+          : 'Merchant owner assigned. Email confirmation is required before first login.'
+      );
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      setAssigningOwner(false);
     }
   };
 
@@ -411,8 +457,13 @@ export function PlatformAdminPage() {
                 size="sm"
                 disabled={!targetStoreId.trim()}
                 onClick={async () => {
-                  await platformApi.approveStore(targetStoreId.trim());
-                  setStatusMsg(isAr ? 'تمت الموافقة على المتجر.' : 'Store approved.');
+                  setError(null);
+                  try {
+                    await platformApi.approveStore(targetStoreId.trim());
+                    setStatusMsg(isAr ? 'تمت الموافقة على المتجر.' : 'Store approved.');
+                  } catch (err) {
+                    setError(err as ApiError);
+                  }
                 }}
               >
                 {isAr ? 'اعتماد' : 'Approve'}
@@ -422,8 +473,13 @@ export function PlatformAdminPage() {
                 variant="outline"
                 disabled={!targetStoreId.trim()}
                 onClick={async () => {
-                  await platformApi.suspendStore(targetStoreId.trim());
-                  setStatusMsg(isAr ? 'تم تعليق المتجر.' : 'Store suspended.');
+                  setError(null);
+                  try {
+                    await platformApi.suspendStore(targetStoreId.trim());
+                    setStatusMsg(isAr ? 'تم تعليق المتجر.' : 'Store suspended.');
+                  } catch (err) {
+                    setError(err as ApiError);
+                  }
                 }}
               >
                 {isAr ? 'تعليق' : 'Suspend'}
@@ -433,13 +489,116 @@ export function PlatformAdminPage() {
                 variant="destructive"
                 disabled={!targetStoreId.trim()}
                 onClick={async () => {
-                  await platformApi.rejectStore(targetStoreId.trim());
-                  setStatusMsg(isAr ? 'تم رفض المتجر.' : 'Store rejected.');
+                  setError(null);
+                  try {
+                    await platformApi.rejectStore(targetStoreId.trim());
+                    setStatusMsg(isAr ? 'تم رفض المتجر.' : 'Store rejected.');
+                  } catch (err) {
+                    setError(err as ApiError);
+                  }
                 }}
               >
                 {isAr ? 'رفض' : 'Reject'}
               </Button>
             </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserPlus className="size-4 text-primary" aria-hidden="true" />
+              <span>{isAr ? 'تعيين مالك المتجر وتسليمه' : 'Assign Merchant Owner & Handoff'}</span>
+            </CardTitle>
+            <CardDescription>
+              {isAr
+                ? 'اربط المتجر بحساب مالك المتجر (MerchantOwner). لا يتم حفظ كلمة المرور في المتصفح.'
+                : 'Provision a MerchantOwner account for the target store. Credentials are never retained in browser state.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <form onSubmit={handleAssignOwner} className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="pOwnerEmail">{isAr ? 'بريد المالك' : 'Owner Email'}</Label>
+                <Input
+                  id="pOwnerEmail"
+                  type="email"
+                  dir="ltr"
+                  value={ownerEmail}
+                  onChange={e => setOwnerEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pOwnerDisplayName">{isAr ? 'اسم العرض' : 'Display Name'}</Label>
+                <Input
+                  id="pOwnerDisplayName"
+                  value={ownerDisplayName}
+                  onChange={e => setOwnerDisplayName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="pOwnerPassword">{isAr ? 'كلمة المرور الأولية' : 'Initial Password'}</Label>
+                <Input
+                  id="pOwnerPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  value={ownerPassword}
+                  onChange={e => setOwnerPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={assigningOwner || !targetStoreId.trim()}
+              >
+                {assigningOwner
+                  ? isAr
+                    ? 'جارٍ التعيين...'
+                    : 'Assigning Owner...'
+                  : isAr
+                    ? 'تعيين مالك المتجر'
+                    : 'Assign Merchant Owner'}
+              </Button>
+            </form>
+
+            {ownerAssignedSlug && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg p-3 text-xs">
+                <span className="font-semibold text-ok-ink">
+                  {isAr ? `جاهز للتسليم: /s/${ownerAssignedSlug}/merchant` : `Ready for handoff: /s/${ownerAssignedSlug}/merchant`}
+                </span>
+                <a
+                  href={`/s/${encodeURIComponent(ownerAssignedSlug)}/merchant`}
+                  className="inline-flex items-center gap-1 font-semibold text-primary underline"
+                >
+                  <span>{isAr ? 'فتح لوحة التاجر' : 'Open Merchant Workspace'}</span>
+                  <ExternalLink className="size-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Info className="size-4 text-primary" aria-hidden="true" />
+              <span>{isAr ? 'قائمة المتاجر وإدارة المستخدمين' : 'Store Queue & User Administration'}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm text-muted-foreground">
+            <p>
+              {isAr
+                ? 'تتطلب قائمة المتاجر والبحث والترقيم وإدارة المستخدمين عقود استعلام خلفية غير متوفرة حالياً في PlatformAdminEndpoints (DG-07 / DG-09).'
+                : 'A searchable/paged store review queue and user directory require backend query endpoints not yet exposed in PlatformAdminEndpoints (DG-07 / DG-09).'}
+            </p>
+            <Badge variant="outline">
+              {isAr ? 'بانتظار عقد Backend List/Query' : 'Pending Backend List/Query Contract'}
+            </Badge>
           </CardContent>
         </Card>
       </div>

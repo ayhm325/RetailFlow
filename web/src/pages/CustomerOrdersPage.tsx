@@ -16,6 +16,14 @@ import {
 } from '@/components/ui/table';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import {
+  getFulfillmentStatusLabel,
+  getFulfillmentStatusVariant,
+  getOrderStatusLabel,
+  getOrderStatusVariant,
+  getPaymentStatusLabel,
+  getPaymentStatusVariant,
+} from '@/lib/order-labels';
 
 export function CustomerOrdersPage({
   slug,
@@ -100,7 +108,9 @@ export function CustomerOrdersPage({
                   <TableRow>
                     <TableHead>{isAr ? 'رقم الطلب' : 'Order #'}</TableHead>
                     <TableHead>{isAr ? 'التاريخ' : 'Date'}</TableHead>
-                    <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                    <TableHead>{isAr ? 'حالة الطلب' : 'Order'}</TableHead>
+                    <TableHead>{isAr ? 'التنفيذ' : 'Fulfillment'}</TableHead>
+                    <TableHead>{isAr ? 'الدفع' : 'Payment'}</TableHead>
                     <TableHead>{isAr ? 'الإجمالي' : 'Total'}</TableHead>
                     <TableHead />
                   </TableRow>
@@ -113,26 +123,53 @@ export function CustomerOrdersPage({
                       </TableCell>
                       <TableCell>{formatDateTime(new Date(o.createdAtUtc), locale)}</TableCell>
                       <TableCell>
-                        <Badge variant={o.orderStatus === OrderStatus.Completed ? 'success' : 'outline'}>
-                          {o.orderStatus}
+                        <Badge variant={getOrderStatusVariant(o.orderStatus)}>
+                          {getOrderStatusLabel(o.orderStatus, isAr)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={getFulfillmentStatusVariant(o.fulfillmentStatus)}>
+                          {getFulfillmentStatusLabel(o.fulfillmentStatus, isAr)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={getPaymentStatusVariant(o.paymentStatus)}>
+                          {getPaymentStatusLabel(o.paymentStatus, isAr)}
                         </Badge>
                       </TableCell>
                       <TableCell>
                         {formatNumber(o.total, locale)} <bdi dir="ltr">{o.currencyCode}</bdi>
                       </TableCell>
                       <TableCell>
-                        {o.orderStatus === OrderStatus.Pending && (
+                        <div className="flex flex-wrap gap-2">
                           <Button
                             size="sm"
-                            variant="destructive"
-                            onClick={async () => {
-                              await customerApi.cancelOrder(slug, o.id, undefined, o.version);
-                              setReloadTick(t => t + 1);
-                            }}
+                            variant="outline"
+                            onClick={() =>
+                              onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(o.id)}`)
+                            }
                           >
-                            {isAr ? 'إلغاء' : 'Cancel'}
+                            {isAr ? 'التفاصيل' : 'Details'}
                           </Button>
-                        )}
+                          {o.orderStatus === OrderStatus.Pending && (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={async () => {
+                                setError(null);
+                                try {
+                                  await customerApi.cancelOrder(slug, o.id, undefined, o.version);
+                                  setReloadTick(t => t + 1);
+                                } catch (err) {
+                                  setError(err as ApiError);
+                                  setReloadTick(t => t + 1);
+                                }
+                              }}
+                            >
+                              {isAr ? 'إلغاء' : 'Cancel'}
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}

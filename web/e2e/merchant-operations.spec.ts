@@ -121,7 +121,7 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
     const monitors = await attachRuntimeMonitors(page);
     await loginAsMerchant(page);
 
-    const sections = ['overview', 'orders', 'products', 'categories', 'zones'] as const;
+    const sections = ['overview', 'orders', 'products', 'categories', 'zones', 'settings'] as const;
     const viewports = [
       { width: 1440, height: 900 },
       { width: 1024, height: 768 },
@@ -187,6 +187,42 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
     await page.goto(`/s/${STORE_B_SLUG}`);
     const banner = page.getByTestId('tenant-mismatch-banner');
     await expect(banner).toBeVisible();
+
+    await monitors.assertClean();
+  });
+
+  test('audits public Storefront, Store Auth, and Platform Console with axe-core in RTL & LTR', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    const publicRoutes = [`/s/${STORE_SLUG}`, `/s/${STORE_SLUG}/auth`, '/platform'] as const;
+
+    for (const routePath of publicRoutes) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(routePath);
+      await page.waitForLoadState('networkidle');
+
+      await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+      const rtlAxe = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+      expect(rtlAxe.violations, `RTL axe violations on ${routePath}`).toEqual([]);
+
+      await page.locator('#btnLang').click();
+      await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+      const ltrAxe = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+      expect(ltrAxe.violations, `LTR axe violations on ${routePath}`).toEqual([]);
+
+      await page.locator('#btnLang').click();
+
+      await page.setViewportSize({ width: 360, height: 800 });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `Horizontal overflow on ${routePath} at 360x800`).toBeLessThanOrEqual(0);
+    }
 
     await monitors.assertClean();
   });

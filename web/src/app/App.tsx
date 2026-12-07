@@ -17,6 +17,9 @@ const CartCheckoutPage = lazy(() =>
 const CustomerOrdersPage = lazy(() =>
   import('@/pages/CustomerOrdersPage').then(m => ({ default: m.CustomerOrdersPage }))
 );
+const CustomerOrderDetailPage = lazy(() =>
+  import('@/pages/CustomerOrderDetailPage').then(m => ({ default: m.CustomerOrderDetailPage }))
+);
 const EmailConfirmationPage = lazy(() =>
   import('@/pages/EmailConfirmationPage').then(m => ({ default: m.EmailConfirmationPage }))
 );
@@ -46,6 +49,7 @@ function AppShell() {
     route.kind === 'store-reset-password' ||
     route.kind === 'cart' ||
     route.kind === 'orders' ||
+    route.kind === 'order-detail' ||
     route.kind === 'merchant'
       ? route.slug
       : null;
@@ -131,11 +135,25 @@ function AppShell() {
         )}
 
         {route.kind === 'cart' && (
-          <CartCheckoutPage slug={route.slug} user={session.user} onNavigate={navigate} />
+          <CartCheckoutPage
+            slug={route.slug}
+            store={session.store}
+            user={session.user}
+            onNavigate={navigate}
+          />
         )}
 
         {route.kind === 'orders' && (
           <CustomerOrdersPage slug={route.slug} user={session.user} onNavigate={navigate} />
+        )}
+
+        {route.kind === 'order-detail' && (
+          <CustomerOrderDetailPage
+            slug={route.slug}
+            orderId={route.orderId}
+            user={session.user}
+            onNavigate={navigate}
+          />
         )}
 
         {route.kind === 'merchant' && (

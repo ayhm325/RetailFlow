@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Boxes, Edit3, Plus, RefreshCw } from 'lucide-react';
+import { Boxes, Edit3, ImagePlus, Plus, RefreshCw } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   ProductStatus,
@@ -66,6 +66,7 @@ import {
   toApiError,
 } from './merchant-labels';
 import { useCompactViewport } from './use-compact-viewport';
+import { ProductMediaDialog } from './ProductMediaDialog';
 
 const PRODUCTS_PAGE_SIZE = 20;
 
@@ -119,6 +120,7 @@ export function MerchantProductsSection({
 
   // Inventory Update Dialog State
   const [inventoryTarget, setInventoryTarget] = useState<MerchantProductDto | null>(null);
+  const [mediaTarget, setMediaTarget] = useState<MerchantProductDto | null>(null);
   const [inventoryOnHandInput, setInventoryOnHandInput] = useState('');
   const [inventoryValidationError, setInventoryValidationError] = useState<string | null>(null);
   const [inventoryApiError, setInventoryApiError] = useState<ApiError | null>(null);
@@ -585,6 +587,16 @@ export function MerchantProductsSection({
         >
           <Boxes className="size-3.5" aria-hidden="true" />
           <span>{isAr ? 'تحديث المخزون' : 'Inventory'}</span>
+        </Button>
+
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={isBusy}
+          onClick={() => setMediaTarget(product)}
+        >
+          <ImagePlus className="size-3.5" aria-hidden="true" />
+          <span>{isAr ? 'الصور' : 'Media'}</span>
         </Button>
 
         {product.status === ProductStatus.Draft && (
@@ -1285,6 +1297,11 @@ export function MerchantProductsSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ProductMediaDialog
+        slug={slug}
+        product={mediaTarget}
+        onClose={() => setMediaTarget(null)}
+      />
     </div>
   );
 }
