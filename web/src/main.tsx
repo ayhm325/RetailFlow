@@ -1,7 +1,13 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
+import { setNonce } from 'get-nonce'
 import App from './app/App.tsx'
 import './styles/index.css'
+
+const cspNonce = document.querySelector('meta[name="csp-nonce"]')?.getAttribute('content')
+if (cspNonce) {
+  setNonce(cspNonce)
+}
 
 const previewKind = import.meta.env.DEV
   ? new URLSearchParams(window.location.search).get('preview')

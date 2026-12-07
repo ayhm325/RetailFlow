@@ -5,10 +5,43 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 
+const DialogTriggerElementContext = React.createContext<
+  React.MutableRefObject<HTMLElement | null> | null
+>(null)
+
 function Dialog({
+  open,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  const triggerElementRef = React.useRef<HTMLElement | null>(null)
+  const wasOpenRef = React.useRef(Boolean(open))
+
+  React.useEffect(() => {
+    const isOpen = Boolean(open)
+    if (isOpen && !wasOpenRef.current) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active !== document.body) {
+        triggerElementRef.current = active
+      }
+    } else if (!isOpen && wasOpenRef.current) {
+      const target = triggerElementRef.current
+      triggerElementRef.current = null
+      if (target && target.isConnected) {
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body || document.activeElement === null) {
+            target.focus()
+          }
+        })
+      }
+    }
+    wasOpenRef.current = isOpen
+  }, [open])
+
+  return (
+    <DialogTriggerElementContext.Provider value={triggerElementRef}>
+      <DialogPrimitive.Root data-slot="dialog" open={open} {...props} />
+    </DialogTriggerElementContext.Provider>
+  )
 }
 
 function DialogTrigger({

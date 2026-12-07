@@ -113,7 +113,7 @@ export function AppHeader({
           <div
             id="btnLang"
             role="group"
-            aria-label={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
+            aria-label={isAr ? 'EN Switch to English' : 'AR التبديل إلى العربية'}
             className="inline-flex items-center"
             onClick={e => {
               if (e.target === e.currentTarget) {
@@ -125,13 +125,12 @@ export function AppHeader({
               items={[
                 {
                   label: isAr ? 'EN' : 'AR',
-                  ariaLabel: isAr ? 'Switch to English' : 'التبديل إلى العربية',
                 },
               ]}
               onItemClick={() => {
                 toggleLang();
               }}
-              ariaLabel={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
+              ariaLabel={isAr ? 'EN Switch to English' : 'AR التبديل إلى العربية'}
               theme="dark"
               layout="joined"
               size="sm"
