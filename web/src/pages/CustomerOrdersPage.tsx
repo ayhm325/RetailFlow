@@ -108,7 +108,7 @@ export function CustomerOrdersPage({
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
               {isAr ? 'طلباتي' : 'My Orders'}
             </h1>
-            {ordersPage && (
+            {!loading && !error && ordersPage && (
               <Badge variant="secondary" className="border border-border tabular-nums">
                 {formatNumber(ordersPage.totalCount, locale)} {isAr ? 'طلب' : 'orders'}
               </Badge>
@@ -161,12 +161,12 @@ export function CustomerOrdersPage({
       )}
 
       {loading ? (
-        <div className="space-y-4">
+        <div className="space-y-4" role="status" aria-label={isAr ? 'جارٍ تحميل الطلبات' : 'Loading orders'}>
           {[1, 2, 3].map(n => (
             <Skeleton key={n} className="h-36 w-full rounded-[var(--radius-card)]" />
           ))}
         </div>
-      ) : error && items.length === 0 ? null : items.length === 0 ? (
+      ) : error ? null : items.length === 0 ? (
         <CustomerOrdersEmptyState
           isAr={isAr}
           onBackToStorefront={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}

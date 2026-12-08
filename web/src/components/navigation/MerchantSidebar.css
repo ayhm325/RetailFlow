@@ -5,19 +5,25 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 260px;
-  padding-block: 0 12px;
-  padding-inline: 14px;
-  border-radius: 28px;
+  width: 256px;
+  padding-block: 0 14px;
+  padding-inline: 12px;
+  border-radius: var(--radius-card);
   border: 1px solid var(--sidebar-border);
-  background: color-mix(in srgb, var(--sidebar-bg) 95%, transparent);
-  backdrop-filter: blur(20px);
+  background: var(--sidebar-bg);
   box-shadow: var(--shadow-ambient);
   color: var(--sidebar-fg);
   box-sizing: border-box;
   transition:
-    width 0.3s ease,
-    padding 0.3s ease;
+    width 0.25s ease,
+    padding 0.25s ease;
+}
+
+@media (min-width: 768px) {
+  .rf-sidebar:not(.rf-sidebar--floating) {
+    position: sticky;
+    top: 76px;
+  }
 }
 
 .rf-sidebar--floating {

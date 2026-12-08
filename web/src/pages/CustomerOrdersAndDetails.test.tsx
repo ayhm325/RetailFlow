@@ -27,6 +27,15 @@ const enPrefs: AppPreferencesContextValue = {
   locale: 'en-US',
 };
 
+const arPrefs: AppPreferencesContextValue = {
+  lang: 'ar',
+  toggleLang: () => {},
+  density: 'sculpted',
+  toggleDensity: () => {},
+  isAr: true,
+  locale: 'ar-JO',
+};
+
 const sampleCustomer = {
   userId: 'cust-1',
   storeId: 'store-1',
@@ -239,5 +248,85 @@ describe('STORE-FE-03 Customer Orders, Confirmation & Cancellation', () => {
     );
 
     await waitFor(() => expect(screen.getByText('Order not found.')).toBeInTheDocument());
+  });
+
+  it('keeps Loading, Error (HTTP 500 / Network), Empty, and Orders states strictly mutually exclusive', async () => {
+    let resolvePending: ((res: Response) => void) | null = null;
+    let phase: 'pending' | 'network' | 'orders' = 'pending';
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        if (phase === 'pending') {
+          return new Promise<Response>(resolve => {
+            resolvePending = resolve;
+          });
+        }
+        if (phase === 'network') {
+          throw new TypeError('Failed to fetch');
+        }
+        return jsonRes({
+          page: 1,
+          pageSize: 20,
+          totalCount: 2,
+          totalPages: 1,
+          items: [
+            makeOrder({ id: 'ord-1', orderNumber: 'ORD-501' }),
+            makeOrder({ id: 'ord-2', orderNumber: 'ORD-502' }),
+          ],
+        });
+      })
+    );
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CustomerOrdersPage slug="cedar" user={sampleCustomer} onNavigate={() => {}} />
+      </AppPreferencesContext.Provider>
+    );
+
+    // 1. Initial loading: skeleton status shown, no empty state, no error
+    expect(screen.getByRole('status', { name: 'Loading orders' })).toBeInTheDocument();
+    expect(screen.queryByText('No orders yet.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+
+    // 2. HTTP 500 error: error + Retry shown, empty state MUST NOT appear
+    resolvePending!(jsonRes({ title: 'Server error', status: 500 }, 500));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
+    expect(screen.queryByText('No orders yet.')).not.toBeInTheDocument();
+
+    // 3. Retry -> Network failure: error + Retry shown, empty state MUST NOT appear
+    phase = 'network';
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
+    expect(screen.queryByText('No orders yet.')).not.toBeInTheDocument();
+
+    // 4. Retry -> Success with multiple orders: cards shown, no error, no empty state
+    phase = 'orders';
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('ORD-501')).toBeInTheDocument());
+    expect(screen.getByText('ORD-502')).toBeInTheDocument();
+    expect(screen.queryByText('No orders yet.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('isolates Arabic confirmation order identifier in <bdi dir="ltr"> with whitespace-nowrap', async () => {
+    window.history.replaceState(null, '', '/s/cedar/orders/ord-1?confirmed=1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonRes(makeOrder({ orderNumber: 'ORD-2026-0091' })))
+    );
+
+    render(
+      <AppPreferencesContext.Provider value={arPrefs}>
+        <CustomerOrderDetailPage slug="cedar" orderId="ord-1" user={sampleCustomer} onNavigate={() => {}} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument());
+    const h1 = screen.getByRole('heading', { level: 1 });
+    const bdi = h1.querySelector('bdi[dir="ltr"]');
+    expect(bdi).not.toBeNull();
+    expect(bdi?.textContent).toBe('ORD-2026-0091');
+    expect(bdi?.className).toContain('whitespace-nowrap');
   });
 });

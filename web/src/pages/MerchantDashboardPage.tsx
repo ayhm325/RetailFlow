@@ -174,7 +174,7 @@ export function MerchantDashboardPage({
   ];
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6 p-4 sm:p-6 md:flex-row md:items-start">
+    <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 sm:py-6 md:flex-row md:items-start lg:gap-7">
       <MerchantSidebar
         brandName={store?.storeName ?? slug}
         items={navItems}
@@ -189,7 +189,7 @@ export function MerchantDashboardPage({
         }}
       />
 
-      <main className="min-w-0 flex-1 space-y-5">
+      <main className="min-w-0 flex-1 space-y-6">
         {activeSection === 'overview' && (
           <MerchantOverviewSection
             key={`overview:${slug}`}

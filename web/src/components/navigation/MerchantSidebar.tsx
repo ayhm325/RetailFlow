@@ -220,7 +220,9 @@ export function MerchantSidebar({
       className={`rf-sidebar ${floating && !isMobileDrawer ? 'rf-sidebar--floating' : ''} ${collapsed ? 'is-collapsed' : ''}`}
     >
       <header className="rf-sidebar-header">
-        <span className="rf-sidebar-brand">{brandName}</span>
+        <span className="rf-sidebar-brand">
+          <bdi dir="auto">{brandName}</bdi>
+        </span>
         {isMobileDrawer ? (
           <Dialog.Close asChild>
             <button
