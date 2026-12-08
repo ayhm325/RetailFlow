@@ -143,6 +143,15 @@ public sealed class StoreSettings
         FulfillmentAddress = NormalizeOptional(fulfillmentAddress);
     }
 
+    public void ApplyStoreTypeInvariants(StoreType storeType)
+    {
+        if (storeType == StoreType.OnlineOnly)
+        {
+            PickupEnabled = false;
+            PublicAddress = null;
+        }
+    }
+
     private static string? NormalizeOptional(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

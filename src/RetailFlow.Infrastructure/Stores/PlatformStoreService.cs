@@ -348,6 +348,48 @@ public sealed class PlatformStoreService : IPlatformStoreService
             store.CreatedAtUtc);
     }
 
+    public async Task<PlatformStoreDetailsDto?> UpdateStoreAsync(
+        Guid storeId,
+        UpdatePlatformStoreCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (storeId == Guid.Empty)
+        {
+            return null;
+        }
+
+        if (!Enum.IsDefined(command.StoreType))
+        {
+            throw new StoreOperationException("Invalid store type.");
+        }
+
+        var store = await _dbContext.Stores
+            .Include(s => s.Settings)
+            .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
+
+        if (store is null)
+        {
+            return null;
+        }
+
+        store.ChangeStoreType(command.StoreType);
+
+        if (store.Settings is not null)
+        {
+            store.Settings.ApplyStoreTypeInvariants(command.StoreType);
+            var nextDelivery = command.DeliveryEnabled ?? store.Settings.DeliveryEnabled;
+            var nextPickup = command.StoreType == StoreType.OnlineOnly
+                ? false
+                : (command.PickupEnabled ?? store.Settings.PickupEnabled);
+            store.Settings.UpdateFulfillmentOptions(store, nextDelivery, nextPickup);
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return await GetStoreDetailsAsync(storeId, cancellationToken);
+    }
+
     public async Task<bool> ApproveStoreAsync(
         Guid storeId,
         CancellationToken cancellationToken)

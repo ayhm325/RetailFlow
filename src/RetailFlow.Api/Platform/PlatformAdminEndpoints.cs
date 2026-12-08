@@ -91,6 +91,27 @@ public static class PlatformAdminEndpoints
             return TypedResults.Created($"/api/stores/{store.Slug}", store);
         });
 
+        group.MapPut("/{storeId:guid}", async Task<IResult> (
+            Guid storeId,
+            UpdatePlatformStoreCommand command,
+            IPlatformStoreService platformService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var updated = await platformService.UpdateStoreAsync(storeId, command, ct);
+            if (updated is null)
+            {
+                return TypedResults.NotFound();
+            }
+
+            loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
+                .LogInformation(
+                    "Audit: StoreUpdated StoreId={StoreId} StoreType={StoreType}",
+                    storeId,
+                    updated.StoreType);
+            return TypedResults.Ok(updated);
+        });
+
         group.MapPost("/{storeId:guid}/approve", async Task<IResult> (
             Guid storeId,
             IPlatformStoreService platformService,

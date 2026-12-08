@@ -4,8 +4,8 @@ import { platformApi, storeAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useAppPreferences } from '@/lib/app-preferences';
 
 const MIN_PASSWORD_LENGTH = 15;
@@ -143,9 +143,8 @@ export function PasswordResetPage(props: PasswordResetProps) {
                 <Label htmlFor="resetNewPassword">
                   {isAr ? 'كلمة المرور الجديدة (15 حرفاً فأكثر)' : 'New Password (15+ characters)'}
                 </Label>
-                <Input
+                <PasswordInput
                   id="resetNewPassword"
-                  type="password"
                   dir="ltr"
                   autoComplete="new-password"
                   value={newPassword}
@@ -157,9 +156,8 @@ export function PasswordResetPage(props: PasswordResetProps) {
                 <Label htmlFor="resetConfirmPassword">
                   {isAr ? 'تأكيد كلمة المرور الجديدة' : 'Confirm New Password'}
                 </Label>
-                <Input
+                <PasswordInput
                   id="resetConfirmPassword"
-                  type="password"
                   dir="ltr"
                   autoComplete="new-password"
                   value={confirmPassword}

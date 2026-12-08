@@ -37,6 +37,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/ui/password-input';
 import {
   Select,
   SelectContent,
@@ -135,6 +136,8 @@ export function PlatformAdminPage() {
     null,
   );
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [editStoreType, setEditStoreType] = useState<StoreType | null>(null);
+  const [updatingStoreType, setUpdatingStoreType] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -346,6 +349,7 @@ export function PlatformAdminPage() {
         pickupEnabled: storeType === StoreType.OnlineOnly ? false : pickupEnabled,
       });
       setSelectedStoreId(created.id);
+      setEditStoreType(null);
       setStoreName('');
       setStoreSlug('');
       setStatusMsg(
@@ -532,9 +536,8 @@ export function PlatformAdminPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="platPass">{isAr ? 'كلمة المرور' : 'Password'}</Label>
-                    <Input
+                    <PasswordInput
                       id="platPass"
-                      type="password"
                       dir="ltr"
                       value={password}
                       onChange={e => setPassword(e.target.value)}
@@ -691,9 +694,8 @@ export function PlatformAdminPage() {
               <form onSubmit={handleBeginMfa} className="space-y-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="mfaCurrPass">{isAr ? 'كلمة المرور الحالية' : 'Current Password'}</Label>
-                  <Input
+                  <PasswordInput
                     id="mfaCurrPass"
-                    type="password"
                     dir="ltr"
                     value={mfaCurrentPassword}
                     onChange={e => setMfaCurrentPassword(e.target.value)}
@@ -1221,6 +1223,74 @@ export function PlatformAdminPage() {
                     >
                       {isAr ? 'رفض المتجر' : 'Reject Store'}
                     </Button>
+                  </div>
+
+                  <div className="space-y-2 border-t border-border/70 pt-3">
+                    <Label htmlFor="editStoreType">
+                      {isAr ? 'تعديل نوع المتجر' : 'Change Store Type'}
+                    </Label>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <Select
+                        value={String(editStoreType ?? storeDetails.storeType)}
+                        onValueChange={v => setEditStoreType(Number(v) as StoreType)}
+                      >
+                        <SelectTrigger
+                          id="editStoreType"
+                          className="w-full"
+                          aria-label={isAr ? 'تعديل نوع المتجر' : 'Change Store Type'}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={String(StoreType.Physical)}>
+                            {isAr ? 'متجر فعلي (Physical)' : 'Physical'}
+                          </SelectItem>
+                          <SelectItem value={String(StoreType.OnlineOnly)}>
+                            {isAr ? 'إلكتروني فقط (OnlineOnly)' : 'OnlineOnly'}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          updatingStoreType ||
+                          (editStoreType ?? storeDetails.storeType) === storeDetails.storeType
+                        }
+                        onClick={async () => {
+                          const targetType = editStoreType ?? storeDetails.storeType;
+                          setError(null);
+                          setStatusMsg(null);
+                          setUpdatingStoreType(true);
+                          try {
+                            const updated = await platformApi.updateStore(storeDetails.id, {
+                              storeType: targetType,
+                            });
+                            setStoreDetails(updated);
+                            setEditStoreType(null);
+                            setStatusMsg(
+                              isAr
+                                ? `تم تحديث نوع المتجر إلى ${targetType === StoreType.OnlineOnly ? 'إلكتروني فقط' : 'فعلي'}.`
+                                : `Store type updated to ${targetType === StoreType.OnlineOnly ? 'OnlineOnly' : 'Physical'}.`,
+                            );
+                            await refreshAll(storeDetails.id);
+                          } catch (err) {
+                            setError(err as ApiError);
+                          } finally {
+                            setUpdatingStoreType(false);
+                          }
+                        }}
+                      >
+                        {updatingStoreType
+                          ? isAr
+                            ? 'جارٍ الحفظ...'
+                            : 'Saving...'
+                          : isAr
+                            ? 'حفظ النوع'
+                            : 'Save Type'}
+                      </Button>
+                    </div>
                   </div>
                 </>
               ) : null}

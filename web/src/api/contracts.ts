@@ -445,6 +445,12 @@ export interface CreateMerchantInvitationCommand {
   email: string;
 }
 
+export interface UpdatePlatformStoreCommand {
+  storeType: StoreType;
+  deliveryEnabled?: boolean;
+  pickupEnabled?: boolean;
+}
+
 export interface AcceptMerchantInvitationCommand {
   token: string;
   displayName: string;

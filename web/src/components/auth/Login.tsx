@@ -6,6 +6,7 @@ import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useAppPreferences } from '@/lib/app-preferences';
 import './Login.css';
 
@@ -393,9 +394,8 @@ export function Login({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="loginPassword">{isAr ? 'كلمة المرور' : 'Password'}</Label>
-                <Input
+                <PasswordInput
                   id="loginPassword"
-                  type="password"
                   dir="ltr"
                   autoComplete="current-password"
                   value={loginPassword}
@@ -544,9 +544,8 @@ export function Login({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="regPassword">{isAr ? 'كلمة المرور' : 'Password'}</Label>
-              <Input
+              <PasswordInput
                 id="regPassword"
-                type="password"
                 dir="ltr"
                 autoComplete="new-password"
                 value={regPassword}

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useAppPreferences } from '@/lib/app-preferences';
 
 interface AcceptInvitationPageProps {
@@ -164,9 +165,8 @@ export function AcceptInvitationPage({ slug, onNavigate }: AcceptInvitationPageP
                 <Label htmlFor="invitePassword">
                   {isAr ? 'كلمة المرور (15 حرفاً على الأقل)' : 'Password (min 15 characters)'}
                 </Label>
-                <Input
+                <PasswordInput
                   id="invitePassword"
-                  type="password"
                   dir="ltr"
                   autoComplete="new-password"
                   value={password}

@@ -106,6 +106,11 @@ public sealed record PlatformStoreDetailsDto(
 
 public sealed record CreateMerchantInvitationCommand(string Email);
 
+public sealed record UpdatePlatformStoreCommand(
+    StoreType StoreType,
+    bool? DeliveryEnabled = null,
+    bool? PickupEnabled = null);
+
 public interface IPlatformStoreService
 {
     Task<PlatformOverviewDto> GetOverviewAsync(
@@ -129,6 +134,11 @@ public interface IPlatformStoreService
 
     Task<PlatformStoreDto> CreateStoreAsync(
         CreateStoreCommand command,
+        CancellationToken cancellationToken);
+
+    Task<PlatformStoreDetailsDto?> UpdateStoreAsync(
+        Guid storeId,
+        UpdatePlatformStoreCommand command,
         CancellationToken cancellationToken);
 
     Task<bool> ApproveStoreAsync(

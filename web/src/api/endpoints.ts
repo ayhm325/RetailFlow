@@ -17,6 +17,7 @@ import {
   type CreateMerchantInvitationCommand,
   type CreateProductCommand,
   type CreateStoreCommand,
+  type UpdatePlatformStoreCommand,
   type FulfillmentMode,
   type MerchantCategoryDto,
   type MerchantDeliveryZoneDto,
@@ -577,6 +578,12 @@ export const platformApi = {
 
   createStore: (payload: CreateStoreCommand) =>
     apiRequest<PlatformStoreDto>('/api/platform/stores', { method: 'POST', body: payload }),
+
+  updateStore: (storeId: string, payload: UpdatePlatformStoreCommand) =>
+    apiRequest<PlatformStoreDetailsDto>(`/api/platform/stores/${enc(storeId)}`, {
+      method: 'PUT',
+      body: payload,
+    }),
 
   approveStore: (storeId: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/approve`, { method: 'POST' }),
