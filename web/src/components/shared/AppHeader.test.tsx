@@ -132,7 +132,8 @@ describe('AppHeader & PillNav hardening', () => {
       </AppPreferencesProvider>
     );
 
-    expect(screen.getByRole('link', { name: 'طلباتي' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'طلباتي' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'السلة' })).toBeNull();
     const merchantLink = screen.getByRole('link', { name: 'لوحة التاجر' });
     expect(merchantLink.getAttribute('aria-current')).toBe('page');
 

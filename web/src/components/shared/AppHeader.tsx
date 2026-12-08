@@ -28,18 +28,24 @@ export function AppHeader({
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const showLogo = Boolean(store?.logoUrl && failedLogoUrl !== store.logoUrl);
 
+  const isMerchant = user?.role === AppRole.MerchantOwner;
+
   const navItems: PillNavItem[] = slug
     ? [
         {
           label: isAr ? 'الكتالوج' : 'Catalog',
           href: `/s/${encodeURIComponent(slug)}`,
         },
-        {
-          label: isAr ? 'السلة' : 'Cart',
-          href: `/s/${encodeURIComponent(slug)}/cart`,
-          icon: <ShoppingCart className="size-3.5" aria-hidden="true" />,
-        },
-        ...(user
+        ...(!isMerchant
+          ? [
+              {
+                label: isAr ? 'السلة' : 'Cart',
+                href: `/s/${encodeURIComponent(slug)}/cart`,
+                icon: <ShoppingCart className="size-3.5" aria-hidden="true" />,
+              },
+            ]
+          : []),
+        ...(user && !isMerchant
           ? [
               {
                 label: isAr ? 'طلباتي' : 'My Orders',
@@ -47,7 +53,7 @@ export function AppHeader({
               },
             ]
           : []),
-        ...(user?.role === AppRole.MerchantOwner
+        ...(isMerchant
           ? [
               {
                 label: isAr ? 'لوحة التاجر' : 'Merchant',
