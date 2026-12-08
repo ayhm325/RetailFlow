@@ -1,0 +1,133 @@
+:root {
+  /* RetailFlow Warm Ivory, Alabaster, Deep Plum-Espresso, Amber-Bronze & Burgundy */
+  --background: #FAF6F0;
+  --foreground: #21171A;
+  --card: #FFFDF9;
+  --card-foreground: #21171A;
+  --well: #F3ECE2;
+  --popover: #FFFDF9;
+  --popover-foreground: #21171A;
+  --primary: #8A2432;
+  --primary-foreground: #FFFDF9;
+  --secondary: #F3ECE2;
+  --secondary-foreground: #21171A;
+  --muted: #F3ECE2;
+  --muted-foreground: #66564E;
+  --accent: #B2744C;
+  --accent-foreground: #FFFDF9;
+  --destructive: #9B2C2C;
+  --destructive-foreground: #FFFDF9;
+  --ok-bg: #E6F2E8;
+  --ok-ink: #2C623E;
+  --warn-bg: #FDF3DC;
+  --warn-ink: #8C5814;
+  --border: #E5DDD2;
+  --input: #9E8A7B;
+  --ring: #8A2432;
+
+  /* Deep Plum-Espresso Navigation Tokens */
+  --sidebar-bg: #21171A;
+  --sidebar-fg: #F7EFE6;
+  --sidebar-muted: #CBBBAE;
+  --sidebar-hover: rgba(246, 222, 194, 0.10);
+  --sidebar-active-bg: rgba(178, 116, 76, 0.22);
+  --sidebar-active-fg: #F6DEC2;
+  --sidebar-border: rgba(246, 222, 194, 0.14);
+
+  /* Coordinated Warm Data Visualization Tokens */
+  --chart-1: #21171A;
+  --chart-2: #B2744C;
+  --chart-3: #8A2432;
+  --chart-4: #D4BFA8;
+  --chart-5: #2C623E;
+
+  /* Geometry & Ambient Elevation */
+  --radius-card: 16px;
+  --radius-control: 11px;
+  --shadow-ambient: 0 1px 3px rgba(36, 27, 25, 0.04), 0 10px 24px -12px rgba(36, 27, 25, 0.10);
+
+  /* Champagne & Toasted Amber Specular Tokens */
+  --specular-rim: #F6DEC2;
+  --specular-base: #B2744C;
+  --specular-edge: rgba(255, 253, 249, 0.80);
+  --specular-sheen: rgba(246, 222, 194, 0.42);
+  --specular-glow: rgba(138, 36, 50, 0.18);
+  --specular-intensity: 0.90;
+}
+
+/* Editorial Precision (Dense Operational Data & Tables — Same Palette) */
+[data-density="editorial"] {
+  --background: #FFFFFF;
+  --card: #FFFFFF;
+  --well: #F4F4F5;
+  --popover: #FFFFFF;
+  --border: #E4E4E7;
+  --radius-card: 2px;
+  --radius-control: 2px;
+  --shadow-ambient: none;
+  --specular-edge: rgba(255, 253, 249, 0.55);
+  --specular-sheen: rgba(246, 222, 194, 0.24);
+  --specular-glow: rgba(138, 36, 50, 0.12);
+  --specular-intensity: 0.65;
+}
+
+/* Expressive Utility (Promotional & Hero Surfaces — Same Palette) */
+[data-surface="expressive"] {
+  --specular-rim: #F6DEC2;
+  --specular-base: #B2744C;
+  --specular-edge: rgba(255, 253, 249, 0.88);
+  --specular-sheen: rgba(246, 222, 194, 0.52);
+  --specular-glow: rgba(178, 116, 76, 0.28);
+  --specular-intensity: 1.05;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-well: var(--well);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-ink: var(--ok-ink);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-ink: var(--warn-ink);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-card: var(--radius-card);
+  --radius-control: var(--radius-control);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}

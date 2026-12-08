@@ -1,0 +1,248 @@
+import { FolderTree, Home, MapPin, Package, Settings, ShoppingCart, ShieldAlert } from 'lucide-react';
+import {
+  AppRole,
+  type AuthenticatedUserDto,
+  type PublicStoreIdentityDto,
+} from '@/api/contracts';
+import { MerchantCategoriesSection } from '@/components/merchant/MerchantCategoriesSection';
+import { MerchantDeliveryZonesSection } from '@/components/merchant/MerchantDeliveryZonesSection';
+import { MerchantOrdersSection } from '@/components/merchant/MerchantOrdersSection';
+import { MerchantOverviewSection } from '@/components/merchant/MerchantOverviewSection';
+import { MerchantProductsSection } from '@/components/merchant/MerchantProductsSection';
+import { MerchantSettingsSection } from '@/components/merchant/MerchantSettingsSection';
+import { MerchantSidebar, type MerchantNavItem } from '@/components/navigation/MerchantSidebar';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useAppPreferences } from '@/lib/app-preferences';
+
+export type MerchantSectionId =
+  | 'overview'
+  | 'orders'
+  | 'products'
+  | 'categories'
+  | 'zones'
+  | 'settings';
+
+const VALID_SECTIONS = new Set<MerchantSectionId>([
+  'overview',
+  'orders',
+  'products',
+  'categories',
+  'zones',
+  'settings',
+]);
+
+function normalizeSection(raw: string): MerchantSectionId {
+  const clean = raw.trim().toLowerCase() as MerchantSectionId;
+  return VALID_SECTIONS.has(clean) ? clean : 'overview';
+}
+
+export interface MerchantDashboardPageProps {
+  slug: string;
+  section: string;
+  store?: PublicStoreIdentityDto | null;
+  user: AuthenticatedUserDto | null;
+  sessionLoading?: boolean;
+  onRefreshStore?: () => void;
+  onNavigate: (to: string) => void;
+}
+
+export function MerchantDashboardPage({
+  slug,
+  section,
+  store,
+  user,
+  sessionLoading = false,
+  onRefreshStore,
+  onNavigate,
+}: MerchantDashboardPageProps) {
+  const { isAr } = useAppPreferences();
+
+  if (sessionLoading && !user) {
+    return (
+      <main
+        role="status"
+        aria-live="polite"
+        className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6"
+      >
+        <span className="sr-only">
+          {isAr ? 'جارٍ التحقق من جلسة التاجر...' : 'Verifying merchant session...'}
+        </span>
+        <Skeleton className="h-16 w-full" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+        </div>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <main className="mx-auto max-w-xl p-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>{isAr ? 'لوحة التاجر' : 'Merchant Dashboard'}</CardTitle>
+            <CardDescription>
+              {isAr
+                ? 'يتطلب الوصول تسجيل الدخول بحساب مالك المتجر (MerchantOwner).'
+                : 'Access requires signing in with a MerchantOwner account.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}>
+              {isAr ? 'تسجيل الدخول' : 'Sign In'}
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  if (user.role !== AppRole.MerchantOwner) {
+    return (
+      <main className="mx-auto max-w-xl p-6">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2 text-destructive">
+              <ShieldAlert className="size-5" aria-hidden="true" />
+              <CardTitle>
+                {isAr ? 'صلاحية غير كافية (403)' : 'Forbidden Access (403)'}
+              </CardTitle>
+            </div>
+            <CardDescription>
+              {isAr
+                ? 'حسابك الحالي لا يملك صلاحية مالك المتجر (MerchantOwner) لإدارة عمليات هذا المتجر.'
+                : 'Your signed-in account does not have MerchantOwner permissions for this store.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+            >
+              {isAr ? 'العودة إلى المتجر' : 'Back to Storefront'}
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
+
+  const activeSection = normalizeSection(section);
+  const base = `/s/${encodeURIComponent(slug)}/merchant`;
+  const navItems: MerchantNavItem[] = [
+    {
+      id: 'overview',
+      label: isAr ? 'نظرة عامة' : 'Overview',
+      href: `${base}/overview`,
+      icon: Home,
+    },
+    {
+      id: 'orders',
+      label: isAr ? 'الطلبات' : 'Orders',
+      href: `${base}/orders`,
+      icon: ShoppingCart,
+    },
+    {
+      id: 'products',
+      label: isAr ? 'المنتجات' : 'Products',
+      href: `${base}/products`,
+      icon: Package,
+    },
+    {
+      id: 'categories',
+      label: isAr ? 'التصنيفات' : 'Categories',
+      href: `${base}/categories`,
+      icon: FolderTree,
+    },
+    {
+      id: 'zones',
+      label: isAr ? 'مناطق التوصيل' : 'Delivery Zones',
+      href: `${base}/zones`,
+      icon: MapPin,
+    },
+    {
+      id: 'settings',
+      label: isAr ? 'إعدادات المتجر' : 'Store Settings',
+      href: `${base}/settings`,
+      icon: Settings,
+    },
+  ];
+
+  return (
+    <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 sm:py-6 md:flex-row md:items-start lg:gap-7">
+      <MerchantSidebar
+        brandName={store?.storeName ?? slug}
+        items={navItems}
+        activePath={`${base}/${activeSection}`}
+        onNavigate={onNavigate}
+        labels={{
+          navAriaLabel: isAr ? 'تنقل لوحة التاجر' : 'Merchant Navigation',
+          expandSidebar: isAr ? 'توسيع القائمة الجانبية' : 'Expand sidebar',
+          collapseSidebar: isAr ? 'طي القائمة الجانبية' : 'Collapse sidebar',
+          openMobileMenu: isAr ? 'فتح قائمة التاجر' : 'Open merchant menu',
+          closeMobileMenu: isAr ? 'إغلاق قائمة التاجر' : 'Close merchant menu',
+        }}
+      />
+
+      <main className="min-w-0 flex-1 space-y-6">
+        {activeSection === 'overview' && (
+          <MerchantOverviewSection
+            key={`overview:${slug}`}
+            slug={slug}
+            store={store}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'orders' && (
+          <MerchantOrdersSection
+            key={`orders:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'products' && (
+          <MerchantProductsSection
+            key={`products:${slug}`}
+            slug={slug}
+            store={store}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'categories' && (
+          <MerchantCategoriesSection
+            key={`categories:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'zones' && (
+          <MerchantDeliveryZonesSection
+            key={`zones:${slug}`}
+            slug={slug}
+            store={store}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'settings' && (
+          <MerchantSettingsSection
+            key={`settings:${slug}`}
+            slug={slug}
+            store={store}
+            onRefreshStore={onRefreshStore}
+            onNavigate={onNavigate}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

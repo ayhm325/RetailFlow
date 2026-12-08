@@ -465,9 +465,11 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
                 Assert.Equal(HttpStatusCode.OK, addCartResp.StatusCode);
 
             // Archive product
-            using (var archiveResp = await merchantClient.PostAsync(
-                $"/api/stores/{store.Slug}/merchant/products/{product.Id}/archive",
-                null))
+            using var archiveReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"/api/stores/{store.Slug}/merchant/products/{product.Id}/archive");
+            archiveReq.Headers.TryAddWithoutValidation("If-Match", $"\"{product.ProductVersion}\"");
+            using (var archiveResp = await merchantClient.SendAsync(archiveReq))
                 Assert.Equal(HttpStatusCode.NoContent, archiveResp.StatusCode);
 
             // 1. CartItem preserved in DB; Cart API returns IsAvailable = false

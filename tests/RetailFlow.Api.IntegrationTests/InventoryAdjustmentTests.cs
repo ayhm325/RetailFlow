@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
@@ -238,7 +239,12 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
             }
 
             var path = $"/api/stores/{slug}/merchant/products/{productId}/inventory";
-            using var resp = await merchantClient.PutAsJsonAsync(path, new { OnHand = 3 });
+            using var req = new HttpRequestMessage(HttpMethod.Put, path)
+            {
+                Content = JsonContent.Create(new { OnHand = 3 })
+            };
+            req.Headers.TryAddWithoutValidation("If-Match", $"\"{Convert.ToBase64String(initialRowVersion)}\"");
+            using var resp = await merchantClient.SendAsync(req);
 
             Assert.Equal(HttpStatusCode.Conflict, resp.StatusCode);
             Assert.Equal("application/problem+json", resp.Content.Headers.ContentType?.MediaType);
@@ -285,9 +291,12 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                 initialRowVersion = (await db.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == productId)).RowVersion;
             }
 
-            using var resp = await merchantClient.PutAsJsonAsync(
-                $"/api/stores/{slug}/merchant/products/{productId}/inventory",
-                new { OnHand = 12 });
+            using var req = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{productId}/inventory")
+            {
+                Content = JsonContent.Create(new { OnHand = 12 })
+            };
+            req.Headers.TryAddWithoutValidation("If-Match", $"\"{Convert.ToBase64String(initialRowVersion)}\"");
+            using var resp = await merchantClient.SendAsync(req);
 
             Assert.Equal(HttpStatusCode.NoContent, resp.StatusCode);
 
@@ -314,6 +323,12 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
 
         try
         {
+            byte[] initialRowVersion;
+            await using (var db = _fixture.CreateDbContext())
+            {
+                initialRowVersion = (await db.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == productId)).RowVersion;
+            }
+
             // Part A: Service-level deterministic SQL RowVersion conflict
             var serviceInterceptor = new CompetingUpdateInterceptor(async ct =>
             {
@@ -327,7 +342,12 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
             {
                 var service = new MerchantCatalogService(interceptedDb);
                 var ex = await Assert.ThrowsAsync<InventoryConcurrencyConflictException>(() =>
-                    service.SetInventoryOnHandAsync(storeId, productId, 20, CancellationToken.None));
+                    service.SetInventoryOnHandAsync(
+                        storeId,
+                        productId,
+                        20,
+                        IfMatchPrecondition.FromVersion(Convert.ToBase64String(initialRowVersion)),
+                        CancellationToken.None));
                 Assert.Equal(storeId, ex.StoreId);
                 Assert.Equal(productId, ex.ProductId);
                 Assert.Equal(nameof(MerchantCatalogService.SetInventoryOnHandAsync), ex.Operation);
@@ -392,8 +412,19 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                 new LoginCommand(merchantEmail, "MerchPassphrase!1"));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
+            byte[] currentRowVersion;
+            await using (var db = _fixture.CreateDbContext())
+            {
+                currentRowVersion = (await db.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == productId)).RowVersion;
+            }
+
             var path = $"/api/stores/{slug}/merchant/products/{productId}/inventory";
-            using var conflictResp = await raceClient.PutAsJsonAsync(path, new { OnHand = 25 });
+            using var conflictReq = new HttpRequestMessage(HttpMethod.Put, path)
+            {
+                Content = JsonContent.Create(new { OnHand = 25 })
+            };
+            conflictReq.Headers.TryAddWithoutValidation("If-Match", $"\"{Convert.ToBase64String(currentRowVersion)}\"");
+            using var conflictResp = await raceClient.SendAsync(conflictReq);
 
             Assert.Equal(HttpStatusCode.Conflict, conflictResp.StatusCode);
             Assert.Equal("application/problem+json", conflictResp.Content.Headers.ContentType?.MediaType);

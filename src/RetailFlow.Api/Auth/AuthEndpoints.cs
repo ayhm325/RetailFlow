@@ -24,6 +24,9 @@ public static class AuthEndpoints
         storeAuth.MapPost("/register", RegisterCustomerAsync)
             .WithName("RegisterStoreCustomer");
 
+        storeAuth.MapPost("/accept-invitation", AcceptMerchantInvitationAsync)
+            .WithName("AcceptMerchantInvitation");
+
         storeAuth.MapPost("/login", LoginStoreUserAsync)
             .WithName("LoginStoreUser");
 
@@ -159,6 +162,35 @@ public static class AuthEndpoints
             .WithName("RegeneratePlatformRecoveryCodes");
 
         return app;
+    }
+
+    private static async Task<IResult> AcceptMerchantInvitationAsync(
+        AcceptMerchantInvitationCommand command,
+        HttpContext httpContext,
+        IStoreRequestContextAccessor storeContextAccessor,
+        IAccountRateLimiter accountRateLimiter,
+        IAuthService authService,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var store = storeContextAccessor.Current
+            ?? throw new InvalidOperationException("Store context was not resolved.");
+
+        await accountRateLimiter.EnforceAsync(
+            "accept_invitation",
+            store.StoreSlug,
+            null,
+            httpContext.Connection.RemoteIpAddress?.ToString(),
+            cancellationToken);
+
+        var user = await authService.AcceptMerchantInvitationAsync(store.StoreId, command, cancellationToken);
+        loggerFactory.CreateLogger("RetailFlow.Audit.Auth")
+            .LogInformation(
+                "Audit: MerchantInvitationAccepted StoreId={StoreId} UserId={UserId}",
+                store.StoreId,
+                user.UserId);
+
+        return TypedResults.Ok(user);
     }
 
     private static async Task<IResult> RegisterCustomerAsync(

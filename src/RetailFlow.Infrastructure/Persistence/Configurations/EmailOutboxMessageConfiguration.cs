@@ -11,7 +11,7 @@ internal sealed class EmailOutboxMessageConfiguration : IEntityTypeConfiguration
         {
             table.HasCheckConstraint(
                 "CK_EmailOutboxMessages_Purpose",
-                "[Purpose] IN (1, 2)");
+                "[Purpose] IN (1, 2, 3)");
             table.HasCheckConstraint(
                 "CK_EmailOutboxMessages_Status",
                 "[Status] IN (1, 2, 3, 4, 5)");

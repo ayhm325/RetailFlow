@@ -1,0 +1,202 @@
+/* RetailFlow Namespaced Split Authentication Card
+ * Preserves horizontal desktop split animation and vertical mobile transition
+ * using centralized Premium Warm Dashboard tokens & CSS Logical Properties.
+ */
+
+.rf-auth-page {
+  min-height: calc(100vh - 72px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background-color: var(--background);
+}
+
+.rf-auth-card {
+  position: relative;
+  width: min(100%, 920px);
+  min-height: 580px;
+  border-radius: calc(var(--radius-card) + 8px);
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  box-shadow: var(--shadow-ambient);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* Sliding Dark Espresso Welcome Panel Background */
+.rf-auth-card-bg {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 50%;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(178, 116, 76, 0.24), transparent 55%),
+    radial-gradient(circle at 80% 85%, rgba(138, 36, 50, 0.22), transparent 60%),
+    var(--sidebar-bg);
+  z-index: 1;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.rf-auth-card.is-register .rf-auth-card-bg {
+  transform: translateX(100%);
+}
+
+[dir="rtl"] .rf-auth-card.is-register .rf-auth-card-bg {
+  transform: translateX(-100%);
+}
+
+/* Welcome Hero Panels */
+.rf-auth-hero {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 40px 36px;
+  color: var(--sidebar-fg);
+  transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rf-auth-hero--login {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.rf-auth-hero--register {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.rf-auth-card:not(.is-register) .rf-auth-hero--register {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(24px);
+}
+
+.rf-auth-card.is-register .rf-auth-hero--login {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-24px);
+}
+
+[dir="rtl"] .rf-auth-card:not(.is-register) .rf-auth-hero--register {
+  transform: translateX(-24px);
+}
+
+[dir="rtl"] .rf-auth-card.is-register .rf-auth-hero--login {
+  transform: translateX(24px);
+}
+
+/* Form Panels */
+.rf-auth-form {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 36px 34px;
+  background-color: transparent;
+  transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rf-auth-form--login {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.rf-auth-form--register {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.rf-auth-card:not(.is-register) .rf-auth-form--register {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-24px);
+}
+
+.rf-auth-card.is-register .rf-auth-form--login {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(24px);
+}
+
+[dir="rtl"] .rf-auth-card:not(.is-register) .rf-auth-form--register {
+  transform: translateX(24px);
+}
+
+[dir="rtl"] .rf-auth-card.is-register .rf-auth-form--login {
+  transform: translateX(-24px);
+}
+
+.rf-auth-hero-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--specular-rim);
+}
+
+.rf-auth-hero-title {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--sidebar-fg);
+}
+
+.rf-auth-hero-copy {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--sidebar-muted);
+}
+
+/* Mobile Responsive Vertical Layout */
+@media (max-width: 767px) {
+  .rf-auth-card {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+    min-height: 0;
+  }
+
+  .rf-auth-card-bg {
+    display: none;
+  }
+
+  .rf-auth-hero {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    padding: 24px 20px;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(178, 116, 76, 0.24), transparent 55%),
+      var(--sidebar-bg);
+  }
+
+  .rf-auth-form {
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    padding: 24px 20px;
+  }
+
+  .rf-auth-card:not(.is-register) .rf-auth-hero--register,
+  .rf-auth-card.is-register .rf-auth-hero--login,
+  .rf-auth-card:not(.is-register) .rf-auth-form--register,
+  .rf-auth-card.is-register .rf-auth-form--login {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-auth-card-bg,
+  .rf-auth-hero,
+  .rf-auth-form {
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -84,6 +84,16 @@ public sealed class Store
         ContactPhone = NormalizeOptional(contactPhone);
     }
 
+    public void ChangeStoreType(StoreType storeType)
+    {
+        if (!Enum.IsDefined(storeType))
+        {
+            throw new ArgumentException("Invalid store type.", nameof(storeType));
+        }
+
+        StoreType = storeType;
+    }
+
     public void Approve()
     {
         if (Status != StoreStatus.PendingApproval && Status != StoreStatus.Suspended)

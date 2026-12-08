@@ -384,7 +384,10 @@ public static class ProductHostExtensions
         {
             context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
             context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
-            context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+            var referrerPolicy = IsSensitiveRecoveryPath(context.Request.Path)
+                ? "no-referrer"
+                : "strict-origin-when-cross-origin";
+            context.Response.Headers.TryAdd("Referrer-Policy", referrerPolicy);
             context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
             context.Response.Headers.TryAdd("Cross-Origin-Opener-Policy", "same-origin");
             context.Response.Headers.TryAdd("Cross-Origin-Resource-Policy", "same-origin");
@@ -396,7 +399,11 @@ public static class ProductHostExtensions
             }
             else
             {
-                context.Response.Headers.TryAdd("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+                var cspNonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+                context.Items["RetailFlow.CspNonce"] = cspNonce;
+                context.Response.Headers.TryAdd(
+                    "Content-Security-Policy",
+                    $"default-src 'self'; style-src 'self' 'nonce-{cspNonce}'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
             }
             await next();
         });
@@ -462,10 +469,47 @@ public static class ProductHostExtensions
         app.UseAuthorization();
 
         // 8. Default Files & 9. Static Files for future React SPA assets in wwwroot.
+        app.Use(async (context, next) =>
+        {
+            if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
+                (context.Request.Path == "/" || context.Request.Path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
+            {
+                var indexFile = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+                if (indexFile.Exists)
+                {
+                    await ServeSpaIndexHtmlAsync(context, indexFile);
+                    return;
+                }
+            }
+
+            await next();
+        });
         app.UseDefaultFiles();
         app.UseStaticFiles();
 
         return app;
+    }
+
+    private static bool IsSensitiveRecoveryPath(PathString path)
+    {
+        var value = path.Value?.TrimEnd('/');
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        if (value.Equals("/platform/confirm-email", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("/platform/reset-password", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length == 3 &&
+               (segments[0].Equals("s", StringComparison.OrdinalIgnoreCase) ||
+                segments[0].Equals("stores", StringComparison.OrdinalIgnoreCase)) &&
+               (segments[2].Equals("confirm-email", StringComparison.OrdinalIgnoreCase) ||
+                segments[2].Equals("reset-password", StringComparison.OrdinalIgnoreCase));
     }
 
     public static WebApplication MapProductHostEndpoints(
@@ -583,19 +627,39 @@ public static class ProductHostExtensions
                 return;
             }
 
-            context.Response.StatusCode = StatusCodes.Status200OK;
-            context.Response.ContentType = "text/html; charset=utf-8";
-
-            if (HttpMethods.IsHead(context.Request.Method))
-            {
-                return;
-            }
-
-            await using var stream = indexFile.CreateReadStream();
-            await stream.CopyToAsync(context.Response.Body, context.RequestAborted);
+            await ServeSpaIndexHtmlAsync(context, indexFile);
         });
 
         return app;
+    }
+
+    private static async Task ServeSpaIndexHtmlAsync(HttpContext context, Microsoft.Extensions.FileProviders.IFileInfo indexFile)
+    {
+        context.Response.StatusCode = StatusCodes.Status200OK;
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.Headers.CacheControl = "no-store";
+
+        if (HttpMethods.IsHead(context.Request.Method))
+        {
+            return;
+        }
+
+        await using var stream = indexFile.CreateReadStream();
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        var html = await reader.ReadToEndAsync(context.RequestAborted);
+
+        if (context.Items.TryGetValue("RetailFlow.CspNonce", out var nonceObj) &&
+            nonceObj is string cspNonce &&
+            !string.IsNullOrWhiteSpace(cspNonce))
+        {
+            var metaTag = $"<meta name=\"csp-nonce\" content=\"{System.Net.WebUtility.HtmlEncode(cspNonce)}\" />";
+            var headCloseIndex = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+            html = headCloseIndex >= 0
+                ? html.Insert(headCloseIndex, $"  {metaTag}\n  ")
+                : $"{metaTag}\n{html}";
+        }
+
+        await context.Response.WriteAsync(html, System.Text.Encoding.UTF8, context.RequestAborted);
     }
 
     private static bool IsAcceptableHtmlMediaType(MediaTypeHeaderValue mediaType)

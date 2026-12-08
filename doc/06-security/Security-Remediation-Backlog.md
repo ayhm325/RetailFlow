@@ -43,7 +43,7 @@
 > لا توجد ملفات React SPA في المستودع حالياً. عند بناء الواجهة في `wwwroot/` بنمط Same-Origin (`ADR-007`)، تُلزم القائمة التالية:
 
 - **Authentication & Sessions:** الاعتماد الكامل على `__Host-RetailFlow.Session` (`HttpOnly`) دون تخزين أي توكنات في `localStorage`/`sessionStorage`؛ معالجة `401`/`403` بإعادة توجيه آمنة ومسح حالة العميل عند انتهاء الجلسة أو تبديل المتجر (`Tenant switching`).
-- **CSRF:** إضافة `IAntiforgery` synchronizer token من الخادم مع `X-CSRF: 1` و`SameSite=Lax`.
+- **CSRF:** استهلاك عقد الخادم الحالي (`X-CSRF: 1` + `Sec-Fetch-Site` + `Origin`/`Referer` + `SameSite=Lax` + `credentials: 'same-origin'`) دون اشتراط endpoint جديد لـ `IAntiforgery` synchronizer token في نموذج Same-Origin (`ADR-010` `Proposed` و[Frontend-Session-and-CSRF-Integration.md](./Frontend-Session-and-CSRF-Integration.md))؛ ويظل `IAntiforgery` تحسيناً اختيارياً فقط إذا تغير نموذج النشر إلى Cross-Origin أو أُضيف CORS بمصادقة.
 - **XSS & CSP:** منع `dangerouslySetInnerHTML` (أو تعقيم صارم عبر DOMPurify عند الضرورة)، فرض `Content-Security-Policy` لـ HTML (`script-src 'self'` دون `'unsafe-inline'`)، وترميز المخرجات في React.
 - **API & Concurrency Hygiene:** استخدام `AbortController`، منع الإرسال المزدوج (`Double submission`)، إرسال `Idempotency-Key` في `Checkout` و`RetryDelivery`، ومزامنة عقود TypeScript مع OpenAPI (`GAP-013`).
 - **Verification:** تشغيل اختبارات Playwright E2E على `Product Host` الفعلي (وليس فقط `SessionTransportSpike`).

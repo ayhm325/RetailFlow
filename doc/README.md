@@ -1,10 +1,10 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
-**الإصدار:** 1.2.0 (Code-Derived & Reconciled Baseline)  
-**تاريخ التحديث:** 2026-12-04
+**الإصدار:** 1.2.1 (Code-Derived & Reconciled Baseline + Frontend Architecture Contracts)\
+**تاريخ التحديث:** 2026-12-05
 **المستودع:** https://github.com/ayhm325/RetailFlow  
-**الفرع المرجعي:** `feature/wp-b-supply-chain`  
-**Commit المرجعي:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd` *(+ uncommitted local changes)*
+**الفرع المرجعي:** `main` (`docs/wp-fe-sec-01-session-csrf-contract` للحزمة الأمامية المقترحة)\
+**Commit المرجعي:** `2c014d80092560b6f7960c52a1e8961866b55e24` *(+ توثيق WP-FE-01 / WP-FE-SEC-01)*
 **حالة الوثائق:** Reviewed — Code-derived with Approved Product & Security Decisions (`ADR-007`, `ADR-009`, Stage 2 `D-01`..`D-08`)
 
 > هذه الحزمة أُنشئت انطلاقاً من الكود وإعدادات البناء والاختبارات في الـ commit أعلاه. لم يتم استخدام ملفات التوثيق الموجودة في المستودع كمصدر للحقيقة. عند التعارض، الكود هو دليل التنفيذ، والاختبارات دليل سلوك مختبَر، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
@@ -27,7 +27,14 @@ doc/
 ├── 02-architecture/
 │   ├── Architecture-Diagrams.md
 │   ├── Architecture-Overview.md
+│   ├── Frontend-Accessibility-UX-and-Performance-Standards.md
+│   ├── Frontend-Foundation-Architecture.md
+│   ├── Frontend-Hosting-and-Routing-Contract.md
+│   ├── Frontend-Localization-and-Formatting-Standards.md
+│   ├── Frontend-Tenant-Cache-Strategy.md
 │   ├── Runtime-Pipeline-and-Request-Flow.md
+│   ├── WP-FE-01B-Implementation-Readiness.md
+│   ├── WP-00-Frontend-Deep-Audit.md
 │   └── adr/
 │       ├── README.md
 │       ├── ADR-TEMPLATE.md
@@ -39,12 +46,20 @@ doc/
 │       ├── ADR-006-ASP.NET-Core-Identity-Adoption.md
 │       ├── ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md
 │       ├── ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md
-│       └── ADR-009-Durable-SQL-Email-Outbox.md
+│       ├── ADR-009-Durable-SQL-Email-Outbox.md
+│       ├── ADR-010-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md
+│       ├── ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md
+│       ├── ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md
+│       ├── ADR-FE-003-Browser-Session-and-CSRF-Integration.md
+│       ├── ADR-FE-004-Tenant-Context-and-Client-Cache-Isolation.md
+│       ├── ADR-FE-005-Routing-Error-Handling-and-SPA-Host-Contract.md
+│       └── ADR-FE-006-Frontend-CI-and-Quality-Gates.md
 ├── 03-domain/
 │   ├── Commerce-Lifecycle.md
 │   └── Domain-Model.md
 ├── 04-api/
 │   ├── API-Errors-and-Validation.md
+│   ├── Frontend-API-Contract-Strategy.md
 │   └── API-Reference.md
 ├── 05-data/
 │   ├── Database-Architecture.md
@@ -68,11 +83,13 @@ doc/
 │   ├── Security-Remediation-Backlog.md
 │   ├── Security-Sign-Off.md
 │   ├── Security-Test-Matrix.md
+│   ├── Frontend-Session-and-CSRF-Integration.md
 │   ├── Stage-2-Owner-Decisions.md
 │   ├── Stage-2-Risk-Assessment-and-Architecture-Decisions.md
 │   └── Threat-Model.md
 ├── 07-quality/
 │   ├── CI-Pipeline.md
+│   ├── Frontend-CI-Quality-Gates.md
 │   └── Testing-Strategy.md
 ├── 08-operations/
 │   ├── Configuration-Reference.md
@@ -81,10 +98,12 @@ doc/
 │   ├── Local-Development.md
 │   └── Wave3-Production-Readiness-Runbooks.md
 ├── 09-traceability/
-│   └── Feature-Code-Test-Matrix.md
+│   ├── Feature-Code-Test-Matrix.md
+│   └── Frontend-Standards-Traceability-Matrix.md
 ├── 10-open-items/
 │   └── Production-Gaps-and-Decision-Backlog.md
 └── 11-references/
+    ├── Frontend-Official-Documentation-Register.md
     └── Standards-and-References.md
 ```
 

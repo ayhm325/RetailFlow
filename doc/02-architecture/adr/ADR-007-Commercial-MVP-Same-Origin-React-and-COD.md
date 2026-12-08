@@ -19,3 +19,6 @@ RetailFlow is currently an ASP.NET Core `net10.0` Minimal API Product Host with 
 ## Evidence & References
 - `CODE:` `src/RetailFlow.Api/Program.cs` (SPA fallback), `src/RetailFlow.Domain/Orders/Order.cs` (`OrderStatus`, `FulfillmentStatus`, `PaymentStatus`), `src/RetailFlow.Infrastructure/Orders/OrderService.cs` (`CollectCodPaymentAsync`).
 - Related: [ADR-001](./ADR-001-Layered-Product-Host.md), [ADR-004](./ADR-004-Cookie-Authentication-and-Server-Side-Tickets.md), `doc/10-open-items/Production-Gaps-and-Decision-Backlog.md` (`GAP-012`, `GAP-016`).
+
+> [!NOTE] Traceable Amendment Proposal (`WP-FE-SEC-01` / `WP-FE-01A-R1`, 2026-12-05)
+> The historical expectation above to add `IAntiforgery` synchronizer tokens when the React SPA is built is proposed to be superseded by [ADR-010](./ADR-010-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md) (`Proposed`) and [Frontend-Session-and-CSRF-Integration.md](../../06-security/Frontend-Session-and-CSRF-Integration.md). The implemented `X-CSRF: 1` + Fetch Metadata + `Origin`/`Referer` + `__Host-RetailFlow.Session` (`SameSite=Lax`) contract is sufficient for the accepted Same-Origin SPA architecture without backend changes, pending owner approval of `ADR-010`.

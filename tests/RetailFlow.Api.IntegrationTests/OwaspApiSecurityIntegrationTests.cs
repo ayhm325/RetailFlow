@@ -82,6 +82,26 @@ public sealed class OwaspApiSecurityIntegrationTests : IClassFixture<CatalogSqlT
         Assert.Contains("strict-origin-when-cross-origin", refPolicy);
     }
 
+    [Theory]
+    [InlineData("/platform/confirm-email", "no-referrer")]
+    [InlineData("/platform/reset-password", "no-referrer")]
+    [InlineData("/platform/reset-password/", "no-referrer")]
+    [InlineData("/s/demo-store/confirm-email", "no-referrer")]
+    [InlineData("/s/demo-store/reset-password", "no-referrer")]
+    [InlineData("/stores/demo-store/confirm-email", "no-referrer")]
+    [InlineData("/stores/demo-store/confirm-email/", "no-referrer")]
+    [InlineData("/stores/demo-store/reset-password", "no-referrer")]
+    [InlineData("/platform", "strict-origin-when-cross-origin")]
+    [InlineData("/health/live", "strict-origin-when-cross-origin")]
+    public async Task A05_RecoveryAndConfirmationRoutes_EmitExpectedReferrerPolicy(string path, string expectedPolicy)
+    {
+        using var client = _fixture.CreateHttpsClient();
+        using var response = await client.GetAsync(path);
+
+        Assert.True(response.Headers.TryGetValues("Referrer-Policy", out var refPolicy));
+        Assert.Equal([expectedPolicy], refPolicy);
+    }
+
     [Fact]
     public async Task API4_RateLimiting_ExceedingLimit_Returns429ProblemDetails_AndHealthIsExempt()
     {

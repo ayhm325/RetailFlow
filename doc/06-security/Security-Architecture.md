@@ -139,7 +139,7 @@ flowchart TD
 
 يوجد middleware عام بعد Authentication وقبل Authorization. لكل method غير GET/HEAD/OPTIONS، إذا كان المستخدم authenticated، يتحقق من وجود Header `X-CSRF: 1` ومن `IsSameOriginIfPresent` (فحص `Sec-Fetch-Site` ثم مقارنة `Origin`/`Referer` عند وجودهما مع `Scheme/Host/Port`)، وإلا يُرفض الطلب بـ 403 مع تسجيل `Audit: CsrfValidationFailed`.
 
-هذه ليست قيمة synchronizer token متغيرة، لكنها مقترنة بغياب CORS (نموذج Same-Origin حسب `ADR-007`) و`SameSite=Lax` وقبول JSON فقط؛ وعند بناء React SPA في `wwwroot` يلزم تقييم إضافة `IAntiforgery` synchronizer token (`GAP-006`).
+هذه ليست قيمة synchronizer token متغيرة، لكنها مقترنة بغياب CORS (نموذج Same-Origin حسب `ADR-007`) و`SameSite=Lax` وقبول JSON فقط. التحقق في [`Frontend-Session-and-CSRF-Integration.md`](./Frontend-Session-and-CSRF-Integration.md) يثبت أن غياب `IAntiforgery`/bootstrap endpoint ليس عيباً أو حاجزاً بذاته لهذا النموذج؛ يبقى Synchronizer Token تحسيناً اختيارياً فقط إذا تغيّرت بنية النشر أو نموذج التهديد وبقرار مراجَع.
 
 ## 5. Rate limiting
 

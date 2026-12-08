@@ -150,9 +150,14 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
             var zone = await createZoneResp.Content.ReadFromJsonAsync<MerchantDeliveryZoneDto>();
             Assert.NotNull(zone);
 
-            using var updateZoneResp = await merchantClient.PutAsJsonAsync(
-                $"/api/stores/{store.Slug}/merchant/delivery-zones/{zone!.Id}",
-                new UpdateDeliveryZoneCommand(3.000m, true));
+            using var updateZoneReq = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{store.Slug}/merchant/delivery-zones/{zone!.Id}")
+            {
+                Content = JsonContent.Create(new UpdateDeliveryZoneCommand(3.000m, true))
+            };
+            updateZoneReq.Headers.TryAddWithoutValidation("If-Match", $"\"{zone.Version}\"");
+            using var updateZoneResp = await merchantClient.SendAsync(updateZoneReq);
             Assert.Equal(HttpStatusCode.OK, updateZoneResp.StatusCode);
 
             using var createCatResp = await merchantClient.PostAsJsonAsync(
@@ -162,9 +167,14 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
             var category = await createCatResp.Content.ReadFromJsonAsync<MerchantCategoryDto>();
             Assert.NotNull(category);
 
-            using var updateCatResp = await merchantClient.PutAsJsonAsync(
-                $"/api/stores/{store.Slug}/merchant/categories/{category!.Id}",
-                new UpdateCategoryCommand("Drinks Updated", $"drinks-upd-{suffix}", 2, true));
+            using var updateCatReq = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{store.Slug}/merchant/categories/{category!.Id}")
+            {
+                Content = JsonContent.Create(new UpdateCategoryCommand("Drinks Updated", $"drinks-upd-{suffix}", 2, true))
+            };
+            updateCatReq.Headers.TryAddWithoutValidation("If-Match", $"\"{category.Version}\"");
+            using var updateCatResp = await merchantClient.SendAsync(updateCatReq);
             Assert.Equal(HttpStatusCode.OK, updateCatResp.StatusCode);
 
             using var createProdResp = await merchantClient.PostAsJsonAsync(
@@ -174,19 +184,34 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
             var product = await createProdResp.Content.ReadFromJsonAsync<MerchantProductDto>();
             Assert.NotNull(product);
 
-            using var updateProdResp = await merchantClient.PutAsJsonAsync(
-                $"/api/stores/{store.Slug}/merchant/products/{product!.Id}",
-                new UpdateProductCommand(category.Id, "Coffee Gold", null, $"COF-{suffix}", 6.000m));
+            using var updateProdReq = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{store.Slug}/merchant/products/{product!.Id}")
+            {
+                Content = JsonContent.Create(new UpdateProductCommand(category.Id, "Coffee Gold", null, $"COF-{suffix}", 6.000m))
+            };
+            updateProdReq.Headers.TryAddWithoutValidation("If-Match", $"\"{product.ProductVersion}\"");
+            using var updateProdResp = await merchantClient.SendAsync(updateProdReq);
             Assert.Equal(HttpStatusCode.OK, updateProdResp.StatusCode);
+            var updatedProduct = await updateProdResp.Content.ReadFromJsonAsync<MerchantProductDto>();
+            Assert.NotNull(updatedProduct);
 
-            using var publishResp = await merchantClient.PostAsync(
-                $"/api/stores/{store.Slug}/merchant/products/{product.Id}/publish",
-                null);
+            using var publishReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"/api/stores/{store.Slug}/merchant/products/{product.Id}/publish");
+            publishReq.Headers.TryAddWithoutValidation("If-Match", $"\"{updatedProduct!.ProductVersion}\"");
+            using var publishResp = await merchantClient.SendAsync(publishReq);
             Assert.Equal(HttpStatusCode.NoContent, publishResp.StatusCode);
+            var publishedETag = publishResp.Headers.ETag!.ToString();
 
-            using var invResp = await merchantClient.PutAsJsonAsync(
-                $"/api/stores/{store.Slug}/merchant/products/{product.Id}/inventory",
-                new { OnHand = 25 });
+            using var invReq = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{store.Slug}/merchant/products/{product.Id}/inventory")
+            {
+                Content = JsonContent.Create(new { OnHand = 25 })
+            };
+            invReq.Headers.TryAddWithoutValidation("If-Match", $"\"{product.InventoryVersion}\"");
+            using var invResp = await merchantClient.SendAsync(invReq);
             Assert.Equal(HttpStatusCode.NoContent, invResp.StatusCode);
 
             using var missingInvResp = await merchantClient.PutAsJsonAsync(
@@ -247,9 +272,11 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
                 new { Reason = sensitiveReason });
             Assert.Equal(HttpStatusCode.OK, rejectResp.StatusCode);
 
-            using var archiveResp = await merchantClient.PostAsync(
-                $"/api/stores/{store.Slug}/merchant/products/{product.Id}/archive",
-                null);
+            using var archiveReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"/api/stores/{store.Slug}/merchant/products/{product.Id}/archive");
+            archiveReq.Headers.TryAddWithoutValidation("If-Match", publishedETag);
+            using var archiveResp = await merchantClient.SendAsync(archiveReq);
             Assert.Equal(HttpStatusCode.NoContent, archiveResp.StatusCode);
 
             var messages = logs.Select(l => l.Message).ToList();

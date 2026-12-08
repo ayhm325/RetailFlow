@@ -468,6 +468,46 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
         return path;
     }
 
+    [Fact]
+    public async Task SpaIndexAndFallback_InjectPerRequestCspNonce_WithoutUnsafeInline()
+    {
+        var tempWebRoot = CreateTempWebRoot(withIndexHtml: true, withStaticAsset: false);
+
+        try
+        {
+            await using var factory = CreateDevelopmentFactory(tempWebRoot);
+            using var client = CreateHttpsClient(factory, "localhost");
+
+            using var req1 = new HttpRequestMessage(HttpMethod.Get, "/");
+            req1.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/html"));
+            using var resp1 = await client.SendAsync(req1);
+            Assert.Equal(HttpStatusCode.OK, resp1.StatusCode);
+            Assert.Equal("no-store", resp1.Headers.CacheControl?.ToString());
+            var csp1 = resp1.Headers.GetValues("Content-Security-Policy").Single();
+            Assert.DoesNotContain("unsafe-inline", csp1, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("style-src 'self' 'nonce-", csp1, StringComparison.Ordinal);
+            var html1 = await resp1.Content.ReadAsStringAsync();
+            var match1 = System.Text.RegularExpressions.Regex.Match(html1, "<meta name=\"csp-nonce\" content=\"([^\"]+)\"");
+            Assert.True(match1.Success);
+            Assert.Contains($"'nonce-{match1.Groups[1].Value}'", csp1, StringComparison.Ordinal);
+
+            using var req2 = new HttpRequestMessage(HttpMethod.Get, "/s/cedar/merchant/products");
+            req2.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/html"));
+            using var resp2 = await client.SendAsync(req2);
+            Assert.Equal(HttpStatusCode.OK, resp2.StatusCode);
+            var csp2 = resp2.Headers.GetValues("Content-Security-Policy").Single();
+            var html2 = await resp2.Content.ReadAsStringAsync();
+            var match2 = System.Text.RegularExpressions.Regex.Match(html2, "<meta name=\"csp-nonce\" content=\"([^\"]+)\"");
+            Assert.True(match2.Success);
+            Assert.Contains($"'nonce-{match2.Groups[1].Value}'", csp2, StringComparison.Ordinal);
+            Assert.NotEqual(match1.Groups[1].Value, match2.Groups[1].Value);
+        }
+        finally
+        {
+            DeleteTempDirectory(tempWebRoot);
+        }
+    }
+
     private static void DeleteTempDirectory(string path)
     {
         if (Directory.Exists(path))

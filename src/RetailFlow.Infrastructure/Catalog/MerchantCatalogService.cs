@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
@@ -22,13 +23,14 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         Guid storeId,
         CancellationToken cancellationToken)
     {
-        return await _dbContext.Categories
+        var categories = await _dbContext.Categories
             .AsNoTracking()
             .Where(c => c.StoreId == storeId)
             .OrderBy(c => c.SortOrder)
             .ThenBy(c => c.Id)
-            .Select(c => new MerchantCategoryDto(c.Id, c.StoreId, c.Name, c.Slug, c.SortOrder, c.IsActive))
             .ToListAsync(cancellationToken);
+
+        return categories.Select(Map).ToList();
     }
 
     public async Task<MerchantCategoryDto?> GetCategoryByIdAsync(
@@ -68,9 +70,11 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         Guid storeId,
         Guid categoryId,
         UpdateCategoryCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(ifMatch);
 
         var category = await _dbContext.Categories
             .SingleOrDefaultAsync(c => c.Id == categoryId && c.StoreId == storeId, cancellationToken);
@@ -80,8 +84,10 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
             return null;
         }
 
+        ifMatch.EnsureMatches(category.RowVersion, "category");
+
         category.Update(command.Name, command.Slug, command.IsActive, command.SortOrder);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await SaveChangesWithPreconditionAsync("category", cancellationToken);
 
         return Map(category);
     }
@@ -196,9 +202,11 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         Guid storeId,
         Guid productId,
         UpdateProductCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(ifMatch);
 
         var product = await _dbContext.Products
             .Include(p => p.InventoryItem)
@@ -208,6 +216,8 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         {
             return null;
         }
+
+        ifMatch.EnsureMatches(product.RowVersion, "product");
 
         var settings = await _dbContext.StoreSettings
             .AsNoTracking()
@@ -235,90 +245,98 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
             command.Description,
             command.Sku);
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await SaveChangesWithPreconditionAsync("product", cancellationToken);
 
         return Map(product, settings.CurrencyCode, product.InventoryItem);
     }
 
-    public async Task<bool> PublishProductAsync(
+    public async Task<string?> PublishProductAsync(
         Guid storeId,
         Guid productId,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(ifMatch);
+
         var product = await _dbContext.Products
             .SingleOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId, cancellationToken);
 
         if (product is null)
         {
-            return false;
+            return null;
         }
+
+        ifMatch.EnsureMatches(product.RowVersion, "product");
 
         product.Publish();
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        return true;
+        await SaveChangesWithPreconditionAsync("product", cancellationToken);
+        return EncodeRowVersion(product.RowVersion);
     }
 
-    public async Task<bool> MoveProductToDraftAsync(
+    public async Task<string?> MoveProductToDraftAsync(
         Guid storeId,
         Guid productId,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(ifMatch);
+
         var product = await _dbContext.Products
             .SingleOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId, cancellationToken);
 
         if (product is null)
         {
-            return false;
+            return null;
         }
+
+        ifMatch.EnsureMatches(product.RowVersion, "product");
 
         product.MoveToDraft();
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        return true;
+        await SaveChangesWithPreconditionAsync("product", cancellationToken);
+        return EncodeRowVersion(product.RowVersion);
     }
 
-    public async Task<bool> ArchiveProductAsync(
+    public async Task<string?> ArchiveProductAsync(
         Guid storeId,
         Guid productId,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(ifMatch);
+
         var product = await _dbContext.Products
             .SingleOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId, cancellationToken);
 
         if (product is null)
         {
-            return false;
+            return null;
         }
 
+        ifMatch.EnsureMatches(product.RowVersion, "product");
+
         product.Archive();
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        return true;
+        await SaveChangesWithPreconditionAsync("product", cancellationToken);
+        return EncodeRowVersion(product.RowVersion);
     }
 
-    public async Task<bool> SetInventoryOnHandAsync(
+    public async Task<string?> SetInventoryOnHandAsync(
         Guid storeId,
         Guid productId,
         int onHand,
-        CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(ifMatch);
+
         var inventory = await _dbContext.InventoryItems
             .SingleOrDefaultAsync(i => i.ProductId == productId && i.StoreId == storeId, cancellationToken);
 
         if (inventory is null)
         {
-            return false;
+            return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(expectedVersion))
-        {
-            var currentVersion = Convert.ToBase64String(inventory.RowVersion);
-            if (!string.Equals(expectedVersion.Trim().Trim('"'), currentVersion, StringComparison.Ordinal))
-            {
-                throw new OrderPreconditionException(
-                    "The inventory item version does not match the If-Match precondition. Refresh and retry.",
-                    isMissingPrecondition: false);
-            }
-        }
+        ifMatch.EnsureMatches(inventory.RowVersion, "inventory item");
 
         inventory.SetOnHand(onHand);
         try
@@ -334,7 +352,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 ex);
         }
 
-        return true;
+        return EncodeRowVersion(inventory.RowVersion);
     }
 
     public async Task<MerchantProductImageDto?> AddProductImageAsync(
@@ -400,8 +418,33 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         return true;
     }
 
+    private async Task SaveChangesWithPreconditionAsync(string resourceName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new OrderPreconditionException(
+                $"The {resourceName} was modified concurrently. Refresh and retry.",
+                isMissingPrecondition: false,
+                ex);
+        }
+    }
+
+    private static string EncodeRowVersion(byte[] rowVersion) =>
+        rowVersion.Length == 0 ? string.Empty : Convert.ToBase64String(rowVersion);
+
     private static MerchantCategoryDto Map(Category category) =>
-        new(category.Id, category.StoreId, category.Name, category.Slug, category.SortOrder, category.IsActive);
+        new(
+            category.Id,
+            category.StoreId,
+            category.Name,
+            category.Slug,
+            category.SortOrder,
+            category.IsActive,
+            EncodeRowVersion(category.RowVersion));
 
     private static MerchantProductDto Map(Product product, string currencyCode, InventoryItem? inventory) =>
         new(
@@ -416,5 +459,6 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
             product.Status,
             inventory?.OnHand ?? 0,
             inventory?.Reserved ?? 0,
-            inventory is null || inventory.RowVersion.Length == 0 ? null : Convert.ToBase64String(inventory.RowVersion));
+            inventory is null || inventory.RowVersion.Length == 0 ? null : EncodeRowVersion(inventory.RowVersion),
+            EncodeRowVersion(product.RowVersion));
 }
