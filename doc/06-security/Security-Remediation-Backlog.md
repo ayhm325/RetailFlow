@@ -2,9 +2,12 @@
 
 **المرجع:** `OWASP ASVS 5.0.0` + `Security-Gap-Register.md`
 **الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
-**تاريخ التحديث:** `2026-12-04`
+**تاريخ التحديث التاريخي:** `2026-12-04`
 
 ---
+
+> [!WARNING]
+> **Historical snapshot — superseded for current-main status (2026-12-09).** This backlog describes the earlier `feature/wp-b-supply-chain` baseline @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`. In particular, its final section says the React SPA does not exist; that statement is stale because the current repository includes `web/`. Use [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) as the current remediation plan. Retain this document only for historical Stage-3 decisions until its rows are revalidated.
 
 ## 1. حزم العمل البرمجية والوثائقية (Work Packages)
 
