@@ -1,15 +1,17 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
 **الإصدار:** 1.2.1 (Code-Derived & Reconciled Baseline + Frontend Architecture Contracts)\
-**تاريخ التحديث:** 2026-12-05
+**تاريخ التحديث:** 2026-12-09
 **المستودع:** https://github.com/ayhm325/RetailFlow  
-**الفرع المرجعي:** `main` (`docs/wp-fe-sec-01-session-csrf-contract` للحزمة الأمامية المقترحة)\
-**Commit المرجعي:** `2c014d80092560b6f7960c52a1e8961866b55e24` *(+ توثيق WP-FE-01 / WP-FE-SEC-01)*
-**حالة الوثائق:** Reviewed — Code-derived with Approved Product & Security Decisions (`ADR-007`, `ADR-009`, Stage 2 `D-01`..`D-08`)
+**فرع خط الأساس البرمجي الأمني:** `main` @ `7c6ebd4ed24c3358083140a1adc85f615a93e960`\
+**Commit المرجعي للتقييم الأمني الحالي:** `7c6ebd4ed24c3358083140a1adc85f615a93e960` (2026-12-08)
+**حالة الوثائق:** Current security assessment added for `main`; historical Stage-2/ASVS mappings still require reconciliation against the current frontend and CI evidence.
 
 > هذه الحزمة أُنشئت انطلاقاً من الكود وإعدادات البناء والاختبارات في الـ commit أعلاه. لم يتم استخدام ملفات التوثيق الموجودة في المستودع كمصدر للحقيقة. عند التعارض، الكود هو دليل التنفيذ، والاختبارات دليل سلوك مختبَر، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
 ## كيف تستخدم الحزمة؟
+
+**ابدأ الآن بالتقييم الأمني المحدث:** [Security Assessment and Remediation Plan](./06-security/Security-Assessment-and-Remediation-Plan.md) يسجل نتائج `main` الحالية، ويصنف الفجوات، ويحدد Work Packages وخطوات الإصلاح والاختبارات ومعايير الإغلاق. [Security Standards and Practitioner References](./11-references/Security-Standards-and-Practitioner-References.md) يربط كل قرار بالمصادر الرسمية ومراجع الخبرة. لا تعتبر أرقام ASVS أو حالات الـ Gap المسجلة قبل 2026-12-09 baseline حاليًا قبل إعادة التحقق.
 
 ابدأ من `00-governance/Documentation-Standard.md` لفهم قواعد قراءة هذه الوثائق، ثم اقرأ نظرة المنتج والنطاق، فالمعمارية، ثم Domain وAPI وقاعدة البيانات والأمن والاختبارات والتشغيل. وثائق `09-traceability` تربط السلوك الملحوظ بمواقع الكود والاختبارات. أما `10-open-items` فتسجل ما لم يثبت أو ما يحتاج معالجة قبل إطلاق إنتاجي.
 
@@ -79,6 +81,7 @@ doc/
 │   ├── SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md
 │   ├── Security-Architecture.md
 │   ├── SECURITY-ASSURANCE-PROGRAM.md
+│   ├── Security-Assessment-and-Remediation-Plan.md
 │   ├── Security-Gap-Register.md
 │   ├── Security-Remediation-Backlog.md
 │   ├── Security-Sign-Off.md
