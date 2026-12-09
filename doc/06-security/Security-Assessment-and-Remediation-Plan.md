@@ -21,7 +21,7 @@
 - main عند SHA 7c6ebd4... هو خط الأساس لهذا المستند.
 - CI Run 48019331755 اكتمل بنجاح: بناء .NET، SQL Server integration tests، NuGet vulnerability scan، اختبارات Product Host، واختبارات web الأساسية (npm ci, typecheck, lint, Vitest, build).
 - Job Frontend Browser E2E & Axe-Core (Playwright) كان **Skipped** في ذلك التشغيل؛ والـ workflow يشترط vars.PLAYWRIGHT_E2E_ENABLED == 'true'. لذلك نجاح CI لا يثبت أن المتصفح اختبر تكامل Cookies وCSRF وCSP والـ tenant switching على Product Host في ذلك الـ run.
-- .github/workflows/security-supply-chain.yml يتضمن Gitleaks وCycloneDX SBOM وCodeQL وDependency Review. الكود الحالي يضبط CodeQL على csharp فقط، وSBOM action على path: src؛ لذلك لا يغطي تحليل CodeQL الـ TypeScript ولا يثبت أن SBOM الحالي يضم web/npm dependencies.
+- .github/workflows/security-supply-chain.yml يتضمن Gitleaks وCycloneDX SBOM وCodeQL وDependency Review. الكود الحالي يضبط CodeQL على csharp فقط، وSBOM action على path: src؛ لذلك لا يغطي تحليل CodeQL الـ TypeScript ولا يثبت أن SBOM الحالي يضم web/npm dependencies. كما لم نثبت تشغيل Supply Chain workflow على SHA الحالي ضمن الأدلة التي راجعناها.
 - لم نتحقق من GitHub Repository Settings (Branch Protection، Required Checks، Secret Scanning/Push Protection)؛ هذه ليست قابلة للاستنتاج من ملفات Workflow وحدها.
 - سجلات أمنية حالية في doc/06-security/ تحمل Baseline قديمًا (feature/wp-b-supply-chain / SHA 1a20b7...) وبعضها ما زال يصف React SPA على أنها مستقبلية. لا تستخدم تلك الملفات كدليل على main قبل تحديثها.
 
@@ -328,6 +328,24 @@
 - **لماذا؟** التوثيق القديم قد يدفع إلى إصلاح مشكلة انتهت أو إلى تجاهل واجهة دخلت المنتج.
 - **الفائدة:** خطة إصلاح لا تتعارض مع الكود، ومراجعة مستقلة قابلة لإعادة الإنتاج.
 
+### R-15 — Systematic BOLA/BFLA/BOPLA verification across every API resource
+
+- **الأولوية:** P1
+- **النوع:** Verification Gap؛ لا يوجد استغلال BOLA/BFLA مثبت في هذه المراجعة.
+- **المواقع:** src/RetailFlow.Api/Auth/*، Catalog/Orders/Merchant/Platform endpoint groups، RetailFlow.Application services، AuthorizationAndTenantIsolationTests، OwaspApiSecurityIntegrationTests.
+- **الموجود:** Tenant scope middleware وTenantClaimMatchEndpointFilter وScopedUserStore/ScopedRoleStore وtenant-scoped service queries واختبارات عزل/Over-posting موجودة.
+- **الناقص:** لا يوجد في هذا المستند دليل مراجعة حديث يطابق *كل* Endpoint على main مع Actor/Policy/Scope/Resource ownership/DTO fields/Test method. وجود مجموعة اختبارات قوية لا يثبت وحده تغطية كل route أو كل nested resource ID.
+- **خطة الإصلاح:**
+  1. استخراج قائمة كل Minimal API routes من endpoint groups وربطها بـ HTTP method وroute template وauthorization policy وIdentityScopeMetadata وEndpoint Filters.
+  2. لكل route يحمل StoreId أو CustomerId أو ProductId أو OrderId أو InvitationId، تحقق أن تحميل المورد نفسه مقيد بالـ StoreId والمالك/العميل المقصود؛ لا تعتمد على فحص slug أو GUID وحده.
+  3. راجع DTOs والـ update commands ضد over-posting: المستخدم لا يحدد StoreId أو Role أو status أو price authority أو ownership fields ما لم يكن ذلك مصرحًا صراحة.
+  4. أنشئ matrix للممثلين: Anonymous / Customer A / Customer B / Merchant A / Merchant B / PlatformAdmin، مع expected 401/403/404 وفق سياسة عدم كشف وجود المورد.
+  5. أضف اختبارات nested IDs وcross-store object IDs وcross-customer orders وforeign invitation IDs وrole escalation لكل مجموعة endpoints، ثم اجعل route inventory جزءًا من review template لأي Endpoint جديد.
+- **لماذا هذا الاختيار؟** OWASP API Security Top 10 يضع BOLA وBOPLA وBFLA ضمن المخاطر الأساسية؛ PortSwigger يوصي باختبار horizontal/vertical access-control bypass بدل الاكتفاء بمراجعة route-level authorization.
+- **الفائدة:** تقليل خطر قراءة أو تعديل بيانات متجر/عميل آخر، ومنع over-posting ورفع الصلاحيات عند نمو عدد Endpoints.
+- **اختبارات الإغلاق:** authorization matrix لكل route؛ SQL integration tests لبيانات متجرين/عميلين حقيقيين؛ reviewer يراجع الاستعلام والـ DTO وليس الاختبار فقط.
+- **شرط الإغلاق:** 100% من Product Host API routes مصنفة ولها positive + negative authorization evidence؛ routes الجديدة تفشل في CI إذا غاب metadata/ownership test المطلوب.
+
 ## 5. خطة الإصلاح المقترحة (Work Packages)
 
 لا تُنفّذ جميع البنود دفعة واحدة. كل WP محدود النطاق، يمر بـ RED → GREEN → REFACTOR، ويُراجع مستقلًا إذا غيّر Security Boundary أو Production Configuration.
@@ -344,6 +362,7 @@
 | SEC-WP-08 | P1 | Load/abuse testing | k6/NBomber workloads → thresholds → failure modes → capacity decision | measured P95/P99 and resilience report |
 | SEC-WP-09 | P1 | Security docs baseline | reconcile ASVS/Threat Model/Test Matrix/Registers to current main | current SHA, reviewed mapping, no stale Frontend assertions |
 | SEC-WP-10 | P2 | API inventory/versioning | OpenAPI artifact → diff gate → API lifecycle policy | versioned API inventory and contract artifact |
+| SEC-WP-11 | P1 | API authorization assurance | endpoint inventory → resource-scope audit → BOLA/BFLA/BOPLA matrix → SQL integration tests | route coverage matrix + independent authorization review |
 
 ### 5.1 شروط بدء كل WP
 
