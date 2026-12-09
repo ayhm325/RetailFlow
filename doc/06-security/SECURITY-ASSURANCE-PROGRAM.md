@@ -6,9 +6,14 @@
 **Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`
 **Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.3` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)
 **Approved Security Target:** **OWASP ASVS `5.0.0` — Level 2** *(with selective Level 3 controls where justified by threat model and business risk)*  
-**Last Updated:** `2026-12-04`
+**Last Updated (historical status snapshot):** `2026-12-04`
 
 ---
+
+> [!NOTE]
+> **Governance charter retained; implementation-status sections are a historical snapshot.** This version was last updated on 2026-12-04 against `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`. The current Product baseline is `main` @ `7c6ebd4ed24c3358083140a1adc85f615a93e960`, which includes the React/TypeScript application under `web/` and newer CI evidence. For present findings and remediation order, use [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md). Reconcile the ASVS applicability/verification matrix before reusing its historical counts or marking current requirements Verified.
+
+
 
 ## Section 1 — Program Charter
 
