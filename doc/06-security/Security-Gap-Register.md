@@ -1,9 +1,12 @@
 # سجل الفجوات الأمنية (Security Gap Register)
 
 **المرجع:** `OWASP ASVS 5.0.0` + `RetailFlow Codebase` (`feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  
-**تاريخ التحديث:** `2026-12-04` *(القرارات التفصيلية `D-01`–`D-08` في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))*
+**تاريخ التحديث التاريخي:** `2026-12-04` *(القرارات التفصيلية `D-01`–`D-08` في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))*
 
 ---
+
+> [!WARNING]
+> **Historical snapshot — superseded for current-main status (2026-12-09).** This register was prepared against `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd` on 2026-12-04. Use [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) for the current-main findings and remediation order. Keep this file as historical evidence only until each item is revalidated; old frontend statements and CI references must not be treated as current.
 
 ## 1. جدول التحقق من الانحراف التوثيقي (Document Drift & Evidence Table — Part 3.1)
 
