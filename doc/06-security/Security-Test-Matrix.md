@@ -11,6 +11,9 @@
 
 ---
 
+> [!WARNING]
+> **Historical mapping snapshot — not a current-main compliance count.** This matrix was mapped to `feature/wp-b-supply-chain` / the 2026-12-04 evidence set. The current product baseline is `main` @ `7c6ebd4ed24c3358083140a1adc85f615a93e960` and includes the React/TypeScript client in `web/`. Reconcile applicability, evidence, tests, and CI run IDs against the current baseline before reusing any counts or marking requirements Verified. The current findings and remediation order are in [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md).
+
 ## 1. مصفوفة الاختبارات الفعلية المرتبطة بـ ASVS 5.0.0
 
 | ASVS IDs | السلوك الأمني المثبت | ملف الاختبار وأسماء الاختبارات الفعلية | SQL Server حقيقي؟ | حتمي؟ | حالة التنفيذ على `8e026c4` |
