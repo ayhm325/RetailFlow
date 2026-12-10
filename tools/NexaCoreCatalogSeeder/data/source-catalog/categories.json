@@ -1,0 +1,137 @@
+[
+  {
+    "id": "adapters",
+    "name": "Adapters",
+    "product_count": 2
+  },
+  {
+    "id": "cpu-coolers",
+    "name": "CPU Coolers",
+    "product_count": 19
+  },
+  {
+    "id": "chargers-cables",
+    "name": "Chargers & Cables",
+    "product_count": 2
+  },
+  {
+    "id": "gaming-headsets",
+    "name": "Gaming Headsets",
+    "product_count": 16
+  },
+  {
+    "id": "gaming-keyboards",
+    "name": "Gaming Keyboards",
+    "product_count": 13
+  },
+  {
+    "id": "gaming-mice",
+    "name": "Gaming Mice",
+    "product_count": 25
+  },
+  {
+    "id": "gaming-pcs",
+    "name": "Gaming PCs",
+    "product_count": 30
+  },
+  {
+    "id": "graphics-cards",
+    "name": "Graphics Cards",
+    "product_count": 19
+  },
+  {
+    "id": "headphones",
+    "name": "Headphones",
+    "product_count": 8
+  },
+  {
+    "id": "laptops",
+    "name": "Laptops",
+    "product_count": 4
+  },
+  {
+    "id": "memory",
+    "name": "Memory",
+    "product_count": 20
+  },
+  {
+    "id": "microphones",
+    "name": "Microphones",
+    "product_count": 3
+  },
+  {
+    "id": "mobile-phones",
+    "name": "Mobile Phones",
+    "product_count": 31
+  },
+  {
+    "id": "monitors",
+    "name": "Monitors",
+    "product_count": 30
+  },
+  {
+    "id": "motherboards",
+    "name": "Motherboards",
+    "product_count": 33
+  },
+  {
+    "id": "networking",
+    "name": "Networking",
+    "product_count": 9
+  },
+  {
+    "id": "office-mice",
+    "name": "Office Mice",
+    "product_count": 1
+  },
+  {
+    "id": "pc-cases",
+    "name": "PC Cases",
+    "product_count": 7
+  },
+  {
+    "id": "power-banks",
+    "name": "Power Banks",
+    "product_count": 4
+  },
+  {
+    "id": "power-strips",
+    "name": "Power Strips",
+    "product_count": 4
+  },
+  {
+    "id": "power-supplies",
+    "name": "Power Supplies",
+    "product_count": 21
+  },
+  {
+    "id": "processors",
+    "name": "Processors",
+    "product_count": 29
+  },
+  {
+    "id": "storage",
+    "name": "Storage",
+    "product_count": 17
+  },
+  {
+    "id": "storage-accessories",
+    "name": "Storage Accessories",
+    "product_count": 1
+  },
+  {
+    "id": "tablets",
+    "name": "Tablets",
+    "product_count": 5
+  },
+  {
+    "id": "thermal-paste",
+    "name": "Thermal Paste",
+    "product_count": 1
+  },
+  {
+    "id": "webcams",
+    "name": "Webcams",
+    "product_count": 2
+  }
+]

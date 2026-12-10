@@ -252,6 +252,33 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
     }
 
     [Fact]
+    public async Task HealthReadiness_IsRateLimitedPerIp_WhileLivenessRemainsExempt()
+    {
+        await using var factory = CreateFactory(new Dictionary<string, string?>
+        {
+            ["RateLimiting:PermitLimit"] = "500",
+            ["RateLimiting:AuthPermitLimit"] = "500",
+            ["RateLimiting:HealthPermitLimit"] = "1",
+            ["RateLimiting:HealthWindowSeconds"] = "60"
+        });
+
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost")
+        });
+
+        using var firstReady = await client.GetAsync("/health/ready");
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, firstReady.StatusCode);
+
+        using var secondReady = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.TooManyRequests, secondReady.StatusCode);
+        Assert.True(secondReady.Headers.Contains("Retry-After"));
+
+        using var live = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+    }
+
+    [Fact]
     public void Production_WithRedisConnectionWithoutHmacKey_FailsStartupValidation()
     {
         using var factory = new WebApplicationFactory<Program>()

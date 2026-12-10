@@ -8,11 +8,14 @@ import {
   type AuthenticatedUserDto,
   type CartDto,
   type CatalogCategoriesResponse,
+  type CatalogFilterFacetsDto,
   type CatalogProductDetailsDto,
   type CatalogProductsResponse,
   type CatalogSort,
+  type StoreBrandDto,
   type ConfirmEmailCommand,
   type CreateCategoryCommand,
+  type CreateBrandCommand,
   type CreateDeliveryZoneCommand,
   type CreateMerchantInvitationCommand,
   type CreateProductCommand,
@@ -20,12 +23,14 @@ import {
   type UpdatePlatformStoreCommand,
   type FulfillmentMode,
   type MerchantCategoryDto,
+  type MerchantBrandDto,
   type MerchantDeliveryZoneDto,
   type MerchantPagedProductsDto,
   type MerchantProductDto,
   type MerchantProductImageDto,
   type OrderDto,
   type PagedOrdersResponse,
+  type PublicOrderTrackingDto,
   type PagedPlatformStoresDto,
   type PlatformMerchantAccountDto,
   type PlatformMerchantInvitationDto,
@@ -39,6 +44,7 @@ import {
   type ResetPasswordCommand,
   type ResolveInventoryDispositionRequest,
   type UpdateCategoryCommand,
+  type UpdateBrandCommand,
   type UpdateDeliveryDestinationCommand,
   type UpdateDeliveryZoneCommand,
   type UpdateFulfillmentOptionsCommand,
@@ -93,6 +99,18 @@ export const storePublicApi = {
       search?: string;
       categorySlug?: string;
       sort?: CatalogSort;
+      minPrice?: number;
+      maxPrice?: number;
+      inStock?: boolean;
+      manufacturer?: string[];
+      cpuBrand?: string[];
+      gpuBrand?: string[];
+      ramCapacity?: string[];
+      ramType?: string[];
+      ssdCapacity?: string[];
+      brandSlug?: string;
+      onSale?: boolean;
+      featuredOnly?: boolean;
     },
     signal?: AbortSignal
   ) => {
@@ -102,11 +120,31 @@ export const storePublicApi = {
     if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.categorySlug) query.set('categorySlug', params.categorySlug);
     if (params.sort) query.set('sort', params.sort);
+    if (params.minPrice !== undefined) query.set('minPrice', String(params.minPrice));
+    if (params.maxPrice !== undefined) query.set('maxPrice', String(params.maxPrice));
+    if (params.inStock !== undefined) query.set('inStock', String(params.inStock));
+    for (const value of params.manufacturer ?? []) query.append('manufacturer', value);
+    for (const value of params.cpuBrand ?? []) query.append('cpuBrand', value);
+    for (const value of params.gpuBrand ?? []) query.append('gpuBrand', value);
+    for (const value of params.ramCapacity ?? []) query.append('ramCapacity', value);
+    for (const value of params.ramType ?? []) query.append('ramType', value);
+    for (const value of params.ssdCapacity ?? []) query.append('ssdCapacity', value);
+    if (params.brandSlug) query.set('brandSlug', params.brandSlug);
+    if (params.onSale !== undefined) query.set('onSale', String(params.onSale));
+    if (params.featuredOnly !== undefined) query.set('featuredOnly', String(params.featuredOnly));
     const qs = query.toString();
     return apiRequest<CatalogProductsResponse>(
       `/api/stores/${enc(slug)}/catalog/products${qs ? `?${qs}` : ''}`,
       { signal }
     );
+  },
+
+  getBrands: (slug: string, signal?: AbortSignal) =>
+    apiRequest<StoreBrandDto[]>(`/api/stores/${enc(slug)}/catalog/brands`, { signal }),
+
+  getCatalogFilters: (slug: string, categorySlug?: string, signal?: AbortSignal) => {
+    const query = categorySlug ? `?categorySlug=${enc(categorySlug)}` : '';
+    return apiRequest<CatalogFilterFacetsDto>(`/api/stores/${enc(slug)}/catalog/filters${query}`, { signal });
   },
 
   getProductDetails: (slug: string, productId: string, signal?: AbortSignal) =>
@@ -190,7 +228,7 @@ export const customerApi = {
 
   checkout: (
     slug: string,
-    payload: { fulfillmentMode: FulfillmentMode; deliveryZoneId?: string | null; deliveryAddress?: string | null },
+    payload: { fulfillmentMode: FulfillmentMode; deliveryZoneId?: string | null; deliveryAddress?: string | null; customerPhone?: string | null },
     idempotencyKey: string
   ) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/checkout`, {
@@ -209,6 +247,9 @@ export const customerApi = {
 
   getOrder: (slug: string, orderId: string, signal?: AbortSignal) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/orders/${enc(orderId)}`, { signal }),
+
+  trackOrder: (slug: string, payload: { orderNumber: string; phoneNumber: string }) =>
+    apiRequest<PublicOrderTrackingDto>(`/api/stores/${enc(slug)}/orders/track`, { method: 'POST', body: payload, notifyOn401: false }),
 
   cancelOrder: (slug: string, orderId: string, reason?: string, version?: string) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/orders/${enc(orderId)}/cancel`, {
@@ -248,6 +289,20 @@ export const merchantApi = {
         headers: version ? { 'If-Match': `"${version}"` } : undefined,
       }
     ),
+
+  getBrands: (slug: string, signal?: AbortSignal) =>
+    apiRequest<MerchantBrandDto[]>(`/api/stores/${enc(slug)}/merchant/brands`, { signal }),
+
+  createBrand: (slug: string, payload: CreateBrandCommand) =>
+    apiRequest<MerchantBrandDto>(`/api/stores/${enc(slug)}/merchant/brands`, {
+      method: 'POST', body: payload,
+    }),
+
+  updateBrand: (slug: string, brandId: string, payload: UpdateBrandCommand, version?: string) =>
+    apiRequest<MerchantBrandDto>(`/api/stores/${enc(slug)}/merchant/brands/${enc(brandId)}`, {
+      method: 'PUT', body: payload,
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
+    }),
 
   getProducts: (slug: string, status?: ProductStatus, page = 1, pageSize = 20, signal?: AbortSignal) => {
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });

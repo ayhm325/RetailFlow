@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
@@ -732,13 +733,13 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
         public Task<CartDto> GetCartAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken)
             => throw exceptionFactory();
 
-        public Task<CartDto> UpsertItemAsync(Guid storeId, Guid customerId, UpsertCartItemCommand command, CancellationToken cancellationToken, string? expectedVersion = null)
+        public Task<CartDto> UpsertItemAsync(Guid storeId, Guid customerId, UpsertCartItemCommand command, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null)
             => throw new NotImplementedException();
 
-        public Task<CartDto> RemoveItemAsync(Guid storeId, Guid customerId, Guid productId, CancellationToken cancellationToken, string? expectedVersion = null)
+        public Task<CartDto> RemoveItemAsync(Guid storeId, Guid customerId, Guid productId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null)
             => throw new NotImplementedException();
 
-        public Task ClearCartAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken, string? expectedVersion = null)
+        public Task ClearCartAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null)
             => throw new NotImplementedException();
     }
 

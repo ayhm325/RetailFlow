@@ -296,16 +296,13 @@ public sealed class BackendGapCompletionTests : IClassFixture<CatalogSqlTestFixt
             Assert.Equal(HttpStatusCode.NotFound, notFoundResp.StatusCode);
             Assert.Equal("application/problem+json", notFoundResp.Content.Headers.ContentType?.MediaType);
 
-            // Health/ready returns Healthy and /health/ready/details returns structured JSON
+            // Public readiness remains a coarse status; dependency diagnostics require PlatformAdmin MFA.
             var healthResp = await client.GetAsync("/health/ready");
             Assert.Equal(HttpStatusCode.OK, healthResp.StatusCode);
             Assert.Equal("Healthy", await healthResp.Content.ReadAsStringAsync());
 
             var healthDetailsResp = await client.GetAsync("/health/ready/details");
-            Assert.Equal(HttpStatusCode.OK, healthDetailsResp.StatusCode);
-            using var healthDoc = JsonDocument.Parse(await healthDetailsResp.Content.ReadAsStringAsync());
-            Assert.True(healthDoc.RootElement.TryGetProperty("status", out _));
-            Assert.True(healthDoc.RootElement.TryGetProperty("checks", out _));
+            Assert.Equal(HttpStatusCode.Forbidden, healthDetailsResp.StatusCode);
         }
         finally
         {

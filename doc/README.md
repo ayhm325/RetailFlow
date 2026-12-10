@@ -1,13 +1,12 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
-**الإصدار:** 1.2.1 (Code-Derived & Reconciled Baseline + Frontend Architecture Contracts)\
-**تاريخ التحديث:** 2026-12-05
+**الإصدار:** 1.2.3 (Source Archive Security Hardening Update)\
+**تاريخ التحديث:** 2026-12-09
 **المستودع:** https://github.com/ayhm325/RetailFlow  
-**الفرع المرجعي:** `main` (`docs/wp-fe-sec-01-session-csrf-contract` للحزمة الأمامية المقترحة)\
-**Commit المرجعي:** `2c014d80092560b6f7960c52a1e8961866b55e24` *(+ توثيق WP-FE-01 / WP-FE-SEC-01)*
+**المصدر المرجعي الحالي:** `RetailFlow-Audit.zip` المرفوع بتاريخ 2026-12-09. لا يتضمن `.git`، لذلك الفرع وCommit SHA غير معروفين. المراجع السابقة أدناه تاريخية ولا تُثبت تطابق الأرشيف.
 **حالة الوثائق:** Reviewed — Code-derived with Approved Product & Security Decisions (`ADR-007`, `ADR-009`, Stage 2 `D-01`..`D-08`)
 
-> هذه الحزمة أُنشئت انطلاقاً من الكود وإعدادات البناء والاختبارات في الـ commit أعلاه. لم يتم استخدام ملفات التوثيق الموجودة في المستودع كمصدر للحقيقة. عند التعارض، الكود هو دليل التنفيذ، والاختبارات دليل سلوك مختبَر، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
+> هذه المراجعة أُعدت انطلاقاً من الكود وإعدادات البناء والاختبارات داخل الأرشيف المذكور أعلاه؛ لا يوجد commit SHA يمكن إثباته من ZIP. لم يتم استخدام ملفات التوثيق الموجودة في المستودع كمصدر للحقيقة. عند التعارض، الكود هو دليل التنفيذ، والاختبارات دليل سلوك مختبَر، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
 ## كيف تستخدم الحزمة؟
 
@@ -78,6 +77,7 @@ doc/
 │   ├── SEC-CODE-03-Rate-Limiting-Architecture-Decision.md
 │   ├── SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md
 │   ├── Security-Architecture.md
+│   ├── Security-Implementation-Update-2026-12-09.md
 │   ├── SECURITY-ASSURANCE-PROGRAM.md
 │   ├── Security-Gap-Register.md
 │   ├── Security-Remediation-Backlog.md
@@ -106,6 +106,10 @@ doc/
     ├── Frontend-Official-Documentation-Register.md
     └── Standards-and-References.md
 ```
+
+## تحديث 2026-12-09
+
+ابدأ من [`06-security/Security-Implementation-Update-2026-12-09.md`](./06-security/Security-Implementation-Update-2026-12-09.md) لقراءة التغييرات الأمنية الفعلية التي أُدخلت على المصدر، واختبارات الانحدار المضافة، والقيود التي ما زالت تحتاج بيئة Production أو تشغيل CI. لا تعتبر الحالات القديمة في الملفات التاريخية دليلاً على اكتمال الإصلاحات الجديدة.
 
 ## قواعد الحالة
 

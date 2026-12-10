@@ -1,5 +1,7 @@
 # خط أساس المستودع
 
+> **ملاحظة تحديث 2026-12-09:** النسخة التي تمت مراجعتها وتسليمها مصدرها `RetailFlow-Audit.zip` (639 ملفاً ضمن الأرشيف). الأرشيف لا يحتوي `.git`؛ الفرع وHEAD والملفات المتعقبة غير قابلة للتحقق. الميتاداتا والأرقام التاريخية أدناه تعود إلى baseline مؤرخ 2026-12-04 وليست إحصاءً للنسخة الحالية. تم تصحيح حقيقة أن React/TypeScript غير موجود: التطبيق الأمامي موجود تحت `web/`. راجع `doc/06-security/Security-Implementation-Update-2026-12-09.md` لحالة تغييرات المصدر وحدود التحقق.
+
 **المرجع:** `feature/wp-b-supply-chain` عند `1a20b7a6d95e46837a7afdd270742c3213be1dcd` *(+ uncommitted local changes)*، تاريخ التحديث `2026-12-04`.
 
 ## ملخص التكوين
@@ -15,7 +17,7 @@
 | Distributed Rate Limiting | `StackExchange.Redis` `3.5.0` (في `RetailFlow.Infrastructure.csproj`) |
 | Database في CI | SQL Server 2022 container |
 | API style | ASP.NET Core Minimal APIs |
-| Frontend source | لم يُعثر على ملفات تطبيق React/TypeScript في المستودع حتى تاريخه (يوجد SPA fallback في `ProductHostExtensions.cs`) |
+| Frontend source | React/TypeScript source موجود تحت `web/`؛ توجد ملفات `package.json` و`package-lock.json` وواجهات وواجهات اختبار. تفاصيل تغطية الاختبارات مرتبطة بنسخة الأرشيف وتحتاج تنفيذ CI للتحقق. |
 | Deployment manifests | لم يُعثر على Dockerfile/docker-compose أو deployment workflow مستقل |
 | OpenAPI | `AddOpenApi` و`MapOpenApi` في Development فقط |
 

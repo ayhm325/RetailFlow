@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Banknote, CheckCircle2, MapPin, Package, RotateCcw, Truck, XCircle } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
@@ -13,6 +13,7 @@ import { CancelOrderDialog } from '@/components/orders/CancelOrderDialog';
 import { OrderConfirmationHeader } from '@/components/orders/OrderConfirmationHeader';
 import { OrderStatusGrid } from '@/components/orders/OrderStatusGrid';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import { getFulfillmentModeLabel, getPaymentStatusLabel } from '@/lib/order-labels';
+import { readProductImageCache } from '@/state/saved-products';
 
 interface CustomerOrderDetailPageProps {
   slug: string;
@@ -35,6 +37,7 @@ export function CustomerOrderDetailPage({
   onNavigate,
 }: CustomerOrderDetailPageProps) {
   const { isAr, locale } = useAppPreferences();
+  const productImages = useMemo(() => readProductImageCache(slug), [slug]);
   const [order, setOrder] = useState<OrderDto | null>(null);
   const [settledKey, setSettledKey] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
@@ -72,7 +75,7 @@ export function CustomerOrderDetailPage({
 
   if (!user) {
     return (
-      <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+      <main className="rf-customer-page mx-auto max-w-2xl">
         <Card className="border-border bg-card">
           <CardHeader>
             <CardTitle>{isAr ? 'تفاصيل الطلب' : 'Order Details'}</CardTitle>
@@ -119,7 +122,8 @@ export function CustomerOrderDetailPage({
   };
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="rf-customer-page mx-auto max-w-6xl space-y-6">
+      <StoreBreadcrumbs slug={slug} current={isAr ? 'تفاصيل الطلب' : 'Order details'} parent={{ label: isAr ? 'طلباتي' : 'My Orders', href: `/s/${encodeURIComponent(slug)}/orders` }} onNavigate={onNavigate} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
           size="sm"
@@ -266,7 +270,7 @@ export function CustomerOrderDetailPage({
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3.5">
                         <ProductImage
-                          src={undefined}
+                          src={productImages[item.productId]}
                           alt={item.productName}
                           emptyLabel={isAr ? 'صورة' : 'Item'}
                           unavailableLabel={isAr ? 'غير متوفرة' : 'Unavailable'}
@@ -315,6 +319,14 @@ export function CustomerOrderDetailPage({
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 pt-4 text-sm">
+                  {order.customerPhone && (
+                    <p className="text-muted-foreground">
+                      <span className="font-medium text-foreground">
+                        {isAr ? 'هاتف التواصل:' : 'Contact phone:'}
+                      </span>{' '}
+                      <a href={`tel:${order.customerPhone}`} dir="ltr" className="text-primary underline-offset-2 hover:underline">{order.customerPhone}</a>
+                    </p>
+                  )}
                   {order.deliveryZoneName && (
                     <p className="text-muted-foreground">
                       <span className="font-medium text-foreground">

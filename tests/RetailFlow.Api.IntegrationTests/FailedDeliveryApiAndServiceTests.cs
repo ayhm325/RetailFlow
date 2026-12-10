@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Identity;
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
@@ -216,7 +217,7 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
             var itemBId = failedOrder.Items.Single(i => i.ProductId == prodBId).OrderItemId;
 
             using var resolveConfirmReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/inventory-disposition/resolve");
-            resolveConfirmReq.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{failedOrder.Version}\""));
+            resolveConfirmReq.Headers.TryAddWithoutValidation("If-Match", "*");
             resolveConfirmReq.Content = JsonContent.Create(new
             {
                 FulfillmentAttemptId = attempt1Id,
@@ -275,8 +276,18 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
             cancelStaleEtag.Content = JsonContent.Create(new { Reason = "Customer cancelled" });
             Assert.Equal(HttpStatusCode.PreconditionFailed, (await merchantClient.SendAsync(cancelStaleEtag)).StatusCode);
 
+            using var cancelWeakEtag = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/cancel");
+            cancelWeakEtag.Headers.TryAddWithoutValidation("If-Match", $"W/\"{disp2.Version}\"");
+            cancelWeakEtag.Content = JsonContent.Create(new { Reason = "Customer cancelled" });
+            Assert.Equal(HttpStatusCode.PreconditionFailed, (await merchantClient.SendAsync(cancelWeakEtag)).StatusCode);
+
+            using var cancelMalformedEtag = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/cancel");
+            cancelMalformedEtag.Headers.TryAddWithoutValidation("If-Match", "not-an-entity-tag");
+            cancelMalformedEtag.Content = JsonContent.Create(new { Reason = "Customer cancelled" });
+            Assert.Equal(HttpStatusCode.BadRequest, (await merchantClient.SendAsync(cancelMalformedEtag)).StatusCode);
+
             using var cancelReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/cancel");
-            cancelReq.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{disp2.Version}\""));
+            cancelReq.Headers.TryAddWithoutValidation("If-Match", $"\"stale\", \"{disp2.Version}\"");
             cancelReq.Content = JsonContent.Create(new { Reason = "Customer cancelled" });
             using var cancelResp = await merchantClient.SendAsync(cancelReq);
             Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
@@ -435,11 +446,11 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
             var t1 = svc1.ResolveInventoryDispositionAsync(
                 storeId, Guid.NewGuid(), dispatched.Id, attempt1Id,
                 [new(itemAId, ReturnDisposition.Restockable, "OK"), new(itemBId, ReturnDisposition.Damaged, "Dmg")],
-                cancelled!.Version, CancellationToken.None);
+                IfMatchPrecondition.FromVersion(cancelled!.Version), CancellationToken.None);
             var t2 = svc2.ResolveInventoryDispositionAsync(
                 storeId, Guid.NewGuid(), dispatched.Id, attempt1Id,
                 [new(itemAId, ReturnDisposition.Lost, "Lost"), new(itemBId, ReturnDisposition.Lost, "Lost")],
-                cancelled.Version, CancellationToken.None);
+                IfMatchPrecondition.FromVersion(cancelled.Version), CancellationToken.None);
 
             var results = await Task.WhenAll(
                 t1.ContinueWith(t => t.Exception?.GetBaseException()),
@@ -496,8 +507,8 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
             var svc1 = scope1.ServiceProvider.GetRequiredService<IOrderService>();
             var svc2 = scope2.ServiceProvider.GetRequiredService<IOrderService>();
 
-            var t1 = svc1.RetryDeliveryAsync(storeId, Guid.NewGuid(), dispatched.Id, $"k1-{Guid.NewGuid():N}", "Try A", ready!.Version, CancellationToken.None);
-            var t2 = svc2.RetryDeliveryAsync(storeId, Guid.NewGuid(), dispatched.Id, $"k2-{Guid.NewGuid():N}", "Try B", ready.Version, CancellationToken.None);
+            var t1 = svc1.RetryDeliveryAsync(storeId, Guid.NewGuid(), dispatched.Id, $"k1-{Guid.NewGuid():N}", "Try A", IfMatchPrecondition.FromVersion(ready!.Version), CancellationToken.None);
+            var t2 = svc2.RetryDeliveryAsync(storeId, Guid.NewGuid(), dispatched.Id, $"k2-{Guid.NewGuid():N}", "Try B", IfMatchPrecondition.FromVersion(ready.Version), CancellationToken.None);
 
             var results = await Task.WhenAll(
                 t1.ContinueWith(t => t.Exception?.GetBaseException()),

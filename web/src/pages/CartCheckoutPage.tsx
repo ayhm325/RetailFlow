@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, RotateCcw } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
@@ -13,11 +13,16 @@ import { CartEmptyState } from '@/components/cart/CartEmptyState';
 import { CartItemRow } from '@/components/cart/CartItemRow';
 import { CheckoutPanel } from '@/components/cart/CheckoutPanel';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { formatNumber } from '@/lib/format';
+import { formatMoneyAmount, formatNumber } from '@/lib/format';
+import { readProductImageCache } from '@/state/saved-products';
+import { notifyCartUpdated } from '@/state/store-events';
+import { clearGuestCart, readGuestCart, useGuestCart } from '@/state/guest-cart';
+import { GuestCartCheckoutPage } from '@/pages/GuestCartCheckoutPage';
 
 interface CartCheckoutPageProps {
   slug: string;
@@ -26,14 +31,18 @@ interface CartCheckoutPageProps {
   onNavigate: (to: string) => void;
 }
 
-export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckoutPageProps) {
+export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' }: CartCheckoutPageProps & { step?: 'cart' | 'checkout' }) {
   const { isAr, locale } = useAppPreferences();
+  const productImages = useMemo(() => readProductImageCache(slug), [slug]);
+  const guestCartState = useGuestCart(slug, store?.currencyCode ?? 'JOD');
   const [cart, setCart] = useState<CartDto | null>(null);
   const [zones, setZones] = useState<PublicDeliveryZoneDto[]>([]);
   const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>(FulfillmentMode.Delivery);
   const [zoneId, setZoneId] = useState<string>('');
   const [address, setAddress] = useState('');
   const [addressError, setAddressError] = useState<string | null>(null);
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(user));
   const [submitting, setSubmitting] = useState(false);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
@@ -49,14 +58,37 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
       customerApi.getCart(slug, controller.signal),
       storePublicApi.getDeliveryZones(slug, controller.signal),
     ])
-      .then(([c, z]) => {
+      .then(async ([initialCart, z]) => {
         if (controller.signal.aborted) return;
-        setCart(c);
+        let mergedCart = initialCart;
+        const guestCart = readGuestCart(slug, initialCart.currencyCode);
+        try {
+          // Use max(quantity) for a retry-safe merge: if an earlier attempt partially
+          // synchronized the guest cart, a refresh will not double the quantities.
+          for (const guestItem of guestCart.items) {
+            const existing = mergedCart.items.find(item => item.productId === guestItem.productId);
+            const quantity = Math.max(existing?.quantity ?? 0, guestItem.quantity);
+            if (!existing || existing.quantity !== quantity) {
+              mergedCart = await customerApi.upsertCartItem(
+                slug,
+                { productId: guestItem.productId, quantity },
+                mergedCart.version
+              );
+            }
+          }
+          if (guestCart.items.length > 0) clearGuestCart(slug);
+        } catch (mergeError) {
+          if (controller.signal.aborted) return;
+          setError(mergeError as ApiError);
+        }
+        if (controller.signal.aborted) return;
+        setCart(mergedCart);
         setZones(z.zones);
         setZoneId(prev => prev || z.zones[0]?.id || '');
         if (z.zones.length === 0 && store?.pickupEnabled) {
           setFulfillmentMode(FulfillmentMode.Pickup);
         }
+        notifyCartUpdated(slug);
       })
       .catch(err => {
         if (!controller.signal.aborted) setError(err as ApiError);
@@ -69,24 +101,16 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
 
   if (!user) {
     return (
-      <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle>{isAr ? 'سلة التسوق' : 'Shopping Cart'}</CardTitle>
-            <CardDescription>
-              {isAr ? 'سجّل الدخول لعرض سلتك وإتمام الطلب.' : 'Sign in to view your cart and checkout.'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-3">
-            <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}>
-              {isAr ? 'تسجيل الدخول' : 'Sign In'}
-            </Button>
-            <Button variant="outline" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}>
-              {isAr ? 'العودة إلى المتجر' : 'Back to Storefront'}
-            </Button>
-          </CardContent>
-        </Card>
-      </main>
+      <GuestCartCheckoutPage
+        slug={slug}
+        cart={guestCartState.cart}
+        step={step}
+        onNavigate={onNavigate}
+        onUpdateQuantity={guestCartState.update}
+        onRemoveItem={guestCartState.remove}
+        onClearCart={guestCartState.clear}
+        productImages={productImages}
+      />
     );
   }
 
@@ -105,6 +129,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
         cart.version
       );
       setCart(updated);
+      notifyCartUpdated(slug);
       setFeedback(isAr ? 'تم تحديث الكمية.' : 'Quantity updated.');
     } catch (err) {
       setError(err as ApiError);
@@ -121,6 +146,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
     try {
       const updated = await customerApi.removeCartItem(slug, productId);
       setCart(updated);
+      notifyCartUpdated(slug);
       setFeedback(isAr ? 'تم حذف المنتج من السلة.' : 'Item removed from cart.');
     } catch (err) {
       setError(err as ApiError);
@@ -135,6 +161,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
     setFeedback(null);
     try {
       await customerApi.clearCart(slug);
+      notifyCartUpdated(slug);
       setReloadTick(t => t + 1);
       setFeedback(isAr ? 'تم إفراغ السلة.' : 'Cart cleared.');
     } catch (err) {
@@ -147,6 +174,12 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
   const handleCheckout = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting || !cart || cart.items.length === 0 || hasUnavailableItems) return;
+    const phoneDigits = customerPhone.replace(/[^\p{Decimal_Number}]/gu, '');
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setPhoneError(isAr ? 'أدخل رقم هاتف صحيحاً لاستخدامه في التواصل وتتبع الطلب.' : 'Enter a valid phone number for order contact and tracking.');
+      return;
+    }
+    setPhoneError(null);
     if (fulfillmentMode === FulfillmentMode.Delivery && (!deliveryAvailable || !zoneId || !address.trim())) {
       const msg = isAr
         ? 'اختر منطقة توصيل صالحة وأدخل العنوان الكامل.'
@@ -166,9 +199,11 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
           fulfillmentMode,
           deliveryZoneId: fulfillmentMode === FulfillmentMode.Delivery ? zoneId : null,
           deliveryAddress: fulfillmentMode === FulfillmentMode.Delivery ? address.trim() : null,
+          customerPhone: customerPhone.trim(),
         },
         idempotencyKey
       );
+      notifyCartUpdated(slug);
       onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(created.id)}?confirmed=1`);
     } catch (err) {
       setError(err as ApiError);
@@ -182,11 +217,12 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
   const isEmpty = !loading && (!cart || cart.items.length === 0);
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="rf-checkout-page mx-auto space-y-6">
+      <StoreBreadcrumbs slug={slug} current={step === 'cart' ? (isAr ? 'سلة التسوق' : 'Shopping Cart') : (isAr ? 'إتمام الطلب' : 'Checkout')} onNavigate={onNavigate} />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            {isAr ? 'سلة التسوق وإتمام الطلب' : 'Shopping Cart & Checkout'}
+            {step === 'cart' ? (isAr ? 'سلة التسوق' : 'Shopping Cart') : (isAr ? 'إتمام الطلب' : 'Checkout')}
           </h1>
           {cart && cart.items.length > 0 && (
             <p className="text-sm text-muted-foreground tabular-nums">
@@ -253,107 +289,69 @@ export function CartCheckoutPage({ slug, store, user, onNavigate }: CartCheckout
           onBackToStorefront={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
         />
       ) : (
+        <>
+        <div className="rf-checkout-steps" aria-label={isAr ? 'خطوات الشراء' : 'Checkout steps'}>
+          <span className={step === 'cart' ? 'is-active' : 'is-complete'}><b>01</b>{isAr ? 'السلة' : 'Cart'}</span>
+          <i aria-hidden="true" />
+          <span className={step === 'checkout' ? 'is-active' : ''}><b>02</b>{isAr ? 'التوصيل والدفع' : 'Delivery & checkout'}</span>
+          <i aria-hidden="true" />
+          <span><b>03</b>{isAr ? 'تأكيد الطلب' : 'Confirmation'}</span>
+        </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           <section
             aria-label={isAr ? 'عناصر السلة' : 'Cart items'}
             className="space-y-4 lg:col-span-7"
           >
             {hasUnavailableItems && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-4 py-3 text-sm text-warn-ink"
-              >
+              <div role="alert" className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-4 py-3 text-sm text-warn-ink">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {isAr
-                    ? 'تحتوي سلتك على منتجات غير متوفرة حالياً. يرجى حذفها قبل إتمام الطلب.'
-                    : 'Your cart contains unavailable items. Please remove them before placing your order.'}
-                </span>
+                <span>{isAr ? 'تحتوي سلتك على منتجات غير متوفرة حالياً. يرجى حذفها قبل إتمام الطلب.' : 'Your cart contains unavailable items. Please remove them before placing your order.'}</span>
               </div>
             )}
 
             <Card className="border-border bg-card">
               <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-4">
                 <div>
-                  <CardTitle className="text-lg font-bold text-foreground">
-                    {isAr ? 'محتويات السلة' : 'Cart Contents'}
-                  </CardTitle>
-                  <CardDescription className="tabular-nums">
-                    {cart
-                      ? `${formatNumber(cart.items.length, locale)} ${isAr ? 'عناصر' : 'items'}`
-                      : ''}
-                  </CardDescription>
+                  <CardTitle className="text-lg font-bold text-foreground">{isAr ? 'محتويات السلة' : 'Cart Contents'}</CardTitle>
+                  <CardDescription className="tabular-nums">{cart ? `${formatNumber(cart.items.length, locale)} ${isAr ? 'عناصر' : 'items'}` : ''}</CardDescription>
                 </div>
-
                 {cart && cart.items.length > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={clearing || busyItemId !== null}
-                    onClick={handleClearCart}
-                    className="text-muted-foreground hover:text-destructive"
-                  >
-                    {clearing
-                      ? isAr
-                        ? 'جارٍ الإفراغ...'
-                        : 'Clearing...'
-                      : isAr
-                        ? 'إفراغ السلة'
-                        : 'Clear Cart'}
+                  <Button type="button" size="sm" variant="ghost" disabled={clearing || busyItemId !== null} onClick={handleClearCart} className="text-muted-foreground hover:text-destructive">
+                    {clearing ? (isAr ? 'جارٍ الإفراغ...' : 'Clearing...') : (isAr ? 'إفراغ السلة' : 'Clear Cart')}
                   </Button>
                 )}
               </CardHeader>
-
               <CardContent className="divide-y divide-border/70 pt-4">
                 {cart?.items.map(item => (
-                  <CartItemRow
-                    key={item.productId}
-                    item={item}
-                    currencyCode={cart.currencyCode}
-                    isAr={isAr}
-                    locale={locale}
-                    isBusy={busyItemId === item.productId}
-                    disabled={clearing || submitting}
-                    onUpdateQuantity={handleUpdateQuantity}
-                    onRemove={handleRemoveItem}
-                  />
+                  <CartItemRow key={item.productId} item={item} currencyCode={cart.currencyCode} imageUrl={productImages[item.productId]} isAr={isAr} locale={locale} isBusy={busyItemId === item.productId} disabled={clearing || submitting || step === 'checkout'} onUpdateQuantity={handleUpdateQuantity} onRemove={handleRemoveItem} />
                 ))}
               </CardContent>
             </Card>
+            {step === 'checkout' && (
+              <Button variant="outline" type="button" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/cart`)} className="gap-2">
+                <ArrowLeft className="size-4 rtl:rotate-180" />{isAr ? 'العودة إلى السلة وتعديل المنتجات' : 'Back to cart and edit items'}
+              </Button>
+            )}
           </section>
 
-          <section
-            aria-label={isAr ? 'نموذج إتمام الطلب' : 'Checkout form'}
-            className="lg:col-span-5"
-          >
-            <CheckoutPanel
-              cart={cart}
-              store={store}
-              zones={zones}
-              fulfillmentMode={fulfillmentMode}
-              onFulfillmentModeChange={mode => {
-                setFulfillmentMode(mode);
-                setAddressError(null);
-              }}
-              zoneId={zoneId}
-              onZoneIdChange={setZoneId}
-              address={address}
-              onAddressChange={val => {
-                setAddress(val);
-                if (addressError && val.trim()) {
-                  setAddressError(null);
-                }
-              }}
-              addressError={addressError}
-              submitting={submitting}
-              hasUnavailableItems={hasUnavailableItems}
-              isAr={isAr}
-              locale={locale}
-              onSubmit={handleCheckout}
-            />
+          <section aria-label={step === 'cart' ? (isAr ? 'ملخص السلة' : 'Cart summary') : (isAr ? 'نموذج إتمام الطلب' : 'Checkout form')} className="rf-checkout-panel-shell lg:col-span-5">
+            {step === 'checkout' ? (
+              <CheckoutPanel cart={cart} store={store} zones={zones} fulfillmentMode={fulfillmentMode} onFulfillmentModeChange={mode => { setFulfillmentMode(mode); setAddressError(null); }} zoneId={zoneId} onZoneIdChange={setZoneId} address={address} onAddressChange={val => { setAddress(val); if (addressError && val.trim()) setAddressError(null); }} addressError={addressError} customerPhone={customerPhone} onCustomerPhoneChange={val => { setCustomerPhone(val); if (phoneError && val.replace(/[^\p{Decimal_Number}]/gu, '').length >= 7) setPhoneError(null); }} phoneError={phoneError} submitting={submitting} hasUnavailableItems={hasUnavailableItems} isAr={isAr} locale={locale} onSubmit={handleCheckout} />
+            ) : (
+              <Card className="rf-cart-summary border-border bg-card">
+                <CardHeader className="border-b border-border/70"><CardTitle>{isAr ? 'ملخص الطلب' : 'Order summary'}</CardTitle></CardHeader>
+                <CardContent className="space-y-4 pt-4">
+                  <div className="flex justify-between gap-4 text-sm"><span className="text-muted-foreground">{isAr ? 'المجموع الفرعي' : 'Subtotal'}</span><strong className="tabular-nums">{cart ? formatMoneyAmount(cart.subtotal, locale, cart.currencyCode) : '—'}</strong></div>
+                  <div className="flex justify-between gap-4 text-sm"><span className="text-muted-foreground">{isAr ? 'التوصيل' : 'Shipping'}</span><span className="text-muted-foreground">{isAr ? 'يُحسب عند إتمام الطلب' : 'Calculated at checkout'}</span></div>
+                  <div className="rf-cart-summary__total flex justify-between gap-4 border-t border-border pt-4"><span>{isAr ? 'الإجمالي' : 'Estimated Total'}</span><strong className="tabular-nums">{cart ? formatMoneyAmount(cart.subtotal, locale, cart.currencyCode) : '—'}</strong></div>
+                  <Button type="button" className="h-12 w-full gap-2" disabled={!cart || cart.items.length === 0 || hasUnavailableItems} onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/checkout`)}>{isAr ? 'الانتقال لإتمام الطلب' : 'Proceed to checkout'}<ArrowLeft className="size-4 rtl:rotate-180" /></Button>
+                  <p className="text-xs leading-6 text-muted-foreground">{isAr ? 'سيتم اختيار طريقة التوصيل والعنوان ومراجعة الإجمالي النهائي في الخطوة التالية.' : 'Choose delivery, enter your address, and review the final total in the next step.'}</p>
+                </CardContent>
+              </Card>
+            )}
           </section>
         </div>
+        </>
       )}
     </main>
   );

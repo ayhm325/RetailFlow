@@ -58,8 +58,8 @@ RetailFlow.Application ───────────────► RetailFl
 
 ## 8. حدود المعمارية الحالية والهدف المستقبلي
 
-- **التنفيذ الحالي:** Product Host يخدم HTTP Minimal APIs فقط؛ لا يوجد React client project في tree حتى الآن.
-- **البنية المستهدفة للواجهة (`ADR-007`):** استضافة React SPA مستقبلاً داخل ASP.NET Core Product Host نفسه بنمط Same-Origin.
+- **التنفيذ الحالي حسب أرشيف 2026-12-09:** يوجد React/TypeScript client تحت `web/`، و`ProductHostExtensions` يحتوي SPA fallback مشروطاً بوجود `wwwroot/index.html`. الأرشيف وحده لا يثبت pipeline الذي يبني الأصول وينشرها داخل Product Host أو سلوك Production.
+- **البنية المعتمدة (`ADR-007`):** استضافة React SPA داخل ASP.NET Core Product Host بنمط Same-Origin؛ راجع `web/` و`Frontend-Hosting-and-Routing-Contract.md` للتنفيذ الحالي، مع بقاء deployment evidence مطلوباً.
 - **العوامل الخلفية والصيانة:** يسجّل `ProductHostExtensions` أربع خدمات خلفية: `MaintenanceBackgroundService` (تحرير حجوزات المخزون المنتهية وتنظيف `CheckoutRequests` و`SessionTickets`)، `EmailOutboxBackgroundService` (معالجة رسائل `EmailOutbox` عبر `EmailOutboxProcessor`)، `EmailOutboxRetentionBackgroundService` (تنظيف `EmailOutbox` عبر `EmailOutboxRetentionProcessor`)، و`PlatformBootstrapHostedService` (تهيئة أول `PlatformAdmin`).
 - **تحديد المعدل الموزع (`Redis`):** يدعم `DependencyInjection.cs` و`RedisAccountRateLimiter` تحديد المعدل الموزع لكل حساب وحساب+IP عبر `StackExchange.Redis` (`3.5.0`) وسكربت Lua ذري بمفاتيح HMAC-SHA256، مع سياسة fail-closed (`503 Service Unavailable`) عند تعذر الاتصال بـ Redis في الإنتاج.
 - **حدود المعاملات:** في `CheckoutService` يُحفظ الـ claim (`CheckoutRequest`) أولاً في `SaveChangesAsync` مستقل (مع Lease 60s)، ثم تنفذ بقية العملية (Order + Inventory + Cart + Claim completion) داخل معاملة `ReadCommitted` صريحة.

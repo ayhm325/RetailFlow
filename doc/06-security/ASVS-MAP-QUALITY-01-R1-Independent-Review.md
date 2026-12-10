@@ -1,5 +1,10 @@
 # مراجعة الأدلة المستهدفة والتصحيحات (`ASVS-MAP-QUALITY-01-R1`)
 
+> **Snapshot reconciliation 2026-12-09:** هذه الوثيقة تصف baseline/checkout أقدم لم يكن يحتوي React/TypeScript. الأرشيف الحالي يحتوي `web/`؛ لذلك لا تستخدم جمل "no frontend" كحقيقة حالية. يلزم إعادة تنفيذ التقييم/الـ mapping على `web/` قبل اعتماد ASVS أو Frontend security posture.
+
+
+> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+
 > [!NOTE] Implementation & Verification Status (2026-12-04)
 > This historical Stage 1 independent review (`R1`) is preserved as recorded on `03125376ce8d373b59c50891572fbbcb035d71c0`.
 > Subsequent implementation on `feature/wp-b-supply-chain` (HEAD `1a20b7a6d95e46837a7afdd270742c3213be1dcd`) has implemented `RedisAccountRateLimiter` (`StackExchange.Redis` 3.5.0, fail-closed `503` in Production; live Redis server not tested locally), `15..128` `Rune` + NFC + HIBP k-Anonymity fail-closed password validation, `RequireConfirmedEmail = true` + non-enumerating `/auth/register` (`200 OK`), and `RetailFlow.Audit.Merchant` structured logging, while preserving `PlatformAdmin` TOTP (Passkeys deferred) and `EmailOutbox` + `SmtpEmailSender`. See [Security-Sign-Off.md](./Security-Sign-Off.md) for current status.
@@ -47,7 +52,7 @@
 
 | Requirement | Level | Before | After | السبب والدليل |
 |---|---|---|---|---|
-| `v5.0.0-V14.3.1` | `L1` | `Applicable` / `Partially Verified` *(دليل عام)* | **`Applicable` / `Partially Verified`** *(تحديث الدليل)* | `/logout` يحذف الكوكي وتذكرة SQL (`AuthEndpoints.cs:207-213`)، لكن لا يرسل `Clear-Site-Data` ولا يوجد React SPA DOM بعد (`GAP-006`). |
+| `v5.0.0-V14.3.1` | `L1` | `Applicable` / `Partially Verified` *(دليل عام)* | **`Applicable` / `Partially Verified`** *(تحديث الدليل)* | `/logout` يحذف الكوكي وتذكرة SQL (`AuthEndpoints.cs:207-213`)، لكن لا يرسل `Clear-Site-Data` ولا يوجد React SPA DOM في لقطة 2026-12-04؛ الأرشيف بتاريخ 2026-12-09 يحتوي source في `web/` ويحتاج إعادة تحقق (`GAP-006`). |
 | `v5.0.0-V14.3.2` | `L2` | `Applicable` / `Partially Verified` *(بسبب `DataProtection`/HMAC)* | **`Applicable` / `Not Implemented`** | لا يوجد أي `Cache-Control: no-store` أو `Pragma: no-cache` على الاستجابات المصادق عليها (`/auth/me`, `/cart`, `/orders`, `/merchant/*`, `/api/platform/*`). يتطلب حزمة **`SEC-CODE-07`**. |
 | `v5.0.0-V14.3.3` | `L2` | `Applicable` / `Partially Verified` *(بسبب `PublicStoreCatalog`)* | **`Applicable` / `Partially Verified`** *(تحديث الدليل)* | `__Host-RetailFlow.Session` يخزن `sessionKey` مبهماً فقط دون PII؛ لا يوجد اختبار يفحص محتوى الكوكي، وتخزين المتصفح (`localStorage`/`sessionStorage`/`IndexedDB`) معلق حتى React SPA (`GAP-006`). |
 

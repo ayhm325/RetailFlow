@@ -4,6 +4,8 @@
 **Date:** 2026-11-26  
 **Owner / Approver:** Project Owner
 
+> **Source reconciliation (2026-12-09):** This ADR records the decision and repository state as of 2026-11-26. The original statement that React source did not yet exist is historical: `web/` now contains React/TypeScript source. Same-Origin remains the accepted hosting direction, but publishing the built assets into the Product Host `wwwroot/` and verifying browser behavior still require evidence. See `doc/06-security/Security-Implementation-Update-2026-12-09.md` and `doc/10-open-items/Production-Gaps-and-Decision-Backlog.md`.
+
 ## Context
 RetailFlow is currently an ASP.NET Core `net10.0` Minimal API Product Host with no React/TypeScript client source in the repository yet, and uses Cash on Delivery (`COD`) as its payment path. Clear product and hosting boundaries are required so future implementation and documentation stay aligned.
 

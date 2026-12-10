@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NumericInput } from '@/components/ui/numeric-input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -85,10 +86,15 @@ export function MerchantCategoriesSection({
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
   const [editingCategory, setEditingCategory] = useState<MerchantCategoryDto | null>(null);
   const [catName, setCatName] = useState('');
+  const [catNameAr, setCatNameAr] = useState('');
+  const [catIconKey, setCatIconKey] = useState('');
   const [catSlug, setCatSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [catSortOrder, setCatSortOrder] = useState('0');
   const [catIsActive, setCatIsActive] = useState<'true' | 'false'>('true');
+  const [catParentId, setCatParentId] = useState('');
+  const [catDescription, setCatDescription] = useState('');
+  const [catImageUrl, setCatImageUrl] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [formApiError, setFormApiError] = useState<ApiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -125,10 +131,15 @@ export function MerchantCategoriesSection({
     setModalMode('create');
     setEditingCategory(null);
     setCatName('');
+    setCatNameAr('');
+    setCatIconKey('');
     setCatSlug('');
     setSlugTouched(false);
     setCatSortOrder(String((categories?.length ?? 0) + 1));
     setCatIsActive('true');
+    setCatParentId('');
+    setCatDescription('');
+    setCatImageUrl('');
     setValidationError(null);
     setFormApiError(null);
   };
@@ -137,10 +148,15 @@ export function MerchantCategoriesSection({
     setModalMode('edit');
     setEditingCategory(category);
     setCatName(category.name);
+    setCatNameAr(category.nameAr ?? '');
+    setCatIconKey(category.iconKey ?? '');
     setCatSlug(category.slug);
     setSlugTouched(true);
     setCatSortOrder(String(category.sortOrder));
     setCatIsActive(category.isActive ? 'true' : 'false');
+    setCatParentId(category.parentCategoryId ?? '');
+    setCatDescription(category.description ?? '');
+    setCatImageUrl(category.imageUrl ?? '');
     setValidationError(null);
     setFormApiError(null);
   };
@@ -157,6 +173,8 @@ export function MerchantCategoriesSection({
 
     const trimmedName = catName.trim();
     const normalizedSlug = catSlug.trim().toLowerCase();
+    const trimmedNameAr = catNameAr.trim();
+    const trimmedIconKey = catIconKey.trim();
     const trimmedSort = catSortOrder.trim() || '0';
 
     if (!trimmedName || trimmedName.length > 150) {
@@ -165,6 +183,16 @@ export function MerchantCategoriesSection({
           ? `اسم التصنيف مطلوب وبحد أقصى ${formatNumber(150, locale)} حرف.`
           : `Category name is required and must be at most ${formatNumber(150, locale)} characters.`
       );
+      return;
+    }
+
+    if (trimmedNameAr.length > 150) {
+      setValidationError(isAr ? 'اسم التصنيف بالعربية يجب ألا يتجاوز 150 حرفاً.' : 'Arabic category name must be at most 150 characters.');
+      return;
+    }
+
+    if (trimmedIconKey.length > 80) {
+      setValidationError(isAr ? 'مفتاح الأيقونة يجب ألا يتجاوز 80 حرفاً.' : 'Icon key must be at most 80 characters.');
       return;
     }
 
@@ -202,6 +230,11 @@ export function MerchantCategoriesSection({
           slug: normalizedSlug,
           sortOrder: parsedSortOrder,
           isActive,
+          parentCategoryId: catParentId || null,
+          description: catDescription.trim() || null,
+          imageUrl: catImageUrl.trim() || null,
+          nameAr: trimmedNameAr || null,
+          iconKey: trimmedIconKey || null,
         });
         setNotice(
           isAr
@@ -219,6 +252,11 @@ export function MerchantCategoriesSection({
             slug: normalizedSlug,
             sortOrder: parsedSortOrder,
             isActive,
+            parentCategoryId: catParentId || null,
+            description: catDescription.trim() || null,
+            imageUrl: catImageUrl.trim() || null,
+            nameAr: trimmedNameAr || null,
+            iconKey: trimmedIconKey || null,
           },
           editingCategory.version
         );
@@ -339,7 +377,7 @@ export function MerchantCategoriesSection({
                     {categories.map(cat => (
                       <TableRow key={cat.id}>
                         <TableCell className="font-semibold text-foreground">
-                          {cat.name}
+                          {isAr ? cat.nameAr || cat.name : cat.name}
                         </TableCell>
                         <TableCell className="font-mono text-xs">
                           <bdi dir="ltr">{cat.slug}</bdi>
@@ -380,7 +418,7 @@ export function MerchantCategoriesSection({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-semibold text-foreground">{cat.name}</div>
+                        <div className="font-semibold text-foreground">{isAr ? cat.nameAr || cat.name : cat.name}</div>
                         <div className="font-mono text-xs text-muted-foreground">
                           <bdi dir="ltr">{cat.slug}</bdi>
                         </div>
@@ -465,6 +503,16 @@ export function MerchantCategoriesSection({
             </div>
 
             <div className="space-y-1.5">
+              <Label htmlFor="mCatNameAr">{isAr ? 'اسم التصنيف بالعربية (اختياري)' : 'Arabic category name (optional)'}</Label>
+              <Input id="mCatNameAr" value={catNameAr} onChange={event => setCatNameAr(event.target.value)} maxLength={150} disabled={submitting} dir="rtl" />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="mCatIconKey">{isAr ? 'مفتاح الأيقونة (اختياري)' : 'Icon key (optional)'}</Label>
+              <Input id="mCatIconKey" value={catIconKey} onChange={event => setCatIconKey(event.target.value)} maxLength={80} disabled={submitting} dir="ltr" placeholder="graphics-card" />
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="mCatSlug">
                 {isAr ? 'المعرف النصي (Slug)' : 'Slug'}
               </Label>
@@ -483,6 +531,29 @@ export function MerchantCategoriesSection({
                 aria-invalid={Boolean(validationError)}
                 required
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="mCatParent">{isAr ? 'القسم الأب (اختياري)' : 'Parent category (optional)'}</Label>
+              <Select dir={isAr ? 'rtl' : 'ltr'} value={catParentId || 'root'} onValueChange={value => setCatParentId(value === 'root' ? '' : value)} disabled={submitting}>
+                <SelectTrigger id="mCatParent" className="w-full"><SelectValue placeholder={isAr ? 'قسم رئيسي' : 'Top-level category'} /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="root">{isAr ? 'قسم رئيسي' : 'Top-level category'}</SelectItem>
+                  {(categories ?? []).filter(category => category.parentCategoryId == null && category.id !== editingCategory?.id).map(category => (
+                    <SelectItem key={category.id} value={category.id}>{isAr ? category.nameAr || category.name : category.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="mCatDescription">{isAr ? 'الوصف (اختياري)' : 'Description (optional)'}</Label>
+              <Textarea id="mCatDescription" value={catDescription} onChange={event => setCatDescription(event.target.value)} maxLength={500} disabled={submitting} rows={2} />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="mCatImageUrl">{isAr ? 'رابط صورة القسم (اختياري)' : 'Category image URL (optional)'}</Label>
+              <Input id="mCatImageUrl" dir="ltr" type="url" value={catImageUrl} onChange={event => setCatImageUrl(event.target.value)} maxLength={1000} disabled={submitting} placeholder="https://..." />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

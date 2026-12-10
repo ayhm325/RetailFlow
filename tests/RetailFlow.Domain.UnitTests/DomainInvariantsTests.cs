@@ -263,4 +263,52 @@ public sealed class DomainInvariantsTests
         Assert.Throws<ArgumentException>(() => ProductImage.Create(Guid.NewGuid(), storeId, productId, "https://cdn.example/a.png", 0, new string('b', 251)));
         Assert.Throws<ArgumentOutOfRangeException>(() => ProductImage.Create(Guid.NewGuid(), storeId, productId, "https://cdn.example/a.png", -1));
     }
+    [Fact]
+    public void CatalogEntities_ValidateStorefrontTaxonomyBrandsAndSpecifications()
+    {
+        var storeId = Guid.NewGuid();
+        var rootId = Guid.NewGuid();
+        var root = Category.Create(rootId, storeId, "Motherboards", "motherboards", sortOrder: 10);
+        var child = Category.Create(Guid.NewGuid(), storeId, "AMD Motherboards", "amd-motherboards",
+            sortOrder: 20, parentCategoryId: root.Id, description: "AMD chipset boards");
+
+        Assert.Equal(root.Id, child.ParentCategoryId);
+        Assert.Equal("amd-motherboards", child.Slug);
+        Assert.Throws<ArgumentException>(() => Category.Create(Guid.NewGuid(), storeId, "Bad", "bad",
+            parentCategoryId: Guid.NewGuid(), imageUrl: "javascript:alert(1)"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Category.Create(Guid.NewGuid(), storeId, "Bad", "bad", sortOrder: -1));
+
+        var brand = Brand.Create(Guid.NewGuid(), storeId, "  ASUS ", " ASUS ",
+            "https://cdn.example.com/asus.svg", isActive: true, sortOrder: 10);
+        Assert.Equal("ASUS", brand.Name);
+        Assert.Equal("asus", brand.Slug);
+        Assert.Throws<ArgumentException>(() => Brand.Create(Guid.NewGuid(), storeId, "Bad", "bad", "data:image/svg+xml,x"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Brand.Create(Guid.NewGuid(), storeId, "Bad", "bad", sortOrder: -1));
+
+        var specification = ProductSpecification.Create(Guid.NewGuid(), storeId, Guid.NewGuid(),
+            "Processor", "Model", "AMD Ryzen 7 7800X3D", sortOrder: 1);
+        Assert.Equal("AMD Ryzen 7 7800X3D", specification.Value);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProductSpecification.Create(Guid.NewGuid(), storeId,
+            Guid.NewGuid(), "Processor", "Model", "Ryzen", sortOrder: -1));
+    }
+
+    [Fact]
+    public void Product_CompareAtPriceMustBeGreaterThanSalePrice()
+    {
+        var store = Store.Create(Guid.NewGuid(), "Computer Store", "computer-store", StoreType.OnlineOnly,
+            StoreStatus.Active, DateTimeOffset.UtcNow);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman",
+            deliveryEnabled: true, pickupEnabled: false);
+        var product = Product.Create(Guid.NewGuid(), store.Id, Guid.NewGuid(), "Graphics Card", 499.000m,
+            settings, Jod, ProductStatus.Draft, DateTimeOffset.UtcNow,
+            compareAtPrice: 549.000m, isFeatured: true, warranty: "2 Years");
+
+        Assert.Equal(549.000m, product.CompareAtPrice);
+        Assert.True(product.IsFeatured);
+        Assert.Equal("2 Years", product.Warranty);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Product.Create(Guid.NewGuid(), store.Id, Guid.NewGuid(),
+            "Invalid Price", 499.000m, settings, Jod, ProductStatus.Draft, DateTimeOffset.UtcNow,
+            compareAtPrice: 499.000m));
+    }
+
 }

@@ -116,7 +116,7 @@ export const DeliveryFailureReasonCode = {
 export type DeliveryFailureReasonCode =
   (typeof DeliveryFailureReasonCode)[keyof typeof DeliveryFailureReasonCode];
 
-export type CatalogSort = 'newest' | 'price_asc' | 'price_desc' | 'name_asc' | 'name_desc';
+export type CatalogSort = 'newest' | 'popular' | 'discount' | 'price_asc' | 'price_desc' | 'name_asc' | 'name_desc';
 
 export interface ProblemDetails {
   type?: string;
@@ -188,6 +188,39 @@ export interface CatalogCategoryDto {
   name: string;
   slug: string;
   sortOrder: number;
+  parentCategoryId?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  productCount?: number;
+  nameAr?: string | null;
+  iconKey?: string | null;
+}
+
+export interface StoreBrandDto {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl?: string | null;
+  description?: string | null;
+  productCount?: number;
+}
+
+export interface CatalogFacetValueDto {
+  value: string;
+  label: string;
+  count: number;
+}
+
+export interface CatalogFilterFacetsDto {
+  priceRange: { min: number; max: number };
+  inStockCount?: number;
+  outOfStockCount?: number;
+  manufacturers: CatalogFacetValueDto[];
+  cpuBrands: CatalogFacetValueDto[];
+  gpuBrands: CatalogFacetValueDto[];
+  ramCapacities: CatalogFacetValueDto[];
+  ramTypes: CatalogFacetValueDto[];
+  ssdCapacities: CatalogFacetValueDto[];
 }
 
 export interface CatalogCategoriesResponse {
@@ -206,6 +239,16 @@ export interface CatalogProductSummaryDto {
   currencyCode: string;
   primaryImageUrl: string | null;
   isAvailable: boolean;
+  brandName?: string | null;
+  brandSlug?: string | null;
+  regularPrice?: number | null;
+  discountPercent?: number | null;
+  rating?: number | null;
+  reviewCount?: number;
+  createdAtUtc?: string | null;
+  shortDescription?: string | null;
+  specifications?: Record<string, string | number | boolean | null> | null;
+  isFeatured?: boolean;
 }
 
 export interface CatalogProductsResponse {
@@ -234,6 +277,16 @@ export interface CatalogProductDetailsDto {
   currencyCode: string;
   isAvailable: boolean;
   images: CatalogProductImageDto[];
+  brandName?: string | null;
+  brandSlug?: string | null;
+  regularPrice?: number | null;
+  discountPercent?: number | null;
+  rating?: number | null;
+  reviewCount?: number;
+  warranty?: string | null;
+  features?: string[];
+  isFeatured?: boolean;
+  specificationGroups?: Array<{ title: string; items: Array<{ label: string; value: string }> }>;
 }
 
 export interface CartItemDto {
@@ -320,6 +373,37 @@ export interface OrderDto {
   reservationSummary: OrderReservationSummary;
   version: string;
   fulfillmentAttempts: FulfillmentAttemptDto[] | null;
+  customerPhone?: string | null;
+}
+
+export interface PublicOrderTrackingHistoryDto {
+  fromOrderStatus: OrderStatus | null;
+  toOrderStatus: OrderStatus;
+  fromFulfillmentStatus: FulfillmentStatus | null;
+  toFulfillmentStatus: FulfillmentStatus;
+  occurredAtUtc: string;
+}
+
+export interface PublicFulfillmentAttemptTrackingDto {
+  attemptNumber: number | null;
+  status: FulfillmentAttemptStatus;
+  preparedAtUtc: string;
+  dispatchedAtUtc: string | null;
+  deliveredAtUtc: string | null;
+  failedAtUtc: string | null;
+}
+
+export interface PublicOrderTrackingDto {
+  orderNumber: string;
+  fulfillmentMode: FulfillmentMode;
+  orderStatus: OrderStatus;
+  fulfillmentStatus: FulfillmentStatus;
+  paymentStatus: PaymentStatus;
+  currencyCode: string;
+  total: number;
+  createdAtUtc: string;
+  statusHistory: PublicOrderTrackingHistoryDto[];
+  deliveryAttempts: PublicFulfillmentAttemptTrackingDto[];
 }
 
 export interface PagedOrdersResponse {
@@ -462,6 +546,11 @@ export interface CreateCategoryCommand {
   slug: string;
   sortOrder?: number;
   isActive?: boolean;
+  parentCategoryId?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  nameAr?: string | null;
+  iconKey?: string | null;
 }
 
 export interface UpdateCategoryCommand {
@@ -469,6 +558,11 @@ export interface UpdateCategoryCommand {
   slug: string;
   sortOrder: number;
   isActive: boolean;
+  parentCategoryId?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  nameAr?: string | null;
+  iconKey?: string | null;
 }
 
 export interface MerchantCategoryDto {
@@ -479,6 +573,48 @@ export interface MerchantCategoryDto {
   sortOrder: number;
   isActive: boolean;
   version: string;
+  parentCategoryId?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  nameAr?: string | null;
+  iconKey?: string | null;
+}
+
+export interface CreateBrandCommand {
+  name: string;
+  slug: string;
+  logoUrl?: string | null;
+  description?: string | null;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+export interface UpdateBrandCommand {
+  name: string;
+  slug: string;
+  logoUrl?: string | null;
+  description?: string | null;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface MerchantBrandDto {
+  id: string;
+  storeId: string;
+  name: string;
+  slug: string;
+  logoUrl?: string | null;
+  description?: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  version: string;
+}
+
+export interface ProductSpecificationInput {
+  groupName: string;
+  name: string;
+  value: string;
+  sortOrder?: number;
 }
 
 export interface CreateProductCommand {
@@ -489,6 +625,11 @@ export interface CreateProductCommand {
   price: number;
   initialStatus?: ProductStatus;
   initialOnHand?: number;
+  brandId?: string | null;
+  compareAtPrice?: number | null;
+  isFeatured?: boolean;
+  warranty?: string | null;
+  specifications?: ProductSpecificationInput[] | null;
 }
 
 export interface UpdateProductCommand {
@@ -497,6 +638,11 @@ export interface UpdateProductCommand {
   description?: string | null;
   sku?: string | null;
   price: number;
+  brandId?: string | null;
+  compareAtPrice?: number | null;
+  isFeatured?: boolean;
+  warranty?: string | null;
+  specifications?: ProductSpecificationInput[] | null;
 }
 
 export interface MerchantProductDto {
@@ -513,6 +659,11 @@ export interface MerchantProductDto {
   reserved: number;
   inventoryVersion?: string | null;
   productVersion: string;
+  brandId?: string | null;
+  compareAtPrice?: number | null;
+  isFeatured?: boolean;
+  warranty?: string | null;
+  specifications?: ProductSpecificationInput[] | null;
 }
 
 export interface MerchantPagedProductsDto {

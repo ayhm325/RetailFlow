@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-
 using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
@@ -12,256 +11,346 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
 {
     private readonly RetailFlowDbContext _dbContext;
 
-    public PublicCatalogQueryService(RetailFlowDbContext dbContext)
-    {
-        _dbContext = dbContext;
-    }
+    public PublicCatalogQueryService(RetailFlowDbContext dbContext) => _dbContext = dbContext;
 
-    public async Task<PublicStoreIdentityDto?> GetStoreIdentityAsync(
-        StoreRequestContext store,
-        CancellationToken cancellationToken)
+    public async Task<PublicStoreIdentityDto?> GetStoreIdentityAsync(StoreRequestContext store, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
-
-        return await _dbContext.Stores
-            .AsNoTracking()
-            .Where(s =>
-                s.Id == store.StoreId &&
-                s.Status == StoreStatus.Active &&
-                s.Settings != null)
-            .Select(s => new PublicStoreIdentityDto(
-                s.Name,
-                s.Slug,
-                s.StoreType,
-                s.Settings!.CurrencyCode,
-                s.LogoUrl,
-                s.PrimaryColor,
-                s.ContactEmail,
-                s.ContactPhone,
-                s.Settings.DeliveryEnabled,
+        return await _dbContext.Stores.AsNoTracking()
+            .Where(s => s.Id == store.StoreId && s.Status == StoreStatus.Active && s.Settings != null)
+            .Select(s => new PublicStoreIdentityDto(s.Name, s.Slug, s.StoreType, s.Settings!.CurrencyCode,
+                s.LogoUrl, s.PrimaryColor, s.ContactEmail, s.ContactPhone, s.Settings.DeliveryEnabled,
                 s.StoreType == StoreType.Physical && s.Settings.PickupEnabled,
                 s.StoreType == StoreType.Physical ? s.Settings.PublicAddress : null))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<PublicDeliveryZonesResponse?> GetEnabledDeliveryZonesAsync(
-        StoreRequestContext store,
-        CancellationToken cancellationToken)
+    public async Task<PublicDeliveryZonesResponse?> GetEnabledDeliveryZonesAsync(StoreRequestContext store, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
-
-        var storeInfo = await _dbContext.Stores
-            .AsNoTracking()
-            .Where(s =>
-                s.Id == store.StoreId &&
-                s.Status == StoreStatus.Active &&
-                s.Settings != null)
-            .Select(s => new
-            {
-                s.Name,
-                s.Slug,
-                s.Settings!.CurrencyCode,
-                s.Settings.DeliveryEnabled
-            })
+        var storeInfo = await _dbContext.Stores.AsNoTracking()
+            .Where(s => s.Id == store.StoreId && s.Status == StoreStatus.Active && s.Settings != null)
+            .Select(s => new { s.Name, s.Slug, s.Settings!.CurrencyCode, s.Settings.DeliveryEnabled })
             .SingleOrDefaultAsync(cancellationToken);
+        if (storeInfo is null) return null;
+        IReadOnlyList<PublicDeliveryZoneDto> zones = storeInfo.DeliveryEnabled
+            ? await _dbContext.DeliveryZones.AsNoTracking()
+                .Where(z => z.StoreId == store.StoreId && z.IsEnabled)
+                .OrderBy(z => z.Name).ThenBy(z => z.Id)
+                .Select(z => new PublicDeliveryZoneDto(z.Id, z.Name, z.FlatFee)).ToListAsync(cancellationToken)
+            : Array.Empty<PublicDeliveryZoneDto>();
+        return new PublicDeliveryZonesResponse(storeInfo.Name, storeInfo.Slug, storeInfo.CurrencyCode, storeInfo.DeliveryEnabled, zones);
+    }
 
-        if (storeInfo is null)
+    public async Task<CatalogCategoriesResponse> GetCategoriesAsync(StoreRequestContext store, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var categories = await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken);
+        var visibleIds = categories.Select(category => category.Id).ToArray();
+        var directCounts = await _dbContext.Products.AsNoTracking()
+            .Where(product => product.StoreId == store.StoreId && visibleIds.Contains(product.CategoryId) &&
+                product.Status == ProductStatus.Published)
+            .GroupBy(product => product.CategoryId)
+            .Select(group => new { CategoryId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(item => item.CategoryId, item => item.Count, cancellationToken);
+
+        var children = categories.Where(category => category.ParentCategoryId.HasValue)
+            .GroupBy(category => category.ParentCategoryId!.Value)
+            .ToDictionary(group => group.Key, group => group.Select(category => category.Id).ToArray());
+        var aggregateCounts = new Dictionary<Guid, int>();
+        int CountTree(Guid categoryId, HashSet<Guid> path)
         {
-            return null;
+            if (aggregateCounts.TryGetValue(categoryId, out var cached)) return cached;
+            if (!path.Add(categoryId)) return directCounts.GetValueOrDefault(categoryId);
+            var count = directCounts.GetValueOrDefault(categoryId);
+            if (children.TryGetValue(categoryId, out var childIds))
+                foreach (var childId in childIds) count += CountTree(childId, path);
+            path.Remove(categoryId);
+            aggregateCounts[categoryId] = count;
+            return count;
         }
 
-        IReadOnlyList<PublicDeliveryZoneDto> zones = storeInfo.DeliveryEnabled
-            ? await _dbContext.DeliveryZones
-                .AsNoTracking()
-                .Where(z => z.StoreId == store.StoreId && z.IsEnabled)
-                .OrderBy(z => z.Name)
-                .ThenBy(z => z.Id)
-                .Select(z => new PublicDeliveryZoneDto(
-                    z.Id,
-                    z.Name,
-                    z.FlatFee))
-                .ToListAsync(cancellationToken)
-            : Array.Empty<PublicDeliveryZoneDto>();
-
-        return new PublicDeliveryZonesResponse(
-            storeInfo.Name,
-            storeInfo.Slug,
-            storeInfo.CurrencyCode,
-            storeInfo.DeliveryEnabled,
-            zones);
+        var items = categories
+            .OrderBy(category => category.SortOrder).ThenBy(category => category.Name).ThenBy(category => category.Id)
+            .Select(category => new CatalogCategoryDto(
+                category.Id, category.Name, category.Slug, category.SortOrder, category.ParentCategoryId,
+                category.Description, category.ImageUrl, CountTree(category.Id, new HashSet<Guid>()),
+                category.NameAr, category.IconKey))
+            .ToList();
+        return new CatalogCategoriesResponse(store.StoreName, store.StoreSlug, items);
     }
 
-    public async Task<CatalogCategoriesResponse> GetCategoriesAsync(
-        StoreRequestContext store,
-        CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<StoreBrandDto>> GetBrandsAsync(StoreRequestContext store, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
-
-        var categories = await _dbContext.Categories
-            .AsNoTracking()
-            .Where(c => c.StoreId == store.StoreId && c.IsActive)
-            .OrderBy(c => c.SortOrder)
-            .ThenBy(c => c.Name)
-            .ThenBy(c => c.Id)
-            .Select(c => new CatalogCategoryDto(
-                c.Id,
-                c.Name,
-                c.Slug,
-                c.SortOrder))
+        var visibleCategoryIds = (await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken))
+            .Select(category => category.Id).ToArray();
+        return await _dbContext.Brands.AsNoTracking()
+            .Where(b => b.StoreId == store.StoreId && b.IsActive)
+            .OrderBy(b => b.SortOrder).ThenBy(b => b.Name).ThenBy(b => b.Id)
+            .Select(b => new StoreBrandDto(
+                b.Id, b.Name, b.Slug, b.LogoUrl, b.Description,
+                _dbContext.Products.Count(p => p.StoreId == store.StoreId && p.BrandId == b.Id &&
+                    p.Status == ProductStatus.Published && visibleCategoryIds.Contains(p.CategoryId))))
             .ToListAsync(cancellationToken);
-
-        return new CatalogCategoriesResponse(
-            store.StoreName,
-            store.StoreSlug,
-            categories);
     }
 
-    public async Task<CatalogProductsResponse> GetProductsAsync(
-        StoreRequestContext store,
-        CatalogProductsQuery query,
-        CancellationToken cancellationToken)
+    public async Task<CatalogFilterFacetsDto> GetFilterFacetsAsync(StoreRequestContext store, string? categorySlug, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var products = await BuildBaseQueryAsync(store, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(categorySlug))
+        {
+            var categoryIds = await GetCategoryAndDescendantIdsAsync(store.StoreId, categorySlug, cancellationToken);
+            products = products.Where(p => categoryIds.Contains(p.CategoryId));
+        }
+
+        var min = await products.Select(p => (decimal?)p.Price).MinAsync(cancellationToken) ?? 0m;
+        var max = await products.Select(p => (decimal?)p.Price).MaxAsync(cancellationToken) ?? 0m;
+        var inStock = await products.CountAsync(p => p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved, cancellationToken);
+        var total = await products.CountAsync(cancellationToken);
+
+        var manufacturers = await products.Where(p => p.Brand != null && p.Brand.IsActive)
+            .GroupBy(p => new { p.Brand!.Slug, p.Brand.Name })
+            .Select(g => new CatalogFacetValueDto(g.Key.Slug, g.Key.Name, g.Count()))
+            .OrderByDescending(x => x.Count).ThenBy(x => x.Label).Take(100).ToListAsync(cancellationToken);
+
+        var cpuBrands = await GetSpecificationFacetsAsync(products, "cpu", cancellationToken);
+        var gpuBrands = await GetSpecificationFacetsAsync(products, "gpu", cancellationToken);
+        var ramCapacities = await GetSpecificationFacetsAsync(products, "ram-capacity", cancellationToken);
+        var ramTypes = await GetSpecificationFacetsAsync(products, "ram-type", cancellationToken);
+        var ssdCapacities = await GetSpecificationFacetsAsync(products, "ssd-capacity", cancellationToken);
+
+        return new CatalogFilterFacetsDto(new CatalogPriceRangeDto(min, max), inStock, Math.Max(0, total - inStock),
+            manufacturers, cpuBrands, gpuBrands, ramCapacities, ramTypes, ssdCapacities);
+    }
+
+    public async Task<CatalogProductsResponse> GetProductsAsync(StoreRequestContext store, CatalogProductsQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(query);
-
-        var productsQuery = _dbContext.Products
-            .AsNoTracking()
-            .Where(p =>
-                p.StoreId == store.StoreId &&
-                p.Status == ProductStatus.Published &&
-                p.Category != null &&
-                p.Category.StoreId == store.StoreId &&
-                p.Category.IsActive);
+        var productsQuery = await BuildBaseQueryAsync(store, cancellationToken);
 
         if (query.CategoryId.HasValue)
-        {
-            var categoryId = query.CategoryId.Value;
-            productsQuery = productsQuery.Where(p => p.CategoryId == categoryId);
-        }
+            productsQuery = productsQuery.Where(p => p.CategoryId == query.CategoryId.Value);
 
         if (!string.IsNullOrWhiteSpace(query.CategorySlug))
         {
-            var normalizedCategorySlug = query.CategorySlug.Trim().ToLowerInvariant();
-            productsQuery = productsQuery.Where(p => p.Category!.Slug == normalizedCategorySlug);
+            var categoryIds = await GetCategoryAndDescendantIdsAsync(store.StoreId, query.CategorySlug, cancellationToken);
+            productsQuery = productsQuery.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var search = query.Search.Trim();
-            productsQuery = productsQuery.Where(p =>
-                p.Name.Contains(search) ||
+            productsQuery = productsQuery.Where(p => p.Name.Contains(search) ||
                 (p.Description != null && p.Description.Contains(search)) ||
-                (p.Sku != null && p.Sku.Contains(search)));
+                (p.Sku != null && p.Sku.Contains(search)) ||
+                (p.Brand != null && p.Brand.Name.Contains(search)) ||
+                _dbContext.ProductSpecifications.Any(specification => specification.StoreId == p.StoreId &&
+                    specification.ProductId == p.Id && (specification.Name.Contains(search) || specification.Value.Contains(search))));
         }
 
+        if (query.MinPrice.HasValue) productsQuery = productsQuery.Where(p => p.Price >= query.MinPrice.Value);
+        if (query.MaxPrice.HasValue) productsQuery = productsQuery.Where(p => p.Price <= query.MaxPrice.Value);
+        if (query.InStock.HasValue)
+            productsQuery = query.InStock.Value
+                ? productsQuery.Where(p => p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved)
+                : productsQuery.Where(p => p.InventoryItem == null || p.InventoryItem.OnHand <= p.InventoryItem.Reserved);
+        if (query.OnSale == true) productsQuery = productsQuery.Where(p => p.CompareAtPrice != null && p.CompareAtPrice > p.Price);
+        if (query.OnSale == false) productsQuery = productsQuery.Where(p => p.CompareAtPrice == null);
+        if (query.FeaturedOnly == true) productsQuery = productsQuery.Where(p => p.IsFeatured);
+        if (!string.IsNullOrWhiteSpace(query.BrandSlug))
+            productsQuery = productsQuery.Where(p => p.Brand != null && p.Brand.IsActive && p.Brand.Slug == query.BrandSlug);
+        if (query.Manufacturer is { Count: > 0 })
+            productsQuery = productsQuery.Where(p => p.Brand != null && p.Brand.IsActive && query.Manufacturer.Contains(p.Brand.Slug));
+
+        productsQuery = ApplySpecificationFilter(productsQuery, query.CpuBrand, "cpu");
+        productsQuery = ApplySpecificationFilter(productsQuery, query.GpuBrand, "gpu");
+        productsQuery = ApplySpecificationFilter(productsQuery, query.RamCapacity, "ram-capacity");
+        productsQuery = ApplySpecificationFilter(productsQuery, query.RamType, "ram-type");
+        productsQuery = ApplySpecificationFilter(productsQuery, query.SsdCapacity, "ssd-capacity");
+
         var totalCount = await productsQuery.CountAsync(cancellationToken);
-
-        var orderedQuery = query.Sort switch
+        IOrderedQueryable<Product> orderedQuery = query.Sort switch
         {
-            CatalogSortOption.PriceAsc => productsQuery
-                .OrderBy(p => p.Price)
-                .ThenBy(p => p.Id),
-
-            CatalogSortOption.PriceDesc => productsQuery
-                .OrderByDescending(p => p.Price)
-                .ThenBy(p => p.Id),
-
-            CatalogSortOption.NameAsc => productsQuery
-                .OrderBy(p => p.Name)
-                .ThenBy(p => p.Id),
-
-            CatalogSortOption.NameDesc => productsQuery
-                .OrderByDescending(p => p.Name)
-                .ThenBy(p => p.Id),
-
-            _ => productsQuery
-                .OrderByDescending(p => p.CreatedAtUtc)
-                .ThenBy(p => p.Id)
+            CatalogSortOption.PriceAsc => productsQuery.OrderBy(p => p.Price).ThenBy(p => p.Id),
+            CatalogSortOption.PriceDesc => productsQuery.OrderByDescending(p => p.Price).ThenBy(p => p.Id),
+            CatalogSortOption.NameAsc => productsQuery.OrderBy(p => p.Name).ThenBy(p => p.Id),
+            CatalogSortOption.NameDesc => productsQuery.OrderByDescending(p => p.Name).ThenBy(p => p.Id),
+            CatalogSortOption.Discount => productsQuery.OrderByDescending(p => p.CompareAtPrice.HasValue
+                ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m).ThenBy(p => p.Id),
+            CatalogSortOption.Popular => productsQuery.OrderByDescending(p => _dbContext.OrderItems
+                .Where(item => item.StoreId == store.StoreId && item.ProductId == p.Id).Sum(item => (int?)item.Quantity) ?? 0)
+                .ThenByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id),
+            _ => productsQuery.OrderByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id)
         };
 
         var skipLong = (long)(query.Page - 1) * query.PageSize;
-
-        IReadOnlyList<CatalogProductSummaryDto> items;
-        if (totalCount == 0 || skipLong >= totalCount)
-        {
-            items = [];
-        }
-        else
-        {
-            items = await orderedQuery
-                .Skip((int)skipLong)
-                .Take(query.PageSize)
+        IReadOnlyList<CatalogProductSummaryDto> items = totalCount == 0 || skipLong >= totalCount
+            ? []
+            : await orderedQuery.Skip((int)skipLong).Take(query.PageSize)
                 .Select(p => new CatalogProductSummaryDto(
-                    p.Id,
-                    p.CategoryId,
-                    p.Category!.Name,
-                    p.Category.Slug,
-                    p.Name,
-                    p.Price,
+                    p.Id, p.CategoryId, p.Category!.Name, p.Category.Slug, p.Name, p.Price,
                     store.CurrencyCode,
-                    p.Images
-                        .OrderBy(i => i.SortOrder)
-                        .ThenBy(i => i.Id)
-                        .Select(i => i.ImageUrl)
-                        .FirstOrDefault(),
-                    p.InventoryItem != null &&
-                    (p.InventoryItem.OnHand - p.InventoryItem.Reserved) > 0))
+                    p.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(i => i.ImageUrl).FirstOrDefault(),
+                    p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved,
+                    p.Brand != null && p.Brand.IsActive ? p.Brand.Name : null,
+                    p.Brand != null && p.Brand.IsActive ? p.Brand.Slug : null,
+                    p.CompareAtPrice,
+                    p.CompareAtPrice.HasValue ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m : null,
+                    p.CreatedAtUtc,
+                    p.Description,
+                    p.IsFeatured))
                 .ToListAsync(cancellationToken);
-        }
 
-        var totalPages = totalCount == 0
-            ? 0
-            : (int)Math.Ceiling(totalCount / (double)query.PageSize);
-
-        return new CatalogProductsResponse(
-            query.Page,
-            query.PageSize,
-            totalCount,
-            totalPages,
-            items);
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)query.PageSize);
+        return new CatalogProductsResponse(query.Page, query.PageSize, totalCount, totalPages, items);
     }
 
-    public async Task<CatalogProductDetailsDto?> GetProductDetailsAsync(
-        StoreRequestContext store,
-        Guid productId,
-        CancellationToken cancellationToken)
+    public async Task<CatalogProductDetailsDto?> GetProductDetailsAsync(StoreRequestContext store, Guid productId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
-
-        if (productId == Guid.Empty)
-        {
-            return null;
-        }
-
-        return await _dbContext.Products
-            .AsNoTracking()
-            .Where(p =>
-                p.StoreId == store.StoreId &&
-                p.Id == productId &&
-                p.Status == ProductStatus.Published &&
-                p.Category != null &&
-                p.Category.StoreId == store.StoreId &&
-                p.Category.IsActive)
+        if (productId == Guid.Empty) return null;
+        var visibleCategoryIds = (await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken))
+            .Select(category => category.Id).ToArray();
+        var product = await _dbContext.Products.AsNoTracking()
+            .Where(p => p.StoreId == store.StoreId && p.Id == productId && p.Status == ProductStatus.Published &&
+                visibleCategoryIds.Contains(p.CategoryId) && p.Category != null && p.Category.StoreId == store.StoreId)
             .Select(p => new CatalogProductDetailsDto(
-                p.Id,
-                p.CategoryId,
-                p.Category!.Name,
-                p.Category.Slug,
-                p.Name,
-                p.Description,
-                p.Sku,
-                p.Price,
-                store.CurrencyCode,
-                p.InventoryItem != null &&
-                (p.InventoryItem.OnHand - p.InventoryItem.Reserved) > 0,
-                p.Images
-                    .OrderBy(i => i.SortOrder)
-                    .ThenBy(i => i.Id)
-                    .Select(i => new CatalogProductImageDto(
-                        i.ImageUrl,
-                        i.AltText,
-                        i.SortOrder))
-                    .ToList()))
+                p.Id, p.CategoryId, p.Category!.Name, p.Category.Slug, p.Name, p.Description, p.Sku,
+                p.Price, store.CurrencyCode,
+                p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved,
+                p.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                    .Select(i => new CatalogProductImageDto(i.ImageUrl, i.AltText, i.SortOrder)).ToList(),
+                p.Brand != null && p.Brand.IsActive ? p.Brand.Name : null,
+                p.Brand != null && p.Brand.IsActive ? p.Brand.Slug : null,
+                p.CompareAtPrice,
+                p.CompareAtPrice.HasValue ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m : null,
+                p.Warranty,
+                null,
+                p.IsFeatured))
             .SingleOrDefaultAsync(cancellationToken);
+        if (product is null) return null;
+
+        var specifications = await _dbContext.ProductSpecifications.AsNoTracking()
+            .Where(s => s.StoreId == store.StoreId && s.ProductId == productId)
+            .OrderBy(s => s.GroupName).ThenBy(s => s.SortOrder).ThenBy(s => s.Name)
+            .ToListAsync(cancellationToken);
+        var groups = specifications.GroupBy(s => s.GroupName, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new CatalogSpecificationGroupDto(group.Key,
+                group.Select(item => new CatalogSpecificationItemDto(item.Name, item.Value)).ToList()))
+            .ToList();
+        return product with { SpecificationGroups = groups };
+    }
+
+    private async Task<IQueryable<Product>> BuildBaseQueryAsync(StoreRequestContext store, CancellationToken cancellationToken)
+    {
+        var visibleCategoryIds = (await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken))
+            .Select(category => category.Id).ToArray();
+        return _dbContext.Products.AsNoTracking()
+            .Where(p => p.StoreId == store.StoreId && p.Status == ProductStatus.Published &&
+                visibleCategoryIds.Contains(p.CategoryId));
+    }
+
+    private async Task<Guid[]> GetCategoryAndDescendantIdsAsync(Guid storeId, string categorySlug, CancellationToken cancellationToken)
+    {
+        var categories = await LoadVisibleCategoryNodesAsync(storeId, cancellationToken);
+        var root = categories.SingleOrDefault(category => category.Slug == categorySlug.Trim().ToLowerInvariant());
+        if (root is null) return [];
+        var childrenByParent = categories.Where(category => category.ParentCategoryId.HasValue)
+            .GroupBy(category => category.ParentCategoryId!.Value)
+            .ToDictionary(group => group.Key, group => group.Select(category => category.Id).ToArray());
+        var result = new List<Guid>();
+        var pending = new Stack<Guid>();
+        pending.Push(root.Id);
+        var visited = new HashSet<Guid>();
+        while (pending.TryPop(out var current))
+        {
+            if (!visited.Add(current)) continue;
+            result.Add(current);
+            if (childrenByParent.TryGetValue(current, out var children))
+                foreach (var child in children) pending.Push(child);
+        }
+        return result.ToArray();
+    }
+
+    private async Task<List<CategoryNode>> LoadVisibleCategoryNodesAsync(Guid storeId, CancellationToken cancellationToken)
+    {
+        var all = await _dbContext.Categories.AsNoTracking()
+            .Where(category => category.StoreId == storeId)
+            .Select(category => new CategoryNode(category.Id, category.Name, category.Slug, category.SortOrder,
+                category.ParentCategoryId, category.Description, category.ImageUrl, category.NameAr, category.IconKey, category.IsActive))
+            .ToListAsync(cancellationToken);
+        var byId = all.ToDictionary(category => category.Id);
+        var visible = new List<CategoryNode>();
+        foreach (var category in all.Where(category => category.IsActive))
+        {
+            var cursor = category;
+            var visited = new HashSet<Guid>();
+            var valid = true;
+            while (cursor.ParentCategoryId.HasValue)
+            {
+                if (!visited.Add(cursor.Id) || !byId.TryGetValue(cursor.ParentCategoryId.Value, out var parent) || !parent.IsActive)
+                {
+                    valid = false;
+                    break;
+                }
+                cursor = parent;
+            }
+            if (valid && visited.Add(cursor.Id)) visible.Add(category);
+        }
+        return visible;
+    }
+
+    private sealed record CategoryNode(Guid Id, string Name, string Slug, int SortOrder,
+        Guid? ParentCategoryId, string? Description, string? ImageUrl, string? NameAr, string? IconKey, bool IsActive);
+
+    private async Task<IReadOnlyList<CatalogFacetValueDto>> GetSpecificationFacetsAsync(
+        IQueryable<Product> products, string facet, CancellationToken cancellationToken)
+    {
+        var specs = _dbContext.ProductSpecifications.AsNoTracking()
+            .Join(products.Select(p => new { p.StoreId, ProductId = p.Id }),
+                spec => new { spec.StoreId, spec.ProductId },
+                product => new { product.StoreId, product.ProductId },
+                (spec, _) => spec);
+        specs = facet switch
+        {
+            "cpu" => specs.Where(s =>
+                ((s.GroupName.ToLower() == "processor" || s.GroupName.ToLower() == "cpu") &&
+                    (s.Name.ToLower() == "brand" || s.Name.ToLower() == "manufacturer")) ||
+                s.Name.ToLower() == "cpu brand" || s.Name.ToLower() == "processor brand"),
+            "gpu" => specs.Where(s =>
+                ((s.GroupName.ToLower() == "graphics" || s.GroupName.ToLower() == "gpu" || s.GroupName.ToLower() == "graphics card") &&
+                    (s.Name.ToLower() == "brand" || s.Name.ToLower() == "manufacturer")) ||
+                s.Name.ToLower() == "gpu brand" || s.Name.ToLower() == "graphics card brand"),
+            "ram-capacity" => specs.Where(s => (s.GroupName.ToLower().Contains("memory") || s.GroupName.ToLower().Contains("ram")) && (s.Name.ToLower().Contains("capacity") || s.Name.ToLower() == "size")),
+            "ram-type" => specs.Where(s => (s.GroupName.ToLower().Contains("memory") || s.GroupName.ToLower().Contains("ram")) && (s.Name.ToLower().Contains("type") || s.Name.ToLower().Contains("generation"))),
+            "ssd-capacity" => specs.Where(s => (s.GroupName.ToLower().Contains("storage") || s.GroupName.ToLower().Contains("ssd")) && (s.Name.ToLower().Contains("capacity") || s.Name.ToLower() == "size")),
+            _ => specs.Where(_ => false)
+        };
+        return await specs.GroupBy(s => s.Value)
+            .Select(g => new CatalogFacetValueDto(g.Key, g.Key, g.Select(x => x.ProductId).Distinct().Count()))
+            .OrderByDescending(x => x.Count).ThenBy(x => x.Label).Take(40).ToListAsync(cancellationToken);
+    }
+
+    private IQueryable<Product> ApplySpecificationFilter(IQueryable<Product> query, IReadOnlyList<string>? values, string facet)
+    {
+        if (values is not { Count: > 0 }) return query;
+        return facet switch
+        {
+            "cpu" => query.Where(p => _dbContext.ProductSpecifications.Any(s => s.StoreId == p.StoreId && s.ProductId == p.Id && values.Contains(s.Value) &&
+                (((s.GroupName.ToLower() == "processor" || s.GroupName.ToLower() == "cpu") &&
+                    (s.Name.ToLower() == "brand" || s.Name.ToLower() == "manufacturer")) ||
+                 s.Name.ToLower() == "cpu brand" || s.Name.ToLower() == "processor brand"))),
+            "gpu" => query.Where(p => _dbContext.ProductSpecifications.Any(s => s.StoreId == p.StoreId && s.ProductId == p.Id && values.Contains(s.Value) &&
+                (((s.GroupName.ToLower() == "graphics" || s.GroupName.ToLower() == "gpu" || s.GroupName.ToLower() == "graphics card") &&
+                    (s.Name.ToLower() == "brand" || s.Name.ToLower() == "manufacturer")) ||
+                 s.Name.ToLower() == "gpu brand" || s.Name.ToLower() == "graphics card brand"))),
+            "ram-capacity" => query.Where(p => _dbContext.ProductSpecifications.Any(s => s.StoreId == p.StoreId && s.ProductId == p.Id && values.Contains(s.Value) && (s.GroupName.ToLower().Contains("memory") || s.GroupName.ToLower().Contains("ram")) && (s.Name.ToLower().Contains("capacity") || s.Name.ToLower() == "size"))),
+            "ram-type" => query.Where(p => _dbContext.ProductSpecifications.Any(s => s.StoreId == p.StoreId && s.ProductId == p.Id && values.Contains(s.Value) && (s.GroupName.ToLower().Contains("memory") || s.GroupName.ToLower().Contains("ram")) && (s.Name.ToLower().Contains("type") || s.Name.ToLower().Contains("generation")))),
+            "ssd-capacity" => query.Where(p => _dbContext.ProductSpecifications.Any(s => s.StoreId == p.StoreId && s.ProductId == p.Id && values.Contains(s.Value) && (s.GroupName.ToLower().Contains("storage") || s.GroupName.ToLower().Contains("ssd")) && (s.Name.ToLower().Contains("capacity") || s.Name.ToLower() == "size"))),
+            _ => query
+        };
     }
 }

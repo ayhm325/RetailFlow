@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Boxes, Edit3, ImagePlus, Plus, RefreshCw } from 'lucide-react';
-import type { ApiError } from '@/api/client';
+import { ApiError } from '@/api/client';
 import {
   ProductStatus,
   type MerchantCategoryDto,
+  type MerchantBrandDto,
   type MerchantPagedProductsDto,
   type MerchantProductDto,
+  type ProductSpecificationInput,
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
@@ -84,6 +86,7 @@ export function MerchantProductsSection({
 
   const [productsPage, setProductsPage] = useState<MerchantPagedProductsDto | null>(null);
   const [categories, setCategories] = useState<MerchantCategoryDto[]>([]);
+  const [brands, setBrands] = useState<MerchantBrandDto[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
 
@@ -109,10 +112,20 @@ export function MerchantProductsSection({
   const [formDescription, setFormDescription] = useState('');
   const [formSku, setFormSku] = useState('');
   const [formPrice, setFormPrice] = useState('');
+  const [formCompareAtPrice, setFormCompareAtPrice] = useState('');
+  const [formBrandId, setFormBrandId] = useState('');
+  const [formWarranty, setFormWarranty] = useState('');
+  const [formIsFeatured, setFormIsFeatured] = useState(false);
+  const [formSpecifications, setFormSpecifications] = useState('');
   const [formInitialStock, setFormInitialStock] = useState('0');
   const [formValidationError, setFormValidationError] = useState<string | null>(null);
   const [formApiError, setFormApiError] = useState<ApiError | null>(null);
   const [formSubmitting, setFormSubmitting] = useState(false);
+  const [brandCreateOpen, setBrandCreateOpen] = useState(false);
+  const [brandDraftName, setBrandDraftName] = useState('');
+  const [brandDraftSlug, setBrandDraftSlug] = useState('');
+  const [brandCreateError, setBrandCreateError] = useState<ApiError | null>(null);
+  const [brandCreating, setBrandCreating] = useState(false);
 
   // Archive Confirmation Dialog State
   const [archiveTarget, setArchiveTarget] = useState<MerchantProductDto | null>(null);
@@ -135,15 +148,18 @@ export function MerchantProductsSection({
     let ignore = false;
     const controller = new AbortController();
 
-    merchantApi
-      .getCategories(slug, controller.signal)
-      .then(res => {
+    Promise.all([
+      merchantApi.getCategories(slug, controller.signal),
+      merchantApi.getBrands(slug, controller.signal),
+    ])
+      .then(([categoryRows, brandRows]) => {
         if (ignore || controller.signal.aborted) return;
-        setCategories(Array.isArray(res) ? res : []);
+        setCategories(Array.isArray(categoryRows) ? categoryRows : []);
+        setBrands(Array.isArray(brandRows) ? brandRows : []);
       })
       .catch(err => {
         if (ignore || controller.signal.aborted || isAbortError(err)) return;
-        setMutationError(toApiError(err, 'Failed to load categories for product forms'));
+        setMutationError(toApiError(err, 'Failed to load catalog categories and brands'));
       });
 
     return () => {
@@ -239,6 +255,11 @@ export function MerchantProductsSection({
     setFormDescription('');
     setFormSku('');
     setFormPrice('');
+    setFormCompareAtPrice('');
+    setFormBrandId('');
+    setFormWarranty('');
+    setFormIsFeatured(false);
+    setFormSpecifications('');
     setFormInitialStock('0');
     setFormValidationError(null);
     setFormApiError(null);
@@ -252,9 +273,39 @@ export function MerchantProductsSection({
     setFormDescription(product.description ?? '');
     setFormSku(product.sku ?? '');
     setFormPrice(String(product.price));
+    setFormCompareAtPrice(product.compareAtPrice == null ? '' : String(product.compareAtPrice));
+    setFormBrandId(product.brandId ?? '');
+    setFormWarranty(product.warranty ?? '');
+    setFormIsFeatured(Boolean(product.isFeatured));
+    setFormSpecifications((product.specifications ?? []).map(spec => `${spec.groupName} | ${spec.name} | ${spec.value}`).join('\n'));
     setFormInitialStock(String(product.onHand));
     setFormValidationError(null);
     setFormApiError(null);
+  };
+
+  const handleCreateBrand = async (event: FormEvent) => {
+    event.preventDefault();
+    if (brandCreating) return;
+    const name = brandDraftName.trim();
+    const brandSlug = brandDraftSlug.trim().toLowerCase();
+    if (!name || !brandSlug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(brandSlug)) {
+      setBrandCreateError(new ApiError(400, { title: isAr ? 'أدخل اسم العلامة ومعرّفًا إنجليزيًا صالحًا.' : 'Enter a brand name and a valid lowercase URL slug.' }));
+      return;
+    }
+    setBrandCreating(true);
+    setBrandCreateError(null);
+    try {
+      const created = await merchantApi.createBrand(slug, { name, slug: brandSlug, isActive: true, sortOrder: brands.length });
+      setBrands(current => [...current, created].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)));
+      setFormBrandId(created.id);
+      setBrandCreateOpen(false);
+      setBrandDraftName('');
+      setBrandDraftSlug('');
+    } catch (error) {
+      setBrandCreateError(toApiError(error, 'Failed to create brand'));
+    } finally {
+      setBrandCreating(false);
+    }
   };
 
   const closeProductModal = () => {
@@ -326,6 +377,41 @@ export function MerchantProductsSection({
       return;
     }
 
+    const trimmedCompareAt = formCompareAtPrice.trim();
+    let compareAtPrice: number | null = null;
+    if (trimmedCompareAt) {
+      if (!hasValidCurrencyPrecision(trimmedCompareAt, activeCurrencyCode)) {
+        setFormValidationError(isAr ? 'أدخل السعر السابق بدقة العملة الصحيحة.' : 'Enter a valid compare-at price.');
+        return;
+      }
+      compareAtPrice = Number(trimmedCompareAt);
+      if (!Number.isFinite(compareAtPrice) || compareAtPrice <= numericPrice) {
+        setFormValidationError(isAr ? 'السعر السابق يجب أن يكون أكبر من سعر البيع.' : 'Compare-at price must exceed the selling price.');
+        return;
+      }
+    }
+    if (formWarranty.trim().length > 200) {
+      setFormValidationError(isAr ? 'الضمان يجب ألا يتجاوز 200 حرف.' : 'Warranty must be 200 characters or fewer.');
+      return;
+    }
+
+    const specifications: ProductSpecificationInput[] = [];
+    for (const [index, line] of formSpecifications.split('\n').entries()) {
+      if (!line.trim()) continue;
+      const parts = line.split('|').map(part => part.trim());
+      if (parts.length !== 3 || parts.some(part => !part)) {
+        setFormValidationError(isAr
+          ? `صيغة المواصفة في السطر ${index + 1} غير صحيحة. استخدم: المجموعة | الخاصية | القيمة.`
+          : `Invalid specification on line ${index + 1}. Use: Group | Name | Value.`);
+        return;
+      }
+      specifications.push({ groupName: parts[0], name: parts[1], value: parts[2], sortOrder: specifications.length });
+    }
+    if (specifications.length > 100) {
+      setFormValidationError(isAr ? 'الحد الأقصى 100 مواصفة لكل منتج.' : 'A product can have at most 100 specifications.');
+      return;
+    }
+
     let initialOnHand = 0;
     if (productModalMode === 'create') {
       const trimmedStock = formInitialStock.trim() || '0';
@@ -355,6 +441,11 @@ export function MerchantProductsSection({
           price: numericPrice,
           initialStatus: ProductStatus.Draft,
           initialOnHand,
+          brandId: formBrandId || null,
+          compareAtPrice,
+          isFeatured: formIsFeatured,
+          warranty: formWarranty.trim() || null,
+          specifications,
         });
         setNotice(
           isAr
@@ -374,6 +465,11 @@ export function MerchantProductsSection({
             description: trimmedDesc || null,
             sku: trimmedSku || null,
             price: numericPrice,
+            brandId: formBrandId || null,
+            compareAtPrice,
+            isFeatured: formIsFeatured,
+            warranty: formWarranty.trim() || null,
+            specifications,
           },
           editingProduct.productVersion
         );
@@ -1085,6 +1181,40 @@ export function MerchantProductsSection({
               </div>
             </div>
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="mProdBrand">{isAr ? 'العلامة التجارية' : 'Brand'}</Label>
+                <Select dir={isAr ? 'rtl' : 'ltr'} value={formBrandId || 'none'} onValueChange={value => setFormBrandId(value === 'none' ? '' : value)} disabled={formSubmitting}>
+                  <SelectTrigger id="mProdBrand" className="w-full"><SelectValue placeholder={isAr ? 'اختر العلامة' : 'Select brand'} /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{isAr ? 'بدون علامة' : 'No brand'}</SelectItem>
+                    {brands.filter(brand => brand.isActive || brand.id === formBrandId).map(brand => <SelectItem key={brand.id} value={brand.id} disabled={!brand.isActive}>{brand.name}{!brand.isActive ? (isAr ? ' (معطّلة — مرتبطة حاليًا)' : ' (inactive — currently assigned)') : ''}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => { setBrandCreateOpen(true); setBrandCreateError(null); }} disabled={formSubmitting}>{isAr ? '+ إضافة علامة تجارية' : '+ Add a brand'}</button>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="mProdCompareAt">{isAr ? 'السعر قبل الخصم' : 'Regular / Compare-at Price'}</Label>
+                <NumericInput id="mProdCompareAt" value={formCompareAtPrice} onValueChange={setFormCompareAtPrice} disabled={formSubmitting} placeholder="0.00" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="mProdWarranty">{isAr ? 'الضمان' : 'Warranty'}</Label>
+              <Input id="mProdWarranty" value={formWarranty} onChange={event => setFormWarranty(event.target.value)} maxLength={200} disabled={formSubmitting} placeholder={isAr ? 'مثال: ضمان سنة' : 'e.g. 1 year warranty'} />
+            </div>
+
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={formIsFeatured} onChange={event => setFormIsFeatured(event.target.checked)} disabled={formSubmitting} className="size-4 accent-primary" />
+              {isAr ? 'منتج مميز للصفحة الرئيسية' : 'Feature this product on the storefront'}
+            </label>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="mProdSpecs">{isAr ? 'المواصفات (كل سطر: المجموعة | الخاصية | القيمة)' : 'Specifications (one per line: Group | Name | Value)'}</Label>
+              <Textarea id="mProdSpecs" value={formSpecifications} onChange={event => setFormSpecifications(event.target.value)} disabled={formSubmitting} rows={5} placeholder={'Processor | Model | Intel Core i7\nMemory | Capacity | 32 GB\nGraphics | Model | RTX 4070'} />
+              <p className="text-xs text-muted-foreground">{isAr ? 'مثال: Processor | Model | Intel Core i7' : 'Example: Processor | Model | Intel Core i7'}</p>
+            </div>
+
             {productModalMode === 'create' && (
               <div className="space-y-1.5">
                 <Label htmlFor="mProdInitialStock">
@@ -1128,6 +1258,30 @@ export function MerchantProductsSection({
                       ? 'إنشاء المنتج'
                       : 'Create Product'}
               </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={brandCreateOpen} onOpenChange={open => { if (!brandCreating) setBrandCreateOpen(open); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'إضافة علامة تجارية' : 'Add brand'}</DialogTitle>
+            <DialogDescription>{isAr ? 'سيتم إنشاء العلامة ضمن المتجر الحالي فقط.' : 'The brand is created within the current store only.'}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateBrand} className="space-y-3.5">
+            {brandCreateError && <ApiErrorBanner error={brandCreateError} />}
+            <div className="space-y-1.5">
+              <Label htmlFor="mBrandName">{isAr ? 'اسم العلامة' : 'Brand name'}</Label>
+              <Input id="mBrandName" value={brandDraftName} onChange={event => { const value = event.target.value; setBrandDraftName(value); if (!brandDraftSlug) setBrandDraftSlug(value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')); }} maxLength={120} required disabled={brandCreating} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mBrandSlug">Slug</Label>
+              <Input id="mBrandSlug" dir="ltr" value={brandDraftSlug} onChange={event => setBrandDraftSlug(event.target.value)} maxLength={120} required disabled={brandCreating} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={brandCreating} onClick={() => setBrandCreateOpen(false)}>{isAr ? 'إلغاء' : 'Cancel'}</Button>
+              <Button type="submit" disabled={brandCreating}>{brandCreating ? (isAr ? 'جارٍ الإنشاء...' : 'Creating...') : (isAr ? 'إنشاء العلامة' : 'Create brand')}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

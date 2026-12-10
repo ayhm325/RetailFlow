@@ -3,7 +3,7 @@
 **Work Package:** `WP-FE-DOC-01` (Remediated by `WP-FE-DOC-01-R1` & `WP-FE-DOC-01-R2`)
 **Verified Date:** `2026-12-06`
 **Baseline:** `main @ 2c014d80092560b6f7960c52a1e8961866b55e24` (`docs/wp-fe-sec-01-session-csrf-contract`)
-**Scope:** Centralized register of normative standards (Category A), official product/framework documentation & informative W3C guides (Category B), and expert UX/design research (Category C) governing RetailFlow's future React SPA.
+**Scope:** Centralized register of normative standards (Category A), official product/framework documentation & informative W3C guides (Category B), and expert UX/design research (Category C) governing the current React/TypeScript client under `web/` and its Same-Origin integration with the Product Host.
 
 > [!NOTE] Source Hierarchy & Classification Discipline
 > - **Category A (Normative Standards & Specifications):** Define mandatory protocol or conformance rules (`MUST` when applicable). Only genuine normative specifications (e.g., WCAG 2.2, WAI-ARIA spec, ASVS, RFC 9457, OpenAPI 3.1.0) belong here.

@@ -1,5 +1,8 @@
 # SEC-CODE-03 — مواصفة قرار معمارية تحديد المعدل (Rate Limiting Architecture Decision)
 
+
+> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+
 **المعرف:** `SEC-CODE-03` (استكمال `SEC-01` — راجع قرار المالك `D-01` في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))  
 **الطبقة (Tier):** `Tier 3 — Security / Architecture / Data Integrity`  
 **الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  

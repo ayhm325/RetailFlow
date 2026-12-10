@@ -34,6 +34,27 @@ const storeWithLogo: PublicStoreIdentityDto = {
   publicAddress: 'Amman, 7th Circle',
 };
 
+const arPrefs: AppPreferencesContextValue = {
+  ...enPrefs,
+  lang: 'ar',
+  isAr: true,
+  locale: 'ar-JO',
+};
+
+const nexaStore: PublicStoreIdentityDto = {
+  storeName: 'NexaCore',
+  storeSlug: 'nexacore',
+  storeType: StoreType.OnlineOnly,
+  currencyCode: 'JOD',
+  logoUrl: null,
+  primaryColor: '#EF343B',
+  contactEmail: 'support@nexacore.test',
+  contactPhone: '+962790000000',
+  deliveryEnabled: true,
+  pickupEnabled: false,
+  publicAddress: null,
+};
+
 describe('DES-01 StorefrontPage & ProductImage', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -112,7 +133,7 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     expect(screen.getByText('Image unavailable')).toBeInTheDocument();
 
     // Open Product Details dialog and navigate gallery
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quick view Arabic Coffee' }));
     await waitFor(() => expect(screen.getByText('Cardamom roast')).toBeInTheDocument());
     expect(screen.getByAltText('Front bag')).toBeInTheDocument();
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
@@ -168,4 +189,62 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     );
     expect(screen.getByRole('button', { name: 'Clear Filters' })).toBeInTheDocument();
   });
+  it('renders the NexaCore home composition and an interactive hero carousel', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/nexacore/catalog/categories') {
+        return jsonRes({
+          categories: [
+            { id: 'gpu', name: 'كروت الشاشة', slug: 'graphics-cards', sortOrder: 1 },
+            { id: 'laptop', name: 'اللابتوبات', slug: 'laptops', sortOrder: 2 },
+          ],
+        });
+      }
+      if (url.startsWith('/api/stores/nexacore/catalog/products?')) {
+        return jsonRes({
+          page: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          items: [
+            {
+              id: 'gpu-1',
+              categoryId: 'gpu',
+              categoryName: 'كروت الشاشة',
+              categorySlug: 'graphics-cards',
+              name: 'Demo Graphics Card',
+              price: 189,
+              currencyCode: 'JOD',
+              primaryImageUrl: '/images/demo-gpu.png',
+              isAvailable: true,
+            },
+          ],
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(
+      <AppPreferencesContext.Provider value={arPrefs}>
+        <StorefrontPage slug="nexacore" store={nexaStore} user={null} onNavigate={() => {}} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'ارتقِ بتجربتك التقنية مع NexaCore' })).toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'استكشف أقسامنا' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'وصل حديثًا' })).toBeInTheDocument();
+    expect(container.querySelector('.rf-nexa-benefits')).not.toBeInTheDocument();
+    expect(container.querySelector('.rf-nexa-arrivals__timer')).not.toBeInTheDocument();
+    expect(container.querySelector('.rf-nexa-arrival-card__discount')).not.toBeInTheDocument();
+    expect(container.querySelector('.rf-nexa-arrival-card__old-price')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'أضف Demo Graphics Card إلى السلة' })).toBeInTheDocument();
+    expect(container.querySelector('.rf-nexa-hero')).toBeInTheDocument();
+    expect(container.querySelector('#rf-nexa-arrivals')).toBeInTheDocument();
+    expect(container.querySelector('.rf-category-showcase__symbol img')).toHaveAttribute('src', '/images/demo-gpu.png');
+
+    fireEvent.click(screen.getByRole('button', { name: 'الشريحة التالية' }));
+    expect(screen.getByRole('heading', { name: 'صورة أوضح. تجربة أقوى. NexaCore' })).toBeInTheDocument();
+  });
+
 });

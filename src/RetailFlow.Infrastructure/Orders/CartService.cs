@@ -4,6 +4,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Orders;
@@ -88,7 +89,7 @@ public sealed class CartService : ICartService
         Guid customerId,
         UpsertCartItemCommand command,
         CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        IfMatchPrecondition? ifMatch = null)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (command.Quantity <= 0)
@@ -115,7 +116,7 @@ public sealed class CartService : ICartService
             storeId,
             customerId,
             operation: "UpsertItem",
-            expectedVersion,
+            ifMatch,
             async (cart, now, ct) =>
             {
                 if (cart is null)
@@ -157,13 +158,13 @@ public sealed class CartService : ICartService
         Guid customerId,
         Guid productId,
         CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        IfMatchPrecondition? ifMatch = null)
     {
         await ExecuteCartMutationAsync(
             storeId,
             customerId,
             operation: "RemoveItem",
-            expectedVersion,
+            ifMatch,
             async (cart, now, ct) =>
             {
                 if (cart is null)
@@ -193,13 +194,13 @@ public sealed class CartService : ICartService
         Guid storeId,
         Guid customerId,
         CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        IfMatchPrecondition? ifMatch = null)
     {
         await ExecuteCartMutationAsync(
             storeId,
             customerId,
             operation: "ClearCart",
-            expectedVersion,
+            ifMatch,
             async (cart, now, ct) =>
             {
                 if (cart is null || cart.Items.Count == 0)
@@ -221,12 +222,11 @@ public sealed class CartService : ICartService
         Guid storeId,
         Guid customerId,
         string operation,
-        string? expectedVersion,
+        IfMatchPrecondition? ifMatch,
         Func<Cart?, DateTimeOffset, CancellationToken, Task<bool>> mutateAsync,
         CancellationToken cancellationToken)
     {
-        var hasExpectedVersion = !string.IsNullOrWhiteSpace(expectedVersion) &&
-                                 !string.Equals(expectedVersion.Trim(), "*", StringComparison.Ordinal);
+        var hasIfMatch = ifMatch is not null && !ifMatch.IsMissing;
 
         for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
         {
@@ -248,9 +248,21 @@ public sealed class CartService : ICartService
 
                 currentCartId = cart?.Id;
 
-                if (hasExpectedVersion)
+                if (hasIfMatch)
                 {
-                    EnsureVersionMatches(storeId, cart, expectedVersion!);
+                    try
+                    {
+                        ifMatch!.EnsureMatches(EncodeVersion(cart?.RowVersion), resourceExists: true, resourceName: "cart");
+                    }
+                    catch (OrderPreconditionException ex)
+                    {
+                        _logger.LogWarning(
+                            "CartStaleVersionRejected StoreId={StoreId} CartId={CartId} Operation={Operation}",
+                            storeId,
+                            currentCartId,
+                            operation);
+                        throw new CartConcurrencyConflictException(ex.Message, isPreconditionFailed: true, ex);
+                    }
                 }
 
                 var mutated = await mutateAsync(cart, now, cancellationToken);
@@ -268,7 +280,7 @@ public sealed class CartService : ICartService
             {
                 await SafeRollbackAsync(transaction);
 
-                if (hasExpectedVersion)
+                if (hasIfMatch)
                 {
                     _logger.LogWarning(
                         "CartStaleVersionRejected StoreId={StoreId} CartId={CartId} Operation={Operation}",
@@ -305,7 +317,7 @@ public sealed class CartService : ICartService
             {
                 await SafeRollbackAsync(transaction);
 
-                if (hasExpectedVersion)
+                if (hasIfMatch)
                 {
                     _logger.LogWarning(
                         "CartStaleVersionRejected StoreId={StoreId} Operation={Operation} Reason=UniqueConstraint",
@@ -430,21 +442,6 @@ public sealed class CartService : ICartService
         // Force UpdatedAtUtc modification so SQL Server always updates the Cart row and advances its rowversion
         // even when child CartItem rows are added/updated/deleted within the same millisecond.
         _dbContext.Entry(cart).Property(c => c.UpdatedAtUtc).IsModified = true;
-    }
-
-    private void EnsureVersionMatches(Guid storeId, Cart? cart, string expectedVersion)
-    {
-        var currentVersion = EncodeVersion(cart?.RowVersion);
-        if (!string.Equals(currentVersion, expectedVersion, StringComparison.Ordinal))
-        {
-            _logger.LogWarning(
-                "CartStaleVersionRejected StoreId={StoreId} CartId={CartId}",
-                storeId,
-                cart?.Id);
-            throw new CartConcurrencyConflictException(
-                "The cart version does not match the current server state. Refresh the cart and retry.",
-                isPreconditionFailed: true);
-        }
     }
 
     private static string EncodeVersion(byte[]? rowVersion) =>

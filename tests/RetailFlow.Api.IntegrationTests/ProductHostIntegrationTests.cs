@@ -44,6 +44,9 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
         Assert.Equal("Healthy", readyBody);
         AssertNoInternalLeakage(readyBody);
 
+        using var healthDetailsResponse = await client.GetAsync("/health/ready/details");
+        Assert.Equal(HttpStatusCode.Unauthorized, healthDetailsResponse.StatusCode);
+
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();

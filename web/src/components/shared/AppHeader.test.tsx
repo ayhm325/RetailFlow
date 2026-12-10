@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRole, StoreType } from '@/api/contracts';
 import { shouldHandleSpaNavigation } from '@/app/router';
@@ -37,7 +37,8 @@ describe('AppHeader & PillNav hardening', () => {
       </AppPreferencesProvider>
     );
 
-    const cartLink = screen.getByRole('link', { name: /السلة/ });
+    const primaryActions = within(document.querySelector('.rf-store-header__actions') as HTMLElement);
+    const cartLink = primaryActions.getByRole('link', { name: /السلة/ });
     expect(cartLink.getAttribute('href')).toBe('/s/demo-store/cart');
 
     const catalogLink = screen.getByRole('link', { name: 'الكتالوج' });
@@ -62,6 +63,33 @@ describe('AppHeader & PillNav hardening', () => {
     cartLink.dispatchEvent(normalEv);
     expect(normalEv.defaultPrevented).toBe(true);
     expect(onNavigate).toHaveBeenCalledWith('/s/demo-store/cart');
+  });
+
+  it('places the NexaCore language switch immediately after Wishlist and toggles locale', async () => {
+    window.localStorage.setItem('retailflow.lang', 'ar');
+    const nexaStore = {
+      ...store,
+      storeName: 'NexaCore',
+      slug: 'nexacore',
+      storeSlug: 'nexacore',
+    };
+
+    render(
+      <AppPreferencesProvider>
+        <AppHeader slug="nexacore" store={nexaStore} activePath="/s/nexacore" onNavigate={vi.fn()} />
+      </AppPreferencesProvider>
+    );
+
+    const primaryActions = within(document.querySelector('.rf-store-header__actions') as HTMLElement);
+    const wishlistLink = primaryActions.getByRole('link', { name: /المفضلة/ });
+    const languageButton = screen.getByRole('button', { name: 'Switch language to English' });
+    expect(wishlistLink.nextElementSibling).toBe(languageButton);
+    expect(languageButton).toHaveTextContent('EN');
+
+    fireEvent.click(languageButton);
+    await waitFor(() => expect(document.documentElement.dir).toBe('ltr'));
+    expect(screen.getByRole('button', { name: 'Switch language to Arabic' })).toHaveTextContent('AR');
+    expect(window.localStorage.getItem('retailflow.lang')).toBe('en');
   });
 
   it('ignores links targeting another browsing context or download links in shouldHandleSpaNavigation', () => {
@@ -137,8 +165,12 @@ describe('AppHeader & PillNav hardening', () => {
     const merchantLink = screen.getByRole('link', { name: 'لوحة التاجر' });
     expect(merchantLink.getAttribute('aria-current')).toBe('page');
 
+    // Re-query after the header switches from storefront to merchant mode.
+    const merchantLangBtn = document.querySelector('#btnLang button');
+    expect(merchantLangBtn).toBeTruthy();
+
     // Toggle to English LTR
-    fireEvent.click(langBtn!);
+    fireEvent.click(merchantLangBtn!);
     expect(document.documentElement.dir).toBe('ltr');
     expect(screen.getByRole('link', { name: 'Catalog' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Merchant' })).toBeTruthy();

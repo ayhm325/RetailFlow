@@ -102,6 +102,130 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
     }
 
     [Fact]
+    public async Task StorefrontCatalog_ReturnsNestedCategoriesBrandsDiscountsAndSpecifications()
+    {
+        var suffix = NewSuffix();
+        var (store, settings) = CreateStoreWithSettings($"Hardware Store {suffix}", $"hardware-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, Jod);
+        var motherboards = Category.Create(Guid.NewGuid(), store.Id, "Motherboards", $"motherboards-{suffix}", true, 10);
+        var amdBoards = Category.Create(Guid.NewGuid(), store.Id, "AMD Motherboards", $"amd-motherboards-{suffix}", true, 10,
+            parentCategoryId: motherboards.Id);
+        var brand = Brand.Create(Guid.NewGuid(), store.Id, "ASUS", $"asus-{suffix}", "https://cdn.example.com/asus.svg");
+        var product = Product.Create(Guid.NewGuid(), store.Id, amdBoards.Id, "ASUS TUF B650-PLUS", 179.000m,
+            settings, Jod, ProductStatus.Published, DateTimeOffset.UtcNow,
+            description: "AMD B650 ATX motherboard", sku: $"ASUS-{suffix}", brandId: brand.Id,
+            compareAtPrice: 219.000m, isFeatured: true, warranty: "2 years");
+        var inventory = InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, onHand: 8, reserved: 1);
+        var specification = ProductSpecification.Create(Guid.NewGuid(), store.Id, product.Id,
+            "Processor Compatibility", "Socket", "AM5", 1);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.AddRange(motherboards, amdBoards);
+            db.Brands.Add(brand);
+            db.Products.Add(product);
+            db.InventoryItems.Add(inventory);
+            db.ProductSpecifications.Add(specification);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            using var client = _fixture.CreateHttpsClient();
+            var categories = await client.GetFromJsonAsync<CatalogCategoriesResponse>(
+                $"/api/stores/{store.Slug}/catalog/categories", JsonOptions);
+            Assert.NotNull(categories);
+            Assert.Equal(amdBoards.Id, Assert.Single(categories!.Categories.Where(item => item.Id == amdBoards.Id)).Id);
+            Assert.Equal(motherboards.Id, categories.Categories.Single(item => item.Id == amdBoards.Id).ParentCategoryId);
+            Assert.Equal(1, categories.Categories.Single(item => item.Id == motherboards.Id).ProductCount);
+            Assert.Equal(1, categories.Categories.Single(item => item.Id == amdBoards.Id).ProductCount);
+
+            var brands = await client.GetFromJsonAsync<IReadOnlyList<StoreBrandDto>>(
+                $"/api/stores/{store.Slug}/catalog/brands", JsonOptions);
+            Assert.NotNull(brands);
+            Assert.Equal(brand.Id, Assert.Single(brands!).Id);
+
+            var products = await client.GetFromJsonAsync<CatalogProductsResponse>(
+                $"/api/stores/{store.Slug}/catalog/products?categorySlug={motherboards.Slug}&manufacturer={brand.Slug}&onSale=true&featuredOnly=true",
+                JsonOptions);
+            Assert.NotNull(products);
+            var summary = Assert.Single(products!.Items);
+            Assert.Equal(product.Id, summary.Id);
+            Assert.Equal(brand.Name, summary.BrandName);
+            Assert.Equal(219.000m, summary.RegularPrice);
+            Assert.True(summary.IsFeatured);
+
+            var filters = await client.GetFromJsonAsync<CatalogFilterFacetsDto>(
+                $"/api/stores/{store.Slug}/catalog/filters?categorySlug={motherboards.Slug}", JsonOptions);
+            Assert.NotNull(filters);
+            Assert.Equal(179.000m, filters!.PriceRange.Min);
+            Assert.Contains(filters.Manufacturers, item => item.Value == brand.Slug);
+            Assert.DoesNotContain(filters.CpuBrands, item => item.Value == "AM5");
+
+            var details = await client.GetFromJsonAsync<CatalogProductDetailsDto>(
+                $"/api/stores/{store.Slug}/catalog/products/{product.Id}", JsonOptions);
+            Assert.NotNull(details);
+            Assert.Equal("2 years", details!.Warranty);
+            Assert.Contains(details.SpecificationGroups!, group =>
+                group.Title == "Processor Compatibility" && group.Items.Any(item => item.Label == "Socket" && item.Value == "AM5"));
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task PublicCatalog_HidesActiveChildWhenAncestorIsInactive()
+    {
+        var suffix = NewSuffix();
+        var (store, settings) = CreateStoreWithSettings($"Nested Store {suffix}", $"nested-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, Jod);
+        var inactiveParent = Category.Create(Guid.NewGuid(), store.Id, "Accessories", $"accessories-{suffix}", false, 1);
+        var activeChild = Category.Create(Guid.NewGuid(), store.Id, "Gaming Mice", $"gaming-mice-{suffix}", true, 1,
+            parentCategoryId: inactiveParent.Id);
+        var brand = Brand.Create(Guid.NewGuid(), store.Id, "Logitech", $"logitech-{suffix}");
+        var product = Product.Create(Guid.NewGuid(), store.Id, activeChild.Id, "Gaming Mouse", 25.000m,
+            settings, Jod, ProductStatus.Published, DateTimeOffset.UtcNow, brandId: brand.Id);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.AddRange(inactiveParent, activeChild);
+            db.Brands.Add(brand);
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            using var client = _fixture.CreateHttpsClient();
+            var categories = await client.GetFromJsonAsync<CatalogCategoriesResponse>(
+                $"/api/stores/{store.Slug}/catalog/categories", JsonOptions);
+            Assert.NotNull(categories);
+            Assert.Empty(categories!.Categories);
+
+            var products = await client.GetFromJsonAsync<CatalogProductsResponse>(
+                $"/api/stores/{store.Slug}/catalog/products", JsonOptions);
+            Assert.NotNull(products);
+            Assert.Empty(products!.Items);
+
+            using var details = await client.GetAsync($"/api/stores/{store.Slug}/catalog/products/{product.Id}");
+            Assert.Equal(HttpStatusCode.NotFound, details.StatusCode);
+
+            var brands = await client.GetFromJsonAsync<IReadOnlyList<StoreBrandDto>>(
+                $"/api/stores/{store.Slug}/catalog/brands", JsonOptions);
+            Assert.NotNull(brands);
+            Assert.Equal(0, Assert.Single(brands!).ProductCount);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
     public async Task UnknownSlug_Returns404ProblemDetails()
     {
         using var client = _fixture.CreateHttpsClient();

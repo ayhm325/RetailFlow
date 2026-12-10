@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { cn } from 'cn';
 
@@ -32,6 +33,9 @@ interface CheckoutPanelProps {
   address: string;
   onAddressChange: (value: string) => void;
   addressError: string | null;
+  customerPhone: string;
+  onCustomerPhoneChange: (value: string) => void;
+  phoneError: string | null;
   submitting: boolean;
   hasUnavailableItems: boolean;
   isAr: boolean;
@@ -50,6 +54,9 @@ export function CheckoutPanel({
   address,
   onAddressChange,
   addressError,
+  customerPhone,
+  onCustomerPhoneChange,
+  phoneError,
   submitting,
   hasUnavailableItems,
   isAr,
@@ -74,6 +81,30 @@ export function CheckoutPanel({
 
       <CardContent className="pt-5">
         <form onSubmit={onSubmit} noValidate className="space-y-6">
+          {/* Customer contact is stored with the order and used for public order tracking. */}
+          <div className="space-y-2 border-b border-border/60 pb-5">
+            <p className="text-xs font-semibold tracking-wider text-accent uppercase">
+              {isAr ? 'بيانات التواصل' : 'Customer Contact'}
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="checkoutCustomerPhone">{isAr ? 'رقم هاتف التواصل' : 'Contact Phone Number'}</Label>
+              <Input
+                id="checkoutCustomerPhone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                dir="ltr"
+                value={customerPhone}
+                onChange={event => onCustomerPhoneChange(event.target.value)}
+                placeholder="+962 7X XXX XXXX"
+                aria-invalid={Boolean(phoneError)}
+                required
+              />
+              {phoneError && <p role="alert" className="text-xs font-medium text-destructive">{phoneError}</p>}
+              <p className="text-xs text-muted-foreground">{isAr ? 'سنستخدم هذا الرقم للتواصل معك بخصوص الطلب والتحقق عند تتبعه.' : 'Used for order updates and verification when you track your order.'}</p>
+            </div>
+          </div>
+
           {/* 1. Fulfillment Method */}
           <div className="space-y-2.5">
             <p className="text-xs font-semibold tracking-wider text-accent uppercase">

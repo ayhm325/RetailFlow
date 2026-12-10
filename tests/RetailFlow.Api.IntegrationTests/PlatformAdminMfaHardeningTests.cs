@@ -328,6 +328,12 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             Assert.Equal(1, rejectedCount);
 
             var winningClient = results[0].StatusCode == HttpStatusCode.OK ? c1 : c2;
+            using var healthDetails = await winningClient.GetAsync("/health/ready/details");
+            Assert.Equal(HttpStatusCode.OK, healthDetails.StatusCode);
+            Assert.Equal("no-store", healthDetails.Headers.CacheControl?.ToString());
+            var healthJson = await healthDetails.Content.ReadAsStringAsync();
+            Assert.Contains("database", healthJson, StringComparison.Ordinal);
+
             var storeSlug = $"mfaok-{Guid.NewGuid():N}"[..14];
             using var createStore = await winningClient.PostAsJsonAsync(
                 "/api/platform/stores",

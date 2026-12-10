@@ -14,19 +14,21 @@ public static class IfMatchHeaderParser
         ArgumentNullException.ThrowIfNull(request);
 
         var values = request.Headers.IfMatch;
-        if (values.Count == 0 || values.All(string.IsNullOrWhiteSpace))
+        if (values.Count == 0)
         {
             return IfMatchPrecondition.Missing;
         }
 
-        if (!EntityTagHeaderValue.TryParseList(values, out var parsedTags) || parsedTags.Count == 0)
+        if (!EntityTagHeaderValue.TryParseStrictList(values, out var parsedTags) || parsedTags.Count == 0)
         {
             return IfMatchPrecondition.Invalid;
         }
 
         if (parsedTags.Any(t => t.Equals(EntityTagHeaderValue.Any)))
         {
-            return IfMatchPrecondition.Wildcard;
+            return parsedTags.Count == 1
+                ? IfMatchPrecondition.Wildcard
+                : IfMatchPrecondition.Invalid;
         }
 
         var strongTags = new List<string>(parsedTags.Count);

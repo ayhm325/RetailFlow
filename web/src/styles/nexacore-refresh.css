@@ -1,0 +1,606 @@
+/* -------------------------------------------------------------------------- */
+/* NexaCore storefront refresh — light retail system                          */
+/* Tenant-scoped overrides: merchant workspace and other stores are untouched. */
+/* -------------------------------------------------------------------------- */
+
+.rf-app-shell--nexacore {
+  --background: #f6f7f9;
+  --foreground: #202938;
+  --card: #ffffff;
+  --card-foreground: #202938;
+  --well: #f1f3f6;
+  --popover: #ffffff;
+  --popover-foreground: #202938;
+  --primary: #cf2638;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f3f6;
+  --secondary-foreground: #344054;
+  --muted: #f4f5f7;
+  --muted-foreground: #667085;
+  --accent: #e44a58;
+  --accent-foreground: #ffffff;
+  --border: #e2e6ec;
+  --input: #d3d9e2;
+  --ring: #cf2638;
+  --ok-bg: #eaf6ef;
+  --ok-ink: #267349;
+  --warn-bg: #fff5e5;
+  --warn-ink: #91601b;
+  --destructive: #c92536;
+  --destructive-foreground: #ffffff;
+  --specular-rim: #e44a58;
+  --specular-base: #cf2638;
+  --specular-edge: rgba(255, 255, 255, .72);
+  --specular-sheen: rgba(207, 38, 56, .08);
+  --specular-glow: rgba(207, 38, 56, .12);
+  color-scheme: light;
+  color: var(--foreground);
+  background: #f6f7f9;
+  min-height: 100vh;
+}
+
+.rf-app-shell--nexacore,
+.rf-app-shell--nexacore [data-slot="card"],
+.rf-app-shell--nexacore [data-slot="popover-content"],
+.rf-app-shell--nexacore [data-slot="dialog-content"] {
+  color-scheme: light;
+}
+
+body:has(.rf-app-shell--nexacore) { background: #f6f7f9; color: #202938; }
+.rf-app-shell--nexacore main { color: #202938; }
+.rf-app-shell--nexacore a { text-underline-offset: .18em; }
+.rf-app-shell--nexacore :focus-visible { outline-color: #cf2638; }
+.rf-app-shell--nexacore [data-slot="card"] {
+  border-color: #e2e6ec;
+  background: #ffffff;
+  color: #202938;
+  box-shadow: 0 5px 22px rgba(24, 36, 52, .035);
+}
+.rf-app-shell--nexacore [data-slot="input"],
+.rf-app-shell--nexacore [data-slot="textarea"],
+.rf-app-shell--nexacore [data-slot="select-trigger"] {
+  border-color: #d9dfe7;
+  background: #ffffff;
+  color: #202938;
+}
+.rf-app-shell--nexacore [data-slot="input"]::placeholder,
+.rf-app-shell--nexacore [data-slot="textarea"]::placeholder { color: #8792a2; }
+.rf-app-shell--nexacore .text-muted-foreground { color: #667085; }
+.rf-app-shell--nexacore .bg-well\/50 { background: #f4f6f8; }
+
+/* Header, utility row, search, action shortcuts and mega navigation. */
+.rf-store-header--nexacore {
+  color: #202938;
+  background: rgba(255, 255, 255, .97);
+  border-bottom: 1px solid #e2e6ec;
+  box-shadow: 0 8px 26px rgba(29, 41, 57, .055);
+  backdrop-filter: saturate(150%) blur(14px);
+}
+.rf-store-header--nexacore .rf-store-header__utility {
+  min-height: 2rem;
+  border-bottom: 1px solid #edf0f3;
+  background: #f7f8fa;
+  color: #667085;
+}
+.rf-store-header--nexacore .rf-store-header__utility a:hover,
+.rf-store-header--nexacore .rf-store-header__utility button:hover { color: #cf2638; }
+.rf-store-header--nexacore .rf-store-header__main { background: #ffffff; }
+.rf-store-header--nexacore .rf-store-header__main > div { min-height: 5.4rem; }
+.rf-store-header--nexacore .rf-store-header__wordmark { width: clamp(9rem, 16vw, 11.25rem); max-height: 3.25rem; }
+.rf-store-header--nexacore .rf-store-header__mobile-menu,
+.rf-store-header--nexacore .rf-header-icon-button {
+  border: 1px solid #e2e6ec;
+  border-radius: .7rem;
+  background: #ffffff;
+  color: #344054;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .035);
+}
+.rf-store-header--nexacore .rf-store-header__mobile-menu:hover,
+.rf-store-header--nexacore .rf-header-icon-button:hover { border-color: #e7b5bb; background: #fff7f8; color: #cf2638; }
+.rf-store-header--nexacore .rf-store-search {
+  min-height: 2.95rem;
+  border: 1px solid #dfe4ea;
+  border-radius: .72rem;
+  background: #f6f7f9;
+  box-shadow: inset 0 1px 2px rgba(16, 24, 40, .025);
+}
+.rf-store-header--nexacore .rf-store-search:focus-within {
+  border-color: #d98b95;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(207, 38, 56, .09);
+}
+.rf-store-header--nexacore .rf-store-search input { color: #202938; }
+.rf-store-header--nexacore .rf-store-search input::placeholder { color: #8590a0; }
+.rf-store-header--nexacore .rf-store-search__submit {
+  min-width: 2.45rem;
+  border-radius: .55rem;
+  background: #cf2638;
+  color: #ffffff;
+  transition: background .18s ease, transform .18s ease;
+}
+.rf-store-header--nexacore .rf-store-search__submit:hover { background: #ad1e2e; color: #ffffff; }
+.rf-store-header--nexacore .rf-header-action { color: #525f70; }
+.rf-store-header--nexacore .rf-header-action:hover,
+.rf-store-header--nexacore .rf-header-action.is-active { color: #cf2638; }
+.rf-store-header--nexacore .rf-header-action__icon {
+  border-radius: .65rem;
+  color: inherit;
+  transition: background .18s ease;
+}
+.rf-store-header--nexacore .rf-header-action:hover .rf-header-action__icon { background: #fff1f2; }
+.rf-store-header--nexacore .rf-header-count { border-color: #ffffff; background: #cf2638; color: #ffffff; }
+.rf-store-header--nexacore .rf-store-header__nav-wrap {
+  min-height: 2.8rem;
+  border-top: 1px solid #edf0f3;
+  background: #ffffff;
+}
+.rf-store-header--nexacore .rf-store-header__nav-wrap > div { min-height: 2.8rem; }
+.rf-store-header--nexacore .rf-nexa-nav { justify-content: space-between; gap: .35rem; }
+.rf-store-header--nexacore .rf-nexa-nav .rf-store-nav-link {
+  min-height: 2.8rem;
+  border-bottom: 2px solid transparent;
+  color: #4b5869;
+  font-size: .78rem;
+  font-weight: 750;
+  transition: color .16s ease, border-color .16s ease;
+}
+.rf-store-header--nexacore .rf-nexa-nav .rf-store-nav-link:hover,
+.rf-store-header--nexacore .rf-nexa-nav .rf-store-nav-link.is-active { border-bottom-color: #cf2638; color: #cf2638; }
+.rf-store-header--nexacore .rf-nexa-nav__all {
+  min-height: 2.2rem;
+  border: 1px solid #cf2638;
+  border-radius: .55rem;
+  background: #cf2638;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(207, 38, 56, .16);
+}
+.rf-store-header--nexacore .rf-nexa-nav__all:hover,
+.rf-store-header--nexacore .rf-nexa-nav__all.is-active { background: #ad1e2e; color: #ffffff; }
+.rf-store-header--nexacore .rf-mega-menu,
+.rf-store-header--nexacore .rf-search-suggestions {
+  border: 1px solid #e2e6ec;
+  border-top: 0;
+  background: #ffffff;
+  color: #202938;
+  box-shadow: 0 18px 36px rgba(24, 36, 52, .12);
+}
+.rf-store-header--nexacore .rf-mega-menu a,
+.rf-store-header--nexacore .rf-mega-menu button,
+.rf-store-header--nexacore .rf-search-suggestion { color: #3e4a5a; }
+.rf-store-header--nexacore .rf-mega-menu a:hover,
+.rf-store-header--nexacore .rf-mega-menu button:hover,
+.rf-store-header--nexacore .rf-search-suggestion:hover,
+.rf-store-header--nexacore .rf-search-suggestion.is-active { background: #fff2f3; color: #a91d2c; }
+.rf-store-header--nexacore .rf-mega-menu__aside { border-color: #f0d5d8; background: #fff7f8; }
+.rf-store-header--nexacore .rf-mega-menu__aside h3 { color: #202938; }
+.rf-store-header--nexacore .rf-mega-menu__aside p { color: #667085; }
+.rf-store-header--nexacore .rf-nexa-announcement { background: #fff4f4; color: #a91d2c; border-top: 1px solid #f7e3e5; border-bottom: 1px solid #f7e3e5; }
+.rf-store-header--nexacore .rf-nexa-announcement i { background: #e6b6bc; }
+.rf-app-shell--nexacore .rf-mobile-bottom-nav {
+  border-top: 1px solid #e2e6ec;
+  background: rgba(255,255,255,.97);
+  color: #667085;
+  box-shadow: 0 -8px 24px rgba(24,36,52,.07);
+  backdrop-filter: blur(14px);
+}
+.rf-app-shell--nexacore .rf-mobile-bottom-nav a[aria-current="page"] { color: #cf2638; }
+
+/* Main page width, editorial section headings and hero campaign. */
+.rf-app-shell--nexacore .rf-storefront-page--nexacore {
+  width: min(100% - 2rem, 88rem);
+  padding-block: 1.15rem 3rem;
+}
+.rf-app-shell--nexacore .rf-storefront-page--nexacore > * + * { margin-block-start: 1.35rem !important; }
+.rf-app-shell--nexacore .rf-nexa-hero {
+  min-height: clamp(17rem, 29vw, 22rem);
+  border: 1px solid #e7eaf0;
+  border-radius: 1.1rem;
+  background:
+    radial-gradient(ellipse at 83% 50%, rgba(207, 38, 56, .075), transparent 36%),
+    linear-gradient(115deg, #ffffff 0%, #f7f8fa 58%, #f1f3f6 100%);
+  box-shadow: 0 16px 42px rgba(24, 36, 52, .055);
+}
+.rf-app-shell--nexacore .rf-nexa-hero__inner { min-height: inherit; padding: clamp(1.25rem, 3.3vw, 2.8rem); }
+.rf-app-shell--nexacore .rf-nexa-hero__copy { color: #202938; }
+.rf-app-shell--nexacore .rf-nexa-hero__eyebrow {
+  border: 1px solid #f0cbd0;
+  border-radius: 99px;
+  background: #fff5f6;
+  color: #b52132;
+  letter-spacing: .12em;
+}
+.rf-app-shell--nexacore .rf-nexa-hero__title { color: #202938; font-size: clamp(1.8rem, 4.2vw, 3rem); font-weight: 850; letter-spacing: -.045em; }
+.rf-app-shell--nexacore .rf-nexa-hero__title bdi { color: #cf2638; }
+.rf-app-shell--nexacore .rf-nexa-hero__description { max-width: 30rem; color: #667085; font-size: clamp(.85rem, 1.1vw, .98rem); line-height: 1.85; }
+.rf-app-shell--nexacore .rf-nexa-hero__browse { min-height: 2.85rem; border-radius: .62rem; background: #cf2638; color: #ffffff; box-shadow: 0 7px 18px rgba(207, 38, 56, .18); }
+.rf-app-shell--nexacore .rf-nexa-hero__browse:hover { background: #ad1e2e; }
+.rf-app-shell--nexacore .rf-nexa-hero__visual { border-radius: .9rem; }
+.rf-app-shell--nexacore .rf-nexa-hero__visual .rf-nexa-hero__art {
+  max-height: 18rem;
+  filter: drop-shadow(0 16px 22px rgba(25, 33, 46, .13));
+}
+.rf-app-shell--nexacore .rf-nexa-hero__monitor-mark { filter: drop-shadow(0 7px 16px rgba(25,33,46,.12)); }
+.rf-app-shell--nexacore .rf-nexa-hero__arrow {
+  border: 1px solid #e1e5eb;
+  background: rgba(255,255,255,.94);
+  color: #344054;
+  box-shadow: 0 3px 12px rgba(24,36,52,.08);
+}
+.rf-app-shell--nexacore .rf-nexa-hero__arrow:hover { border-color: #e7b5bb; background: #fff5f6; color: #cf2638; }
+.rf-app-shell--nexacore .rf-nexa-hero__pagination button { background: #cbd2dc; }
+.rf-app-shell--nexacore .rf-nexa-hero__pagination button.is-active { background: #cf2638; }
+
+.rf-app-shell--nexacore .rf-category-showcase--nexacore,
+.rf-app-shell--nexacore .rf-nexa-deals,
+.rf-app-shell--nexacore .rf-nexa-arrivals,
+.rf-app-shell--nexacore .rf-nexa-brands { min-width: 0; }
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__heading,
+.rf-app-shell--nexacore .rf-nexa-deals__heading,
+.rf-app-shell--nexacore .rf-nexa-arrivals__heading,
+.rf-app-shell--nexacore .rf-nexa-brands__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: .9rem;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__heading h2,
+.rf-app-shell--nexacore .rf-nexa-deals__heading h2,
+.rf-app-shell--nexacore .rf-nexa-arrivals__heading h2,
+.rf-app-shell--nexacore .rf-nexa-brands__heading h2 {
+  margin: 0;
+  color: #202938;
+  font-size: clamp(1.2rem, 1.8vw, 1.55rem);
+  font-weight: 850;
+  letter-spacing: -.035em;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__heading h2::before,
+.rf-app-shell--nexacore .rf-nexa-deals__heading h2::before,
+.rf-app-shell--nexacore .rf-nexa-arrivals__heading h2::before,
+.rf-app-shell--nexacore .rf-nexa-brands__heading h2::before {
+  display: inline-block;
+  width: .22rem;
+  height: 1.12em;
+  margin-inline-end: .6rem;
+  border-radius: 99px;
+  background: #cf2638;
+  content: '';
+  vertical-align: -.12em;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .7rem; }
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile {
+  min-height: 8rem;
+  border: 1px solid #e5e9ef;
+  border-radius: .85rem;
+  background: #ffffff;
+  padding: .85rem .6rem;
+  box-shadow: 0 3px 12px rgba(24,36,52,.025);
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile:hover { transform: translateY(-3px); border-color: #e8b7bd; background: #fffafa; box-shadow: 0 12px 25px rgba(24,36,52,.07); }
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol { height: 4.2rem; }
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__name { color: #344054; font-size: .78rem; font-weight: 750; }
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__all { border-color: #e3a9b0; color: #b52132; }
+
+/* Promotions, brand strip, arrival row. */
+.rf-app-shell--nexacore .rf-nexa-deals { padding: 1.15rem; border: 1px solid #e7eaf0; border-radius: 1rem; background: linear-gradient(145deg, #ffffff, #f8f9fb); }
+.rf-app-shell--nexacore .rf-nexa-deals__heading p,
+.rf-app-shell--nexacore .rf-nexa-brands__heading p { color: #7a8595; }
+.rf-app-shell--nexacore .rf-nexa-deals__view-all,
+.rf-app-shell--nexacore .rf-nexa-brands__heading > button { color: #b52132; font-weight: 800; }
+.rf-app-shell--nexacore .rf-nexa-deals__arrows button { border-color: #e2e6ec; background: #ffffff; color: #475467; }
+.rf-app-shell--nexacore .rf-nexa-deals__arrows button:hover { border-color: #e7b5bb; color: #cf2638; }
+.rf-app-shell--nexacore .rf-nexa-arrival-card,
+.rf-app-shell--nexacore .rf-nexa-brand-tile {
+  border: 1px solid #e4e8ee;
+  border-radius: .8rem;
+  background: #ffffff;
+  color: #344054;
+  box-shadow: 0 3px 14px rgba(24,36,52,.035);
+}
+.rf-app-shell--nexacore .rf-nexa-arrival-card:hover,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover { border-color: #e4aeb5; background: #fffafa; box-shadow: 0 10px 24px rgba(24,36,52,.08); }
+.rf-app-shell--nexacore .rf-nexa-arrival-card__price { color: #c92536; }
+.rf-app-shell--nexacore .rf-nexa-brand-tile__logo { border-color: #edf0f3; background: #ffffff; }
+.rf-app-shell--nexacore .rf-nexa-brand-tile strong { color: #344054; }
+.rf-app-shell--nexacore .rf-nexa-brand-tile small { color: #7a8595; }
+
+/* Product cards: image-first product display with clear hierarchy. */
+.rf-app-shell--nexacore .rf-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.rf-app-shell--nexacore .rf-product-card {
+  overflow: hidden;
+  border: 1px solid #e3e7ed;
+  border-radius: .9rem;
+  background: #ffffff;
+  color: #202938;
+  box-shadow: 0 3px 14px rgba(24,36,52,.035);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.rf-app-shell--nexacore .rf-product-card:hover { transform: translateY(-3px); border-color: #e3aeb5; box-shadow: 0 16px 32px rgba(24,36,52,.085); }
+.rf-app-shell--nexacore .rf-product-card__media,
+.rf-app-shell--nexacore .rf-product-card__image { background: #f7f8fa; }
+.rf-app-shell--nexacore .rf-product-card__media { aspect-ratio: 1 / .94; }
+.rf-app-shell--nexacore .rf-product-card__image { aspect-ratio: 1 / .94; }
+.rf-app-shell--nexacore .rf-product-card__image img { padding: .6rem; object-fit: contain; mix-blend-mode: multiply; }
+.rf-app-shell--nexacore .rf-product-card__body { gap: .48rem; padding: .85rem; }
+.rf-app-shell--nexacore .rf-product-card__name { min-height: 2.8em; color: #202938; font-size: .83rem; font-weight: 750; line-height: 1.48; }
+.rf-app-shell--nexacore .rf-product-card__brand,
+.rf-app-shell--nexacore .rf-product-card__category { color: #7a8595; }
+.rf-app-shell--nexacore .rf-product-card__price { color: #c92536; font-size: .98rem; font-weight: 900; }
+.rf-app-shell--nexacore .rf-product-card__price del { color: #8b95a3; font-size: .75rem; font-weight: 550; }
+.rf-app-shell--nexacore .rf-product-card__actions { gap: .4rem; }
+.rf-app-shell--nexacore .rf-product-card__actions [data-slot="button"] { min-height: 2.45rem; border-radius: .55rem; }
+.rf-app-shell--nexacore .rf-product-card__badges > * { border-color: #ffffff; box-shadow: 0 3px 10px rgba(24,36,52,.12); }
+.rf-app-shell--nexacore .rf-product-card__badge-new { background: #eef1f5; color: #475467; }
+.rf-app-shell--nexacore .rf-product-card__badge-sale { background: #cf2638; color: #ffffff; }
+.rf-app-shell--nexacore .rf-product-card__badge-out { background: #667085; color: #ffffff; }
+.rf-app-shell--nexacore .rf-product-quick-view-button { background: rgba(255,255,255,.96); color: #344054; box-shadow: 0 4px 13px rgba(24,36,52,.11); }
+.rf-app-shell--nexacore .rf-product-quick-view-button:hover { color: #cf2638; }
+.rf-app-shell--nexacore .rf-store-catalog { padding-top: 1.2rem; }
+.rf-app-shell--nexacore .rf-category-chip { border-color: #e1e6ec; background: #ffffff; color: #536171; }
+.rf-app-shell--nexacore .rf-category-chip:hover,
+.rf-app-shell--nexacore .rf-category-chip.is-active { border-color: #e6aeb5; background: #fff3f4; color: #b52132; }
+
+/* Product archive, filters, category and brand browse pages. */
+.rf-app-shell--nexacore .rf-commerce-page,
+.rf-app-shell--nexacore .rf-checkout-page {
+  width: min(100% - 2rem, 88rem);
+  padding-block: clamp(1.3rem, 3vw, 2.8rem);
+  color: #202938;
+}
+.rf-app-shell--nexacore .rf-commerce-heading { margin-block: 1rem 1.65rem; }
+.rf-app-shell--nexacore .rf-commerce-heading h1 { color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-heading p { color: #667085; }
+.rf-app-shell--nexacore .rf-commerce-heading__count,
+.rf-app-shell--nexacore .rf-commerce-toolbar,
+.rf-app-shell--nexacore .rf-commerce-filters,
+.rf-app-shell--nexacore .rf-commerce-search-box,
+.rf-app-shell--nexacore .rf-commerce-track-card,
+.rf-app-shell--nexacore .rf-commerce-track-help,
+.rf-app-shell--nexacore .rf-commerce-track-result,
+.rf-app-shell--nexacore .rf-commerce-order-result {
+  border-color: #e2e6ec;
+  background: #ffffff;
+  color: #202938;
+  box-shadow: 0 4px 16px rgba(24,36,52,.035);
+}
+.rf-app-shell--nexacore .rf-commerce-filters__head,
+.rf-app-shell--nexacore .rf-commerce-price-filter,
+.rf-app-shell--nexacore .rf-commerce-filter-group,
+.rf-app-shell--nexacore .rf-commerce-track-card [data-slot="card-header"] { border-color: #edf0f3; }
+.rf-app-shell--nexacore .rf-commerce-filters__head h2,
+.rf-app-shell--nexacore .rf-commerce-price-filter h3,
+.rf-app-shell--nexacore .rf-commerce-filter-group__trigger { color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-check__box,
+.rf-app-shell--nexacore .rf-commerce-check__radio { border-color: #cbd3de; }
+.rf-app-shell--nexacore .rf-commerce-check input:checked + .rf-commerce-check__box { border-color: #cf2638; background: #cf2638; color: #ffffff; }
+.rf-app-shell--nexacore .rf-commerce-check__label,
+.rf-app-shell--nexacore .rf-commerce-results-count { color: #536171; }
+.rf-app-shell--nexacore .rf-commerce-sort select { border-color: #d9dfe7; background: #ffffff; color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-search-box input { color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-search-box input::placeholder { color: #8993a1; }
+.rf-app-shell--nexacore .rf-commerce-empty { border-color: #d9dfe7; background: #ffffff; }
+.rf-app-shell--nexacore .rf-commerce-empty > span { border-color: #f0d2d6; background: #fff4f5; color: #c92536; }
+.rf-app-shell--nexacore .rf-commerce-empty h2 { color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-empty p { color: #667085; }
+.rf-app-shell--nexacore .rf-commerce-category-card { border-color: #e2e6ec; background: #ffffff; box-shadow: 0 4px 16px rgba(24,36,52,.035); }
+.rf-app-shell--nexacore .rf-commerce-category-card:hover { border-color: #e4aeb5; background: #fffafa; }
+.rf-app-shell--nexacore .rf-commerce-category-card__image { background: #f6f7f9; color: #cf2638; }
+.rf-app-shell--nexacore .rf-commerce-category-card__copy b,
+.rf-app-shell--nexacore .rf-commerce-brand-card strong { color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-category-card__copy small,
+.rf-app-shell--nexacore .rf-commerce-brand-card small { color: #748092; }
+.rf-app-shell--nexacore .rf-commerce-brand-card { border-color: #e2e6ec; background: #ffffff; box-shadow: 0 4px 16px rgba(24,36,52,.035); }
+.rf-app-shell--nexacore .rf-commerce-brand-card:hover { border-color: #e4aeb5; background: #fffafa; }
+.rf-app-shell--nexacore .rf-commerce-brand-card__logo { border-color: #edf0f3; background: #f8f9fb; }
+.rf-app-shell--nexacore .rf-commerce-category-banner { border-color: #e2e6ec; background: #f1f3f6; }
+.rf-app-shell--nexacore .rf-commerce-category-banner::after { background: linear-gradient(90deg, rgba(255,255,255,.96), rgba(255,255,255,.78) 55%, rgba(255,255,255,.18)); }
+.rf-app-shell--nexacore .rf-commerce-category-banner img { opacity: .42; }
+.rf-app-shell--nexacore .rf-commerce-category-banner strong { color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-pagination { color: #536171; }
+
+/* Product details: gallery, price panel, service guarantees and specs. */
+.rf-app-shell--nexacore .rf-product-detail-layout { align-items: start; gap: clamp(1.1rem, 3vw, 2.2rem); }
+.rf-app-shell--nexacore .rf-product-gallery__main { border-color: #e2e6ec; background: radial-gradient(circle at 50% 42%, #f0f2f5, #ffffff 73%); }
+.rf-app-shell--nexacore .rf-product-gallery__main img { mix-blend-mode: multiply; }
+.rf-app-shell--nexacore .rf-product-gallery__thumbnails button { border-color: #e2e6ec; background: #f7f8fa; }
+.rf-app-shell--nexacore .rf-product-gallery__thumbnails button.is-active { border-color: #cf2638; box-shadow: 0 0 0 1px #cf2638; }
+.rf-app-shell--nexacore .rf-product-detail-panel { border-color: #e2e6ec; border-radius: 1rem; background: #ffffff; box-shadow: 0 5px 20px rgba(24,36,52,.04); }
+.rf-app-shell--nexacore .rf-product-detail-panel h1 { color: #202938; }
+.rf-app-shell--nexacore .rf-product-detail-price strong { color: #c92536; }
+.rf-app-shell--nexacore .rf-product-detail-actions [data-slot="button"] { min-height: 2.9rem; }
+.rf-app-shell--nexacore .rf-product-quantity { border-color: #d9dfe7; background: #f6f7f9; }
+.rf-app-shell--nexacore .rf-product-quantity button { color: #344054; }
+.rf-app-shell--nexacore .rf-product-quantity button:hover:not(:disabled) { background: #fff0f2; color: #cf2638; }
+.rf-app-shell--nexacore .rf-product-quantity output { color: #202938; }
+.rf-app-shell--nexacore .rf-product-detail-assurances > * { border-color: #e5e9ef; background: #fafbfc; color: #536171; }
+.rf-app-shell--nexacore .rf-product-detail-assurances svg { color: #cf2638; }
+.rf-app-shell--nexacore .rf-product-info-tabs { border-color: #e2e6ec; }
+.rf-app-shell--nexacore .rf-product-info-tabs button { color: #667085; }
+.rf-app-shell--nexacore .rf-product-info-tabs button[aria-selected="true"] { border-color: #cf2638; color: #b52132; }
+.rf-app-shell--nexacore .rf-product-info-panel,
+.rf-app-shell--nexacore .rf-product-spec-group { border-color: #e2e6ec; background: #ffffff; }
+.rf-app-shell--nexacore .rf-product-spec-group h3 { background: #f6f7f9; color: #344054; }
+.rf-app-shell--nexacore .rf-product-spec-group dl > div + div { border-color: #edf0f3; }
+.rf-app-shell--nexacore .rf-product-spec-group dt { color: #748092; }
+.rf-app-shell--nexacore .rf-product-spec-group dd { color: #202938; }
+.rf-app-shell--nexacore .rf-product-info-empty { color: #667085; }
+
+/* Cart, checkout, account, orders, compare and information pages. */
+.rf-app-shell--nexacore .rf-cart-summary,
+.rf-app-shell--nexacore .rf-cart-item,
+.rf-app-shell--nexacore .rf-checkout-panel,
+.rf-app-shell--nexacore .rf-commerce-profile-card,
+.rf-app-shell--nexacore .rf-commerce-account-links > button,
+.rf-app-shell--nexacore .rf-commerce-information-aside,
+.rf-app-shell--nexacore .rf-commerce-information-content,
+.rf-app-shell--nexacore .rf-commerce-order-card,
+.rf-app-shell--nexacore .rf-commerce-order-detail-card {
+  border-color: #e2e6ec;
+  background: #ffffff;
+  color: #202938;
+  box-shadow: 0 4px 18px rgba(24,36,52,.035);
+}
+.rf-app-shell--nexacore .rf-cart-summary__total,
+.rf-app-shell--nexacore .rf-commerce-track-card [data-slot="card-header"] { border-color: #edf0f3; }
+.rf-app-shell--nexacore .rf-cart-summary__total strong { color: #c92536; }
+.rf-app-shell--nexacore .rf-commerce-account-guest [data-slot="card-content"] > span,
+.rf-app-shell--nexacore .rf-commerce-profile-card__avatar,
+.rf-app-shell--nexacore .rf-commerce-account-links > button > span { background: #fff0f2; color: #c92536; }
+.rf-app-shell--nexacore .rf-commerce-account-guest h2,
+.rf-app-shell--nexacore .rf-commerce-profile-card h2 { color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-account-guest p,
+.rf-app-shell--nexacore .rf-commerce-profile-card p { color: #667085; }
+.rf-app-shell--nexacore .rf-commerce-account-links > button:hover { border-color: #e4aeb5; background: #fffafa; }
+.rf-app-shell--nexacore .rf-commerce-information-aside { background: #fff7f8; }
+.rf-app-shell--nexacore .rf-commerce-information-aside p,
+.rf-app-shell--nexacore .rf-commerce-information-content p { color: #667085; }
+.rf-app-shell--nexacore .rf-commerce-information-content > section { border-color: #edf0f3; }
+.rf-app-shell--nexacore .rf-checkout-steps { border-color: #e2e6ec; background: #ffffff; }
+.rf-app-shell--nexacore .rf-checkout-steps > span { color: #748092; }
+.rf-app-shell--nexacore .rf-checkout-steps > span.is-active { color: #202938; }
+.rf-app-shell--nexacore .rf-checkout-steps > span b { border-color: #d9dfe7; background: #f7f8fa; }
+.rf-app-shell--nexacore .rf-checkout-steps > span.is-active b { border-color: #cf2638; background: #cf2638; color: #ffffff; }
+.rf-app-shell--nexacore .rf-checkout-steps > span.is-complete b { border-color: #9ccfb0; background: #edf8f1; color: #267349; }
+.rf-app-shell--nexacore .rf-checkout-steps > i { background: #e2e6ec; }
+.rf-app-shell--nexacore .rf-commerce-track-help > span { background: #fff0f2; color: #cf2638; }
+.rf-app-shell--nexacore .rf-commerce-track-help h2,
+.rf-app-shell--nexacore .rf-commerce-order-result h2 { color: #202938; }
+.rf-app-shell--nexacore .rf-commerce-track-help p { color: #667085; }
+.rf-app-shell--nexacore .rf-commerce-order-result__header { border-color: #edf0f3; }
+
+/* Footer kept spacious and bright to avoid returning to the old dark shell. */
+.rf-store-footer--nexacore {
+  border-top: 1px solid #e2e6ec;
+  background: linear-gradient(180deg, #ffffff, #f5f6f8);
+  color: #344054;
+}
+.rf-store-footer--nexacore .rf-store-footer__topline { height: 3px; background: linear-gradient(90deg, #a91d2c, #cf2638 48%, #ed8c95); }
+.rf-store-footer--nexacore .rf-footer-brand__mark { border-color: #e2e6ec; background: #ffffff; box-shadow: 0 3px 12px rgba(24,36,52,.05); }
+.rf-store-footer--nexacore .rf-footer-brand small { color: #7a8595; }
+.rf-store-footer--nexacore .rf-store-footer__heading { color: #202938; font-size: .84rem; font-weight: 850; }
+.rf-store-footer--nexacore .rf-store-footer__links,
+.rf-store-footer--nexacore .rf-footer-contact { color: #667085; }
+.rf-store-footer--nexacore .rf-store-footer__links a:hover,
+.rf-store-footer--nexacore .rf-footer-contact a:hover { color: #cf2638; }
+.rf-store-footer--nexacore .rf-footer-contact svg { color: #cf2638; }
+.rf-store-footer--nexacore .rf-footer-contact-badges > span { border-color: #e2e6ec; background: #ffffff; color: #667085; }
+.rf-store-footer--nexacore .rf-footer-explore-shortcuts a { color: #b52132; }
+.rf-store-footer--nexacore .rf-footer-top { border-color: #e2e6ec; background: #ffffff; color: #cf2638; }
+.rf-store-footer--nexacore .rf-footer-top:hover { background: #fff0f2; }
+.rf-store-footer--nexacore .rf-store-footer__bottom { border-color: #e2e6ec; color: #7a8595; }
+.rf-store-footer--nexacore .rf-store-footer__bottom b { color: #cf2638; }
+
+/* Keep all page controls legible and consistent in both locales. */
+.rf-app-shell--nexacore button:not([data-slot="button"]),
+.rf-app-shell--nexacore select { transition: color .16s ease, background-color .16s ease, border-color .16s ease; }
+.rf-app-shell--nexacore input[type="checkbox"],
+.rf-app-shell--nexacore input[type="radio"] { accent-color: #cf2638; }
+.rf-app-shell--nexacore .rf-store-benefit { border-color: #e2e6ec; background: #ffffff; color: #344054; }
+.rf-app-shell--nexacore .rf-store-benefit > span { background: #fff0f2; color: #cf2638; }
+.rf-app-shell--nexacore .rf-store-benefit small { color: #748092; }
+.rf-app-shell--nexacore .rf-breadcrumbs,
+.rf-app-shell--nexacore .rf-store-breadcrumbs { color: #7a8595; }
+.rf-app-shell--nexacore .rf-breadcrumbs a:hover,
+.rf-app-shell--nexacore .rf-store-breadcrumbs a:hover { color: #cf2638; }
+
+@media (max-width: 1200px) {
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .rf-app-shell--nexacore .rf-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rf-app-shell--nexacore .rf-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rf-store-header--nexacore .rf-store-header__nav-wrap { overflow-x: auto; }
+  .rf-store-header--nexacore .rf-nexa-nav { width: max-content; min-width: 100%; justify-content: flex-start; }
+  .rf-app-shell--nexacore .rf-store-footer--nexacore .rf-footer-grid--complete { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 640px) {
+  .rf-app-shell--nexacore .rf-storefront-page--nexacore { width: min(100% - 1rem, 88rem); padding-block: .55rem 2.2rem; }
+  .rf-app-shell--nexacore .rf-storefront-page--nexacore > * + * { margin-block-start: 1rem !important; }
+  .rf-store-header--nexacore .rf-store-header__utility { min-height: 1.75rem; }
+  .rf-store-header--nexacore .rf-store-header__main > div { min-height: 4.5rem; padding-block: .55rem; }
+  .rf-store-header--nexacore .rf-store-header__wordmark { width: 8.2rem; max-height: 2.6rem; }
+  .rf-store-header--nexacore .rf-store-search-wrap.is-mobile-open { top: calc(100% + .1rem); }
+  .rf-store-header--nexacore .rf-store-search { min-height: 2.65rem; }
+  .rf-app-shell--nexacore .rf-nexa-hero { min-height: 0; }
+  .rf-app-shell--nexacore .rf-nexa-hero__inner { grid-template-columns: minmax(0,1fr); gap: .7rem; padding: 1.1rem .9rem 1.5rem; }
+  .rf-app-shell--nexacore .rf-nexa-hero__copy { position: relative; z-index: 2; }
+  .rf-app-shell--nexacore .rf-nexa-hero__title { font-size: clamp(1.55rem, 7vw, 2.1rem); }
+  .rf-app-shell--nexacore .rf-nexa-hero__description { max-width: 100%; font-size: .82rem; }
+  .rf-app-shell--nexacore .rf-nexa-hero__visual { max-height: 11rem; }
+  .rf-app-shell--nexacore .rf-nexa-hero__visual .rf-nexa-hero__art { width: min(100%, 23rem); max-height: 11rem; }
+  .rf-app-shell--nexacore .rf-nexa-hero__arrow { top: auto; bottom: .7rem; }
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid { grid-template-columns: repeat(3, minmax(0,1fr)); gap: .5rem; }
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile { min-height: 6.7rem; padding: .55rem .35rem; }
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol { height: 3.25rem; }
+  .rf-app-shell--nexacore .rf-product-grid { gap: .6rem; }
+  .rf-app-shell--nexacore .rf-product-card__body { padding: .62rem; }
+  .rf-app-shell--nexacore .rf-product-card__name { font-size: .76rem; }
+  .rf-app-shell--nexacore .rf-product-card__price { font-size: .86rem; }
+  .rf-app-shell--nexacore .rf-product-card__actions [data-slot="button"] { min-height: 2.25rem; padding-inline: .5rem; font-size: .7rem; }
+  .rf-app-shell--nexacore .rf-commerce-page,
+  .rf-app-shell--nexacore .rf-checkout-page { width: min(100% - 1rem, 88rem); padding-block: 1rem 1.5rem; }
+  .rf-app-shell--nexacore .rf-commerce-heading { align-items: flex-start; }
+  .rf-app-shell--nexacore .rf-commerce-heading h1 { font-size: 1.65rem; }
+  .rf-app-shell--nexacore .rf-commerce-category-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rf-app-shell--nexacore .rf-commerce-brand-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rf-app-shell--nexacore .rf-nexa-brands__grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .rf-app-shell--nexacore .rf-store-footer--nexacore .rf-footer-grid--complete { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.25rem; }
+  .rf-app-shell--nexacore .rf-footer-intro { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-app-shell--nexacore *,
+  .rf-store-header--nexacore * { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+/* Shared sidebar tokens are also consumed by the customer sign-in/register panel. */
+.rf-app-shell--nexacore {
+  --sidebar-bg: #fff1f3;
+  --sidebar-fg: #202938;
+  --sidebar-muted: #667085;
+  --sidebar-hover: rgba(207, 38, 56, .07);
+  --sidebar-active-bg: rgba(207, 38, 56, .1);
+  --sidebar-active-fg: #a91d2c;
+  --sidebar-border: rgba(207, 38, 56, .18);
+  --shadow-ambient: 0 1px 2px rgba(24,36,52,.03), 0 12px 30px -18px rgba(24,36,52,.12);
+  --shadow-raised: 0 12px 34px -18px rgba(24,36,52,.15), 0 3px 10px rgba(24,36,52,.04);
+  --shadow-overlay: 0 28px 80px -34px rgba(24,36,52,.28);
+}
+.rf-app-shell--nexacore .rf-auth-page { background: #f6f7f9; }
+.rf-app-shell--nexacore .rf-auth-card { border-color: #e2e6ec; background: #ffffff; box-shadow: 0 22px 60px rgba(24,36,52,.09); }
+.rf-app-shell--nexacore .rf-auth-card-bg {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(207,38,56,.12), transparent 55%),
+    radial-gradient(circle at 82% 85%, rgba(207,38,56,.08), transparent 60%),
+    linear-gradient(145deg, #fff7f8, #f1f3f6);
+}
+.rf-app-shell--nexacore .rf-auth-hero,
+.rf-app-shell--nexacore .rf-auth-hero-title { color: #202938; }
+.rf-app-shell--nexacore .rf-auth-hero-eyebrow { color: #b52132; }
+.rf-app-shell--nexacore .rf-auth-hero-copy { color: #667085; }
+.rf-app-shell--nexacore .rf-auth-form { color: #202938; }
+.rf-app-shell--nexacore .rf-auth-form h1,
+.rf-app-shell--nexacore .rf-auth-form h2 { color: #202938; }
+.rf-app-shell--nexacore .rf-auth-hero [data-slot="button"] { border-color: #e4aeb5; color: #a91d2c; }
+.rf-app-shell--nexacore .rf-auth-hero [data-slot="button"]:hover { background: #fff0f2; color: #a91d2c; }
+
+/* Fine detail colors that were inherited from the former dark identity. */
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__subtitle { color: #8290a0; }
+.rf-app-shell--nexacore .rf-category-showcase__view-all { color: #b52132; }
+.rf-app-shell--nexacore .rf-nexa-arrival-card__name { color: #344054; }
+.rf-app-shell--nexacore .rf-nexa-arrival-card__availability { background: #344054; color: #ffffff; }
+.rf-app-shell--nexacore .rf-nexa-arrival-card__save { border-color: #e2e6ec; background: rgba(255,255,255,.96); color: #344054; }
+.rf-app-shell--nexacore .rf-nexa-arrival-card__save.is-saved { border-color: #e3aeb5; color: #cf2638; }
+.rf-app-shell--nexacore .rf-nexa-arrival-card__add { background: #cf2638; color: #ffffff; }
+.rf-app-shell--nexacore .rf-nexa-arrival-card__add:hover { background: #ad1e2e; }
+.rf-app-shell--nexacore .rf-nexa-arrival-card__added { color: #267349; }
+.rf-app-shell--nexacore .rf-product-detail-rating strong { color: #202938; }
+.rf-app-shell--nexacore .rf-product-detail-rating span { color: #748092; }
+.rf-app-shell--nexacore .rf-product-info-tabs__panel > p { color: #536171; }
+.rf-app-shell--nexacore .rf-product-feature-list li { color: #536171; }
+.rf-app-shell--nexacore .rf-product-compare-bar { border-color: #e2e6ec; background: rgba(255,255,255,.97); color: #202938; box-shadow: 0 12px 34px rgba(24,36,52,.13); }
+.rf-app-shell--nexacore .rf-product-compare-bar button { color: #536171; }
+.rf-app-shell--nexacore .rf-product-compare-bar button:hover { color: #cf2638; }
+.rf-app-shell--nexacore .rf-store-catalog { border-top-color: #e2e6ec; }
+.rf-app-shell--nexacore .rf-footer-intro > p { color: #667085 !important; }

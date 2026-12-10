@@ -1,5 +1,8 @@
 # Stage 2 — تقييم المخاطر والقرارات المعمارية الأمنية (Risk Assessment & Architecture Decisions)
 
+> **Historical snapshot — 2026-12-04:** This Stage 2 assessment refers to branch `feature/wp-b-supply-chain` and commit `1a20b7a6d95e46837a7afdd270742c3213be1dcd`. It is retained as a decision/evidence history, not as the current source or CI status. The 2026-12-09 source archive supersedes implementation status for Health diagnostics, `If-Match`, and web supply-chain controls; regression tests for those changes are pending execution. Read [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md) and [Security-Sign-Off.md](./Security-Sign-Off.md) for the current package status.
+
+
 **البرنامج:** RetailFlow Security Assurance Program — Stage 2  
 **الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`  
 **الهدف المعتمد:** `OWASP ASVS 5.0.0 — Level 2`  

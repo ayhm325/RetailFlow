@@ -1,7 +1,10 @@
 # Frontend Session and CSRF Integration
 
+
+> **Current source-archive reconciliation — 2026-12-09:** The React/TypeScript client exists under `web/`; `web/src/api/client.ts` implements `credentials: 'same-origin'` and adds `X-CSRF: 1` to unsafe methods, with Vitest coverage. This document's backend contract remains relevant. Browser E2E against the Product Host is conditional on `PLAYWRIGHT_E2E_ENABLED` and a configured staging environment; it has not been executed against this source archive. No `.git` is included in the ZIP, so no commit SHA can be attributed. See [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+
 **Work Package:** `WP-FE-SEC-01`
-**Status:** Verified Backend Contract & Proposed Frontend Client Integration (`ADR-FE-003` — `Proposed`, `ADR-010` — `Proposed`, no server code change)
+**Status (source archive 2026-12-09):** Backend contract and React API client integration present; Product Host browser E2E remains conditional/pending. Recheck the current ADR status in the ADR index rather than relying on the historical proposal labels.
 **Target Architecture:** Same-Origin React SPA hosted by `RetailFlow.Api` (`ADR-007`, `ADR-004`)
 **Source Verification Commit:** `2c014d80092560b6f7960c52a1e8961866b55e24` (`main`)
 **Official References:** [Frontend-Official-Documentation-Register.md](../11-references/Frontend-Official-Documentation-Register.md) (`REF-A-01`, `REF-B-03`, `REF-B-05`, `REF-B-06`, `REF-B-07`, `REF-B-08`, `REF-B-09`)
@@ -17,7 +20,7 @@ Key verified conclusions:
 - The session cookie (`__Host-RetailFlow.Session`) is host-only, `HttpOnly`, `Secure` (`CookieSecurePolicy.Always`), `SameSite=Lax`, scoped to `/`, and backed by server-side `ITicketStore` (`SqlSessionTicketStore`).
 - State-changing authenticated requests (`POST`, `PUT`, `PATCH`, `DELETE`) are protected by a centralized CSRF middleware enforcing `X-CSRF: 1`, Fetch Metadata (`Sec-Fetch-Site` in `{same-origin, none}` when present), and `Origin`/`Referer` same-origin validation.
 - **No `IAntiforgery` synchronizer-token endpoint exists in Product Host source.** Under the accepted same-origin architecture (`ADR-007`), this absence is **not** a backend security defect or a blocker to building the React SPA.
-- The future React SPA must consume this contract directly (`credentials: 'same-origin'`, centralized `X-CSRF: 1` attachment, controlled same-origin destinations, strict `401` vs `403` handling, and store-scoped cache isolation) rather than introducing JWTs, `localStorage` tokens, or an unapproved antiforgery mechanism.
+- The React/TypeScript client in `web/` must consume this contract directly (`credentials: 'same-origin'`, centralized `X-CSRF: 1` attachment, controlled same-origin destinations, strict `401` vs `403` handling, and store-scoped cache isolation) rather than introducing JWTs, `localStorage` tokens, or an unapproved antiforgery mechanism. Source presence is verified; browser-level consumption remains an E2E gate.
 
 ---
 
@@ -144,7 +147,7 @@ A repository-wide search across `src/` confirmed **zero** occurrences of `IAntif
 
 ## 9. React API Client Integration Contract
 
-*(Contract specification only; no React code is implemented in `WP-FE-SEC-01`.)*
+*(Historical scope note: this document defines the session/CSRF contract for `WP-FE-SEC-01`; it does not assert that the repository has no React source. `web/` is present in the 2026-12-09 source archive, but end-to-end browser verification of the live Product Host contract remains a separate gate.)*
 
 1. **Centralized API Client:** All HTTP calls from the SPA must go through one centralized fetch wrapper rather than ad-hoc `fetch` calls.
 2. **Request Credentials:** Use **`credentials: 'same-origin'`** as the mandatory default. Do **not** use `credentials: 'include'` as a blanket policy when no cross-origin credentialed API exists.
@@ -220,9 +223,9 @@ sequenceDiagram
 
 ## 12. Frontend Test Requirements
 
-*(Future verification plan; no SPA tests exist yet because the React application has not been built.)*
+*Current verification boundary: React client unit/component tests exist under `web/src/**/*.test.*`; end-to-end tests against the actual Product Host remain conditional and have not been run against this archive.*
 
-| Category | Scenario | Backend Integration Test | Browser / Playwright E2E (Future SPA) |
+| Category | Scenario | Backend Integration Test | Browser / Playwright E2E (Current React Client) |
 |---|---|---|---|
 | **Cookie & Session** | Authenticated request with valid `__Host-RetailFlow.Session` | Covered (`EndToEndCommerceAuthIntegrationTests`, `CookieSecurityHardeningTests`) | Required with SPA fetch client |
 | **Cookie & Session** | Unauthenticated / missing cookie / invalid cookie -> `401` | Covered (`CheckoutLeaseAndCookieScopeTests`, `Sec06...`) | Required: verify redirect-free `401` handling & UI state |
@@ -254,7 +257,7 @@ sequenceDiagram
 
 ## 14. Limitations and Unresolved Questions
 
-1. **No live SPA or Playwright verification yet:** All frontend client requirements and browser test scenarios remain `Proposed` until a React application is implemented under an approved delivery work package.
+1. **Browser E2E is not an unconditional gate:** The React client is implemented and unit/component tests exist, but Product Host Playwright/Axe requires `PLAYWRIGHT_E2E_ENABLED=true`, a configured `PLAYWRIGHT_BASE_URL`, secure non-production test identities, and a staging-like API/database. Those browser checks were not run against this archive.
 2. **Cross-origin / CORS expansion:** Any future move away from same-origin hosting (`ADR-007`) or introduction of credentialed CORS invalidates the custom-header-only assumption and requires a new threat assessment and owner decision (potentially adopting `IAntiforgery` synchronizer tokens).
 3. **Auth/me session identifier & shape:** Store `/auth/me` returns `{ UserId, StoreId, Email, DisplayName, Role }` (no `MfaRequiredForPlatformAccess` or `SessionId`), and Platform `/auth/me` returns `{ UserId, Email, DisplayName, Role, MfaEnrolled }` (no `StoreId` or `SessionId`); frontend cache scoping uses confirmed `StoreId` + `UserId` for stores and `UserId` for PlatformAdmin.
 

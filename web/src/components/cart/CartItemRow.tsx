@@ -8,6 +8,7 @@ import { formatMoneyAmount, formatNumber } from '@/lib/format';
 interface CartItemRowProps {
   item: CartItemDto;
   currencyCode: string;
+  imageUrl?: string;
   isAr: boolean;
   locale: string;
   isBusy: boolean;
@@ -19,6 +20,7 @@ interface CartItemRowProps {
 export function CartItemRow({
   item,
   currencyCode,
+  imageUrl,
   isAr,
   locale,
   isBusy,
@@ -32,7 +34,7 @@ export function CartItemRow({
     <div className="flex flex-col gap-4 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-1 items-start gap-3.5 sm:items-center sm:gap-4">
         <ProductImage
-          src={undefined}
+          src={imageUrl}
           alt={item.productName}
           emptyLabel={isAr ? 'صورة' : 'Item'}
           unavailableLabel={isAr ? 'غير متوفرة' : 'Unavailable'}

@@ -7,6 +7,7 @@ namespace RetailFlow.Domain.Catalog;
 public sealed class Product
 {
     private readonly List<ProductImage> _images = [];
+    private readonly List<ProductSpecification> _specifications = [];
 
     private Product()
     {
@@ -27,6 +28,14 @@ public sealed class Product
 
     public decimal Price { get; private set; }
 
+    public decimal? CompareAtPrice { get; private set; }
+
+    public Guid? BrandId { get; private set; }
+
+    public bool IsFeatured { get; private set; }
+
+    public string? Warranty { get; private set; }
+
     public ProductStatus Status { get; private set; }
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -35,9 +44,27 @@ public sealed class Product
 
     public Category? Category { get; private set; }
 
+    public Brand? Brand { get; private set; }
+
     public InventoryItem? InventoryItem { get; private set; }
 
     public IReadOnlyCollection<ProductImage> Images => _images;
+
+    public IReadOnlyCollection<ProductSpecification> Specifications => _specifications;
+
+    public void AddSpecification(ProductSpecification specification)
+    {
+        ArgumentNullException.ThrowIfNull(specification);
+        if (specification.StoreId != StoreId || specification.ProductId != Id)
+            throw new ArgumentException("Specification must belong to this product and store.", nameof(specification));
+        if (_specifications.Any(existing =>
+            string.Equals(existing.GroupName, specification.GroupName, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(existing.Name, specification.Name, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Specification names must be unique within each group.", nameof(specification));
+        _specifications.Add(specification);
+    }
+
+    public void ClearSpecifications() => _specifications.Clear();
 
     public static Product Create(
         Guid id,
@@ -50,7 +77,12 @@ public sealed class Product
         ProductStatus status,
         DateTimeOffset createdAtUtc,
         string? description = null,
-        string? sku = null)
+        string? sku = null,
+        Guid? brandId = null,
+        decimal? compareAtPrice = null,
+        bool isFeatured = false,
+        string? warranty = null,
+        decimal? regularPrice = null)
     {
         ArgumentNullException.ThrowIfNull(storeSettings);
         ArgumentNullException.ThrowIfNull(currency);
@@ -92,10 +124,21 @@ public sealed class Product
 
         if (price < 0m)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(price),
-                "Product price cannot be negative.");
+            throw new ArgumentOutOfRangeException(nameof(price), "Product price cannot be negative.");
         }
+
+        if (compareAtPrice.HasValue && regularPrice.HasValue)
+        {
+            throw new ArgumentException(
+                "Specify either compareAtPrice or regularPrice, not both.",
+                nameof(regularPrice));
+        }
+
+        // `regularPrice` is retained as a compatibility alias for older callers.
+        // The persisted/domain concept is CompareAtPrice: the reference price before the current sale.
+        var effectiveCompareAtPrice = regularPrice ?? compareAtPrice;
+        ValidateCompareAtPrice(price, effectiveCompareAtPrice, currency.MinorUnit);
+        if (brandId == Guid.Empty) throw new ArgumentException("BrandId cannot be empty when provided.", nameof(brandId));
 
         var normalizedSku = string.IsNullOrWhiteSpace(sku) ? null : sku.Trim();
         var normalizedDescription = string.IsNullOrWhiteSpace(description)
@@ -111,6 +154,10 @@ public sealed class Product
             Description = normalizedDescription,
             Sku = normalizedSku,
             Price = price,
+            CompareAtPrice = effectiveCompareAtPrice,
+            BrandId = brandId,
+            IsFeatured = isFeatured,
+            Warranty = NormalizeWarranty(warranty),
             Status = status,
             CreatedAtUtc = createdAtUtc.ToUniversalTime()
         };
@@ -123,7 +170,11 @@ public sealed class Product
         StoreSettings storeSettings,
         Currency currency,
         string? description = null,
-        string? sku = null)
+        string? sku = null,
+        Guid? brandId = null,
+        decimal? compareAtPrice = null,
+        bool isFeatured = false,
+        string? warranty = null)
     {
         ArgumentNullException.ThrowIfNull(storeSettings);
         ArgumentNullException.ThrowIfNull(currency);
@@ -156,14 +207,19 @@ public sealed class Product
 
         if (price < 0m)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(price),
-                "Product price cannot be negative.");
+            throw new ArgumentOutOfRangeException(nameof(price), "Product price cannot be negative.");
         }
+
+        ValidateCompareAtPrice(price, compareAtPrice, currency.MinorUnit);
+        if (brandId == Guid.Empty) throw new ArgumentException("BrandId cannot be empty when provided.", nameof(brandId));
 
         CategoryId = categoryId;
         Name = name.Trim();
         Price = price;
+        CompareAtPrice = compareAtPrice;
+        BrandId = brandId;
+        IsFeatured = isFeatured;
+        Warranty = NormalizeWarranty(warranty);
         Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         Sku = string.IsNullOrWhiteSpace(sku) ? null : sku.Trim();
     }
@@ -173,4 +229,24 @@ public sealed class Product
     public void Archive() => Status = ProductStatus.Archived;
 
     public void MoveToDraft() => Status = ProductStatus.Draft;
+
+    private static void ValidateCompareAtPrice(decimal price, decimal? compareAtPrice, byte minorUnit)
+    {
+        if (!compareAtPrice.HasValue) return;
+        MoneyPrecision.EnsureValidAmount(compareAtPrice.Value, minorUnit, nameof(compareAtPrice));
+        if (compareAtPrice.Value <= price)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(compareAtPrice),
+                "Compare-at price must be greater than the current selling price.");
+        }
+    }
+
+    private static string? NormalizeWarranty(string? warranty)
+    {
+        var normalized = string.IsNullOrWhiteSpace(warranty) ? null : warranty.Trim();
+        if (normalized is { Length: > 200 })
+            throw new ArgumentException("Warranty cannot exceed 200 characters.", nameof(warranty));
+        return normalized;
+    }
 }

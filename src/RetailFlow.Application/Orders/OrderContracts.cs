@@ -1,3 +1,4 @@
+using RetailFlow.Application.Common;
 using RetailFlow.Domain.Orders;
 
 namespace RetailFlow.Application.Orders;
@@ -24,7 +25,8 @@ public sealed record UpsertCartItemCommand(Guid ProductId, int Quantity);
 public sealed record CheckoutCommand(
     FulfillmentMode FulfillmentMode,
     Guid? DeliveryZoneId,
-    string? DeliveryAddress);
+    string? DeliveryAddress,
+    string? CustomerPhone = null);
 
 public enum CheckoutOutcomeStatus
 {
@@ -103,7 +105,37 @@ public sealed record OrderDto(
     IReadOnlyList<OrderItemDto> Items,
     OrderReservationSummary ReservationSummary = OrderReservationSummary.Active,
     string Version = "",
-    IReadOnlyList<FulfillmentAttemptDto>? FulfillmentAttempts = null);
+    IReadOnlyList<FulfillmentAttemptDto>? FulfillmentAttempts = null,
+    string? CustomerPhone = null);
+
+
+public sealed record PublicOrderTrackingHistoryDto(
+    OrderStatus? FromOrderStatus,
+    OrderStatus ToOrderStatus,
+    FulfillmentStatus? FromFulfillmentStatus,
+    FulfillmentStatus ToFulfillmentStatus,
+    DateTimeOffset OccurredAtUtc);
+
+public sealed record PublicFulfillmentAttemptTrackingDto(
+    int? AttemptNumber,
+    FulfillmentAttemptStatus Status,
+    DateTimeOffset PreparedAtUtc,
+    DateTimeOffset? DispatchedAtUtc,
+    DateTimeOffset? DeliveredAtUtc,
+    DateTimeOffset? FailedAtUtc);
+
+/// <summary>Minimal order state exposed by order-number/phone verification. Never contains customer PII or delivery address.</summary>
+public sealed record PublicOrderTrackingDto(
+    string OrderNumber,
+    FulfillmentMode FulfillmentMode,
+    OrderStatus OrderStatus,
+    FulfillmentStatus FulfillmentStatus,
+    PaymentStatus PaymentStatus,
+    string CurrencyCode,
+    decimal Total,
+    DateTimeOffset CreatedAtUtc,
+    IReadOnlyList<PublicOrderTrackingHistoryDto> StatusHistory,
+    IReadOnlyList<PublicFulfillmentAttemptTrackingDto> DeliveryAttempts);
 
 public sealed record OrderItemDispositionCommand(
     Guid OrderItemId,
@@ -143,9 +175,9 @@ public sealed class CartConcurrencyConflictException : Exception
 public interface ICartService
 {
     Task<CartDto> GetCartAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken);
-    Task<CartDto> UpsertItemAsync(Guid storeId, Guid customerId, UpsertCartItemCommand command, CancellationToken cancellationToken, string? expectedVersion = null);
-    Task<CartDto> RemoveItemAsync(Guid storeId, Guid customerId, Guid productId, CancellationToken cancellationToken, string? expectedVersion = null);
-    Task ClearCartAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken, string? expectedVersion = null);
+    Task<CartDto> UpsertItemAsync(Guid storeId, Guid customerId, UpsertCartItemCommand command, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
+    Task<CartDto> RemoveItemAsync(Guid storeId, Guid customerId, Guid productId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
+    Task ClearCartAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
 }
 
 public interface ICheckoutService
@@ -171,21 +203,22 @@ public sealed record UpdateDeliveryDestinationCommand(
 
 public interface IOrderService
 {
+    Task<PublicOrderTrackingDto?> TrackPublicOrderAsync(Guid storeId, string orderNumber, string phoneNumber, CancellationToken cancellationToken);
     Task<PagedOrdersResponse> GetCustomerOrdersAsync(Guid storeId, Guid customerId, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default);
     Task<OrderDto?> GetCustomerOrderByIdAsync(Guid storeId, Guid customerId, Guid orderId, CancellationToken cancellationToken);
-    Task<OrderDto?> CancelByCustomerAsync(Guid storeId, Guid customerId, Guid orderId, string? reason, CancellationToken cancellationToken, string? expectedVersion = null);
+    Task<OrderDto?> CancelByCustomerAsync(Guid storeId, Guid customerId, Guid orderId, string? reason, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
 
     Task<PagedOrdersResponse> GetMerchantOrdersAsync(Guid storeId, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default);
     Task<OrderDto?> GetMerchantOrderByIdAsync(Guid storeId, Guid orderId, CancellationToken cancellationToken);
-    Task<OrderDto?> ConfirmOrderAsync(Guid storeId, Guid actorUserId, Guid orderId, CancellationToken cancellationToken, string? expectedVersion = null);
-    Task<OrderDto?> RejectOrderAsync(Guid storeId, Guid actorUserId, Guid orderId, string reason, CancellationToken cancellationToken, string? expectedVersion = null);
-    Task<OrderDto?> AdvanceFulfillmentAsync(Guid storeId, Guid actorUserId, Guid orderId, FulfillmentStatus nextStatus, CancellationToken cancellationToken, DeliveryFailureReasonCode? failureReasonCode = null, string? failureNote = null, string? expectedVersion = null);
-    Task<OrderDto?> CollectCodPaymentAsync(Guid storeId, Guid actorUserId, Guid orderId, CancellationToken cancellationToken, string? expectedVersion = null);
-    Task<OrderDto?> ResolveDeliveryCorrectionAsync(Guid storeId, Guid actorUserId, Guid orderId, string resolutionNote, string? expectedVersion, CancellationToken cancellationToken);
-    Task<OrderDto?> UpdateDeliveryDestinationAsync(Guid storeId, Guid actorUserId, Guid orderId, UpdateDeliveryDestinationCommand command, string? expectedVersion, CancellationToken cancellationToken);
-    Task<OrderDto?> RetryDeliveryAsync(Guid storeId, Guid actorUserId, Guid orderId, string idempotencyKey, string? note, string? expectedVersion, CancellationToken cancellationToken);
-    Task<OrderDto?> CancelByMerchantAsync(Guid storeId, Guid actorUserId, Guid orderId, string reason, string? expectedVersion, CancellationToken cancellationToken);
-    Task<OrderDto?> ResolveInventoryDispositionAsync(Guid storeId, Guid actorUserId, Guid orderId, Guid fulfillmentAttemptId, IReadOnlyList<OrderItemDispositionCommand> items, string? expectedVersion, CancellationToken cancellationToken);
+    Task<OrderDto?> ConfirmOrderAsync(Guid storeId, Guid actorUserId, Guid orderId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
+    Task<OrderDto?> RejectOrderAsync(Guid storeId, Guid actorUserId, Guid orderId, string reason, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
+    Task<OrderDto?> AdvanceFulfillmentAsync(Guid storeId, Guid actorUserId, Guid orderId, FulfillmentStatus nextStatus, CancellationToken cancellationToken, DeliveryFailureReasonCode? failureReasonCode = null, string? failureNote = null, IfMatchPrecondition? ifMatch = null);
+    Task<OrderDto?> CollectCodPaymentAsync(Guid storeId, Guid actorUserId, Guid orderId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
+    Task<OrderDto?> ResolveDeliveryCorrectionAsync(Guid storeId, Guid actorUserId, Guid orderId, string resolutionNote, IfMatchPrecondition? ifMatch, CancellationToken cancellationToken);
+    Task<OrderDto?> UpdateDeliveryDestinationAsync(Guid storeId, Guid actorUserId, Guid orderId, UpdateDeliveryDestinationCommand command, IfMatchPrecondition? ifMatch, CancellationToken cancellationToken);
+    Task<OrderDto?> RetryDeliveryAsync(Guid storeId, Guid actorUserId, Guid orderId, string idempotencyKey, string? note, IfMatchPrecondition? ifMatch, CancellationToken cancellationToken);
+    Task<OrderDto?> CancelByMerchantAsync(Guid storeId, Guid actorUserId, Guid orderId, string reason, IfMatchPrecondition? ifMatch, CancellationToken cancellationToken);
+    Task<OrderDto?> ResolveInventoryDispositionAsync(Guid storeId, Guid actorUserId, Guid orderId, Guid fulfillmentAttemptId, IReadOnlyList<OrderItemDispositionCommand> items, IfMatchPrecondition? ifMatch, CancellationToken cancellationToken);
 
     Task<int> ReleaseExpiredReservationsAsync(DateTimeOffset utcNow, CancellationToken cancellationToken);
 }

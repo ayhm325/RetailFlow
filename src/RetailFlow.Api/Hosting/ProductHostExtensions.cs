@@ -217,9 +217,26 @@ public static class ProductHostExtensions
 
                 options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
                 {
-                    if (httpContext.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
+                    var requestPath = httpContext.Request.Path;
+                    if (requestPath.StartsWithSegments("/health/live", StringComparison.OrdinalIgnoreCase))
                     {
-                        return RateLimitPartition.GetNoLimiter("health");
+                        // Liveness must remain cheap and independent of dependency availability.
+                        return RateLimitPartition.GetNoLimiter("health-live");
+                    }
+
+                    if (requestPath.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var healthIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                        var healthPartition = $"health-ready:ip:{healthIp}";
+                        return RateLimitPartition.GetFixedWindowLimiter(
+                            healthPartition,
+                            _ => new FixedWindowRateLimiterOptions
+                            {
+                                PermitLimit = settings.HealthPermitLimit,
+                                Window = TimeSpan.FromSeconds(settings.HealthWindowSeconds),
+                                QueueLimit = 0,
+                                AutoReplenishment = true
+                            });
                     }
 
                     var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -523,8 +540,8 @@ public static class ProductHostExtensions
             app.MapOpenApi();
         }
 
-        // 8. Health endpoints (unauthenticated; /health/live checks process liveness only,
-        //    while /health/ready checks dependencies tagged "ready" including SQL Server).
+        // 8. Health endpoints: liveness is public and dependency-free; readiness returns only
+        //    a coarse status; detailed dependency diagnostics require a PlatformAdmin MFA session.
         app.MapHealthChecks(
             "/health/live",
             new HealthCheckOptions
@@ -563,7 +580,12 @@ public static class ProductHostExtensions
                     [HealthStatus.Degraded] = StatusCodes.Status200OK,
                     [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
                 }
-            });
+            })
+            // Diagnostics contain operational metadata and must never be cached by browsers or intermediaries.
+            .WithSensitiveNoStoreCacheControl()
+            // Platform scope is required so the cookie event can validate PlatformAdmin via ScopedUserStore.
+            .WithMetadata(new IdentityScopeMetadata(IdentityScopeType.Platform))
+            .RequireAuthorization("PlatformAdmin");
 
         // 9. Conditional React SPA fallback (only when wwwroot/index.html exists,
         //    never intercepts /api/* or /health/*, and only handles browser navigation requests).
@@ -784,6 +806,8 @@ public static class ProductHostExtensions
         public int PermitLimit { get; set; } = 120;
         public int AuthPermitLimit { get; set; } = 20;
         public int WindowSeconds { get; set; } = 60;
+        public int HealthPermitLimit { get; set; } = 30;
+        public int HealthWindowSeconds { get; set; } = 60;
         public int ExpensiveConcurrencyLimit { get; set; } = 20;
     }
 
@@ -896,7 +920,12 @@ public static class ProductHostExtensions
     {
         public ValidateOptionsResult Validate(string? name, RateLimitingOptions options)
         {
-            if (options.PermitLimit < 1 || options.AuthPermitLimit < 1 || options.WindowSeconds < 1 || options.ExpensiveConcurrencyLimit < 1)
+            if (options.PermitLimit < 1 ||
+                options.AuthPermitLimit < 1 ||
+                options.WindowSeconds < 1 ||
+                options.HealthPermitLimit < 1 ||
+                options.HealthWindowSeconds < 1 ||
+                options.ExpensiveConcurrencyLimit < 1)
             {
                 return ValidateOptionsResult.Fail("RateLimiting limits and window seconds must be at least 1.");
             }

@@ -15,6 +15,16 @@ describe('App routing & Portal', () => {
     expect(parseRoute('/platform/confirm-email')).toEqual({ kind: 'platform-confirm-email' });
     expect(parseRoute('/platform/reset-password')).toEqual({ kind: 'platform-reset-password' });
     expect(parseRoute('/s/dar-al-hiraf')).toEqual({ kind: 'storefront', slug: 'dar-al-hiraf' });
+    expect(parseRoute('/s/nexacore/products/product-001')).toEqual({
+      kind: 'product-detail',
+      slug: 'nexacore',
+      productId: 'product-001',
+    });
+    expect(parseRoute('/s/nexacore/products/product%2F001')).toEqual({
+      kind: 'product-detail',
+      slug: 'nexacore',
+      productId: 'product/001',
+    });
     expect(parseRoute('/s/dar-al-hiraf/auth')).toEqual({ kind: 'store-auth', slug: 'dar-al-hiraf' });
     expect(parseRoute('/s/dar-al-hiraf/confirm-email')).toEqual({
       kind: 'store-confirm-email',
@@ -45,7 +55,7 @@ describe('App routing & Portal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'فتح المتجر' }));
     expect(screen.getByText(/أدخل معرف متجر صالحاً/)).toBeTruthy();
 
-    fireEvent.click(document.getElementById('btnLang')!);
+    fireEvent.click(document.querySelector('#btnLang button')!);
     expect(document.documentElement.lang).toBe('en');
     expect(document.documentElement.dir).toBe('ltr');
   });

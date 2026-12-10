@@ -1,5 +1,14 @@
 # مصفوفة الاختبارات الأمنية والأدلة (Security Test Matrix)
 
+
+## Current source-archive test delta — 2026-12-09
+
+Regression tests added/updated in this archive cover detailed Health endpoint access (anonymous/merchant denied, PlatformAdmin MFA allowed), readiness rate limiting with liveness exemption, and strict `If-Match` semantics including malformed mixed lists and virtual empty-cart ETag behavior. The test cases exist in the source but were not executed during this review because the required .NET SDK was unavailable. Historical results below belong to earlier source snapshots only. The current list and evidence boundary are recorded in [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+
+---
+
+> **تحديث مصدر 2026-12-09:** أضيف اختبار `CartConcurrencyTests.CartIfMatch_UsesStrongComparisonAndVirtualEmptyCartEtag`، وعُدلت اختبارات Health details لإثبات منع المجهول/التاجر والسماح لـ PlatformAdmin بعد MFA. لم تُنفذ هذه الاختبارات في بيئة تجهيز ZIP لغياب .NET SDK؛ لا تُسجل Passed حتى ظهور CI/نتيجة محلية قابلة لإعادة الإنتاج.
+
 **المرجع:** `OWASP ASVS 5.0.0` + `RetailFlow Test Suites` (`tests/`)  
 **الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  
 **تاريخ التحديث:** `2026-12-04`
@@ -43,4 +52,19 @@
 | 16–17 (Secret leakage & Security event logging) | `RetailFlow.Audit.Merchant` مغطاة في `MerchantAuditLoggingTests`؛ ينقص تصدير OTLP/SIEM (`GAP-015`) و`Gitleaks` في CI | **Partial (`GAP-015` OTLP/SIEM Pending)** |
 | 18–20 (SQL Least Privilege, SQL TLS cert validation, Restore & recovery) | تتطلب بيئة SQL Server إنتاجية/تشغيلية ولا تُختبر داخل TestServer | **Operational Evidence Requirement (`GAP-011`)** |
 | 21 (`V3.3.1`–`V3.3.5` Cookie attributes & size) | الاختبارات الحالية تفحص بادئة `__Host-RetailFlow.Session=` فقط ولا تفحص صراحةً `HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/`, غياب `Domain`, أو طول `<= 4096` بايت | **Missing Test (`SEC-CODE-06-T`)** |
-| 22 (`V14.3.1`–`V14.3.2` Anti-caching & Logout headers) | لا يوجد `Cache-Control: no-store` أو `Clear-Site-Data` في `src/` ولا اختبارات ترويسات منع التخزين المؤقت | **Missing Feature & Test (`SEC-CODE-07`)** |
+| 22 (`V14.3.1`–`V14.3.2` Anti-caching & Logout headers) | Historical 2026-12-04 snapshot is stale: current source contains `WithSensitiveNoStoreCacheControl()` + `UseSensitiveResponseNoStore()` and `ResponseCachingSecurityTests`; `Clear-Site-Data` remains a separate unimplemented decision. | **No-store implemented/test exists in source; Clear-Site-Data remains open; rerun tests required.** |
+
+
+## Source archive test delta — 2026-12-09
+
+| المصدر | التغطية المضافة | الحالة |
+|---|---|---|
+| `ProductHostIntegrationTests.DevelopmentHost_StartsAndServesLiveReadyAndOpenApi` | Anonymous access to `/health/ready/details` is denied in Development. | Added; not executed here. |
+| `BackendGapCompletionTests.MerchantCatalog_ReadDraftZoneFulfillment_AndIfMatchPreconditions_AndProblemDetailsWork` | Merchant role is denied access to privileged health diagnostics; coarse readiness remains available. | Added; not executed here. |
+| `PlatformAdminMfaHardeningTests.TestD_E_F_G_PlatformAdminMfa_Login_Totp_Recovery_Replay_And_ConcurrentRecovery` | Verified PlatformAdmin MFA session can access the detailed endpoint. | Added; not executed here. |
+| `CartConcurrencyTests.CartIfMatch_UsesStrongComparisonAndVirtualEmptyCartEtag` | Cart virtual empty ETag, weak/malformed/list/wildcard semantics. | Added; not executed here. |
+| `MerchantCatalogConcurrencyTests.Category_IfMatch_Missing_Weak_Invalid_Stale_Multiple_And_Valid_Semantics` | Merchant Category missing/weak/invalid/stale/multiple/valid precondition behavior. | Existing coverage; not executed here. |
+| `MerchantCatalogConcurrencyTests.Category_IfMatch_Missing_Weak_Invalid_Stale_Multiple_And_Valid_Semantics` | Merchant Category `If-Match` strong comparison and multiple-tag contract. | Existing coverage; not executed here. |
+| `FailedDeliveryApiAndServiceTests.EndToEndGate_Fail_CancelPostDispatch_MixedDisposition_NoDoubleWriteOff_AndRetryIdempotency` | Merchant order weak/malformed/stale/list/wildcard If-Match; missing required precondition; idempotent replay. | Updated; not executed here. |
+
+لا توجد نتيجة `dotnet test` أو CI run لهذه التغييرات في حزمة ZIP. راجع `Security-Implementation-Update-2026-12-09.md` لتفاصيل toolchain blocker.

@@ -173,11 +173,14 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
 
     render(
       <AppPreferencesContext.Provider value={enPrefs}>
-        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={onNavigate} />
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={onNavigate} step="checkout" />
       </AppPreferencesContext.Provider>
     );
 
     await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+
+    // Add the contact number used for order verification; delivery address is still empty.
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0791234567' } });
 
     // Submit with empty delivery address -> shows validation error
     fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
@@ -205,6 +208,7 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
       fulfillmentMode: FulfillmentMode.Pickup,
       deliveryZoneId: null,
       deliveryAddress: null,
+      customerPhone: '0791234567',
     });
   });
 
@@ -231,11 +235,12 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
 
     render(
       <AppPreferencesContext.Provider value={enPrefs}>
-        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={() => {}} />
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={() => {}} step="checkout" />
       </AppPreferencesContext.Provider>
     );
 
     await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0791234567' } });
     fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { value: 'Amman' } });
 
     const submitBtn = screen.getByRole('button', { name: 'Place Order (COD)' });

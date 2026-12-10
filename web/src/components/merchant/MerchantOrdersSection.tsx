@@ -1114,10 +1114,19 @@ export function MerchantOrdersSection({
               </div>
 
               {/* Delivery / Rejection metadata */}
-              {(detailsOrder.deliveryAddress ||
+              {(detailsOrder.customerPhone ||
+                detailsOrder.deliveryAddress ||
                 detailsOrder.deliveryZoneName ||
                 detailsOrder.cancellationReason) && (
                 <div className="space-y-1.5 rounded-[var(--radius-control)] border border-border p-3 text-xs">
+                  {detailsOrder.customerPhone && (
+                    <div>
+                      <span className="font-semibold text-foreground">
+                        {isAr ? 'هاتف العميل:' : 'Customer Phone:'}
+                      </span>{' '}
+                      <a href={`tel:${detailsOrder.customerPhone}`} dir="ltr" className="text-primary underline-offset-2 hover:underline">{detailsOrder.customerPhone}</a>
+                    </div>
+                  )}
                   {detailsOrder.deliveryZoneName && (
                     <div>
                       <span className="font-semibold text-foreground">

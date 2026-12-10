@@ -44,19 +44,31 @@ export function StoreDiscoveryBar({
   return (
     <section
       aria-label={isAr ? 'البحث والتصنيف' : 'Catalog discovery'}
-      className="space-y-4"
+      className="rf-discovery"
     >
+      <div className="rf-discovery__heading">
+        <div>
+          <span className="rf-discovery__eyebrow">{isAr ? 'الكتالوج' : 'The collection'}</span>
+          <h2 className="rf-discovery__title">{isAr ? 'اكتشف المنتجات' : 'Explore the collection'}</h2>
+        </div>
+        {typeof totalCount === 'number' && (
+          <span className="hidden text-sm font-semibold text-muted-foreground tabular-nums sm:inline">
+            {isAr ? `${formatNumber(totalCount, locale)} منتج` : `${formatNumber(totalCount, locale)} products`}
+          </span>
+        )}
+      </div>
+
       {categories.length > 0 && (
         <nav
           aria-label={isAr ? 'تصنيفات المتجر' : 'Store categories'}
-          className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1"
+          className="rf-category-rail"
         >
           <button
             type="button"
             aria-pressed={categorySlug === 'all'}
             onClick={() => onCategoryChange('all')}
             className={cn(
-              'shrink-0 cursor-pointer rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-semibold transition-colors outline-none',
+              'rf-category-chip cursor-pointer outline-none',
               categorySlug === 'all'
                 ? 'border-primary bg-primary text-primary-foreground'
                 : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-well'
@@ -74,20 +86,20 @@ export function StoreDiscoveryBar({
                 aria-pressed={active}
                 onClick={() => onCategoryChange(cat.slug)}
                 className={cn(
-                  'shrink-0 cursor-pointer rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-medium transition-colors outline-none',
+                  'rf-category-chip cursor-pointer outline-none',
                   active
                     ? 'border-primary bg-primary text-primary-foreground font-semibold'
                     : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-well'
                 )}
               >
-                {cat.name}
+                {isAr ? cat.nameAr || cat.name : cat.name}
               </button>
             );
           })}
         </nav>
       )}
 
-      <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="rf-catalog-tools">
         <div className="relative min-w-0 flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground"

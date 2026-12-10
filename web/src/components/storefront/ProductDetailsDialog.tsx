@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronLeft, ChevronRight, ShoppingBag, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Heart, ShoppingBag, XCircle } from 'lucide-react';
 import type { CatalogProductDetailsDto } from '@/api/contracts';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +22,8 @@ interface ProductDetailsDialogProps {
   isAdding: boolean;
   isAr: boolean;
   locale: string;
+  isSaved?: boolean;
+  onToggleSaved?: (detail: CatalogProductDetailsDto) => void;
 }
 
 export function ProductDetailsDialog({
@@ -33,6 +35,8 @@ export function ProductDetailsDialog({
   isAdding,
   isAr,
   locale,
+  isSaved = false,
+  onToggleSaved,
 }: ProductDetailsDialogProps) {
   const sortedGalleryImages = detail
     ? [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)
@@ -50,7 +54,7 @@ export function ProductDetailsDialog({
     <Dialog open={Boolean(detail)} onOpenChange={open => !open && onClose()}>
       <DialogContent
         className={cn(
-          'flex max-h-[calc(100vh-1.5rem)] max-h-[calc(100dvh-1.5rem)] flex-col gap-0 overflow-hidden p-0',
+          'rf-product-dialog flex max-h-[calc(100vh-1.5rem)] max-h-[calc(100dvh-1.5rem)] flex-col gap-0 overflow-hidden p-0',
           'sm:max-h-[calc(100vh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:max-w-3xl lg:max-w-4xl',
           '[&_[data-slot=dialog-close]]:z-20 [&_[data-slot=dialog-close]]:border [&_[data-slot=dialog-close]]:border-border/70 [&_[data-slot=dialog-close]]:bg-card/90 [&_[data-slot=dialog-close]]:backdrop-blur-xs'
         )}
@@ -171,9 +175,17 @@ export function ProductDetailsDialog({
               <div className="flex min-h-0 flex-col justify-between p-4 sm:p-6 md:col-span-5">
                 <div className="min-h-0 space-y-3.5 md:flex-1 md:overflow-y-auto md:pe-1">
                   <DialogHeader className="space-y-1.5 text-start">
-                    <span className="text-[11px] font-semibold tracking-wider text-accent uppercase">
-                      {detail.categoryName}
-                    </span>
+                    <div className="flex items-center justify-between gap-3 pe-8">
+                      <span className="text-[11px] font-semibold tracking-wider text-accent uppercase">
+                        {detail.categoryName}
+                      </span>
+                      {onToggleSaved && (
+                        <Button type="button" size="sm" variant="outline" className="shrink-0 gap-1.5 bg-card" aria-pressed={isSaved} onClick={() => onToggleSaved(detail)}>
+                          <Heart className="size-3.5" fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" />
+                          {isSaved ? (isAr ? 'محفوظ' : 'Saved') : (isAr ? 'حفظ المنتج' : 'Save item')}
+                        </Button>
+                      )}
+                    </div>
                     <DialogTitle className="text-lg font-bold leading-tight text-foreground sm:text-2xl">
                       {detail.name}
                     </DialogTitle>

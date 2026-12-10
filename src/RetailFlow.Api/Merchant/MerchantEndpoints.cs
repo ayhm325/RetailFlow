@@ -233,6 +233,53 @@ public static class MerchantEndpoints
             return TypedResults.Ok(cat);
         });
 
+        group.MapGet("/brands", async Task<IResult> (
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            CancellationToken ct) =>
+        {
+            var brands = await catalogService.GetBrandsAsync(accessor.Current!.StoreId, ct);
+            return TypedResults.Ok(brands);
+        });
+
+        group.MapPost("/brands", async Task<IResult> (
+            CreateBrandCommand command,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var brand = await catalogService.CreateBrandAsync(accessor.Current!.StoreId, command, ct);
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant").LogInformation(
+                "Audit: MerchantBrandCreated StoreId={StoreId} BrandId={BrandId} ActorId={ActorId}",
+                accessor.Current.StoreId, brand.Id, user.FindFirstValue(ClaimTypes.NameIdentifier));
+            SetETag(response, brand.Version);
+            return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/merchant/brands/{brand.Id}", brand);
+        });
+
+        group.MapPut("/brands/{brandId:guid}", async Task<IResult> (
+            Guid brandId,
+            UpdateBrandCommand command,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            var brand = await catalogService.UpdateBrandAsync(accessor.Current!.StoreId, brandId, command, ifMatch, ct);
+            if (brand is null) return TypedResults.NotFound();
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant").LogInformation(
+                "Audit: MerchantBrandUpdated StoreId={StoreId} BrandId={BrandId} ActorId={ActorId}",
+                accessor.Current.StoreId, brand.Id, user.FindFirstValue(ClaimTypes.NameIdentifier));
+            SetETag(response, brand.Version);
+            return TypedResults.Ok(brand);
+        });
+
         group.MapPost("/products", async Task<IResult> (
             CreateProductCommand command,
             HttpResponse response,
@@ -510,8 +557,9 @@ public static class MerchantEndpoints
             CancellationToken ct) =>
         {
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var expectedVersion = ParseIfMatchVersion(httpRequest);
-            var order = await orderService.ConfirmOrderAsync(accessor.Current!.StoreId, actorId, orderId, ct, expectedVersion);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var order = await orderService.ConfirmOrderAsync(accessor.Current!.StoreId, actorId, orderId, ct, ifMatch.IsMissing ? null : ifMatch);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -540,8 +588,9 @@ public static class MerchantEndpoints
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var expectedVersion = ParseIfMatchVersion(httpContext.Request);
-            var order = await orderService.RejectOrderAsync(accessor.Current!.StoreId, actorId, orderId, request.Reason, ct, expectedVersion);
+            var ifMatch = IfMatchHeaderParser.Parse(httpContext.Request);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpContext.Request);
+            var order = await orderService.RejectOrderAsync(accessor.Current!.StoreId, actorId, orderId, request.Reason, ct, ifMatch.IsMissing ? null : ifMatch);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -576,7 +625,8 @@ public static class MerchantEndpoints
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var expectedVersion = ParseIfMatchVersion(httpContext.Request);
+            var ifMatch = IfMatchHeaderParser.Parse(httpContext.Request);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpContext.Request);
             var order = await orderService.AdvanceFulfillmentAsync(
                 accessor.Current!.StoreId,
                 actorId,
@@ -585,7 +635,7 @@ public static class MerchantEndpoints
                 ct,
                 request.FailureReasonCode,
                 request.FailureNote,
-                expectedVersion);
+                ifMatch.IsMissing ? null : ifMatch);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -609,8 +659,9 @@ public static class MerchantEndpoints
             CancellationToken ct) =>
         {
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var expectedVersion = ParseIfMatchVersion(httpRequest);
-            var order = await orderService.CollectCodPaymentAsync(accessor.Current!.StoreId, actorId, orderId, ct, expectedVersion);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var order = await orderService.CollectCodPaymentAsync(accessor.Current!.StoreId, actorId, orderId, ct, ifMatch.IsMissing ? null : ifMatch);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -644,8 +695,9 @@ public static class MerchantEndpoints
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var expectedVersion = ParseIfMatchVersion(httpContext.Request);
-            var order = await orderService.UpdateDeliveryDestinationAsync(accessor.Current!.StoreId, actorId, orderId, command, expectedVersion, ct);
+            var ifMatch = IfMatchHeaderParser.Parse(httpContext.Request);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpContext.Request);
+            var order = await orderService.UpdateDeliveryDestinationAsync(accessor.Current!.StoreId, actorId, orderId, command, ifMatch.IsMissing ? null : ifMatch, ct);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -676,7 +728,9 @@ public static class MerchantEndpoints
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var order = await orderService.ResolveDeliveryCorrectionAsync(accessor.Current!.StoreId, actorId, orderId, request.ResolutionNote, ParseIfMatchVersion(httpRequest), ct);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var order = await orderService.ResolveDeliveryCorrectionAsync(accessor.Current!.StoreId, actorId, orderId, request.ResolutionNote, ifMatch.IsMissing ? null : ifMatch, ct);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -713,7 +767,9 @@ public static class MerchantEndpoints
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var order = await orderService.RetryDeliveryAsync(accessor.Current!.StoreId, actorId, orderId, key, request?.Note, ParseIfMatchVersion(httpRequest), ct);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var order = await orderService.RetryDeliveryAsync(accessor.Current!.StoreId, actorId, orderId, key, request?.Note, ifMatch.IsMissing ? null : ifMatch, ct);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -743,7 +799,9 @@ public static class MerchantEndpoints
             }
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var order = await orderService.CancelByMerchantAsync(accessor.Current!.StoreId, actorId, orderId, request.Reason, ParseIfMatchVersion(httpRequest), ct);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var order = await orderService.CancelByMerchantAsync(accessor.Current!.StoreId, actorId, orderId, request.Reason, ifMatch.IsMissing ? null : ifMatch, ct);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -798,7 +856,9 @@ public static class MerchantEndpoints
 
             var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var cmds = request.Items.Select(i => new OrderItemDispositionCommand(i.OrderItemId, i.Disposition, i.Note)).ToList();
-            var order = await orderService.ResolveInventoryDispositionAsync(accessor.Current!.StoreId, actorId, orderId, request.FulfillmentAttemptId, cmds, ParseIfMatchVersion(httpRequest), ct);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var order = await orderService.ResolveInventoryDispositionAsync(accessor.Current!.StoreId, actorId, orderId, request.FulfillmentAttemptId, cmds, ifMatch.IsMissing ? null : ifMatch, ct);
             if (order is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                 .LogInformation(
@@ -838,16 +898,17 @@ public static class MerchantEndpoints
     private static void SetOrderETag(HttpResponse response, string version) =>
         SetETag(response, version);
 
-    private static string? ParseIfMatchVersion(HttpRequest request)
-    {
-        var parsed = IfMatchHeaderParser.Parse(request);
-        if (parsed.IsMissing || parsed.IsInvalid || parsed.IsWildcard)
+    private static IResult InvalidIfMatchHeader(HttpRequest request) => TypedResults.Problem(
+        statusCode: StatusCodes.Status400BadRequest,
+        title: "Invalid If-Match Header",
+        detail: "The If-Match header must contain a valid entity tag or a standalone wildcard.",
+        type: "about:blank",
+        instance: request.Path,
+        extensions: new Dictionary<string, object?>
         {
-            return null;
-        }
-
-        return parsed.StrongTags.FirstOrDefault();
-    }
+            ["code"] = "invalid_if_match_header",
+            ["traceId"] = System.Diagnostics.Activity.Current?.Id ?? request.HttpContext.TraceIdentifier
+        });
 }
 
 public sealed class TenantClaimMatchEndpointFilter : IEndpointFilter

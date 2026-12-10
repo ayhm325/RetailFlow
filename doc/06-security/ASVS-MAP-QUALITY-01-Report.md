@@ -1,5 +1,10 @@
 # تقرير التدقيق والتصحيح المنهجي لمصفوفة ASVS 5.0.0 (`ASVS-MAP-QUALITY-01`)
 
+> **Snapshot reconciliation 2026-12-09:** هذه الوثيقة تصف baseline/checkout أقدم لم يكن يحتوي React/TypeScript. الأرشيف الحالي يحتوي `web/`؛ لذلك لا تستخدم جمل "no frontend" كحقيقة حالية. يلزم إعادة تنفيذ التقييم/الـ mapping على `web/` قبل اعتماد ASVS أو Frontend security posture.
+
+
+> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+
 > [!NOTE] Implementation & Verification Status (2026-12-04)
 > This historical Stage 1 audit report is preserved as recorded on `2026-12-03` (`966908f0133dde39c9286ebafa858e4a9145420e`).
 > Subsequent implementation on `feature/wp-b-supply-chain` (HEAD `1a20b7a6d95e46837a7afdd270742c3213be1dcd`) has added `RedisAccountRateLimiter` (`StackExchange.Redis` 3.5.0, fail-closed `503` in Production; live Redis server not tested locally), `15..128` `Rune` + NFC + HIBP k-Anonymity fail-closed password checks, `RequireConfirmedEmail = true` with non-enumerating `/auth/register` (`200 OK`), and `RetailFlow.Audit.Merchant` structured logging. TOTP remains enforced for `PlatformAdmin` (Passkeys deferred), and `EmailOutbox` + `SmtpEmailSender` are preserved. See [Security-Sign-Off.md](./Security-Sign-Off.md) and [ASVS-5.0-Security-Requirements-Matrix.md](./ASVS-5.0-Security-Requirements-Matrix.md) for current status.

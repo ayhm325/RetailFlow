@@ -9,6 +9,7 @@ using RetailFlow.Api.Catalog;
 using RetailFlow.Api.Hosting;
 using RetailFlow.Api.Merchant;
 using RetailFlow.Application.Orders;
+using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Orders;
 
@@ -17,10 +18,55 @@ namespace RetailFlow.Api.Orders;
 public static class CustomerOrderEndpoints
 {
     public sealed record CancelOrderRequest(string? Reason);
+    public sealed record TrackPublicOrderRequest(string OrderNumber, string PhoneNumber);
 
     public static WebApplication MapCustomerOrderEndpoints(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+
+        var publicTrackingGroup = app.MapGroup("/api/stores/{slug}/orders")
+            .WithTags("OrderTracking")
+            .WithSensitiveNoStoreCacheControl()
+            .AddEndpointFilter<StoreResolutionEndpointFilter>();
+
+        publicTrackingGroup.MapPost("/track", async Task<IResult> (
+            TrackPublicOrderRequest command,
+            HttpContext httpContext,
+            IStoreRequestContextAccessor accessor,
+            IAccountRateLimiter rateLimiter,
+            IOrderService orderService,
+            CancellationToken ct) =>
+        {
+            var store = accessor.Current ?? throw new InvalidOperationException("Store context was not resolved.");
+            await rateLimiter.EnforceAsync(
+                "order_tracking",
+                store.StoreSlug,
+                "public_order_tracking",
+                httpContext.Connection.RemoteIpAddress?.ToString(),
+                ct);
+
+            if (string.IsNullOrWhiteSpace(command.OrderNumber) || command.OrderNumber.Trim().Length > 64 ||
+                string.IsNullOrWhiteSpace(command.PhoneNumber) || command.PhoneNumber.Trim().Length is < 7 or > 24)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["orderNumber"] = ["A valid order number is required."],
+                    ["phoneNumber"] = ["A valid phone number is required."]
+                });
+            }
+
+            var tracked = await orderService.TrackPublicOrderAsync(
+                store.StoreId,
+                command.OrderNumber,
+                command.PhoneNumber,
+                ct);
+
+            return tracked is null ? TypedResults.NotFound() : TypedResults.Ok(tracked);
+        })
+        .WithName("TrackPublicStoreOrder")
+        .Produces<PublicOrderTrackingDto>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesValidationProblem(StatusCodes.Status400BadRequest);
 
         var group = app.MapGroup("/api/stores/{slug}")
             .WithTags("CustomerOrders")
@@ -70,10 +116,20 @@ public static class CustomerOrderEndpoints
             }
 
             var customerId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var expectedVersion = ParseIfMatchVersion(request);
+            var ifMatch = IfMatchHeaderParser.Parse(request);
+            if (ifMatch.IsInvalid)
+            {
+                return MapInvalidIfMatchHeader(request);
+            }
+
             try
             {
-                var cart = await cartService.UpsertItemAsync(accessor.Current!.StoreId, customerId, command, ct, expectedVersion);
+                var cart = await cartService.UpsertItemAsync(
+                    accessor.Current!.StoreId,
+                    customerId,
+                    command,
+                    ct,
+                    ifMatch.IsMissing ? null : ifMatch);
                 SetCartETag(response, cart.Version);
                 return TypedResults.Ok(cart);
             }
@@ -107,10 +163,20 @@ public static class CustomerOrderEndpoints
             CancellationToken ct) =>
         {
             var customerId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var expectedVersion = ParseIfMatchVersion(request);
+            var ifMatch = IfMatchHeaderParser.Parse(request);
+            if (ifMatch.IsInvalid)
+            {
+                return MapInvalidIfMatchHeader(request);
+            }
+
             try
             {
-                var cart = await cartService.RemoveItemAsync(accessor.Current!.StoreId, customerId, productId, ct, expectedVersion);
+                var cart = await cartService.RemoveItemAsync(
+                    accessor.Current!.StoreId,
+                    customerId,
+                    productId,
+                    ct,
+                    ifMatch.IsMissing ? null : ifMatch);
                 SetCartETag(response, cart.Version);
                 return TypedResults.Ok(cart);
             }
@@ -128,10 +194,19 @@ public static class CustomerOrderEndpoints
             CancellationToken ct) =>
         {
             var customerId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var expectedVersion = ParseIfMatchVersion(request);
+            var ifMatch = IfMatchHeaderParser.Parse(request);
+            if (ifMatch.IsInvalid)
+            {
+                return MapInvalidIfMatchHeader(request);
+            }
+
             try
             {
-                await cartService.ClearCartAsync(accessor.Current!.StoreId, customerId, ct, expectedVersion);
+                await cartService.ClearCartAsync(
+                    accessor.Current!.StoreId,
+                    customerId,
+                    ct,
+                    ifMatch.IsMissing ? null : ifMatch);
                 return TypedResults.NoContent();
             }
             catch (CartConcurrencyConflictException ex)
@@ -250,9 +325,19 @@ public static class CustomerOrderEndpoints
             }
 
             var customerId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var rawIfMatch = httpRequest.Headers.IfMatch.FirstOrDefault();
-            var expectedVersion = string.IsNullOrWhiteSpace(rawIfMatch) ? null : rawIfMatch.Trim().Trim('"');
-            var order = await orderService.CancelByCustomerAsync(accessor.Current!.StoreId, customerId, orderId, request?.Reason, ct, expectedVersion);
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid)
+            {
+                return MapInvalidIfMatchHeader(httpRequest);
+            }
+
+            var order = await orderService.CancelByCustomerAsync(
+                accessor.Current!.StoreId,
+                customerId,
+                orderId,
+                request?.Reason,
+                ct,
+                ifMatch.IsMissing ? null : ifMatch);
             return order is null ? TypedResults.NotFound() : TypedResults.Ok(order);
         });
 
@@ -332,27 +417,17 @@ public static class CustomerOrderEndpoints
         }
     }
 
-    private static string? ParseIfMatchVersion(HttpRequest request)
-    {
-        var raw = request.Headers.IfMatch.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(raw))
+    private static IResult MapInvalidIfMatchHeader(HttpRequest request) => TypedResults.Problem(
+        statusCode: StatusCodes.Status400BadRequest,
+        title: "Invalid If-Match Header",
+        detail: "The If-Match header must contain a valid entity tag or a standalone wildcard.",
+        type: "about:blank",
+        instance: request.Path,
+        extensions: new Dictionary<string, object?>
         {
-            return null;
-        }
-
-        var trimmed = raw.Trim();
-        if (string.Equals(trimmed, "*", StringComparison.Ordinal))
-        {
-            return "*";
-        }
-
-        if (trimmed.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
-        {
-            trimmed = trimmed[2..].Trim();
-        }
-
-        return trimmed.Trim('"');
-    }
+            ["code"] = "invalid_if_match_header",
+            ["traceId"] = System.Diagnostics.Activity.Current?.Id ?? request.HttpContext.TraceIdentifier
+        });
 
     private static IResult MapCartConflict(CartConcurrencyConflictException ex)
     {

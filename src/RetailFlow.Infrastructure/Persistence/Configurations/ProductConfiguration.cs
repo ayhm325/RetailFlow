@@ -19,6 +19,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             table.HasCheckConstraint(
                 "CK_Products_Status",
                 "[Status] IN (1, 2, 3)");
+
+            table.HasCheckConstraint(
+                "CK_Products_CompareAtPrice_GreaterThanPrice",
+                "[CompareAtPrice] IS NULL OR [CompareAtPrice] > [Price]");
         });
 
         builder.HasKey(x => x.Id);
@@ -45,6 +49,17 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(x => x.Price)
             .HasPrecision(19, 4)
             .IsRequired();
+
+        builder.Property(x => x.CompareAtPrice)
+            .HasPrecision(19, 4);
+
+        builder.Property(x => x.BrandId);
+
+        builder.Property(x => x.IsFeatured)
+            .IsRequired();
+
+        builder.Property(x => x.Warranty)
+            .HasMaxLength(200);
 
         builder.Property(x => x.Status)
             .HasConversion<short>()
@@ -82,7 +97,21 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .IsDescending(false, false, true, false)
             .HasDatabaseName("IX_Products_StoreId_Status_CreatedAtUtc_Id");
 
+        builder.HasIndex(x => new { x.StoreId, x.BrandId, x.Status, x.Id })
+            .HasDatabaseName("IX_Products_StoreId_BrandId_Status_Id");
+
+        builder.HasIndex(x => new { x.StoreId, x.Status, x.IsFeatured, x.CreatedAtUtc, x.Id })
+            .IsDescending(false, false, false, true, false)
+            .HasDatabaseName("IX_Products_StoreId_Status_IsFeatured_CreatedAtUtc_Id");
+
         builder.HasIndex(x => new { x.StoreId, x.Status, x.Price, x.Id })
             .HasDatabaseName("IX_Products_StoreId_Status_Price_Id");
+
+        builder.HasOne(x => x.Brand)
+            .WithMany()
+            .HasForeignKey(x => new { x.StoreId, x.BrandId })
+            .HasPrincipalKey(x => new { x.StoreId, x.Id })
+            .HasConstraintName("FK_Products_Brands_StoreId_BrandId")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

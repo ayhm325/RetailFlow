@@ -1,10 +1,11 @@
-import { FolderTree, Home, MapPin, Package, Settings, ShoppingCart, ShieldAlert } from 'lucide-react';
+import { BadgeCheck, FolderTree, Home, MapPin, Package, Settings, ShoppingCart, ShieldAlert } from 'lucide-react';
 import {
   AppRole,
   type AuthenticatedUserDto,
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
 import { MerchantCategoriesSection } from '@/components/merchant/MerchantCategoriesSection';
+import { MerchantBrandsSection } from '@/components/merchant/MerchantBrandsSection';
 import { MerchantDeliveryZonesSection } from '@/components/merchant/MerchantDeliveryZonesSection';
 import { MerchantOrdersSection } from '@/components/merchant/MerchantOrdersSection';
 import { MerchantOverviewSection } from '@/components/merchant/MerchantOverviewSection';
@@ -21,6 +22,7 @@ export type MerchantSectionId =
   | 'orders'
   | 'products'
   | 'categories'
+  | 'brands'
   | 'zones'
   | 'settings';
 
@@ -29,6 +31,7 @@ const VALID_SECTIONS = new Set<MerchantSectionId>([
   'orders',
   'products',
   'categories',
+  'brands',
   'zones',
   'settings',
 ]);
@@ -160,6 +163,12 @@ export function MerchantDashboardPage({
       icon: FolderTree,
     },
     {
+      id: 'brands',
+      label: isAr ? 'العلامات التجارية' : 'Brands',
+      href: `${base}/brands`,
+      icon: BadgeCheck,
+    },
+    {
       id: 'zones',
       label: isAr ? 'مناطق التوصيل' : 'Delivery Zones',
       href: `${base}/zones`,
@@ -174,7 +183,7 @@ export function MerchantDashboardPage({
   ];
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 sm:py-6 md:flex-row md:items-start lg:gap-7">
+    <div className="rf-merchant-shell mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7">
       <MerchantSidebar
         brandName={store?.storeName ?? slug}
         items={navItems}
@@ -189,7 +198,7 @@ export function MerchantDashboardPage({
         }}
       />
 
-      <main className="min-w-0 flex-1 space-y-6">
+      <main className="rf-merchant-main min-w-0 flex-1 space-y-6">
         {activeSection === 'overview' && (
           <MerchantOverviewSection
             key={`overview:${slug}`}
@@ -222,6 +231,10 @@ export function MerchantDashboardPage({
             slug={slug}
             onNavigate={onNavigate}
           />
+        )}
+
+        {activeSection === 'brands' && (
+          <MerchantBrandsSection key={`brands:${slug}`} slug={slug} />
         )}
 
         {activeSection === 'zones' && (

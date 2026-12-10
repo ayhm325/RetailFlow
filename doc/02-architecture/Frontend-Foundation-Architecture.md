@@ -1,13 +1,19 @@
 # Frontend Foundation Architecture
 
-**Status:** Proposed decision package — owner approval required.
-**Evidence baseline:** `main` at `2c014d80092560b6f7960c52a1e8961866b55e24` (2026-12-05).
-**Scope:** First React foundation architecture only; no product screens, visual system, or implementation.
+**Status:** Historical architecture proposal — implementation now exists under `web/`; use the reconciliation section below for current source status.
+**Historical evidence baseline:** `main` at `2c014d80092560b6f7960c52a1e8961866b55e24` (2026-12-05).
+**Historical scope:** First React foundation architecture only; it predates the current implementation and is not a current inventory.
 **Official Sources:** [Frontend Official Documentation Register](../11-references/Frontend-Official-Documentation-Register.md)
 **Traceability:** [Frontend Standards Traceability Matrix](../09-traceability/Frontend-Standards-Traceability-Matrix.md)
 
 > [!NOTE] Normative Language
 > Throughout this document: `MUST` / `MUST NOT` indicate mandatory requirements; `SHOULD` / `SHOULD NOT` indicate strong engineering defaults; `MAY` indicates optional choices; `PROPOSED` indicates recommendations awaiting owner approval; `DEFERRED` indicates choices intentionally postponed until a later work package.
+
+## Current source-archive reconciliation — 2026-12-09
+
+The React/TypeScript/Vite client is now implemented in `web/`. Current source uses the central API client (`credentials: 'same-origin'`, `X-CSRF: 1` on unsafe methods), typed API modules, feature pages/components, CSS/Tailwind, and Vitest coverage. CI includes `npm ci`, TypeScript typecheck, ESLint, Vitest, and Vite production build. This document's original proposed package and baseline remain useful as decision history, but statements below about “not implemented” or “future selection” must be checked against `web/` before being used as current status. Product Host Playwright/Axe remains conditional; Production publication of `web/dist` to `wwwroot/` is not proven by this archive. See [Frontend-CI-Quality-Gates.md](../07-quality/Frontend-CI-Quality-Gates.md) and [Security-Implementation-Update-2026-12-09.md](../06-security/Security-Implementation-Update-2026-12-09.md).
+
+---
 
 ## 1. Baseline recommendation
 

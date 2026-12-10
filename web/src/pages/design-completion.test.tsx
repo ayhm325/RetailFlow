@@ -105,7 +105,6 @@ describe('DES-01..DES-05 design completion regression suite', () => {
 
     await waitFor(() => expect(screen.getByText('Cardamom Roast')).toBeInTheDocument());
     expect(screen.getByText('Cedar Craft')).toBeInTheDocument();
-    expect(screen.getByText('Amman, 7th Circle')).toBeInTheDocument();
   });
 
   it('renders CartCheckoutPage estimated total summary with COD authority notice', async () => {

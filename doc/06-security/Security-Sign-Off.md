@@ -1,5 +1,17 @@
 # حالة الاعتماد الأمني (Security Sign-Off & Readiness Gate)
 
+
+> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+
+## Current source-archive status — 2026-12-09 (supersedes the historical status below)
+
+- **Source hardening:** health diagnostic disclosure is restricted to an MFA-protected PlatformAdmin endpoint; readiness is rate-limited per IP per process while liveness remains exempt; `If-Match` parsing/evaluation is unified and strict across Cart, Orders, Categories, Products, Inventory, and Delivery Zones; supply-chain workflow now includes web npm audit, web CycloneDX SBOM, and JavaScript/TypeScript CodeQL. Details: [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+- **Verification state:** regression tests have been added/updated but have **not been executed against this archive** in the review environment. The archive contains no `.git`; no current branch/commit or CI run can be attributed to it. Historical counts and successful runs shown below are retained only as historical evidence.
+- **Decision:** **Not Ready for Production Security Sign-off** and **not an ASVS Level 2 attestation**. Live SQL/Redis/proxy/TLS/key recovery/email/telemetry configuration, complete endpoint authorization verification, load testing, browser E2E and legal privacy review remain open.
+
+---
+
+
 **المعيار المرجعي:** `OWASP ASVS 5.0.0` (`v5.0.0_release`, `345` متطلباً عبر `V1–V17`؛ الهدف المعتمد من المالك: **Level 2**)
 **الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)
 **تاريخ التقييم:** `2026-12-04`

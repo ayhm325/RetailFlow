@@ -1,0 +1,117 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { CartDto, CartItemDto, CatalogProductSummaryDto } from '@/api/contracts';
+
+export const GUEST_CART_UPDATED_EVENT = 'retailflow:guest-cart-updated';
+const STORAGE_PREFIX = 'retailflow.guest-cart.v1';
+const storageKey = (slug: string) => `${STORAGE_PREFIX}:${slug}`;
+
+function createEmptyCart(slug: string, currencyCode = 'JOD'): CartDto {
+  return {
+    storeId: `guest:${slug}`,
+    customerId: 'guest',
+    currencyCode,
+    subtotal: 0,
+    items: [],
+  };
+}
+
+function normalizeCart(value: unknown, slug: string, currencyCode = 'JOD'): CartDto {
+  const empty = createEmptyCart(slug, currencyCode);
+  if (!value || typeof value !== 'object') return empty;
+  const candidate = value as Partial<CartDto>;
+  const items = Array.isArray(candidate.items)
+    ? candidate.items.filter((item): item is CartItemDto => Boolean(
+      item && typeof item.productId === 'string' && typeof item.productName === 'string'
+      && typeof item.unitPrice === 'number' && typeof item.quantity === 'number'
+      && Number.isInteger(item.quantity) && item.quantity > 0
+      && typeof item.isAvailable === 'boolean'
+    )).slice(0, 100).map(item => ({ ...item, lineTotal: item.unitPrice * item.quantity }))
+    : [];
+  return {
+    ...empty,
+    currencyCode: typeof candidate.currencyCode === 'string' ? candidate.currencyCode : currencyCode,
+    items,
+    subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0),
+  };
+}
+
+export function readGuestCart(slug: string, currencyCode = 'JOD'): CartDto {
+  try {
+    const stored = window.localStorage.getItem(storageKey(slug));
+    return normalizeCart(stored ? JSON.parse(stored) as unknown : null, slug, currencyCode);
+  } catch {
+    return createEmptyCart(slug, currencyCode);
+  }
+}
+
+function writeGuestCart(slug: string, cart: CartDto) {
+  try {
+    window.localStorage.setItem(storageKey(slug), JSON.stringify(normalizeCart(cart, slug, cart.currencyCode)));
+  } catch {
+    // Guest cart persistence is best-effort when browser storage is restricted.
+  }
+  window.dispatchEvent(new CustomEvent(GUEST_CART_UPDATED_EVENT, { detail: { slug } }));
+}
+
+export function addGuestCartItem(slug: string, product: CatalogProductSummaryDto, quantity = 1) {
+  const cart = readGuestCart(slug, product.currencyCode);
+  const existing = cart.items.find(item => item.productId === product.id);
+  const nextQuantity = Math.min(99, Math.max(1, (existing?.quantity ?? 0) + quantity));
+  const nextItem: CartItemDto = {
+    productId: product.id,
+    productName: product.name,
+    sku: null,
+    unitPrice: product.price,
+    quantity: nextQuantity,
+    lineTotal: product.price * nextQuantity,
+    isAvailable: product.isAvailable,
+  };
+  const items = [nextItem, ...cart.items.filter(item => item.productId !== product.id)];
+  writeGuestCart(slug, { ...cart, currencyCode: product.currencyCode, items, subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0) });
+}
+
+export function updateGuestCartQuantity(slug: string, productId: string, quantity: number) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return;
+  const cart = readGuestCart(slug);
+  const items = cart.items.map(item => item.productId === productId
+    ? { ...item, quantity, lineTotal: item.unitPrice * quantity }
+    : item);
+  writeGuestCart(slug, { ...cart, items, subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0) });
+}
+
+export function removeGuestCartItem(slug: string, productId: string) {
+  const cart = readGuestCart(slug);
+  const items = cart.items.filter(item => item.productId !== productId);
+  writeGuestCart(slug, { ...cart, items, subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0) });
+}
+
+export function clearGuestCart(slug: string) {
+  writeGuestCart(slug, createEmptyCart(slug));
+}
+
+export function useGuestCart(slug: string, currencyCode = 'JOD') {
+  const [cart, setCart] = useState(() => readGuestCart(slug, currencyCode));
+  useEffect(() => {
+    setCart(readGuestCart(slug, currencyCode));
+    const refresh = (event: Event) => {
+      if (event instanceof StorageEvent) {
+        if (event.key && event.key !== storageKey(slug)) return;
+      } else {
+        const detail = (event as CustomEvent<{ slug?: string }>).detail;
+        if (detail?.slug !== slug) return;
+      }
+      setCart(readGuestCart(slug, currencyCode));
+    };
+    window.addEventListener('storage', refresh);
+    window.addEventListener(GUEST_CART_UPDATED_EVENT, refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener(GUEST_CART_UPDATED_EVENT, refresh);
+    };
+  }, [slug, currencyCode]);
+  const add = useCallback((product: CatalogProductSummaryDto, quantity = 1) => addGuestCartItem(slug, product, quantity), [slug]);
+  const update = useCallback((productId: string, quantity: number) => updateGuestCartQuantity(slug, productId, quantity), [slug]);
+  const remove = useCallback((productId: string) => removeGuestCartItem(slug, productId), [slug]);
+  const clear = useCallback(() => clearGuestCart(slug), [slug]);
+  return { cart, add, update, remove, clear };
+}

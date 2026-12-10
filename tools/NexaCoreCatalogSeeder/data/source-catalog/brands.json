@@ -1,0 +1,342 @@
+[
+  {
+    "id": "adata",
+    "name": "ADATA",
+    "product_count": 1
+  },
+  {
+    "id": "amd",
+    "name": "AMD",
+    "product_count": 10
+  },
+  {
+    "id": "aoc",
+    "name": "AOC",
+    "product_count": 1
+  },
+  {
+    "id": "arctic",
+    "name": "ARCTIC",
+    "product_count": 1
+  },
+  {
+    "id": "asrock",
+    "name": "ASRock",
+    "product_count": 4
+  },
+  {
+    "id": "asus",
+    "name": "ASUS",
+    "product_count": 15
+  },
+  {
+    "id": "acer",
+    "name": "Acer",
+    "product_count": 1
+  },
+  {
+    "id": "aerocool",
+    "name": "AeroCool",
+    "product_count": 1
+  },
+  {
+    "id": "anker",
+    "name": "Anker",
+    "product_count": 13
+  },
+  {
+    "id": "antec",
+    "name": "Antec",
+    "product_count": 1
+  },
+  {
+    "id": "apple",
+    "name": "Apple",
+    "product_count": 1
+  },
+  {
+    "id": "arctic",
+    "name": "Arctic",
+    "product_count": 1
+  },
+  {
+    "id": "attack-shark",
+    "name": "Attack Shark",
+    "product_count": 1
+  },
+  {
+    "id": "cooler-master",
+    "name": "Cooler Master",
+    "product_count": 10
+  },
+  {
+    "id": "corsair",
+    "name": "Corsair",
+    "product_count": 7
+  },
+  {
+    "id": "crucial",
+    "name": "Crucial",
+    "product_count": 2
+  },
+  {
+    "id": "dahua",
+    "name": "DAHUA",
+    "product_count": 5
+  },
+  {
+    "id": "deepcool",
+    "name": "DeepCool",
+    "product_count": 13
+  },
+  {
+    "id": "dell",
+    "name": "Dell",
+    "product_count": 1
+  },
+  {
+    "id": "folg",
+    "name": "FOLG",
+    "product_count": 5
+  },
+  {
+    "id": "fantech",
+    "name": "Fantech",
+    "product_count": 2
+  },
+  {
+    "id": "g-skill",
+    "name": "G.SKILL",
+    "product_count": 2
+  },
+  {
+    "id": "gigabyte",
+    "name": "Gigabyte",
+    "product_count": 17
+  },
+  {
+    "id": "glorious",
+    "name": "Glorious",
+    "product_count": 4
+  },
+  {
+    "id": "gravastar",
+    "name": "GravaStar",
+    "product_count": 6
+  },
+  {
+    "id": "honor",
+    "name": "HONOR",
+    "product_count": 9
+  },
+  {
+    "id": "hikvision",
+    "name": "Hikvision",
+    "product_count": 1
+  },
+  {
+    "id": "hyperx",
+    "name": "HyperX",
+    "product_count": 6
+  },
+  {
+    "id": "infinix",
+    "name": "Infinix",
+    "product_count": 5
+  },
+  {
+    "id": "intel",
+    "name": "Intel",
+    "product_count": 19
+  },
+  {
+    "id": "koorui",
+    "name": "KOORUI",
+    "product_count": 9
+  },
+  {
+    "id": "kingston",
+    "name": "Kingston",
+    "product_count": 13
+  },
+  {
+    "id": "lg",
+    "name": "LG",
+    "product_count": 1
+  },
+  {
+    "id": "linkcomn",
+    "name": "LINKCOMN",
+    "product_count": 4
+  },
+  {
+    "id": "lenovo",
+    "name": "Lenovo",
+    "product_count": 4
+  },
+  {
+    "id": "lexar",
+    "name": "Lexar",
+    "product_count": 1
+  },
+  {
+    "id": "lian-li",
+    "name": "Lian Li",
+    "product_count": 1
+  },
+  {
+    "id": "logitech-g",
+    "name": "Logitech G",
+    "product_count": 2
+  },
+  {
+    "id": "mercusys",
+    "name": "MERCUSYS",
+    "product_count": 1
+  },
+  {
+    "id": "msi",
+    "name": "MSI",
+    "product_count": 17
+  },
+  {
+    "id": "montech",
+    "name": "Montech",
+    "product_count": 1
+  },
+  {
+    "id": "motorola",
+    "name": "Motorola",
+    "product_count": 4
+  },
+  {
+    "id": "nzxt",
+    "name": "NZXT",
+    "product_count": 1
+  },
+  {
+    "id": "pny",
+    "name": "PNY",
+    "product_count": 2
+  },
+  {
+    "id": "patriot",
+    "name": "Patriot",
+    "product_count": 1
+  },
+  {
+    "id": "powercolor",
+    "name": "PowerColor",
+    "product_count": 2
+  },
+  {
+    "id": "razer",
+    "name": "Razer",
+    "product_count": 7
+  },
+  {
+    "id": "redragon",
+    "name": "Redragon",
+    "product_count": 23
+  },
+  {
+    "id": "samsung",
+    "name": "Samsung",
+    "product_count": 8
+  },
+  {
+    "id": "sapphire",
+    "name": "Sapphire",
+    "product_count": 4
+  },
+  {
+    "id": "seagate",
+    "name": "Seagate",
+    "product_count": 1
+  },
+  {
+    "id": "seasonic",
+    "name": "Seasonic",
+    "product_count": 1
+  },
+  {
+    "id": "steelseries",
+    "name": "SteelSeries",
+    "product_count": 9
+  },
+  {
+    "id": "tecno",
+    "name": "TECNO",
+    "product_count": 7
+  },
+  {
+    "id": "tp-link",
+    "name": "TP-Link",
+    "product_count": 8
+  },
+  {
+    "id": "teamgroup",
+    "name": "TeamGroup",
+    "product_count": 3
+  },
+  {
+    "id": "thermal-grizzly",
+    "name": "Thermal Grizzly",
+    "product_count": 1
+  },
+  {
+    "id": "thermalright",
+    "name": "Thermalright",
+    "product_count": 3
+  },
+  {
+    "id": "thermaltake",
+    "name": "Thermaltake",
+    "product_count": 10
+  },
+  {
+    "id": "ugreen",
+    "name": "UGREEN",
+    "product_count": 4
+  },
+  {
+    "id": "viewsonic",
+    "name": "ViewSonic",
+    "product_count": 1
+  },
+  {
+    "id": "wd-black",
+    "name": "WD_BLACK",
+    "product_count": 2
+  },
+  {
+    "id": "wiwu",
+    "name": "WIWU",
+    "product_count": 1
+  },
+  {
+    "id": "western-digital",
+    "name": "Western Digital",
+    "product_count": 1
+  },
+  {
+    "id": "white-angel",
+    "name": "White Angel",
+    "product_count": 30
+  },
+  {
+    "id": "xfx",
+    "name": "XFX",
+    "product_count": 1
+  },
+  {
+    "id": "xiaomi",
+    "name": "Xiaomi",
+    "product_count": 1
+  },
+  {
+    "id": "zotac",
+    "name": "Zotac",
+    "product_count": 1
+  }
+]

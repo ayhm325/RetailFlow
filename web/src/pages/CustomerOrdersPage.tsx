@@ -7,6 +7,7 @@ import { CancelOrderDialog } from '@/components/orders/CancelOrderDialog';
 import { CustomerOrderCard } from '@/components/orders/CustomerOrderCard';
 import { CustomerOrdersEmptyState } from '@/components/orders/CustomerOrdersEmptyState';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -101,7 +102,8 @@ export function CustomerOrdersPage({
   };
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <main className="rf-customer-page mx-auto space-y-6">
+      <StoreBreadcrumbs slug={slug} current={isAr ? 'طلباتي' : 'My Orders'} onNavigate={onNavigate} />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">

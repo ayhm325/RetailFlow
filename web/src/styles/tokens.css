@@ -1,84 +1,88 @@
 :root {
-  /* RetailFlow Warm Ivory, Alabaster, Deep Plum-Espresso, Amber-Bronze & Burgundy */
-  --background: #FAF6F0;
-  --foreground: #21171A;
-  --card: #FFFDF9;
-  --card-foreground: #21171A;
-  --well: #F3ECE2;
-  --popover: #FFFDF9;
-  --popover-foreground: #21171A;
-  --primary: #8A2432;
-  --primary-foreground: #FFFDF9;
-  --secondary: #F3ECE2;
-  --secondary-foreground: #21171A;
-  --muted: #F3ECE2;
-  --muted-foreground: #66564E;
-  --accent: #B2744C;
-  --accent-foreground: #FFFDF9;
-  --destructive: #9B2C2C;
-  --destructive-foreground: #FFFDF9;
-  --ok-bg: #E6F2E8;
-  --ok-ink: #2C623E;
-  --warn-bg: #FDF3DC;
-  --warn-ink: #8C5814;
-  --border: #E5DDD2;
-  --input: #9E8A7B;
-  --ring: #8A2432;
+  color-scheme: light;
 
-  /* Deep Plum-Espresso Navigation Tokens */
-  --sidebar-bg: #21171A;
-  --sidebar-fg: #F7EFE6;
-  --sidebar-muted: #CBBBAE;
-  --sidebar-hover: rgba(246, 222, 194, 0.10);
-  --sidebar-active-bg: rgba(178, 116, 76, 0.22);
-  --sidebar-active-fg: #F6DEC2;
-  --sidebar-border: rgba(246, 222, 194, 0.14);
+  /* RetailFlow / Crafted Commerce — warm neutrals with an oxblood anchor. */
+  --background: #f6f2eb;
+  --foreground: #261d1b;
+  --card: #fffdfa;
+  --card-foreground: #261d1b;
+  --well: #eee7dd;
+  --popover: #fffdfa;
+  --popover-foreground: #261d1b;
+  --primary: #842b3b;
+  --primary-foreground: #fffaf6;
+  --secondary: #e9dfd3;
+  --secondary-foreground: #332522;
+  --muted: #eee8df;
+  --muted-foreground: #6f6058;
+  --accent: #a96f49;
+  --accent-foreground: #fffaf6;
+  --destructive: #a62d35;
+  --destructive-foreground: #fffaf6;
+  --ok-bg: #e8f1e9;
+  --ok-ink: #315b3d;
+  --warn-bg: #fbf0db;
+  --warn-ink: #81551d;
+  --border: #e4dacf;
+  --input: #b7a69a;
+  --ring: #842b3b;
 
-  /* Coordinated Warm Data Visualization Tokens */
-  --chart-1: #21171A;
-  --chart-2: #B2744C;
-  --chart-3: #8A2432;
-  --chart-4: #D4BFA8;
-  --chart-5: #2C623E;
+  /* Merchant navigation */
+  --sidebar-bg: #261b1d;
+  --sidebar-fg: #fbf5ee;
+  --sidebar-muted: #c8b9ad;
+  --sidebar-hover: rgba(255, 244, 230, 0.075);
+  --sidebar-active-bg: rgba(201, 145, 100, 0.2);
+  --sidebar-active-fg: #f6d9b7;
+  --sidebar-border: rgba(255, 244, 230, 0.13);
 
-  /* Geometry & Ambient Elevation */
-  --radius-card: 16px;
-  --radius-control: 11px;
-  --shadow-ambient: 0 1px 3px rgba(36, 27, 25, 0.04), 0 10px 24px -12px rgba(36, 27, 25, 0.10);
+  /* Data visualization */
+  --chart-1: #842b3b;
+  --chart-2: #a96f49;
+  --chart-3: #3e5b4a;
+  --chart-4: #c9b49b;
+  --chart-5: #4c3834;
 
-  /* Champagne & Toasted Amber Specular Tokens */
-  --specular-rim: #F6DEC2;
-  --specular-base: #B2744C;
-  --specular-edge: rgba(255, 253, 249, 0.80);
-  --specular-sheen: rgba(246, 222, 194, 0.42);
-  --specular-glow: rgba(138, 36, 50, 0.18);
-  --specular-intensity: 0.90;
+  /* Shape, spacing rhythm and elevation */
+  --radius-card: 20px;
+  --radius-control: 13px;
+  --radius-pill: 999px;
+  --shadow-ambient: 0 1px 2px rgba(41, 28, 25, 0.035), 0 12px 30px -18px rgba(41, 28, 25, 0.16);
+  --shadow-raised: 0 12px 34px -18px rgba(41, 28, 25, 0.2), 0 3px 10px rgba(41, 28, 25, 0.045);
+  --shadow-overlay: 0 28px 80px -34px rgba(31, 21, 20, 0.38);
+
+  /* Champagne specular effects */
+  --specular-rim: #f3d9b9;
+  --specular-base: #b27d56;
+  --specular-edge: rgba(255, 253, 249, 0.82);
+  --specular-sheen: rgba(243, 217, 185, 0.38);
+  --specular-glow: rgba(132, 43, 59, 0.16);
+  --specular-intensity: 0.82;
 }
 
-/* Editorial Precision (Dense Operational Data & Tables — Same Palette) */
+/* Editorial precision: dense data tables keep a crisp, low-noise surface. */
 [data-density="editorial"] {
-  --background: #FFFFFF;
-  --card: #FFFFFF;
-  --well: #F4F4F5;
-  --popover: #FFFFFF;
-  --border: #E4E4E7;
-  --radius-card: 2px;
-  --radius-control: 2px;
-  --shadow-ambient: none;
-  --specular-edge: rgba(255, 253, 249, 0.55);
-  --specular-sheen: rgba(246, 222, 194, 0.24);
-  --specular-glow: rgba(138, 36, 50, 0.12);
-  --specular-intensity: 0.65;
+  --background: #f8f7f4;
+  --card: #fff;
+  --well: #f1efeb;
+  --popover: #fff;
+  --border: #e4e1db;
+  --radius-card: 12px;
+  --radius-control: 9px;
+  --shadow-ambient: 0 1px 2px rgba(36, 27, 25, 0.035);
+  --specular-edge: rgba(255, 255, 255, 0.7);
+  --specular-sheen: rgba(243, 217, 185, 0.2);
+  --specular-glow: rgba(132, 43, 59, 0.1);
+  --specular-intensity: 0.58;
 }
 
-/* Expressive Utility (Promotional & Hero Surfaces — Same Palette) */
 [data-surface="expressive"] {
-  --specular-rim: #F6DEC2;
-  --specular-base: #B2744C;
-  --specular-edge: rgba(255, 253, 249, 0.88);
-  --specular-sheen: rgba(246, 222, 194, 0.52);
-  --specular-glow: rgba(178, 116, 76, 0.28);
-  --specular-intensity: 1.05;
+  --specular-rim: #f3d9b9;
+  --specular-base: #b27d56;
+  --specular-edge: rgba(255, 253, 249, 0.9);
+  --specular-sheen: rgba(243, 217, 185, 0.5);
+  --specular-glow: rgba(169, 111, 73, 0.24);
+  --specular-intensity: 0.98;
 }
 
 @theme inline {
@@ -108,26 +112,4 @@
   --color-ring: var(--ring);
   --radius-card: var(--radius-card);
   --radius-control: var(--radius-control);
-}
-
-@layer base {
-  html,
-  body {
-    background-color: var(--background);
-    color: var(--foreground);
-  }
-
-  :focus-visible {
-    outline: 3px solid var(--ring);
-    outline-offset: 2px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.001ms !important;
-      transition-duration: 0.001ms !important;
-    }
-  }
 }

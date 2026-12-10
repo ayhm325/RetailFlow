@@ -91,6 +91,112 @@ public sealed class CartConcurrencyTests : IClassFixture<CatalogSqlTestFixture>
     }
 
     [Fact]
+    public async Task CartIfMatch_UsesStrongComparisonAndVirtualEmptyCartEtag()
+    {
+        await using var factory = CreateInstanceFactory();
+        var (storeId, slug, productAId, _) = await SetupStoreAndProductsAsync(factory);
+        Guid customerId = Guid.Empty;
+
+        try
+        {
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost"),
+                HandleCookies = true
+            });
+            client.DefaultRequestHeaders.Add("X-CSRF", "1");
+            customerId = await RegisterCustomerAsync(client, slug, $"ifmatch-{slug}@test.local");
+
+            using var emptyCartResponse = await client.GetAsync($"/api/stores/{slug}/cart");
+            Assert.Equal(HttpStatusCode.OK, emptyCartResponse.StatusCode);
+            var emptyCartEtag = emptyCartResponse.Headers.ETag?.ToString();
+            Assert.Equal("\"empty\"", emptyCartEtag);
+
+            using var weakEmptyTagRequest = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{slug}/cart/items")
+            {
+                Content = JsonContent.Create(new UpsertCartItemCommand(productAId, 1))
+            };
+            weakEmptyTagRequest.Headers.TryAddWithoutValidation("If-Match", $"W/{emptyCartEtag}");
+            using var weakEmptyTagResponse = await client.SendAsync(weakEmptyTagRequest);
+            Assert.Equal(HttpStatusCode.PreconditionFailed, weakEmptyTagResponse.StatusCode);
+
+            using var initialPut = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{slug}/cart/items")
+            {
+                Content = JsonContent.Create(new UpsertCartItemCommand(productAId, 1))
+            };
+            initialPut.Headers.TryAddWithoutValidation("If-Match", emptyCartEtag);
+            using var initialPutResponse = await client.SendAsync(initialPut);
+            Assert.Equal(HttpStatusCode.OK, initialPutResponse.StatusCode);
+            var currentEtag = initialPutResponse.Headers.ETag?.ToString();
+            Assert.False(string.IsNullOrWhiteSpace(currentEtag));
+
+            using var weakTagRequest = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{slug}/cart/items")
+            {
+                Content = JsonContent.Create(new UpsertCartItemCommand(productAId, 2))
+            };
+            weakTagRequest.Headers.TryAddWithoutValidation("If-Match", $"W/{currentEtag}");
+            using var weakTagResponse = await client.SendAsync(weakTagRequest);
+            Assert.Equal(HttpStatusCode.PreconditionFailed, weakTagResponse.StatusCode);
+
+            using var multiTagRequest = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{slug}/cart/items")
+            {
+                Content = JsonContent.Create(new UpsertCartItemCommand(productAId, 3))
+            };
+            multiTagRequest.Headers.TryAddWithoutValidation("If-Match", $"\"not-current\", {currentEtag}");
+            using var multiTagResponse = await client.SendAsync(multiTagRequest);
+            Assert.Equal(HttpStatusCode.OK, multiTagResponse.StatusCode);
+
+            using var wildcardForExistingCart = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{slug}/cart/items")
+            {
+                Content = JsonContent.Create(new UpsertCartItemCommand(productAId, 4))
+            };
+            wildcardForExistingCart.Headers.TryAddWithoutValidation("If-Match", "*");
+            using var existingCartResponse = await client.SendAsync(wildcardForExistingCart);
+            Assert.Equal(HttpStatusCode.OK, existingCartResponse.StatusCode);
+
+            using var malformedRequest = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{slug}/cart/items")
+            {
+                Content = JsonContent.Create(new UpsertCartItemCommand(productAId, 5))
+            };
+            malformedRequest.Headers.TryAddWithoutValidation("If-Match", "not-an-entity-tag");
+            using var malformedResponse = await client.SendAsync(malformedRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, malformedResponse.StatusCode);
+
+            // A valid tag must not cause a malformed list member to be silently ignored.
+            using var partiallyMalformedRequest = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{slug}/cart/items")
+            {
+                Content = JsonContent.Create(new UpsertCartItemCommand(productAId, 6))
+            };
+            partiallyMalformedRequest.Headers.TryAddWithoutValidation(
+                "If-Match",
+                $"{currentEtag}, not-an-entity-tag");
+            using var partiallyMalformedResponse = await client.SendAsync(partiallyMalformedRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, partiallyMalformedResponse.StatusCode);
+
+            var finalCart = await client.GetFromJsonAsync<CartDto>($"/api/stores/{slug}/cart");
+            Assert.Equal(4, Assert.Single(finalCart!.Items).Quantity);
+        }
+        finally
+        {
+            await CleanupAsync(storeId, customerId);
+        }
+    }
+
+    [Fact]
     public async Task TestA_B_H_L_ConcurrentCartCreationAndSameItemAdd_ProducesSingleCartAndSingleLine()
     {
         await using var factory1 = CreateInstanceFactory();

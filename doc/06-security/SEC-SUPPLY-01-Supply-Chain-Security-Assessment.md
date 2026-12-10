@@ -1,5 +1,15 @@
 # SEC-SUPPLY-01 — تقييم أمن سلسلة توريد البرمجيات وخط الـ CI
 
+
+> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+
+## Current source archive update — 2026-12-09
+
+The current `.github/workflows/security-supply-chain.yml` has separate jobs for: Gitleaks, the .NET CycloneDX SBOM, `npm audit --audit-level=high` and a web CycloneDX SBOM from `web/package-lock.json`, CodeQL C#, CodeQL `javascript-typescript` (`build-mode: none`), and PR dependency review. All external Actions are pinned to full commit SHAs. Actions which had used Node 20 have been upgraded to Node 24-compatible releases (Gitleaks v3, Anchore SBOM v0.24.4, checkout v7, setup-dotnet v6, setup-node v7, upload-artifact v7). Anchore internal artifact/release uploads are disabled so the workflow retains `contents: read` and uploads via the dedicated artifact action. This is a source/configuration change only: the ZIP review did not execute GitHub Actions, so no successful scan/run is claimed. Repository-level secret scanning/Push Protection toggles, required branch-protection checks, artifact attestation/provenance, and deployment DAST remain separate operational controls. See [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+
+---
+
+
 **المعرف:** `SEC-SUPPLY-01` (والمتابعة في `SEC-SUPPLY-02`)  
 **المرجع المعياري:** `NIST SP 800-218 v1.1 (SSDF)` + `OWASP ASVS 5.0.0 (V13, V15)` + `OWASP GitHub Actions Security Cheat Sheet`  
 **الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  

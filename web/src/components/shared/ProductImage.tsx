@@ -11,6 +11,8 @@ interface ProductImageProps {
   className?: string;
   aspectClassName?: string;
   imageClassName?: string;
+  loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 export function ProductImage({
@@ -22,6 +24,8 @@ export function ProductImage({
   className,
   aspectClassName = 'aspect-[4/3]',
   imageClassName,
+  loading = 'lazy',
+  fetchPriority,
 }: ProductImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
@@ -92,11 +96,12 @@ export function ProductImage({
       <img
         src={trimmed}
         alt={alt}
-        loading="lazy"
+        loading={loading}
+        fetchPriority={fetchPriority}
         onLoad={() => setLoadedSrc(trimmed)}
         onError={() => setFailedSrc(trimmed)}
         className={cn(
-          'h-full w-full object-cover transition-opacity duration-300',
+          'h-full w-full object-contain transition-opacity duration-300',
           isLoaded ? 'opacity-100' : 'opacity-0',
           imageClassName
         )}

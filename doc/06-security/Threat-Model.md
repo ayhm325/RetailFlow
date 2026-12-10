@@ -1,5 +1,15 @@
 # نموذج التهديدات الأمنية (Threat Model)
 
+
+> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+
+## Current source-archive controls — 2026-12-09
+
+The current ZIP source includes two additional mitigations relevant to this threat model: detailed dependency health data is exposed only to an authenticated PlatformAdmin satisfying the MFA policy, and public readiness probes are rate-limited per IP while liveness remains dependency-free. Mutable Cart/Order/Merchant Catalog/Delivery Zone operations use strict RFC 9110 `If-Match` strong comparison, lists, and standalone wildcard handling. These source changes have regression tests pending execution; operational and production assumptions in the tables below still require live verification. See [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+
+---
+
+
 **المرجع:** `OWASP ASVS 5.0.0` + `OWASP API Security Top 10:2023` + `STRIDE`  
 **الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  
 **تاريخ التحديث:** `2026-12-04` *(قرارات المالك في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))*
@@ -71,7 +81,7 @@ flowchart LR
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | بيانات وسلة وطلبات متجر آخر | Customer | `/api/stores/{slug}/cart`, `/orders/{id}` | AuthN -> Tenant Scope -> SQL | BOLA / IDOR / Cross-Tenant Access | `RetailFlowIdentityScopeMiddleware` + `TenantClaimMatchEndpointFilter` + تصفية `StoreId`/`CustomerId` + `FK_CartItems_Products_StoreId_ProductId` | `CartService.cs`, `OrderService.cs`, `AuthorizationAndTenantIsolationTests` | منخفض جداً (اختيارياً SQL RLS مستقبلاً) | حرج | منخفض | لا يلزم تغيير فوري | `AuthorizationAndTenantIsolationTests`, `WP04CartProductIntegrityTests` | **Mitigated (Code + SQL Tests)** |
 | المخزون والطلبات | Customer | `PUT /cart/items`, `POST /checkout` | API -> Transaction -> SQL | Cart Tampering / Double Checkout / Replay | `Idempotency-Key` + canonical cart fingerprint + Lease `60s` + `RowVersion` + `ETag`/`If-Match` | `CheckoutService.cs`, `CartService.cs` | غياب قياس الحمل العالي (`GAP-018`) | عالٍ | منخفض | تشغيل اختبارات الحمل (`GAP-018`) | `CheckoutIdempotencyExpirationTests`, `CartEtagCheckoutTests` | **Mitigated (Load Pending)** |
-| الجلسة والعمليات الحساسة | Customer | المتصفح (`Cookie`) | Browser -> API | Session Hijacking / CSRF | `__Host-` `HttpOnly` `Secure` `SameSite=Lax` + `X-CSRF: 1` + `Sec-Fetch-Site`/`Origin` | `ProductHostExtensions.cs`, `SqlSessionTicketStore.cs`, [Frontend-Session-and-CSRF-Integration.md](./Frontend-Session-and-CSRF-Integration.md) | لا يوجد React/Playwright Product Host للتحقق من استهلاك العقد؛ غياب `IAntiforgery` ليس عيباً بذاته في نموذج Same-Origin الحالي | متوسط | منخفض | تنفيذ `GAP-006` باختبارات SPA للعقد الحالي؛ يراجع Synchronizer Token فقط عند تغيّر التهديد/النشر | `EndToEndCommerceAuthIntegrationTests` + Playwright مستقبلي | **Partially Mitigated (API Only)** |
+| الجلسة والعمليات الحساسة | Customer | المتصفح (`Cookie`) | Browser -> API | Session Hijacking / CSRF | `__Host-` `HttpOnly` `Secure` `SameSite=Lax` + `X-CSRF: 1` + `Sec-Fetch-Site`/`Origin` | `ProductHostExtensions.cs`, `SqlSessionTicketStore.cs`, [Frontend-Session-and-CSRF-Integration.md](./Frontend-Session-and-CSRF-Integration.md) | يوجد React source تحت `web/`، لكن Product Host Playwright E2E مشروط وغير مثبت في CI الحالي؛ غياب `IAntiforgery` ليس عيباً بذاته في نموذج Same-Origin الحالي | متوسط | منخفض | تنفيذ `GAP-006` باختبارات SPA للعقد الحالي؛ يراجع Synchronizer Token فقط عند تغيّر التهديد/النشر | `EndToEndCommerceAuthIntegrationTests` + Playwright مستقبلي | **Partially Mitigated (API Only)** |
 | بيانات شخصية (`FulfillmentAddress`) | Customer | `/api/stores/{slug}` | API -> DTO | كشف عنوان مستودع/تجهيز التاجر أو بيانات عميل آخر | استبعاد `FulfillmentAddress` من `PublicStoreIdentityDto` | `PublicCatalogQueryService.cs` | غياب Data Inventory وجدول احتفاظ ومحو نسخ احتياطية (`D-08` معتمد كتوجّه، `Deferred — Stage 3`) | متوسط | منخفض | تنفيذ `GAP-011` وحوكمة `D-08` | `PublicStoreCatalogIntegrationTests` + اختبارات `D-08` | **Partially Mitigated** |
 
 ### ج. مالك المتجر (`MerchantOwner`)
@@ -103,3 +113,10 @@ flowchart LR
 | مفاتيح التشفير (`DataProtectionKeys`) | Host / DB | `dbo.DataProtectionKeys` | App -> SQL | Key Loss / Unencrypted Keys / Key Conflation | X.509 `CertificateXmlEncryptor` إلزامي في `Production` + `PreviousCertificates` | `DataProtectionSetup.cs` | الشهادة الفعلية والنسخ/الاستعادة المستقلة غير مزودة بعد (`D-07` معتمد كتوجّه، `Deferred — Stage 3` — `GAP-004`)؛ `Staging` غير ملزم | حرج | متوسط | إكمال `GAP-004` وفق `D-07` | `DataProtectionHardeningTests` + Restore Drill | **Open (`GAP-004`)** |
 | قاعدة البيانات والنسخ الاحتياطية | SQL Server 2022 | SQL Port / Disk / Backups | Network / Storage | Excessive DB Permissions / Untrusted TLS / No TDE / Backup Theft / Audit Tampering | `ConnectionStringResolver` يرفض الغياب خارج Dev | `ConnectionStringResolver.cs` | `D-07` معتمد كتوجّه (`Deferred — Stage 3`): غياب هويات `Runtime`/`Migration`/`Backup`/`DBA`، TLS (`TrustServerCertificate=False`)، TDE، `SQL Audit`، `CIS Benchmark`، وRestore Drill (`GAP-011`) | حرج | متوسط | تنفيذ `GAP-011` وفق `D-07` بعد حسم الاستضافة والطبعة و`RPO`/`RTO` | فحص صلاحيات SQL + CIS + Restore Drill | **Open (`GAP-011`)** |
 | سلسلة التوريد وCI | GitHub Actions | `.github/workflows/ci.yml` | PR / Dependencies | Vulnerable NuGet / Secret Leak / Tag Hijacking | `contents: read` + `dotnet list --vulnerable` | `ci.yml` | غياب Secret Scanning، SBOM، SAST، Action SHA pinning (`SEC-SUPPLY-02`) | عالٍ | متوسط | تنفيذ `SEC-SUPPLY-02` | فحوصات CI | **Partially Mitigated** |
+
+
+## Source archive security update — 2026-12-09
+
+- تم حصر `/health/ready/details` بسياسة `PlatformAdmin` التي تتطلب جلسة MFA خارج Development؛ بقي `/health/live` عاماً وخالياً من dependency checks، و`/health/ready` يعرض status مختصراً فقط.
+- تم توحيد `If-Match` في Cart وOrders على Strong comparison حسب RFC 9110، مع اختبارات regression مضافة لم تُشغّل بعد في بيئة هذه المراجعة.
+- لم تتغير حقيقة أن الـ global IP/health rate limits محلية لكل instance؛ يلزم Edge/WAF أو تنفيذ موزع وقياس في Production.

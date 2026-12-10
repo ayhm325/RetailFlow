@@ -62,6 +62,6 @@ dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTest
 
 ## ملاحظات
 
-- لا يوجد React/TypeScript client في هذا commit.
-- قد يعمل SPA fallback فقط عند نشر `wwwroot/index.html`، لكن هذا لا يخلق Frontend source داخل repo.
+- يحتوي أرشيف المصدر بتاريخ 2026-12-09 على React/TypeScript client تحت `web/`. هذه الوثيقة تحتفظ بوصف checkout أقدم؛ لا تعتمد عبارة غياب الواجهة كحقيقة حالية.
+- قد يعمل SPA fallback عند نشر `wwwroot/index.html`. تحقق من build/publish workflow؛ وجود source في `web/` لا يثبت أن الأصول تُنشر تلقائياً داخل Product Host.
 - لا تبدأ `Production` mode محلياً دون ضبط `AllowedHosts` صريح، connection string، `Email:*`، `EmailCooldown:FingerprintKeyBase64`، `DataProtection` certificate، وإما توفير Redis أو ضبط `RateLimiting:UseRedis=false` للاختبار المحلي فقط.

@@ -1,6 +1,6 @@
 # معمارية الأمن والهوية
 
-**نطاق الوثيقة:** Product Host الأساسي في `src/` على الفرع `feature/wp-b-supply-chain` (`HEAD: 1a20b7a6d95e46837a7afdd270742c3213be1dcd`، تاريخ التحديث: `2026-12-04`). مشاريع التجارب منفصلة.
+**نطاق الوثيقة:** Product Host الأساسي في `src/`، وReact/TypeScript تحت `web/`. تحديث المصدر `2026-12-09` مبني على ZIP بلا `.git`؛ لذلك لا يمكن إثبات الفرع أو commit. التفاصيل المضافة موثقة في `Security-Implementation-Update-2026-12-09.md`.
 
 ## 0. مخططات المعمارية وتدفقات الحماية (Mermaid Diagrams)
 
@@ -99,7 +99,7 @@ flowchart TD
 - كلمة المرور تُخزّن عبر `RetailFlowPasswordHasher` بصيغة ASP.NET Core Identity V3 (PBKDF2-HMAC-SHA512 بـ `220,000` تكرار) مع توافق التجزئات القديمة `v1.` والترقية التلقائية عند الدخول، وتطبيع Unicode NFC، وإرجاع `SuccessRehashNeeded` عند مطابقة تجزئة قديمة غير مطبّعة (سواء `v1.` أو `V3`).
 - سياسة كلمات المرور المركزية (`DependencyInjection.cs` + `RetailFlowPasswordValidator.cs` + `HibpCompromisedPasswordChecker.cs`) متوافقة مع إرشادات NIST SP 800-63B-4 (`D-02`): حد أدنى `15` نقطة ترميز Unicode (`Rune`) وحد أقصى `128` نقطة ترميز (`MaxPasswordCodePoints = 128`) مع تطبيع `NFC`، دون قيود تركيب أحرف مصطنعة، مع السماح بالمسافات وUnicode، وحظر كلمات المرور الشائعة/المخترقة ومطابقات البريد والاسم والأنماط المتكررة، وفحص `HIBP` عبر `k-Anonymity` (`Add-Padding: true` ومهلة افتراضية `5000ms` وسلوك `fail-closed` عند تعطل الخدمة)، ودون انتهاء صلاحية دوري تعسفي، مع حماية قفل الحساب (`5` محاولات / `15` دقيقة).
 - تأكيد البريد الإلكتروني ومنع تعداد الحسابات (`D-03` + `D-04`): `options.SignIn.RequireConfirmedEmail = true` مفروض في `DependencyInjection.cs`؛ مسار `POST /auth/register` يعيد دائماً `200 OK` برسالة عامة غير كاشفة (`"If this address can be registered, further instructions will be sent."`) دون إصدار جلسة قبل تأكيد البريد، ويدرج `EmailConfirmation` في `EmailOutbox`، بينما يعيد البريد المكرر `null` في `AuthService.RegisterCustomerAsync` دون إنشاء حساب مكرر أو جلسة أو إغراق `EmailOutbox`.
-- التوثيق متعدد العوامل والبريد (`D-05` + `D-06`): التوثيق الثنائي عبر TOTP مفروض لـ `PlatformAdmin` (`RequireAdminMfa`، بينما `Passkeys` مؤجلة)، وتظل آلية `EmailOutbox` + `SmtpEmailSender` محفوظة حالياً.
+- التوثيق متعدد العوامل والبريد (`D-05` + `D-06`): التوثيق الثنائي عبر TOTP مفروض لـ `PlatformAdmin` (`RequireAdminMfa`، بينما `Passkeys` مؤجلة)، و`MerchantOwner` و`Customer` ما زال MFA لهما اختيارياً. تظل آلية `EmailOutbox` + `SmtpEmailSender` محفوظة حالياً؛ لا يثبت ذلك إعداد SMTP إنتاجي.
 - توحيد استجابات فشل المصادقة (`SEC-03` في `AuthEndpoints.MapFailedSignIn` + `AuthService`): جميع حالات الفشل قبل إثبات كلمة المرور أو عند القفل (`UnknownUser`, `WrongPassword`, `LockedOut`, `Inactive`, `NotAllowed`) تعيد استجابة موحدة `401 Unauthorized` (`Invalid credentials` / `Email or password is invalid.`) دون كشف حالة القفل أو التفعيل للعميل غير المصادق عليه، مع الإبقاء على `AuthSignInOutcome` الدقيق في سجلات التدقيق الداخلية، والحفاظ على تدفق `RequiresTwoFactor` (`401 Two-factor authentication required`) وتدفق `MfaEnrollmentRequired` لـ `PlatformAdmin` بعد صحة كلمة المرور. كما ينفذ `AuthService` تحققاً وهمياً (`VerifyDummyPassword`) عبر `IPasswordHasher` المسجل لتقليل التباين الزمني (`Reduced Timing Discrepancy`؛ لا يُعد ضماناً رياضياً ضد جميع هجمات التوقيت أو حالات التسجيل المكرر).
 - Cookie Authentication يصدر principal يحتوي NameIdentifier, Email, Name, Role و`store_id` عند وجوده.
 - SQL ticket store يستخدم `ITicketStore`.
@@ -122,9 +122,17 @@ flowchart TD
 
 لا تعني هذه القيم أن إدارة الجلسات كاملة؛ راجع فجوات rotation/revocation/cleanup/Data Protection في `10-open-items`.
 
+## 2A. HTTP Preconditions — Cart, Orders and Merchant Catalog (`If-Match`)
+
+- جميع `If-Match` في Cart وCustomer/Merchant Order mutation routes، وكذلك Merchant Category/Product/Inventory/Delivery-Zone mutations، تمر عبر `IfMatchHeaderParser` و`IfMatchPrecondition`؛ لا تستخدم المسارات الحالية parser نصياً يختار أول tag.
+- تُقبل Strong ETags فقط للمقارنة. Weak ETag لا يحقق الشرط (`412`)، والرأس غير القابل للتحليل يعيد `400`، وشرط التعديل الإلزامي المفقود يعيد `428`، وعدم تطابق أي Strong ETag يعيد `412`.
+- تدعم قوائم Strong ETags ويقبل `*` منفرداً عندما يكون المورد موجوداً. السلة الفارغة مورد منطقي يُمثّل بـ ETag `"empty"` حتى قبل وجود صف SQL.
+- تبقى عمليات `Idempotency-Key` المصممة لإعادة نفس النتيجة بعد فقد الاستجابة تُجري replay lookup قبل تقييم ETag؛ لا تغيّر هذا الترتيب دون تعديل عقد idempotency واختبار concurrency.
+- الدليل: `IfMatchHeaderParser.cs`, `IfMatchPrecondition.cs`, `CartService.cs`, `OrderService.cs`, `MerchantCatalogService.cs`, `MerchantStoreService.cs`, `CustomerOrderEndpoints.cs`, `MerchantEndpoints.cs`؛ راجع `CartConcurrencyTests`, `MerchantCatalogConcurrencyTests`, و`FailedDeliveryApiAndServiceTests`.
+
 ## 3. Authorization and tenant boundary
 
-- Policies مسجلة: `Customer`, `MerchantOwner`, `PlatformAdminEnrollment` (يتطلب دور `PlatformAdmin` فقط لإتمام التسجيل الأولي لـ MFA)، و`PlatformAdmin` (يتطلب دور `PlatformAdmin` + `mfa_enrolled=true` + `amr=mfa` عند تفعيل `PlatformSecurity:RequireAdminMfa`).
+- Policies مسجلة: `Customer`, `MerchantOwner`, `PlatformAdminEnrollment` (يتطلب دور `PlatformAdmin` فقط لإتمام التسجيل الأولي لـ MFA)، و`PlatformAdmin` (يتطلب دور `PlatformAdmin` + `mfa_enrolled=true` + `amr=mfa` عند تفعيل `PlatformSecurity:RequireAdminMfa`). `Customer` و`MerchantOwner` لا يزالان Role-only في التنفيذ الحالي؛ سياسة `D-05` المعتمدة تفرض MFA لجميع الأدوار لكنها **Deferred — Stage 3**، فلا يجوز وصفها كميزة مطبقة.
 - فصل **حالة الحساب** عن **مستوى توثيق الجلسة**: `RetailFlowClaimsPrincipalFactory` يصدر `mfa_enrolled` فقط من حالة قاعدة البيانات (`TwoFactorEnabled` وحالة `Enabled` أو `ReplacementPending`) ولا يصدر `amr=mfa` تلقائياً؛ يُصدر `amr=mfa` فقط عبر `AuthService.SignInSessionAsync` بعد نجاح TOTP أو Recovery Code أو تفعيل MFA، ويحافظ `SecurityStampValidatorOptions.OnRefreshingPrincipal` (`ValidationInterval = TimeSpan.Zero`) على `amr=mfa` فقط إذا كانت الجلسة الأصلية تحمله بالفعل وبقي الحساب مسجلاً بـ MFA.
 - تفعيل MFA أو استبدال أداة المصادقة أو تعطيلها أو إعادة توليد Recovery Codes يحدّث `SecurityStamp` ويبطل بقية الجلسات على الخادم في `SessionTickets` (`SqlSessionTicketStore`).
 - **حماية `RoleClaimType` والتحقق من `SecurityStamp` (`WP-02`):** يحجز `ScopedUserStore` (`AddClaimsAsync`, `RemoveClaimsAsync`, `ReplaceClaimAsync`) و`ScopedRoleStore` (`AddClaimAsync`, `RemoveClaimAsync` المسجل عبر `.AddRoleStore<ScopedRoleStore>()`) نوع الـ Claim المحدد في `IdentityOptions.ClaimsIdentity.RoleClaimType` لعضوية الأدوار فقط. يتحقق `RetailFlowCookieEvents.ValidatePrincipal` **قبل** `SecurityStampValidator` وAuthorization (عبر `PersistedRoleClaimCollisionGuard`) و`SqlSessionTicketStore` عند الإصدار والتجديد المقيد بنطاق (`SessionRenewalRejectedException`) من خلو `AspNetUserClaims` و`AspNetRoleClaims` من تصادمات `RoleClaimType` ومن تطابق `SecurityStampClaimType` مع القيمة المخزنة (Fail-Closed)، مع إبقاء تعدد أدوار المتجر (`Customer` أو `MerchantOwner` أو كليهما بأولوية `MerchantOwner` وعزل `PlatformAdmin`) وفق `A2-D1 Alternative 2` وتجديد المسارات العامة غير المقيدة بنطاق مقيداً بـ `AbsoluteExpiresAtUtc` وفق `A2-D2 Option 1`.
@@ -151,13 +159,15 @@ flowchart TD
 - **محدد المعدل العام حسب IP (`PartitionedRateLimiter`):**
   - محدد نافذة ثابتة في الذاكرة لكل App Instance.
   - Defaults: `PermitLimit=120`, `AuthPermitLimit=20` للمسارات الحساسة (`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/confirm-email`, `/auth/resend-confirmation`, `/auth/2fa/`), `WindowSeconds=60`, `QueueLimit=0`.
-  - `/health*` معفى.
+  - `/health/live` فقط معفى من Global Rate Limiter لأنه probe process-only. بقية `/health/*` عليها Fixed Window In-Memory limiter افتراضياً (`30` طلباً / `60s` / IP). `/health/ready` يعيد status مختصراً، و`/health/ready/details` يتطلب `PlatformAdmin` مع MFA خارج Development.
   - Requests ذات مسار `/api/stores/{slug}` تقسّم على `slug + IP` (مع بادئة `auth:` للمسارات الحساسة)؛ بقية الطلبات على `IP`.
   - Status 429 مع `Retry-After` وProblemDetails وتسجيل `Audit: RateLimitExceeded`.
 
 - **حماية رسائل المصادقة (`WP-SEC01-C` — `ADR-008` و`F-06` — `ADR-009`):** لعمليات `RequestPasswordResetAsync` و`RequestEmailConfirmationAsync`، يُفرض cooldown مزدوج مدعوم بـ SQL Server (`dbo.EmailCooldownReservations`) عبر `SqlEmailCooldownStore.TryReserveAndEnqueueOutboxAsync` مع إدراج رسالة في `dbo.EmailOutboxMessages` **ضمن نفس معاملة `ReadCommitted` واحدة**، بمهلة افتراضية `60` ثانية، وفق ساعة SQL Server (`SYSUTCDATETIME()`) وبأقفال `sys.sp_getapplock` (`1000` مللي ثانية) وبصمات HMAC-SHA256 (`EmailCooldown:FingerprintKeyBase64` بطول `64` بايت)، دون تخزين بريد نصي أو توكنات في الجدول أو السجلات، مع حد أدنى زمني `100ms` عبر `TimeProvider` في `AuthService` وعامل خلفي (`EmailOutboxBackgroundService` / `EmailOutboxProcessor`) يولّد التوكن عند الإرسال بعد التحقق من عزل المستأجر و`SecurityStampHash`.
 
 ## 6. HTTP hardening
+
+- **Health diagnostics (`SRC-SEC-01/02`, 2026-12-09):** `/health/live` عام وبلا فحوص dependencies؛ `/health/ready` عام وبنص `Healthy`/`Degraded`/`Unhealthy` فقط؛ `/health/ready/details` يحمل `IdentityScopeMetadata(Platform)` حتى يستطيع `RetailFlowCookieEvents` التحقق من هوية PlatformAdmin عبر `ScopedUserStore`، ثم يتطلب `RequireAuthorization("PlatformAdmin")` (بما فيه MFA خارج Development). جميع Health probes ما عدا liveness محدودة حسب IP على كل instance، لذلك لا يغني هذا عن Edge/WAF limits الموزعة.
 
 - Forwarded Headers قبل HTTPS/HSTS.
 - في Production: ExceptionHandler وHSTS.
@@ -166,7 +176,13 @@ flowchart TD
 - Host filtering يتطلب `AllowedHosts` صريحاً خارج Development ويرفض wildcard/قيم مفتوحة.
 - OpenAPI mapped في Development فقط.
 
-## 7. مراجعة تجزئة كلمات المرور وفحص الاختراق (`D-02`)
+## 7. Cart concurrency preconditions (RFC 9110)
+
+- Cart, Customer/Merchant Orders, Merchant Catalog (Category/Product/Inventory) وDelivery-Zone endpoints تستخدم `IfMatchHeaderParser` المشترك، مع Strong Comparison فقط؛ Weak ETag لا يطابق. يمكن تقديم أكثر من Strong ETag ويكفي تطابق أحدها، و`*` قيمة wildcard مستقلة. الرأس غير الصالح يعيد `400`; عدم تطابق التمثيل الحالي يعيد `412`.
+- السلة الافتراضية الفارغة تمثل مورداً منطقياً وتعيد ETag `"empty"` حتى قبل وجود صف SQL؛ لذلك يطابق هذا الوسم تمثيل السلة الفارغة، كما ينجح wildcard طالما التمثيل المنطقي موجود.
+- `CartService` يستعمل `IfMatchPrecondition` بدلاً من فك النص الخام، بينما تظل عمليات التزامن داخل معاملة SQL. انظر اختبار `CartIfMatch_UsesStrongComparisonAndVirtualEmptyCartEtag`.
+
+## 8. مراجعة تجزئة كلمات المرور وفحص الاختراق (`D-02`)
 
 التنفيذ الحالي في `RetailFlowPasswordHasher` يستخدم ASP.NET Core Identity V3 (`PBKDF2-HMAC-SHA512` بـ `220,000` تكرار) مع توافق التجزئات القديمة `v1.{Iterations}.{Salt}.{Hash}` (`PBKDF2-HMAC-SHA256` بـ `310,000..1,000,000` تكرار) وتطبيع `NFC`، وإرجاع `SuccessRehashNeeded` عند التحقق من تجزئة قديمة غير مطبّعة (`v1.` أو `V3`) لترقيتها تلقائياً عند أول دخول ناجح. ويفرض `RetailFlowPasswordValidator` نطاق `15..128` نقطة ترميز Unicode (`Rune`)، كما يتحقق `HibpCompromisedPasswordChecker` من كلمات المرور عبر HIBP Online k-Anonymity (`Add-Padding: true`، مهلة افتراضية `5s`، فشل مغلق `ServiceUnavailable`).
 

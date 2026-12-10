@@ -153,11 +153,12 @@ describe('DES-02 Customer Journey (Cart, Checkout, Orders, Details, Cancel)', ()
 
     render(
       <AppPreferencesContext.Provider value={enPrefs}>
-        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={onNavigate} />
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={onNavigate} step="checkout" />
       </AppPreferencesContext.Provider>
     );
 
     await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0791234567' } });
     fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { value: 'Amman, Street 1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
 

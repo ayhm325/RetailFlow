@@ -1,10 +1,20 @@
 # WP-00 — Frontend Deep Audit
 
-- **Status:** Verified pre-implementation baseline
+> **Historical snapshot — 2026-12-05; reconciled against source archive 2026-12-09:** The detailed sections below preserve evidence from the pre-frontend checkout at `2c014d8` only. They are **not** the current state. The current archive contains React/TypeScript/Vite under `web/`, Vitest tests, and active frontend build/typecheck/lint gates in CI. Product Host browser E2E remains conditional and deployment of built assets into Production `wwwroot/` is not proven. Re-run the component, accessibility, browser, and ASVS assessments against `web/` before making a conformance claim.
+
+- **Status:** Historical pre-implementation baseline — superseded for current source inventory
 - **Audit date:** 2026-12-05
 - **Repository evidence:** `main` at `2c014d80092560b6f7960c52a1e8961866b55e24`
 - **Scope:** documentation-only audit of the frontend currently present in this repository, its intended host boundary, and the API/security contracts a future SPA must consume.
 - **Non-scope:** no application, dependency, CI, or configuration changes; no claim of production readiness, ASVS conformance, WCAG conformance, or measured browser performance.
+
+## Current source-archive reconciliation — 2026-12-09
+
+- Frontend source is present under `web/` (React, TypeScript, Vite, CSS/Tailwind and shared components/pages); `ClientApp/` is not the current project path.
+- `web/src/api/client.ts` centralizes same-origin credentials and `X-CSRF: 1` for unsafe requests. Unit/component tests exist under `web/src/**/*.test.*`.
+- `.github/workflows/ci.yml` runs Node 24 `npm ci`, typecheck, ESLint, Vitest, and Vite build. Product Host Playwright/Axe E2E remains conditional on `PLAYWRIGHT_E2E_ENABLED` and configured staging credentials/URL.
+- `ProductHostExtensions` only serves the SPA when built assets are available under `wwwroot/`; the archive alone does not prove the Production deployment/publish pipeline copies `web/dist` to that location.
+- Security status, changes, and unresolved production gates are tracked in [Security-Implementation-Update-2026-12-09.md](../06-security/Security-Implementation-Update-2026-12-09.md). The remainder of this file is retained as a historical pre-implementation assessment and must not be treated as current frontend findings.
 
 ## Executive summary
 

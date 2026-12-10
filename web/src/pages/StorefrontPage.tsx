@@ -1,53 +1,85 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Package, RotateCcw } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Heart, Package, RotateCcw, Store, Truck } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type {
   AuthenticatedUserDto,
   CatalogCategoryDto,
   CatalogProductDetailsDto,
+  CatalogProductSummaryDto,
   CatalogProductsResponse,
   CatalogSort,
   PublicStoreIdentityDto,
+  StoreBrandDto,
 } from '@/api/contracts';
 import { customerApi, storePublicApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { ProductDetailsDialog } from '@/components/storefront/ProductDetailsDialog';
 import { StoreDiscoveryBar } from '@/components/storefront/StoreDiscoveryBar';
+import { StoreCategoryShowcase } from '@/components/storefront/StoreCategoryShowcase';
+import { ProductCompareBar } from '@/components/storefront/ProductCompareBar';
 import { StoreIntroduction } from '@/components/storefront/StoreIntroduction';
 import { StoreProductCard } from '@/components/storefront/StoreProductCard';
+import { NexaHomeArrivals } from '@/components/storefront/NexaHomeArrivals';
+import { NexaHomeDeals } from '@/components/storefront/NexaHomeDeals';
+import { NexaHomeBrandRail } from '@/components/storefront/NexaHomeBrandRail';
+import { NexaCampaignBanner } from '@/components/storefront/NexaCampaignBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
+import { isNexaCoreStore } from '@/lib/store-brand';
+import { rememberProductImage, useRecentProducts, useSavedProducts } from '@/state/saved-products';
+import { notifyCartUpdated } from '@/state/store-events';
+import { useCompareProducts } from '@/state/compare-products';
+import { addGuestCartItem } from '@/state/guest-cart';
 
 interface StorefrontPageProps {
   slug: string;
   store: PublicStoreIdentityDto | null;
   user: AuthenticatedUserDto | null;
   onNavigate: (to: string) => void;
+  locationSearch?: string;
 }
 
-export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPageProps) {
+export function StorefrontPage({ slug, store, user, onNavigate, locationSearch = '' }: StorefrontPageProps) {
   const { isAr, locale } = useAppPreferences();
   const [categories, setCategories] = useState<CatalogCategoryDto[]>([]);
   const [products, setProducts] = useState<CatalogProductsResponse | null>(null);
-  const [search, setSearch] = useState('');
-  const [categorySlug, setCategorySlug] = useState<string>('all');
+  const initialParams = new URLSearchParams(locationSearch);
+  const [search, setSearch] = useState(() => initialParams.get('search') ?? '');
+  const rootCategories = categories.filter(category => !category.parentCategoryId);
+  const savedProducts = useSavedProducts(slug);
+  const recentProducts = useRecentProducts(slug);
+  const [categorySlug, setCategorySlug] = useState<string>(() => initialParams.get('category') ?? 'all');
   const [sort, setSort] = useState<CatalogSort>('newest');
   const [page, setPage] = useState(1);
   const [settledKey, setSettledKey] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
+  const [homeCatalogLoadFailed, setHomeCatalogLoadFailed] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [detail, setDetail] = useState<CatalogProductDetailsDto | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
+  const compared = useCompareProducts(slug);
+  const [dealProducts, setDealProducts] = useState<CatalogProductSummaryDto[]>([]);
+  const [brands, setBrands] = useState<StoreBrandDto[]>([]);
+  const [compareNotice, setCompareNotice] = useState<string | null>(null);
   const catalogSectionRef = useRef<HTMLDivElement | null>(null);
 
   const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${reloadTick}`;
   const loading = settledKey !== queryKey;
+
+  useEffect(() => {
+    const targetId = window.location.hash.slice(1);
+    if (!targetId) return;
+    const target = document.getElementById(targetId) ?? document.getElementById('rf-product-list');
+    if (target) {
+      window.requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  }, [categories, settledKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,6 +93,21 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
       });
     return () => controller.abort();
   }, [slug]);
+
+  useEffect(() => {
+    if (!isNexaCoreStore(store, slug)) return;
+    const controller = new AbortController();
+    Promise.all([
+      storePublicApi.getProducts(slug, { page: 1, pageSize: 10, onSale: true, sort: 'discount' }, controller.signal).catch(() => null),
+      storePublicApi.getBrands(slug, controller.signal).catch(() => []),
+    ]).then(([dealResult, brandResult]) => {
+      if (controller.signal.aborted) return;
+      setDealProducts(dealResult?.items ?? []);
+      setBrands(brandResult);
+      (dealResult?.items ?? []).forEach(item => rememberProductImage(slug, item));
+    });
+    return () => controller.abort();
+  }, [slug, store]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,11 +126,16 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
       .then(res => {
         if (!controller.signal.aborted) {
           setProducts(res);
+          res.items.forEach(item => rememberProductImage(slug, item));
           setError(null);
+          setHomeCatalogLoadFailed(false);
         }
       })
       .catch(err => {
-        if (!controller.signal.aborted) setError(err as ApiError);
+        if (!controller.signal.aborted) {
+          setError(err as ApiError);
+          setHomeCatalogLoadFailed(!search.trim() && categorySlug === 'all' && page === 1);
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setSettledKey(queryKey);
@@ -92,8 +144,15 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
   }, [slug, page, search, categorySlug, sort, reloadTick, queryKey]);
 
   const handleAddToCart = async (productId: string) => {
+    const productSummary = products?.items.find(item => item.id === productId) ?? dealProducts.find(item => item.id === productId);
+    if (productSummary) recentProducts.add(productSummary);
     if (!user) {
-      onNavigate(`/s/${encodeURIComponent(slug)}/auth`);
+      if (productSummary) {
+        addGuestCartItem(slug, productSummary, 1);
+        setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Item added to cart.');
+        setRecentlyAddedId(productId);
+        window.setTimeout(() => setRecentlyAddedId(prev => (prev === productId ? null : prev)), 2200);
+      }
       return;
     }
     setAddingId(productId);
@@ -101,6 +160,7 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
     setError(null);
     try {
       await customerApi.upsertCartItem(slug, { productId, quantity: 1 });
+      notifyCartUpdated(slug);
       setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Item added to cart.');
       setRecentlyAddedId(productId);
       window.setTimeout(() => {
@@ -108,19 +168,30 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
       }, 2200);
     } catch (err) {
       setError(err as ApiError);
+      setHomeCatalogLoadFailed(false);
     } finally {
       setAddingId(null);
     }
   };
 
   const openDetails = async (productId: string) => {
+    const summary = products?.items.find(item => item.id === productId);
+    if (summary) recentProducts.add(summary);
     try {
       const res = await storePublicApi.getProductDetails(slug, productId);
       setGalleryIndex(0);
       setDetail(res);
     } catch (err) {
       setError(err as ApiError);
+      setHomeCatalogLoadFailed(false);
     }
+  };
+
+  const openProductPage = (productId: string) => {
+    const summary = products?.items.find(item => item.id === productId)
+      ?? recentProducts.products.find(item => item.id === productId);
+    if (summary) recentProducts.add(summary);
+    onNavigate(`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`);
   };
 
   const clearFilters = () => {
@@ -130,22 +201,48 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
     setPage(1);
   };
 
-  const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || sort !== 'newest');
+  const toggleCompare = (product: CatalogProductSummaryDto) => {
+    setCompareNotice(null);
+    if (!compared.isCompared(product.id) && compared.count >= 4) {
+      setCompareNotice(isAr ? 'يمكنك مقارنة 4 منتجات كحد أقصى.' : 'You can compare up to 4 products at a time.');
+      return;
+    }
+    compared.toggle(product);
+  };
 
+  const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || sort !== 'newest');
+  const isNexaCore = isNexaCoreStore(store, slug);
+  const showHomeSections = !search.trim() && categorySlug === 'all' && page === 1;
+  const showErrorBanner = !isNexaCore || !showHomeSections || !homeCatalogLoadFailed;
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-8">
-      {store && (
+    <main className={`rf-storefront-page mx-auto ${isNexaCore ? 'rf-storefront-page--nexacore' : 'space-y-7 sm:space-y-9'}`}>
+      {store && showHomeSections && (
         <StoreIntroduction
           store={store}
           isAr={isAr}
           locale={locale}
           totalCount={products?.totalCount}
-          onBrowseCatalog={() => catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
+          onBrowseCatalog={() => onNavigate(`/s/${encodeURIComponent(slug)}/shop`)}
         />
       )}
 
-      <ApiErrorBanner error={error} />
-      {error && (
+      {isNexaCore && showHomeSections && (
+        <NexaCampaignBanner
+          isAr={isAr}
+          onBrowseDeals={() => onNavigate(`/s/${encodeURIComponent(slug)}/deals`)}
+        />
+      )}
+
+      {!isNexaCore && store && (store.deliveryEnabled || store.pickupEnabled || store.contactPhone || store.contactEmail) && (
+        <section className="rf-store-benefits" aria-label={isAr ? 'معلومات وخدمات المتجر' : 'Store services'}>
+          {store.deliveryEnabled && <div className="rf-store-benefit"><span><Truck className="size-4" /></span><div><b>{isAr ? 'خيارات توصيل' : 'Delivery options'}</b><small>{isAr ? 'تعرّف على مناطق ورسوم التوصيل أثناء إتمام الطلب.' : 'Delivery areas and fees are shown during checkout.'}</small></div></div>}
+          {store.pickupEnabled && <div className="rf-store-benefit"><span><Store className="size-4" /></span><div><b>{isAr ? 'الاستلام من المتجر' : 'Store pickup'}</b><small>{isAr ? 'اختر الاستلام عند توفره ضمن خيارات الطلب.' : 'Choose pickup when it is available in order options.'}</small></div></div>}
+          {(store.contactPhone || store.contactEmail) && <div className="rf-store-benefit"><span><Heart className="size-4" /></span><div><b>{isAr ? 'تواصل مباشر' : 'Direct contact'}</b><small>{isAr ? 'بيانات التواصل متاحة في أسفل الصفحة.' : 'Store contact details are available in the footer.'}</small></div></div>}
+        </section>
+      )}
+
+      {showErrorBanner && <ApiErrorBanner error={error} />}
+      {error && showErrorBanner && (
         <div>
           <Button
             size="sm"
@@ -182,11 +279,74 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
         </div>
       )}
 
-      <div ref={catalogSectionRef} className="space-y-6">
+      {showHomeSections && categories.length > 0 && (
+        <StoreCategoryShowcase
+          categories={rootCategories}
+          products={products?.items ?? []}
+          isAr={isAr}
+          isNexaCore={isNexaCore}
+          onSelect={nextSlug => {
+            setCategorySlug(nextSlug);
+            setPage(1);
+            catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/shop`)}
+        />
+      )}
+
+      {isNexaCore && showHomeSections && dealProducts.length > 0 && (
+        <NexaHomeDeals
+          products={dealProducts}
+          isAr={isAr}
+          locale={locale}
+          slug={slug}
+          addingId={productId => addingId === productId}
+          recentlyAddedId={productId => recentlyAddedId === productId}
+          isSaved={productId => savedProducts.isSaved(productId)}
+          isCompared={productId => compared.isCompared(productId)}
+          onToggleSaved={savedProducts.toggle}
+          onToggleCompare={toggleCompare}
+          onOpenProduct={openProductPage}
+          onQuickView={openDetails}
+          onAddToCart={handleAddToCart}
+          onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/deals`)}
+        />
+      )}
+
+      {isNexaCore && showHomeSections && brands.length > 0 && (
+        <NexaHomeBrandRail
+          brands={brands}
+          isAr={isAr}
+          onOpenBrand={brandSlug => onNavigate(`/s/${encodeURIComponent(slug)}/brand/${encodeURIComponent(brandSlug)}`)}
+          onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/brands`)}
+        />
+      )}
+
+      {isNexaCore && showHomeSections && sort === 'newest' && products?.items.length ? (
+        <NexaHomeArrivals
+          products={products.items}
+          isAr={isAr}
+          locale={locale}
+          slug={slug}
+          isAdding={productId => addingId === productId}
+          isRecentlyAdded={productId => recentlyAddedId === productId}
+          isSaved={productId => savedProducts.isSaved(productId)}
+          onToggleSaved={savedProducts.toggle}
+          onOpenProduct={openProductPage}
+          onAddToCart={handleAddToCart}
+          onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/new-arrivals`)}
+        />
+      ) : null}
+
+      <div ref={catalogSectionRef} id="rf-product-list" className="rf-store-catalog space-y-5">
+        {compareNotice && (
+          <p role="status" className="rf-compare-notice">{compareNotice}</p>
+        )}
+
         <StoreDiscoveryBar
           isAr={isAr}
           locale={locale}
-          categories={categories}
+          categories={rootCategories}
           categorySlug={categorySlug}
           onCategoryChange={nextSlug => {
             setCategorySlug(nextSlug);
@@ -208,7 +368,7 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
         />
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+          <div className="rf-product-grid">
             {[1, 2, 3, 4, 5, 6].map(n => (
               <div
                 key={n}
@@ -251,7 +411,7 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
           </Card>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+            <div className="rf-product-grid">
               {products.items.map(item => (
                 <StoreProductCard
                   key={item.id}
@@ -260,7 +420,14 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
                   locale={locale}
                   isAdding={addingId === item.id}
                   isRecentlyAdded={recentlyAddedId === item.id}
+                  isSaved={savedProducts.isSaved(item.id)}
+                  onToggleSaved={savedProducts.toggle}
                   onOpenDetails={openDetails}
+                  onQuickView={openDetails}
+                  onOpenPage={openProductPage}
+                  productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`}
+                  isCompared={compared.isCompared(item.id)}
+                  onToggleCompare={toggleCompare}
                   onAddToCart={handleAddToCart}
                 />
               ))}
@@ -300,6 +467,27 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
         )}
       </div>
 
+      {recentProducts.products.length > 0 && (
+        <section className="rf-recently-viewed space-y-4" aria-labelledby="rf-recently-viewed-title">
+          <div className="rf-discovery__heading">
+            <div><p className="rf-discovery__eyebrow">{isAr ? 'تابع من حيث توقفت' : 'PICK UP WHERE YOU LEFT OFF'}</p><h2 id="rf-recently-viewed-title" className="rf-discovery__title">{isAr ? 'شاهدتها مؤخراً' : 'Recently viewed'}</h2></div>
+          </div>
+          <div className="rf-product-grid">
+            {recentProducts.products.map(item => (
+              <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingId === item.id} isRecentlyAdded={recentlyAddedId === item.id} isSaved={savedProducts.isSaved(item.id)} onToggleSaved={savedProducts.toggle} onOpenDetails={openDetails} onQuickView={openDetails} onOpenPage={openProductPage} productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`} onAddToCart={handleAddToCart} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <ProductCompareBar
+        items={compared.products}
+        isAr={isAr}
+        locale={locale}
+        onRemove={compared.remove}
+        onClear={() => { compared.clear(); setCompareNotice(null); }}
+      />
+
       <ProductDetailsDialog
         detail={detail}
         galleryIndex={galleryIndex}
@@ -309,6 +497,8 @@ export function StorefrontPage({ slug, store, user, onNavigate }: StorefrontPage
         isAdding={Boolean(detail && addingId === detail.id)}
         isAr={isAr}
         locale={locale}
+        isSaved={Boolean(detail && savedProducts.isSaved(detail.id))}
+        onToggleSaved={detail => savedProducts.toggle({ id: detail.id, categoryId: detail.categoryId, categoryName: detail.categoryName, categorySlug: detail.categorySlug, name: detail.name, price: detail.price, currencyCode: detail.currencyCode, primaryImageUrl: [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)[0]?.imageUrl ?? null, isAvailable: detail.isAvailable })}
       />
     </main>
   );

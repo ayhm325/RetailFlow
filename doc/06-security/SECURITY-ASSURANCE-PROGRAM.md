@@ -1,12 +1,22 @@
 # RetailFlow Security Assurance Program (Governance & Lifecycle)
 
-**Program Version:** `1.2.1` (Stage 0, Stage 1 & Stage 2 Formally Closed — Stage 3 Wave 1 Merged; Wave 2 Controls `D-01`–`D-04` + Merchant Audit Implemented Locally on `feature/wp-b-supply-chain`)<br>
+
+> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+
+## 2026-12-09 source archive evidence addendum
+
+The current source hardening is recorded in [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). It covers protected detailed Health diagnostics, readiness rate limiting, strict If-Match semantics across mutable HTTP resources, and web npm audit/SBOM/CodeQL JS/TS. Tests are present but awaiting execution on the pinned SDK/toolchain. This program's target remains a goal, not a certification: **Production sign-off remains withheld** until the listed live operational, browser, authorization, load, and privacy evidence is supplied. Historical branch and run identifiers in this program do not prove the current ZIP was built or tested.
+
+---
+
+
+**Program Version:** `1.2.3` (Source archive security hardening update, 2026-12-09)<br>
 **Repository:** `ayhm325/RetailFlow`
-**Branch / Baseline Commit:** `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`<br>
+**Current source provenance:** `RetailFlow-Audit.zip` (uploaded 2026-12-09; ZIP contains no `.git`, therefore no branch/commit SHA can be asserted)<br>
 **Runtime Baseline:** `.NET 10` (`SDK 10.0.404` in `global.json`) / `ASP.NET Core 10` / `EF Core 10` (`10.0.15`) / `SQL Server 2022`
 **Governing Engineering Methodology:** `RetailFlow Engineering Methodology v1.3` (operational summary in [RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md](../05-data/RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md#L73-L120); standalone PDF maintained outside the repository)
 **Approved Security Target:** **OWASP ASVS `5.0.0` — Level 2** *(with selective Level 3 controls where justified by threat model and business risk)*  
-**Last Updated:** `2026-12-04`
+**Last Updated:** `2026-12-09`
 
 ---
 
@@ -29,7 +39,7 @@ The RetailFlow Security Assurance Program establishes a durable, evidence-driven
   - Product Host (`src/RetailFlow.Api`, `RetailFlow.Application`, `RetailFlow.Domain`, `RetailFlow.Infrastructure`).
   - Product test suites (`tests/RetailFlow.Api.IntegrationTests`, `tests/RetailFlow.Domain.UnitTests`).
   - CI/CD security controls (`.github/workflows/ci.yml`), configuration, EF Core migrations, SQL Server 2022 security, and operational readiness gates.
-  - Future Same-Origin React SPA (`wwwroot/`) when implemented under [ADR-007](../02-architecture/adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md).
+  - Current React/TypeScript source under `web/`, plus the Same-Origin Product Host integration and browser behavior. The archive contains `web/`; it does not by itself prove that the built assets are published into `wwwroot/` in Production.
 - **Out of Scope (Non-Product / Experimental):**
   - `experiments/IdentitySpike/` and `experiments/SessionTransportSpike/` are PoCs and are **never** treated as Product Host security evidence.
   - Third-party OAuth/OIDC federation, stateless JWT APIs, and WebRTC are out of current architectural scope unless introduced by an accepted ADR.
@@ -50,7 +60,7 @@ The RetailFlow Security Assurance Program establishes a durable, evidence-driven
 
 ## Section 2 — System Scope and Security Boundaries
 
-All system states below are grounded in actual repository inspection on `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`, updated `2026-12-04`):
+The table below is a reconciled summary using the uploaded 2026-12-09 source archive. Earlier branch/commit-specific statuses remain historical and must not be interpreted as proof about this ZIP:
 
 | Component / Boundary | Current Status | Evidence Anchor |
 |---|---|---|
@@ -65,7 +75,7 @@ All system states below are grounded in actual repository inspection on `feature
 | **Data Protection (`DataProtectionKeys`)** | **Implemented in Code** *(Production X.509 cert provisioning & rotation ops pending)* | `DataProtectionSetup.cs`, `GAP-004` |
 | **Rate Limiting & Abuse Prevention** | **Implemented in Code (Live Redis Pending)** *(`RedisAccountRateLimiter` via `StackExchange.Redis` 3.5.0, atomic Lua sliding window + TTL, HMAC-SHA256 keys, `Retry-After`, fail-closed `503` in Production; `InMemoryAccountRateLimiter` only when `UseRedis=false` or non-Production without Redis; live Redis server not tested locally)* | `RedisAccountRateLimiter.cs`, `InMemoryAccountRateLimiter.cs`, `DependencyInjection.cs`, `RetailFlowExceptionHandler.cs`, [SEC-CODE-03-Rate-Limiting-Architecture-Decision.md](./SEC-CODE-03-Rate-Limiting-Architecture-Decision.md) |
 | **CI/CD & Software Supply Chain** | **Implemented (Wave 1 + WP-B Local)** *(NuGet JSON vuln scan clean including `StackExchange.Redis` `3.5.0`, Gitleaks, CodeQL C#, CycloneDX SBOM, Action SHA pinning, `packages.lock.json` in `Api`/`Infrastructure`/`IntegrationTests`)* | `.github/workflows/ci.yml`, `.github/workflows/security-supply-chain.yml`, [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md) |
-| **React Frontend (Same-Origin SPA)** | **Planned / Not Yet Applicable** *(No `.tsx`/`.ts`/`.jsx`/`.js` frontend source in repo)* | [Repository-Baseline.md](../00-governance/Repository-Baseline.md), [ADR-007](../02-architecture/adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md), `GAP-006` |
+| **React Frontend (Same-Origin SPA)** | **Source Implemented under `web/`; Product Host artifact/deployment and browser contract verification Pending** | `web/package.json`, `web/package-lock.json`, `web/src/`, `.github/workflows/ci.yml`, `GAP-006` |
 | **Production Infrastructure & Monitoring** | **Unknown / Operational Pending** *(No deployment manifests, OTLP/SIEM, or restore drills in repo)* | `GAP-011`, `GAP-015`, `GAP-018` |
 
 ---
@@ -87,7 +97,7 @@ Applicability and Verification are **strictly independent dimensions**.
 
 ### 4.1 Applicability Disposition
 - **`Applicable`**: Requirement applies to RetailFlow's current architecture and scope.
-- **`Conditional`**: Requirement applies only if a specific capability, technology, or deployment model is active (e.g., future React SPA, binary file upload, OAuth/OIDC).
+- **`Conditional`**: Requirement applies only if a specific capability, technology, or deployment model is active (e.g., browser delivery of the current React/TypeScript client under `web/`, binary file upload, OAuth/OIDC).
 - **`Not Applicable`**: Requirement is outside RetailFlow's architecture with documented rationale (e.g., WebRTC `V17`, stateless JWT `V9`).
 - **`Undetermined`**: Applicability requires further architectural or operational investigation.
 
@@ -240,3 +250,18 @@ Every significant security recommendation must state: (1) source, (2) exact vers
 6. Community material as supplementary context only.
 
 Never cite a source merely for keyword overlap; evidence must directly support the exact security claim.
+
+
+## Section 9 — Source Archive Reconciliation (2026-12-09)
+
+The uploaded ZIP is the evidence baseline for this package update. It has no `.git` directory, so this reconciliation deliberately does not claim a commit SHA or GitHub CI status.
+
+| Area | Current source evidence | Verification / remaining work |
+|---|---|---|
+| React/TypeScript | `web/` contains the current client source, package manifest and lockfile. | Re-map ASVS and run browser E2E/Axe against the actual Product Host; prove publish-to-`wwwroot` deployment behavior. |
+| Detailed health diagnostics | `/health/ready/details` carries Platform identity-scope metadata and `PlatformAdmin` authorization; public readiness returns a coarse status. | Tests were added/updated but not executed in this environment. |
+| HTTP conditional updates | Cart, customer/merchant order, category, product, inventory and delivery-zone mutations use shared `IfMatchHeaderParser` / `IfMatchPrecondition` semantics. | Run the full SQL Server integration suite; verify consumers send strong ETags. |
+| Supply chain | Workflow source includes npm audit, Web CycloneDX SBOM, CodeQL C# and CodeQL JavaScript/TypeScript. | GitHub Actions execution and artifact/alert review are pending. |
+| Production operations | Data Protection certificates, SQL least privilege/TLS/TDE/restore, Redis topology, SMTP, OTLP/SIEM, WAF/Proxy and load evidence are not supplied by the archive. | Complete deployment-specific evidence and sign-off; source-only review cannot close these gates. |
+
+**Assurance decision:** the approved ASVS 5.0.0 Level 2 objective remains a target, not a certification or a completed verification assertion. Production security sign-off remains blocked until applicable tests, live infrastructure checks, and the updated ASVS requirement mapping are complete.

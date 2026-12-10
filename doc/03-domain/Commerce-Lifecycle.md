@@ -106,7 +106,7 @@ stateDiagram-v2
 ## 3. عملية Checkout ومعالجة Idempotency
 
 1. قراءة `Cart` الحالية وبناء `cartSignature` (`ProductId:Quantity` مرتبة).
-2. حساب `SHA-256` `RequestHash` من المتجر والعميل ونمط التنفيذ ومنطقة/عنوان التوصيل و`cartSignature`.
+2. حساب `SHA-256` `RequestHash` من المتجر والعميل ونمط التنفيذ ومنطقة/عنوان التوصيل ورقم هاتف التواصل و`cartSignature`.
 3. إدراج `CheckoutRequest` بحالة `InProgress` مع `ClaimToken` و`LeaseExpiresAtUtc` (`60s`) و`ExpiresAtUtc` (`24h`) في `SaveChangesAsync` أولى.
 4. عند تعارض المفتاح الفريد (`UX_CheckoutRequests_StoreId_CustomerId_IdempotencyKey`):
    - إذا انتهى `ExpiresAtUtc` ولم يعد هناك Lease نشط، يُسترد السجل ذرياً كعملية جديدة.
@@ -129,3 +129,14 @@ stateDiagram-v2
   - `Damaged` / `Lost`: ينفذ `WriteOffReservation` مع تسجيل `InventoryAdjustment` (`WriteOffDamaged` / `WriteOffLost`) إذا كان الطلب `Cancelled`، أو يُبقيها `ReturnPending` حتى التسوية النهائية.
 - **تحصيل الدفع (`CollectCodPayment`):** يثبت الحجز (`CommitReservation` -> `Committed`) ويحول `PaymentStatus = Collected` و`OrderStatus = Completed`.
 - **انتهاء مهلة الحجز (15 دقيقة):** يقوم `MaintenanceBackgroundService` دورياً كل دقيقة باستدعاء `OrderService.ReleaseExpiredReservationsAsync` لإلغاء الطلبات `Pending` المنتهية وتحرير مخزونها.
+
+
+## 5. رقم التواصل وتتبع الطلب العام
+
+- يجمع Checkout الجديد `CustomerPhone` ويحفظه مع الطلب نفسه؛ لا يعتمد على أن يكون الهاتف موجوداً في Identity Profile.
+- `CustomerPhone` حقل nullable للتوافق مع طلبات/عملاء قدامى، بحد أقصى 24 حرفاً. واجهة Checkout الجديدة تتحقق من وجود 7–15 رقماً.
+- Endpoint التتبع العام: `POST /api/stores/{slug}/orders/track`. يتطلب رقم الطلب ورقم الهاتف المطابق لرقم التواصل المخزن على الطلب.
+- يتم تطبيع الأرقام إلى أرقام فقط، مع تحويل رقم الأردن المحلي ذي 10 أرقام (`07...`) إلى صيغة `9627...` قبل المقارنة الثابتة الزمن.
+- Endpoint يطبق Rate Limiting حسب المتجر وعنوان IP، ويستخدم `Cache-Control: no-store`.
+- الاستجابة تعرض رقم الطلب، طريقة التنفيذ، حالات الطلب/التجهيز/الدفع، المجموع، تاريخ الإنشاء، سجل تغير الحالات ومحاولات التوصيل فقط. لا تعرض اسم العميل أو هاتفه أو عنوان التوصيل أو المنتجات.
+- دورة `OrderStatus` و`FulfillmentStatus` و`PaymentStatus` ومحاولات التوصيل وCOD لم تتغير.

@@ -1,11 +1,32 @@
-import { useState } from 'react';
-import { LogOut, ShoppingCart, Store } from 'lucide-react';
-import { AppRole, type AuthenticatedUserDto, type PublicStoreIdentityDto } from '@/api/contracts';
+import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  CircleUserRound,
+  Heart,
+  Languages,
+  GitCompareArrows,
+  BadgePercent,
+  LogOut,
+  Menu,
+  Search,
+  ShoppingBag,
+  ShoppingCart,
+  Store,
+  X,
+} from 'lucide-react';
+import { AppRole, type AuthenticatedUserDto, type CatalogCategoryDto, type CatalogProductSummaryDto, type PublicStoreIdentityDto, type StoreBrandDto } from '@/api/contracts';
 import { shouldHandleSpaNavigation } from '@/app/router';
-import PillNav, { type PillNavItem } from '@/components/PillNav';
-import { Badge } from '@/components/ui/badge';
+import { customerApi, storePublicApi } from '@/api/endpoints';
 import { Button } from '@/components/ui/button';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { formatMoneyAmount } from '@/lib/format';
+import { readSavedProducts } from '@/state/saved-products';
+import { readComparedProducts, COMPARE_PRODUCTS_UPDATED_EVENT } from '@/state/compare-products';
+import { readGuestCart, GUEST_CART_UPDATED_EVENT } from '@/state/guest-cart';
+import { CART_UPDATED_EVENT } from '@/state/store-events';
+import { isNexaCoreStore } from '@/lib/store-brand';
 
 interface AppHeaderProps {
   slug?: string;
@@ -16,6 +37,13 @@ interface AppHeaderProps {
   onLogout?: () => void;
 }
 
+function followLocalLink(event: ReactMouseEvent<HTMLAnchorElement>, href: string, onNavigate: (to: string) => void, beforeNavigate?: () => void) {
+  if (!shouldHandleSpaNavigation(event)) return;
+  event.preventDefault();
+  beforeNavigate?.();
+  onNavigate(href);
+}
+
 export function AppHeader({
   slug,
   store,
@@ -24,177 +52,682 @@ export function AppHeader({
   onNavigate,
   onLogout,
 }: AppHeaderProps) {
-  const { isAr, toggleLang } = useAppPreferences();
-  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
-  const showLogo = Boolean(store?.logoUrl && failedLogoUrl !== store.logoUrl);
-
+  const { isAr, toggleLang, locale } = useAppPreferences();
   const isMerchant = user?.role === AppRole.MerchantOwner;
-
-  const navItems: PillNavItem[] = slug
-    ? [
-        {
-          label: isAr ? 'الكتالوج' : 'Catalog',
-          href: `/s/${encodeURIComponent(slug)}`,
-        },
-        ...(!isMerchant
-          ? [
-              {
-                label: isAr ? 'السلة' : 'Cart',
-                href: `/s/${encodeURIComponent(slug)}/cart`,
-                icon: <ShoppingCart className="size-3.5" aria-hidden="true" />,
-              },
-            ]
-          : []),
-        ...(user && !isMerchant
-          ? [
-              {
-                label: isAr ? 'طلباتي' : 'My Orders',
-                href: `/s/${encodeURIComponent(slug)}/orders`,
-              },
-            ]
-          : []),
-        ...(isMerchant
-          ? [
-              {
-                label: isAr ? 'لوحة التاجر' : 'Merchant',
-                href: `/s/${encodeURIComponent(slug)}/merchant`,
-              },
-            ]
-          : []),
-      ]
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const [categories, setCategories] = useState<CatalogCategoryDto[]>([]);
+  const [brands, setBrands] = useState<StoreBrandDto[]>([]);
+  const [activeCategorySlug, setActiveCategorySlug] = useState<string | null>(null);
+  const [featuredCategoryProduct, setFeaturedCategoryProduct] = useState<CatalogProductSummaryDto | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [suggestions, setSuggestions] = useState<CatalogProductSummaryDto[]>([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
+  const [savedCount, setSavedCount] = useState(() => slug && !isMerchant ? readSavedProducts(slug).length : 0);
+  const [cartCount, setCartCount] = useState(() => slug && !user && !isMerchant ? readGuestCart(slug, store?.currencyCode ?? 'JOD').items.reduce((total, item) => total + item.quantity, 0) : 0);
+  const [compareCount, setCompareCount] = useState(() => slug && !isMerchant ? readComparedProducts(slug).length : 0);
+  const menuId = useId();
+  const searchId = useId();
+  const searchResultsId = useId();
+  const searchWrapId = useId();
+  const headerRef = useRef<HTMLElement | null>(null);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchButtonRef = useRef<HTMLButtonElement | null>(null);
+  const searchWrapRef = useRef<HTMLDivElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const categoryRailRef = useRef<HTMLDivElement | null>(null);
+  const basePath = slug ? `/s/${encodeURIComponent(slug)}` : '/';
+  const savedPath = slug ? `${basePath}/saved` : '/';
+  const comparePath = slug ? `${basePath}/compare` : '/';
+  const dealsPath = slug ? `${basePath}/deals` : '/';
+  const brandsPath = slug ? `${basePath}/brands` : '/';
+  const showLogo = Boolean(store?.logoUrl && failedLogoUrl !== store.logoUrl);
+  const isNexaCore = isNexaCoreStore(store, slug);
+  const rootCategories = categories.filter(category => !category.parentCategoryId);
+  const nexacoreNavigationFallbackRoots = [
+    ['gaming-pcs', 'Gaming PCs'],
+    ['graphics-cards', 'Graphics Cards'],
+    ['processors', 'Processors'],
+    ['motherboards', 'Motherboards'],
+    ['monitors', 'Monitors'],
+    ['memory', 'Memory'],
+    ['storage', 'Storage'],
+    ['cpu-coolers', 'CPU Coolers'],
+    ['power-supplies', 'Power Supplies'],
+    ['pc-cases', 'PC Cases'],
+    ['accessories', 'Accessories'],
+    ['networking', 'Networking'],
+    ['power-strips', 'Power Strips'],
+    ['others', 'Others'],
+    ['samsung-gift', 'samsung gift'],
+    ['laptops', 'Laptops'],
+    ['white-friday', 'White Friday'],
+    ['phone-tablet-accessories', 'Phone & Tablet Accessories'],
+    ['phones-tablets', 'Phones & Tablets'],
+  ].map(([slug, name], index) => ({
+    id: slug, slug, name, sortOrder: index, parentCategoryId: null, imageUrl: null, productCount: 0,
+  }));
+  const nexacoreNavigationFallbackChildren = [
+    ['intel-motherboards', 'Intel Motherboards', 'motherboards'],
+    ['amd-motherboards', 'AMD Motherboards', 'motherboards'],
+    ['webcams', 'Webcams', 'accessories'],
+    ['speakers', 'Speakers', 'accessories'],
+    ['controllers', 'Controllers', 'accessories'],
+    ['office-mice', 'Office Mice', 'accessories'],
+    ['microphones', 'Microphones', 'accessories'],
+    ['gaming-mice', 'Gaming Mice', 'accessories'],
+    ['gaming-keyboards', 'Gaming Keyboards', 'accessories'],
+    ['gaming-headsets', 'Gaming Headsets', 'accessories'],
+    ['clip-on-microphones', 'Clip-On Microphones', 'phone-tablet-accessories'],
+    ['other-accessories', 'Other Accessories', 'phone-tablet-accessories'],
+    ['headphones-earbuds', 'Headphones & Earbuds', 'phone-tablet-accessories'],
+    ['cases-covers', 'Cases & Covers', 'phone-tablet-accessories'],
+    ['power-banks', 'Power Banks', 'phone-tablet-accessories'],
+    ['chargers-cables', 'Chargers & Cables', 'phone-tablet-accessories'],
+    ['used-phones', 'Used Phones', 'phones-tablets'],
+    ['tablets', 'Tablets', 'phones-tablets'],
+    ['mobile-phones', 'Mobile Phones', 'phones-tablets'],
+  ].map(([slug, name, parentCategoryId], index) => ({
+    id: slug, slug, name, sortOrder: index, parentCategoryId, imageUrl: null, productCount: 0,
+  }));
+  const fallbackCategories: CatalogCategoryDto[] = [...nexacoreNavigationFallbackRoots, ...nexacoreNavigationFallbackChildren];
+  const navigationCategories: CatalogCategoryDto[] = rootCategories.length > 0
+    ? rootCategories
+    : (isNexaCore ? nexacoreNavigationFallbackRoots : []);
+  const navigationAllCategories: CatalogCategoryDto[] = categories.length > 0
+    ? categories
+    : (isNexaCore ? fallbackCategories : []);
+  const activeCategory = navigationCategories.find(category => category.slug === activeCategorySlug) ?? navigationCategories[0];
+  const getCategoryName = (category: CatalogCategoryDto) => isAr ? category.nameAr?.trim() || category.name : category.name;
+  const activeSubcategories = activeCategory
+    ? navigationAllCategories.filter(category => category.parentCategoryId === activeCategory.id)
     : [];
+  const nexacorePopularBrandFallback: StoreBrandDto[] = [
+    ['msi', 'MSI'], ['redragon', 'Redragon'], ['white-angel', 'White Angel'],
+    ['samsung', 'Samsung'], ['asus', 'ASUS'], ['intel', 'Intel'],
+    ['gigabyte', 'GIGABYTE'], ['razer', 'Razer'], ['cooler-master', 'Cooler Master'], ['honor', 'HONOR'],
+  ].map(([slug, name]) => ({ id: slug, slug, name, logoUrl: null, productCount: 0 }));
+  const navigationBrands: StoreBrandDto[] = brands.length > 0 ? brands : (isNexaCore ? nexacorePopularBrandFallback : []);
+  const activeCategorySlugValue = activeCategory?.slug;
+  const activeCategoryImageUrl = activeCategory?.imageUrl;
+  useEffect(() => {
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const previousThemeColor = themeColor?.content ?? '#261b1d';
+    if (favicon) favicon.href = isNexaCore ? '/brand/nexacore/favicon.svg' : '/favicon.svg';
+    if (themeColor) themeColor.content = isNexaCore ? '#ffffff' : previousThemeColor;
+    document.title = isNexaCore && store?.storeName
+      ? `${store.storeName} | Your Tech. Our Core.`
+      : 'RetailFlow — Commerce Workspace';
+    return () => {
+      if (favicon) favicon.href = '/favicon.svg';
+      if (themeColor) themeColor.content = previousThemeColor;
+      document.title = 'RetailFlow — Commerce Workspace';
+    };
+  }, [isNexaCore, store?.storeName]);
+  const cartPath = slug ? `${basePath}/cart` : '/';
+  const accountPath = slug ? (user ? `${basePath}/account` : `${basePath}/auth`) : '/platform';
+  const closeFloatingUi = () => {
+    setMenuOpen(false);
+    setSuggestionsOpen(false);
+    setActiveSuggestionIndex(-1);
+    setMobileSearchOpen(false);
+  };
 
-  const activeNavHref = slug
-    ? activePath.startsWith(`/s/${slug}/merchant`)
-      ? `/s/${encodeURIComponent(slug)}/merchant`
-      : activePath === `/s/${slug}/cart`
-        ? `/s/${encodeURIComponent(slug)}/cart`
-        : activePath === `/s/${slug}/orders`
-          ? `/s/${encodeURIComponent(slug)}/orders`
-          : activePath === `/s/${slug}`
-            ? `/s/${encodeURIComponent(slug)}`
-            : undefined
-    : undefined;
+  useEffect(() => {
+    if (!slug || isMerchant) return;
+    const controller = new AbortController();
+    storePublicApi.getCategories(slug, controller.signal)
+      .then(response => {
+        if (!controller.signal.aborted) {
+          setCategories(response.categories);
+          setActiveCategorySlug(current => current && response.categories.some(category => category.slug === current)
+            ? current
+            : response.categories.find(category => !category.parentCategoryId)?.slug ?? null);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCategories([]);
+      });
+    return () => controller.abort();
+  }, [slug, isMerchant]);
 
-  return (
-    <header className="sticky top-0 z-30 overflow-x-clip border-b border-[var(--sidebar-border)] bg-[var(--sidebar-bg)]/95 px-3 py-2.5 text-[var(--sidebar-fg)] backdrop-blur-md sm:px-6">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-5">
-          <button
-            type="button"
-            onClick={() => onNavigate(slug ? `/s/${encodeURIComponent(slug)}` : '/')}
-            className="inline-flex min-w-0 shrink cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] py-1 pe-1.5 text-sm font-bold tracking-tight text-[var(--sidebar-fg)] transition-colors hover:text-[var(--specular-rim)] focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--specular-rim)] sm:shrink-0 sm:pe-2 sm:text-base"
-          >
-            <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-[var(--sidebar-active-bg)] text-[var(--specular-rim)]">
-              {showLogo ? (
-                <img
-                  src={store!.logoUrl!}
-                  alt=""
-                  onError={() => setFailedLogoUrl(store!.logoUrl!)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <Store className="size-4" aria-hidden="true" />
-              )}
+  useEffect(() => {
+    if (!slug || isMerchant || !isNexaCore) return;
+    const controller = new AbortController();
+    storePublicApi.getBrands(slug, controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setBrands(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBrands([]);
+      });
+    return () => controller.abort();
+  }, [slug, isMerchant, isNexaCore]);
+
+  useEffect(() => {
+    if (!slug || !isNexaCore || !menuOpen || !activeCategorySlugValue || activeCategoryImageUrl) {
+      setFeaturedCategoryProduct(null);
+      return;
+    }
+    const controller = new AbortController();
+    storePublicApi.getProducts(slug, {
+      page: 1,
+      pageSize: 1,
+      categorySlug: activeCategorySlugValue,
+      sort: 'newest',
+    }, controller.signal)
+      .then(response => {
+        if (!controller.signal.aborted) setFeaturedCategoryProduct(response.items[0] ?? null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFeaturedCategoryProduct(null);
+      });
+    return () => controller.abort();
+  }, [slug, isNexaCore, menuOpen, activeCategorySlugValue, activeCategoryImageUrl]);
+
+  useEffect(() => {
+    if (!slug || isMerchant) return;
+    const update = () => setSavedCount(readSavedProducts(slug).length);
+    window.addEventListener('storage', update);
+    window.addEventListener('retailflow:saved-products-updated', update);
+    return () => {
+      window.removeEventListener('storage', update);
+      window.removeEventListener('retailflow:saved-products-updated', update);
+    };
+  }, [slug, isMerchant]);
+
+  useEffect(() => {
+    if (!slug || isMerchant) return;
+    const update = () => setCompareCount(readComparedProducts(slug).length);
+    update();
+    window.addEventListener('storage', update);
+    window.addEventListener(COMPARE_PRODUCTS_UPDATED_EVENT, update);
+    return () => {
+      window.removeEventListener('storage', update);
+      window.removeEventListener(COMPARE_PRODUCTS_UPDATED_EVENT, update);
+    };
+  }, [slug, isMerchant]);
+
+  useEffect(() => {
+    if (!slug || !user || isMerchant) return;
+    const controller = new AbortController();
+    const refresh = () => {
+      customerApi.getCart(slug, controller.signal)
+        .then(cart => {
+          if (!controller.signal.aborted) setCartCount(cart.items.reduce((total, item) => total + item.quantity, 0));
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setCartCount(0);
+        });
+    };
+    refresh();
+    const onCartUpdated = (event: Event) => {
+      const customEvent = event as CustomEvent<{ slug?: string }>;
+      if (customEvent.detail?.slug === slug) refresh();
+    };
+    window.addEventListener(CART_UPDATED_EVENT, onCartUpdated);
+    return () => {
+      controller.abort();
+      window.removeEventListener(CART_UPDATED_EVENT, onCartUpdated);
+    };
+  }, [slug, user, isMerchant]);
+
+  useEffect(() => {
+    if (!slug || user || isMerchant) return;
+    const refresh = () => setCartCount(readGuestCart(slug, store?.currencyCode ?? 'JOD').items.reduce((total, item) => total + item.quantity, 0));
+    refresh();
+    window.addEventListener(GUEST_CART_UPDATED_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(GUEST_CART_UPDATED_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [slug, user, isMerchant, store?.currencyCode]);
+
+  useEffect(() => {
+    if (!slug || isMerchant || search.trim().length < 2) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      storePublicApi.getProducts(slug, { page: 1, pageSize: 5, search: search.trim(), sort: 'newest' }, controller.signal)
+        .then(response => {
+          if (!controller.signal.aborted) {
+            setSuggestions(response.items);
+            setActiveSuggestionIndex(-1);
+            setSuggestionsOpen(true);
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSuggestions([]);
+        });
+    }, 240);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [slug, search, isMerchant]);
+
+  useEffect(() => {
+    const closeOnOutside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (searchWrapRef.current && !searchWrapRef.current.contains(target)) {
+        setSuggestionsOpen(false);
+        setActiveSuggestionIndex(-1);
+      }
+      const insideHeader = headerRef.current?.contains(target) ?? false;
+      const insideMobileNav = mobileNavRef.current?.contains(target) ?? false;
+      if (!insideHeader && !insideMobileNav) setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutside);
+    return () => document.removeEventListener('pointerdown', closeOnOutside);
+  }, []);
+
+  useEffect(() => {
+    if (mobileSearchOpen) searchInputRef.current?.focus();
+  }, [mobileSearchOpen]);
+
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setSuggestionsOpen(false);
+      setActiveSuggestionIndex(-1);
+      if (menuOpen) {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+      if (mobileSearchOpen) {
+        setMobileSearchOpen(false);
+        mobileSearchButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [menuOpen, mobileSearchOpen]);
+
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!slug || !search.trim()) return;
+    onNavigate(`${basePath}?search=${encodeURIComponent(search.trim())}`);
+    setSuggestionsOpen(false);
+    setActiveSuggestionIndex(-1);
+    setMobileSearchOpen(false);
+    setMenuOpen(false);
+    setSearch('');
+  };
+
+  const goToCategory = (categorySlug?: string) => {
+    if (!slug) return;
+    onNavigate(categorySlug ? `${basePath}/category/${encodeURIComponent(categorySlug)}` : `${basePath}/categories`);
+    setMenuOpen(false);
+  };
+
+  const toggleCategoryMenu = (button: HTMLButtonElement, scrollToTop = false) => {
+    menuButtonRef.current = button;
+    setMenuOpen(open => {
+      const next = !open;
+      if (next) {
+        setSuggestionsOpen(false);
+        setActiveSuggestionIndex(-1);
+        setMobileSearchOpen(false);
+      }
+      return next;
+    });
+    if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const scrollCategoryRail = (direction: -1 | 1) => {
+    categoryRailRef.current?.scrollBy({ left: direction * 280, behavior: 'smooth' });
+  };
+
+  const toggleMobileSearch = () => {
+    setMobileSearchOpen(open => {
+      const next = !open;
+      if (next) {
+        setMenuOpen(false);
+        setSuggestionsOpen(false);
+        setActiveSuggestionIndex(-1);
+      }
+      return next;
+    });
+  };
+
+  if (!slug) {
+    return (
+      <header className="rf-app-header rf-app-header--minimal sticky top-0 z-40 border-b px-4 py-3 text-[var(--sidebar-fg)] sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+          <a href="/" onClick={event => followLocalLink(event, '/', onNavigate, closeFloatingUi)} className="inline-flex items-center gap-2.5 rounded-xl font-bold tracking-tight">
+            <span className="flex size-9 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[var(--specular-rim)]"><Store className="size-4" /></span>
+            RetailFlow
+          </a>
+          <div className="flex items-center gap-2">
+            <div id="btnLang"><Button size="sm" variant="ghost" className="text-[var(--sidebar-fg)] hover:bg-white/10" onClick={toggleLang}>{isAr ? 'EN' : 'AR'}</Button></div>
+            <a href="/platform" onClick={event => followLocalLink(event, '/platform', onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">{isAr ? 'بوابة المنصة' : 'Platform portal'}</a>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
+  if (isMerchant) {
+    return (
+      <header className="rf-app-header rf-app-header--merchant sticky top-0 z-40 border-b px-3 py-2.5 text-[var(--sidebar-fg)] sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+          <a href={`${basePath}/merchant`} onClick={event => followLocalLink(event, `${basePath}/merchant`, onNavigate, closeFloatingUi)} className="inline-flex min-w-0 items-center gap-2.5 font-bold">
+            <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--sidebar-border)] bg-[var(--sidebar-active-bg)] text-[var(--specular-rim)]">
+              {showLogo ? <img src={store!.logoUrl!} alt="" onError={() => setFailedLogoUrl(store!.logoUrl!)} className="h-full w-full object-cover" /> : <Store className="size-4" />}
             </span>
             <span className="truncate">{store?.storeName ?? 'RetailFlow'}</span>
-          </button>
+            <span className="hidden rounded-full border border-[var(--sidebar-border)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--sidebar-muted)] sm:inline-flex">Merchant</span>
+          </a>
+          <div className="flex shrink-0 items-center gap-2">
+            <a href={`${basePath}/merchant`} onClick={event => followLocalLink(event, `${basePath}/merchant`, onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10" aria-current={activePath.startsWith(`${basePath}/merchant`) ? 'page' : undefined}>{isAr ? 'لوحة التاجر' : 'Merchant'}</a>
+            <div id="btnLang"><Button size="sm" variant="ghost" className="text-[var(--sidebar-fg)] hover:bg-white/10" onClick={toggleLang}>{isAr ? 'EN' : 'AR'}</Button></div>
+            {onLogout && <Button size="sm" variant="ghost" className="gap-1.5 text-[var(--sidebar-muted)] hover:bg-white/10 hover:text-white" onClick={onLogout}><LogOut className="size-4" /><span className="hidden sm:inline">{isAr ? 'خروج' : 'Sign out'}</span></Button>}
+          </div>
+        </div>
+      </header>
+    );
+  }
 
-          {slug && navItems.length > 0 && (
-            <div className="min-w-0 flex-1">
-              <PillNav
-                items={navItems}
-                activeHref={activeNavHref}
-                onItemClick={(item, _idx, e) => {
-                  if (!item.href || !shouldHandleSpaNavigation(e)) return;
-                  e.preventDefault();
-                  onNavigate(item.href);
-                }}
-                ariaLabel={isAr ? 'تنقل المتجر' : 'Store Navigation'}
-                openMenuLabel={isAr ? 'فتح قائمة التنقل' : 'Open navigation menu'}
-                closeMenuLabel={isAr ? 'إغلاق قائمة التنقل' : 'Close navigation menu'}
-                theme="dark"
-                layout="joined"
-                size="sm"
-                surface="solid"
-                collapse="auto"
-                barColor="var(--sidebar-hover)"
-                textColor="var(--sidebar-fg)"
-                highlightColor="var(--sidebar-active-bg)"
-                highlightTextColor="var(--sidebar-active-fg)"
-              />
-            </div>
-          )}
+  return (
+    <>
+      <header ref={headerRef} className={`rf-store-header sticky top-0 z-40 ${isNexaCore ? "rf-store-header--nexacore" : ""}`}>
+        <div className="rf-store-header__utility">
+          <div className="mx-auto flex max-w-[90rem] items-center justify-between gap-3 px-4 sm:px-6">
+            {isNexaCore ? (
+              <>
+                <div className="rf-nexa-utility-links">
+                  {store?.contactPhone && <a href={`tel:${store.contactPhone}`} dir="ltr">{isAr ? 'اتصل بنا' : 'Call us'}</a>}
+                  {store?.contactPhone && store?.contactEmail && <i aria-hidden="true" />}
+                  {store?.contactEmail && <a href={`mailto:${store.contactEmail}`}>{isAr ? 'راسلنا' : 'Email us'}</a>}
+                  {!store?.contactPhone && !store?.contactEmail && <span>{isAr ? 'المتجر الإلكتروني' : 'Online store'}</span>}
+                </div>
+                <div className="rf-nexa-utility-meta">
+                  <span><bdi dir="ltr">{store?.currencyCode ?? 'JOD'}</bdi></span>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="truncate">{isAr ? 'أهلاً بك في' : 'Welcome to'} <bdi dir="auto" className="font-semibold">{store?.storeName ?? 'RetailFlow'}</bdi></p>
+                <div className="hidden items-center gap-4 sm:flex">
+                  {store?.contactPhone && <a href={`tel:${store.contactPhone}`} dir="ltr">{store.contactPhone}</a>}
+                  {store?.contactEmail && <a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a>}
+                  <div id="btnLang"><button type="button" onClick={toggleLang} className="font-bold tracking-wide">{isAr ? 'EN' : 'AR'}</button></div>
+                </div>
+                <button type="button" onClick={toggleLang} className="font-bold sm:hidden">{isAr ? 'EN' : 'AR'}</button>
+              </>
+            )}
+          </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <div
-            id="btnLang"
-            role="group"
-            aria-label={isAr ? 'EN Switch to English' : 'AR التبديل إلى العربية'}
-            className="inline-flex items-center"
-            onClick={e => {
-              if (e.target === e.currentTarget) {
-                toggleLang();
-              }
-            }}
-          >
-            <PillNav
-              items={[
-                {
-                  label: isAr ? 'EN' : 'AR',
-                },
-              ]}
-              onItemClick={() => {
-                toggleLang();
-              }}
-              ariaLabel={isAr ? 'EN Switch to English' : 'AR التبديل إلى العربية'}
-              theme="dark"
-              layout="joined"
-              size="sm"
-              surface="solid"
-              collapse="never"
-              indicator="none"
-              barColor="var(--sidebar-hover)"
-              textColor="var(--sidebar-fg)"
-              highlightColor="var(--sidebar-active-bg)"
-              highlightTextColor="var(--sidebar-active-fg)"
-            />
-          </div>
+        <div className="rf-store-header__main">
+          <div className="mx-auto grid max-w-[90rem] grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 sm:px-6 lg:grid-cols-[auto_minmax(14rem,1fr)_auto] lg:gap-6 lg:py-4">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button type="button" className="rf-store-header__mobile-menu lg:hidden" aria-label={isAr ? 'فتح التصنيفات' : 'Open categories'} aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined} onClick={event => toggleCategoryMenu(event.currentTarget)}>
+                {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+              </button>
+              <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className={`rf-store-header__brand ${isNexaCore ? 'rf-store-header__brand--nexa' : ''}`} aria-label={store?.storeName ?? 'RetailFlow'}>
+                {isNexaCore ? (
+                  <img className="rf-store-header__wordmark" src="/brand/nexacore/logo.svg" alt="NexaCore — Your Tech. Our Core." />
+                ) : (
+                  <>
+                    <span className="rf-store-header__brand-mark">
+                      {showLogo ? <img src={store!.logoUrl!} alt="" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-5" aria-hidden="true" />}
+                    </span>
+                    <span className="min-w-0"><bdi dir="auto" className="block truncate">{store?.storeName ?? 'RetailFlow'}</bdi><small>{isAr ? 'المتجر الإلكتروني' : 'ONLINE STORE'}</small></span>
+                  </>
+                )}
+              </a>
+            </div>
 
-          {slug && !user && (
-            <Button
-              size="sm"
-              effect="specular"
-              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}
-            >
-              {isAr ? 'تسجيل الدخول' : 'Sign In'}
-            </Button>
-          )}
+            <div id={searchWrapId} className={`rf-store-search-wrap ${mobileSearchOpen ? 'is-mobile-open' : ''}`} ref={searchWrapRef}>
+              <form className="rf-store-search" role="search" onSubmit={submitSearch}>
+                <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <label className="sr-only" htmlFor={searchId}>{isAr ? 'البحث في المتجر' : 'Search the store'}</label>
+                <input
+                  ref={searchInputRef}
+                  id={searchId}
+                  type="search"
+                  dir={isAr ? 'rtl' : 'ltr'}
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={suggestionsOpen && suggestions.length > 0}
+                  aria-controls={suggestionsOpen && suggestions.length > 0 ? searchResultsId : undefined}
+                  aria-activedescendant={activeSuggestionIndex >= 0 ? `${searchResultsId}-option-${activeSuggestionIndex}` : undefined}
+                  value={search}
+                  onChange={event => { setSearch(event.target.value); setSuggestions([]); setSuggestionsOpen(false); setActiveSuggestionIndex(-1); }}
+                  onFocus={() => suggestions.length > 0 && setSuggestionsOpen(true)}
+                  onKeyDown={event => {
+                    if (event.key === 'ArrowDown' && suggestions.length > 0) {
+                      event.preventDefault();
+                      setSuggestionsOpen(true);
+                      setActiveSuggestionIndex(current => Math.min(current + 1, suggestions.length - 1));
+                    } else if (event.key === 'ArrowUp' && suggestions.length > 0) {
+                      event.preventDefault();
+                      setActiveSuggestionIndex(current => Math.max(current - 1, 0));
+                    } else if (event.key === 'Enter' && activeSuggestionIndex >= 0 && suggestions[activeSuggestionIndex]) {
+                      event.preventDefault();
+                      const item = suggestions[activeSuggestionIndex];
+                      onNavigate(`${basePath}/products/${encodeURIComponent(item.id)}`);
+                      setSearch('');
+                      setSuggestionsOpen(false);
+                      setMobileSearchOpen(false);
+                      setActiveSuggestionIndex(-1);
+                    } else if (event.key === 'Escape') {
+                      setSuggestionsOpen(false);
+                      setActiveSuggestionIndex(-1);
+                    }
+                  }}
+                  placeholder={isAr ? (isNexaCore ? 'ابحث عن كروت الشاشة، المعالجات، الشاشات...' : 'ماذا تبحث عنه؟') : (isNexaCore ? 'Search graphics cards, processors, monitors...' : 'What are you looking for?')}
+                  autoComplete="off"
+                />
+                {search && <button type="button" className="rf-store-search__clear" aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => { setSearch(''); setSuggestions([]); setSuggestionsOpen(false); setActiveSuggestionIndex(-1); }}><X className="size-4" /></button>}
+                <button type="submit" className="rf-store-search__submit">
+                  {isNexaCore ? <><Search className="size-4" aria-hidden="true" /><span>{isAr ? 'بحث' : 'Search'}</span><ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" /></> : (isAr ? 'بحث' : 'Search')}
+                </button>
+              </form>
 
-          {user && (
-            <div className="flex items-center gap-1.5 border-s border-[var(--sidebar-border)] ps-2 sm:gap-2 sm:ps-2.5">
-              <Badge
-                variant="secondary"
-                className="hidden border border-[var(--sidebar-border)] bg-[var(--sidebar-hover)] text-[var(--sidebar-fg)] sm:inline-flex"
-              >
-                {user.displayName}
-              </Badge>
-              {onLogout && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="gap-1.5 text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]"
-                  onClick={onLogout}
-                >
-                  <LogOut className="size-3.5" aria-hidden="true" />
-                  <span className="sr-only sm:not-sr-only">{isAr ? 'خروج' : 'Sign Out'}</span>
-                </Button>
+              {suggestionsOpen && suggestions.length > 0 && (
+                <div className="rf-search-suggestions">
+                  <div className="rf-search-suggestions__heading">{isAr ? 'منتجات مقترحة' : 'Suggested products'}</div>
+                  <div id={searchResultsId} role="listbox" aria-label={isAr ? 'اقتراحات البحث' : 'Search suggestions'}>
+                    {suggestions.map((item, index) => (
+                      <button
+                        key={item.id}
+                        id={`${searchResultsId}-option-${index}`}
+                        type="button"
+                        role="option"
+                        aria-selected={activeSuggestionIndex === index}
+                        className={`rf-search-suggestion ${activeSuggestionIndex === index ? 'is-active' : ''}`}
+                        onMouseEnter={() => setActiveSuggestionIndex(index)}
+                        onClick={() => { onNavigate(`${basePath}/products/${encodeURIComponent(item.id)}`); setSearch(''); setSuggestionsOpen(false); setMobileSearchOpen(false); setActiveSuggestionIndex(-1); }}
+                      >
+                        <span className="rf-search-suggestion__image">{item.primaryImageUrl ? <img src={item.primaryImageUrl} alt="" loading="lazy" /> : <ShoppingBag className="size-4" />}</span>
+                        <span className="min-w-0 flex-1 text-start"><span className="block truncate text-sm font-semibold">{item.name}</span><small className="block truncate text-xs text-muted-foreground">{item.categoryName}</small></span>
+                        <span className="shrink-0 text-sm font-bold tabular-nums">{formatMoneyAmount(item.price, locale, item.currencyCode)} <bdi dir="ltr" className="text-[10px] text-muted-foreground">{item.currencyCode}</bdi></span>
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className="rf-search-suggestions__all" onClick={() => { onNavigate(`${basePath}?search=${encodeURIComponent(search.trim())}`); setSuggestionsOpen(false); setSearch(''); setActiveSuggestionIndex(-1); }}>{isAr ? 'عرض جميع النتائج' : 'View all results'} <ArrowLeft className="size-3.5 rtl:rotate-180" /></button>
+                </div>
               )}
             </div>
-          )}
+
+            <div className="rf-store-header__actions">
+              <button ref={mobileSearchButtonRef} type="button" onClick={toggleMobileSearch} className="rf-header-icon-button lg:hidden" aria-label={isAr ? 'فتح البحث' : 'Open search'} aria-expanded={mobileSearchOpen} aria-controls={searchWrapId}><Search className="size-5" /></button>
+              {isNexaCore ? (
+                <>
+                  <a href={savedPath} onClick={event => followLocalLink(event, savedPath, onNavigate, closeFloatingUi)} className="rf-header-action rf-header-action--icon-only" aria-label={isAr ? `المفضلة ${savedCount}` : `Wishlist ${savedCount}`}>
+                    <span className="rf-header-action__icon"><Heart className="size-5" /><span className="rf-header-count">{savedCount || ''}</span></span>
+                  </a>
+                  <button
+                    type="button"
+                    className="rf-header-action rf-header-action--language"
+                    onClick={toggleLang}
+                    aria-label={isAr ? 'Switch language to English' : 'Switch language to Arabic'}
+                    title={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
+                  >
+                    <Languages className="size-4" aria-hidden="true" />
+                    <span className="rf-header-action__language-label">{isAr ? 'EN' : 'AR'}</span>
+                  </button>
+                  <a href={comparePath} onClick={event => followLocalLink(event, comparePath, onNavigate, closeFloatingUi)} className={`rf-header-action rf-header-action--icon-only ${activePath.endsWith('/compare') ? 'is-active' : ''}`} aria-label={isAr ? `مقارنة ${compareCount}` : `Compare ${compareCount}`}>
+                    <span className="rf-header-action__icon"><GitCompareArrows className="size-5" /><span className="rf-header-count">{compareCount || ''}</span></span>
+                  </a>
+                  <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, closeFloatingUi)} className={`rf-header-action rf-header-action--cart ${activePath.endsWith('/cart') ? 'is-active' : ''}`} aria-label={isAr ? `السلة، ${cartCount} قطعة` : `Cart, ${cartCount} items`}>
+                    <span className="rf-header-action__icon"><ShoppingCart className="size-5" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
+                    <span className="rf-header-action__cart-label"><b>{isAr ? 'السلة' : 'Cart'}</b><small>{isAr ? `${cartCount} عناصر` : `${cartCount} items`}</small></span>
+                  </a>
+                  <a href={accountPath} onClick={event => followLocalLink(event, accountPath, onNavigate, closeFloatingUi)} className="rf-header-action rf-header-action--profile" aria-label={user ? (isAr ? 'حسابي' : 'Account') : (isAr ? 'تسجيل الدخول' : 'Sign in')}>
+                    <span className="rf-header-action__icon">
+                      {user
+                        ? <span className="rf-header-avatar">{(user.displayName?.trim().slice(0, 1) || 'A').toUpperCase()}</span>
+                        : <CircleUserRound className="size-5" />}
+                    </span>
+                    <span>{user?.displayName?.trim() || (isAr ? 'تسجيل الدخول' : 'Sign in')}</span>
+                  </a>
+                </>
+              ) : (
+                <>
+                  <a href={savedPath} onClick={event => followLocalLink(event, savedPath, onNavigate, closeFloatingUi)} className="rf-header-action" aria-label={isAr ? `المفضلة ${savedCount}` : `Saved items ${savedCount}`}>
+                    <span className="rf-header-action__icon"><Heart className="size-5" /><span className="rf-header-count">{savedCount || ''}</span></span><span>{isAr ? 'المفضلة' : 'Saved'}</span>
+                  </a>
+                  <a href={accountPath} onClick={event => followLocalLink(event, accountPath, onNavigate, closeFloatingUi)} className="rf-header-action rf-header-action--account">
+                    <span className="rf-header-action__icon"><CircleUserRound className="size-5" /></span><span>{user ? (isAr ? 'حسابي' : 'Account') : (isAr ? 'دخول' : 'Sign in')}</span>
+                  </a>
+                </>
+              )}
+              {!isNexaCore && (
+                <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, closeFloatingUi)} className={`rf-header-action rf-header-action--cart ${activePath.endsWith('/cart') ? 'is-active' : ''}`} aria-label={isAr ? `السلة، ${cartCount} قطعة` : `Cart, ${cartCount} items`}>
+                  <span className="rf-header-action__icon"><ShoppingBag className="size-5" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
+                  <span className="rf-header-action__cart-label"><b>{isAr ? 'السلة' : 'Cart'}</b><small>{isAr ? `${cartCount} عناصر` : `${cartCount} items`}</small></span>
+                </a>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-    </header>
+
+        <div className="rf-store-header__nav-wrap">
+          <div className={`mx-auto flex max-w-[90rem] items-center gap-2 px-4 sm:px-6 ${isNexaCore ? 'rf-nexa-nav' : ''}`} data-direction={isNexaCore ? 'ltr' : (isAr ? 'rtl' : 'ltr')} dir={isNexaCore ? 'ltr' : (isAr ? 'rtl' : 'ltr')}>
+            {isNexaCore ? (
+              <>
+                <button ref={menuButtonRef} type="button" className={`rf-nexa-nav__all ${menuOpen ? 'is-active' : ''}`} aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined} onClick={event => toggleCategoryMenu(event.currentTarget)}>
+                  <span className="rf-nexa-nav__all-icon"><Menu className="size-4" aria-hidden="true" /></span>
+                  {isAr ? 'جميع الأقسام' : 'All categories'}
+                  <ChevronDown className={`size-3.5 transition-transform ${menuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                </button>
+                <div className="rf-nexa-nav__rail-shell">
+                  <button type="button" className="rf-nexa-nav__scroll" aria-label={isAr ? 'تحريك الأقسام للخلف' : 'Scroll categories left'} onClick={() => scrollCategoryRail(-1)}><ArrowLeft className="size-4" /></button>
+                  <div ref={categoryRailRef} className="rf-nexa-nav__rail" dir="ltr" aria-label={isAr ? 'أقسام المتجر' : 'Store categories'}>
+                    {navigationCategories.map(category => (
+                      <a
+                        key={category.id}
+                        href={`${basePath}/category/${encodeURIComponent(category.slug)}`}
+                        onClick={event => followLocalLink(event, `${basePath}/category/${encodeURIComponent(category.slug)}`, onNavigate, closeFloatingUi)}
+                        className={`rf-nexa-nav__category ${activePath.includes(`category=${encodeURIComponent(category.slug)}`) ? 'is-active' : ''}`}
+                      >
+                        {getCategoryName(category)}
+                      </a>
+                    ))}
+                  </div>
+                  <button type="button" className="rf-nexa-nav__scroll" aria-label={isAr ? 'تحريك الأقسام للأمام' : 'Scroll categories right'} onClick={() => scrollCategoryRail(1)}><ArrowRight className="size-4" /></button>
+                </div>
+              </>
+            ) : (
+              <>
+                <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className={`rf-store-nav-link ${activePath === basePath ? 'is-active' : ''}`} aria-current={activePath === basePath ? 'page' : undefined}>{isAr ? 'الكتالوج' : 'Catalog'}</a>
+                <button ref={menuButtonRef} type="button" className={`rf-store-nav-link rf-store-nav-link--menu ${menuOpen ? 'is-active' : ''}`} aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined} onClick={event => toggleCategoryMenu(event.currentTarget)}>
+                  {isAr ? 'التصنيفات' : 'Shop by category'} <ChevronDown className={`size-3.5 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+                </button>
+                <a href={`${basePath}/track`} onClick={event => followLocalLink(event, `${basePath}/track`, onNavigate, closeFloatingUi)} className="rf-store-nav-link">{isAr ? 'تتبع الطلب' : 'Track order'}</a>
+                {user && <span className="ms-auto hidden truncate text-xs font-medium text-muted-foreground lg:block">{isAr ? `مرحباً، ${user.displayName}` : `Hello, ${user.displayName}`}</span>}
+              </>
+            )}
+          </div>
+        </div>
+
+        {menuOpen && (
+          <nav id={menuId} className="rf-mega-menu" aria-label={isAr ? 'قائمة تصنيفات المتجر' : 'Store categories'}>
+            <div className="rf-nexa-mega-layout" dir={isAr ? 'rtl' : 'ltr'}>
+              <section className="rf-nexa-mega-categories" aria-label={isAr ? 'التصنيفات' : 'Departments'}>
+                <div className="rf-nexa-mega-column-heading">
+                  <span>{isAr ? 'الأقسام' : 'DEPARTMENTS'}</span>
+                  <a href={`${basePath}/categories`} onClick={event => followLocalLink(event, `${basePath}/categories`, onNavigate, closeFloatingUi)}>{isAr ? 'عرض الكل' : 'View all'}</a>
+                </div>
+                {navigationCategories.length > 0 ? navigationCategories.map(category => (
+                  <button
+                    type="button"
+                    key={category.id}
+                    onMouseEnter={() => setActiveCategorySlug(category.slug)}
+                    onFocus={() => setActiveCategorySlug(category.slug)}
+                    onClick={() => goToCategory(category.slug)}
+                    className={`rf-nexa-mega-category ${activeCategory?.slug === category.slug ? 'is-active' : ''}`}
+                  >
+                    <span className="min-w-0 truncate">{getCategoryName(category)}</span>
+                    <span className="rf-nexa-mega-category__meta">{category.productCount !== undefined && <small>{category.productCount}</small>}<ArrowRight className="size-3.5 rtl:rotate-180" /></span>
+                  </button>
+                )) : <p className="rf-nexa-mega-empty">{isAr ? 'لا توجد تصنيفات منشورة حالياً.' : 'No published categories yet.'}</p>}
+              </section>
+
+              <section className="rf-nexa-mega-feature" aria-live="polite">
+                {activeCategory ? (
+                  <>
+                    <div className="rf-nexa-mega-feature__copy">
+                      <span className="rf-nexa-mega-eyebrow">{isAr ? 'القسم' : 'DEPARTMENT'}</span>
+                      <h2>{getCategoryName(activeCategory)}</h2>
+                      <p>{activeCategory.description || (isAr ? 'تصفّح المنتجات المتاحة ضمن هذا القسم.' : 'Explore products available in this department.')}</p>
+                      {activeCategory.productCount !== undefined && <span className="rf-nexa-mega-feature__count">{activeCategory.productCount} {isAr ? 'منتج' : 'products'}</span>}
+                      <button type="button" onClick={() => goToCategory(activeCategory.slug)}>{isAr ? `تسوّق ${getCategoryName(activeCategory)}` : `Shop ${activeCategory.name}`} <ArrowRight className="size-4 rtl:rotate-180" /></button>
+                      {activeSubcategories.length > 0 && (
+                        <div className="rf-nexa-mega-subcategories" aria-label={isAr ? 'الأقسام الفرعية' : 'Subcategories'}>
+                          <strong>{isAr ? 'تصفح حسب النوع' : 'SHOP BY TYPE'}</strong>
+                          <div>
+                            {activeSubcategories.map(subcategory => (
+                              <a key={subcategory.id} href={`${basePath}/category/${encodeURIComponent(subcategory.slug)}`} onClick={event => followLocalLink(event, `${basePath}/category/${encodeURIComponent(subcategory.slug)}`, onNavigate, closeFloatingUi)}>
+                                <span>{getCategoryName(subcategory)}</span><ArrowRight className="size-3.5 rtl:rotate-180" />
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="rf-nexa-mega-feature__media">
+                      {activeCategory.imageUrl || featuredCategoryProduct?.primaryImageUrl
+                        ? <img src={activeCategory.imageUrl || featuredCategoryProduct!.primaryImageUrl!} alt="" loading="lazy" />
+                        : <span aria-hidden="true"><Store className="size-12" /></span>}
+                    </div>
+                  </>
+                ) : (
+                  <div className="rf-nexa-mega-feature__empty"><Store className="size-8" /><strong>{store?.storeName ?? 'NexaCore'}</strong><span>{isAr ? 'استكشف أقسام المتجر ومنتجاته.' : 'Explore store departments and products.'}</span></div>
+                )}
+              </section>
+
+              <aside className="rf-nexa-mega-brands">
+                <div className="rf-nexa-mega-column-heading"><span>{isAr ? 'علامات شائعة' : 'POPULAR BRANDS'}</span></div>
+                {navigationBrands.slice(0, 10).map(brand => (
+                  <a key={brand.id} href={`${basePath}/brand/${encodeURIComponent(brand.slug)}`} onClick={event => followLocalLink(event, `${basePath}/brand/${encodeURIComponent(brand.slug)}`, onNavigate, closeFloatingUi)} className="rf-nexa-mega-brand">
+                    {brand.logoUrl && <img src={brand.logoUrl} alt="" loading="lazy" />}
+                    <span>{brand.name}</span>
+                  </a>
+                ))}
+                <a className="rf-nexa-mega-brands__all" href={brandsPath} onClick={event => followLocalLink(event, brandsPath, onNavigate, closeFloatingUi)}>{isAr ? 'كل العلامات التجارية' : 'All brands'} <ArrowRight className="size-3.5 rtl:rotate-180" /></a>
+              </aside>
+            </div>
+          </nav>
+        )}
+
+      </header>
+
+      <nav ref={mobileNavRef} className="rf-mobile-bottom-nav" aria-label={isAr ? 'التنقل السريع' : 'Quick navigation'}>
+        <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} aria-current={activePath === basePath ? 'page' : undefined}><Store className="size-5" /><span>{isAr ? 'الرئيسية' : 'Home'}</span></a>
+        <a href={dealsPath} onClick={event => followLocalLink(event, dealsPath, onNavigate, closeFloatingUi)} aria-current={activePath.endsWith('/deals') ? 'page' : undefined}><BadgePercent className="size-5" /><span>{isAr ? 'العروض' : 'Deals'}</span></a>
+        <a href={savedPath} onClick={event => followLocalLink(event, savedPath, onNavigate, closeFloatingUi)} aria-current={activePath.endsWith('/saved') ? 'page' : undefined}><Heart className="size-5" /><span>{isAr ? 'المفضلة' : 'Saved'}</span>{savedCount > 0 && <i>{savedCount}</i>}</a>
+        <a href={comparePath} onClick={event => followLocalLink(event, comparePath, onNavigate, closeFloatingUi)} aria-current={activePath.endsWith('/compare') ? 'page' : undefined}><GitCompareArrows className="size-5" /><span>{isAr ? 'مقارنة' : 'Compare'}</span>{compareCount > 0 && <i>{compareCount}</i>}</a>
+        <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, closeFloatingUi)} aria-current={activePath.endsWith('/cart') ? 'page' : undefined}><ShoppingCart className="size-5" /><span>{isAr ? 'السلة' : 'Cart'}</span>{cartCount > 0 && <i>{cartCount}</i>}</a>
+      </nav>
+    </>
   );
 }

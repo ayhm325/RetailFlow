@@ -1,5 +1,15 @@
 # خطة معالجة الأمن المرتبة حسب المخاطر (Security Remediation Backlog)
 
+
+> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+
+## Current archive execution status — 2026-12-09
+
+The source archive now contains implementation changes for protected Health details, per-IP readiness limiting, RFC 9110 strict `If-Match` semantics across mutable APIs, and React/TypeScript supply-chain analysis. Regression tests were added/updated but are **pending execution**. Historical work-package statuses below describe earlier branches/snapshots and must not be used as current completion evidence. Use [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md) as the current execution record. Production-dependent gaps (SQL/Redis/proxy/Data Protection provisioning, SMTP, OTLP/SIEM, E2E staging, load, privacy review) remain open.
+
+---
+
+
 **المرجع:** `OWASP ASVS 5.0.0` + `Security-Gap-Register.md`
 **الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
 **تاريخ التحديث:** `2026-12-04`
@@ -15,7 +25,7 @@
 | **SEC-CODE-02-T** | **P1** | Tier 2/3 | فرض `BoundedRequestBodyStream` لطلبات `Content-Length == null` (`chunked`) في `ProductHostExtensions.cs` + اختبارات `RequestLimitsAndValidationTests` و`SecurityBaselineRemediationTests` + إغلاق **WP-A**. | لا يوجد | **Verified (Wave 1 Merged)** |
 | **SEC-CODE-05-R** | **P1** | Tier 3 | تنفيذ `D-02`: `15..128` نقطة ترميز Unicode (`Rune`)، تطبيع `NFC`، إرجاع `SuccessRehashNeeded` للتجزئات القديمة غير المطبّعة، وفحص HIBP Online k-Anonymity (`Add-Padding: true`, مهلة `5s`, فشل مغلق) في `RetailFlowPasswordValidator` و`HibpCompromisedPasswordChecker` و`RetailFlowPasswordHasher`. | لا يوجد | **Implemented in Code & Locally Tested (`SecCode05RBreachedPasswordTests`)** |
 | **SEC-CODE-06-T** | **P1** | Tier 2 | إضافة اختبارات `Set-Cookie` (`Secure`, `SameSite=Lax`, `HttpOnly`, `Path=/`, غياب `Domain`, طول `<= 4096`, خلو القيمة من PII) وتصلب كوكيز `ExternalScheme` و`TwoFactorRememberMeScheme` صراحةً دون إزالتها (`__Host-`, `SecurePolicy.Always`, `HttpOnly`, `SameSite=Strict`, `Path=/`) مع `CookieSecurityHardeningTests` (`3/3` Release) و`Sec06SessionIntegrityAndConcurrencyTests` + `SqlSessionTicketPayloadProtectionTests` (`29/29` Release). | لا يوجد | **Partially Verified (Wave 1)** *(Merged into `main`; CI Run `47290250469` passed.)* |
-| **SEC-CODE-07** | **P0/P1** | Tier 3 | إضافة `Cache-Control: no-store` على استجابات API الحساسة (`V14.3.2`) عبر `WithSensitiveNoStoreCacheControl()` + `UseSensitiveResponseNoStore()` بعد `UseRouting()` مع اختبارات `ResponseCachingSecurityTests` *(يُؤجَّل `Clear-Site-Data` كقرار منفصل مرتبط بـ `V14.3.1` وReact SPA)*. | لا يوجد | **Partially Verified (Wave 1)** *(Merged into `main`; CI Run `47290165193` passed.)* |
+| **SEC-CODE-07** | **P0/P1** | Tier 3 | `Cache-Control: no-store` مطبق على استجابات API الحساسة عبر `WithSensitiveNoStoreCacheControl()` + `UseSensitiveResponseNoStore()` مع تغطية `ResponseCachingSecurityTests` في المصدر الحالي. `Clear-Site-Data` مطلب منفصل (`V14.3.1`) ويحتاج قراراً وتكاملاً مع سلوك React SPA قبل تنفيذه. | لا يوجد | **Implemented in source; test execution pending for this archive. Historical CI result does not verify this archive.** |
 | **SEC-SUPPLY-02** | **P1** | Tier 2/3 | ترقية فحص NuGet في `ci.yml` إلى JSON حتمي، تفعيل `Directory.Build.props` + `packages.lock.json` (`--locked-mode`)، تثبيت Actions بـ Full Commit SHA، وإضافة `security-supply-chain.yml` (`Gitleaks`, `CycloneDX SBOM`, `CodeQL C#`, `Dependency Review`). *(المواصفة: [SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md](./SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md))*. | موافقة المالك | **Partially Verified (Wave 1)** *(Merged into `main`; CI Run `47292166454` & Supply Chain Run `47292166527` passed.)* |
 
 ---

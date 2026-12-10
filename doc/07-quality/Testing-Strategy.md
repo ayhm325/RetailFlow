@@ -1,6 +1,8 @@
 # استراتيجية الاختبار
 
-**آخر تحديث:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **HEAD:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+**آخر تحديث للمراجعة:** `2026-12-09` | **المصدر:** `RetailFlow-Audit.zip` (لا يحتوي `.git`؛ لا يمكن نسبة هذا الأرشيف إلى branch/commit SHA).
+
+> أعداد الاختبارات ونتائج التشغيل المحلية/CI المذكورة أدناه هي لقطات تاريخية من المصدر المشار إليه داخل كل فقرة، وليست نتائج تشغيل للأرشيف الحالي. أضيفت/عدّلت اختبارات Health authorization/rate limiting و`If-Match`، لكنها تنتظر التنفيذ على بيئة .NET SDK وSQL Server متوافقة. راجع [Security-Implementation-Update-2026-12-09.md](../06-security/Security-Implementation-Update-2026-12-09.md) للتغييرات الأمنية الحالية.
 
 ## 1. طبقات الاختبار الموجودة
 
@@ -54,7 +56,7 @@ dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTest
 
 - **Performance & Load:** query plans/index usage، pagination limits، N+1 profiling، load tests (`GAP-018`).
 - **API:** contract tests شاملة لكل malformed/oversized body وunexpected content types.
-- **Browser E2E للمنتج:** لا يوجد React SPA أو Playwright tests للـ Product Host بعد (موجود فقط لـ `SessionTransportSpike`).
+- **Browser E2E للمنتج:** يوجد React/TypeScript source تحت `web/` وPlaywright configuration/tests، لكن تشغيل Product Host Browser E2E مشروط بـ `PLAYWRIGHT_E2E_ENABLED` وإعداد بيئة اختبار مناسبة. لا تساوِ وجود الاختبارات بتشغيلها الإلزامي في CI.
 - **Operational Resilience & Live Redis:** SQL outage recovery drills، backup/restore drills (`GAP-011`)، واختبار تكامل Redis حي في بيئة ممثلة للإنتاج.
 
 ## 5. تفسير نتائج الاختبار

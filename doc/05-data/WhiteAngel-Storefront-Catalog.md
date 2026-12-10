@@ -1,0 +1,11 @@
+# White Angel-style Storefront Catalog
+
+The current NexaCore seed file is `tools/NexaCoreCatalogSeeder/data/nexacore-catalog-seed.json`. It contains 41 categories, 89 brands, and 356 Draft products. The product set is split into 245 records collected from public listing pages (`WA-REF-*`) and 111 generated demo records (`DEMO-*`). These records are a development snapshot, not a first-party store export. Review names, prices, specifications, and availability before publishing.
+
+All 356 products are imported with `InitialOnHand = 0`; stock quantities from the source bundle are not treated as authoritative. The source bundle contains no product image URLs, so products are created without images. Products remain `Draft`; the seeder does not publish them.
+
+The unmodified source bundle is retained under `tools/NexaCoreCatalogSeeder/data/source-catalog/` for traceability. The importer maps fields supported by the existing RetailFlow model: category, product name, description, SKU, JOD price, compare-at price, brand, featured flag, and structured specifications. The current model does not persist source slug, tags, short description as a distinct field, condition, source URL, source snapshot date, data origin, or `is_new`. Source type is retained only in SKU prefixes. No database schema migration was added for this import.
+
+The seeder uses the existing `IMerchantCatalogService`, creates inventory records with zero on-hand quantity, and adds specifications through the current domain/application path. It reuses a product with an existing `(StoreId, SKU)` and does not update that product's details. It also seeds categories and brands idempotently while preserving existing records and activation choices.
+
+The tool is restricted in code to store slug `nexacore` and currency `JOD`. The store must already exist and be Active. Run it only against a local Development database after applying pending migrations; it requires `DOTNET_ENVIRONMENT=Development` and refuses non-Development host environments, but the connection string must still be checked to ensure that it points to a local development SQL Server. Existing inactive brands used by the import cause a preflight stop; the seeder does not reactivate merchant-disabled brands. See `tools/NexaCoreCatalogSeeder/README.md` for the exact PowerShell commands and post-import review steps.
