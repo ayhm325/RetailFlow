@@ -119,3 +119,7 @@ Static scan of non-test source files found:
 - فحص WebGL2 على Browser يدعمه وآخر يعطله.
 - اختبار كثافة الأزرار في Product Grids وMerchant/Platform tables مع Browser Performance/Graphics profiling.
 - التأكد من التباين وvisual hierarchy في كل Theme وRTL/LTR.
+
+## 9. Post-delivery lint finding
+
+كشف أول تشغيل محلي للمستخدم مخالفة `react-hooks/set-state-in-effect` في الفرع الذي يعالج `webgl=false`. عولجت بإزالة تحديث الحالة المتزامن غير الضروري واشتقاق fallback من prop `webgl` مع الاحتفاظ بحالة فشل تهيئة WebGL الفعلية. لم تتم إعادة ESLint بعد هذا التعديل في بيئة إنشاء الحزمة؛ يلزم تأكيد النتيجة بتشغيل `npm run lint` محليًا.

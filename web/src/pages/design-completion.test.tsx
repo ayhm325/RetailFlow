@@ -152,6 +152,7 @@ describe('DES-01..DES-05 design completion regression suite', () => {
 
     await waitFor(() => expect(screen.getByText('Cardamom Roast')).toBeInTheDocument());
     expect(screen.getByText(/الإجمالي التقديري|Estimated Total/)).toBeInTheDocument();
+    expect(screen.getByText(/يحدد الخادم الإجمالي النهائي|The server determines the final total/)).toBeInTheDocument();
   });
 
   it('renders CustomerOrderDetailPage with separate Order, Fulfillment, and Payment states', async () => {

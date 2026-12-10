@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "generated_at_utc": "2026-12-10T15:37:05Z",
+  "generated_at_utc": "2026-12-10T15:45:10Z",
   "source_archive": "web-footer-language-fixed(1).zip",
   "archive_root": "web/",
   "inventory_scope": "All deliverable files under web/ except this manifest itself. node_modules, .git, caches, coverage and test outputs are excluded.",
@@ -8,7 +8,7 @@
     "original_non_generated_files": 209,
     "current_non_generated_files_including_manifest": 214,
     "current_non_generated_files_excluding_manifest": 213,
-    "modified_existing_files": 6,
+    "modified_existing_files": 15,
     "added_files_excluding_manifest": 5,
     "removed_source_files": 0,
     "added_files": [
@@ -20,10 +20,19 @@
     ],
     "modified_existing_files_list": [
       "FRONTEND-REFACTORING-MANIFEST.json",
+      "README.md",
+      "BUTTON-MIGRATION-REPORT.md",
+      "FRONTEND-FILE-MANIFEST.md",
+      "FRONTEND-MAINTENANCE-REPORT.md",
+      "FRONTEND-TEST-RESULTS.md",
       "src/components/SpecularButton.test.tsx",
       "src/components/SpecularButton.tsx",
       "src/components/ui/button.tsx",
       "src/components/ui/variants.ts",
+      "src/components/shared/AppHeader.tsx",
+      "src/components/storefront/StoreIntroduction.tsx",
+      "src/pages/CartCheckoutPage.tsx",
+      "src/pages/design-completion.test.tsx",
       "src/styles/specular.css"
     ],
     "removed_files": []
@@ -33,7 +42,7 @@
     "test_results_and_caches_included": false,
     "dist_included": true,
     "dist_rebuilt": false,
-    "dist_status": "Preserved byte-for-byte from the source archive; it is not a fresh build of the current SpecularButton maintenance changes."
+    "dist_status": "Preserved from source archive and not regenerated inside this packaging environment. User-provided local npm run build passed on the working copy, but the user's refreshed dist output was not uploaded into this archive."
   },
   "environment": {
     "node_available": "22.16.0",
@@ -53,15 +62,16 @@
     "package_json_unchanged_from_source": true,
     "package_lock_unchanged_from_source": true,
     "shadcn_cli": "timed out in npm registry access; existing SpecularButton source updated manually without dependency changes",
-    "npm_ci": "blocked; Node version below package engine and npm registry DNS/network unavailable",
-    "typecheck": "not rerun; dependencies unavailable",
-    "lint": "not rerun; dependencies unavailable",
-    "vitest": "not rerun; dependencies unavailable",
-    "playwright": "not rerun; dependencies/browser project runtime not prepared",
-    "production_build": "not rerun; dependencies unavailable",
-    "live_backend_integration": "not run; no backend test host or credentials provided",
-    "visual_browser_review": "not run in this maintenance turn",
-    "historical_results": "See FRONTEND-REFACTORING-REPORT.md; prior typecheck/lint and 3/3 layout CSS test results are historical and were not rerun after current button changes."
+    "npm_ci": "PASS (user-provided workstation run); 320 packages added; npm audit reported 0 vulnerabilities",
+    "typecheck": "PASS (user-provided workstation run); npm run typecheck -> tsc -b completed without diagnostics",
+    "lint": "Pre-follow-up run failed one react-hooks/set-state-in-effect finding in SpecularButton.tsx; code correction applied; post-correction rerun pending",
+    "vitest": "Pre-follow-up run: 138 passed / 141 total; 3 failures identified and targeted source corrections applied; post-correction rerun pending",
+    "playwright": "User run: 3 passed, 8 failed at ERR_CONNECTION_REFUSED to https://localhost:56099 before page assertions, 4 skipped; rerun requires live Product Host",
+    "production_build": "PASS (user-provided workstation run); Vite 8.4.1 transformed 2,402 modules and built successfully",
+    "live_backend_integration": "Not established by the E2E run because the configured Product Host was unreachable; rerun with live host and test data",
+    "visual_browser_review": "Not established by the provided logs; some Playwright cases could not navigate to the Product Host",
+    "historical_results": "See FRONTEND-REFACTORING-REPORT.md and FRONTEND-TEST-RESULTS.md; pre-follow-up user run is documented separately from post-follow-up pending checks.",
+    "post_follow_up_verification": "Pending user rerun of npm run lint, npm test, and npm run e2e after source corrections"
   },
   "button_inventory": {
     "shared_button_jsx_opening_tokens": 246,
@@ -82,18 +92,18 @@
     },
     {
       "path": "BUTTON-MIGRATION-REPORT.md",
-      "size_bytes": 6203,
-      "sha256": "fd2284c89ba3b28af5d8b6b028171bdde57a9dc12ef98c2b8c46b7df0c329e3b"
+      "size_bytes": 6765,
+      "sha256": "eb300d3f43d8259e2d17e815c0824799c55fac6c05d15b6f5c22cf535a43cbb2"
     },
     {
       "path": "FRONTEND-FILE-MANIFEST.md",
-      "size_bytes": 10850,
-      "sha256": "272b91f2fd03da65f4c9e64cf0a5847bd668bd2213cdbca6a14822e9e20c79fb"
+      "size_bytes": 12375,
+      "sha256": "54e2be77f0894303ca8aa6222b9e66b5ede4e19e52e529496e032716b29db570"
     },
     {
       "path": "FRONTEND-MAINTENANCE-REPORT.md",
-      "size_bytes": 13361,
-      "sha256": "d69a60fad818919f21a32e0ad4efe6de7e09b61d5067c896b0b2be79337a5876"
+      "size_bytes": 15228,
+      "sha256": "8fa14f43ca83340b48bdde8d7d37931da8411373c956c0b9ba82abf5e71b5db7"
     },
     {
       "path": "FRONTEND-REFACTORING-REPORT.md",
@@ -102,8 +112,8 @@
     },
     {
       "path": "FRONTEND-TEST-RESULTS.md",
-      "size_bytes": 4621,
-      "sha256": "457fccb4bd266e6f7f1996cc25d298086100f5ce984fd9030605b15864821a77"
+      "size_bytes": 8248,
+      "sha256": "33249b9169771ed3b6dd891ffee9ae5c4dd7fe1b24692d011349f37ee1bb1bba"
     },
     {
       "path": "NEXACORE-BACKEND-CONTRACT-REQUIREMENTS.md",
@@ -122,8 +132,8 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 4660,
-      "sha256": "65376f49ffc31c2313f0d109afe4f4aed66bfaee6a02bb67daff251fd44fde0f"
+      "size_bytes": 5341,
+      "sha256": "f8eca4a676b75ee30232758c00c36ca482cc6f1c1306500f9b549ca04c331367"
     },
     {
       "path": "UI-COMPONENT-INVENTORY.md",
@@ -527,8 +537,8 @@
     },
     {
       "path": "src/components/SpecularButton.tsx",
-      "size_bytes": 24824,
-      "sha256": "613c417cd2fb26db4e942bc72c311d49654cab614f8e4140c0caa6b3ee363546"
+      "size_bytes": 25038,
+      "sha256": "4953672fa4e9a177f3dc6e215f9311f2d1e7e549eb85945613354f03ccb16f19"
     },
     {
       "path": "src/components/auth/Login.css",
@@ -687,8 +697,8 @@
     },
     {
       "path": "src/components/shared/AppHeader.tsx",
-      "size_bytes": 46014,
-      "sha256": "460c2180fc622ca670febd833d8b2d8e2a9e1eb5ac14145b6ce16666388728af"
+      "size_bytes": 46303,
+      "sha256": "f170cccd7d37c451368330ebe0f753a00c5a51ede48a9b79e445424969a3344f"
     },
     {
       "path": "src/components/shared/ProductImage.tsx",
@@ -752,8 +762,8 @@
     },
     {
       "path": "src/components/storefront/StoreIntroduction.tsx",
-      "size_bytes": 5906,
-      "sha256": "e9f0dd1178de0d5d8c18192551180ab2bdb2888c593ec5d21b7149df9060bf9c"
+      "size_bytes": 6023,
+      "sha256": "b3fb6e0c92d583745304c129a9b26b00166c63c2eb0b7f91509c6cecff658a7d"
     },
     {
       "path": "src/components/storefront/StoreProductCard.tsx",
@@ -907,8 +917,8 @@
     },
     {
       "path": "src/pages/CartCheckoutPage.tsx",
-      "size_bytes": 17800,
-      "sha256": "c1ba025860bb06390941dd205ad09a8fca05d8bca1caf977f7fdd2c35106dc9d"
+      "size_bytes": 17863,
+      "sha256": "81ac19cbf4c4a93da5773d14a83130b65c71b075d7c7d2c64c3f23f2bab89092"
     },
     {
       "path": "src/pages/CustomerFlow.test.tsx",
@@ -1007,8 +1017,8 @@
     },
     {
       "path": "src/pages/design-completion.test.tsx",
-      "size_bytes": 7054,
-      "sha256": "a201e7209e84f7adfe124647de742e5df591699b89a9c91d702a3faf535c7e2d"
+      "size_bytes": 7199,
+      "sha256": "05a9d4b6a67ca4d527d3e4c06f299b537458c18e5b4bf93aa7b6bea71de5683e"
     },
     {
       "path": "src/pages/recovery.test.tsx",

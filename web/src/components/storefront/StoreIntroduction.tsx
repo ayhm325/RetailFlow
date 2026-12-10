@@ -60,7 +60,10 @@ export function StoreIntroduction({ store, isAr, onBrowseCatalog }: StoreIntrodu
         <div className="rf-nexa-hero__inner">
           <div className="rf-nexa-hero__copy" key={activeSlide}>
             <span className="rf-nexa-hero__eyebrow">{isAr ? slide.eyebrow.ar : slide.eyebrow.en}</span>
-            <h1 className="rf-nexa-hero__title">
+            <h1
+              className="rf-nexa-hero__title"
+              aria-label={`${isAr ? slide.title.ar : slide.title.en} ${store.storeName}`}
+            >
               {isAr ? slide.title.ar : slide.title.en}
               <br />
               <bdi>{store.storeName}</bdi>

@@ -266,7 +266,8 @@ const SpecularButton = ({
   const buttonRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
-  const [fallbackMode, setFallbackMode] = useState(!webgl);
+  const [webglInitializationFailed, setWebglInitializationFailed] = useState(false);
+  const fallbackMode = !webgl || webglInitializationFailed;
 
   const setMergedRef = useCallback((node: HTMLElement | null) => {
     buttonRef.current = node;
@@ -298,10 +299,8 @@ const SpecularButton = ({
   const settingsRef = useRef(settings);
 
   useEffect(() => {
-    if (!webgl) {
-      setFallbackMode(true);
-      return undefined;
-    }
+    // CSS fallback is derived from the prop during render; no effect-state update is needed.
+    if (!webgl) return undefined;
 
     const button = buttonRef.current;
     const canvas = canvasRef.current;
@@ -313,7 +312,7 @@ const SpecularButton = ({
       stencil: false
     });
     if (!button || !canvas || !gl) {
-      setFallbackMode(true);
+      setWebglInitializationFailed(true);
       return undefined;
     }
 
@@ -355,11 +354,11 @@ const SpecularButton = ({
 
     let gpu = initGpuResources();
     if (!gpu) {
-      setFallbackMode(true);
+      setWebglInitializationFailed(true);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       return undefined;
     }
-    setFallbackMode(false);
+    setWebglInitializationFailed(false);
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     const mediaQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -554,18 +553,18 @@ const SpecularButton = ({
       raf = 0;
       destroyGpuResources(gpu);
       gpu = null;
-      setFallbackMode(true);
+      setWebglInitializationFailed(true);
     };
 
     const onContextRestored = () => {
       gpu = initGpuResources();
       if (!gpu) {
-        setFallbackMode(true);
+        setWebglInitializationFailed(true);
         return;
       }
       contextLost = false;
       state.ready = false;
-      setFallbackMode(false);
+      setWebglInitializationFailed(false);
       measure();
     };
 

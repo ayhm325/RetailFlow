@@ -343,9 +343,9 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                 <CardContent className="space-y-4 pt-4">
                   <div className="flex justify-between gap-4 text-sm"><span className="text-muted-foreground">{isAr ? 'المجموع الفرعي' : 'Subtotal'}</span><strong className="tabular-nums">{cart ? formatMoneyAmount(cart.subtotal, locale, cart.currencyCode) : '—'}</strong></div>
                   <div className="flex justify-between gap-4 text-sm"><span className="text-muted-foreground">{isAr ? 'التوصيل' : 'Shipping'}</span><span className="text-muted-foreground">{isAr ? 'يُحسب عند إتمام الطلب' : 'Calculated at checkout'}</span></div>
-                  <div className="rf-cart-summary__total flex justify-between gap-4 border-t border-border pt-4"><span>{isAr ? 'الإجمالي' : 'Estimated Total'}</span><strong className="tabular-nums">{cart ? formatMoneyAmount(cart.subtotal, locale, cart.currencyCode) : '—'}</strong></div>
+                  <div className="rf-cart-summary__total flex justify-between gap-4 border-t border-border pt-4"><span>{isAr ? 'الإجمالي التقديري' : 'Estimated Total'}</span><strong className="tabular-nums">{cart ? formatMoneyAmount(cart.subtotal, locale, cart.currencyCode) : '—'}</strong></div>
                   <Button type="button" className="h-12 w-full gap-2" disabled={!cart || cart.items.length === 0 || hasUnavailableItems} onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/checkout`)}>{isAr ? 'الانتقال لإتمام الطلب' : 'Proceed to checkout'}<ArrowLeft className="size-4 rtl:rotate-180" /></Button>
-                  <p className="text-xs leading-6 text-muted-foreground">{isAr ? 'سيتم اختيار طريقة التوصيل والعنوان ومراجعة الإجمالي النهائي في الخطوة التالية.' : 'Choose delivery, enter your address, and review the final total in the next step.'}</p>
+                  <p className="text-xs leading-6 text-muted-foreground">{isAr ? 'الدفع عند الاستلام (COD). يحدد الخادم الإجمالي النهائي بعد إدخال تفاصيل التوصيل أو الاستلام.' : 'Cash on Delivery (COD). The server determines the final total after delivery or pickup details are provided.'}</p>
                 </CardContent>
               </Card>
             )}

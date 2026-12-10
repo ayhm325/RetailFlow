@@ -429,6 +429,7 @@ export function AppHeader({
             <span className="hidden rounded-full border border-[var(--sidebar-border)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--sidebar-muted)] sm:inline-flex">Merchant</span>
           </a>
           <div className="flex shrink-0 items-center gap-2">
+            <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10" aria-current={activePath === basePath ? 'page' : undefined}>{isAr ? 'الكتالوج' : 'Catalog'}</a>
             <a href={`${basePath}/merchant`} onClick={event => followLocalLink(event, `${basePath}/merchant`, onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10" aria-current={activePath.startsWith(`${basePath}/merchant`) ? 'page' : undefined}>{isAr ? 'لوحة التاجر' : 'Merchant'}</a>
             <div id="btnLang"><Button size="sm" variant="ghost" className="text-[var(--sidebar-fg)] hover:bg-white/10" onClick={toggleLang}>{isAr ? 'EN' : 'AR'}</Button></div>
             {onLogout && <Button size="sm" variant="ghost" className="gap-1.5 text-[var(--sidebar-muted)] hover:bg-white/10 hover:text-white" onClick={onLogout}><LogOut className="size-4" /><span className="hidden sm:inline">{isAr ? 'خروج' : 'Sign out'}</span></Button>}
