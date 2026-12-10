@@ -22,6 +22,14 @@ export type ParsedRoute =
   | { kind: 'platform-reset-password' }
   | { kind: 'not-found'; path: string };
 
+function decodeRouteSegment(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 export function parseRoute(pathname: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/') return { kind: 'portal' };
@@ -31,17 +39,21 @@ export function parseRoute(pathname: string): ParsedRoute {
 
   const segments = clean.split('/').filter(Boolean);
   if (segments[0] === 'stores' && segments[1]) {
-    const slug = decodeURIComponent(segments[1]);
+    const slug = decodeRouteSegment(segments[1]);
+    if (slug === null) return { kind: 'not-found', path: clean };
     if (segments[2] === 'confirm-email') return { kind: 'store-confirm-email', slug };
     if (segments[2] === 'reset-password') return { kind: 'store-reset-password', slug };
   }
 
   if (segments[0] === 's' && segments[1]) {
-    const slug = decodeURIComponent(segments[1]);
+    const slug = decodeRouteSegment(segments[1]);
+    if (slug === null) return { kind: 'not-found', path: clean };
     if (segments.length === 2) return { kind: 'storefront', slug };
     if (segments[2] === 'auth') return { kind: 'store-auth', slug };
     if (segments[2] === 'products' && segments[3]) {
-      return { kind: 'product-detail', slug, productId: decodeURIComponent(segments[3]) };
+      const productId = decodeRouteSegment(segments[3]);
+      if (productId === null) return { kind: 'not-found', path: clean };
+      return { kind: 'product-detail', slug, productId };
     }
     if (segments[2] === 'accept-invitation') return { kind: 'store-accept-invitation', slug };
     if (segments[2] === 'confirm-email') return { kind: 'store-confirm-email', slug };
@@ -50,9 +62,17 @@ export function parseRoute(pathname: string): ParsedRoute {
     if (segments[2] === 'checkout') return { kind: 'checkout', slug };
     if (segments[2] === 'shop') return { kind: 'store-commerce', slug, view: 'shop' };
     if (segments[2] === 'categories') return { kind: 'store-commerce', slug, view: 'categories' };
-    if (segments[2] === 'category' && segments[3]) return { kind: 'store-commerce', slug, view: 'category', entitySlug: decodeURIComponent(segments[3]) };
+    if (segments[2] === 'category' && segments[3]) {
+      const entitySlug = decodeRouteSegment(segments[3]);
+      if (entitySlug === null) return { kind: 'not-found', path: clean };
+      return { kind: 'store-commerce', slug, view: 'category', entitySlug };
+    }
     if (segments[2] === 'brands') return { kind: 'store-commerce', slug, view: 'brands' };
-    if (segments[2] === 'brand' && segments[3]) return { kind: 'store-commerce', slug, view: 'brand', entitySlug: decodeURIComponent(segments[3]) };
+    if (segments[2] === 'brand' && segments[3]) {
+      const entitySlug = decodeRouteSegment(segments[3]);
+      if (entitySlug === null) return { kind: 'not-found', path: clean };
+      return { kind: 'store-commerce', slug, view: 'brand', entitySlug };
+    }
     if (segments[2] === 'deals') return { kind: 'store-commerce', slug, view: 'deals' };
     if (segments[2] === 'new-arrivals') return { kind: 'store-commerce', slug, view: 'new-arrivals' };
     if (segments[2] === 'compare') return { kind: 'store-commerce', slug, view: 'compare' };
@@ -64,7 +84,11 @@ export function parseRoute(pathname: string): ParsedRoute {
     if (segments[2] === 'terms') return { kind: 'store-commerce', slug, view: 'terms' };
     if (segments[2] === 'saved') return { kind: 'saved-items', slug };
     if (segments[2] === 'orders') {
-      if (segments[3]) return { kind: 'order-detail', slug, orderId: decodeURIComponent(segments[3]) };
+      if (segments[3]) {
+        const orderId = decodeRouteSegment(segments[3]);
+        if (orderId === null) return { kind: 'not-found', path: clean };
+        return { kind: 'order-detail', slug, orderId };
+      }
       return { kind: 'orders', slug };
     }
     if (segments[2] === 'merchant') {

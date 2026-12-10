@@ -51,3 +51,19 @@
 | npm/TypeScript supply-chain | `.github/workflows/security-supply-chain.yml` (`web-sbom`, `codeql-web`) | GitHub Actions execution pending; the workflow run is the evidence. |
 | CodeQL action maintenance | `.github/workflows/security-supply-chain.yml` uses `v4.39.5` pinned to full SHA | GitHub Actions execution pending; Dependabot/periodic action update is required because the SHA is immutable. |
 
+
+
+## Frontend Engineering Repair — 2026-12-10
+
+| Finding / behavior | Source changes | Regression coverage | Execution status |
+|---|---|---|---|
+| React state updates performed synchronously from effects were rejected by the current Hooks lint rules | `web/src/components/merchant/MerchantBrandsSection.tsx`; `web/src/components/shared/AppHeader.tsx`; `web/src/pages/StoreCommercePages.tsx`; `web/src/state/compare-products.tsx`; `web/src/state/guest-cart.tsx` | Existing component coverage plus new tenant-scope hook tests | Added; local execution blocked by npm registry DNS failure |
+| Impure `Date.now()` call during product card render | `web/src/components/storefront/StoreProductCard.tsx` uses a stable module-level page-load reference time | Existing storefront component tests | Added; local execution blocked by npm registry DNS failure |
+| Recent-products effect dependency warning | `web/src/pages/ProductDetailsPage.tsx` now depends on the stable `addRecentProduct` callback | Existing Product Details / storefront coverage | Added; local execution blocked by npm registry DNS failure |
+| Guest cart and compare products must not leak across tenant switches | `web/src/state/guest-cart.tsx`; `web/src/state/compare-products.tsx` | `guest-cart.test.tsx`; `compare-products.test.tsx` | Added; local execution blocked by npm registry DNS failure |
+| Malformed percent-encoded route segments must resolve to Not Found rather than throw | `web/src/app/router.tsx` | `web/src/app/App.test.tsx` malformed slug and product ID cases | Added; local execution blocked by npm registry DNS failure |
+| Footer category state must be recreated when the active store changes | `web/src/app/App.tsx` keys `StoreFooter` by `activeSlug` | Existing application/storefront tests | Added; local execution blocked by npm registry DNS failure |
+| Vite tests/build/preview must not load machine-specific Windows development certificates | `web/vite.config.ts` | `web/vite.config.test.ts` | Added; local execution blocked by npm registry DNS failure |
+| Frontend CI artifact upload must always include a path | `.github/workflows/ci.yml` | GitHub Actions workflow execution | Workflow config repaired locally; rerun not yet performed |
+
+These entries document tests added or adjusted during this repair. They are not a claim that the tests passed; see `FRONTEND-ENGINEERING-REPAIR-REPORT.md` for the exact validation limitations.

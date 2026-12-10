@@ -265,7 +265,7 @@ function AppShell() {
       </div>
 
       {activeSlug && route.kind !== 'merchant' && (
-        <StoreFooter slug={activeSlug} store={session.store} user={session.user} onNavigate={navigate} />
+        <StoreFooter key={activeSlug} slug={activeSlug} store={session.store} onNavigate={navigate} />
       )}
     </div>
   );

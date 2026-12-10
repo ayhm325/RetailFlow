@@ -80,7 +80,7 @@ export function ProductDetailsPage({
   const { isAr, locale } = useAppPreferences();
   const saved = useSavedProducts(slug);
   const compared = useCompareProducts(slug);
-  const recentProducts = useRecentProducts(slug);
+  const { add: addRecentProduct } = useRecentProducts(slug);
   const [detail, setDetail] = useState<CatalogProductDetailsDto | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -99,13 +99,13 @@ export function ProductDetailsPage({
   );
   const activeImage = images[galleryIndex] ?? images[0] ?? null;
   const relatedProducts = relatedProductsState && relatedProductsState.productId === detail?.id ? relatedProductsState.items : [];
-  const brandProducts = brandProductsState && brandProductsState.productId === detail?.id ? brandProductsState.items : [];
+  const brandProducts = detail?.brandName?.trim() && brandProductsState?.productId === detail.id ? brandProductsState.items : [];
   const brandSlug = detail?.brandSlug || (detail?.brandName ? detail.brandName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : '');
   const isSaved = Boolean(detail && saved.isSaved(detail.id));
 
   useEffect(() => {
-    if (detail) recentProducts.add(toProductSummary(detail));
-  }, [detail, recentProducts.add]);
+    if (detail) addRecentProduct(toProductSummary(detail));
+  }, [detail, addRecentProduct]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -164,10 +164,7 @@ export function ProductDetailsPage({
   }, [slug, detail]);
 
   useEffect(() => {
-    if (!detail?.brandName?.trim()) {
-      setBrandProductsState(null);
-      return;
-    }
+    if (!detail?.brandName?.trim()) return;
     const brandSlug = detail.brandSlug || detail.brandName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const controller = new AbortController();
     storePublicApi.getProducts(slug, { page: 1, pageSize: 6, brandSlug, sort: 'popular' }, controller.signal)
@@ -194,7 +191,7 @@ export function ProductDetailsPage({
     const productSummary = detail && productId === detail.id
       ? toProductSummary(detail)
       : relatedProducts.find(item => item.id === productId);
-    if (productSummary) recentProducts.add(productSummary);
+    if (productSummary) addRecentProduct(productSummary);
     if (addingProductId) return;
     const safeGuestQuantity = Math.min(99, Math.max(1, requestedQuantity));
     if (!user) {
@@ -227,7 +224,7 @@ export function ProductDetailsPage({
 
   const openRelatedProduct = (productId: string) => {
     const product = relatedProducts.find(item => item.id === productId);
-    if (product) recentProducts.add(product);
+    if (product) addRecentProduct(product);
     onNavigate(`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`);
   };
 

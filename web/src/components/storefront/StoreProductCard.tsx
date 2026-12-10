@@ -7,6 +7,9 @@ import { Button } from '@/components/ui/button';
 import { formatMoneyAmount } from '@/lib/format';
 import { shouldHandleSpaNavigation } from '@/app/router';
 
+// A stable page-load reference keeps the 'New' badge calculation pure during React renders.
+const CATALOG_BADGE_REFERENCE_TIME = Date.now();
+
 interface StoreProductCardProps {
   item: CatalogProductSummaryDto;
   isAr: boolean;
@@ -44,7 +47,7 @@ export function StoreProductCard({
 }: StoreProductCardProps) {
   const hasDiscount = typeof item.regularPrice === 'number' && item.regularPrice > item.price;
   const hasRating = typeof item.rating === 'number' && Number.isFinite(item.rating);
-  const isNew = Boolean(item.createdAtUtc && Number.isFinite(Date.parse(item.createdAtUtc)) && Date.now() - Date.parse(item.createdAtUtc) <= 30 * 24 * 60 * 60 * 1000);
+  const isNew = Boolean(item.createdAtUtc && Number.isFinite(Date.parse(item.createdAtUtc)) && CATALOG_BADGE_REFERENCE_TIME - Date.parse(item.createdAtUtc) <= 30 * 24 * 60 * 60 * 1000);
 
   const productMedia = (
     <>

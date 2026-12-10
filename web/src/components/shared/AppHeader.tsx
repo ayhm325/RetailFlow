@@ -58,7 +58,7 @@ export function AppHeader({
   const [categories, setCategories] = useState<CatalogCategoryDto[]>([]);
   const [brands, setBrands] = useState<StoreBrandDto[]>([]);
   const [activeCategorySlug, setActiveCategorySlug] = useState<string | null>(null);
-  const [featuredCategoryProduct, setFeaturedCategoryProduct] = useState<CatalogProductSummaryDto | null>(null);
+  const [featuredCategoryProductState, setFeaturedCategoryProductState] = useState<{ key: string; product: CatalogProductSummaryDto | null } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -153,6 +153,12 @@ export function AppHeader({
   const navigationBrands: StoreBrandDto[] = brands.length > 0 ? brands : (isNexaCore ? nexacorePopularBrandFallback : []);
   const activeCategorySlugValue = activeCategory?.slug;
   const activeCategoryImageUrl = activeCategory?.imageUrl;
+  const featuredCategoryProductKey = slug && isNexaCore && menuOpen && activeCategorySlugValue && !activeCategoryImageUrl
+    ? `${slug}:${activeCategorySlugValue}`
+    : null;
+  const featuredCategoryProduct = featuredCategoryProductKey && featuredCategoryProductState?.key === featuredCategoryProductKey
+    ? featuredCategoryProductState.product
+    : null;
   useEffect(() => {
     const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -209,10 +215,8 @@ export function AppHeader({
   }, [slug, isMerchant, isNexaCore]);
 
   useEffect(() => {
-    if (!slug || !isNexaCore || !menuOpen || !activeCategorySlugValue || activeCategoryImageUrl) {
-      setFeaturedCategoryProduct(null);
-      return;
-    }
+    if (!slug || !isNexaCore || !menuOpen || !activeCategorySlugValue || activeCategoryImageUrl) return;
+    const requestKey = `${slug}:${activeCategorySlugValue}`;
     const controller = new AbortController();
     storePublicApi.getProducts(slug, {
       page: 1,
@@ -221,10 +225,10 @@ export function AppHeader({
       sort: 'newest',
     }, controller.signal)
       .then(response => {
-        if (!controller.signal.aborted) setFeaturedCategoryProduct(response.items[0] ?? null);
+        if (!controller.signal.aborted) setFeaturedCategoryProductState({ key: requestKey, product: response.items[0] ?? null });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setFeaturedCategoryProduct(null);
+        if (!controller.signal.aborted) setFeaturedCategoryProductState({ key: requestKey, product: null });
       });
     return () => controller.abort();
   }, [slug, isNexaCore, menuOpen, activeCategorySlugValue, activeCategoryImageUrl]);
@@ -569,10 +573,14 @@ export function AppHeader({
                     className="rf-header-action rf-header-action--language"
                     onClick={toggleLang}
                     aria-label={isAr ? 'Switch language to English' : 'Switch language to Arabic'}
+                    aria-pressed={isAr}
                     title={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
                   >
-                    <Languages className="size-4" aria-hidden="true" />
-                    <span className="rf-header-action__language-label">{isAr ? 'EN' : 'AR'}</span>
+                    <Languages className="rf-language-switch__icon" aria-hidden="true" />
+                    <span className="rf-language-switch__track" aria-hidden="true">
+                      <span className={`rf-language-switch__option ${isAr ? 'is-active' : ''}`}>AR</span>
+                      <span className={`rf-language-switch__option ${!isAr ? 'is-active' : ''}`}>EN</span>
+                    </span>
                   </button>
                   <a href={comparePath} onClick={event => followLocalLink(event, comparePath, onNavigate, closeFloatingUi)} className={`rf-header-action rf-header-action--icon-only ${activePath.endsWith('/compare') ? 'is-active' : ''}`} aria-label={isAr ? `مقارنة ${compareCount}` : `Compare ${compareCount}`}>
                     <span className="rf-header-action__icon"><GitCompareArrows className="size-5" /><span className="rf-header-count">{compareCount || ''}</span></span>

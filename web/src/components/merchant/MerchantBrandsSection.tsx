@@ -25,12 +25,14 @@ function makeSlug(value: string) {
 export function MerchantBrandsSection({ slug }: { slug: string }) {
   const { isAr, locale } = useAppPreferences();
   const [brands, setBrands] = useState<MerchantBrandDto[]>([]);
-  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [saveError, setSaveError] = useState<ApiError | null>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [completedLoadKey, setCompletedLoadKey] = useState<string | null>(null);
+  const loadKey = `${slug}:${reloadTick}`;
+  const loading = completedLoadKey !== loadKey;
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<MerchantBrandDto | null>(null);
   const [name, setName] = useState('');
@@ -46,7 +48,6 @@ export function MerchantBrandsSection({ slug }: { slug: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
     merchantApi.getBrands(slug, controller.signal)
       .then(result => {
         if (controller.signal.aborted) return;
@@ -56,9 +57,9 @@ export function MerchantBrandsSection({ slug }: { slug: string }) {
       .catch(error => {
         if (!controller.signal.aborted && !isAbortError(error)) setLoadError(toApiError(error, 'Failed to load brands'));
       })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .finally(() => { if (!controller.signal.aborted) setCompletedLoadKey(loadKey); });
     return () => controller.abort();
-  }, [slug, reloadTick]);
+  }, [slug, reloadTick, loadKey]);
 
   const beginCreate = () => {
     setEditing(null); setName(''); setBrandSlug(''); setSlugTouched(false);

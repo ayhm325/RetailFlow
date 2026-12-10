@@ -32,17 +32,20 @@ function writeComparedProducts(slug: string, products: CatalogProductSummaryDto[
 }
 
 export function useCompareProducts(slug: string) {
-  const [products, setProducts] = useState(() => readComparedProducts(slug));
+  const [productsState, setProductsState] = useState(() => ({ slug, products: readComparedProducts(slug) }));
+  const products = useMemo(
+    () => productsState.slug === slug ? productsState.products : readComparedProducts(slug),
+    [productsState, slug],
+  );
 
   useEffect(() => {
-    setProducts(readComparedProducts(slug));
     const refresh = (event: Event) => {
       if (event instanceof StorageEvent) {
-        if (event.key === keyFor(slug)) setProducts(readComparedProducts(slug));
+        if (event.key === keyFor(slug)) setProductsState({ slug, products: readComparedProducts(slug) });
         return;
       }
       const customEvent = event as CustomEvent<{ slug?: string }>;
-      if (customEvent.detail?.slug === slug) setProducts(readComparedProducts(slug));
+      if (customEvent.detail?.slug === slug) setProductsState({ slug, products: readComparedProducts(slug) });
     };
     window.addEventListener(COMPARE_PRODUCTS_UPDATED_EVENT, refresh);
     window.addEventListener('storage', refresh);
@@ -60,17 +63,17 @@ export function useCompareProducts(slug: string) {
       ? products.filter(item => item.id !== product.id)
       : [...products, product].slice(0, 4);
     writeComparedProducts(slug, next);
-    setProducts(next);
+    setProductsState({ slug, products: next });
   }, [products, slug]);
 
   const remove = useCallback((id: string) => {
     const next = products.filter(item => item.id !== id);
     writeComparedProducts(slug, next);
-    setProducts(next);
+    setProductsState({ slug, products: next });
   }, [products, slug]);
 
   const clear = useCallback(() => {
-    setProducts([]);
+    setProductsState({ slug, products: [] });
     writeComparedProducts(slug, []);
   }, [slug]);
 

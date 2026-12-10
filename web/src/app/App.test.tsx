@@ -42,6 +42,11 @@ describe('App routing & Portal', () => {
       section: 'products',
     });
     expect(parseRoute('/unknown/route')).toEqual({ kind: 'not-found', path: '/unknown/route' });
+    expect(parseRoute('/s/%E0%A4%A')).toEqual({ kind: 'not-found', path: '/s/%E0%A4%A' });
+    expect(parseRoute('/s/demo/products/%E0%A4%A')).toEqual({
+      kind: 'not-found',
+      path: '/s/demo/products/%E0%A4%A',
+    });
   });
 
   it('renders Portal in Arabic RTL, validates store slug, and toggles language', () => {

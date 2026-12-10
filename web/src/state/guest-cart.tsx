@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CartDto, CartItemDto, CatalogProductSummaryDto } from '@/api/contracts';
 
 export const GUEST_CART_UPDATED_EVENT = 'retailflow:guest-cart-updated';
@@ -90,9 +90,14 @@ export function clearGuestCart(slug: string) {
 }
 
 export function useGuestCart(slug: string, currencyCode = 'JOD') {
-  const [cart, setCart] = useState(() => readGuestCart(slug, currencyCode));
+  const [cartState, setCartState] = useState(() => ({ slug, currencyCode, cart: readGuestCart(slug, currencyCode) }));
+  const cart = useMemo(
+    () => cartState.slug === slug && cartState.currencyCode === currencyCode
+      ? cartState.cart
+      : readGuestCart(slug, currencyCode),
+    [cartState, slug, currencyCode],
+  );
   useEffect(() => {
-    setCart(readGuestCart(slug, currencyCode));
     const refresh = (event: Event) => {
       if (event instanceof StorageEvent) {
         if (event.key && event.key !== storageKey(slug)) return;
@@ -100,7 +105,7 @@ export function useGuestCart(slug: string, currencyCode = 'JOD') {
         const detail = (event as CustomEvent<{ slug?: string }>).detail;
         if (detail?.slug !== slug) return;
       }
-      setCart(readGuestCart(slug, currencyCode));
+      setCartState({ slug, currencyCode, cart: readGuestCart(slug, currencyCode) });
     };
     window.addEventListener('storage', refresh);
     window.addEventListener(GUEST_CART_UPDATED_EVENT, refresh);

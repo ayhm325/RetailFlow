@@ -1,7 +1,7 @@
 import { ArrowUp, Mail, MapPin, PackageSearch, Phone, ShieldCheck, Store, Tag, Truck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
-import type { AuthenticatedUserDto, CatalogCategoryDto, PublicStoreIdentityDto } from '@/api/contracts';
+import type { CatalogCategoryDto, PublicStoreIdentityDto } from '@/api/contracts';
 import { storePublicApi } from '@/api/endpoints';
 import { shouldHandleSpaNavigation } from '@/app/router';
 import { useAppPreferences } from '@/lib/app-preferences';
@@ -10,7 +10,6 @@ import { isNexaCoreStore } from '@/lib/store-brand';
 interface StoreFooterProps {
   slug: string;
   store?: PublicStoreIdentityDto | null;
-  user?: AuthenticatedUserDto | null;
   onNavigate: (to: string) => void;
 }
 

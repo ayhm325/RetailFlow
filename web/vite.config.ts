@@ -4,20 +4,27 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-const localAppData = process.env.LOCALAPPDATA;
+/**
+ * The local ASP.NET Core development certificate is a machine-specific
+ * development asset. Resolve it only when starting Vite's dev server; config
+ * consumers such as Vitest and production builds must not depend on it.
+ */
+function getLocalHttpsOptions() {
+  const localAppData = process.env.LOCALAPPDATA;
 
-if (!localAppData) {
-  throw new Error(
-    "LOCALAPPDATA is not defined; cannot load RetailFlow development certificate.",
-  );
+  if (!localAppData) {
+    throw new Error(
+      "LOCALAPPDATA is not defined; cannot start the HTTPS development server without the RetailFlow development certificate.",
+    );
+  }
+
+  const certificateDirectory = path.join(localAppData, "RetailFlow", "certs");
+
+  return {
+    cert: readFileSync(path.join(certificateDirectory, "localhost.pem")),
+    key: readFileSync(path.join(certificateDirectory, "localhost.key")),
+  };
 }
-
-const certificateDirectory = path.join(localAppData, "RetailFlow", "certs");
-
-const localHttpsOptions = {
-  cert: readFileSync(path.join(certificateDirectory, "localhost.pem")),
-  key: readFileSync(path.join(certificateDirectory, "localhost.key")),
-};
 
 export function isSensitiveRecoveryUrl(rawUrl: string | undefined): boolean {
   if (!rawUrl) return false;
@@ -64,7 +71,7 @@ export function recoveryReferrerPolicyPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
   plugins: [react(), tailwindcss(), recoveryReferrerPolicyPlugin()],
 
   resolve: {
@@ -78,8 +85,11 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
 
-    // Local HTTPS: use the trusted ASP.NET Core development certificate.
-    https: localHttpsOptions,
+    // Local HTTPS is a development-server concern, not a build/test dependency.
+    https:
+      command === "serve" && !isPreview && process.env.VITEST !== "true"
+        ? getLocalHttpsOptions()
+        : undefined,
 
     proxy: {
       "/api": {
@@ -90,4 +100,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

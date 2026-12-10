@@ -144,7 +144,7 @@ function ProductArchive({
   const [quickViewLoading, setQuickViewLoading] = useState(false);
   const [filters, setFilters] = useState<ActiveFilters>(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [completedLoadKey, setCompletedLoadKey] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
@@ -166,10 +166,11 @@ function ProductArchive({
     ...filters,
   }), [page, pageSize, search, view, entitySlug, sort, minPrice, maxPrice, availability, filters, saleOnly]);
   const queryKey = JSON.stringify(query);
+  const loadKey = `${slug}:${queryKey}`;
+  const loading = completedLoadKey !== loadKey;
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
     Promise.all([
       storePublicApi.getProducts(slug, query, controller.signal),
       storePublicApi.getCategories(slug, controller.signal).catch(() => ({ storeName: '', storeSlug: slug, categories: [] })),
@@ -186,10 +187,10 @@ function ProductArchive({
     }).catch(err => {
       if (!controller.signal.aborted) setError(err as ApiError);
     }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted) setCompletedLoadKey(loadKey);
     });
     return () => controller.abort();
-  }, [slug, queryKey, query, view, entitySlug]);
+  }, [slug, queryKey, query, view, entitySlug, loadKey]);
 
   const derivedBrands = useMemo<StoreBrandDto[]>(() => {
     if (brands.length) return brands;
@@ -363,19 +364,25 @@ function BrandsPage({ slug, isAr, onNavigate, entitySlug, user }: { slug: string
 
 function ComparePage({ slug, isAr, locale, onNavigate }: { slug: string; isAr: boolean; locale: string; onNavigate: (to: string) => void }) {
   const compared = useCompareProducts(slug);
-  const [details, setDetails] = useState<Record<string, CatalogProductDetailsDto>>({});
+  const comparedProducts = compared.products;
+  const detailsKey = `${slug}:${comparedProducts.map(item => item.id).join('|')}`;
+  const [detailsState, setDetailsState] = useState<{ key: string; value: Record<string, CatalogProductDetailsDto> } | null>(null);
+  const details = detailsState?.key === detailsKey ? detailsState.value : {};
   useEffect(() => {
+    if (comparedProducts.length === 0) return;
     const controller = new AbortController();
-    if (compared.products.length === 0) { setDetails({}); return () => controller.abort(); }
-    Promise.all(compared.products.map(async item => {
+    Promise.all(comparedProducts.map(async item => {
       try { return await storePublicApi.getProductDetails(slug, item.id, controller.signal); }
       catch { return null; }
     })).then(results => {
       if (controller.signal.aborted) return;
-      setDetails(Object.fromEntries(results.filter((item): item is CatalogProductDetailsDto => item !== null).map(item => [item.id, item])));
+      setDetailsState({
+        key: detailsKey,
+        value: Object.fromEntries(results.filter((item): item is CatalogProductDetailsDto => item !== null).map(item => [item.id, item])),
+      });
     });
     return () => controller.abort();
-  }, [slug, compared.products]);
+  }, [slug, comparedProducts, detailsKey]);
   const specKeys = [...new Set(compared.products.flatMap(item => [
     ...Object.keys(item.specifications ?? {}),
     ...(details[item.id]?.specificationGroups ?? []).flatMap(group => group.items.map(spec => spec.label)),

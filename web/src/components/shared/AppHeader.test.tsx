@@ -84,11 +84,16 @@ describe('AppHeader & PillNav hardening', () => {
     const wishlistLink = primaryActions.getByRole('link', { name: /المفضلة/ });
     const languageButton = screen.getByRole('button', { name: 'Switch language to English' });
     expect(wishlistLink.nextElementSibling).toBe(languageButton);
-    expect(languageButton).toHaveTextContent('EN');
+    expect(languageButton).toHaveTextContent('AR');
+    expect(languageButton.querySelector('.rf-language-switch__option.is-active')).toHaveTextContent('AR');
+    expect(languageButton.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(languageButton);
     await waitFor(() => expect(document.documentElement.dir).toBe('ltr'));
-    expect(screen.getByRole('button', { name: 'Switch language to Arabic' })).toHaveTextContent('AR');
+    const englishLanguageButton = screen.getByRole('button', { name: 'Switch language to Arabic' });
+    expect(englishLanguageButton).toHaveTextContent('EN');
+    expect(englishLanguageButton.querySelector('.rf-language-switch__option.is-active')).toHaveTextContent('EN');
+    expect(englishLanguageButton.getAttribute('aria-pressed')).toBe('false');
     expect(window.localStorage.getItem('retailflow.lang')).toBe('en');
   });
 
