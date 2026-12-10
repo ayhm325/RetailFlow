@@ -74,7 +74,7 @@ function createMockWebGL2(overrides?: Partial<Record<string, unknown>>) {
 }
 
 describe('SpecularButton & Button effect integration', () => {
-  it('keeps default and subtle Button variants free of WebGL canvases', () => {
+  it('uses the shared SpecularButton CSS mode by default without allocating WebGL for ordinary actions', () => {
     const { container } = render(
       <div>
         <Button>Standard</Button>
@@ -85,7 +85,11 @@ describe('SpecularButton & Button effect integration', () => {
     const standard = screen.getByRole('button', { name: 'Standard' });
     const subtle = screen.getByRole('button', { name: 'Subtle' });
 
-    expect(standard.getAttribute('data-effect')).toBe('default');
+    expect(standard.getAttribute('data-effect')).toBe('specular');
+    expect(standard.getAttribute('data-specular-mode')).toBe('css');
+    expect(standard.getAttribute('data-specular-fallback')).toBe('true');
+    expect(standard.className).toContain('rf-specular-fallback');
+    expect(standard.getAttribute('type')).toBe('submit');
     expect(subtle.getAttribute('data-effect')).toBe('subtle');
     expect(subtle.className).toContain('rf-specular-subtle');
     expect(container.querySelectorAll('canvas')).toHaveLength(0);
@@ -118,7 +122,8 @@ describe('SpecularButton & Button effect integration', () => {
     expect(link.getAttribute('href')).toBe('/orders');
     expect(link.getAttribute('data-effect')).toBe('specular');
     expect(link.className).toContain('custom-link');
-    expect(link.querySelector('canvas[aria-hidden="true"]')).toBeTruthy();
+    expect(link.getAttribute('data-specular-mode')).toBe('css');
+    expect(link.querySelector('canvas[aria-hidden="true"]')).toBeNull();
     expect(linkRef.current).toBe(link);
 
     const resetBtn = screen.getByRole('button', { name: 'Reset Form' });
@@ -126,6 +131,45 @@ describe('SpecularButton & Button effect integration', () => {
     expect(resetBtn.getAttribute('data-variant')).toBe('outline');
     expect(resetBtn.getAttribute('data-size')).toBe('sm');
     expect(btnRef.current).toBe(resetBtn);
+  });
+
+  it('preserves a native child button type when using asChild', () => {
+    render(
+      <form>
+        <Button asChild>
+          <button type="button">Keep Button Type</button>
+        </Button>
+      </form>
+    );
+
+    expect(screen.getByRole('button', { name: 'Keep Button Type' }).getAttribute('type')).toBe('button');
+  });
+
+  it('preserves a native child type when SpecularButton is used directly with asChild', () => {
+    render(
+      <form>
+        <SpecularButton asChild webgl={false}>
+          <button type="reset">Keep Reset Type</button>
+        </SpecularButton>
+      </form>
+    );
+
+    expect(screen.getByRole('button', { name: 'Keep Reset Type' }).getAttribute('type')).toBe('reset');
+  });
+
+  it('maps the default effect mode to the shared CSS specular treatment', () => {
+    render(<Button effect="default">Default Effect</Button>);
+    const button = screen.getByRole('button', { name: 'Default Effect' });
+    expect(button.getAttribute('data-effect')).toBe('subtle');
+    expect(button.className).toContain('rf-specular-subtle');
+  });
+
+  it('keeps success as a semantic button variant in the shared system', () => {
+    render(<Button variant="success">Saved Successfully</Button>);
+    const button = screen.getByRole('button', { name: 'Saved Successfully' });
+    expect(button.getAttribute('data-variant')).toBe('success');
+    expect(button.getAttribute('data-effect')).toBe('specular');
+    expect(button.getAttribute('data-specular-mode')).toBe('css');
   });
 
   it('supports disabled state and form submission semantics', () => {
@@ -152,6 +196,42 @@ describe('SpecularButton & Button effect integration', () => {
     expect((disabledBtn as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(disabledBtn);
     expect(onDisabledClick).not.toHaveBeenCalled();
+  });
+
+
+  it('prevents a disabled asChild link from activating either click handler', () => {
+    const childClick = vi.fn();
+    const buttonClick = vi.fn();
+
+    render(
+      <Button asChild disabled onClick={buttonClick}>
+        <a href="/disabled" onClick={childClick}>Disabled navigation</a>
+      </Button>
+    );
+
+    const link = screen.getByRole('link', { name: 'Disabled navigation' });
+    expect(link.getAttribute('aria-disabled')).toBe('true');
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    fireEvent.click(link);
+    expect(childClick).not.toHaveBeenCalled();
+    expect(buttonClick).not.toHaveBeenCalled();
+  });
+
+  it('keeps CSS specular rendering free of a WebGL context', () => {
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const getContext = vi.fn();
+    HTMLCanvasElement.prototype.getContext = getContext as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+    try {
+      render(<SpecularButton webgl={false}>CSS Only</SpecularButton>);
+      const button = screen.getByRole('button', { name: 'CSS Only' });
+      expect(button.getAttribute('data-specular-mode')).toBe('css');
+      expect(button.getAttribute('data-specular-fallback')).toBe('true');
+      expect(button.querySelector('canvas')).toBeNull();
+      expect(getContext).not.toHaveBeenCalled();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+    }
   });
 
   it('cleans up partial resources on shader compile or VAO failure and activates fallback', () => {

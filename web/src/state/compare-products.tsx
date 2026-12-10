@@ -1,22 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CatalogProductSummaryDto } from '@/api/contracts';
+import { isCatalogProductSummary, subscribeToStoreScopedUpdates } from './store-scoped-storage';
 
 export const COMPARE_PRODUCTS_UPDATED_EVENT = 'retailflow:compare-products-updated';
 const keyFor = (slug: string) => `retailflow.compare-products.v1:${slug}`;
 
-function isProduct(value: unknown): value is CatalogProductSummaryDto {
-  if (!value || typeof value !== 'object') return false;
-  const item = value as Partial<CatalogProductSummaryDto>;
-  return typeof item.id === 'string' && typeof item.name === 'string'
-    && typeof item.price === 'number' && typeof item.currencyCode === 'string'
-    && typeof item.categoryName === 'string' && typeof item.categorySlug === 'string'
-    && typeof item.isAvailable === 'boolean';
-}
-
 export function readComparedProducts(slug: string): CatalogProductSummaryDto[] {
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(keyFor(slug)) ?? '[]');
-    return Array.isArray(value) ? value.filter(isProduct).slice(0, 4) : [];
+    return Array.isArray(value) ? value.filter(isCatalogProductSummary).slice(0, 4) : [];
   } catch {
     return [];
   }
@@ -38,22 +30,12 @@ export function useCompareProducts(slug: string) {
     [productsState, slug],
   );
 
-  useEffect(() => {
-    const refresh = (event: Event) => {
-      if (event instanceof StorageEvent) {
-        if (event.key === keyFor(slug)) setProductsState({ slug, products: readComparedProducts(slug) });
-        return;
-      }
-      const customEvent = event as CustomEvent<{ slug?: string }>;
-      if (customEvent.detail?.slug === slug) setProductsState({ slug, products: readComparedProducts(slug) });
-    };
-    window.addEventListener(COMPARE_PRODUCTS_UPDATED_EVENT, refresh);
-    window.addEventListener('storage', refresh);
-    return () => {
-      window.removeEventListener(COMPARE_PRODUCTS_UPDATED_EVENT, refresh);
-      window.removeEventListener('storage', refresh);
-    };
-  }, [slug]);
+  useEffect(() => subscribeToStoreScopedUpdates({
+    slug,
+    storageKey: keyFor(slug),
+    updatedEventName: COMPARE_PRODUCTS_UPDATED_EVENT,
+    onUpdate: () => setProductsState({ slug, products: readComparedProducts(slug) }),
+  }), [slug]);
 
   const ids = useMemo(() => new Set(products.map(item => item.id)), [products]);
   const isCompared = useCallback((id: string) => ids.has(id), [ids]);

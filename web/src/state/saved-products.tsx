@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CatalogProductSummaryDto } from '@/api/contracts';
+import { isCatalogProductSummary, subscribeToStoreScopedUpdates } from './store-scoped-storage';
 
 const STORAGE_PREFIX = 'retailflow.saved-products.v1';
 const UPDATED_EVENT = 'retailflow:saved-products-updated';
@@ -12,21 +13,6 @@ function storageKey(slug: string) {
 function imageCacheKey(slug: string) {
   return `${IMAGE_CACHE_PREFIX}:${slug}`;
 }
-
-function isCatalogProduct(value: unknown): value is CatalogProductSummaryDto {
-  if (!value || typeof value !== 'object') return false;
-  const item = value as Partial<CatalogProductSummaryDto>;
-  return (
-    typeof item.id === 'string' &&
-    typeof item.name === 'string' &&
-    typeof item.price === 'number' &&
-    typeof item.currencyCode === 'string' &&
-    typeof item.categoryName === 'string' &&
-    typeof item.categorySlug === 'string' &&
-    typeof item.isAvailable === 'boolean'
-  );
-}
-
 
 /**
  * Cart and order DTOs currently omit product images. Keep a small, store-scoped
@@ -42,7 +28,7 @@ export function readProductImageCache(slug: string): Record<string, string> {
     } catch {
       parsed = [];
     }
-    const cachedItems = (Array.isArray(parsed) ? parsed : []).filter(isCatalogProduct);
+    const cachedItems = (Array.isArray(parsed) ? parsed : []).filter(isCatalogProductSummary);
     const cachedIds = new Set(cachedItems.map(item => item.id));
     const images = cachedItems.reduce<Record<string, string>>((result, item) => {
       if (typeof item.primaryImageUrl === 'string' && item.primaryImageUrl.trim()) {
@@ -58,7 +44,7 @@ export function readProductImageCache(slug: string): Record<string, string> {
     } catch {
       recent = [];
     }
-    const legacyProducts = [...saved, ...(Array.isArray(recent) ? recent.filter(isCatalogProduct) : [])];
+    const legacyProducts = [...saved, ...(Array.isArray(recent) ? recent.filter(isCatalogProductSummary) : [])];
     for (const item of legacyProducts) {
       if (!cachedIds.has(item.id) && !images[item.id] && item.primaryImageUrl?.trim()) images[item.id] = item.primaryImageUrl;
     }
@@ -72,7 +58,7 @@ export function rememberProductImage(slug: string, product: CatalogProductSummar
   try {
     const raw = window.localStorage.getItem(imageCacheKey(slug));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
-    const current = Array.isArray(parsed) ? parsed.filter(isCatalogProduct) : [];
+    const current = Array.isArray(parsed) ? parsed.filter(isCatalogProductSummary) : [];
     const next = [product, ...current.filter(item => item.id !== product.id)].slice(0, 100);
     window.localStorage.setItem(imageCacheKey(slug), JSON.stringify(next));
   } catch {
@@ -85,7 +71,7 @@ export function readSavedProducts(slug: string): CatalogProductSummaryDto[] {
     const raw = window.localStorage.getItem(storageKey(slug));
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isCatalogProduct).slice(0, 100) : [];
+    return Array.isArray(parsed) ? parsed.filter(isCatalogProductSummary).slice(0, 100) : [];
   } catch {
     return [];
   }
@@ -101,25 +87,21 @@ function writeSavedProducts(slug: string, products: CatalogProductSummaryDto[]) 
 }
 
 export function useSavedProducts(slug: string) {
-  const [products, setProducts] = useState<CatalogProductSummaryDto[]>(() => readSavedProducts(slug));
+  const [productsState, setProductsState] = useState(() => ({
+    slug,
+    products: readSavedProducts(slug),
+  }));
+  const products = useMemo(
+    () => productsState.slug === slug ? productsState.products : readSavedProducts(slug),
+    [productsState, slug],
+  );
 
-
-  useEffect(() => {
-    const refresh = (event: Event) => {
-      if (event instanceof StorageEvent) {
-        if (event.key === storageKey(slug)) setProducts(readSavedProducts(slug));
-        return;
-      }
-      const customEvent = event as CustomEvent<{ slug?: string }>;
-      if (customEvent.detail?.slug === slug) setProducts(readSavedProducts(slug));
-    };
-    window.addEventListener(UPDATED_EVENT, refresh);
-    window.addEventListener('storage', refresh);
-    return () => {
-      window.removeEventListener(UPDATED_EVENT, refresh);
-      window.removeEventListener('storage', refresh);
-    };
-  }, [slug]);
+  useEffect(() => subscribeToStoreScopedUpdates({
+    slug,
+    storageKey: storageKey(slug),
+    updatedEventName: UPDATED_EVENT,
+    onUpdate: () => setProductsState({ slug, products: readSavedProducts(slug) }),
+  }), [slug]);
 
   const savedIds = useMemo(() => new Set(products.map(item => item.id)), [products]);
   const isSaved = useCallback((productId: string) => savedIds.has(productId), [savedIds]);
@@ -131,33 +113,44 @@ export function useSavedProducts(slug: string) {
       ? products.filter(item => item.id !== product.id)
       : [product, ...products].slice(0, 100);
     writeSavedProducts(slug, next);
-    setProducts(next);
+    setProductsState({ slug, products: next });
   }, [products, slug]);
 
   const remove = useCallback((productId: string) => {
     const next = products.filter(item => item.id !== productId);
     writeSavedProducts(slug, next);
-    setProducts(next);
+    setProductsState({ slug, products: next });
   }, [products, slug]);
 
   const clear = useCallback(() => {
-    setProducts([]);
+    setProductsState({ slug, products: [] });
     writeSavedProducts(slug, []);
   }, [slug]);
 
   return { products, count: products.length, isSaved, toggle, remove, clear };
 }
 
+function readRecentProducts(slug: string): CatalogProductSummaryDto[] {
+  try {
+    const value: unknown = JSON.parse(
+      window.localStorage.getItem(`retailflow.recent-products.v1:${slug}`) ?? '[]',
+    );
+    return Array.isArray(value) ? value.filter(isCatalogProductSummary).slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function useRecentProducts(slug: string) {
   const key = `retailflow.recent-products.v1:${slug}`;
-  const [products, setProducts] = useState<CatalogProductSummaryDto[]>(() => {
-    try {
-      const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]');
-      return Array.isArray(value) ? value.filter(isCatalogProduct).slice(0, 6) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [productsState, setProductsState] = useState(() => ({
+    slug,
+    products: readRecentProducts(slug),
+  }));
+  const products = useMemo(
+    () => productsState.slug === slug ? productsState.products : readRecentProducts(slug),
+    [productsState, slug],
+  );
 
   useEffect(() => {
     try {
@@ -169,7 +162,13 @@ export function useRecentProducts(slug: string) {
 
   const add = useCallback((product: CatalogProductSummaryDto) => {
     rememberProductImage(slug, product);
-    setProducts(current => [product, ...current.filter(item => item.id !== product.id)].slice(0, 6));
+    setProductsState(current => {
+      const currentProducts = current.slug === slug ? current.products : readRecentProducts(slug);
+      return {
+        slug,
+        products: [product, ...currentProducts.filter(item => item.id !== product.id)].slice(0, 6),
+      };
+    });
   }, [slug]);
 
   return { products, add };

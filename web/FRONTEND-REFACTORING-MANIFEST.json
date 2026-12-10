@@ -1,0 +1,1140 @@
+{
+  "manifest_version": 3,
+  "generated_at_utc": "2026-12-10T15:37:05Z",
+  "source_archive": "web-footer-language-fixed(1).zip",
+  "archive_root": "web/",
+  "inventory_scope": "All deliverable files under web/ except this manifest itself. node_modules, .git, caches, coverage and test outputs are excluded.",
+  "source_file_counts": {
+    "original_non_generated_files": 209,
+    "current_non_generated_files_including_manifest": 214,
+    "current_non_generated_files_excluding_manifest": 213,
+    "modified_existing_files": 6,
+    "added_files_excluding_manifest": 5,
+    "removed_source_files": 0,
+    "added_files": [
+      "BUTTON-MIGRATION-REPORT.md",
+      "FRONTEND-FILE-MANIFEST.md",
+      "FRONTEND-MAINTENANCE-REPORT.md",
+      "FRONTEND-TEST-RESULTS.md",
+      "UI-COMPONENT-INVENTORY.md"
+    ],
+    "modified_existing_files_list": [
+      "FRONTEND-REFACTORING-MANIFEST.json",
+      "src/components/SpecularButton.test.tsx",
+      "src/components/SpecularButton.tsx",
+      "src/components/ui/button.tsx",
+      "src/components/ui/variants.ts",
+      "src/styles/specular.css"
+    ],
+    "removed_files": []
+  },
+  "generated_content_policy": {
+    "node_modules_included": false,
+    "test_results_and_caches_included": false,
+    "dist_included": true,
+    "dist_rebuilt": false,
+    "dist_status": "Preserved byte-for-byte from the source archive; it is not a fresh build of the current SpecularButton maintenance changes."
+  },
+  "environment": {
+    "node_available": "22.16.0",
+    "npm_available": "10.9.2",
+    "nvmrc": "24.22.1",
+    "node_engine": "^22.22.2 || ^24.15.0 || >=26.0.0",
+    "npm_registry_reachable": false
+  },
+  "validation": {
+    "typescript_tsx_files_syntax_parsed": 122,
+    "typescript_tsx_syntax_diagnostics": 0,
+    "css_files_parsed": 8,
+    "css_parse_errors": 0,
+    "package_json_valid": true,
+    "package_lock_json_valid": true,
+    "source_inventory_comparison": "passed; no original source files deleted in this maintenance turn",
+    "package_json_unchanged_from_source": true,
+    "package_lock_unchanged_from_source": true,
+    "shadcn_cli": "timed out in npm registry access; existing SpecularButton source updated manually without dependency changes",
+    "npm_ci": "blocked; Node version below package engine and npm registry DNS/network unavailable",
+    "typecheck": "not rerun; dependencies unavailable",
+    "lint": "not rerun; dependencies unavailable",
+    "vitest": "not rerun; dependencies unavailable",
+    "playwright": "not rerun; dependencies/browser project runtime not prepared",
+    "production_build": "not rerun; dependencies unavailable",
+    "live_backend_integration": "not run; no backend test host or credentials provided",
+    "visual_browser_review": "not run in this maintenance turn",
+    "historical_results": "See FRONTEND-REFACTORING-REPORT.md; prior typecheck/lint and 3/3 layout CSS test results are historical and were not rerun after current button changes."
+  },
+  "button_inventory": {
+    "shared_button_jsx_opening_tokens": 246,
+    "native_button_jsx_opening_tokens": 86,
+    "scan_scope": "Static regex scan of non-test .ts/.tsx files; counts are source tokens, not runtime DOM elements.",
+    "policy": "Shared Button uses WebGL2 only for default-variant large actions; all other shared buttons and custom native buttons use CSS specular fallback. Standalone SpecularButton keeps WebGL enabled by default and supports webgl=false."
+  },
+  "files": [
+    {
+      "path": ".gitignore",
+      "size_bytes": 84,
+      "sha256": "6199cfdd3f548a6ea460ebaa682c04ddba1761658e4832ff590907cb3610984f"
+    },
+    {
+      "path": ".nvmrc",
+      "size_bytes": 8,
+      "sha256": "d9f318747a126ce2247661af67852b185def7789492eabfad7bba322be087c33"
+    },
+    {
+      "path": "BUTTON-MIGRATION-REPORT.md",
+      "size_bytes": 6203,
+      "sha256": "fd2284c89ba3b28af5d8b6b028171bdde57a9dc12ef98c2b8c46b7df0c329e3b"
+    },
+    {
+      "path": "FRONTEND-FILE-MANIFEST.md",
+      "size_bytes": 10850,
+      "sha256": "272b91f2fd03da65f4c9e64cf0a5847bd668bd2213cdbca6a14822e9e20c79fb"
+    },
+    {
+      "path": "FRONTEND-MAINTENANCE-REPORT.md",
+      "size_bytes": 13361,
+      "sha256": "d69a60fad818919f21a32e0ad4efe6de7e09b61d5067c896b0b2be79337a5876"
+    },
+    {
+      "path": "FRONTEND-REFACTORING-REPORT.md",
+      "size_bytes": 22026,
+      "sha256": "927905e3a2170096fb87db3400a0c1b256072dbe2b8bbfe3c2022e77e705e4b3"
+    },
+    {
+      "path": "FRONTEND-TEST-RESULTS.md",
+      "size_bytes": 4621,
+      "sha256": "457fccb4bd266e6f7f1996cc25d298086100f5ce984fd9030605b15864821a77"
+    },
+    {
+      "path": "NEXACORE-BACKEND-CONTRACT-REQUIREMENTS.md",
+      "size_bytes": 9950,
+      "sha256": "b746f609945abf11ca1ff12514e2f3193178000728a95acd7ea90d8f9f95d155"
+    },
+    {
+      "path": "NEXACORE-LIGHT-STOREFRONT-REFRESH.md",
+      "size_bytes": 4790,
+      "sha256": "f484868bd23c30e0f04d8143b95c467173a0f71effc642bf5e56853ab082c82f"
+    },
+    {
+      "path": "NEXACORE-WHITEANGEL-FRONTEND-IMPLEMENTATION.md",
+      "size_bytes": 12008,
+      "sha256": "c561c7ff3f70642f492857cb9aacdf815ddb7e63804e73343b51c0a59331275c"
+    },
+    {
+      "path": "README.md",
+      "size_bytes": 4660,
+      "sha256": "65376f49ffc31c2313f0d109afe4f4aed66bfaee6a02bb67daff251fd44fde0f"
+    },
+    {
+      "path": "UI-COMPONENT-INVENTORY.md",
+      "size_bytes": 8369,
+      "sha256": "3b596cad6ad1047d877974d3a0e7eac71c9239822fb99f5f723b3e240e7e2730"
+    },
+    {
+      "path": "WHITE-ANGEL-STYLE-AND-CATALOG-MIGRATION.md",
+      "size_bytes": 3281,
+      "sha256": "35e50b3d349b23a354b9bd2f2b2966f8a761a720970b668aae3cf38c28b589c5"
+    },
+    {
+      "path": "components.json",
+      "size_bytes": 507,
+      "sha256": "c658ad2d7b650a0f1e7ec17d8f52a4b59320a4391b08efdfd10834dc7ad82c34"
+    },
+    {
+      "path": "dist/assets/AcceptInvitationPage-Pwtm4jqh.js",
+      "size_bytes": 5153,
+      "sha256": "200ac24eec2108f1f38b30e5fed44b9a755fe6eca1cc65cf8980fea3a441bb7a"
+    },
+    {
+      "path": "dist/assets/CancelOrderDialog-BOR-7xiv.js",
+      "size_bytes": 1797,
+      "sha256": "f95603eefdadc39d5b4693a622d222e49639cd807ad7017fe7dfd4106eb00d1d"
+    },
+    {
+      "path": "dist/assets/CartCheckoutPage-CRgKYZne.js",
+      "size_bytes": 20501,
+      "sha256": "9f68abfffb58c27ccac9e2d2919cf46b640b4a5608ce806907f6748ef088e012"
+    },
+    {
+      "path": "dist/assets/CustomerOrderDetailPage-D_qBkZw4.js",
+      "size_bytes": 15872,
+      "sha256": "d5e55ebcd2c0b5c624376ff53b753d6a0cbbe8bf73aa600e6a6202b041043950"
+    },
+    {
+      "path": "dist/assets/CustomerOrdersPage-BJT1Rpeq.js",
+      "size_bytes": 9298,
+      "sha256": "be094be4e0c9a45788de434bf4acb24f970053d60176645a004077d8c6187bc3"
+    },
+    {
+      "path": "dist/assets/EmailConfirmationPage-C_5c6j4S.js",
+      "size_bytes": 3262,
+      "sha256": "57d055e4a01b8496f4f602a79dde0e604def666f46224fda3d5be6fea6a1205a"
+    },
+    {
+      "path": "dist/assets/MerchantDashboardPage-BdTQtkTT.css",
+      "size_bytes": 5020,
+      "sha256": "4970c9c10b789f468b1b01a826eac0695877613e9fda37b9a84063c8ebe3813f"
+    },
+    {
+      "path": "dist/assets/MerchantDashboardPage-CbrA5IqY.js",
+      "size_bytes": 158496,
+      "sha256": "7fe5146bca647ff8dd1ff18a5a05caf7d5d97202de7cffd530c7b58d864371db"
+    },
+    {
+      "path": "dist/assets/PasswordResetPage-B3LZgLWm.js",
+      "size_bytes": 4174,
+      "sha256": "f14ad80d8e32087335176212f9cb537791f7a4d59c65a1b3eb934ce448316b92"
+    },
+    {
+      "path": "dist/assets/PlatformAdminPage-DJpK3kpU.js",
+      "size_bytes": 40912,
+      "sha256": "c6c64d51f96af01bc94b4c0dc86f13c1cbf016e4a82a486f7913955f623950e3"
+    },
+    {
+      "path": "dist/assets/ProductImage-CQOd79b6.js",
+      "size_bytes": 2333,
+      "sha256": "2c2070c082ce57dadfa8e1a06d7349067cb9760dc7f44680a81e360728b3c411"
+    },
+    {
+      "path": "dist/assets/StoreAuthPage-C8Lvpj6N.js",
+      "size_bytes": 11932,
+      "sha256": "a6e5a42ed2e2f26dc3fbd6681b4d0c9bbcddede015fb3b957ad3238504120b56"
+    },
+    {
+      "path": "dist/assets/StoreAuthPage-M4bEOYq1.css",
+      "size_bytes": 3275,
+      "sha256": "4f42f54b355a73bd1014a8a84da01b198715392a07a45bda130a724e8ee54f6d"
+    },
+    {
+      "path": "dist/assets/StorefrontPage-CgfQ9f3y.js",
+      "size_bytes": 23578,
+      "sha256": "cefc1905fe13bf6550eeb9b993f5e3c30eb66c03ba2e08da00ad0f319fc7a0ec"
+    },
+    {
+      "path": "dist/assets/arrow-left-DQW41_Jh.js",
+      "size_bytes": 194,
+      "sha256": "662f74b07ca3a876a3a28ebe86dff9f60f46fd8c9d0e38d5d15433cb75093e9a"
+    },
+    {
+      "path": "dist/assets/banknote-nPKH6-f-.js",
+      "size_bytes": 274,
+      "sha256": "6ec1afb522efca1edcdbd0a51da0ab6faa0ed10cf07a7a07b0dc51934cd1dac3"
+    },
+    {
+      "path": "dist/assets/chevron-right-C4LyXRVm.js",
+      "size_bytes": 261,
+      "sha256": "39016eca39c555942dd9abd8bb6b41c31c359d2e2375872314be96c9a4017a8f"
+    },
+    {
+      "path": "dist/assets/circle-check-B6AIlNno.js",
+      "size_bytes": 239,
+      "sha256": "8ab6eeb76bcb5c788638a0253676737a9a4652a103280c734ddb8c1b45fa1965"
+    },
+    {
+      "path": "dist/assets/circle-x-DBcLpEIP.js",
+      "size_bytes": 257,
+      "sha256": "626b5495c7dcf264a098657eb60d9be2c5d7edd6393d3e9ab2cc5a2c663629f0"
+    },
+    {
+      "path": "dist/assets/dialog-qdQK_2rb.js",
+      "size_bytes": 8593,
+      "sha256": "17c0e6cb829d6ff473065cb46590629845d019afe63687397f24e2dd7029443a"
+    },
+    {
+      "path": "dist/assets/eye-7mmqasNU.js",
+      "size_bytes": 285,
+      "sha256": "d343dee2276091be25fb0176c4d6ca90f5d71b574e53db99caca08463a6d579f"
+    },
+    {
+      "path": "dist/assets/format-Ctsnxpw9.js",
+      "size_bytes": 31816,
+      "sha256": "b5b3e4420cc4241ed597c78d05a570242e8ce6a265e6d8e762589f19a1d583a2"
+    },
+    {
+      "path": "dist/assets/index-C-NzCfGd.css",
+      "size_bytes": 93105,
+      "sha256": "86a1d2c6552b3f9d50d5b619b51f3e3a162b198b525dbdfdc99dcae20e252088"
+    },
+    {
+      "path": "dist/assets/index-h9UNyTHz.js",
+      "size_bytes": 331776,
+      "sha256": "4ab6eb99d0675452b81b3062fd63ca5d5deb5d996672cce39ded960c1d16dc25"
+    },
+    {
+      "path": "dist/assets/order-labels-D5VRXvCA.js",
+      "size_bytes": 2180,
+      "sha256": "cb67c48a864fa420a6558ce541f7e77189326989afdff1902c815c5442491b6e"
+    },
+    {
+      "path": "dist/assets/password-input-DH9Gp03S.js",
+      "size_bytes": 1500,
+      "sha256": "491e606db7d06bd30dfca511be530ddadee083e79506280ee1c7d8087daee7d4"
+    },
+    {
+      "path": "dist/assets/select-RYFyHyKZ.js",
+      "size_bytes": 58436,
+      "sha256": "4b2fe390ab5ab5dcf59dc9a39c0f9fa9dc08100dca8a48bfbb56c50e759387d2"
+    },
+    {
+      "path": "dist/assets/shopping-bag-DKY-USnL.js",
+      "size_bytes": 369,
+      "sha256": "71b4d6e4a9cd0878c1f002c23f326568b5e926983286bc192fdfeb1dfc4153db"
+    },
+    {
+      "path": "dist/assets/textarea-fr15_hpA.js",
+      "size_bytes": 606,
+      "sha256": "54075c5e154697eef9b9dfa2a13e27e2299a8d4127dda55133323ce69ecda699"
+    },
+    {
+      "path": "dist/assets/trash-CmB43IOT.js",
+      "size_bytes": 500,
+      "sha256": "55bcf64606fcd808b39922ae96bd7854aa289d014aef2af1bb8220066c7dec5f"
+    },
+    {
+      "path": "dist/assets/truck-DE8YqXvU.js",
+      "size_bytes": 1197,
+      "sha256": "b0d66bb70aa56350e703cfa346e71e046a78a36243d2a80591ac396d8e2a2cb5"
+    },
+    {
+      "path": "dist/favicon.svg",
+      "size_bytes": 9522,
+      "sha256": "61bc9a161de58248288e6905425d7180f0624c2865007b97d763fdac12043a66"
+    },
+    {
+      "path": "dist/index.html",
+      "size_bytes": 498,
+      "sha256": "cf784bdbb2b26680a43a15f0a5b222d48f42993543db30457029456333d19289"
+    },
+    {
+      "path": "docs/ELECTRONICS-STOREFRONT-TEMPLATE.md",
+      "size_bytes": 4817,
+      "sha256": "3b982bdd752bc42271f79945a7328200788e26a148e7e7935fbcfeea3aab6567"
+    },
+    {
+      "path": "docs/FRONTEND-REDESIGN-PHASE-2.md",
+      "size_bytes": 11286,
+      "sha256": "a2567fc9675be3153c182954343231754a076b0ba9e96f86dd82603da20cc0ec"
+    },
+    {
+      "path": "docs/FRONTEND-REDESIGN.md",
+      "size_bytes": 10763,
+      "sha256": "2da0781c672b5e1dd8ab27798a8982df0efc56fdfb79dc4999b5664f2606f3b5"
+    },
+    {
+      "path": "docs/NEXACORE-BRAND-ASSET-USAGE.md",
+      "size_bytes": 2209,
+      "sha256": "fdc83478107597c517e10bcf42f822efa311660e064944c9773c32e0387fe14f"
+    },
+    {
+      "path": "docs/NEXACORE-BRAND-INTEGRATION.md",
+      "size_bytes": 3123,
+      "sha256": "1421000180fac545d7e61243f736ce4cd2019d574a3f5a137ad89b6bb5c3ea15"
+    },
+    {
+      "path": "docs/NEXACORE-DESIGN-TOKENS.json",
+      "size_bytes": 1434,
+      "sha256": "a5a2baf533ad8ea4b2b761e8bda20c37a265da79ed2b2f9386dcf97af9628d33"
+    },
+    {
+      "path": "docs/NEXACORE-HOMEPAGE-REFERENCE-IMPLEMENTATION.md",
+      "size_bytes": 738,
+      "sha256": "0aceb5707cfe4ee607dec172a99c61b868b102616765a7bb64a905925d6fe2c5"
+    },
+    {
+      "path": "docs/NEXACORE-PHASE-3-UX-FIXES.md",
+      "size_bytes": 2687,
+      "sha256": "0e3a0013c5c42dbd8c7589afa186defb5de20d7e62924ebbdd8b942d729125db"
+    },
+    {
+      "path": "docs/NEXACORE-PHASE-4-UX-ENGINEERING-REVIEW.md",
+      "size_bytes": 13293,
+      "sha256": "8ce60c867183290af43eed20f01d61078fdc8c14e33c803258ef2e1794c52eb3"
+    },
+    {
+      "path": "docs/NEXACORE-UX-ENGINEERING-REVIEW.md",
+      "size_bytes": 8807,
+      "sha256": "43d712dd1140bf086dd53a35b3436b3bf63cf8a8f1950bf13436fc641d1a4a71"
+    },
+    {
+      "path": "docs/WHITE-ANGEL-REFERENCE-ADAPTATION.md",
+      "size_bytes": 660,
+      "sha256": "e4bf8f6d9bbfe4f2b8b2814f7b7779f7ea5e4ba089fe2e0f1288a688b51e857d"
+    },
+    {
+      "path": "e2e/customer-and-a11y.spec.ts",
+      "size_bytes": 9967,
+      "sha256": "77817179fe5380fc6175bce15c1d15ad7deb432244bce16fb3f719e27acf28a1"
+    },
+    {
+      "path": "e2e/layout-css-regression.spec.ts",
+      "size_bytes": 16275,
+      "sha256": "0b559eb7c699e9b9bea97083186b9c14bf8050aa6878e859f1625cbe98ca35a1"
+    },
+    {
+      "path": "e2e/layout-regression.spec.ts",
+      "size_bytes": 10567,
+      "sha256": "de85b6d14bb0cceb8cbc74fa2bde5b708da17224d8a0a1ffc3e2cc367cbee1a9"
+    },
+    {
+      "path": "e2e/merchant-operations.spec.ts",
+      "size_bytes": 9356,
+      "sha256": "bc8ad5efe8959459356d2cd3e548f34e30343d7622dc3192ebe334a563dbd5f4"
+    },
+    {
+      "path": "eslint.config.js",
+      "size_bytes": 639,
+      "sha256": "4b4cfb0207e508918e1e7241a96a0461a63bdff20a63d28101ce0742f62448cf"
+    },
+    {
+      "path": "index.html",
+      "size_bytes": 589,
+      "sha256": "5579bdcf103089e46c7710bc3439e62c58aff45b13968766dcede4366a2df3ad"
+    },
+    {
+      "path": "package-lock.json",
+      "size_bytes": 218730,
+      "sha256": "f49c7b5c34965d7ae936f0e01b42fc15cd44fff3f3b44f8651c8ed487e6b6706"
+    },
+    {
+      "path": "package.json",
+      "size_bytes": 1523,
+      "sha256": "e40a60a0a0e019765267dfea3941302d719a524319e5035728eec7a86ecb0cd8"
+    },
+    {
+      "path": "playwright.config.ts",
+      "size_bytes": 360,
+      "sha256": "f57429baf37e70d0782c482d69edc1da1fe8081388b668611fb43c133ac0ef13"
+    },
+    {
+      "path": "public/brand/nexacore/favicon.svg",
+      "size_bytes": 262,
+      "sha256": "c5f8fee3003b0c9843aae5e476cd43c0a4f635a44034ac7326b6499afe06864b"
+    },
+    {
+      "path": "public/brand/nexacore/logo-compact.svg",
+      "size_bytes": 516,
+      "sha256": "99d9656b3aebda51db9087e9e7b637c9f04d64b134d025bebcbe62eb6902bc56"
+    },
+    {
+      "path": "public/brand/nexacore/logo.svg",
+      "size_bytes": 881,
+      "sha256": "510b5ec53af6cc8792e58a2b3e83c59824d638259a999949d4f8c24a4cefc9d6"
+    },
+    {
+      "path": "public/brand/nexacore/monitor-mark.svg",
+      "size_bytes": 394,
+      "sha256": "a2448e5534ad2b313ff5a2e10b311a01b35bdb76435d6870110301bfe1b14198"
+    },
+    {
+      "path": "public/favicon.svg",
+      "size_bytes": 9522,
+      "sha256": "61bc9a161de58248288e6905425d7180f0624c2865007b97d763fdac12043a66"
+    },
+    {
+      "path": "public/images/nexacore/hero-banner.webp",
+      "size_bytes": 103642,
+      "sha256": "a0af6504406ac54d7a5e13918974700e54f8a1829b42008695f5555bdc267c3f"
+    },
+    {
+      "path": "public/images/nexacore/hero-gaming.webp",
+      "size_bytes": 152484,
+      "sha256": "6b9fa640435e2c81aa621369afb6a65d0bbb1664de46526d00630fcc5568395c"
+    },
+    {
+      "path": "public/images/nexacore/hero-monitors.webp",
+      "size_bytes": 178312,
+      "sha256": "8442ecd6a90c31709fcd3c71991388d3a32d37a0a15021fff3054ae383fc7e3d"
+    },
+    {
+      "path": "public/images/nexacore/hero-nexacore-workstation.webp",
+      "size_bytes": 139246,
+      "sha256": "a8b08176b1f95443bb38d79c2b8bc553823e35af7249b4a4821bc5b959a379e5"
+    },
+    {
+      "path": "public/images/nexacore/hero-workstation.webp",
+      "size_bytes": 82200,
+      "sha256": "48bfba626bd0c112253ce91917ee6fca6952526d77ac4e8e3371a5c34b9e7c1e"
+    },
+    {
+      "path": "src/api/client.test.ts",
+      "size_bytes": 2943,
+      "sha256": "fff4f33f12a23b4c3d253315db7f9e57a1acfb80ea4dbbb99d786bf63e7e198e"
+    },
+    {
+      "path": "src/api/client.ts",
+      "size_bytes": 2643,
+      "sha256": "4dddb815a524aca668f944ffb745929456a26ffeb412888bac11a250d1367649"
+    },
+    {
+      "path": "src/api/contracts.ts",
+      "size_bytes": 17452,
+      "sha256": "055ad3b82c71f840e8f9e67934190976df0ade7f4245bb5af10ff87ac0ada55c"
+    },
+    {
+      "path": "src/api/endpoints.ts",
+      "size_bytes": 23926,
+      "sha256": "537606b1c26161ef0d67fb23591076b0d73a8c68be656e56074391d35de3db45"
+    },
+    {
+      "path": "src/api/merchant-endpoints.test.ts",
+      "size_bytes": 8315,
+      "sha256": "1de6eeeda45c362877bbb67372f82a3f5579b5180438d154e0ddb60378a9dd03"
+    },
+    {
+      "path": "src/app/App.test.tsx",
+      "size_bytes": 2962,
+      "sha256": "6a553ac4d08d20045bba8d8d592b1457c9011d7aa3e48dde0661336e9b379430"
+    },
+    {
+      "path": "src/app/App.tsx",
+      "size_bytes": 10203,
+      "sha256": "b26251a8e79d9506ebf3b128eb3780ef3914bb6c82b06c21c4df6cb991d8564c"
+    },
+    {
+      "path": "src/app/DesignSystemPreview.test.tsx",
+      "size_bytes": 3760,
+      "sha256": "a243fed218b7821076c07a3ac2b72d284c5b9d7bb0808638db42dfbb7bbe35dd"
+    },
+    {
+      "path": "src/app/DesignSystemPreview.tsx",
+      "size_bytes": 23716,
+      "sha256": "a3876637633fedcdce845eb7f1fb7e514bcd6e08a502eb474e2f47b7a79cc9e7"
+    },
+    {
+      "path": "src/app/MagicBentoPreview.tsx",
+      "size_bytes": 4408,
+      "sha256": "67a3ab93cd52b16d45b5fc67c839b5f5c2d434e569c4a674f35abbd74caf38bd"
+    },
+    {
+      "path": "src/app/router.tsx",
+      "size_bytes": 6956,
+      "sha256": "b77d73e649bdf1c75c25486472bf03969527ca4cb9e8e8755b74b8a689bde996"
+    },
+    {
+      "path": "src/components/MagicBento.tsx",
+      "size_bytes": 62096,
+      "sha256": "fe962b9b06f21e6943490222f73ae25503782f87674ac0db467064e386c3143e"
+    },
+    {
+      "path": "src/components/PillNav.tsx",
+      "size_bytes": 39639,
+      "sha256": "e57de80ccd9362124b7408f4e458a555f830c6c47cb4463fe669d6ef7e120e15"
+    },
+    {
+      "path": "src/components/SpecularButton.test.tsx",
+      "size_bytes": 12340,
+      "sha256": "3999cbb2555fc1f3ee2aa072cba611cc563c02d4a7973c2313bd5f9ac5980993"
+    },
+    {
+      "path": "src/components/SpecularButton.tsx",
+      "size_bytes": 24824,
+      "sha256": "613c417cd2fb26db4e942bc72c311d49654cab614f8e4140c0caa6b3ee363546"
+    },
+    {
+      "path": "src/components/auth/Login.css",
+      "size_bytes": 4646,
+      "sha256": "599b34ad90e701b4bda52225ea07f59c9022acd48d6ba5515ae8ef1f10f20187"
+    },
+    {
+      "path": "src/components/auth/Login.test.tsx",
+      "size_bytes": 12964,
+      "sha256": "7d104054bea23144a53ae9a5a83d14e9c1c00d7d1bc1920194db6e8443f5d8e0"
+    },
+    {
+      "path": "src/components/auth/Login.tsx",
+      "size_bytes": 22379,
+      "sha256": "4f327466946c2565d34d9115199336bf9faf978f9a995125a54d3092e33083d8"
+    },
+    {
+      "path": "src/components/cart/CartEmptyState.tsx",
+      "size_bytes": 1528,
+      "sha256": "fd23c96a09dde49bc818282c5872154c9c3813bd5a228625c926d9797769e3d5"
+    },
+    {
+      "path": "src/components/cart/CartItemRow.tsx",
+      "size_bytes": 5108,
+      "sha256": "12b112ad6eedc78bde9c0af1990b536e67da4c1459d1e98e06a1f822b62f5093"
+    },
+    {
+      "path": "src/components/cart/CheckoutPanel.tsx",
+      "size_bytes": 16546,
+      "sha256": "79c60341ec64402a0c5553cbe605b506461e8810216aea88e6d80b693490a53d"
+    },
+    {
+      "path": "src/components/merchant/MerchantBrandsSection.tsx",
+      "size_bytes": 12122,
+      "sha256": "9de4e1cf6f45c71a4ae34abe6600b1ecd2f8d0e7ada92459dfe0c3d4da97351f"
+    },
+    {
+      "path": "src/components/merchant/MerchantCategoriesSection.tsx",
+      "size_bytes": 24749,
+      "sha256": "d2e10f17266a8a50c843b5ba8c3376935fc7b786481fd425da7527fdc2a7b462"
+    },
+    {
+      "path": "src/components/merchant/MerchantDeliveryZonesSection.tsx",
+      "size_bytes": 23107,
+      "sha256": "daf8c1a4cccaaa1291a9fdb15edd87bc778982ea8204ac689ea55128449460e1"
+    },
+    {
+      "path": "src/components/merchant/MerchantFeedbackBanners.tsx",
+      "size_bytes": 7449,
+      "sha256": "7a24d30c6455b61b9fd6ced2506a5861981e7d70aa5d8b7f3cbb4086c72a1e4d"
+    },
+    {
+      "path": "src/components/merchant/MerchantOrderRecoveryPanel.test.tsx",
+      "size_bytes": 10531,
+      "sha256": "4862b9752c791664ecff4b3ee671953c05827e9d9fa31e64115a4a2d3f02059d"
+    },
+    {
+      "path": "src/components/merchant/MerchantOrderRecoveryPanel.tsx",
+      "size_bytes": 29042,
+      "sha256": "e2649231986b9b98f9408515f7cff567860080b57147b149598e6a94f3ec1176"
+    },
+    {
+      "path": "src/components/merchant/MerchantOrdersSection.tsx",
+      "size_bytes": 53707,
+      "sha256": "2e7ac3428cc6ae9af5f06c4156b7347339a254bcb4d878df85875618e96f103d"
+    },
+    {
+      "path": "src/components/merchant/MerchantOverviewSection.test.tsx",
+      "size_bytes": 7623,
+      "sha256": "a749248192a74d30000117b61929f01a8e339e5bd24169e6f039e20ef6b15cd3"
+    },
+    {
+      "path": "src/components/merchant/MerchantOverviewSection.tsx",
+      "size_bytes": 37486,
+      "sha256": "cf13d827f2285e1c9c053aec6ec2b992ceae3477f268f0a63a5307f48f634dee"
+    },
+    {
+      "path": "src/components/merchant/MerchantProductsSection.tsx",
+      "size_bytes": 59399,
+      "sha256": "5086ee5d5549b80d7a8dcad7c4931fbdb32e6b71d178f4ae0832a13bd15cc018"
+    },
+    {
+      "path": "src/components/merchant/MerchantSettingsAndMedia.test.tsx",
+      "size_bytes": 7686,
+      "sha256": "ad3180fbf16717e8ec54f80e9aedcafac05bc82da9ad2df8b2eeac304e409503"
+    },
+    {
+      "path": "src/components/merchant/MerchantSettingsSection.tsx",
+      "size_bytes": 28326,
+      "sha256": "06ebc2e098b9970ba4e5d44eac7c076532c6b39ddb7dfeef6a87c39bc1faf02d"
+    },
+    {
+      "path": "src/components/merchant/ProductMediaDialog.tsx",
+      "size_bytes": 12319,
+      "sha256": "5c8f18e7a44857ae9f97b7e519addd120f60fe3e34a55b06f63ddd61507011ee"
+    },
+    {
+      "path": "src/components/merchant/merchant-labels.ts",
+      "size_bytes": 10850,
+      "sha256": "1edc90eddaa2df6bc1e7944f76d91676216fb6fcffaa14213c341f747e22cca5"
+    },
+    {
+      "path": "src/components/merchant/use-compact-viewport.ts",
+      "size_bytes": 1003,
+      "sha256": "60a8da259fb397be327b9c36c24773507c5ae37b54a4d3cf8f84670a7b05197c"
+    },
+    {
+      "path": "src/components/navigation/MerchantSidebar.css",
+      "size_bytes": 6710,
+      "sha256": "135556d137402d6551c65336aaf5fd988805abad94de45380b4af8d36bf7bb73"
+    },
+    {
+      "path": "src/components/navigation/MerchantSidebar.test.tsx",
+      "size_bytes": 4804,
+      "sha256": "2619ded24d39048149a41c6a00df1a52d25468aa35ce9503d40a40ac6c5c132b"
+    },
+    {
+      "path": "src/components/navigation/MerchantSidebar.tsx",
+      "size_bytes": 9042,
+      "sha256": "b59955afce2967fffac19cbb37aa2439e19a3a33ea9363566bd3786570eb3194"
+    },
+    {
+      "path": "src/components/orders/CancelOrderDialog.tsx",
+      "size_bytes": 3444,
+      "sha256": "797937c06b09aa456f9f996bc88ebb14c16affd652d1a6ab3aaf6891bc87dd79"
+    },
+    {
+      "path": "src/components/orders/CustomerOrderCard.tsx",
+      "size_bytes": 4986,
+      "sha256": "28191032ab7aa0a6ca16e73359b200d16006fc657f8fcafe3c75d66f980f52b8"
+    },
+    {
+      "path": "src/components/orders/CustomerOrdersEmptyState.tsx",
+      "size_bytes": 1579,
+      "sha256": "2ae5b7da23e35deaf25fffe01a97a1824978327a3624d7f143ab4ee914daeda7"
+    },
+    {
+      "path": "src/components/orders/OrderConfirmationHeader.tsx",
+      "size_bytes": 4211,
+      "sha256": "f77a36d22997c9744dc70b1449cd59267eec8bd43b3d1fb5b79e21b2e37c341e"
+    },
+    {
+      "path": "src/components/orders/OrderStatusGrid.tsx",
+      "size_bytes": 2582,
+      "sha256": "cd23902b9ecdb5097174a4150809253a4297a8b1f989c19fa6cef35b4a9a1e78"
+    },
+    {
+      "path": "src/components/shared/ApiErrorBanner.tsx",
+      "size_bytes": 1852,
+      "sha256": "91767d4e55205e4463578993115164be7300c305478b7c119911a943228a60c8"
+    },
+    {
+      "path": "src/components/shared/AppHeader.test.tsx",
+      "size_bytes": 9223,
+      "sha256": "cd083ac9419f94433f475865822a7ed747d45d1e951adee7a4b86a1d1b3a9d5e"
+    },
+    {
+      "path": "src/components/shared/AppHeader.tsx",
+      "size_bytes": 46014,
+      "sha256": "460c2180fc622ca670febd833d8b2d8e2a9e1eb5ac14145b6ce16666388728af"
+    },
+    {
+      "path": "src/components/shared/ProductImage.tsx",
+      "size_bytes": 3259,
+      "sha256": "6a79aa86520f54c0245649878448c98489492fa79db0b80225a5d7252ed6b023"
+    },
+    {
+      "path": "src/components/shared/SessionRecoveryBanner.tsx",
+      "size_bytes": 7109,
+      "sha256": "fd0544d4de397d8e20905c9843f3a8a88d367349e13243cf89744d9a6b9900ec"
+    },
+    {
+      "path": "src/components/shared/StoreBreadcrumbs.tsx",
+      "size_bytes": 1295,
+      "sha256": "0ef02a267e4bd442ef6626586383dda874cbaa11fa39c1bb4eb79ec46f3c72d0"
+    },
+    {
+      "path": "src/components/shared/StoreFooter.tsx",
+      "size_bytes": 9663,
+      "sha256": "248bf5ab213143826430f191069e572bb08e847002f255ec22fe892da41cf130"
+    },
+    {
+      "path": "src/components/storefront/NexaCampaignBanner.tsx",
+      "size_bytes": 1617,
+      "sha256": "82013892fe1414721c1a849bdd7aaf40410fadf6256e1ec17dee7b024af02485"
+    },
+    {
+      "path": "src/components/storefront/NexaHomeArrivals.tsx",
+      "size_bytes": 5985,
+      "sha256": "51c5003b61b241a9836b7d0d1b1bcaee2b1eac9d9d736fae18e7f9a5d79e50c9"
+    },
+    {
+      "path": "src/components/storefront/NexaHomeBrandRail.tsx",
+      "size_bytes": 2674,
+      "sha256": "730604a70f8805aad304193687dcff8219e2ef577eedb665bb00fe967d30d336"
+    },
+    {
+      "path": "src/components/storefront/NexaHomeDeals.tsx",
+      "size_bytes": 3384,
+      "sha256": "948dbf605fd7986dbb8d8f1fd6e07d4fe338d89be031e97a760e00b8a6e7446c"
+    },
+    {
+      "path": "src/components/storefront/ProductCompareBar.tsx",
+      "size_bytes": 5356,
+      "sha256": "641425e4f5b51d7f51f3f03c8f8661047e7d682f944109772973cec3126a9246"
+    },
+    {
+      "path": "src/components/storefront/ProductDetailsDialog.tsx",
+      "size_bytes": 13425,
+      "sha256": "32100938d32e3b8e293e62d8a91c9d16ec51fc49d19e5944ecad5b3fd5c450d9"
+    },
+    {
+      "path": "src/components/storefront/StoreCategoryShowcase.tsx",
+      "size_bytes": 6372,
+      "sha256": "59901bf43b7364545ab9326001932b98fc63fd014eb10eeb642b4ca372aa2485"
+    },
+    {
+      "path": "src/components/storefront/StoreDiscoveryBar.tsx",
+      "size_bytes": 6086,
+      "sha256": "e9ed11c5c08388c13c0e6baec0422c2ada5f9c7499c6978f9174283dfe7396c7"
+    },
+    {
+      "path": "src/components/storefront/StoreIntroduction.tsx",
+      "size_bytes": 5906,
+      "sha256": "e9f0dd1178de0d5d8c18192551180ab2bdb2888c593ec5d21b7149df9060bf9c"
+    },
+    {
+      "path": "src/components/storefront/StoreProductCard.tsx",
+      "size_bytes": 9453,
+      "sha256": "ecdd427b0308a60bed0e79623e874dbad9d018eaa0b4c816be021ead82d3a76d"
+    },
+    {
+      "path": "src/components/storefront/category-icon.test.ts",
+      "size_bytes": 1225,
+      "sha256": "afdc90dd84f1e6b725ba35490a87795eec4d14371238a065fb7083e63d284c48"
+    },
+    {
+      "path": "src/components/storefront/category-icon.ts",
+      "size_bytes": 2586,
+      "sha256": "d8a13a4c1829c9593240a267d9408b3b3b1ac1897ec073e7e8f546632deb1349"
+    },
+    {
+      "path": "src/components/ui/badge.tsx",
+      "size_bytes": 662,
+      "sha256": "43e26e1fecf5890bcd01afa86ddc639ce82b10226f7d4ce9908569a25e59c892"
+    },
+    {
+      "path": "src/components/ui/button.tsx",
+      "size_bytes": 4401,
+      "sha256": "6a09f5168716a171886c53ea7f769c6439969e10bcec35d4dc60246f47f72aa9"
+    },
+    {
+      "path": "src/components/ui/card.tsx",
+      "size_bytes": 1895,
+      "sha256": "8e9a38e44ab860af23f555ca647043385421c73baf202a3755a78bfb5af46e67"
+    },
+    {
+      "path": "src/components/ui/design-system.test.tsx",
+      "size_bytes": 2641,
+      "sha256": "428e8a7cbc9e62e0a3896c4adc59db6149e1ae11c0d316fb3fa39d6aced9e1cd"
+    },
+    {
+      "path": "src/components/ui/dialog.tsx",
+      "size_bytes": 5656,
+      "sha256": "86b2c769373d0ed608b3090975c816c193e7906e72bb663fe36a06628085e69b"
+    },
+    {
+      "path": "src/components/ui/input.tsx",
+      "size_bytes": 752,
+      "sha256": "c12184773dcbbc8d90b5ad3b62e03f8db498888f45550c14f99fde554fc3c10f"
+    },
+    {
+      "path": "src/components/ui/label.tsx",
+      "size_bytes": 603,
+      "sha256": "32f7845142f5b792e978a5c1bbb9b95ae5dddb41e552715ad7430804b3d44db0"
+    },
+    {
+      "path": "src/components/ui/numeric-input.tsx",
+      "size_bytes": 1383,
+      "sha256": "e4ac37e7b854d98c3755aa8c80e2b77a7c22212d60eb040293136b1e38ac8155"
+    },
+    {
+      "path": "src/components/ui/password-input.test.tsx",
+      "size_bytes": 5152,
+      "sha256": "b62b3d32844333b1529eeb73c73bc7fe4a7f3c4ce2d3f5d9d51b1c55bf8d25be"
+    },
+    {
+      "path": "src/components/ui/password-input.tsx",
+      "size_bytes": 1765,
+      "sha256": "45009c4dd8a8f681ecd8713696aad6a2af98cac3dcfdbcb72bdbbc32732a10fa"
+    },
+    {
+      "path": "src/components/ui/select.tsx",
+      "size_bytes": 6637,
+      "sha256": "7248b83859c021af1169fe7ebce8a9c11dd0eda6c08a167d2a73a7feecd68fb3"
+    },
+    {
+      "path": "src/components/ui/separator.tsx",
+      "size_bytes": 711,
+      "sha256": "5a0c36ac81a6a25b0371b36b485dea0156ed0e41ea93593b02022713bbbc694a"
+    },
+    {
+      "path": "src/components/ui/skeleton.tsx",
+      "size_bytes": 331,
+      "sha256": "4734276f843e9ffcd5a2f24804e7dcf47176e11614d2753030158f1fbf8e244d"
+    },
+    {
+      "path": "src/components/ui/table.tsx",
+      "size_bytes": 2597,
+      "sha256": "a25976e10d9e8d2bb5fa4ee6fd5dd586671fe8e0c45d6f8fbd68b603ca9ed714"
+    },
+    {
+      "path": "src/components/ui/textarea.tsx",
+      "size_bytes": 731,
+      "sha256": "38533e8b67b13eb3578869d3e61924fee2c068ea867b7b770daeeea36eb295c5"
+    },
+    {
+      "path": "src/components/ui/variants.ts",
+      "size_bytes": 2189,
+      "sha256": "8337b21fcbbfb00293e03090b3dba4003381670192ce5d142a43424978f2b65d"
+    },
+    {
+      "path": "src/lib/app-preferences.ts",
+      "size_bytes": 1078,
+      "sha256": "5eb0d4472ddf9d6ffd4c580fd32112d3096550b67339a83fbb442e148ebef9e4"
+    },
+    {
+      "path": "src/lib/format.test.ts",
+      "size_bytes": 3605,
+      "sha256": "f98f7141b7e55f7b244d0c71fb21ad656bde687b322c371ee6b6ddc33c942803"
+    },
+    {
+      "path": "src/lib/format.ts",
+      "size_bytes": 3951,
+      "sha256": "8880d36331cecee0acc45788102ce55faf0c4b2d9846c25cc31aa032c9a2bb98"
+    },
+    {
+      "path": "src/lib/i18n.test.tsx",
+      "size_bytes": 3191,
+      "sha256": "bbb8284927c0728849ba677ff642fb6678164766e569c67df021c9fc21586d0f"
+    },
+    {
+      "path": "src/lib/i18n.tsx",
+      "size_bytes": 1393,
+      "sha256": "5d9e899ec61fed927441b28710d41ef016692f53015a3653e5ec675ec48e7e9f"
+    },
+    {
+      "path": "src/lib/order-labels.ts",
+      "size_bytes": 3961,
+      "sha256": "fb9f40a5e6912149c8eb5eaf1dd42ca0da79e404d56351e705931ef6b0513319"
+    },
+    {
+      "path": "src/lib/store-brand.test.ts",
+      "size_bytes": 903,
+      "sha256": "c546c94b35010c8fb53a312ef5b46d743a117c7d5f8a2928e011c34d20eef1e4"
+    },
+    {
+      "path": "src/lib/store-brand.ts",
+      "size_bytes": 468,
+      "sha256": "389b2e65fab12e8bdc8b1d5100e6dc54cc2da3da85d0ed980ebf629477f4edc2"
+    },
+    {
+      "path": "src/main.tsx",
+      "size_bytes": 903,
+      "sha256": "4cbe4d03fbea21a770c0383894eb360e13069459aae2fc1271f23fd429f1055a"
+    },
+    {
+      "path": "src/pages/AcceptInvitationPage.tsx",
+      "size_bytes": 8177,
+      "sha256": "db3bd9071b41e0f28c27b3c221a7239560cb7b24deea03335635324f0cc4bc67"
+    },
+    {
+      "path": "src/pages/CartCheckoutPage.test.tsx",
+      "size_bytes": 9746,
+      "sha256": "15438ea7180cfb3345dee76b7ca76a21ea617eba94340f409e04dd949ed94fa2"
+    },
+    {
+      "path": "src/pages/CartCheckoutPage.tsx",
+      "size_bytes": 17800,
+      "sha256": "c1ba025860bb06390941dd205ad09a8fca05d8bca1caf977f7fdd2c35106dc9d"
+    },
+    {
+      "path": "src/pages/CustomerFlow.test.tsx",
+      "size_bytes": 10490,
+      "sha256": "a117aea6c1861362279668410590b1fb4b22e3834f1eea27b9f1300561b45385"
+    },
+    {
+      "path": "src/pages/CustomerOrderDetailPage.tsx",
+      "size_bytes": 18651,
+      "sha256": "a6b5a7df069b4a5fe1162b72a9a7dd4e02751f9fa8c310542f0ca8c2ff48acca"
+    },
+    {
+      "path": "src/pages/CustomerOrdersAndDetails.test.tsx",
+      "size_bytes": 12445,
+      "sha256": "3514dfaa71620125a365bb0c5cb208e9b9ce660e0c494916d43e138b50b5800c"
+    },
+    {
+      "path": "src/pages/CustomerOrdersPage.tsx",
+      "size_bytes": 9012,
+      "sha256": "bc14190f085cc84086435cbfb3a46a7fde67fbc3d2ccc2412a7cef6269febb63"
+    },
+    {
+      "path": "src/pages/EmailConfirmationPage.tsx",
+      "size_bytes": 5500,
+      "sha256": "e4d4728e4a1361b375da3c4188e91168234648e48f413ea602c6f79cfa51f010"
+    },
+    {
+      "path": "src/pages/GuestCartCheckoutPage.tsx",
+      "size_bytes": 9512,
+      "sha256": "a8dd53e40dc28c376abd2aa21ece59f05b17d77d6ac1f5e76734c70ffb99d2cd"
+    },
+    {
+      "path": "src/pages/MerchantDashboardPage.test.tsx",
+      "size_bytes": 40207,
+      "sha256": "fa98a76e53e4d6c0fec6eff83cee7659e1c80202fb6868c608235db7e9db003e"
+    },
+    {
+      "path": "src/pages/MerchantDashboardPage.tsx",
+      "size_bytes": 8313,
+      "sha256": "63eae17de11eb423fff7f4aaf8cf1b57adb05f47111cae2874703198c567d978"
+    },
+    {
+      "path": "src/pages/PasswordResetPage.tsx",
+      "size_bytes": 7264,
+      "sha256": "5a016bbeb09a2f793a18ce3577c4e2491872c8b94d1506ef0f077ae8bc0a0aa8"
+    },
+    {
+      "path": "src/pages/PlatformAdminPage.test.tsx",
+      "size_bytes": 14230,
+      "sha256": "e5de20bd23a357533d16c8c328cb7e93ca98e490161cba089ec39b6788256b1d"
+    },
+    {
+      "path": "src/pages/PlatformAdminPage.tsx",
+      "size_bytes": 75502,
+      "sha256": "50baf254f3f036195eee20a7264a95071fa590f6bcdd4ae556fa7293611a1b3e"
+    },
+    {
+      "path": "src/pages/PortalPage.tsx",
+      "size_bytes": 5557,
+      "sha256": "a6d1e4fd4362d78b2aee5517a750bb229e844c407995095c6c31240eb6fbd5be"
+    },
+    {
+      "path": "src/pages/ProductDetailsPage.tsx",
+      "size_bytes": 27931,
+      "sha256": "7e5abbf18b6eb1eea732349c2587f7bc8a770a1a8bbe8fae96c65a227a1db601"
+    },
+    {
+      "path": "src/pages/SavedItemsPage.tsx",
+      "size_bytes": 6873,
+      "sha256": "1ccf1cc0a31de1fb58acf9318927ec2d2d30f7fd67a5ce0b3561199e7012efbf"
+    },
+    {
+      "path": "src/pages/StoreAuthPage.tsx",
+      "size_bytes": 427,
+      "sha256": "4c717bacbf41339c65225b0d82d21511eedb7bf90417d320318e1a03a0f84d75"
+    },
+    {
+      "path": "src/pages/StoreCommercePages.tsx",
+      "size_bytes": 62797,
+      "sha256": "328b4719f92bd54db17c2de625341ec7625c2b377cf1c3cca213ac7a8dcb41cd"
+    },
+    {
+      "path": "src/pages/StorefrontPage.test.tsx",
+      "size_bytes": 9472,
+      "sha256": "74064534322ad1e677a879c4b1451bc8bb180a5e10267f67601e6e0da2eec4ba"
+    },
+    {
+      "path": "src/pages/StorefrontPage.tsx",
+      "size_bytes": 22125,
+      "sha256": "52f56ba6d6906ccd86f7c726b2d99b84b16661da9e5658b35642f39d8d5ade1f"
+    },
+    {
+      "path": "src/pages/contracts-integration.test.tsx",
+      "size_bytes": 11742,
+      "sha256": "ae004077fda9357b7b6cfba45db87382145d6149331a89f2672210c44aad45d4"
+    },
+    {
+      "path": "src/pages/design-completion.test.tsx",
+      "size_bytes": 7054,
+      "sha256": "a201e7209e84f7adfe124647de742e5df591699b89a9c91d702a3faf535c7e2d"
+    },
+    {
+      "path": "src/pages/recovery.test.tsx",
+      "size_bytes": 9266,
+      "sha256": "f5fe26a7329d6112ceb224c6d63d69edaf3485f34428efc5f4d318bdc44efd52"
+    },
+    {
+      "path": "src/state/compare-products.test.tsx",
+      "size_bytes": 1595,
+      "sha256": "c18fd7220cf408221d598ebe35ff8ad77a25998d2dbe1c45328d156645948670"
+    },
+    {
+      "path": "src/state/compare-products.tsx",
+      "size_bytes": 2560,
+      "sha256": "3d013c41072c3bdcfdbdf03ca30f6f870fbb35f955ed2924793a82266d348ad0"
+    },
+    {
+      "path": "src/state/guest-cart.test.tsx",
+      "size_bytes": 1540,
+      "sha256": "00d719454ab242ff461162b3b5aa2a363a56f3ca7866dd7b3c48ffc651b18fa8"
+    },
+    {
+      "path": "src/state/guest-cart.tsx",
+      "size_bytes": 5389,
+      "sha256": "f48dcdb4b961ef740f916e41f9c42f28f29b202658a708909c4386a7d14bb2a2"
+    },
+    {
+      "path": "src/state/saved-products.test.ts",
+      "size_bytes": 4857,
+      "sha256": "c3c445fc46b521b1138314169077c72ff74359b22aa97b546ee0cc6ff876d482"
+    },
+    {
+      "path": "src/state/saved-products.tsx",
+      "size_bytes": 6409,
+      "sha256": "2c19bb44ae17c1bcd597c19be35e34c3f73c4229c48ec4f5ae6b177f2f6bdc60"
+    },
+    {
+      "path": "src/state/store-events.ts",
+      "size_bytes": 197,
+      "sha256": "cb10dafb941ca9ffa718d9e78c809fe5dfa3ba3e99d884493af3ee7cbdb49dc3"
+    },
+    {
+      "path": "src/state/store-scoped-storage.test.ts",
+      "size_bytes": 2199,
+      "sha256": "cff5be302477d2cf1981daf24de24adb7463e164307de0b680a2821ba6a14fd0"
+    },
+    {
+      "path": "src/state/store-scoped-storage.ts",
+      "size_bytes": 1847,
+      "sha256": "97f3fe1dadbaa5214f6f88b546796ea0210c04139d8f255f981cea2d11173607"
+    },
+    {
+      "path": "src/state/store-session.test.tsx",
+      "size_bytes": 9061,
+      "sha256": "6c0b70b8dd541e8c13f0c7163be0b3cbec5aa8a9a7f88c40ebad764126a33e6e"
+    },
+    {
+      "path": "src/state/store-session.tsx",
+      "size_bytes": 6963,
+      "sha256": "2d65489b39fb765e08f957d6505497562abb62c67f78a941dcc103f774d67b15"
+    },
+    {
+      "path": "src/styles/index.css",
+      "size_bytes": 179,
+      "sha256": "d66ac800f3b3a1fd8818916f3c5707fa587b3751975659ef9d529dac20748401"
+    },
+    {
+      "path": "src/styles/nexacore-refresh.css",
+      "size_bytes": 35590,
+      "sha256": "00fb8a34ef117a38e7bc0d8cf69e1f9f03f98c7dfaaefb50b63b46425f6e6ea3"
+    },
+    {
+      "path": "src/styles/nexacore-whiteangel-layout.css",
+      "size_bytes": 41682,
+      "sha256": "1342a80752db85405424e81b5eafb14e741abb2608c03241e497846a3dcaa86e"
+    },
+    {
+      "path": "src/styles/retailflow.css",
+      "size_bytes": 188929,
+      "sha256": "7c556341cead23097cc72ca768255c33087c92d837e3d70d7057593b58c666be"
+    },
+    {
+      "path": "src/styles/specular.css",
+      "size_bytes": 3442,
+      "sha256": "c418ed4b5c73a72d510ce324d822fb342e0ecf3b799ed3e54b883a09a0375a08"
+    },
+    {
+      "path": "src/styles/tokens.css",
+      "size_bytes": 3579,
+      "sha256": "12171231bce063962b5d5b5ad026a6d5a45b1b217d7ee03c104da63c987545c2"
+    },
+    {
+      "path": "src/test/setup.ts",
+      "size_bytes": 396,
+      "sha256": "cdf07cd55acabf0402f7e6432cc4bbcc6b8f71e510f67bc2dcdf6cd16ea4af3e"
+    },
+    {
+      "path": "tsconfig.app.json",
+      "size_bytes": 801,
+      "sha256": "6f4feda732f7a41d548c95c2f963aaa09b12b5423c6305294f23823393af592f"
+    },
+    {
+      "path": "tsconfig.json",
+      "size_bytes": 226,
+      "sha256": "fced469eb32f4ce1c7fca439ff027fe81ba41604c60d0e3a9398b75402487a59"
+    },
+    {
+      "path": "tsconfig.node.json",
+      "size_bytes": 630,
+      "sha256": "190cf953dc15d1e63a975d850350346ac0cc13a0bd462ffef4aadcef9da18b81"
+    },
+    {
+      "path": "vite.config.test.ts",
+      "size_bytes": 2846,
+      "sha256": "41647c4f13ca54e471f64ca399b20db161508a004e0ce7229fac0cf43add8b57"
+    },
+    {
+      "path": "vite.config.ts",
+      "size_bytes": 2752,
+      "sha256": "6e34a57f05b67dee21a81b4171334bac7a893af20ba2ba6a3b5dfae681323766"
+    },
+    {
+      "path": "vitest.config.ts",
+      "size_bytes": 425,
+      "sha256": "e876c34055f902ee34d1e89a2ef750ff8aa13d79ac5c91d3f0998568f3af4109"
+    }
+  ],
+  "manifest_self_hash": "Omitted intentionally; a manifest cannot include its own stable SHA-256 without a recursive definition."
+}

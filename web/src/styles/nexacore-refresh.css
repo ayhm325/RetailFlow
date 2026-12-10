@@ -36,7 +36,6 @@
   color-scheme: light;
   color: var(--foreground);
   background: #f6f7f9;
-  min-height: 100vh;
 }
 
 .rf-app-shell--nexacore,

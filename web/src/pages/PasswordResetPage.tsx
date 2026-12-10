@@ -89,7 +89,7 @@ export function PasswordResetPage(props: PasswordResetProps) {
   };
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-72px)] max-w-md items-center justify-center p-4 sm:p-6">
+    <main className="rf-viewport-centered-page mx-auto flex max-w-md items-center justify-center p-4 sm:p-6">
       <Card className="w-full overflow-hidden pt-0">
         <CardHeader className="bg-[var(--sidebar-bg)] py-5 text-[var(--sidebar-fg)]">
           <CardTitle className="text-[var(--sidebar-fg)]">

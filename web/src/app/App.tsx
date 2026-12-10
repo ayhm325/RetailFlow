@@ -75,6 +75,11 @@ function AppShell() {
 
   const session = useStoreSession(activeSlug);
   const isNexaCoreCustomerArea = Boolean(activeSlug && route.kind !== 'merchant' && isNexaCoreStore(session.store, activeSlug));
+  const isViewportCenteredRoute =
+    route.kind === 'store-confirm-email' ||
+    route.kind === 'store-reset-password' ||
+    route.kind === 'platform-confirm-email' ||
+    route.kind === 'platform-reset-password';
 
   return (
     <div className={`rf-app-shell min-h-screen bg-background text-foreground ${isNexaCoreCustomerArea ? 'rf-app-shell--nexacore' : ''}`}>
@@ -91,7 +96,11 @@ function AppShell() {
         onLogout={activeSlug ? () => void session.logout() : undefined}
       />
 
-      <div id="main-content" tabIndex={-1} className="min-w-0 outline-none">
+      <div
+        id="main-content"
+        tabIndex={-1}
+        className={`min-w-0 outline-none ${isViewportCenteredRoute ? 'rf-viewport-centered-layout' : ''}`}
+      >
         {activeSlug && session.error && (
           <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
             <ApiErrorBanner error={session.error} />

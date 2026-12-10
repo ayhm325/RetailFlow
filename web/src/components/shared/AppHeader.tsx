@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   ChevronDown,
   CircleUserRound,
@@ -576,11 +577,14 @@ export function AppHeader({
                     aria-pressed={isAr}
                     title={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
                   >
-                    <Languages className="rf-language-switch__icon" aria-hidden="true" />
-                    <span className="rf-language-switch__track" aria-hidden="true">
-                      <span className={`rf-language-switch__option ${isAr ? 'is-active' : ''}`}>AR</span>
-                      <span className={`rf-language-switch__option ${!isAr ? 'is-active' : ''}`}>EN</span>
+                    <span className="rf-language-switch__icon-wrap" aria-hidden="true">
+                      <Languages className="rf-language-switch__icon" />
                     </span>
+                    <span className="rf-language-switch__current" aria-hidden="true">{isAr ? 'AR' : 'EN'}</span>
+                    <span className="rf-language-switch__swap" aria-hidden="true">
+                      <ArrowLeftRight />
+                    </span>
+                    <span className="rf-language-switch__target" aria-hidden="true">{isAr ? 'EN' : 'AR'}</span>
                   </button>
                   <a href={comparePath} onClick={event => followLocalLink(event, comparePath, onNavigate, closeFloatingUi)} className={`rf-header-action rf-header-action--icon-only ${activePath.endsWith('/compare') ? 'is-active' : ''}`} aria-label={isAr ? `مقارنة ${compareCount}` : `Compare ${compareCount}`}>
                     <span className="rf-header-action__icon"><GitCompareArrows className="size-5" /><span className="rf-header-count">{compareCount || ''}</span></span>

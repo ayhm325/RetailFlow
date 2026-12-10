@@ -728,25 +728,7 @@
   }
 }
 
-/* Final interaction/layout hardening: keep the footer in document flow and
-   prevent menus or long pages from painting over adjacent content. */
-.rf-app-shell {
-  display: flex;
-  min-height: 100vh;
-  min-height: 100svh;
-  flex-direction: column;
-}
-#main-content {
-  min-width: 0;
-  flex: 1 0 auto;
-  scroll-margin-top: 8rem;
-}
-.rf-store-footer {
-  position: relative;
-  z-index: 0;
-  flex: 0 0 auto;
-  clear: both;
-}
+/* Store-specific footer rhythm; application layout is defined in retailflow.css. */
 .rf-store-footer--nexacore > div:not(.rf-store-footer__topline) {
   padding-top: 1.15rem;
   padding-bottom: 1rem;
@@ -839,46 +821,21 @@ body:has(.rf-app-shell--nexacore) {
   overflow-x: clip;
   overflow-y: auto;
 }
-body:has(.rf-app-shell--nexacore) {
-  position: static !important;
-}
-.rf-app-shell--nexacore {
-  display: flex !important;
-  min-height: 100vh;
-  min-height: 100svh;
-  height: auto !important;
-  flex-direction: column !important;
-  overflow: visible !important;
-}
-.rf-app-shell--nexacore > #main-content {
-  position: relative !important;
-  min-height: 0;
-  height: auto !important;
-  flex: 1 0 auto !important;
-  overflow: visible !important;
-}
 /* The checkout summary uses sticky positioning in the shared storefront styles.
    Its long address/payment form can outlive the available grid track, so keep it
    in normal flow on NexaCore to ensure the footer never paints over its fields. */
 .rf-app-shell--nexacore .rf-checkout-panel-shell {
   position: static !important;
   inset-block-start: auto !important;
-  align-self: start;
-}
-.rf-app-shell--nexacore > .rf-store-footer--nexacore {
-  position: static !important;
-  inset: auto !important;
-  z-index: auto !important;
-  display: block;
-  width: 100%;
+  /* The shared desktop checkout rule caps this grid item to the viewport.
+     Long delivery/payment forms then overflow outside the grid row, allowing
+     the footer to start before the form has visually ended. Let the item grow
+     with its complete form content instead. */
   height: auto !important;
-  min-height: 0;
   max-height: none !important;
-  flex: 0 0 auto !important;
-  clear: both;
-  transform: none !important;
-  margin-top: 0 !important;
-  overflow: visible;
+  min-height: 0;
+  overflow: visible !important;
+  align-self: start;
 }
 
 /* Shorter, more balanced footer without removing sections or links. */
@@ -1003,4 +960,157 @@ body:has(.rf-app-shell--nexacore) {
 @media (prefers-reduced-motion: reduce) {
   .rf-store-header--nexacore .rf-language-switch__option,
   .rf-store-header--nexacore .rf-header-action--language { transition: none; }
+}
+
+
+/* Responsive app-shell clearance for fixed mobile navigation and the floating
+   comparison tray. The footer itself remains in normal document flow. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .rf-app-shell:has(.rf-compare-bar) {
+    padding-bottom: calc(9rem + env(safe-area-inset-bottom));
+  }
+
+  /* NexaCore hides its mobile navigation from 680px upward. */
+  .rf-app-shell--nexacore:has(.rf-compare-bar) {
+    padding-bottom: 7rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .rf-app-shell:has(.rf-compare-bar) {
+    padding-bottom: calc(13.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+
+/* NexaCore language control — one compact, clear locale switch. */
+.rf-store-header--nexacore .rf-header-action--language {
+  display: inline-flex !important;
+  min-width: 4.8rem;
+  min-height: 2.45rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: .42rem;
+  padding: .28rem .48rem;
+  border: 1px solid #ead5d8;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff 0%, #fff8f9 100%);
+  color: #344054;
+  box-shadow: 0 2px 7px rgba(33, 22, 20, .055), inset 0 1px 0 rgba(255,255,255,.9);
+  cursor: pointer;
+  line-height: 1;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.rf-store-header--nexacore .rf-language-switch__icon-wrap {
+  display: inline-grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #f0dadd;
+  border-radius: 50%;
+  background: #fff0f2;
+  color: #bd2637;
+}
+.rf-store-header--nexacore .rf-language-switch__icon {
+  width: .9rem;
+  height: .9rem;
+  color: inherit;
+}
+.rf-store-header--nexacore .rf-language-switch__current {
+  color: #9f1f2e;
+  font-size: .72rem;
+  font-weight: 850;
+  letter-spacing: .035em;
+}
+.rf-store-header--nexacore .rf-language-switch__swap {
+  display: inline-grid;
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #8d98a7;
+  transition: color .18s ease, transform .18s ease;
+}
+.rf-store-header--nexacore .rf-language-switch__swap svg {
+  width: .78rem;
+  height: .78rem;
+}
+.rf-store-header--nexacore .rf-language-switch__target {
+  color: #7a8696;
+  font-size: .64rem;
+  font-weight: 750;
+  letter-spacing: .035em;
+}
+.rf-store-header--nexacore .rf-header-action--language:hover {
+  transform: translateY(-1px);
+  border-color: #dca8ae;
+  background: #fff;
+  color: #9f1f2e;
+  box-shadow: 0 5px 14px rgba(201, 37, 54, .11);
+}
+.rf-store-header--nexacore .rf-header-action--language:hover .rf-language-switch__swap {
+  color: #bd2637;
+  transform: rotate(180deg);
+}
+.rf-store-header--nexacore .rf-header-action--language:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 3px rgba(33, 22, 20, .08);
+}
+.rf-store-header--nexacore .rf-header-action--language:focus-visible {
+  outline: 3px solid rgba(201, 37, 54, .22);
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .rf-store-header--nexacore .rf-header-action--language {
+    min-width: 4.2rem;
+    min-height: 2.35rem;
+    gap: .28rem;
+    padding: .22rem .35rem;
+  }
+  .rf-store-header--nexacore .rf-language-switch__icon-wrap {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .rf-store-header--nexacore .rf-language-switch__current { font-size: .68rem; }
+  .rf-store-header--nexacore .rf-language-switch__target { font-size: .6rem; }
+}
+@media (max-width: 380px) {
+  .rf-store-header--nexacore .rf-header-action--language {
+    min-width: 3.65rem;
+    gap: .2rem;
+    padding-inline: .25rem;
+  }
+  .rf-store-header--nexacore .rf-language-switch__icon-wrap {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+  .rf-store-header--nexacore .rf-language-switch__target { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-store-header--nexacore .rf-header-action--language,
+  .rf-store-header--nexacore .rf-language-switch__swap {
+    transition: none;
+  }
+}
+
+
+/* This control is the intentional exception to the legacy rule that hides
+   non-icon spans in NexaCore header actions. */
+.rf-store-header--nexacore .rf-header-action--language > .rf-language-switch__icon-wrap {
+  display: inline-grid !important;
+}
+.rf-store-header--nexacore .rf-header-action--language > .rf-language-switch__current,
+.rf-store-header--nexacore .rf-header-action--language > .rf-language-switch__target {
+  display: inline-flex !important;
+}
+.rf-store-header--nexacore .rf-header-action--language > .rf-language-switch__swap {
+  display: inline-grid !important;
+}
+@media (max-width: 380px) {
+  .rf-store-header--nexacore .rf-header-action--language > .rf-language-switch__target {
+    display: none !important;
+  }
 }
