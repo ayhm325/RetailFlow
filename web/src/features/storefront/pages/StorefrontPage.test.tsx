@@ -255,8 +255,8 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
       container.querySelector('.rf-nexa-hero'),
       container.querySelector('#rf-nexa-categories'),
       container.querySelector('#rf-nexa-deals'),
-      container.querySelector('#rf-nexa-brands'),
       container.querySelector('#rf-nexa-arrivals'),
+      container.querySelector('#rf-nexa-brands'),
     ];
     expect(orderedSections.every(Boolean)).toBe(true);
     expect(container.querySelector('.rf-store-benefits')).not.toBeInTheDocument();
