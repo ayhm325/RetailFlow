@@ -716,7 +716,18 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   aspect-ratio: 1 / 1;
   padding: .7rem;
   gap: .4rem;
+  border: var(--ruby-border);
   border-radius: 9999px;
+  background: var(--ruby-bg);
+  color: #ffffff;
+  box-shadow: var(--ruby-shadow);
+}
+.rf-app-shell--nexacore .rf-nexa-brand-tile.rf-ruby-specular:hover,
+.rf-app-shell--nexacore .rf-nexa-brand-tile.rf-ruby-specular:focus-visible {
+  border-color: rgba(255, 195, 200, .85);
+  background: var(--ruby-bg);
+  box-shadow: var(--ruby-hover-shadow);
+  transform: var(--ruby-hover-transform, translateY(-4px) scale(1.04));
 }
 .rf-app-shell--nexacore .rf-nexa-brand-tile__logo {
   width: 4.8rem;
