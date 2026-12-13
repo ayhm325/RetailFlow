@@ -67,6 +67,7 @@ try {
     Write-TestFile -Path (Join-Path $dist "assets\app.js") -Content "console.log('production');"
     Write-TestFile -Path (Join-Path $dist "favicon.svg") -Content "<svg xmlns='http://www.w3.org/2000/svg'></svg>"
     Write-TestFile -Path (Join-Path $public "brand\nexacore\logo-compact.svg") -Content "<svg></svg>"
+    Write-TestFile -Path (Join-Path $dist "brand\nexacore\logo-compact.svg") -Content "<svg></svg>"
 
     $valid = Assert-RetailFlowFrontendOutput -Directory $dist -PublicDirectory $public
     if ($valid.References.Count -ne 3) {
@@ -90,7 +91,7 @@ try {
     }
 
     Write-TestFile -Path (Join-Path $dist "index.html") -Content '<link rel="stylesheet" href="/assets/site.css">'
-    Remove-Item -LiteralPath (Join-Path $public "brand\nexacore\logo-compact.svg") -Force
+    Remove-Item -LiteralPath (Join-Path $dist "brand\nexacore\logo-compact.svg") -Force
     Assert-ExpectedFailure -Name "missing Vite public asset" -Action {
         Assert-RetailFlowFrontendOutput -Directory $dist -PublicDirectory $public | Out-Null
     }
