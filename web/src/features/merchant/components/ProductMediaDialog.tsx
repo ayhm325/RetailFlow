@@ -3,11 +3,10 @@ import { ImagePlus, Trash2 } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   ProductStatus,
-  type CatalogProductImageDto,
   type MerchantProductDto,
   type MerchantProductImageDto,
 } from '@/api/contracts';
-import { merchantApi, storePublicApi } from '@/api/endpoints';
+import { merchantApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { Badge } from '@/components/ui/badge';
@@ -24,7 +23,7 @@ import { Label } from '@/components/ui/label';
 import { NumericInput } from '@/components/ui/numeric-input';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
-import { toApiError } from './merchant-labels';
+import { isAbortError, toApiError } from './merchant-labels';
 
 interface ProductMediaDialogProps {
   slug: string;
@@ -36,47 +35,50 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
   const { isAr, locale } = useAppPreferences();
   const [imageUrl, setImageUrl] = useState('');
   const [altText, setAltText] = useState('');
-  const [sortOrder, setSortOrder] = useState('0');
+  const [sortOrderDraft, setSortOrderDraft] = useState<string | null>(null);
   const [urlError, setUrlError] = useState<string | null>(null);
-  const [loadedPublic, setLoadedPublic] = useState<{
+  const [loadedMedia, setLoadedMedia] = useState<{
     productId: string;
-    images: CatalogProductImageDto[];
+    images: MerchantProductImageDto[];
   } | null>(null);
-  const [addedImages, setAddedImages] = useState<MerchantProductImageDto[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
   useEffect(() => {
-    if (!product || product.status !== ProductStatus.Published) {
+    if (!product) {
       return;
     }
     const controller = new AbortController();
-    storePublicApi
-      .getProductDetails(slug, product.id, controller.signal)
-      .then(res => {
+    merchantApi
+      .getProductImages(slug, product.id, controller.signal)
+      .then(images => {
         if (!controller.signal.aborted) {
-          setLoadedPublic({ productId: product.id, images: res.images ?? [] });
+          setLoadedMedia({ productId: product.id, images: Array.isArray(images) ? images : [] });
         }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setLoadedPublic({ productId: product.id, images: [] });
+      .catch(err => {
+        if (!controller.signal.aborted && !isAbortError(err)) {
+          setLoadedMedia({ productId: product.id, images: [] });
+          setError(toApiError(err, isAr ? 'تعذر تحميل صور المنتج.' : 'Failed to load product media.'));
         }
       });
     return () => controller.abort();
-  }, [slug, product]);
+  }, [slug, product, isAr]);
 
-  const existingPublicImages =
-    product &&
-    product.status === ProductStatus.Published &&
-    loadedPublic?.productId === product.id
-      ? loadedPublic.images
+  const loadingImages = Boolean(product && loadedMedia?.productId !== product.id);
+  const productImages =
+    product && loadedMedia?.productId === product.id
+      ? [...loadedMedia.images].sort((a, b) => a.sortOrder - b.sortOrder)
       : [];
 
-  const productImages = product
-    ? addedImages.filter(img => img.productId === product.id).sort((a, b) => a.sortOrder - b.sortOrder)
-    : [];
+  const allKnownSortOrders = productImages.map(img => img.sortOrder);
+  const nextAvailableSortOrder =
+    allKnownSortOrders.length > 0 ? Math.max(...allKnownSortOrders) + 1 : 0;
+  const effectiveSortOrder = sortOrderDraft ?? String(nextAvailableSortOrder);
+  const parsedSortOrder = Number.parseInt(effectiveSortOrder || '0', 10) || 0;
+  const isDuplicateSortOrder =
+    effectiveSortOrder.trim() !== '' && allKnownSortOrders.includes(parsedSortOrder);
 
   const handleAddImage = async (e: FormEvent) => {
     e.preventDefault();
@@ -95,14 +97,17 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
     setError(null);
     try {
       const created = await merchantApi.addProductImage(slug, product.id, {
-        imageUrl: imageUrl.trim(),
-        sortOrder: Number.parseInt(sortOrder || '0', 10) || 0,
+        imageUrl: trimmedUrl,
+        sortOrder: parsedSortOrder,
         altText: altText.trim() || null,
       });
-      setAddedImages(prev => [...prev, created]);
+      setLoadedMedia(prev => ({
+        productId: product.id,
+        images: prev?.productId === product.id ? [...prev.images, created] : [created],
+      }));
       setImageUrl('');
       setAltText('');
-      setSortOrder(String(productImages.length + 1));
+      setSortOrderDraft(null);
     } catch (err) {
       setError(toApiError(err, isAr ? 'تعذر تحديث صور المنتج.' : 'Failed to update product media.'));
     } finally {
@@ -116,16 +121,30 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
     setError(null);
     try {
       await merchantApi.removeProductImage(slug, product.id, imageId);
-      setAddedImages(prev => prev.filter(img => img.id !== imageId));
+      setLoadedMedia(prev =>
+        prev?.productId === product.id
+          ? { productId: product.id, images: prev.images.filter(img => img.id !== imageId) }
+          : prev
+      );
     } catch (err) {
-      setError(toApiError(err, isAr ? 'تعذر تحديث صور المنتج.' : 'Failed to update product media.'));
+      setError(toApiError(err, isAr ? 'تعذر حذف الصورة.' : 'Failed to remove product image.'));
     } finally {
       setRemovingId(null);
     }
   };
 
   return (
-    <Dialog open={Boolean(product)} onOpenChange={open => !open && onClose()}>
+    <Dialog
+      open={Boolean(product)}
+      onOpenChange={open => {
+        if (!open) {
+          setSortOrderDraft(null);
+          setError(null);
+          setUrlError(null);
+          onClose();
+        }
+      }}
+    >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         {product && (
           <>
@@ -180,9 +199,16 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
                     <NumericInput
                       id="mProdImgSort"
                       allowDecimal={false}
-                      value={sortOrder}
-                      onValueChange={setSortOrder}
+                      value={effectiveSortOrder}
+                      onValueChange={setSortOrderDraft}
                     />
+                    {isDuplicateSortOrder && (
+                      <p className="text-[11px] text-warn-ink">
+                        {isAr
+                          ? 'هذا الترتيب مستخدم بالفعل لصورة أخرى.'
+                          : 'This sort order is already used by another image.'}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {imageUrl.trim() && (
@@ -207,44 +233,18 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
               </form>
             )}
 
-            {productImages.length === 0 && existingPublicImages.length === 0 ? (
+            {loadingImages ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                {isAr ? 'جارٍ تحميل صور المنتج...' : 'Loading product images...'}
+              </p>
+            ) : productImages.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">
                 {isAr ? 'لا توجد صور مضافة لهذا المنتج حتى الآن.' : 'No images added for this product yet.'}
               </p>
-            ) : null}
-
-            {existingPublicImages.length > 0 && (
+            ) : (
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-muted-foreground">
-                  {isAr
-                    ? 'الصور المنشورة الحالية (للمعاينة — عقد التاجر لا يعيد معرّفات الحذف للصور السابقة)'
-                    : 'Current published images (preview — merchant DTO does not expose prior image IDs)'}
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {existingPublicImages.map((img, idx) => (
-                    <div
-                      key={`${img.imageUrl}-${idx}`}
-                      className="space-y-1.5 rounded-[var(--radius-control)] border border-border/70 p-2.5"
-                    >
-                      <ProductImage
-                        src={img.imageUrl}
-                        alt={img.altText || product.name}
-                        emptyLabel={isAr ? 'لا توجد صورة' : 'No image'}
-                        unavailableLabel={isAr ? 'تعذر التحميل' : 'Image unavailable'}
-                      />
-                      <Badge variant="outline">
-                        {isAr ? 'الترتيب' : 'Order'}: {formatNumber(img.sortOrder, locale)}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {productImages.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-muted-foreground">
-                  {isAr ? 'الصور المضافة في هذه الجلسة' : 'Images added in this session'}
+                  {isAr ? 'صور المنتج الحالية' : 'Product Images'}
                 </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {productImages.map(img => (

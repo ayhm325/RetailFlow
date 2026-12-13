@@ -32,7 +32,7 @@ export function StorefrontAtmosphere() {
     <div className="rf-store-atmosphere" aria-hidden="true" data-testid="storefront-atmosphere">
       <FloatingLines
         className="rf-store-atmosphere__canvas"
-        linesGradient={['#e945f5', '#ffffff']}
+        linesGradient={['#e945f5', '#cf2638']}
         enabledWaves={['top', 'middle', 'bottom']}
         lineCount={compact ? 5 : 10}
         lineDistance={compact ? 7 : 6}
@@ -40,9 +40,9 @@ export function StorefrontAtmosphere() {
         interactive={!compact}
         clickSwirl={!compact}
         lineStyle="solid"
-        lineWidth={1}
-        glow={compact ? 0.32 : 0.58}
-        brightness={compact ? 0.68 : 0.88}
+        lineWidth={compact ? 1.25 : 1.5}
+        glow={compact ? 0.45 : 0.72}
+        brightness={compact ? 0.8 : 0.95}
         animationSpeed={compact ? 0.42 : 0.72}
         amplitude={compact ? 0.62 : 0.85}
         depthOfField={0.42}
@@ -52,7 +52,7 @@ export function StorefrontAtmosphere() {
         parallaxStrength={0.14}
         intro
         lightMode
-        opacity={compact ? 0.32 : 0.46}
+        opacity={compact ? 0.5 : 0.72}
         dpr={compact ? 1.25 : 1.75}
         mixBlendMode="normal"
       />

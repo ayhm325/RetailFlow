@@ -116,20 +116,8 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
   it('validates image URL, adds product image via POST /images, and removes via DELETE', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url === '/api/stores/cedar/catalog/products/p1') {
-        return jsonRes({
-          id: 'p1',
-          categoryId: 'c1',
-          categoryName: 'Coffee',
-          categorySlug: 'coffee',
-          name: 'Arabic Coffee',
-          description: null,
-          sku: 'COF-1',
-          price: 4.5,
-          currencyCode: 'JOD',
-          isAvailable: true,
-          images: [],
-        });
+      if (url === '/api/stores/cedar/merchant/products/p1/images' && (!init?.method || init.method === 'GET')) {
+        return jsonRes([]);
       }
       if (url === '/api/stores/cedar/merchant/products/p1/images' && init?.method === 'POST') {
         return jsonRes({
@@ -192,5 +180,58 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument());
+  });
+
+  it('loads pre-existing images with delete buttons and defaults sort order to max + 1', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/merchant/products/p2/images' && (!init?.method || init.method === 'GET')) {
+        return jsonRes([
+          { id: 'img-a', storeId: 's1', productId: 'p2', imageUrl: 'https://example.com/a.jpg', altText: 'Front', sortOrder: 0 },
+          { id: 'img-b', storeId: 's1', productId: 'p2', imageUrl: 'https://example.com/b.jpg', altText: 'Back', sortOrder: 1 },
+        ]);
+      }
+      if (url === '/api/stores/cedar/merchant/products/p2/images/img-a' && init?.method === 'DELETE') {
+        return jsonRes(null, 204);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <ProductMediaDialog
+          slug="cedar"
+          product={{
+            id: 'p2',
+            storeId: 's1',
+            categoryId: 'c1',
+            name: 'Phone Pro',
+            description: null,
+            sku: 'PH-1',
+            price: 199,
+            currencyCode: 'JOD',
+            status: ProductStatus.Published,
+            onHand: 5,
+            reserved: 0,
+            inventoryVersion: 'iv1',
+            productVersion: 'pv1',
+          }}
+          onClose={() => {}}
+        />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Sort Order')).toHaveValue('2')
+    );
+
+    const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+    expect(removeButtons).toHaveLength(2);
+
+    fireEvent.click(removeButtons[0]);
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1)
+    );
   });
 });

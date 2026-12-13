@@ -428,6 +428,35 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         return EncodeRowVersion(inventory.RowVersion);
     }
 
+    public async Task<IReadOnlyList<MerchantProductImageDto>?> GetProductImagesAsync(
+        Guid storeId,
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        var productExists = await _dbContext.Products
+            .AsNoTracking()
+            .AnyAsync(p => p.Id == productId && p.StoreId == storeId, cancellationToken);
+
+        if (!productExists)
+        {
+            return null;
+        }
+
+        return await _dbContext.ProductImages
+            .AsNoTracking()
+            .Where(i => i.ProductId == productId && i.StoreId == storeId)
+            .OrderBy(i => i.SortOrder)
+            .ThenBy(i => i.Id)
+            .Select(i => new MerchantProductImageDto(
+                i.Id,
+                i.StoreId,
+                i.ProductId,
+                i.ImageUrl,
+                i.AltText,
+                i.SortOrder))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<MerchantProductImageDto?> AddProductImageAsync(
         Guid storeId,
         Guid productId,

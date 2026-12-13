@@ -116,8 +116,13 @@ export function useSpaRouter() {
     if (!isSafeLocalPath(to)) return;
     const current = window.location.pathname + window.location.search;
     if (current === to) return;
+    const previousPathname = window.location.pathname;
     window.history.pushState(null, '', to);
-    setLocation({ pathname: window.location.pathname, search: window.location.search });
+    const nextPathname = window.location.pathname;
+    setLocation({ pathname: nextPathname, search: window.location.search });
+    if (nextPathname !== previousPathname && !to.includes('#') && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, []);
 
   return {

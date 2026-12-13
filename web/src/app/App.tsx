@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import { AppHeader } from '@/app/components/AppHeader';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
 import { SessionRecoveryBanner } from '@/components/shared/SessionRecoveryBanner';
 import { StoreFooter } from '@/components/shared/StoreFooter';
 import { StorefrontAtmosphere } from '@/features/storefront';
@@ -127,13 +128,14 @@ function AppShell() {
 
         {route.kind === 'portal' && <PortalPage onNavigate={navigate} />}
 
-        <Suspense
-          fallback={
-            <main className="mx-auto max-w-7xl p-6" role="status" aria-live="polite">
-              <Skeleton className="h-24 w-full" />
-            </main>
-          }
-        >
+        <RouteErrorBoundary resetKey={pathname} isAr={isAr}>
+          <Suspense
+            fallback={
+              <main className="mx-auto max-w-7xl p-6" role="status" aria-live="polite">
+                <Skeleton className="h-24 w-full" />
+              </main>
+            }
+          >
           {route.kind === 'platform' && <PlatformAdminPage />}
 
           {route.kind === 'platform-confirm-email' && (
@@ -255,7 +257,8 @@ function AppShell() {
               onNavigate={navigate}
             />
           )}
-        </Suspense>
+          </Suspense>
+        </RouteErrorBoundary>
 
         {route.kind === 'not-found' && (
           <main className="mx-auto max-w-lg p-6">

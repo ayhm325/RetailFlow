@@ -230,6 +230,12 @@ export const merchantApi = {
       body: payload,
     }),
 
+  getProductImages: (slug: string, productId: string, signal?: AbortSignal) =>
+    apiRequest<MerchantProductImageDto[]>(
+      `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/images`,
+      { signal }
+    ),
+
   addProductImage: (slug: string, productId: string, payload: AddProductImageCommand) =>
     apiRequest<MerchantProductImageDto>(
       `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/images`,

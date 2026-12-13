@@ -473,6 +473,16 @@ public static class MerchantEndpoints
             return TypedResults.NoContent();
         });
 
+        group.MapGet("/products/{productId:guid}/images", async Task<IResult> (
+            Guid productId,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            CancellationToken ct) =>
+        {
+            var images = await catalogService.GetProductImagesAsync(accessor.Current!.StoreId, productId, ct);
+            return images is null ? TypedResults.NotFound() : TypedResults.Ok(images);
+        });
+
         group.MapPost("/products/{productId:guid}/images", async Task<IResult> (
             Guid productId,
             AddProductImageCommand command,

@@ -54,6 +54,7 @@ public interface IMerchantCatalogService
     Task<string?> MoveProductToDraftAsync(Guid storeId, Guid productId, IfMatchPrecondition ifMatch, CancellationToken cancellationToken);
     Task<string?> ArchiveProductAsync(Guid storeId, Guid productId, IfMatchPrecondition ifMatch, CancellationToken cancellationToken);
     Task<string?> SetInventoryOnHandAsync(Guid storeId, Guid productId, int onHand, IfMatchPrecondition ifMatch, CancellationToken cancellationToken);
+    Task<IReadOnlyList<MerchantProductImageDto>?> GetProductImagesAsync(Guid storeId, Guid productId, CancellationToken cancellationToken);
     Task<MerchantProductImageDto?> AddProductImageAsync(Guid storeId, Guid productId, AddProductImageCommand command, CancellationToken cancellationToken);
     Task<bool> RemoveProductImageAsync(Guid storeId, Guid productId, Guid imageId, CancellationToken cancellationToken);
 }
