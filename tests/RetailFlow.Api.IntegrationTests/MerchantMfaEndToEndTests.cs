@@ -460,6 +460,15 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             using var login2Resp = await client.SendAsync(login2Req);
             Assert.Equal(HttpStatusCode.OK, login2Resp.StatusCode);
 
+            // Unrelated unauthenticated unsafe endpoint (/auth/login) without Origin/Sec-Fetch-Site/X-CSRF
+            // must NOT be blocked with 403 CSRF solely because __Host-RetailFlow.MfaChallenge is in the cookie jar.
+            using var reloginWithoutOriginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/login")
+            {
+                Content = JsonContent.Create(new LoginCommand(merchantEmail, password))
+            };
+            using var reloginWithoutOriginResp = await client.SendAsync(reloginWithoutOriginReq);
+            Assert.Equal(HttpStatusCode.OK, reloginWithoutOriginResp.StatusCode);
+
             using var cancelReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/cancel");
             cancelReq.Headers.Add("X-CSRF", "1");
             cancelReq.Headers.Add("Origin", "https://retail.example.com");

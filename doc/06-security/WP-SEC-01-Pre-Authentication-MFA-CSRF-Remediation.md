@@ -58,7 +58,7 @@ Frontend verification ([client.ts](file:///c:/Users/ayhm3/source/RetailFlow/web/
 
 ## 5. Engineering Decision
 
-In [ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs), the CSRF middleware was extended to enforce protection on unsafe pre-authentication MFA requests (`IsPreAuthMfaCsrfTarget`: path contains `/auth/mfa/` or request carries `__Host-RetailFlow.MfaChallenge`) regardless of `IsAuthenticated`:
+In [ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs), the CSRF middleware was extended to enforce protection on unsafe pre-authentication MFA requests marked explicitly with `PreAuthMfaCsrfMetadata` (`context.GetEndpoint()?.Metadata.GetMetadata<PreAuthMfaCsrfMetadata>() is not null`) on the four unsafe MFA endpoints in [AuthEndpoints.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Auth/AuthEndpoints.cs#L105-L119) regardless of `IsAuthenticated` (avoiding both substring path matching and over-broad `Path=/` cookie triggers on unrelated endpoints):
 
 1. **Custom Header (`X-CSRF: 1`):** Prevents simple HTML `<form>` submissions (browsers cannot set custom headers cross-origin or via forms without CORS preflight). Note: `X-CSRF: 1` is a CORS-preflight/non-simple-request barrier, **not** a cryptographic secret.
 2. **Strict Same-Origin & Fetch Metadata (`IsStrictSameOriginRequest`):**
@@ -71,8 +71,9 @@ In [ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/Retai
 
 ## 6. Files Modified
 
-- `src/RetailFlow.Api/Hosting/ProductHostExtensions.cs` (strict pre-auth MFA CSRF enforcement + `IsPreAuthMfaCsrfTarget` / `IsStrictSameOriginRequest` / `GetOriginOrReferer` / `MatchesRequestOrigin`)
-- `tests/RetailFlow.Api.IntegrationTests/MerchantMfaEndToEndTests.cs` (added `MerchantMfa_PreAuthEndpoints_EnforceStrictSameOriginCsrf_AndPreserveChallengeState` + added `Origin` header to test client)
+- `src/RetailFlow.Api/Hosting/ProductHostExtensions.cs` (strict pre-auth MFA CSRF enforcement + `IsPreAuthMfaCsrfTarget` via `PreAuthMfaCsrfMetadata` / `IsStrictSameOriginRequest` / `GetOriginOrReferer` / `MatchesRequestOrigin`)
+- `src/RetailFlow.Api/Auth/AuthEndpoints.cs` (`PreAuthMfaCsrfMetadata` on the 4 unsafe pre-auth MFA endpoints)
+- `tests/RetailFlow.Api.IntegrationTests/MerchantMfaEndToEndTests.cs` (added `MerchantMfa_PreAuthEndpoints_EnforceStrictSameOriginCsrf_AndPreserveChallengeState` including `/auth/login` non-interference assertion + `Origin` header on test client)
 - `tests/RetailFlow.Api.IntegrationTests/PlatformAdminMfaHardeningTests.cs` (added `Origin` header to test clients modeling browser `fetch()`)
 - `tests/RetailFlow.Api.IntegrationTests/AuthorizationAndTenantIsolationTests.cs` (added `Origin` header to `CreateCookieClient`)
 - `tests/RetailFlow.Api.IntegrationTests/InventoryAdjustmentTests.cs` (added `Origin` header to `raceClient`)

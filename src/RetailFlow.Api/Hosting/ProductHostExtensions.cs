@@ -452,7 +452,7 @@ public static class ProductHostExtensions
                 !HttpMethods.IsHead(context.Request.Method) &&
                 !HttpMethods.IsOptions(context.Request.Method);
 
-            var isPreAuthMfaTarget = isUnsafeMethod && IsPreAuthMfaCsrfTarget(context.Request);
+            var isPreAuthMfaTarget = isUnsafeMethod && IsPreAuthMfaCsrfTarget(context);
             if (isUnsafeMethod && (context.User.Identity?.IsAuthenticated == true || isPreAuthMfaTarget))
             {
                 var hasCsrfMarker = string.Equals(
@@ -756,12 +756,8 @@ public static class ProductHostExtensions
         }
     }
 
-    private static bool IsPreAuthMfaCsrfTarget(HttpRequest request)
-    {
-        var path = request.Path.Value;
-        return (!string.IsNullOrEmpty(path) && path.Contains("/auth/mfa/", StringComparison.OrdinalIgnoreCase)) ||
-               request.Cookies.ContainsKey(MfaChallengeCookieHelper.CookieName);
-    }
+    private static bool IsPreAuthMfaCsrfTarget(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetMetadata<PreAuthMfaCsrfMetadata>() is not null;
 
     private static bool IsStrictSameOriginRequest(HttpRequest request)
     {
