@@ -89,7 +89,7 @@ function PageHeading({
 }
 
 function FilterGroup({
-  title, items, selected, onToggle, searchable = false, isAr = false,
+  title, items, selected, onToggle, searchable = false, isAr = false, showBadgeCount = false,
 }: {
   title: string;
   items: Array<{ value: string; label: string; count?: number }>;
@@ -97,18 +97,24 @@ function FilterGroup({
   onToggle: (value: string) => void;
   searchable?: boolean;
   isAr?: boolean;
+  showBadgeCount?: boolean;
 }) {
   const [expanded, setExpanded] = useState(true);
   const [search, setSearch] = useState('');
-  const visibleItems = searchable ? items.filter(item => item.label.toLowerCase().includes(search.toLowerCase())) : items;
+  const canSearch = searchable || items.length > 8;
+  const visibleItems = canSearch ? items.filter(item => item.label.toLowerCase().includes(search.toLowerCase())) : items;
   if (items.length === 0) return null;
   return (
     <section className="rf-commerce-filter-group">
       <button type="button" className="rf-commerce-filter-group__trigger" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}>
-        <span>{title}</span><ChevronDown className={cx('size-4 transition-transform', expanded && 'rotate-180')} />
+        <span className="rf-commerce-filter-group__title">
+          <span>{title}</span>
+          {showBadgeCount && <em className="rf-commerce-filter-group__badge">{formatNumber(items.length, 'en')}</em>}
+        </span>
+        <ChevronDown className={cx('size-4 transition-transform', expanded && 'rotate-180')} />
       </button>
       {expanded && <div className="rf-commerce-filter-group__items">
-        {searchable && <label className="rf-commerce-filter-search"><Search className="size-3.5" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder={isAr ? 'ابحث عن علامة تجارية…' : 'Search brands…'} /></label>}
+        {canSearch && <label className="rf-commerce-filter-search"><Search className="size-3.5" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder={isAr ? `ابحث في ${title}…` : `Search ${title.toLowerCase()}…`} /></label>}
         {visibleItems.map(item => (
           <label className="rf-commerce-check" key={item.value}>
             <input type="checkbox" checked={selected.includes(item.value)} onChange={() => onToggle(item.value)} />
@@ -138,6 +144,9 @@ function ProductArchive({
   const [search, setSearch] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [debouncedMinPrice, setDebouncedMinPrice] = useState('');
+  const [debouncedMaxPrice, setDebouncedMaxPrice] = useState('');
   const [availability, setAvailability] = useState<'all' | 'in-stock' | 'out-of-stock'>('all');
   const [saleOnly, setSaleOnly] = useState(view === 'deals');
   const [quickViewDetail, setQuickViewDetail] = useState<CatalogProductDetailsDto | null>(null);
@@ -145,6 +154,8 @@ function ProductArchive({
   const [quickViewLoading, setQuickViewLoading] = useState(false);
   const [filters, setFilters] = useState<ActiveFilters>(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [priceExpanded, setPriceExpanded] = useState(true);
+  const [availabilityExpanded, setAvailabilityExpanded] = useState(true);
   const [completedLoadKey, setCompletedLoadKey] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
@@ -153,36 +164,58 @@ function ProductArchive({
   const compared = useCompareProducts(slug);
   const basePath = `/s/${encodeURIComponent(slug)}`;
 
-  const query = useMemo(() => ({
-    page,
-    pageSize,
-    search: search.trim() || undefined,
-    categorySlug: view === 'category' ? entitySlug : undefined,
-    brandSlug: view === 'brand' ? entitySlug : undefined,
-    onSale: view === 'deals' || saleOnly ? true : undefined,
-    sort,
-    minPrice: minPrice.trim() ? Number(minPrice) : undefined,
-    maxPrice: maxPrice.trim() ? Number(maxPrice) : undefined,
-    inStock: availability === 'all' ? undefined : availability === 'in-stock',
-    ...filters,
-  }), [page, pageSize, search, view, entitySlug, sort, minPrice, maxPrice, availability, filters, saleOnly]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+      setDebouncedMinPrice(minPrice);
+      setDebouncedMaxPrice(maxPrice);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, minPrice, maxPrice]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      storePublicApi.getCategories(slug, controller.signal).catch(() => ({ storeName: '', storeSlug: slug, categories: [] })),
+      storePublicApi.getBrands(slug, controller.signal).catch(() => []),
+      storePublicApi.getCatalogFilters(slug, view === 'category' ? entitySlug : undefined, controller.signal).catch(() => null),
+    ]).then(([categoryResult, brandResult, filterResult]) => {
+      if (controller.signal.aborted) return;
+      setCategories(categoryResult.categories);
+      setBrands(brandResult);
+      setFacets(filterResult);
+    });
+    return () => controller.abort();
+  }, [slug, view, entitySlug]);
+
+  const query = useMemo(() => {
+    const rawMin = debouncedMinPrice.trim() ? Math.max(0, Number(debouncedMinPrice)) : undefined;
+    const rawMax = debouncedMaxPrice.trim() ? Math.max(0, Number(debouncedMaxPrice)) : undefined;
+    const safeMin = rawMin !== undefined && rawMax !== undefined ? Math.min(rawMin, rawMax) : rawMin;
+    const safeMax = rawMin !== undefined && rawMax !== undefined ? Math.max(rawMin, rawMax) : rawMax;
+    return {
+      page,
+      pageSize,
+      search: debouncedSearch.trim() || undefined,
+      categorySlug: view === 'category' ? entitySlug : undefined,
+      brandSlug: view === 'brand' ? entitySlug : undefined,
+      onSale: view === 'deals' || saleOnly ? true : undefined,
+      sort,
+      minPrice: safeMin,
+      maxPrice: safeMax,
+      inStock: availability === 'all' ? undefined : availability === 'in-stock',
+      ...filters,
+    };
+  }, [page, pageSize, debouncedSearch, view, entitySlug, sort, debouncedMinPrice, debouncedMaxPrice, availability, filters, saleOnly]);
   const queryKey = JSON.stringify(query);
   const loadKey = `${slug}:${queryKey}`;
   const loading = completedLoadKey !== loadKey;
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([
-      storePublicApi.getProducts(slug, query, controller.signal),
-      storePublicApi.getCategories(slug, controller.signal).catch(() => ({ storeName: '', storeSlug: slug, categories: [] })),
-      storePublicApi.getBrands(slug, controller.signal).catch(() => []),
-      storePublicApi.getCatalogFilters(slug, view === 'category' ? entitySlug : undefined, controller.signal).catch(() => null),
-    ]).then(([productResult, categoryResult, brandResult, filterResult]) => {
+    storePublicApi.getProducts(slug, query, controller.signal).then(productResult => {
       if (controller.signal.aborted) return;
       setProducts(productResult);
-      setCategories(categoryResult.categories);
-      setBrands(brandResult);
-      setFacets(filterResult);
       productResult.items.forEach(product => rememberProductImage(slug, product));
       setError(null);
     }).catch(err => {
@@ -286,12 +319,114 @@ function ProductArchive({
         <aside className={cx('rf-commerce-filters', filtersOpen && 'is-open')} aria-label={isAr ? 'فلاتر المنتجات' : 'Product filters'}>
           <div className="rf-commerce-filters__head"><h2><SlidersHorizontal className="size-4" />{isAr ? 'الفلاتر' : 'Filters'}</h2><button type="button" onClick={clearFilters}>{isAr ? 'مسح الكل' : 'Clear all'}</button></div>
           <div className="rf-commerce-price-filter">
-            <h3>{isAr ? 'السعر' : 'Filter by price'}</h3>
-            <div className="rf-commerce-price-filter__inputs"><label><span>{isAr ? 'من' : 'Min'}</span><Input type="number" min="0" inputMode="decimal" value={minPrice} onChange={event => { setMinPrice(event.target.value); setPage(1); }} placeholder={facets ? String(facets.priceRange.min) : '0'} /></label><i>–</i><label><span>{isAr ? 'إلى' : 'Max'}</span><Input type="number" min="0" inputMode="decimal" value={maxPrice} onChange={event => { setMaxPrice(event.target.value); setPage(1); }} placeholder={facets ? String(facets.priceRange.max) : '—'} /></label></div>
-            {facets && <div className="rf-commerce-price-filter__range"><span>{formatMoneyAmount(facets.priceRange.min, locale, storeCurrency(products?.items))}</span><span>{formatMoneyAmount(facets.priceRange.max, locale, storeCurrency(products?.items))}</span></div>}
+            <button type="button" className="rf-commerce-filter-group__trigger" onClick={() => setPriceExpanded(value => !value)} aria-expanded={priceExpanded}>
+              <span>{isAr ? 'السعر' : 'FILTER BY PRICE'}</span>
+              <ChevronDown className={cx('size-4 transition-transform', priceExpanded && 'rotate-180')} />
+            </button>
+            {priceExpanded && (() => {
+              const rangeMin = Math.floor(facets?.priceRange.min ?? 0);
+              const rangeMax = Math.max(rangeMin + 1, Math.ceil(facets?.priceRange.max ?? 1000));
+              const parsedMin = minPrice.trim() ? Number(minPrice) : rangeMin;
+              const parsedMax = maxPrice.trim() ? Number(maxPrice) : rangeMax;
+              const currentMin = Number.isFinite(parsedMin) ? Math.min(Math.max(parsedMin, rangeMin), rangeMax) : rangeMin;
+              const currentMax = Number.isFinite(parsedMax) ? Math.max(Math.min(parsedMax, rangeMax), currentMin) : rangeMax;
+              const span = Math.max(1, rangeMax - rangeMin);
+              const startPct = ((currentMin - rangeMin) / span) * 100;
+              const endPct = ((currentMax - rangeMin) / span) * 100;
+              return (
+                <>
+                  <div className="rf-commerce-price-slider" dir={isAr ? 'rtl' : 'ltr'}>
+                    <div className="rf-commerce-price-slider__track">
+                      <div className="rf-commerce-price-slider__fill" style={{ insetInlineStart: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }} />
+                    </div>
+                    <input
+                      type="range"
+                      min={rangeMin}
+                      max={rangeMax}
+                      step="1"
+                      value={currentMin}
+                      aria-label={isAr ? 'الحد الأدنى للسعر' : 'Minimum price'}
+                      onChange={event => {
+                        const next = Math.min(Number(event.target.value), currentMax);
+                        setMinPrice(next <= rangeMin ? '' : String(next));
+                        setPage(1);
+                      }}
+                    />
+                    <input
+                      type="range"
+                      min={rangeMin}
+                      max={rangeMax}
+                      step="1"
+                      value={currentMax}
+                      aria-label={isAr ? 'الحد الأعلى للسعر' : 'Maximum price'}
+                      onChange={event => {
+                        const next = Math.max(Number(event.target.value), currentMin);
+                        setMaxPrice(next >= rangeMax ? '' : String(next));
+                        setPage(1);
+                      }}
+                    />
+                  </div>
+                  <div className="rf-commerce-price-filter__inputs">
+                    <label>
+                      <span>{isAr ? 'من' : 'Min'}</span>
+                      <Input
+                        type="number"
+                        min={rangeMin}
+                        max={currentMax}
+                        inputMode="decimal"
+                        value={minPrice !== '' ? minPrice : (facets ? String(rangeMin) : '')}
+                        onChange={event => {
+                          const val = event.target.value;
+                          if (!val.trim()) { setMinPrice(''); setPage(1); return; }
+                          const next = Math.min(Math.max(Number(val), rangeMin), currentMax);
+                          setMinPrice(next <= rangeMin ? '' : String(next));
+                          setPage(1);
+                        }}
+                      />
+                    </label>
+                    <i>–</i>
+                    <label>
+                      <span>{isAr ? 'إلى' : 'Max'}</span>
+                      <Input
+                        type="number"
+                        min={currentMin}
+                        max={rangeMax}
+                        inputMode="decimal"
+                        value={maxPrice !== '' ? maxPrice : (facets ? String(rangeMax) : '')}
+                        onChange={event => {
+                          const val = event.target.value;
+                          if (!val.trim()) { setMaxPrice(''); setPage(1); return; }
+                          const next = Math.max(Math.min(Number(val), rangeMax), currentMin);
+                          setMaxPrice(next >= rangeMax ? '' : String(next));
+                          setPage(1);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {facets && (
+                    <div className="rf-commerce-price-filter__selected">
+                      <span>{isAr ? 'المختار:' : 'Selected:'}</span>{' '}
+                      <strong><bdi dir="ltr">{currentMin} – {currentMax} {storeCurrency(products?.items)}</bdi></strong>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
-          <div className="rf-commerce-filter-group"><h3>{isAr ? 'التوفر' : 'Availability'}</h3><div className="rf-commerce-filter-group__items"><label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'all'} onChange={() => { setAvailability('all'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'الكل' : 'All products'}</span></label><label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'in-stock'} onChange={() => { setAvailability('in-stock'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'متوفر' : 'In stock'}</span></label><label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'out-of-stock'} onChange={() => { setAvailability('out-of-stock'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'غير متوفر' : 'Out of stock'}</span></label></div></div>
-          {filterGroups.map(group => <FilterGroup key={group.key} title={group.title} items={group.items} selected={filters[group.key]} onToggle={value => toggleFilter(group.key, value)} searchable={group.key === 'manufacturer'} isAr={isAr} />)}
+          <div className="rf-commerce-filter-group">
+            <button type="button" className="rf-commerce-filter-group__trigger" onClick={() => setAvailabilityExpanded(value => !value)} aria-expanded={availabilityExpanded}>
+              <span>{isAr ? 'التوفر' : 'AVAILABILITY'}</span>
+              <ChevronDown className={cx('size-4 transition-transform', availabilityExpanded && 'rotate-180')} />
+            </button>
+            {availabilityExpanded && (
+              <div className="rf-commerce-filter-group__items">
+                <label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'all'} onChange={() => { setAvailability('all'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'الكل' : 'All products'}</span></label>
+                <label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'in-stock'} onChange={() => { setAvailability('in-stock'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'متوفر' : 'In Stock'}</span>{typeof facets?.inStockCount === 'number' && <small>{formatNumber(facets.inStockCount, 'en')}</small>}</label>
+                <label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'out-of-stock'} onChange={() => { setAvailability('out-of-stock'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'غير متوفر' : 'Out of Stock'}</span>{typeof facets?.outOfStockCount === 'number' && <small>{formatNumber(facets.outOfStockCount, 'en')}</small>}</label>
+              </div>
+            )}
+          </div>
+          {filterGroups.map(group => <FilterGroup key={group.key} title={group.title} items={group.items} selected={filters[group.key]} onToggle={value => toggleFilter(group.key, value)} searchable={group.key === 'manufacturer'} showBadgeCount={group.key === 'manufacturer'} isAr={isAr} />)}
           <div className="rf-commerce-filter-group"><h3>{isAr ? 'العروض' : 'Promotions'}</h3><label className="rf-commerce-check"><input type="checkbox" checked={view === 'deals' || saleOnly} disabled={view === 'deals'} onChange={event => { setSaleOnly(event.target.checked); setPage(1); }} /><span className="rf-commerce-check__box"><Check className="size-3" /></span><span className="rf-commerce-check__label">{isAr ? 'المنتجات المخفّضة فقط' : 'On sale only'}</span></label></div>
           <div className="rf-commerce-filter-footer"><span>{isAr ? 'الفلاتر تطبق على نتائج الكتالوج' : 'Filters apply to catalog results'}</span><Button size="sm" onClick={() => setFiltersOpen(false)} className="lg:hidden">{isAr ? 'عرض النتائج' : 'Show results'}</Button></div>
         </aside>
@@ -447,36 +582,253 @@ function TrackOrderPage({ slug, isAr, onNavigate }: { slug: string; isAr: boolea
 
 function AccountPage({ slug, user, isAr, onNavigate }: { slug: string; user: AuthenticatedUserDto | null; isAr: boolean; onNavigate: (to: string) => void }) {
   const basePath = `/s/${encodeURIComponent(slug)}`;
+  const activeTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
   if (!user) return <main className="rf-commerce-page mx-auto"><StoreBreadcrumbs slug={slug} current={isAr ? 'حسابي' : 'My account'} onNavigate={onNavigate} /><PageHeading eyebrow="CUSTOMER AREA" title={isAr ? 'مرحباً بك' : 'Welcome back'} description={isAr ? 'سجّل الدخول لإدارة طلباتك ومعلومات حسابك.' : 'Sign in to manage your orders and account information.'} isAr={isAr} icon={UserRound} /><Card className="rf-commerce-account-guest"><CardContent><span><UserRound className="size-8" /></span><h2>{isAr ? 'حساب NexaCore الخاص بك' : 'Your NexaCore account'}</h2><p>{isAr ? 'تابع مشترياتك واحتفظ بقائمة المنتجات التي تهمك.' : 'Keep track of purchases and save products you are interested in.'}</p><Button onClick={() => onNavigate(`${basePath}/auth`)}>{isAr ? 'تسجيل الدخول أو إنشاء حساب' : 'Sign in or create account'}</Button></CardContent></Card></main>;
-  return <main className="rf-commerce-page mx-auto"><StoreBreadcrumbs slug={slug} current={isAr ? 'حسابي' : 'My account'} onNavigate={onNavigate} /><PageHeading eyebrow="CUSTOMER ACCOUNT" title={isAr ? `أهلاً، ${user.displayName}` : `Hello, ${user.displayName}`} description={isAr ? 'إدارة حسابك وطلباتك من لوحة واحدة.' : 'Manage your account and orders in one place.'} isAr={isAr} icon={UserRound} /><div className="rf-commerce-account-layout"><section className="rf-commerce-profile-card"><div className="rf-commerce-profile-card__avatar">{user.displayName.trim().slice(0, 1).toUpperCase()}</div><div><h2>{user.displayName}</h2><p>{user.email}</p><Badge variant="success">{isAr ? 'حساب عميل' : 'Customer account'}</Badge></div></section><div className="rf-commerce-account-links"><button type="button" onClick={() => onNavigate(`${basePath}/orders`)}><span><ClipboardList /></span><b>{isAr ? 'طلباتي' : 'My orders'}</b><small>{isAr ? 'عرض سجل الطلبات وتتبع حالتها' : 'Review order history and status'}</small><ChevronRight /></button><button type="button" onClick={() => onNavigate(`${basePath}/saved`)}><span><Heart /></span><b>{isAr ? 'المفضلة' : 'Wishlist'}</b><small>{isAr ? 'المنتجات التي حفظتها' : 'Products you saved for later'}</small><ChevronRight /></button><button type="button" onClick={() => onNavigate(`${basePath}/compare`)}><span><GitCompareArrows /></span><b>{isAr ? 'المقارنة' : 'Compare list'}</b><small>{isAr ? 'مقارنة المنتجات المحفوظة' : 'Compare selected products'}</small><ChevronRight /></button><button type="button" onClick={() => onNavigate(`${basePath}/track`)}><span><Truck /></span><b>{isAr ? 'تتبع طلب' : 'Track an order'}</b><small>{isAr ? 'التحقق من حالة طلب باستخدام رقمه' : 'Check an order using its number'}</small><ChevronRight /></button></div></div></main>;
+  return (
+    <main className="rf-commerce-page mx-auto">
+      <StoreBreadcrumbs slug={slug} current={activeTab === 'profile' ? (isAr ? 'الملف الشخصي' : 'Profile') : activeTab === 'security' ? (isAr ? 'الأمان' : 'Security') : (isAr ? 'حسابي' : 'My account')} onNavigate={onNavigate} />
+      <PageHeading eyebrow="CUSTOMER ACCOUNT" title={isAr ? `أهلاً، ${user.displayName}` : `Hello, ${user.displayName}`} description={isAr ? 'إدارة حسابك وطلباتك من لوحة واحدة.' : 'Manage your account and orders in one place.'} isAr={isAr} icon={UserRound} />
+      <div className="rf-commerce-account-layout">
+        <section className="rf-commerce-profile-card">
+          <div className="rf-commerce-profile-card__avatar">{user.displayName.trim().slice(0, 1).toUpperCase()}</div>
+          <div>
+            <h2>{user.displayName}</h2>
+            <p>{user.email}</p>
+            <Badge variant="success">{isAr ? 'حساب عميل' : 'Customer account'}</Badge>
+          </div>
+        </section>
+        {activeTab === 'security' ? (
+          <div className="rf-commerce-account-links">
+            <button type="button" onClick={() => onNavigate(`${basePath}/reset-password`)}>
+              <span><LockKeyhole /></span>
+              <b>{isAr ? 'تغيير أو إعادة تعيين كلمة المرور' : 'Change or reset password'}</b>
+              <small>{isAr ? 'تحديث كلمة مرور حسابك وتأمينه' : 'Update your account password securely'}</small>
+              <ChevronRight />
+            </button>
+            <button type="button" onClick={() => onNavigate(`${basePath}/account`)}>
+              <span><ShieldCheck /></span>
+              <b>{isAr ? 'العودة إلى لوحة الحساب' : 'Back to account overview'}</b>
+              <small>{isAr ? 'عرض جميع أقسام حسابك' : 'View all account sections'}</small>
+              <ChevronRight />
+            </button>
+          </div>
+        ) : (
+          <div className="rf-commerce-account-links">
+            <button type="button" onClick={() => onNavigate(`${basePath}/orders`)}><span><ClipboardList /></span><b>{isAr ? 'طلباتي' : 'My orders'}</b><small>{isAr ? 'عرض سجل الطلبات وتتبع حالتها' : 'Review order history and status'}</small><ChevronRight /></button>
+            <button type="button" onClick={() => onNavigate(`${basePath}/saved`)}><span><Heart /></span><b>{isAr ? 'المفضلة' : 'Wishlist'}</b><small>{isAr ? 'المنتجات التي حفظتها' : 'Products you saved for later'}</small><ChevronRight /></button>
+            <button type="button" onClick={() => onNavigate(`${basePath}/compare`)}><span><GitCompareArrows /></span><b>{isAr ? 'المقارنة' : 'Compare list'}</b><small>{isAr ? 'مقارنة المنتجات المحفوظة' : 'Compare selected products'}</small><ChevronRight /></button>
+            <button type="button" onClick={() => onNavigate(`${basePath}/track`)}><span><Truck /></span><b>{isAr ? 'تتبع طلب' : 'Track an order'}</b><small>{isAr ? 'التحقق من حالة طلب باستخدام رقمه' : 'Check an order using its number'}</small><ChevronRight /></button>
+          </div>
+        )}
+      </div>
+    </main>
+  );
 }
 
 function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string; view: 'about' | 'return-policy' | 'privacy-policy' | 'terms'; isAr: boolean; store: PublicStoreIdentityDto | null; onNavigate: (to: string) => void }) {
   const page = PAGE_COPY[view];
   const sections: Record<typeof view, Array<{ titleEn: string; titleAr: string; bodyEn: string; bodyAr: string }>> = {
     about: [
-      { titleEn: 'About NexaCore', titleAr: 'عن NexaCore', bodyEn: 'NexaCore is an online destination for discovering computers, components, peripherals, and technology products. The storefront brings product information and purchasing tools together in one place.', bodyAr: 'NexaCore وجهة إلكترونية لاستكشاف أجهزة الكمبيوتر ومكوناتها وملحقاتها والمنتجات التقنية. تجمع الواجهة معلومات المنتجات وأدوات التسوق في مكان واحد.' },
-      { titleEn: 'Find the right product', titleAr: 'اعثر على المنتج المناسب', bodyEn: 'Explore the catalog by category or manufacturer, compare product specifications, review availability, and save products to revisit later.', bodyAr: 'استكشف الكتالوج حسب القسم أو الشركة المصنّعة، وقارن المواصفات، وراجع حالة التوفر، واحفظ المنتجات للعودة إليها لاحقاً.' },
-      { titleEn: 'Delivery and pickup', titleAr: 'التوصيل والاستلام', bodyEn: store?.deliveryEnabled && store?.pickupEnabled ? 'Delivery and store pickup are available. Delivery areas and applicable fees are presented during checkout.' : store?.deliveryEnabled ? 'Delivery is available for this store. Available areas and applicable fees are presented during checkout.' : store?.pickupEnabled ? 'Store pickup is available for this store. Select the available fulfillment option during checkout.' : 'Delivery and pickup options are not currently enabled for this store.', bodyAr: store?.deliveryEnabled && store?.pickupEnabled ? 'تتوفر خدمتا التوصيل والاستلام من المتجر. تظهر مناطق التوصيل والرسوم المطبقة أثناء إتمام الطلب.' : store?.deliveryEnabled ? 'خدمة التوصيل مفعّلة لهذا المتجر. تظهر مناطق التوصيل والرسوم المطبقة أثناء إتمام الطلب.' : store?.pickupEnabled ? 'خدمة الاستلام من المتجر متاحة. اختر طريقة الاستلام المتوفرة أثناء إتمام الطلب.' : 'خدمتا التوصيل والاستلام غير مفعّلتين حالياً لهذا المتجر.' },
-      { titleEn: 'Customer support', titleAr: 'خدمة العملاء', bodyEn: 'For questions about products and orders, use the store contact channels shown on this page and in the footer.', bodyAr: 'للاستفسارات المتعلقة بالمنتجات والطلبات، استخدم قنوات التواصل الخاصة بالمتجر الظاهرة في هذه الصفحة وفي التذييل.' },
+      {
+        titleEn: 'Who we are',
+        titleAr: 'من نحن',
+        bodyEn: 'NexaCore is a specialized technology and PC hardware storefront built for builders, gamers, creators, and professionals. We curate CPUs, graphics cards, motherboards, memory, storage, monitors, and peripherals with transparent pricing and live stock visibility.',
+        bodyAr: 'NexaCore متجر تقني متخصّص في أجهزة الكمبيوتر ومكوّنات الهاردوير وملحقات الألعاب والعمل. نوفّر المعالجات وكروت الشاشة واللوحات الأم والذاكرة ووحدات التخزين والشاشات والملحقات بأسعار واضحة وحالة توفر محدّثة لحظيًا.',
+      },
+      {
+        titleEn: 'Smart discovery & side-by-side comparison',
+        titleAr: 'تصفح ذكي ومقارنة دقيقة للمواصفات',
+        bodyEn: 'Every category offers tailored specification filters—such as CPU brand, GPU model, VRAM, memory type, and storage capacity—alongside a side-by-side comparison table so you can verify compatibility and value before ordering.',
+        bodyAr: 'يوفر كل قسم فلاتر مخصّصة حسب المواصفات التقنية—مثل الشركة المصنّعة، نوع المعالج، كرت الشاشة، حجم الذاكرة، وسعة التخزين—إلى جانب أداة مقارنة مباشرة بين المنتجات للتأكد من التوافق والقيمة قبل الشراء.',
+      },
+      {
+        titleEn: 'Fulfilment & order tracking',
+        titleAr: 'التوصيل والاستلام وتتبع الطلبات',
+        bodyEn: store?.deliveryEnabled && store?.pickupEnabled
+          ? 'Both local delivery and store pickup are supported. Delivery zones, fees, and pickup instructions are shown clearly at checkout, and every order receives a tracking number you can follow anytime.'
+          : store?.deliveryEnabled
+            ? 'Local delivery is enabled with transparent zone fees calculated at checkout. Every confirmed order receives a tracking number for real-time status updates.'
+            : store?.pickupEnabled
+              ? 'Store pickup is available—place your order online and track preparation until it is ready for collection.'
+              : 'Order status and fulfilment updates can be tracked anytime from the Order Tracking page using your order number and phone number.',
+        bodyAr: store?.deliveryEnabled && store?.pickupEnabled
+          ? 'نوفر خياري التوصيل والاستلام من المتجر، مع عرض المناطق والرسوم بوضوح أثناء إتمام الطلب، وتزويد كل طلب برقم تتبع لمتابعة حالته أولًا بأول.'
+          : store?.deliveryEnabled
+            ? 'خدمة التوصيل مفعّلة مع احتساب الرسوم حسب المنطقة بوضوح عند الدفع، مع إمكانية تتبع حالة الطلب في أي وقت برقم الطلب ورقم الهاتف.'
+            : store?.pickupEnabled
+              ? 'يتوفر الاستلام المباشر من المتجر؛ اطلب عبر الموقع وتابع تجهيز طلبك حتى يصبح جاهزًا للاستلام.'
+              : 'يمكنك متابعة حالة أي طلب في أي وقت من صفحة تتبع الطلب باستخدام رقم الطلب ورقم الهاتف.',
+      },
+      {
+        titleEn: 'Direct customer care',
+        titleAr: 'دعم فني وخدمة عملاء مباشرة',
+        bodyEn: 'Need advice on component compatibility or help with an existing order? Reach our team directly via the phone number, email, or address listed in this sidebar and footer.',
+        bodyAr: 'هل تحتاج مساعدة في التأكد من توافق القطع أو متابعة طلب حالي؟ تواصل معنا مباشرة عبر الهاتف أو البريد الإلكتروني أو العنوان الظاهر في هذه الصفحة وفي التذييل.',
+      },
     ],
     'return-policy': [
-      { titleEn: 'Return eligibility', titleAr: 'أهلية الإرجاع', bodyEn: 'The return window, eligible product conditions, and exclusions must be confirmed in the store policy before a return is requested. Keep the original packaging and proof of purchase.', bodyAr: 'يجب مراجعة مدة الإرجاع وشروط حالة المنتج والاستثناءات ضمن سياسة المتجر قبل تقديم طلب الإرجاع. احتفظ بالتغليف الأصلي وإثبات الشراء.' },
-      { titleEn: 'Request a return', titleAr: 'تقديم طلب إرجاع', bodyEn: 'Contact customer support with the order number, product details, and a clear description of the issue. Do not ship an item back before receiving instructions from the store.', bodyAr: 'تواصل مع دعم العملاء وأرسل رقم الطلب وتفاصيل المنتج ووصفاً واضحاً للمشكلة. لا ترسل المنتج قبل استلام تعليمات من المتجر.' },
-      { titleEn: 'Refunds and exchanges', titleAr: 'المبالغ المستردة والاستبدال', bodyEn: 'Refund eligibility, processing times, and exchange options depend on the store’s confirmed terms and the outcome of product inspection.', bodyAr: 'تعتمد أهلية استرداد المبلغ ومدة المعالجة وخيارات الاستبدال على الشروط المعتمدة لدى المتجر ونتيجة فحص المنتج.' },
+      {
+        titleEn: 'Eligibility & product condition',
+        titleAr: 'شروط الأهلية وحالة المنتج',
+        bodyEn: 'Items eligible for return or exchange must be unused, undamaged, and accompanied by all original manufacturer packaging, manuals, accessories, serial labels, and proof of purchase (order number or invoice). Opened consumables, software licenses, or physically damaged hardware due to misuse are excluded.',
+        bodyAr: 'للقبول في الإرجاع أو الاستبدال يجب أن يكون المنتج بحالته الأصلية دون استخدام أو تلف، مع كامل التغليف الأصلي والملحقات والكتيّبات والملصقات التسلسلية وإثبات الشراء (رقم الطلب أو الفاتورة). تُستثنى التراخيص البرمجية والمستهلكات المفتوحة أو الأعطال الناتجة عن سوء الاستخدام.',
+      },
+      {
+        titleEn: 'Defective or wrong items (DOA)',
+        titleAr: 'المنتجات المعيبة أو غير المطابقة عند الاستلام',
+        bodyEn: 'If you receive an incorrect item, missing component, or hardware that is dead on arrival, notify customer support immediately upon delivery with your order number and clear photos or a brief video of the issue so we can prioritize inspection and replacement.',
+        bodyAr: 'في حال استلام منتج خاطئ أو ناقص أو به عيب مصنعي عند الاستلام، يرجى إبلاغ خدمة العملاء فورًا مع تزويدنا برقم الطلب وصور أو فيديو يوضح المشكلة لمنح طلبك أولوية الفحص والاستبدال.',
+      },
+      {
+        titleEn: 'How to submit a return request',
+        titleAr: 'خطوات تقديم طلب الإرجاع',
+        bodyEn: '1) Contact us via phone or email with your order number and reason for return. 2) Wait for confirmation and return instructions before sending any item back. 3) Pack the item securely inside its original box and outer protective packaging.',
+        bodyAr: '1) تواصل معنا عبر الهاتف أو البريد الإلكتروني مع ذكر رقم الطلب وسبب الإرجاع. 2) انتظر تأكيد الموافقة وتعليمات الإرجاع قبل شحن المنتج. 3) غلّف المنتج جيدًا داخل عبوته الأصلية مع حماية خارجية مناسبة.',
+      },
+      {
+        titleEn: 'Inspection, refunds & warranty',
+        titleAr: 'الفحص والاسترداد والضمان',
+        bodyEn: 'Returned items undergo technical inspection upon receipt. Once approved, refunds or store exchanges are processed according to your original payment method and the store’s active policy. Manufacturer warranty terms apply where specified on the product page.',
+        bodyAr: 'تخضع المنتجات المرتجعة لفحص فني عند الاستلام؛ وبمجرد اعتماد الطلب يتم تنفيذ الاستبدال أو استرداد المبلغ وفق وسيلة الدفع الأصلية والسياسة المعتمدة. تسري أحكام ضمان الشركة المصنّعة حيثما ذُكرت في صفحة المنتج.',
+      },
     ],
     'privacy-policy': [
-      { titleEn: 'Information we use', titleAr: 'المعلومات التي نستخدمها', bodyEn: 'Account, contact, delivery, and order information is used to support authentication, fulfil orders, communicate about purchases, and provide customer support.', bodyAr: 'تُستخدم معلومات الحساب والتواصل والتوصيل والطلبات لتسجيل الدخول وتنفيذ الطلبات والتواصل بشأن المشتريات وتقديم الدعم.' },
-      { titleEn: 'Data protection', titleAr: 'حماية البيانات', bodyEn: 'Access to customer information should be restricted to authorized purposes. Payment information should be handled only through configured and approved payment providers.', bodyAr: 'يجب حصر الوصول إلى معلومات العملاء في الأغراض المصرح بها. وينبغي معالجة معلومات الدفع من خلال مزودي الدفع المعتمدين والمهيئين.' },
-      { titleEn: 'Your choices', titleAr: 'خياراتك', bodyEn: 'Customers may contact the store to request help with account details or order information, subject to identity verification and applicable requirements.', bodyAr: 'يمكن للعملاء التواصل مع المتجر لطلب المساعدة بشأن بيانات الحساب أو الطلب، مع مراعاة التحقق من الهوية والمتطلبات المعمول بها.' },
+      {
+        titleEn: 'Information we collect',
+        titleAr: 'البيانات التي نجمعها',
+        bodyEn: 'We collect only the information needed to operate your account and fulfil orders: your name, email address, phone number, delivery address, order history, and saved/compared product preferences.',
+        bodyAr: 'نجمع فقط البيانات اللازمة لإدارة حسابك وتنفيذ طلباتك، وتشمل: الاسم، البريد الإلكتروني، رقم الهاتف، عنوان التوصيل، سجل الطلبات، وقوائم المفضلة والمقارنة.',
+      },
+      {
+        titleEn: 'How we use your data',
+        titleAr: 'كيف نستخدم بياناتك',
+        bodyEn: 'Your information is used strictly to authenticate your session, verify and deliver orders, provide order-tracking updates, process support or return requests, and improve storefront reliability.',
+        bodyAr: 'تُستخدم بياناتك حصرًا لتأمين تسجيل الدخول، وتأكيد الطلبات وتوصيلها، وإتاحة تتبع حالة الطلب، ومعالجة استفسارات الدعم والإرجاع، وتحسين موثوقية المتجر.',
+      },
+      {
+        titleEn: 'Security, sessions & payment safety',
+        titleAr: 'أمن البيانات والجلسات ومعلومات الدفع',
+        bodyEn: 'Authenticated sessions and sensitive account actions are protected by transport encryption, CSRF safeguards, and role-based access controls. Payment details are handled exclusively through configured, approved payment channels and are never exposed in plain text.',
+        bodyAr: 'تُحمى جلسات الدخول والعمليات الحساسة بتشفير الاتصال (HTTPS) وحماية CSRF وضوابط صلاحيات صارمة، كما تُعالج بيانات الدفع حصريًا عبر القنوات المعتمدة ولا تُخزّن أو تُعرض كنص مكشوف.',
+      },
+      {
+        titleEn: 'Your rights & data requests',
+        titleAr: 'حقوقك والتحكم في بياناتك',
+        bodyEn: 'You may review your order history from your account or request corrections to your contact details at any time by reaching out through the store’s official contact channels, subject to identity verification.',
+        bodyAr: 'يمكنك مراجعة سجل طلباتك من حسابك في أي وقت، أو التواصل معنا عبر قنوات المتجر الرسمية لتحديث بياناتك أو الاستفسار عنها بعد التحقق من الهوية.',
+      },
     ],
     terms: [
-      { titleEn: 'Product information', titleAr: 'معلومات المنتجات', bodyEn: 'Product descriptions, specifications, prices, stock status, and images are provided to help customers make informed decisions. Final order details are confirmed during checkout.', bodyAr: 'تُعرض أوصاف المنتجات ومواصفاتها وأسعارها وحالة مخزونها وصورها لمساعدة العملاء على اتخاذ قرار مناسب. ويتم تأكيد تفاصيل الطلب النهائية أثناء الدفع.' },
-      { titleEn: 'Orders and availability', titleAr: 'الطلبات والتوفر', bodyEn: 'Submitting an order request does not override stock validation, payment checks, or fulfilment requirements. The store may contact the customer when clarification is needed.', bodyAr: 'لا يلغي إرسال الطلب التحقق من المخزون أو الدفع أو متطلبات التنفيذ. وقد يتواصل المتجر مع العميل عند الحاجة إلى توضيح.' },
-      { titleEn: 'Website use', titleAr: 'استخدام الموقع', bodyEn: 'Customers should provide accurate information, use the site lawfully, and protect their account credentials. Store-specific delivery, return, and payment terms apply where displayed.', bodyAr: 'ينبغي للعملاء تقديم معلومات صحيحة واستخدام الموقع بطريقة قانونية والحفاظ على بيانات الدخول. وتطبق شروط التوصيل والإرجاع والدفع الخاصة بالمتجر حيثما عُرضت.' },
+      {
+        titleEn: 'Catalog accuracy & pricing',
+        titleAr: 'دقة الكتالوج والأسعار',
+        bodyEn: 'We strive to keep product descriptions, technical specifications, images, stock levels, and prices accurate. In the event of a typographical or pricing error, the store reserves the right to clarify or cancel the affected item before dispatch.',
+        bodyAr: 'نحرص على دقة المواصفات الفنية والصور وحالة التوفر والأسعار المعروضة. وفي حال حدوث خطأ مطبعي أو تسعيري غير مقصود، يحق للمتجر التواصل مع العميل لتوضيح الحالة أو إلغاء البند المتأثر قبل الشحن.',
+      },
+      {
+        titleEn: 'Order acceptance & stock validation',
+        titleAr: 'تأكيد الطلبات والتحقق من المخزون',
+        bodyEn: 'Placing an order constitutes an offer to purchase subject to final stock verification, payment validation, and delivery zone confirmation. An order is considered confirmed once verified by the store.',
+        bodyAr: 'يمثّل إرسال الطلب رغبة في الشراء تخضع للتحقق النهائي من توفر المخزون وصحة الدفع وتغطية منطقة التوصيل، ويُعد الطلب مؤكدًا بعد اعتماده من المتجر.',
+      },
+      {
+        titleEn: 'Accounts & acceptable use',
+        titleAr: 'الحسابات والاستخدام النظامي للمتجر',
+        bodyEn: 'Customers are responsible for maintaining the confidentiality of their login credentials and providing accurate delivery contact details. Automated scraping, abuse of rate limits, or fraudulent order activity is strictly prohibited.',
+        bodyAr: 'يتحمل العميل مسؤولية الحفاظ على سرية بيانات دخوله وتقديم معلومات تواصل وتوصيل صحيحة. ويُحظر أي استخدام غير مشروع للموقع أو محاولة إساءة استخدام الطلبات أو تجاوز حدود الأمان.',
+      },
+      {
+        titleEn: 'Warranties & governing terms',
+        titleAr: 'الضمان والأحكام العامة',
+        bodyEn: 'Products carry the warranty terms stated on their detail page or manufacturer documentation. Store-specific delivery, return, and privacy policies form an integral part of these terms.',
+        bodyAr: 'تخضع المنتجات لشروط الضمان الموضحة في صفحة كل منتج أو وثائق الشركة المصنّعة، وتُعد سياسات التوصيل والإرجاع والخصوصية جزءًا مكملًا لهذه الشروط والأحكام.',
+      },
     ],
   };
-  return <main className="rf-commerce-page mx-auto"><StoreBreadcrumbs slug={slug} current={isAr ? page.ar : page.en} onNavigate={onNavigate} /><PageHeading eyebrow="NEXACORE INFORMATION" title={isAr ? page.ar : page.en} description={isAr ? page.descriptionAr : page.descriptionEn} isAr={isAr} icon={view === 'about' ? Info : BookOpen} /><div className="rf-commerce-information-layout"><aside className="rf-commerce-information-aside"><img src="/brand/nexacore/logo.svg" alt="NexaCore" /><p>{isAr ? 'كل ما تحتاجه لعالمك التقني.' : 'Your Tech. Our Core.'}</p><div><ShieldCheck />{isAr ? 'تجربة تسوق واضحة' : 'Clear shopping experience'}</div><div><Headphones />{isAr ? 'معلومات دعم العملاء' : 'Customer support information'}</div><div><LockKeyhole />{isAr ? 'حماية بياناتك' : 'Respect for your data'}</div>{store?.contactPhone && <div><Phone /><a href={`tel:${store.contactPhone}`} dir="ltr">{store.contactPhone}</a></div>}{store?.contactEmail && <div><Mail /><a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a></div>}{store?.publicAddress && <div><MapPin /><span>{store.publicAddress}</span></div>}</aside><article className="rf-commerce-information-content">{sections[view].map((section, index) => <section key={section.titleEn}><span>0{index + 1}</span><div><h2>{isAr ? section.titleAr : section.titleEn}</h2><p>{isAr ? section.bodyAr : section.bodyEn}</p></div></section>)}</article></div></main>;
+  const metaByView: Record<typeof view, {
+    eyebrow: string;
+    icon: typeof Info;
+    asideSummaryAr: string;
+    asideSummaryEn: string;
+    highlights: Array<{ icon: typeof ShieldCheck; ar: string; en: string }>;
+  }> = {
+    about: {
+      eyebrow: 'ABOUT NEXACORE',
+      icon: Info,
+      asideSummaryAr: 'منصة متخصصة بأجهزة الكمبيوتر ومكوّناتها وملحقات الألعاب والعمل.',
+      asideSummaryEn: 'Your dedicated store for PCs, hardware components, and gaming gear.',
+      highlights: [
+        { icon: Package, ar: 'مكوّنات أصلية ومواصفات موثّقة', en: 'Verified hardware specifications' },
+        { icon: GitCompareArrows, ar: 'أدوات مقارنة سريعة قبل الشراء', en: 'Side-by-side product comparison' },
+        { icon: Headphones, ar: 'دعم مباشر لطلباتك واستفساراتك', en: 'Direct store support channels' },
+      ],
+    },
+    'return-policy': {
+      eyebrow: 'RETURNS & EXCHANGES',
+      icon: RefreshCw,
+      asideSummaryAr: 'إجراءات واضحة لطلبات الإرجاع والاستبدال وفحص المنتجات.',
+      asideSummaryEn: 'Clear guidelines for return eligibility, inspection, and exchanges.',
+      highlights: [
+        { icon: PackageCheck, ar: 'الاحتفاظ بالتغليف الأصلي وإثبات الشراء', en: 'Keep original packaging & receipt' },
+        { icon: RefreshCw, ar: 'التنسيق المسبق قبل إعادة شحن المنتج', en: 'Confirm instructions before shipping' },
+        { icon: ShieldCheck, ar: 'فحص سريع ومعالجة شفافة للطلبات', en: 'Transparent inspection & resolution' },
+      ],
+    },
+    'privacy-policy': {
+      eyebrow: 'PRIVACY & DATA PROTECTION',
+      icon: LockKeyhole,
+      asideSummaryAr: 'التزام كامل بحصر استخدام بياناتك في تنفيذ الطلبات وحماية الحساب.',
+      asideSummaryEn: 'Your personal and order details are used strictly for order fulfilment.',
+      highlights: [
+        { icon: LockKeyhole, ar: 'حماية بيانات الدخول والطلبات', en: 'Protected account & order records' },
+        { icon: ShieldCheck, ar: 'معالجة الدفع عبر مزودين معتمدين فقط', en: 'Approved payment providers only' },
+        { icon: UserRound, ar: 'التحكم الكامل بمعلومات حسابك', en: 'Request updates after verification' },
+      ],
+    },
+    terms: {
+      eyebrow: 'TERMS & CONDITIONS',
+      icon: BookOpen,
+      asideSummaryAr: 'القواعد المنظّمة لاستخدام المتجر وتأكيد الطلبات والتوفر.',
+      asideSummaryEn: 'Guidelines governing storefront browsing, orders, and availability.',
+      highlights: [
+        { icon: ClipboardList, ar: 'تأكيد الأسعار والمخزون عند إتمام الطلب', en: 'Final confirmation at checkout' },
+        { icon: Truck, ar: 'تطبيق شروط التوصيل والاستلام المعروضة', en: 'Store delivery & pickup terms apply' },
+        { icon: ShieldCheck, ar: 'استخدام آمن وقانوني لحسابك', en: 'Responsible & lawful account use' },
+      ],
+    },
+  };
+  const meta = metaByView[view];
+  const PageIcon = meta.icon;
+  return (
+    <main className="rf-commerce-page mx-auto">
+      <StoreBreadcrumbs slug={slug} current={isAr ? page.ar : page.en} onNavigate={onNavigate} />
+      <PageHeading eyebrow={meta.eyebrow} title={isAr ? page.ar : page.en} description={isAr ? page.descriptionAr : page.descriptionEn} isAr={isAr} icon={PageIcon} />
+      <div className="rf-commerce-information-layout">
+        <aside className="rf-commerce-information-aside">
+          <img src="/brand/nexacore/logo.svg" alt="NexaCore" />
+          <p>{isAr ? meta.asideSummaryAr : meta.asideSummaryEn}</p>
+          {meta.highlights.map(item => {
+            const HighlightIcon = item.icon;
+            return <div key={item.en}><HighlightIcon />{isAr ? item.ar : item.en}</div>;
+          })}
+          {store?.contactPhone && <div><Phone /><a href={`tel:${store.contactPhone}`} dir="ltr">{store.contactPhone}</a></div>}
+          {store?.contactEmail && <div><Mail /><a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a></div>}
+          {store?.publicAddress && <div><MapPin /><span>{store.publicAddress}</span></div>}
+        </aside>
+        <article className="rf-commerce-information-content">
+          {sections[view].map((section, index) => (
+            <section key={section.titleEn}>
+              <span>0{index + 1}</span>
+              <div>
+                <h2>{isAr ? section.titleAr : section.titleEn}</h2>
+                <p>{isAr ? section.bodyAr : section.bodyEn}</p>
+              </div>
+            </section>
+          ))}
+        </article>
+      </div>
+    </main>
+  );
 }
 
 export function StoreCommercePages({ slug, store, user, view, entitySlug, onNavigate }: StoreCommercePagesProps) {

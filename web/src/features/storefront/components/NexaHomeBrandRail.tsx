@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { StoreBrandDto } from '@/api/contracts';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
+import { useSpecularRim } from '@/lib/use-specular-rim';
 
 interface NexaHomeBrandRailProps {
   brands: StoreBrandDto[];
@@ -12,6 +13,7 @@ interface NexaHomeBrandRailProps {
 
 export function NexaHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: NexaHomeBrandRailProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  useSpecularRim(trackRef, '.rf-ruby-specular', brands.length > 0);
   if (!brands.length) return null;
   const visibleBrands = [...brands]
     .sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0) || a.name.localeCompare(b.name))
@@ -34,7 +36,7 @@ export function NexaHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: Nexa
         <button type="button" className="rf-nexa-brands__scroll" onClick={() => scroll(isAr ? 1 : -1)} aria-label={isAr ? 'العلامات السابقة' : 'Previous brands'}><ArrowLeft className="size-4" /></button>
         <div className="rf-nexa-brands__grid" ref={trackRef}>
           {visibleBrands.map(brand => (
-            <button type="button" className="rf-nexa-brand-tile" key={brand.id} onClick={() => onOpenBrand(brand.slug)} aria-label={`${isAr ? 'تصفح منتجات' : 'Browse'} ${brand.name}`}>
+            <button type="button" className="rf-nexa-brand-tile rf-ruby-specular" key={brand.id} onClick={() => onOpenBrand(brand.slug)} aria-label={`${isAr ? 'تصفح منتجات' : 'Browse'} ${brand.name}`}>
               <span className="rf-nexa-brand-tile__logo">
                 {brand.logoUrl ? <img src={brand.logoUrl} alt={`${brand.name} logo`} loading="lazy" /> : <strong>{brand.name}</strong>}
               </span>

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, Shapes } from 'lucide-react';
 import { getCategoryIcon } from '@/features/storefront/components/category-icon';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
+import { useSpecularRim } from '@/lib/use-specular-rim';
 import type { CatalogCategoryDto, CatalogProductSummaryDto } from '@/api/contracts';
 
 const categoryEnglishLabels: Record<string, string> = {
@@ -41,6 +42,7 @@ export function StoreCategoryShowcase({
 }: StoreCategoryShowcaseProps) {
   const [showAll, setShowAll] = useState(false);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  useSpecularRim(trackRef, '.rf-ruby-specular', isNexaCore && categories.length > 0);
   if (categories.length === 0) return null;
   const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
   const visibleLimit = isNexaCore ? sortedCategories.length : 8;
@@ -81,7 +83,7 @@ export function StoreCategoryShowcase({
             <button
               key={category.id}
               type="button"
-              className={`rf-category-showcase__tile rf-category-showcase__tile--${index % 3}`}
+              className={`rf-category-showcase__tile rf-category-showcase__tile--${index % 3}${isNexaCore ? ' rf-ruby-specular' : ''}`}
               onClick={() => onSelect(category.slug)}
             >
               {!isNexaCore && <span className="rf-category-showcase__index">{String(index + 1).padStart(2, '0')}</span>}
