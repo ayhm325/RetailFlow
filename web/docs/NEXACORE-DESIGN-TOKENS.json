@@ -1,0 +1,46 @@
+{
+  "brand": "NexaCore",
+  "scope": ".rf-app-shell--nexacore",
+  "version": "1.0.1",
+  "colors": {
+    "background": "#0B0F14",
+    "surface": "#111821",
+    "surfaceRaised": "#151E29",
+    "surfaceHover": "#1A2532",
+    "textPrimary": "#F4F6F9",
+    "textSecondary": "#99A5B4",
+    "border": "#273342",
+    "borderStrong": "#394657",
+    "brandRed": "#EF343B",
+    "brandRedBright": "#FF6268",
+    "brandRedText": "#FF777C",
+    "primaryForeground": "#0B0F14",
+    "successBackground": "rgba(77, 211, 155, 0.14)",
+    "successText": "#72E0AD",
+    "warningBackground": "rgba(255, 197, 107, 0.14)",
+    "warningText": "#FFCA7A",
+    "destructive": "#FF6268",
+    "destructiveForeground": "#0B0F14"
+  },
+  "typography": {
+    "arabic": ["Tajawal", "IBM Plex Sans Arabic"],
+    "latin": ["Inter", "system-ui", "sans-serif"]
+  },
+  "radius": {
+    "card": "16px",
+    "control": "10px",
+    "pill": "999px"
+  },
+  "accessibility": {
+    "primaryButtonForeground": "#0B0F14",
+    "primaryButtonBackground": "#EF343B",
+    "smallRedText": "#FF777C",
+    "focusRing": "#FF777C",
+    "minimumTextContrastTarget": "4.5:1"
+  },
+  "notes": [
+    "These tokens describe the NexaCore tenant only; do not apply them to other RetailFlow tenants.",
+    "Keep the saturated red for brand surfaces and use the brighter red tint for small text on dark surfaces.",
+    "Validate actual rendered states after components or Tailwind tokens change."
+  ]
+}

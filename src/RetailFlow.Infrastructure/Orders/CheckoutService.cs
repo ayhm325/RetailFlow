@@ -229,6 +229,12 @@ public sealed class CheckoutService : ICheckoutService
                 }
             }
 
+            if (command.CustomerPhone is not null && command.CustomerPhone.Trim().Length > 24)
+            {
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
+                return new CheckoutResult(CheckoutOutcomeStatus.ValidationFailed, null, "CustomerPhone cannot exceed 24 characters.");
+            }
+
             if (command.DeliveryAddress is not null && command.DeliveryAddress.Trim().Length > 500)
             {
                 await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
@@ -252,7 +258,8 @@ public sealed class CheckoutService : ICheckoutService
                     command.DeliveryZoneId,
                     zoneName,
                     command.DeliveryAddress,
-                    now);
+                    now,
+                    command.CustomerPhone);
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             {
@@ -892,7 +899,7 @@ public sealed class CheckoutService : ICheckoutService
         CheckoutCommand command,
         string cartSignature)
     {
-        var canonical = $"{storeId:N}|{customerId:N}|{(int)command.FulfillmentMode}|{command.DeliveryZoneId:N}|{command.DeliveryAddress?.Trim()}|{cartSignature}";
+        var canonical = $"{storeId:N}|{customerId:N}|{(int)command.FulfillmentMode}|{command.DeliveryZoneId:N}|{command.DeliveryAddress?.Trim()}|{command.CustomerPhone?.Trim()}|{cartSignature}";
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
         return Convert.ToHexString(bytes);
     }

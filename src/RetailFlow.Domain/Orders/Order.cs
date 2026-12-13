@@ -24,6 +24,7 @@ public sealed class Order
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public Guid CustomerId { get; private set; }
+    public string? CustomerPhone { get; private set; }
     public string OrderNumber { get; private set; }
     public FulfillmentMode FulfillmentMode { get; private set; }
     public OrderStatus OrderStatus { get; private set; }
@@ -87,7 +88,8 @@ public sealed class Order
         Guid? deliveryZoneId,
         string? deliveryZoneName,
         string? deliveryAddress,
-        DateTimeOffset createdAtUtc)
+        DateTimeOffset createdAtUtc,
+        string? customerPhone = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("Order id cannot be empty.", nameof(id));
         ArgumentNullException.ThrowIfNull(store);
@@ -95,6 +97,7 @@ public sealed class Order
         ArgumentNullException.ThrowIfNull(currency);
         if (customerId == Guid.Empty) throw new ArgumentException("CustomerId cannot be empty.", nameof(customerId));
         if (string.IsNullOrWhiteSpace(orderNumber)) throw new ArgumentException("OrderNumber is required.", nameof(orderNumber));
+        if (customerPhone is not null && customerPhone.Trim().Length > 24) throw new ArgumentException("CustomerPhone cannot exceed 24 characters.", nameof(customerPhone));
         ArgumentNullException.ThrowIfNull(items);
         if (items.Count == 0) throw new ArgumentException("Order must contain at least one item.", nameof(items));
 
@@ -154,6 +157,7 @@ public sealed class Order
             Id = id,
             StoreId = store.Id,
             CustomerId = customerId,
+            CustomerPhone = string.IsNullOrWhiteSpace(customerPhone) ? null : customerPhone.Trim(),
             OrderNumber = orderNumber.Trim(),
             FulfillmentMode = fulfillmentMode,
             OrderStatus = OrderStatus.Pending,

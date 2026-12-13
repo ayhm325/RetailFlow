@@ -1,6 +1,6 @@
 # المعايير والمراجع الرسمية وسجل التوثيق المعتمد (Official Documentation Register)
 
-**تاريخ التحديث:** 2026-12-04  
+**تاريخ التحديث:** 2026-12-09  
 **النطاق:** RetailFlow Product Host (`.NET 10` / `ASP.NET Core 10` / `EF Core 10` / `SQL Server 2022`)  
 **سياسة الاعتماد:** لا تُستخدم مدونات عشوائية أو نصائح عامة كمعيار قبول. ترتيب الاحتكام: (1) متطلبات `OWASP ASVS 5.0.0`، (2) سلوك المنصة الرسمي في `Microsoft Learn` لإصدار `10.0`، (3) إرشادات التنفيذ في `OWASP Cheat Sheet Series`، (4) المعايير التشفيرية والبروتوكولية في `NIST` و`IETF`، (5) الدليل التنفيذي في كود واختبارات RetailFlow.
 
@@ -110,3 +110,22 @@
 - **C4 Model:** https://c4model.com/diagrams و https://c4model.com/introduction
 - **UK DfE Architecture Documentation:** https://ddt.beta.education.gov.uk/guides/architecture-documentation
 - **Thoughtworks Enterprise Architecture Playbook (ADRs):** https://www.thoughtworks.com/content/dam/thoughtworks/documents/report/thoughtworks-enterprise-architecture-playbook.pdf
+
+
+## Source hardening references added — 2026-12-09
+| GitHub Actions runtime compatibility | Gitleaks Action v3 release — https://github.com/gitleaks/gitleaks-action/releases/tag/v3.0.0 | Node 24 migration؛ v2 يتوقف على GitHub-hosted runners بعد 2026-09-23 وفق إعلان GitHub النهائي بتاريخ 2026-09-23. |
+| GitHub Actions JavaScript runtime metadata | GitHub Actions metadata syntax — https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax | التحقق من `runs.using: node24` على الـ Actions المستخدمة. |
+| Anchore SBOM Action | Anchore SBOM Action v0.24.4 — https://github.com/anchore/sbom-action/releases/tag/v0.24.4 | Node 24 runtime؛ تم تعطيل upload الداخلي واستخدام `actions/upload-artifact` مع إبقاء `contents: read`. |
+| GitHub Actions secure use | Secure use reference — https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions | Least-privilege permissions, immutable full-length SHA pinning, review/update cadence. |
+
+| الموضوع | المرجع الرسمي | التطبيق في RetailFlow |
+|---|---|---|
+| HTTP `If-Match` strong comparison, wildcard and conditional requests | RFC 9110 §13.1.1 — https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.1 | `IfMatchHeaderParser` و`IfMatchPrecondition` للـ Cart وOrders وMerchant Catalog (categories/products/inventory) وDelivery Zones؛ Weak tags لا تحقق If-Match، والقائمة تُحلل بـ `TryParseStrictList` حتى لا تُهمل الأجزاء المشوهة. |
+| ASP.NET Core strict Entity-Tag list parsing | Microsoft API Reference — https://learn.microsoft.com/en-us/dotnet/api/microsoft.net.http.headers.entitytagheadervalue.tryparsestrictlist?view=aspnetcore-10.0 | Parsing صارم لـ `If-Match` مع رفض header list غير الصالح بدل قبول الأجزاء السليمة وحدها. |
+| Health check endpoint authorization and response customization | Microsoft ASP.NET Core Health Checks (.NET 10) — https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/health-checks?view=aspnetcore-10.0 | إبقاء liveness عامّاً وخالياً من dependencies، تقليل readiness response وحماية التفاصيل بسياسة Admin. |
+| CodeQL language/build-mode configuration | GitHub CodeQL workflow configuration — https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options | إضافة تحليل `javascript-typescript` مع `build-mode: none` إلى جانب C#. |
+| CodeQL Action release and maintenance | GitHub CodeQL Action `v4.39.5` (2026-11-24) — https://github.com/github/codeql-action/blob/main/CHANGELOG.md and https://github.com/github/codeql-action | مثبت في workflow على commit `915412ff23e8b7659517e607487dbeae018f2934`؛ full SHA must be periodically updated. |
+| NPM vulnerability audit | npm CLI `npm audit` — https://docs.npmjs.com/cli/v10/commands/npm-audit/ | فحص lockfile للواجهة مع threshold `high` في CI. |
+| Web dependency inventory (SBOM) | CycloneDX npm CLI — https://github.com/CycloneDX/cyclonedx-node-npm | توليد CycloneDX JSON للـ web lockfile ونشره كـ artifact. |
+| Password and authenticator guidance | NIST SP 800-63B-4 — https://csrc.nist.gov/pubs/sp/800/63/B/4/final | يبقى مرجعاً لسياسة كلمات المرور وMFA؛ لا يعني أن MFA لجميع الأدوار أُنجز. |
+| Application security verification | OWASP ASVS 5.0.0 — https://owasp.org/www-project-application-security-verification-standard/ | هدف Level 2 وفق قرار المالك؛ هذه التغييرات لا تشكل شهادة امتثال أو إعادة احتساب للمصفوفة. |

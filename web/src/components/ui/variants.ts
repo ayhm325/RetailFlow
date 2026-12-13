@@ -15,6 +15,8 @@ export const buttonVariants = cva(
           "bg-transparent text-foreground hover:bg-well",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        success:
+          "border border-ok-ink/25 bg-ok-bg text-ok-ink hover:brightness-95",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
@@ -42,21 +44,6 @@ export const badgeVariants = cva(
         warning: "bg-warn-bg text-warn-ink border-warn-ink/25",
         destructive: "bg-destructive text-destructive-foreground",
         outline: "border-input bg-card text-foreground",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-)
-
-export const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-[var(--radius-control)] p-[3px] text-muted-foreground group-data-[orientation=horizontal]/tabs:h-10 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
-  {
-    variants: {
-      variant: {
-        default: "bg-well",
-        line: "gap-1 bg-transparent",
       },
     },
     defaultVariants: {

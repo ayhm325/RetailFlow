@@ -1,0 +1,98 @@
+/* NexaCore UX polish — semantic states, focus, and category discovery. */
+.rf-app-shell--nexacore .rf-category-showcase__tile {
+  min-height: 8rem;
+  border-color: #e2e6ec;
+  background: linear-gradient(145deg, #f5f6f8 0%, #f7f8fa 100%);
+  box-shadow: 0 12px 28px -24px rgba(31, 41, 55, 0.08);
+}
+.rf-app-shell--nexacore .rf-category-showcase__tile--1,
+.rf-app-shell--nexacore .rf-category-showcase__tile--2 {
+  background: linear-gradient(145deg, #f5f6f8 0%, #f7f8fa 100%);
+}
+.rf-app-shell--nexacore .rf-category-showcase__tile::after {
+  border-color: rgba(207, 38, 56, 0.16);
+}
+.rf-app-shell--nexacore .rf-category-showcase__tile:hover {
+  border-color: rgba(239, 52, 59, 0.62);
+  box-shadow: 0 16px 32px -24px rgba(239, 52, 59, 0.34);
+}
+.rf-app-shell--nexacore .rf-category-showcase__symbol {
+  border-color: rgba(239, 52, 59, 0.28);
+  background: rgba(239, 52, 59, 0.08);
+  color: #cf2638;
+}
+.rf-app-shell--nexacore .rf-category-showcase__index,
+.rf-app-shell--nexacore .rf-category-showcase__arrow {
+  color: #536171;
+}
+.rf-app-shell--nexacore .rf-product-card:focus-within {
+  border-color: rgba(239, 52, 59, 0.58);
+  box-shadow: 0 0 0 1px rgba(207, 38, 56, 0.12), 0 18px 34px -25px rgba(31, 41, 55, 0.08);
+}
+.rf-app-shell--nexacore .rf-product-card__media-button:focus-visible,
+.rf-app-shell--nexacore .rf-product-save-button:focus-visible,
+.rf-app-shell--nexacore .rf-category-showcase__tile:focus-visible,
+.rf-app-shell--nexacore .rf-category-showcase__all:focus-visible {
+  outline: 3px solid rgba(255, 98, 104, 0.9);
+  outline-offset: 3px;
+}
+.rf-app-shell--nexacore .rf-product-card__category {
+  border-color: rgba(239, 52, 59, 0.2);
+  background: rgba(255, 255, 255, 0.92);
+  color: #3f4b5b;
+}
+.rf-app-shell--nexacore .rf-product-card__footer {
+  border-color: #e2e6ec;
+}
+.rf-app-shell--nexacore .rf-product-save-button:hover {
+  border-color: rgba(239, 52, 59, 0.6);
+  color: #cf2638;
+}
+.rf-app-shell--nexacore .rf-store-search:focus-within {
+  border-color: rgba(239, 52, 59, 0.76);
+  box-shadow: 0 0 0 3px rgba(207, 38, 56, 0.16);
+}
+.rf-app-shell--nexacore .rf-store-header a:focus-visible,
+.rf-app-shell--nexacore .rf-store-header button:focus-visible,
+.rf-app-shell--nexacore .rf-store-footer a:focus-visible,
+.rf-app-shell--nexacore .rf-store-footer button:focus-visible {
+  outline-color: #e7b5bb;
+}
+@media (max-width: 639px) {
+  .rf-app-shell--nexacore .rf-category-showcase__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+  .rf-app-shell--nexacore .rf-category-showcase__tile {
+    min-height: 7.25rem;
+    padding: 0.75rem;
+  }
+}
+.rf-app-shell--nexacore .rf-page-heading__icon {
+  border-color: rgba(239, 52, 59, 0.3);
+  background: rgba(239, 52, 59, 0.1);
+  color: #cf2638;
+}
+.rf-store-footer--nexacore .rf-footer-capability {
+  border-color: #e2e6ec;
+  background: rgba(239, 52, 59, 0.07);
+  color: #536171;
+}
+.rf-store-footer--nexacore .rf-footer-capability svg {
+  color: #cf2638;
+}
+@media (max-width: 1023px) {
+  .rf-app-shell--nexacore .rf-store-hero__visual img {
+    max-height: 15rem;
+  }
+}
+@media (max-width: 639px) {
+  .rf-app-shell--nexacore .rf-store-hero__visual img {
+    max-height: 10.5rem;
+  }
+  .rf-app-shell--nexacore .rf-product-card__image {
+    aspect-ratio: 1 / 1;
+  }
+}
+
+

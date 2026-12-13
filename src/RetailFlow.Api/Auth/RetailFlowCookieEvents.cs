@@ -152,8 +152,22 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
             return;
         }
 
-        if (_platformSecurityOptions.Value.RequireAdminMfa &&
-            context.Principal.IsInRole(nameof(AppRole.PlatformAdmin)) &&
+        var isMerchantMfaRequired =
+            _platformSecurityOptions.Value.RequireMerchantMfa &&
+            context.Principal.IsInRole(nameof(AppRole.MerchantOwner));
+
+        if (isMerchantMfaRequired && !originalPrincipalHadMfa)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return;
+        }
+
+        var mfaRequiredForPrincipal =
+            (_platformSecurityOptions.Value.RequireAdminMfa && context.Principal.IsInRole(nameof(AppRole.PlatformAdmin))) ||
+            isMerchantMfaRequired;
+
+        if (mfaRequiredForPrincipal &&
             originalPrincipalHadMfa &&
             (!user.TwoFactorEnabled ||
              user.MfaEnrollmentStatus is not (MfaEnrollmentStatus.Enabled or MfaEnrollmentStatus.ReplacementPending)))

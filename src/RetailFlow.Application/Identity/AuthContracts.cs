@@ -70,9 +70,31 @@ public enum AuthSignInOutcome
     MfaEnrollmentRequired = 6
 }
 
+public sealed record MfaChallengeTicket(
+    Guid ChallengeId,
+    string RawToken,
+    Guid UserId,
+    Guid StoreId,
+    string Purpose,
+    DateTimeOffset ExpiresAtUtc);
+
+public sealed record MfaChallengeStatusDto(
+    bool Active,
+    string? MfaChallengeType,
+    DateTimeOffset? ExpiresAtUtc);
+
+public sealed record VerifyMfaChallengeCommand(
+    string? TwoFactorCode = null,
+    string? RecoveryCode = null);
+
+public sealed record MfaEnrollmentCompletionDto(
+    AuthenticatedUserDto User,
+    IReadOnlyList<string> RecoveryCodes);
+
 public sealed record AuthSignInResult(
     AuthSignInOutcome Outcome,
-    AuthenticatedUserDto? User = null);
+    AuthenticatedUserDto? User = null,
+    MfaChallengeTicket? MfaChallenge = null);
 
 public interface IRetailFlowEmailSender
 {
@@ -203,5 +225,38 @@ public interface IAuthService
 
     Task<RevokeSessionsResult> RevokeAllSessionsAsync(
         Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<MfaChallengeStatusDto> ValidateMfaChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<TwoFactorSetupDto?> BeginMerchantMfaSetupFromChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        string issuer,
+        CancellationToken cancellationToken);
+
+    Task<(MfaEnrollmentCompletionDto? Result, string? ErrorCode)> CompleteMerchantMfaEnrollmentFromChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        string code,
+        CancellationToken cancellationToken);
+
+    Task<(AuthSignInResult Result, string? ErrorCode)> VerifyMerchantMfaChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        VerifyMfaChallengeCommand command,
+        CancellationToken cancellationToken);
+
+    Task CancelMfaChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
         CancellationToken cancellationToken);
 }

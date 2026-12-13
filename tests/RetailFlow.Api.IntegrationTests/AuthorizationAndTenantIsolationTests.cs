@@ -152,6 +152,51 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
         await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
     }
 
+    private static async Task EnrollAndSignInMerchantMfaAsync(
+        HttpClient client,
+        string storeSlug)
+    {
+        using var setupResp = await client.PostAsync(
+            $"/api/stores/{storeSlug}/auth/mfa/enroll/setup",
+            null);
+        Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
+        var setup = await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>(JsonOptions);
+        var uri = new Uri(setup!.AuthenticatorUri);
+        var secret = HttpUtility.ParseQueryString(uri.Query)["secret"]!;
+
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var cleaned = secret.Trim().Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+        var bits = 0;
+        var val = 0;
+        var secretBytes = new List<byte>();
+        foreach (var ch in cleaned)
+        {
+            var idx = alphabet.IndexOf(ch);
+            if (idx < 0) continue;
+            val = (val << 5) | idx;
+            bits += 5;
+            if (bits >= 8)
+            {
+                secretBytes.Add((byte)((val >> (bits - 8)) & 0xFF));
+                bits -= 8;
+            }
+        }
+
+        var counter = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30;
+        var counterBytes = BitConverter.GetBytes(counter);
+        if (BitConverter.IsLittleEndian) Array.Reverse(counterBytes);
+        using var hmac = new HMACSHA1(secretBytes.ToArray());
+        var hash = hmac.ComputeHash(counterBytes);
+        var offset = hash[^1] & 0x0F;
+        var binary = ((hash[offset] & 0x7F) << 24) | ((hash[offset + 1] & 0xFF) << 16) | ((hash[offset + 2] & 0xFF) << 8) | (hash[offset + 3] & 0xFF);
+        var code = (binary % 1_000_000).ToString("D6");
+
+        using var enableResp = await client.PostAsJsonAsync(
+            $"/api/stores/{storeSlug}/auth/mfa/enroll/verify",
+            new EnableTwoFactorCommand(code));
+        Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
+    }
+
     [Fact]
     public async Task BFLA_RoleFunctionAccessMatrix_DeniesUnauthorizedRolesAcrossBoundaries()
     {
@@ -169,6 +214,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
 
             Assert.Equal(HttpStatusCode.OK, (await cust.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/auth/login", new LoginCommand(custEmail, pass))).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await merch.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/auth/login", new LoginCommand(merchEmail, pass))).StatusCode);
+            await EnrollAndSignInMerchantMfaAsync(merch, s.Store.Slug);
 
             // Anonymous -> protected customer, merchant, platform routes => 401
             Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync($"/api/stores/{s.Store.Slug}/cart")).StatusCode);
@@ -267,6 +313,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
             using var merchA = CreateCookieClient(factory);
             using var custB = CreateCookieClient(factory);
             Assert.Equal(HttpStatusCode.OK, (await merchA.PostAsJsonAsync($"/api/stores/{sA.Store.Slug}/auth/login", new LoginCommand(merchAEmail, pass))).StatusCode);
+            await EnrollAndSignInMerchantMfaAsync(merchA, sA.Store.Slug);
             Assert.Equal(HttpStatusCode.OK, (await custB.PostAsJsonAsync($"/api/stores/{sB.Store.Slug}/auth/login", new LoginCommand(custBEmail, pass))).StatusCode);
 
             // Create an order in Store B

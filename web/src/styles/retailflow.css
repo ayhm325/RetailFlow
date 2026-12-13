@@ -1,0 +1,23 @@
+/*
+ * RetailFlow global styles — ordered feature modules.
+ * The imports intentionally follow the exact original source order to preserve
+ * the existing cascade while allowing each domain to be maintained separately.
+ */
+@import "./base/application-foundations.css";
+@import "./features/storefront/catalog-foundations.css";
+@import "./features/customer-commerce.css";
+@import "./features/merchant-workspace.css";
+@import "./base/portal-and-motion.css";
+@import "./features/storefront/commerce-chrome.css";
+@import "./features/storefront/floating-and-responsive-controls.css";
+@import "./features/storefront/category-discovery.css";
+@import "./themes/nexacore/store-identity-and-layout.css";
+@import "./themes/nexacore/accessibility-and-discovery-polish.css";
+@import "./themes/nexacore/product-detail-and-commerce.css";
+@import "./themes/nexacore/homepage-foundation.css";
+@import "./themes/nexacore/homepage-merchandising.css";
+@import "./themes/nexacore/whiteangel-storefront-adaptation.css";
+@import "./themes/nexacore/catalog-and-order-details.css";
+@import "./themes/nexacore/mega-menu.css";
+@import "./themes/nexacore/whiteangel-alignment.css";
+@import "./themes/nexacore/homepage-footer-components.css";

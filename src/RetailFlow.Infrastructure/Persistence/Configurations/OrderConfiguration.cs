@@ -28,6 +28,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.CustomerId).IsRequired();
+        builder.Property(x => x.CustomerPhone).HasMaxLength(24);
         builder.Property(x => x.OrderNumber).HasMaxLength(64).IsRequired();
         builder.Property(x => x.FulfillmentMode).HasConversion<int>().IsRequired();
         builder.Property(x => x.OrderStatus).HasConversion<int>().IsRequired();

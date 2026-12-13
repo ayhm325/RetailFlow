@@ -41,6 +41,24 @@ public sealed class IfMatchPrecondition
 
     public void EnsureMatches(byte[] currentRowVersion, string resourceName)
     {
+        ArgumentNullException.ThrowIfNull(currentRowVersion);
+
+        var currentVersion = currentRowVersion.Length == 0
+            ? string.Empty
+            : Convert.ToBase64String(currentRowVersion);
+
+        EnsureMatches(currentVersion, resourceExists: currentRowVersion.Length > 0, resourceName: resourceName);
+    }
+
+    /// <summary>
+    /// Evaluates If-Match against a representation's strong entity tag.
+    /// This overload also supports virtual resources whose representation exists without a database row.
+    /// </summary>
+    public void EnsureMatches(string currentStrongTag, bool resourceExists, string resourceName)
+    {
+        ArgumentNullException.ThrowIfNull(currentStrongTag);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
+
         if (IsMissing)
         {
             throw new OrderPreconditionException(
@@ -55,15 +73,18 @@ public sealed class IfMatchPrecondition
 
         if (IsWildcard)
         {
-            return;
+            if (resourceExists)
+            {
+                return;
+            }
+
+            throw new OrderPreconditionException(
+                $"The {resourceName} does not exist, so the If-Match wildcard cannot be satisfied.",
+                isMissingPrecondition: false);
         }
 
-        var currentVersion = currentRowVersion.Length == 0
-            ? string.Empty
-            : Convert.ToBase64String(currentRowVersion);
-
-        if (string.IsNullOrEmpty(currentVersion) ||
-            !StrongTags.Any(tag => string.Equals(tag, currentVersion, StringComparison.Ordinal)))
+        if (!resourceExists ||
+            !StrongTags.Any(tag => string.Equals(tag, currentStrongTag, StringComparison.Ordinal)))
         {
             throw new OrderPreconditionException(
                 $"The {resourceName} version does not match the current server state. Refresh and retry.",

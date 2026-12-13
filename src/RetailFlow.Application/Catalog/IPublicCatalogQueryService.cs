@@ -16,6 +16,15 @@ public interface IPublicCatalogQueryService
         StoreRequestContext store,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<StoreBrandDto>> GetBrandsAsync(
+        StoreRequestContext store,
+        CancellationToken cancellationToken);
+
+    Task<CatalogFilterFacetsDto> GetFilterFacetsAsync(
+        StoreRequestContext store,
+        string? categorySlug,
+        CancellationToken cancellationToken);
+
     Task<CatalogProductsResponse> GetProductsAsync(
         StoreRequestContext store,
         CatalogProductsQuery query,

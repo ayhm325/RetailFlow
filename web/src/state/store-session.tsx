@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, registerUnauthorizedHandler } from '@/api/client';
-import type { AuthenticatedUserDto, PublicStoreIdentityDto } from '@/api/contracts';
+import type {
+  AuthenticatedUserDto,
+  MfaChallengeStatusDto,
+  PublicStoreIdentityDto,
+} from '@/api/contracts';
 import { storeAuthApi, storePublicApi } from '@/api/endpoints';
 
 export type StoreAuthStatus =
   | 'loading'
   | 'authenticated'
+  | 'mfa-enrollment-required'
+  | 'mfa-verification-required'
   | 'anonymous'
   | 'tenant-mismatch'
   | 'error';
@@ -13,6 +19,7 @@ export type StoreAuthStatus =
 export interface StoreSessionState {
   store: PublicStoreIdentityDto | null;
   user: AuthenticatedUserDto | null;
+  mfaChallenge: MfaChallengeStatusDto | null;
   loading: boolean;
   error: ApiError | null;
   authStatus: StoreAuthStatus;
@@ -31,6 +38,7 @@ interface LoadedSession {
   slug: string;
   store: PublicStoreIdentityDto | null;
   user: AuthenticatedUserDto | null;
+  mfaChallenge: MfaChallengeStatusDto | null;
   error: ApiError | null;
   authStatus: StoreAuthStatus;
   authError: ApiError | null;
@@ -86,7 +94,7 @@ export function useStoreSession(slug: string | null): StoreSessionState {
     Promise.allSettled([
       storePublicApi.getIdentity(slug, controller.signal),
       storeAuthApi.me(slug, controller.signal),
-    ]).then(([storeRes, meRes]) => {
+    ]).then(async ([storeRes, meRes]) => {
       if (controller.signal.aborted) return;
 
       const prevForSameSlug = loadedRef.current?.slug === slug ? loadedRef.current : null;
@@ -101,6 +109,7 @@ export function useStoreSession(slug: string | null): StoreSessionState {
       }
 
       let nextUser: AuthenticatedUserDto | null = null;
+      let nextMfaChallenge: MfaChallengeStatusDto | null = null;
       let nextAuthStatus: StoreAuthStatus = 'anonymous';
       let nextAuthError: ApiError | null = null;
 
@@ -115,6 +124,18 @@ export function useStoreSession(slug: string | null): StoreSessionState {
           nextUser = null;
           nextAuthStatus = 'anonymous';
           nextAuthError = null;
+          try {
+            const challenge = await storeAuthApi.getMfaChallenge(slug, controller.signal);
+            if (!controller.signal.aborted && challenge?.active && challenge.mfaChallengeType) {
+              nextMfaChallenge = challenge;
+              nextAuthStatus =
+                challenge.mfaChallengeType === 'enrollment'
+                  ? 'mfa-enrollment-required'
+                  : 'mfa-verification-required';
+            }
+          } catch {
+            // If challenge probe fails or is unavailable, remain anonymous without failing store load.
+          }
         } else if (err.status === 403) {
           nextUser = null;
           nextAuthStatus = 'tenant-mismatch';
@@ -126,11 +147,14 @@ export function useStoreSession(slug: string | null): StoreSessionState {
         }
       }
 
+      if (controller.signal.aborted) return;
+
       setLoaded({
         key: requestKey,
         slug,
         store: nextStore,
         user: nextUser,
+        mfaChallenge: nextMfaChallenge,
         error: nextError,
         authStatus: nextAuthStatus,
         authError: nextAuthError,
@@ -183,6 +207,7 @@ export function useStoreSession(slug: string | null): StoreSessionState {
   return {
     store: isCurrentSlug ? loaded!.store : null,
     user: isCurrentSlug ? loaded!.user : null,
+    mfaChallenge: isCurrentSlug ? loaded!.mfaChallenge : null,
     loading: isLoading,
     error: isCurrentSlug ? loaded!.error : null,
     authStatus: !slug
@@ -206,6 +231,7 @@ export function useStoreSession(slug: string | null): StoreSessionState {
         slug,
         store: prev && prev.slug === slug ? prev.store : null,
         user: nextUser,
+        mfaChallenge: null,
         error: prev && prev.slug === slug ? prev.error : null,
         authStatus: nextUser ? 'authenticated' : 'anonymous',
         authError: null,

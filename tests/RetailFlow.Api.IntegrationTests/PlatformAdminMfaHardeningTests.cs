@@ -328,6 +328,12 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             Assert.Equal(1, rejectedCount);
 
             var winningClient = results[0].StatusCode == HttpStatusCode.OK ? c1 : c2;
+            using var healthDetails = await winningClient.GetAsync("/health/ready/details");
+            Assert.Equal(HttpStatusCode.OK, healthDetails.StatusCode);
+            Assert.True(healthDetails.Headers.CacheControl?.NoStore);
+            var healthJson = await healthDetails.Content.ReadAsStringAsync();
+            Assert.Contains("database", healthJson, StringComparison.Ordinal);
+
             var storeSlug = $"mfaok-{Guid.NewGuid():N}"[..14];
             using var createStore = await winningClient.PostAsJsonAsync(
                 "/api/platform/stores",
@@ -617,6 +623,114 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
         finally
         {
             await CleanupUserAsync(adminId);
+        }
+    }
+
+    [Fact]
+    public void Production_CannotDisableRequireMerchantMfa()
+    {
+        using var factory = CreateFactory(
+            Environments.Production,
+            new Dictionary<string, string?>
+            {
+                ["PlatformSecurity:RequireMerchantMfa"] = "false"
+            });
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("RequireMerchantMfa", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MerchantOwner_RequiresMfaEnrollment_AndTotpSignIn_InProduction()
+    {
+        await using var factory = CreateFactory(Environments.Production);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var storeId = Guid.NewGuid();
+        var merchantId = Guid.NewGuid();
+        var storeSlug = $"mfa-merch-{suffix}";
+        var merchantEmail = $"merch-mfa-{suffix}@retailflow.test";
+        const string password = "MerchMfaPass!2026";
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
+            var currency = await db.Currencies.FirstAsync(c => c.Code == "JOD");
+            var store = Store.Create(storeId, "MFA Merch Store", storeSlug, StoreType.OnlineOnly, StoreStatus.Active, DateTimeOffset.UtcNow);
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, currency, "Asia/Amman", true, false);
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            await db.SaveChangesAsync();
+
+            var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+            scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<RetailFlowIdentityRole>>();
+
+            if (!await roleManager.RoleExistsAsync(IdentityRoleNames.MerchantOwner))
+            {
+                await roleManager.CreateAsync(new RetailFlowIdentityRole
+                {
+                    Id = RetailFlowIdentityRole.MerchantOwnerRoleId,
+                    Name = IdentityRoleNames.MerchantOwner,
+                    NormalizedName = IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+                });
+            }
+
+            var user = new RetailFlowIdentityUser
+            {
+                Id = merchantId,
+                StoreId = storeId,
+                UserName = $"{storeId:N}:{merchantEmail}",
+                Email = merchantEmail,
+                EmailConfirmed = true,
+                DisplayName = "MFA Merchant",
+                IsActive = true
+            };
+            Assert.True((await userManager.CreateAsync(user, password)).Succeeded);
+            Assert.True((await userManager.AddToRoleAsync(user, IdentityRoleNames.MerchantOwner)).Succeeded);
+        }
+
+        try
+        {
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://retail.example.com"), HandleCookies = true });
+            client.DefaultRequestHeaders.Add("X-CSRF", "1");
+
+            using var loginResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password));
+            Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+
+            // Pre-authentication challenge must NOT issue an application session; merchant & /me endpoints return 401
+            using var deniedOrders = await client.GetAsync($"/api/stores/{storeSlug}/merchant/orders");
+            Assert.Equal(HttpStatusCode.Unauthorized, deniedOrders.StatusCode);
+
+            // Complete 2FA setup + enable via the restricted challenge endpoints
+            using var setupResp = await client.PostAsync($"/api/stores/{storeSlug}/auth/mfa/enroll/setup", null);
+            Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
+            var secret = ExtractSecretFromUri((await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>())!.AuthenticatorUri);
+            var code = ComputeTotp(secret, DateTimeOffset.UtcNow);
+
+            using var enableResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/mfa/enroll/verify", new EnableTwoFactorCommand(code));
+            Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
+            var completion = await enableResp.Content.ReadFromJsonAsync<MfaEnrollmentCompletionDto>();
+            Assert.NotNull(completion);
+            Assert.Equal(10, completion.RecoveryCodes.Count);
+
+            // Logout full session and sign in via 2-step challenge with recovery code
+            await client.PostAsync($"/api/stores/{storeSlug}/auth/logout", null);
+
+            using var mfaLogin = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password));
+            Assert.Equal(HttpStatusCode.OK, mfaLogin.StatusCode);
+
+            using var verifyRecovery = await client.PostAsJsonAsync(
+                $"/api/stores/{storeSlug}/auth/mfa/verify",
+                new VerifyMfaChallengeCommand(RecoveryCode: completion.RecoveryCodes[0]));
+            Assert.Equal(HttpStatusCode.OK, verifyRecovery.StatusCode);
+
+            using var allowedOrders = await client.GetAsync($"/api/stores/{storeSlug}/merchant/orders");
+            Assert.Equal(HttpStatusCode.OK, allowedOrders.StatusCode);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
         }
     }
 }

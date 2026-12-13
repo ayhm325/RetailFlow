@@ -1,17 +1,20 @@
 # Frontend CI Quality Gates
 
+> **تحديث أمني 2026-12-09:** يضاف إلى هذه البوابات CodeQL `javascript-typescript`، و`npm audit --audit-level=high`، وCycloneDX SBOM مبني على `web/package-lock.json` ضمن `.github/workflows/security-supply-chain.yml`. نجاح هذه البوابات غير مثبت حتى تشغيل workflow بعد رفع النسخة.
+
 **Work Package:** `WP-FE-DOC-01` (Workstream H)
-**Status:** `PROPOSED` — Staged CI & testing architecture; no `.github/workflows/` changes in this package.
-**Verified Baseline:** `main @ 2c014d80092560b6f7960c52a1e8961866b55e24` (`docs/wp-fe-sec-01-session-csrf-contract`)
+**Status (source archive 2026-12-09):** `Partially Implemented` — frontend build/typecheck/lint/Vitest gates are active in `ci.yml`; Product Host Browser E2E remains conditional on repository configuration.
+**Source provenance:** `RetailFlow-Audit.zip` (no `.git`; branch/commit SHA not provable). Earlier baseline references below are historical.
 **Official Sources:** [Frontend-Official-Documentation-Register.md](../11-references/Frontend-Official-Documentation-Register.md) (`REF-A-01`, `REF-A-02`, `REF-B-12`, `REF-B-16`, `REF-B-17`, `REF-B-18`)
 **Traceability:** [Frontend-Standards-Traceability-Matrix.md](../09-traceability/Frontend-Standards-Traceability-Matrix.md) (`FE-REQ-01`..`FE-REQ-10`)
 **Related Standards:** [Frontend-Accessibility-UX-and-Performance-Standards.md](../02-architecture/Frontend-Accessibility-UX-and-Performance-Standards.md)
 **Related ADRs:** [ADR-FE-001](../02-architecture/adr/ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md), [ADR-FE-002](../02-architecture/adr/ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md), [ADR-FE-003](../02-architecture/adr/ADR-FE-003-Browser-Session-and-CSRF-Integration.md), [ADR-FE-004](../02-architecture/adr/ADR-FE-004-Tenant-Context-and-Client-Cache-Isolation.md), [ADR-FE-005](../02-architecture/adr/ADR-FE-005-Routing-Error-Handling-and-SPA-Host-Contract.md), [ADR-FE-006](../02-architecture/adr/ADR-FE-006-Frontend-CI-and-Quality-Gates.md)
 
-## 1. Current Repository Evidence
+## 1. Current Repository Evidence — Source Archive `2026-12-09`
 
-Existing CI workflows (`.github/workflows/ci.yml` and `.github/workflows/security-supply-chain.yml`) validate .NET builds/tests, EF migrations, experimental Playwright (`experiments/`), NuGet vulnerabilities, Gitleaks secret scanning, CycloneDX SBOM, CodeQL (C#), and PR dependency review.
-There is **no** Product Host Node.js build, frontend test suite, or frontend CI gate in the repository today (`WP-00`).
+The earlier statement that no Product Host frontend CI existed is superseded. Current `.github/workflows/ci.yml` contains `frontend-quality-gates` for React/TypeScript: Node.js 24 setup, `npm ci`, TypeScript typecheck, ESLint, Vitest, and Vite production build. These checks run as a regular CI job on the workflow triggers.
+
+`frontend-e2e` exists separately and runs only when repository variable `PLAYWRIGHT_E2E_ENABLED == 'true'`; it needs a configured `PLAYWRIGHT_BASE_URL` and staging-like Product Host environment. Therefore, browser-level auth/CSRF/tenant isolation and Axe-Core checks are **conditional, not an unconditional blocking gate**. The full workflow source is described in [CI-Pipeline.md](./CI-Pipeline.md).
 
 ---
 
@@ -54,16 +57,16 @@ Per official Playwright guidance (`REF-B-17`), RetailFlow's future Product Host 
 
 ## 4. Phased CI Gates (9 Stages)
 
-Gates are introduced progressively as real frontend artifacts exist (`ADR-FE-006`). No gate `SHOULD` be fabricated or marked passing before its underlying artifacts exist.
+This table is a target maturity model, not a status record. As of the current source archive, Foundation build/typecheck/lint/Vitest/build gates are implemented; API Integration and Auth/Security browser E2E are partially represented in Playwright but the Product Host E2E job remains conditional; Supply Chain npm audit/SBOM/CodeQL JS/TS was added to `security-supply-chain.yml`. No gate is marked successful for this archive until an actual CI run is recorded.
 
 | Phase | Gate Name | Enforceable Trigger | Blocking Checks |
 |---|---|---|---|
-| **1** | **Foundation** | First committed `web/` app (`WP-FE-01B`) | Pin Node/npm; `npm ci` (lockfile); secret-free OpenAPI + `openapi-typescript` drift check (`git diff`); `tsc --noEmit`; ESLint; Vitest unit/component tests; `vite build` |
-| **2** | **API Integration** | First API-wired endpoints & transport layer (`WP-FE-01B`) | Transport error-normalization tests (`RFC 9457` `code`/`traceId`); Vite HTTPS proxy test (`https://localhost:5173` -> `https://localhost:56062` with `changeOrigin: false`); `/api/*` 404 & SPA deep-link fallback checks |
-| **3** | **Auth & Security** | First authenticated storefront/merchant routes (`WP-FE-02`) | Playwright cookie/CSRF matrix (`__Host-RetailFlow.Session`, `X-CSRF: 1`, `403` missing header/cross-origin, `401` cache clear, Option A/B logout); Store A -> Store B switch & `AbortSignal` late-response cancellation; CSP/no-unsafe-HTML lint checks |
+| **1** | **Foundation** | Current `web/` app | **Implemented:** Node 24; `npm ci`; `npm run typecheck`; `npm run lint`; Vitest; `npm run build`. OpenAPI/type generation drift remains separately tracked. |
+| **2** | **API Integration** | API-wired endpoints & transport layer | **Partial:** selected transport/component tests and SPA fallback tests exist; verify full live API contract and generated OpenAPI drift. |
+| **3** | **Auth & Security** | Authenticated storefront/merchant routes | **Partial / conditional:** Playwright Product Host suite is behind `PLAYWRIGHT_E2E_ENABLED`; staging URL and secure test identities are required before it can become a blocking gate. |
 | **4** | **Critical Journeys** | Storefront & merchant MVP flows (`WP-FE-02`/`03`) | Playwright E2E for catalog browse, cart, COD checkout idempotency (`ADR-005`), merchant order/product management |
 | **5** | **Accessibility** | First UI components & pages (`WP-FE-03`) | Storybook `axe-core` + Playwright `axe` (`0` critical/serious violations) **plus** required manual keyboard/screen-reader/RTL sign-off (automation never claims WCAG conformance alone) |
-| **6** | **Supply Chain** | When `web/package-lock.json` exists (`WP-FE-01B`) | `npm audit` / dependency review on PRs, CycloneDX SBOM extension to Node manifest, Gitleaks secret scan coverage, CodeQL JS/TS analysis (only after confirming policy & supported config) |
+| **6** | **Supply Chain** | `web/package-lock.json` exists | **Implemented in source:** `npm audit --audit-level=high`, web CycloneDX SBOM, CodeQL `javascript-typescript`, Gitleaks, dependency review. Workflow execution is pending verification on the exact archive commit. |
 | **7** | **Visual Regression** | After design tokens & stable screens (`WP-FE-03`) | Playwright/Storybook visual diff across `en` (`ltr`) and `ar` (`rtl`) viewports |
 | **8** | **Performance** | After stable pages & measured baseline (`WP-FE-04`) | Informational Vite bundle-size report first; enforce calibrated Lighthouse/bundle regression budgets **only after** a measured baseline exists (`REF-B-16`, `ADR-FE-006`) |
 | **9** | **Production Release** | Release candidate / pre-deploy (`WP-FE-04`) | Full green CI + Security/ASVS verification (`REF-A-01`) + manual accessibility sign-off + release-readiness gate |

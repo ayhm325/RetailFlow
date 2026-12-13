@@ -78,6 +78,18 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             },
             cancellationToken);
 
+        var deletedMfaChallenges = await RunIsolatedTaskAsync(
+            "DeleteExpiredMfaChallenges",
+            async sp =>
+            {
+                var db = sp.GetRequiredService<RetailFlowDbContext>();
+                var cutoff = now.AddHours(-1);
+                return await db.MfaChallenges
+                    .Where(c => c.ExpiresAtUtc <= cutoff || (c.ConsumedAtUtc != null && c.ConsumedAtUtc <= cutoff))
+                    .ExecuteDeleteAsync(cancellationToken);
+            },
+            cancellationToken);
+
         var deletedCooldowns = await RunIsolatedTaskAsync(
             "DeleteExpiredEmailCooldownReservations",
             async sp =>

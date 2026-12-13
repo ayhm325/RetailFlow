@@ -1000,7 +1000,8 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
-                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                        ["PlatformSecurity:RequireMerchantMfa"] = "false"
                     });
                 });
             });

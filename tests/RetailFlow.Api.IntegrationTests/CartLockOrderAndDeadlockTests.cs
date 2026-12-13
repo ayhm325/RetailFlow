@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
@@ -394,7 +395,7 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
 
             // Mutation commits (advances RowVersion once), then post-commit GetCartAsync fails.
             await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
-                svc.UpsertItemAsync(storeId, customerId, new UpsertCartItemCommand(productAId, 5), CancellationToken.None, expectedVersion));
+                svc.UpsertItemAsync(storeId, customerId, new UpsertCartItemCommand(productAId, 5), CancellationToken.None, IfMatchPrecondition.FromVersion(expectedVersion)));
 
             Assert.Equal(1, interceptor.CartUpdateCount);
             Assert.Equal(1, interceptor.CartItemUpdateCount);

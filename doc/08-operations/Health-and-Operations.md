@@ -1,19 +1,23 @@
 # الصحة والتشغيل والمراقبة
 
-**آخر تحديث:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **HEAD:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+**آخر تحديث:** `2026-12-09` | **المصدر:** `RetailFlow-Audit.zip` (بلا `.git`؛ الفرع وHEAD غير معروفين)
+
+> هذا التحديث مبني على مصدر ZIP؛ لا يثبت تهيئة Load Balancer أو Kubernetes/Container Probes الفعلية.
 
 ## 1. Health Endpoints (`ProductHostExtensions.cs`)
 
 | Endpoint | ما يفحصه | رمز الاستجابة | Authentication |
 |---|---|---|---|
-| `/health/live` | العملية نفسها (`Predicate = _ => false`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`) | غير محمي في الكود المعاين |
-| `/health/ready` | الفحوصات الموسومة `ready` (`database` و`email_outbox`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`) | غير محمي في الكود المعاين |
-| `/health/ready/details` | نفس فحوصات `ready` مع استجابة JSON تفصيلية (`status`, `totalDurationMs`, `checks[]`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`) | غير محمي في الكود المعاين |
+| `/health/live` | العملية نفسها (`Predicate = _ => false`) ولا يفحص SQL أو Outbox | `200`؛ `503` فقط إذا تعذر تشغيل endpoint نفسه | عام؛ مستثنى من limiter لأجل liveness |
+| `/health/ready` | الفحوصات الموسومة `ready` (`database` و`email_outbox`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`)، نص status فقط | عام؛ محدود افتراضياً بـ `30/60s` لكل IP ولكل instance |
+| `/health/ready/details` | نفس فحوصات `ready` مع JSON تفصيلي (`status`, `totalDurationMs`, `checks[]`, `description`, `data`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`) | `PlatformAdmin` policy؛ MFA مطلوبة خارج Development |
 
 - **`DatabaseReadinessHealthCheck` (`database`, `failureStatus: Unhealthy`, timeout `5s`):** يتحقق من `Database.CanConnectAsync` (يعيد `Unhealthy` عند الفشل)، وإذا كان المزود SQL Server يفحص `Database.GetPendingMigrationsAsync` ويعيد `Degraded` مع `pendingMigrationsCount` عند وجود migrations معلقة.
 - **`EmailOutboxHealthCheck` (`email_outbox`, `failureStatus: Degraded`, timeout `5s`):** يفحص `EmailOutboxMessages` ويعيد `Degraded` (مع `stalePendingCount` و`deadLetterCount`) إذا وُجدت رسائل `Pending` أقدم من `15` دقيقة أو رسائل `DeadLettered`.
 
 ## 2. مخطط الصحة والمراقبة والتدقيق
+
+**حدود النشر:** استخدم `/health/live` فقط لفحص حياة العملية؛ استخدم `/health/ready` لفحص readiness الخارجي الذي لا يحتاج تفاصيل؛ لا تستخدم `/health/ready/details` كمسبار غير مصادق عليه. التفاصيل تتطلب جلسة PlatformAdmin مستوفية MFA. Rate limit الحالي داخل كل process وليس مشتركاً بين replicas.
 
 ```mermaid
 flowchart LR
@@ -62,7 +66,7 @@ flowchart LR
 
 ## 6. Incident Triage
 
-1. تحقق من `/health/live` ثم `/health/ready` و`/health/ready/details` (فحص `database` و`email_outbox`).
+1. تحقق من `/health/live` و`/health/ready` كمسبارين عامين. عند الحاجة لتشخيص `database` و`email_outbox` استخدم `/health/ready/details` من قناة إدارية محمية وبجلسة PlatformAdmin مستوفية MFA؛ لا تعرض جلسة الإدارة على نظام المراقبة الآلي.
 2. راجع `X-Correlation-ID` و`TraceId` و`RetailFlow.Audit.*` logs وتوافر SQL Server وRedis.
 3. افحص آخر deploy وحالة EF Core migrations.
 4. عند checkout incidents، لا تحذف Idempotency rows أو reservations يدوياً قبل حفظ الحالة والتحقق من order/inventory consistency.

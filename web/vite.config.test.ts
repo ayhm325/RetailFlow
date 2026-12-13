@@ -1,5 +1,36 @@
 import { describe, expect, it, vi } from 'vitest';
-import { recoveryReferrerPolicyPlugin } from './vite.config';
+import viteConfig, { recoveryReferrerPolicyPlugin } from './vite.config';
+
+
+describe('Vite configuration environment isolation', () => {
+  it('does not require the machine-specific HTTPS certificate in Vitest', () => {
+    vi.stubEnv('VITEST', 'true');
+
+    try {
+      const config = viteConfig({
+        command: 'serve',
+        mode: 'test',
+        isSsrBuild: false,
+        isPreview: false,
+      });
+
+      expect(config.server?.https).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('does not require the development certificate for preview', () => {
+    const config = viteConfig({
+      command: 'serve',
+      mode: 'production',
+      isSsrBuild: false,
+      isPreview: true,
+    });
+
+    expect(config.server?.https).toBeUndefined();
+  });
+});
 
 describe('recoveryReferrerPolicyPlugin', () => {
   const invokeMiddleware = (url: string, hook: 'configureServer' | 'configurePreviewServer' = 'configureServer') => {

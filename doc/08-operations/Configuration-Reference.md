@@ -1,6 +1,6 @@
 # مرجع الإعدادات
 
-**آخر تحديث:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **HEAD:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+**آخر تحديث:** `2026-12-09` | **المصدر:** `RetailFlow-Audit.zip` (لا يحتوي `.git`، فالفرع وHEAD غير معروفين)
 
 ## 1. إعدادات قاعدة البيانات
 
@@ -34,7 +34,11 @@
 | `RateLimiting:PermitLimit` | `120` | الحد العام لكل نافذة (`>= 1` عبر `RateLimitingOptionsValidator`) |
 | `RateLimiting:AuthPermitLimit` | `20` | حد المسارات الحساسة (`/auth/login`, `/auth/register`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/confirm-email`, `/auth/resend-confirmation`, `/auth/2fa/`) |
 | `RateLimiting:WindowSeconds` | `60` | طول النافذة بالثواني (`>= 1`) |
+| `RateLimiting:HealthPermitLimit` | `30` | حد طلبات `/health/*` باستثناء `/health/live` لكل IP ولكل App Instance (`>= 1`) |
+| `RateLimiting:HealthWindowSeconds` | `60` | نافذة محدد Health readiness بالثواني (`>= 1`) |
 | `RateLimiting:ExpensiveConcurrencyLimit` | `20` | حد التزامن لسياسة `"expensive-order"` (`>= 1`) |
+
+ملاحظة تشغيلية: `/health/live` لا يخضع للمحدد العام حتى لا تفشل liveness بسبب ازدحام probes. بقية مسارات `/health/*` تستخدم محدداً محلياً لكل instance؛ لا تعتبره حداً موزعاً بين عدة نسخ، واستخدم WAF/API Gateway عند الحاجة إلى حصة مشتركة.
 
 ### ب. Account Rate Limiting (`DependencyInjection.cs`, `InMemoryAccountRateLimiter.cs`, `RedisAccountRateLimiter.cs`)
 

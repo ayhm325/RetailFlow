@@ -11,7 +11,7 @@ import { Dialog } from 'radix-ui'
 import {
   MerchantSidebar,
   type MerchantNavItem,
-} from '@/components/navigation/MerchantSidebar'
+} from '@/features/merchant/components/navigation/MerchantSidebar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {

@@ -1,0 +1,211 @@
+/* Portal                                                                       */
+/* -------------------------------------------------------------------------- */
+
+.rf-portal-page {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: calc(100vh - 4.25rem);
+  padding-block: clamp(2.5rem, 8vh, 6rem);
+}
+
+.rf-portal-page::before {
+  position: absolute;
+  z-index: -1;
+  width: min(70vw, 46rem);
+  height: min(70vw, 46rem);
+  inset-block-start: -25rem;
+  inset-inline-end: -15rem;
+  border: 1px solid rgba(132, 43, 59, 0.09);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3rem rgba(132, 43, 59, 0.018), 0 0 0 6rem rgba(132, 43, 59, 0.015);
+  content: "";
+  pointer-events: none;
+}
+
+.rf-portal-intro {
+  max-width: 48rem;
+  margin-inline: auto;
+  margin-block-end: 2.3rem;
+  text-align: center;
+}
+
+.rf-portal-intro__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--primary);
+  font-size: 0.7rem;
+  font-weight: 850;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.rf-portal-intro__eyebrow::before,
+.rf-portal-intro__eyebrow::after {
+  width: 1.5rem;
+  height: 1px;
+  background: var(--accent);
+  content: "";
+}
+
+.rf-portal-intro h1 {
+  margin: 0.7rem 0 0.65rem;
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  font-weight: 850;
+  line-height: 1.15;
+}
+
+.rf-portal-intro p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 1rem;
+}
+
+.rf-portal-grid [data-slot="card"] {
+  min-height: 18rem;
+  justify-content: space-between;
+  border-radius: 1.4rem;
+  background: linear-gradient(160deg, rgba(255, 253, 250, 0.98), rgba(247, 241, 232, 0.96));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Motion & responsive behavior                                                */
+/* -------------------------------------------------------------------------- */
+
+@keyframes rf-image-shimmer {
+  to { background-position-x: -200%; }
+}
+
+@media (min-width: 640px) {
+  .rf-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .rf-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .rf-product-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .rf-store-hero__inner {
+    gap: 1.15rem;
+  }
+
+  .rf-store-hero__browse {
+    width: 100%;
+  }
+
+  .rf-catalog-tools {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .rf-product-card {
+    border-radius: 1rem;
+  }
+
+  .rf-product-card__body {
+    padding: 0.75rem 0.75rem 0.7rem;
+  }
+
+  .rf-product-card__name {
+    font-size: 0.88rem;
+  }
+
+  .rf-product-card__price {
+    font-size: 1.02rem;
+  }
+
+  .rf-product-card__footer {
+    gap: 0.35rem;
+    padding: 0.55rem;
+  }
+
+  .rf-product-card__footer [data-slot="button"] {
+    min-height: 2.45rem;
+    font-size: 0.7rem;
+  }
+
+  .rf-checkout-panel-shell {
+    position: static;
+  }
+}
+
+@media (max-width: 380px) {
+  .rf-product-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.rf-skip-link {
+  position: fixed;
+  z-index: 200;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  transform: translateY(-160%);
+  border-radius: 0.75rem;
+  background: var(--primary);
+  padding: 0.75rem 1rem;
+  color: var(--primary-foreground);
+  font-size: 0.875rem;
+  font-weight: 750;
+  text-decoration: none;
+  box-shadow: var(--shadow-raised);
+  transition: transform 140ms ease;
+}
+
+.rf-skip-link:focus {
+  transform: translateY(0);
+  outline: 3px solid var(--specular-rim);
+  outline-offset: 3px;
+}
+
+.rf-product-dialog {
+  overflow: hidden;
+}
+
+.rf-product-dialog img {
+  object-fit: contain;
+}
+
+@media (min-width: 1024px) {
+  .rf-checkout-panel-shell {
+    max-height: calc(100vh - 7.5rem);
+  }
+}
+
+@media (max-width: 767px) {
+  .rf-merchant-shell {
+    padding-block-start: 1rem;
+  }
+
+  .rf-merchant-main {
+    border-radius: 0;
+  }
+
+  .rf-discovery__heading {
+    align-items: start;
+  }
+}
+

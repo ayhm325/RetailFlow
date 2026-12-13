@@ -538,6 +538,32 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                 new LoginCommand(merchantEmail, "MerchPassphrase!1"));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
+            using var setupResp = await raceMerchantClient.PostAsync($"/api/stores/{slug}/auth/mfa/enroll/setup", null);
+            Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
+            var setupDto = await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>();
+            var query = System.Web.HttpUtility.ParseQueryString(new Uri(setupDto!.AuthenticatorUri).Query);
+            var secret = query["secret"]!;
+            const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+            var cleaned = secret.Trim().Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+            int bits = 0, val = 0;
+            var secretBytes = new List<byte>();
+            foreach (var ch in cleaned)
+            {
+                var idx = alphabet.IndexOf(ch);
+                if (idx < 0) continue;
+                val = (val << 5) | idx;
+                bits += 5;
+                if (bits >= 8) { secretBytes.Add((byte)((val >> (bits - 8)) & 0xFF)); bits -= 8; }
+            }
+            var counterBytes = BitConverter.GetBytes(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+            if (BitConverter.IsLittleEndian) Array.Reverse(counterBytes);
+            using var hmac = new System.Security.Cryptography.HMACSHA1(secretBytes.ToArray());
+            var hash = hmac.ComputeHash(counterBytes);
+            var offset = hash[^1] & 0x0F;
+            var code = ((((hash[offset] & 0x7F) << 24) | ((hash[offset + 1] & 0xFF) << 16) | ((hash[offset + 2] & 0xFF) << 8) | (hash[offset + 3] & 0xFF)) % 1_000_000).ToString("D6");
+            using var enableResp = await raceMerchantClient.PostAsJsonAsync($"/api/stores/{slug}/auth/mfa/enroll/verify", new EnableTwoFactorCommand(code));
+            Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
+
             using var confirmConflictResp = await raceMerchantClient.PostAsync(
                 $"/api/stores/{slug}/merchant/orders/{orderId}/confirm",
                 null);

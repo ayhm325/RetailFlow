@@ -1,0 +1,28 @@
+/* -------------------------------------------------------------------------- */
+/* Customer cart, checkout and orders                                          */
+/* -------------------------------------------------------------------------- */
+
+.rf-checkout-page,
+.rf-customer-page {
+  width: min(100% - 2rem, 82rem);
+  padding-block: clamp(1.25rem, 3vw, 2.5rem);
+}
+
+.rf-checkout-panel-shell {
+  position: sticky;
+  inset-block-start: 6.25rem;
+}
+
+.rf-checkout-panel-shell [data-slot="card"] {
+  border-color: color-mix(in srgb, var(--primary) 14%, var(--border));
+  box-shadow: 0 16px 38px -28px rgba(60, 35, 32, 0.38);
+}
+
+.rf-cart-item {
+  padding-block: 1rem;
+}
+
+.rf-cart-item + .rf-cart-item {
+  border-block-start: 1px solid var(--border);
+}
+

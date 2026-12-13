@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { cloneElement, isValidElement, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Slot } from 'radix-ui';
 
 const SIZES: Record<SpecularButtonSize, string> = {
@@ -11,7 +11,7 @@ const SIZES: Record<SpecularButtonSize, string> = {
 };
 
 const BUTTON =
-  'relative isolate m-0 inline-flex cursor-pointer items-center justify-center gap-2 border-0 [font-family:inherit] font-semibold leading-none tracking-[0.01em] [color:var(--sb-text-color)] [border-radius:var(--sb-radius)] [background:color-mix(in_srgb,var(--sb-tint)_calc(var(--sb-tint-opacity)*100%),transparent)] shadow-[0_8px_20px_-10px_var(--specular-glow)] [-webkit-backdrop-filter:blur(var(--sb-blur))] [backdrop-filter:blur(var(--sb-blur))] outline-none [-webkit-tap-highlight-color:transparent] transition-[transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] active:scale-[0.97] focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-[2px] focus-visible:outline-[var(--ring)] disabled:pointer-events-none disabled:cursor-default disabled:opacity-50 disabled:active:scale-100';
+  'relative isolate m-0 inline-flex cursor-pointer items-center justify-center gap-2 border-0 [font-family:inherit] font-semibold leading-none tracking-[0.01em] [color:var(--sb-text-color)] [border-radius:var(--sb-radius)] [background:color-mix(in_srgb,var(--sb-tint)_calc(var(--sb-tint-opacity)*100%),transparent)] shadow-[0_8px_20px_-10px_var(--specular-glow)] [-webkit-backdrop-filter:blur(var(--sb-blur))] [backdrop-filter:blur(var(--sb-blur))] outline-none [-webkit-tap-highlight-color:transparent] transition-[transform,box-shadow,background-color] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] active:scale-[0.97] aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4 focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-offset-[2px] focus-visible:outline-[var(--ring)] disabled:pointer-events-none disabled:cursor-default disabled:opacity-50 disabled:active:scale-100';
 
 const PAD = 24;
 const TAU = Math.PI * 2;
@@ -39,6 +39,8 @@ export interface SpecularButtonProps extends Omit<ButtonHTMLAttributes<HTMLButto
   proximity?: number;
   autoAnimate?: boolean;
   reducedMotion?: boolean;
+  /** Disable per-button WebGL for dense button groups and use the CSS specular fallback. */
+  webgl?: boolean;
   asChild?: boolean;
   ref?: Ref<HTMLElement>;
   type?: 'button' | 'submit' | 'reset';
@@ -251,25 +253,32 @@ const SpecularButton = ({
   proximity = 220,
   autoAnimate = false,
   reducedMotion = false,
+  webgl = true,
   asChild = false,
   ref,
   disabled = false,
   onClick,
   className = '',
-  type = 'button',
+  type,
   style,
   ...rest
 }: SpecularButtonProps) => {
   const buttonRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
-  const [fallbackMode, setFallbackMode] = useState(false);
+  const [webglInitializationFailed, setWebglInitializationFailed] = useState(false);
+  const fallbackMode = !webgl || webglInitializationFailed;
 
-  const setMergedRef = (node: HTMLElement | null) => {
+  const setMergedRef = useCallback((node: HTMLElement | null) => {
     buttonRef.current = node;
     if (typeof ref === 'function') ref(node);
     else if (ref) ref.current = node;
-  };
+  }, [ref]);
+  const childButtonType =
+    asChild && isValidElement<HTMLAttributes<HTMLElement> & { type?: 'button' | 'submit' | 'reset' }>(children) && children.type === 'button'
+      ? children.props.type
+      : undefined;
+  const resolvedType = type ?? childButtonType ?? 'button';
   const settings: Settings = {
     radius: Math.max(0, radius),
     lineColor: String(lineColor),
@@ -290,6 +299,9 @@ const SpecularButton = ({
   const settingsRef = useRef(settings);
 
   useEffect(() => {
+    // CSS fallback is derived from the prop during render; no effect-state update is needed.
+    if (!webgl) return undefined;
+
     const button = buttonRef.current;
     const canvas = canvasRef.current;
     const gl = canvas?.getContext('webgl2', {
@@ -300,7 +312,7 @@ const SpecularButton = ({
       stencil: false
     });
     if (!button || !canvas || !gl) {
-      setFallbackMode(true);
+      setWebglInitializationFailed(true);
       return undefined;
     }
 
@@ -342,10 +354,11 @@ const SpecularButton = ({
 
     let gpu = initGpuResources();
     if (!gpu) {
-      setFallbackMode(true);
+      setWebglInitializationFailed(true);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
       return undefined;
     }
-    setFallbackMode(false);
+    setWebglInitializationFailed(false);
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     const mediaQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -540,18 +553,18 @@ const SpecularButton = ({
       raf = 0;
       destroyGpuResources(gpu);
       gpu = null;
-      setFallbackMode(true);
+      setWebglInitializationFailed(true);
     };
 
     const onContextRestored = () => {
       gpu = initGpuResources();
       if (!gpu) {
-        setFallbackMode(true);
+        setWebglInitializationFailed(true);
         return;
       }
       contextLost = false;
       state.ready = false;
-      setFallbackMode(false);
+      setWebglInitializationFailed(false);
       measure();
     };
 
@@ -606,9 +619,15 @@ const SpecularButton = ({
       button.removeEventListener('pointerdown', onPointerDown);
       destroyGpuResources(gpu);
       gpu = null;
-      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
+      // Wait until React has committed the DOM removal before releasing the
+      // context. StrictMode replays effects while the canvas remains connected.
+      if (!contextLost) {
+        queueMicrotask(() => {
+          if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
+        });
+      }
     };
-  }, []);
+  }, [webgl]);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -625,26 +644,45 @@ const SpecularButton = ({
     ...style
   } as CSSProperties;
 
-  const canvasNode = (
+  const canvasNode = webgl ? (
     <canvas
       ref={canvasRef}
       className="pointer-events-none absolute -inset-6 z-[1] block h-[calc(100%+48px)] w-[calc(100%+48px)]"
       aria-hidden="true"
     />
-  );
+  ) : null;
 
   if (asChild) {
+    const slottedChild = isValidElement<HTMLAttributes<HTMLElement> & { disabled?: boolean; type?: 'button' | 'submit' | 'reset' }>(children)
+      ? cloneElement(children, {
+          onClick: event => {
+            if (disabled) {
+              event.preventDefault();
+              event.stopPropagation();
+              return;
+            }
+            children.props.onClick?.(event);
+            onClick?.(event as Parameters<NonNullable<typeof onClick>>[0]);
+          },
+          ...(children.type === 'button' ? { disabled, type: resolvedType } : {
+            'aria-disabled': disabled ? true : children.props['aria-disabled'],
+            tabIndex: disabled ? -1 : children.props.tabIndex,
+          }),
+        })
+      : children;
+
     return (
       <Slot.Root
         ref={setMergedRef}
-        onClick={onClick}
-        data-specular-fallback={fallbackMode ? 'true' : 'false'}
         className={sharedClassName}
         style={sharedStyle}
         {...rest}
+        aria-disabled={disabled ? true : rest['aria-disabled']}
+        data-specular-fallback={fallbackMode ? 'true' : 'false'}
+        data-specular-mode={webgl ? 'webgl' : 'css'}
       >
         {canvasNode}
-        <Slot.Slottable>{children}</Slot.Slottable>
+        <Slot.Slottable>{slottedChild}</Slot.Slottable>
       </Slot.Root>
     );
   }
@@ -652,10 +690,11 @@ const SpecularButton = ({
   return (
     <button
       ref={setMergedRef}
-      type={type}
+      type={resolvedType}
       disabled={disabled}
       onClick={onClick}
       data-specular-fallback={fallbackMode ? 'true' : 'false'}
+      data-specular-mode={webgl ? 'webgl' : 'css'}
       className={sharedClassName}
       style={sharedStyle}
       {...rest}

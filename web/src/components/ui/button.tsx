@@ -32,6 +32,13 @@ const SPECULAR_VARIANT_MAP: Record<
     lineColor: "var(--specular-rim)",
     baseColor: "var(--specular-base)",
   },
+  success: {
+    tint: "var(--ok-bg)",
+    tintOpacity: 0.96,
+    textColor: "var(--ok-ink)",
+    lineColor: "var(--ok-ink)",
+    baseColor: "var(--specular-base)",
+  },
   outline: {
     tint: "var(--card)",
     tintOpacity: 0.88,
@@ -48,7 +55,7 @@ const SPECULAR_VARIANT_MAP: Record<
   },
   link: {
     tint: "var(--card)",
-    tintOpacity: 0.35,
+    tintOpacity: 0,
     textColor: "var(--primary)",
     lineColor: "var(--primary)",
     baseColor: "var(--specular-base)",
@@ -63,22 +70,40 @@ const SPECULAR_SIZE_MAP: Record<NonNullable<VariantProps<typeof buttonVariants>[
 }
 
 function Button({
+  children,
   className,
   variant = "default",
   size = "default",
-  effect = "default",
+  effect = "specular",
   specularProps,
   asChild = false,
+  type,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
     effect?: ButtonEffect
-    specularProps?: Partial<Omit<SpecularButtonProps, "children" | "size" | "type" | "disabled" | "onClick" | "className">>
+    specularProps?: Partial<Omit<SpecularButtonProps, "children" | "size" | "type" | "disabled" | "onClick" | "className" | "asChild">>
   }) {
-  if (effect === "specular") {
-    const resolvedVariant = variant ?? "default"
-    const resolvedSize = size ?? "default"
+  const resolvedVariant = variant ?? "default"
+  const resolvedSize = size ?? "default"
+  // Preserve the native <button> default inside forms (submit), while avoiding
+  // an invalid `type` attribute on asChild anchors and other non-button targets.
+  const childButtonProps =
+    asChild && React.isValidElement<React.ComponentProps<"button">>(children) && children.type === "button"
+      ? children.props
+      : undefined
+  const resolvedType = type ?? (asChild ? (childButtonProps ? childButtonProps.type ?? "submit" : undefined) : "submit")
+  // Text-action/link variants must stay text-like; other variants use the shared
+  // SpecularButton surface by default.
+  const resolvedEffect =
+    resolvedVariant === "link" && effect === "specular"
+      ? "subtle"
+      : effect === "default"
+        ? "subtle"
+        : effect
+
+  if (resolvedEffect === "specular") {
     const themePreset = SPECULAR_VARIANT_MAP[resolvedVariant]
     return (
       <SpecularButton
@@ -91,8 +116,12 @@ function Button({
         className={className}
         {...themePreset}
         {...specularProps}
+        webgl={specularProps?.webgl ?? (resolvedVariant === "default" && resolvedSize === "lg")}
+        type={resolvedType}
         {...props}
-      />
+      >
+        {children}
+      </SpecularButton>
     )
   }
 
@@ -101,16 +130,19 @@ function Button({
   return (
     <Comp
       data-slot="button"
-      data-variant={variant}
-      data-size={size}
-      data-effect={effect}
+      data-variant={resolvedVariant}
+      data-size={resolvedSize}
+      data-effect={resolvedEffect}
       className={cn(
-        buttonVariants({ variant, size }),
-        effect === "subtle" && "rf-specular-subtle",
+        buttonVariants({ variant: resolvedVariant, size: resolvedSize }),
+        resolvedEffect === "subtle" && "rf-specular-subtle",
         className
       )}
+      type={resolvedType}
       {...props}
-    />
+    >
+      {children}
+    </Comp>
   )
 }
 

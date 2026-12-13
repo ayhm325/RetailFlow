@@ -81,3 +81,49 @@ internal sealed class SessionTicketConfiguration : IEntityTypeConfiguration<Sess
             .OnDelete(DeleteBehavior.NoAction);
     }
 }
+
+internal sealed class MfaChallengeConfiguration : IEntityTypeConfiguration<MfaChallenge>
+{
+    public void Configure(EntityTypeBuilder<MfaChallenge> builder)
+    {
+        builder.ToTable("MfaChallenges");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.TokenHash)
+            .HasMaxLength(32)
+            .IsFixedLength()
+            .IsRequired();
+
+        builder.Property(x => x.Purpose)
+            .HasMaxLength(32)
+            .IsRequired();
+
+        builder.Property(x => x.CreatedAtUtc)
+            .IsRequired();
+
+        builder.Property(x => x.ExpiresAtUtc)
+            .IsRequired();
+
+        builder.HasIndex(x => x.TokenHash)
+            .IsUnique()
+            .HasDatabaseName("UX_MfaChallenges_TokenHash");
+
+        builder.HasIndex(x => x.ExpiresAtUtc)
+            .HasDatabaseName("IX_MfaChallenges_ExpiresAtUtc");
+
+        builder.HasIndex(x => new { x.UserId, x.StoreId })
+            .HasDatabaseName("IX_MfaChallenges_UserId_StoreId");
+
+        builder.HasOne<RetailFlowIdentityUser>()
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
+            .HasConstraintName("FK_MfaChallenges_AspNetUsers_UserId")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<Store>()
+            .WithMany()
+            .HasForeignKey(x => x.StoreId)
+            .HasConstraintName("FK_MfaChallenges_Stores_StoreId")
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}

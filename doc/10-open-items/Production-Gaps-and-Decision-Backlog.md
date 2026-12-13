@@ -1,5 +1,7 @@
 # فجوات الإنتاج وقرارات مطلوبة
 
+> **تحديث 2026-12-09:** أُغلقت بعض مخاطر الكود ضمن Source hardening في `Security-Implementation-Update-2026-12-09.md`: تفاصيل health أصبحت PlatformAdmin+MFA-only، readiness محدود محلياً لكل IP، Cart If-Match أصبح RFC-aware، وأضيف CodeQL JS/TS وnpm audit وWeb SBOM. لا تُغلق هذه التغييرات بوابات بيئة الإنتاج، ولا تُعلَن Verified قبل تنفيذ الاختبارات وCI. بقيت MFA لجميع الأدوار وPasskeys (D-05)، SQL/Data Protection certificate provisioning، Redis/WAF topology، SMTP provider، OTLP/SIEM، Browser E2E environment، وBOLA matrix الشاملة عناصر مفتوحة/مؤجلة.
+
 الأولوية هنا تعكس أثر المخاطر على صحة النظام أو أمانه، وليست نتيجة Penetration Test. ينبغي أن يراجع مالك الهندسة كل بند ويضيف owner/due date/evidence قبل اعتماده.
 
 | ID | Priority | الملاحظة المدعومة | الأثر المحتمل | الإجراء المطلوب |
@@ -51,3 +53,15 @@
 ## قاعدة الإغلاق
 
 لا يُغلق أي GAP بمجرد إضافة نص في وثيقة. يتطلب إما تغييراً في الكود مع اختبار، أو قراراً موقعاً يبرر عدم المعالجة، مع evidence ورابط commit أو test run.
+
+
+## Source archive reconciliation — 2026-12-09
+
+| ID | التحديث الحالي | الحالة بعد تحديث المصدر | الإغلاق المطلوب |
+|---|---|---|---|
+| SEC-SRC-01 | `/health/ready/details` يتطلب `PlatformAdmin`، مع إبقاء `/health/live` و`/health/ready` كـ probes عامة محدودة المعلومات؛ أضيف Health rate limit محلي. | Implemented in source; tests added, not executed in this environment. | تشغيل integration tests، وتقييم WAF / multi-instance rate limit. |
+| SEC-SRC-02 | Cart/Customer Order/Merchant Order `If-Match` يستخدم parser/precondition مشتركاً وفق strong comparison. | Implemented in source; regression tests added, not executed. | تشغيل كل الاختبارات وتأكيد API contract مع العميل. |
+| SEC-SRC-03 | أضيف `npm audit`, Web CycloneDX SBOM وCodeQL JavaScript/TypeScript في Supply Chain workflow؛ تم تحديث CodeQL إلى `v4.39.5` مثبت على SHA كامل، ورُقّيت Gitleaks/Anchore/checkout/setup-dotnet/setup-node/upload-artifact إلى إصدارات Node 24 مثبتة على SHAs كاملة. | Workflow source updated; execution not verified. | رفع التغييرات وتشغيل workflow ومراجعة artifacts/alerts، مع تحديث SHA دورياً. |
+| SEC-SRC-04 | تم تصحيح السرد الوثائقي حول وجود `web/`، ووسم مصفوفات ASVS القديمة كلقطات تاريخية. | Documentation updated; full ASVS re-mapping remains open. | تنفيذ ASVS 5.0.0 verification pass على جميع مكونات Product Host + web. |
+
+**ملاحظة:** لا تغلق التحديثات التشغيلية الواردة في بقية هذه الوثيقة: SQL/TLS/TDE/least privilege/restore، Data Protection certificate rotation/recovery، Redis/Proxy/WAF، SMTP provider/DNS، OTLP/SIEM، Load testing، BOLA/BFLA/BOPLA route matrix، وJordan PDPL legal review.

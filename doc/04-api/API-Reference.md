@@ -19,7 +19,7 @@ Group: `/api/stores/{slug}`، يحل `{slug}` إلى متجر `Active` عبر `S
 |---|---|---|---|
 | GET | `/api/stores/{slug}` | هوية المتجر العامة وbranding وخيارات التوصيل/الاستلام | `200 OK` (`PublicStoreIdentityDto`) / `404` |
 | GET | `/api/stores/{slug}/delivery-zones` | مناطق التوصيل المفعّلة | `200 OK` (`PublicDeliveryZonesResponse`) / `404` |
-| GET | `/api/stores/{slug}/catalog/categories` | الفئات النشطة | `200 OK` (`CatalogCategoriesResponse`) |
+| GET | `/api/stores/{slug}/catalog/categories` | الفئات النشطة مع Parent/Child وحقول العرض ثنائية اللغة (`nameAr`, `iconKey`) | `200 OK` (`CatalogCategoriesResponse`) |
 | GET | `/api/stores/{slug}/catalog/products` | قائمة المنتجات المنشورة مع ترقيم الصفحات | `200 OK` (`CatalogProductsResponse`) / `400` |
 | GET | `/api/stores/{slug}/catalog/products/{productId:guid}` | تفاصيل منتج `Published` | `200 OK` (`CatalogProductDetailsDto`) / `404` |
 

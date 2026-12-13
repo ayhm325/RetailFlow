@@ -10,7 +10,8 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 {
     public void Configure(EntityTypeBuilder<Category> builder)
     {
-        builder.ToTable("Categories");
+        builder.ToTable("Categories", table =>
+            table.HasCheckConstraint("CK_Categories_SortOrder_NonNegative", "[SortOrder] >= 0"));
 
         builder.HasKey(x => x.Id);
 
@@ -19,6 +20,20 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 
         builder.Property(x => x.StoreId)
             .IsRequired();
+
+        builder.Property(x => x.ParentCategoryId);
+
+        builder.Property(x => x.NameAr)
+            .HasMaxLength(150);
+
+        builder.Property(x => x.Description)
+            .HasMaxLength(500);
+
+        builder.Property(x => x.ImageUrl)
+            .HasMaxLength(1000);
+
+        builder.Property(x => x.IconKey)
+            .HasMaxLength(80);
 
         builder.Property(x => x.Name)
             .HasMaxLength(150)
@@ -47,7 +62,14 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
             .IsUnique()
             .HasDatabaseName("UX_Categories_StoreId_Slug");
 
-        builder.HasIndex(x => new { x.StoreId, x.IsActive, x.SortOrder, x.Id })
-            .HasDatabaseName("IX_Categories_StoreId_IsActive_SortOrder_Id");
+        builder.HasOne(x => x.ParentCategory)
+            .WithMany(x => x.Children)
+            .HasForeignKey(x => new { x.StoreId, x.ParentCategoryId })
+            .HasPrincipalKey(x => new { x.StoreId, x.Id })
+            .HasConstraintName("FK_Categories_Categories_StoreId_ParentCategoryId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => new { x.StoreId, x.ParentCategoryId, x.IsActive, x.SortOrder, x.Id })
+            .HasDatabaseName("IX_Categories_StoreId_ParentCategoryId_IsActive_SortOrder_Id");
     }
 }

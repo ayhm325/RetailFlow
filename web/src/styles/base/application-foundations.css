@@ -1,0 +1,259 @@
+/* -------------------------------------------------------------------------- */
+/* RetailFlow interface foundations                                           */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  font-family: Inter, "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
+  background: var(--background);
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: #ffffff;
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  font-family: inherit;
+}
+
+/* Application layout foundation: pages grow with their content and the store
+   footer remains a normal-flow flex item at the end of the document. */
+#root {
+  min-height: 100vh;
+  min-height: 100svh;
+  min-height: 100dvh;
+}
+
+.rf-app-shell {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100svh;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+#main-content {
+  min-width: 0;
+  flex: 1 0 auto;
+  scroll-margin-top: 8rem;
+}
+
+.rf-store-footer {
+  position: relative;
+  z-index: 0;
+  flex: 0 0 auto;
+  clear: both;
+}
+
+/* Only token/recovery pages need to vertically center their compact form.
+   Flex growth replaces the old viewport-minus-header fixed calculation. */
+#main-content.rf-viewport-centered-layout {
+  display: flex;
+  flex-direction: column;
+}
+
+#main-content.rf-viewport-centered-layout > :not(.rf-viewport-centered-page) {
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+#main-content.rf-viewport-centered-layout > .rf-viewport-centered-page {
+  width: 100%;
+  flex: 1 0 auto;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+img,
+picture,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+img {
+  display: block;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: var(--foreground);
+  text-wrap: pretty;
+  letter-spacing: -0.035em;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: rgba(132, 43, 59, 0.16);
+  color: var(--foreground);
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ring) 84%, white);
+  outline-offset: 3px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+[dir="rtl"] {
+  font-feature-settings: "kern";
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shared surfaces and controls                                                */
+/* -------------------------------------------------------------------------- */
+
+[data-slot="card"] {
+  border-color: var(--border);
+  box-shadow: var(--shadow-ambient);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+[data-slot="card"][data-interactive="true"]:hover {
+  border-color: color-mix(in srgb, var(--primary) 27%, var(--border));
+  box-shadow: var(--shadow-raised);
+  transform: translateY(-1px);
+}
+
+[data-slot="button"] {
+  min-height: 2.625rem;
+  border-radius: var(--radius-control);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+[data-slot="button"][data-size="sm"] {
+  min-height: 2.375rem;
+}
+
+[data-slot="input"],
+[data-slot="textarea"],
+[data-slot="select-trigger"] {
+  min-height: 2.875rem;
+  border-color: var(--border);
+  border-radius: var(--radius-control);
+  background-color: var(--card);
+  box-shadow: inset 0 1px 2px rgba(41, 28, 25, 0.025);
+}
+
+[data-slot="input"]:hover,
+[data-slot="textarea"]:hover,
+[data-slot="select-trigger"]:hover {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+
+[data-slot="input"]:focus-visible,
+[data-slot="textarea"]:focus-visible,
+[data-slot="select-trigger"]:focus-visible {
+  border-color: var(--ring);
+  outline: 3px solid color-mix(in srgb, var(--ring) 18%, transparent);
+  outline-offset: 1px;
+}
+
+[data-slot="badge"] {
+  border-radius: var(--radius-pill);
+  padding-inline: 0.7rem;
+  min-height: 1.55rem;
+}
+
+[data-slot="table-container"] {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-card) - 2px);
+  background: var(--card);
+  box-shadow: var(--shadow-ambient);
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 30%, transparent) transparent;
+}
+
+[data-slot="table"] {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+[data-slot="table-header"] {
+  background: color-mix(in srgb, var(--well) 72%, var(--card));
+}
+
+[data-slot="table-head"] {
+  height: 2.9rem;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+[data-slot="table-cell"] {
+  padding-block: 0.9rem;
+}
+
+[data-slot="dialog-overlay"] {
+  background: rgba(33, 24, 22, 0.55);
+  backdrop-filter: blur(5px);
+}
+
+[data-slot="dialog-content"] {
+  border-color: color-mix(in srgb, var(--border) 84%, white);
+  border-radius: calc(var(--radius-card) + 2px);
+  box-shadow: var(--shadow-overlay);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Global application navigation                                               */
+/* -------------------------------------------------------------------------- */
+
+.rf-app-header {
+  box-shadow: 0 8px 24px -20px rgba(17, 10, 11, 0.8);
+  isolation: isolate;
+}
+
+.rf-app-header img {
+  object-fit: cover;
+}
+

@@ -1,6 +1,8 @@
 using System.Data;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text;
 
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
@@ -55,6 +58,91 @@ public sealed class OrderService : IOrderService
         _releaseHook = releaseHook;
     }
 
+    public async Task<PublicOrderTrackingDto?> TrackPublicOrderAsync(
+        Guid storeId,
+        string orderNumber,
+        string phoneNumber,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty || string.IsNullOrWhiteSpace(orderNumber) || string.IsNullOrWhiteSpace(phoneNumber))
+        {
+            return null;
+        }
+
+        var normalizedOrderNumber = orderNumber.Trim();
+        var suppliedPhone = NormalizePhoneForVerification(phoneNumber);
+        if (suppliedPhone.Length < 7 || suppliedPhone.Length > 15)
+        {
+            return null;
+        }
+
+        var order = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(item => item.StoreId == storeId && item.OrderNumber == normalizedOrderNumber)
+            .Include(item => item.History)
+            .Include(item => item.FulfillmentAttempts)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (order is null)
+        {
+            return null;
+        }
+
+        var expectedPhone = NormalizePhoneForVerification(order.CustomerPhone);
+        var suppliedBytes = Encoding.UTF8.GetBytes(suppliedPhone);
+        var expectedBytes = Encoding.UTF8.GetBytes(expectedPhone);
+        if (expectedBytes.Length == 0 || !CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedBytes))
+        {
+            return null;
+        }
+
+        return new PublicOrderTrackingDto(
+            order.OrderNumber,
+            order.FulfillmentMode,
+            order.OrderStatus,
+            order.FulfillmentStatus,
+            order.PaymentStatus,
+            order.CurrencyCode,
+            order.Total,
+            order.CreatedAtUtc,
+            order.History
+                .OrderBy(history => history.OccurredAtUtc)
+                .Select(history => new PublicOrderTrackingHistoryDto(
+                    history.FromOrderStatus,
+                    history.ToOrderStatus,
+                    history.FromFulfillmentStatus,
+                    history.ToFulfillmentStatus,
+                    history.OccurredAtUtc))
+                .ToArray(),
+            order.FulfillmentAttempts
+                .OrderBy(attempt => attempt.PreparedAtUtc)
+                .Select(attempt => new PublicFulfillmentAttemptTrackingDto(
+                    attempt.AttemptNumber,
+                    attempt.Status,
+                    attempt.PreparedAtUtc,
+                    attempt.DispatchedAtUtc,
+                    attempt.DeliveredAtUtc,
+                    attempt.FailedAtUtc))
+                .ToArray());
+    }
+
+    private static string NormalizePhoneForVerification(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        var normalizedDigits = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            var digit = CharUnicodeInfo.GetDecimalDigitValue(character);
+            if (digit >= 0) normalizedDigits.Append((char)('0' + digit));
+        }
+        var digits = normalizedDigits.ToString();
+        if (digits.StartsWith("00", StringComparison.Ordinal)) digits = digits[2..];
+        if (digits.StartsWith("0", StringComparison.Ordinal) && digits.Length == 10) return $"962{digits[1..]}";
+        if (digits.StartsWith("7", StringComparison.Ordinal) && digits.Length == 9) return $"962{digits}";
+        return digits;
+    }
+
     public async Task<PagedOrdersResponse> GetCustomerOrdersAsync(
         Guid storeId,
         Guid customerId,
@@ -89,7 +177,7 @@ public sealed class OrderService : IOrderService
         Guid orderId,
         string? reason,
         CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        IfMatchPrecondition? ifMatch = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
@@ -101,9 +189,9 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        if (ifMatch is not null && !ifMatch.IsMissing)
         {
-            EnsureExpectedVersion(order, expectedVersion);
+            EnsureExpectedVersion(order, ifMatch);
         }
 
         order.CancelByCustomer(customerId, reason, _timeProvider.GetUtcNow());
@@ -147,7 +235,7 @@ public sealed class OrderService : IOrderService
         Guid actorUserId,
         Guid orderId,
         CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        IfMatchPrecondition? ifMatch = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
@@ -161,9 +249,9 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        if (ifMatch is not null && !ifMatch.IsMissing)
         {
-            EnsureExpectedVersion(order, expectedVersion);
+            EnsureExpectedVersion(order, ifMatch);
         }
 
         order.Confirm(actorUserId, "MerchantOwner", _timeProvider.GetUtcNow());
@@ -177,7 +265,7 @@ public sealed class OrderService : IOrderService
         Guid orderId,
         string reason,
         CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        IfMatchPrecondition? ifMatch = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
@@ -191,9 +279,9 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        if (ifMatch is not null && !ifMatch.IsMissing)
         {
-            EnsureExpectedVersion(order, expectedVersion);
+            EnsureExpectedVersion(order, ifMatch);
         }
 
         order.Reject(actorUserId, "MerchantOwner", reason, _timeProvider.GetUtcNow());
@@ -211,7 +299,7 @@ public sealed class OrderService : IOrderService
         CancellationToken cancellationToken,
         DeliveryFailureReasonCode? failureReasonCode = null,
         string? failureNote = null,
-        string? expectedVersion = null)
+        IfMatchPrecondition? ifMatch = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
@@ -225,9 +313,9 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        if (ifMatch is not null && !ifMatch.IsMissing)
         {
-            EnsureExpectedVersion(order, expectedVersion);
+            EnsureExpectedVersion(order, ifMatch);
         }
 
         if (nextStatus == FulfillmentStatus.Preparing &&
@@ -262,7 +350,7 @@ public sealed class OrderService : IOrderService
         Guid actorUserId,
         Guid orderId,
         CancellationToken cancellationToken,
-        string? expectedVersion = null)
+        IfMatchPrecondition? ifMatch = null)
     {
         var order = await _dbContext.Orders
             .Include(o => o.Items)
@@ -276,9 +364,9 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(expectedVersion))
+        if (ifMatch is not null && !ifMatch.IsMissing)
         {
-            EnsureExpectedVersion(order, expectedVersion);
+            EnsureExpectedVersion(order, ifMatch);
         }
 
         order.CollectCodPayment(actorUserId, "MerchantOwner", _timeProvider.GetUtcNow());
@@ -293,7 +381,7 @@ public sealed class OrderService : IOrderService
         Guid actorUserId,
         Guid orderId,
         UpdateDeliveryDestinationCommand command,
-        string? expectedVersion,
+        IfMatchPrecondition? ifMatch,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -304,7 +392,7 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
-        EnsureExpectedVersion(order, expectedVersion);
+        EnsureExpectedVersion(order, ifMatch);
 
         var settings = await _dbContext.StoreSettings
             .AsNoTracking()
@@ -340,7 +428,7 @@ public sealed class OrderService : IOrderService
         Guid actorUserId,
         Guid orderId,
         string resolutionNote,
-        string? expectedVersion,
+        IfMatchPrecondition? ifMatch,
         CancellationToken cancellationToken)
     {
         var order = await LoadOrderAggregateAsync(storeId, orderId, cancellationToken);
@@ -349,7 +437,7 @@ public sealed class OrderService : IOrderService
             return null;
         }
 
-        EnsureExpectedVersion(order, expectedVersion);
+        EnsureExpectedVersion(order, ifMatch);
         order.ResolveDeliveryCorrection(actorUserId, "MerchantOwner", resolutionNote, _timeProvider.GetUtcNow());
         await SaveOrderChangesAsync(storeId, orderId, nameof(ResolveDeliveryCorrectionAsync), cancellationToken, requirePreconditionOnConcurrency: true);
         return Map(order);
@@ -361,7 +449,7 @@ public sealed class OrderService : IOrderService
         Guid orderId,
         string idempotencyKey,
         string? note,
-        string? expectedVersion,
+        IfMatchPrecondition? ifMatch,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > 128)
@@ -392,7 +480,7 @@ public sealed class OrderService : IOrderService
             return Map(order);
         }
 
-        EnsureExpectedVersion(order, expectedVersion);
+        EnsureExpectedVersion(order, ifMatch);
         order.RetryDelivery(actorUserId, "MerchantOwner", _timeProvider.GetUtcNow(), normalizedKey, requestHash);
 
         try
@@ -447,7 +535,7 @@ public sealed class OrderService : IOrderService
         Guid actorUserId,
         Guid orderId,
         string reason,
-        string? expectedVersion,
+        IfMatchPrecondition? ifMatch,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(reason))
@@ -478,7 +566,7 @@ public sealed class OrderService : IOrderService
             throw new OrderStateConflictException("Order is already cancelled with a different reason or actor.");
         }
 
-        EnsureExpectedVersion(order, expectedVersion);
+        EnsureExpectedVersion(order, ifMatch);
 
         var priorStatuses = order.Items.ToDictionary(i => i.Id, i => i.ReservationStatus);
         var now = _timeProvider.GetUtcNow();
@@ -508,7 +596,7 @@ public sealed class OrderService : IOrderService
         Guid orderId,
         Guid fulfillmentAttemptId,
         IReadOnlyList<OrderItemDispositionCommand> items,
-        string? expectedVersion,
+        IfMatchPrecondition? ifMatch,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -557,7 +645,7 @@ public sealed class OrderService : IOrderService
             return Map(order);
         }
 
-        EnsureExpectedVersion(order, expectedVersion);
+        EnsureExpectedVersion(order, ifMatch);
 
         var priorStatuses = order.Items.ToDictionary(i => i.Id, i => i.ReservationStatus);
         var now = _timeProvider.GetUtcNow();
@@ -836,22 +924,13 @@ public sealed class OrderService : IOrderService
             .AsSplitQuery()
             .SingleOrDefaultAsync(o => o.StoreId == storeId && o.Id == orderId, cancellationToken);
 
-    private static void EnsureExpectedVersion(Order order, string? expectedVersion)
+    private static void EnsureExpectedVersion(Order order, IfMatchPrecondition? ifMatch)
     {
-        if (string.IsNullOrWhiteSpace(expectedVersion))
-        {
-            throw new OrderPreconditionException(
-                "If-Match header is required for this operation.",
-                isMissingPrecondition: true);
-        }
-
-        var currentVersion = EncodeVersion(order.RowVersion);
-        if (!string.Equals(currentVersion, expectedVersion.Trim(), StringComparison.Ordinal))
-        {
-            throw new OrderPreconditionException(
-                "The order version does not match the current server state. Refresh the order and retry.",
-                isMissingPrecondition: false);
-        }
+        ArgumentNullException.ThrowIfNull(order);
+        (ifMatch ?? IfMatchPrecondition.Missing).EnsureMatches(
+            EncodeVersion(order.RowVersion),
+            resourceExists: true,
+            resourceName: "order");
     }
 
     private async Task ApplyOrderItemInventoryEffectsAsync(
@@ -1055,5 +1134,6 @@ public sealed class OrderService : IOrderService
                         ai.ResolvedAtUtc,
                         ai.ResolvedByUserId,
                         ai.ResolutionNote)).ToList()))
-                .ToList());
+                .ToList(),
+            order.CustomerPhone);
 }

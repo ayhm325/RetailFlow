@@ -21,12 +21,14 @@
 | OBS-015 | حجز مخزون للطلب وتحريره/تثبيته حسب الحالة + تحرير الحجوزات المنتهية دورياً | Implemented | `InventoryItem`, `CheckoutService`, `OrderService`, `MaintenanceBackgroundService` |
 | OBS-016 | Customer order history/details/cancel | Implemented | `CustomerOrderEndpoints`, `OrderService` |
 | OBS-017 | Merchant order confirm/reject/fulfillment/COD collect مع تسجيل تدقيق التاجر (`Audit:`) | Implemented | `MerchantEndpoints`, `OrderService` |
-| OBS-018 | Health live/ready (`DatabaseReadinessHealthCheck` و`EmailOutboxHealthCheck`)، تتبع `CorrelationIdMiddleware` (`X-Correlation-ID`)، وOpenAPI في Development | Implemented | `ProductHostExtensions`, `CorrelationIdMiddleware`, `EmailOutboxHealthCheck` |
+| OBS-018 | Health live/ready/details؛ `/health/live` dependency-free، `/health/ready` coarse status، `/health/ready/details` PlatformAdmin + MFA بعد تعيين Platform Identity Scope؛ حدود IP محلية لفحوص readiness/details. يشمل تتبع `CorrelationIdMiddleware` (`X-Correlation-ID`) وOpenAPI في Development | Implemented in source; production proxy/WAF limits remain unverified | `ProductHostExtensions`, `RetailFlowIdentityScopeMiddleware`, `CorrelationIdMiddleware`, `EmailOutboxHealthCheck` |
 | OBS-019 | Rate limiting (محلي + موزع بـ Redis fail-closed `503` في الإنتاج عبر Lua script ومفاتيح HMAC)، Security response headers، وCSRF (`X-CSRF: 1` + `Origin`) | Implemented | `ProductHostExtensions`, `RedisAccountRateLimiter`, `RetailFlowExceptionHandler` |
 | OBS-020 | Email Outbox موثوق في SQL Server مع معالجة خلفية، احتفاظ (`Retention`)، وCooldown ذري في SQL | Implemented | `EmailOutboxProcessor`, `EmailOutboxRetentionProcessor`, `SqlEmailCooldownStore` |
 
 ## خارج النطاق المثبت (Post-MVP / Future)
 
-لم يظهر في Product Host عند baseline الحالي: بوابة دفع إلكتروني، استرجاع/Refund، رسوم/ضرائب، كوبونات، شحن مع شركات خارجية، إدارة إرجاع، تعدد مستودعات، تقارير محاسبية، واجهة React SPA فعلية (مستهدفة في Same-Origin عبر `ADR-007`)، أو Passkeys/FIDO2.
+> **تصحيح مصدر 2026-12-09:** يوجد React/TypeScript client فعلي تحت `web/` في الأرشيف. لا يعني ذلك أن إنتاج الأصول إلى `src/RetailFlow.Api/wwwroot` أو نشر الـ Product Host معها قد تم إثباته في هذا الأرشيف؛ تحقق من build/deploy pipeline قبل وصف الواجهة بأنها live.
+
+لم يظهر في Product Host عند baseline الحالي: بوابة دفع إلكتروني، استرجاع/Refund، رسوم/ضرائب، كوبونات، شحن مع شركات خارجية، إدارة إرجاع، تعدد مستودعات، تقارير محاسبية، تكامل React SPA منشور ومثبت في بيئة Product Host (المصدر الأمامي موجود في `web/` لكن النشر الحي غير مثبت)، أو Passkeys/FIDO2.
 
 وجود مفاهيم في Roadmap أو في `experiments/` لا يغير حالة هذه القائمة. يجب إضافة كل قدرة جديدة إلى هذا الجدول بعد ربطها بـ endpoint وخدمة واختبار.

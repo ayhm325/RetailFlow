@@ -32,6 +32,10 @@ public sealed class RetailFlowDbContext
 
     public DbSet<Product> Products => Set<Product>();
 
+    public DbSet<Brand> Brands => Set<Brand>();
+
+    public DbSet<ProductSpecification> ProductSpecifications => Set<ProductSpecification>();
+
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
@@ -57,6 +61,8 @@ public sealed class RetailFlowDbContext
     public DbSet<CheckoutRequest> CheckoutRequests => Set<CheckoutRequest>();
 
     public DbSet<SessionTicket> SessionTickets => Set<SessionTicket>();
+
+    public DbSet<MfaChallenge> MfaChallenges => Set<MfaChallenge>();
 
     public DbSet<EmailCooldownReservation> EmailCooldownReservations => Set<EmailCooldownReservation>();
 
