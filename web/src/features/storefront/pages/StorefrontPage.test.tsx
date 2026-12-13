@@ -257,9 +257,9 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
       container.querySelector('#rf-nexa-deals'),
       container.querySelector('#rf-nexa-brands'),
       container.querySelector('#rf-nexa-arrivals'),
-      container.querySelector('.rf-store-benefits'),
     ];
     expect(orderedSections.every(Boolean)).toBe(true);
+    expect(container.querySelector('.rf-store-benefits')).not.toBeInTheDocument();
     for (let index = 0; index < orderedSections.length - 1; index += 1) {
       expect(orderedSections[index]!.compareDocumentPosition(orderedSections[index + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }

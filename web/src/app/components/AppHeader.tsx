@@ -338,7 +338,7 @@ export function AppHeader({
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [menuOpen, mobileSearchOpen]);
+  }, [menuOpen, mobileSearchOpen, profileMenuOpen]);
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
