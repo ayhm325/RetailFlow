@@ -20,17 +20,6 @@ import {
   CardHeader,
 } from '@/components/ui/card';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NumericInput } from '@/components/ui/numeric-input';
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -47,7 +36,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
 import { useAppPreferences } from '@/lib/app-preferences';
 import {
   formatMoneyAmount,
@@ -68,9 +56,10 @@ import {
 import { useCompactViewport } from './use-compact-viewport';
 import { ProductMediaDialog } from './ProductMediaDialog';
 import { MerchantProductActions } from './products/MerchantProductActions';
+import { MerchantProductFormDialog } from './products/MerchantProductFormDialog';
+import { MerchantProductInventoryAndArchiveDialogs } from './products/MerchantProductInventoryAndArchiveDialogs';
 import { formatProductSpecifications, isValidBrandSlug, parseProductSpecifications } from './products/merchant-product-form.utils';
 import { buildMerchantProductListItemViewModel } from '../view-models/merchant-product-list.view-model';
-import { getProductStatusPresentation } from '../view-models/merchant-status.view-model';
 
 const PRODUCTS_PAGE_SIZE = 20;
 
@@ -997,395 +986,79 @@ export function MerchantProductsSection({
         </CardContent>
       </Card>
 
-      {/* Create / Edit Product Dialog */}
-      <Dialog
-        open={Boolean(productModalMode)}
-        onOpenChange={open => {
-          if (!open) closeProductModal();
+      <MerchantProductFormDialog
+        isAr={isAr}
+        activeCurrencyCode={activeCurrencyCode}
+        productModalMode={productModalMode}
+        editingProduct={editingProduct}
+        categories={categories}
+        brands={brands}
+        formCategoryId={formCategoryId}
+        formName={formName}
+        formDescription={formDescription}
+        formSku={formSku}
+        formPrice={formPrice}
+        formBrandId={formBrandId}
+        formCompareAtPrice={formCompareAtPrice}
+        formWarranty={formWarranty}
+        formIsFeatured={formIsFeatured}
+        formSpecifications={formSpecifications}
+        formInitialStock={formInitialStock}
+        formSubmitting={formSubmitting}
+        formApiError={formApiError}
+        formValidationError={formValidationError}
+        brandCreateOpen={brandCreateOpen}
+        brandDraftName={brandDraftName}
+        brandDraftSlug={brandDraftSlug}
+        brandCreating={brandCreating}
+        brandCreateError={brandCreateError}
+        onCloseProductModal={closeProductModal}
+        onSubmitProductForm={handleSubmitProductForm}
+        onFormCategoryIdChange={setFormCategoryId}
+        onFormNameChange={setFormName}
+        onFormDescriptionChange={setFormDescription}
+        onFormSkuChange={setFormSku}
+        onFormPriceChange={setFormPrice}
+        onFormBrandIdChange={setFormBrandId}
+        onFormCompareAtPriceChange={setFormCompareAtPrice}
+        onFormWarrantyChange={setFormWarranty}
+        onFormIsFeaturedChange={setFormIsFeatured}
+        onFormSpecificationsChange={setFormSpecifications}
+        onFormInitialStockChange={setFormInitialStock}
+        onOpenBrandCreate={() => {
+          setBrandCreateOpen(true);
+          setBrandCreateError(null);
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {productModalMode === 'edit'
-                ? isAr
-                  ? 'تعديل بيانات المنتج'
-                  : 'Edit Product'
-                : isAr
-                  ? 'إنشاء منتج جديد'
-                  : 'Create Product'}
-            </DialogTitle>
-            <DialogDescription>
-              {productModalMode === 'edit' && editingProduct ? (
-                <>
-                  {isAr
-                    ? 'يتم حفظ تفاصيل المنتج مع الإبقاء على حالة النشر الحالية ('
-                    : 'Updates product details while preserving current publication status ('}
-                  {getProductStatusPresentation(editingProduct.status, isAr).label}
-                  ).
-                </>
-              ) : isAr ? (
-                'يُنشأ المنتج الجديد كمسودة ويمكنك نشره فور المراجعة.'
-              ) : (
-                'New products start as Draft and can be published immediately when ready.'
-              )}
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleSubmitProductForm} className="space-y-3.5" noValidate>
-            {formApiError && <ApiErrorBanner error={formApiError} />}
-
-            <div className="space-y-1.5">
-              <Label htmlFor="mProdCategory">{isAr ? 'التصنيف' : 'Category'}</Label>
-              <Select
-                dir={isAr ? 'rtl' : 'ltr'}
-                value={formCategoryId}
-                onValueChange={setFormCategoryId}
-                disabled={formSubmitting}
-              >
-                <SelectTrigger id="mProdCategory" className="w-full">
-                  <SelectValue
-                    placeholder={isAr ? 'اختر التصنيف' : 'Select category'}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map(c => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="mProdName">
-                {isAr ? 'اسم المنتج' : 'Product Name'}
-              </Label>
-              <Input
-                id="mProdName"
-                value={formName}
-                onChange={e => setFormName(e.target.value)}
-                maxLength={200}
-                disabled={formSubmitting}
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="mProdDesc">
-                {isAr ? 'الوصف (اختياري)' : 'Description (Optional)'}
-              </Label>
-              <Textarea
-                id="mProdDesc"
-                value={formDescription}
-                onChange={e => setFormDescription(e.target.value)}
-                maxLength={2000}
-                disabled={formSubmitting}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="mProdSku">
-                  {isAr ? 'رمز SKU (اختياري)' : 'SKU (Optional)'}
-                </Label>
-                <Input
-                  id="mProdSku"
-                  dir="ltr"
-                  value={formSku}
-                  onChange={e => setFormSku(e.target.value)}
-                  maxLength={64}
-                  disabled={formSubmitting}
-                  placeholder="SKU-001"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="mProdPrice">
-                  {isAr ? 'السعر' : 'Price'}
-                  {activeCurrencyCode ? ` (${activeCurrencyCode})` : ''}
-                </Label>
-                <NumericInput
-                  id="mProdPrice"
-                  value={formPrice}
-                  onValueChange={setFormPrice}
-                  disabled={formSubmitting}
-                  placeholder="0.00"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="mProdBrand">{isAr ? 'العلامة التجارية' : 'Brand'}</Label>
-                <Select dir={isAr ? 'rtl' : 'ltr'} value={formBrandId || 'none'} onValueChange={value => setFormBrandId(value === 'none' ? '' : value)} disabled={formSubmitting}>
-                  <SelectTrigger id="mProdBrand" className="w-full"><SelectValue placeholder={isAr ? 'اختر العلامة' : 'Select brand'} /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">{isAr ? 'بدون علامة' : 'No brand'}</SelectItem>
-                    {brands.filter(brand => brand.isActive || brand.id === formBrandId).map(brand => <SelectItem key={brand.id} value={brand.id} disabled={!brand.isActive}>{brand.name}{!brand.isActive ? (isAr ? ' (معطّلة — مرتبطة حاليًا)' : ' (inactive — currently assigned)') : ''}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => { setBrandCreateOpen(true); setBrandCreateError(null); }} disabled={formSubmitting}>{isAr ? '+ إضافة علامة تجارية' : '+ Add a brand'}</button>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mProdCompareAt">{isAr ? 'السعر قبل الخصم' : 'Regular / Compare-at Price'}</Label>
-                <NumericInput id="mProdCompareAt" value={formCompareAtPrice} onValueChange={setFormCompareAtPrice} disabled={formSubmitting} placeholder="0.00" />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="mProdWarranty">{isAr ? 'الضمان' : 'Warranty'}</Label>
-              <Input id="mProdWarranty" value={formWarranty} onChange={event => setFormWarranty(event.target.value)} maxLength={200} disabled={formSubmitting} placeholder={isAr ? 'مثال: ضمان سنة' : 'e.g. 1 year warranty'} />
-            </div>
-
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={formIsFeatured} onChange={event => setFormIsFeatured(event.target.checked)} disabled={formSubmitting} className="size-4 accent-primary" />
-              {isAr ? 'منتج مميز للصفحة الرئيسية' : 'Feature this product on the storefront'}
-            </label>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="mProdSpecs">{isAr ? 'المواصفات (كل سطر: المجموعة | الخاصية | القيمة)' : 'Specifications (one per line: Group | Name | Value)'}</Label>
-              <Textarea id="mProdSpecs" value={formSpecifications} onChange={event => setFormSpecifications(event.target.value)} disabled={formSubmitting} rows={5} placeholder={'Processor | Model | Intel Core i7\nMemory | Capacity | 32 GB\nGraphics | Model | RTX 4070'} />
-              <p className="text-xs text-muted-foreground">{isAr ? 'مثال: Processor | Model | Intel Core i7' : 'Example: Processor | Model | Intel Core i7'}</p>
-            </div>
-
-            {productModalMode === 'create' && (
-              <div className="space-y-1.5">
-                <Label htmlFor="mProdInitialStock">
-                  {isAr ? 'الكمية الابتدائية في المخزون' : 'Initial On-Hand Quantity'}
-                </Label>
-                <NumericInput
-                  id="mProdInitialStock"
-                  allowDecimal={false}
-                  value={formInitialStock}
-                  onValueChange={setFormInitialStock}
-                  disabled={formSubmitting}
-                />
-              </div>
-            )}
-
-            {formValidationError && (
-              <p role="alert" className="text-xs font-medium text-destructive">
-                {formValidationError}
-              </p>
-            )}
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={formSubmitting}
-                onClick={closeProductModal}
-              >
-                {isAr ? 'إلغاء' : 'Cancel'}
-              </Button>
-              <Button type="submit" disabled={formSubmitting}>
-                {formSubmitting
-                  ? isAr
-                    ? 'جارٍ الحفظ...'
-                    : 'Saving...'
-                  : productModalMode === 'edit'
-                    ? isAr
-                      ? 'حفظ التعديلات'
-                      : 'Save Changes'
-                    : isAr
-                      ? 'إنشاء المنتج'
-                      : 'Create Product'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={brandCreateOpen} onOpenChange={open => { if (!brandCreating) setBrandCreateOpen(open); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{isAr ? 'إضافة علامة تجارية' : 'Add brand'}</DialogTitle>
-            <DialogDescription>{isAr ? 'سيتم إنشاء العلامة ضمن المتجر الحالي فقط.' : 'The brand is created within the current store only.'}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleCreateBrand} className="space-y-3.5">
-            {brandCreateError && <ApiErrorBanner error={brandCreateError} />}
-            <div className="space-y-1.5">
-              <Label htmlFor="mBrandName">{isAr ? 'اسم العلامة' : 'Brand name'}</Label>
-              <Input id="mBrandName" value={brandDraftName} onChange={event => { const value = event.target.value; setBrandDraftName(value); if (!brandDraftSlug) setBrandDraftSlug(value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')); }} maxLength={120} required disabled={brandCreating} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="mBrandSlug">Slug</Label>
-              <Input id="mBrandSlug" dir="ltr" value={brandDraftSlug} onChange={event => setBrandDraftSlug(event.target.value)} maxLength={120} required disabled={brandCreating} />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" disabled={brandCreating} onClick={() => setBrandCreateOpen(false)}>{isAr ? 'إلغاء' : 'Cancel'}</Button>
-              <Button type="submit" disabled={brandCreating}>{brandCreating ? (isAr ? 'جارٍ الإنشاء...' : 'Creating...') : (isAr ? 'إنشاء العلامة' : 'Create brand')}</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Focused Inventory Update Dialog (Optimistic Concurrency via InventoryVersion) */}
-      <Dialog
-        open={Boolean(inventoryTarget)}
-        onOpenChange={open => {
-          if (!open && !inventorySubmitting) setInventoryTarget(null);
+        onBrandCreateOpenChange={setBrandCreateOpen}
+        onBrandDraftNameChange={value => {
+          setBrandDraftName(value);
+          if (!brandDraftSlug) {
+            setBrandDraftSlug(value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+          }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {isAr ? 'تحديث المخزون الفعلي' : 'Update On-Hand Inventory'}
-            </DialogTitle>
-            <DialogDescription>
-              {inventoryTarget && (
-                <>
-                  {inventoryTarget.name}
-                  {inventoryTarget.sku ? (
-                    <>
-                      {' • '}
-                      <bdi dir="ltr" className="font-mono">
-                        {inventoryTarget.sku}
-                      </bdi>
-                    </>
-                  ) : null}
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
+        onBrandDraftSlugChange={setBrandDraftSlug}
+        onSubmitCreateBrand={handleCreateBrand}
+      />
 
-          {inventoryTarget && (
-            <form onSubmit={handleSubmitInventory} className="space-y-4" noValidate>
-              {inventoryApiError && <ApiErrorBanner error={inventoryApiError} />}
-
-              <div className="grid grid-cols-3 gap-2 rounded-[var(--radius-control)] bg-well p-3 text-center text-xs">
-                <div>
-                  <div className="text-muted-foreground">
-                    {isAr ? 'الفعلي الحالي' : 'Current On Hand'}
-                  </div>
-                  <div className="mt-1 text-base font-bold text-foreground">
-                    {formatNumber(inventoryTarget.onHand, locale)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-muted-foreground">
-                    {isAr ? 'المحجوز للطلبات' : 'Reserved'}
-                  </div>
-                  <div className="mt-1 text-base font-bold text-foreground">
-                    {formatNumber(inventoryTarget.reserved, locale)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-muted-foreground">
-                    {isAr ? 'المتاح للبيع' : 'Available'}
-                  </div>
-                  <div className="mt-1 text-base font-bold text-ok-ink">
-                    {formatNumber(
-                      Math.max(0, inventoryTarget.onHand - inventoryTarget.reserved),
-                      locale
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="mInvOnHand">
-                  {isAr ? 'الكمية الفعلية الجديدة' : 'New On-Hand Quantity'}
-                </Label>
-                <NumericInput
-                  id="mInvOnHand"
-                  allowDecimal={false}
-                  value={inventoryOnHandInput}
-                  onValueChange={val => {
-                    setInventoryOnHandInput(val);
-                    if (inventoryValidationError) setInventoryValidationError(null);
-                  }}
-                  disabled={inventorySubmitting}
-                  aria-invalid={Boolean(inventoryValidationError)}
-                  aria-describedby={inventoryValidationError ? 'mInvOnHandError' : undefined}
-                />
-                <p className="text-xs text-muted-foreground">
-                  {isAr
-                    ? `الحد الأدنى المسموح به حالياً: ${formatNumber(inventoryTarget.reserved, locale)} (بسبب الحجوزات النشطة).`
-                    : `Minimum permitted quantity: ${formatNumber(inventoryTarget.reserved, locale)} (active reservations).`}
-                </p>
-                {inventoryValidationError && (
-                  <p
-                    id="mInvOnHandError"
-                    role="alert"
-                    className="text-xs font-medium text-destructive"
-                  >
-                    {inventoryValidationError}
-                  </p>
-                )}
-              </div>
-
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={inventorySubmitting}
-                  onClick={() => setInventoryTarget(null)}
-                >
-                  {isAr ? 'إلغاء' : 'Cancel'}
-                </Button>
-                <Button type="submit" disabled={inventorySubmitting}>
-                  {inventorySubmitting
-                    ? isAr
-                      ? 'جارٍ التحديث...'
-                      : 'Updating...'
-                    : isAr
-                      ? 'حفظ المخزون'
-                      : 'Update Inventory'}
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Archive Product Confirmation Dialog */}
-      <Dialog
-        open={Boolean(archiveTarget)}
-        onOpenChange={open => {
-          if (!open && !archiveSubmitting) setArchiveTarget(null);
+      <MerchantProductInventoryAndArchiveDialogs
+        isAr={isAr}
+        locale={locale}
+        inventoryTarget={inventoryTarget}
+        inventoryOnHandInput={inventoryOnHandInput}
+        inventorySubmitting={inventorySubmitting}
+        inventoryApiError={inventoryApiError}
+        inventoryValidationError={inventoryValidationError}
+        archiveTarget={archiveTarget}
+        archiveSubmitting={archiveSubmitting}
+        onCloseInventory={() => setInventoryTarget(null)}
+        onInventoryOnHandInputChange={val => {
+          setInventoryOnHandInput(val);
+          if (inventoryValidationError) setInventoryValidationError(null);
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {isAr ? 'تأكيد أرشفة المنتج' : 'Confirm Product Archival'}
-            </DialogTitle>
-            <DialogDescription>
-              {archiveTarget &&
-                (isAr
-                  ? `سيتم إخفاء المنتج «${archiveTarget.name}» من واجهة المتجر العامة وتعطيل إتمام شرائه في سلال التسوق الحالية.`
-                  : `Archiving "${archiveTarget.name}" removes it from the public storefront and marks existing cart items unavailable for checkout.`)}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={archiveSubmitting}
-              onClick={() => setArchiveTarget(null)}
-            >
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={archiveSubmitting}
-              onClick={() => void handleConfirmArchive()}
-            >
-              {archiveSubmitting
-                ? isAr
-                  ? 'جارٍ الأرشفة...'
-                  : 'Archiving...'
-                : isAr
-                  ? 'تأكيد الأرشفة'
-                  : 'Confirm Archive'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onSubmitInventory={handleSubmitInventory}
+        onCloseArchive={() => setArchiveTarget(null)}
+        onConfirmArchive={() => void handleConfirmArchive()}
+      />
       <ProductMediaDialog
         slug={slug}
         product={mediaTarget}

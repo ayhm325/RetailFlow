@@ -17,22 +17,6 @@ import {
   CardDescription,
   CardHeader,
 } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -43,7 +27,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import {
@@ -52,13 +35,8 @@ import {
   SectionErrorState,
 } from './MerchantFeedbackBanners';
 import {
-  DELIVERY_FAILURE_REASON_OPTIONS,
-  getAttemptStatusPresentation,
-  getDeliveryFailureCategoryLabel,
-  getDeliveryFailureReasonLabel,
   getFulfillmentModeLabel,
   getFulfillmentStatusPresentation,
-  getItemReservationStatusLabel,
   getOrderReservationSummaryPresentation,
   getOrderStatusPresentation,
   getPaymentStatusPresentation,
@@ -67,8 +45,9 @@ import {
   toApiError,
 } from './merchant-labels';
 import { useCompactViewport } from './use-compact-viewport';
-import { MerchantOrderRecoveryPanel } from './MerchantOrderRecoveryPanel';
 import { MerchantOrderActions } from './orders/MerchantOrderActions';
+import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
+import { MerchantOrderMutationDialogs } from './orders/MerchantOrderMutationDialogs';
 
 const ORDERS_PAGE_SIZE = 20;
 const MAX_REASON_LENGTH = 500;
@@ -685,535 +664,68 @@ export function MerchantOrdersSection({
         </CardContent>
       </Card>
 
-      {/* Mandatory Rejection Reason Dialog (Contract Correction 4.2) */}
-      <Dialog
-        open={Boolean(rejectTarget)}
-        onOpenChange={open => {
-          if (!open && !rejectSubmitting) setRejectTarget(null);
+      <MerchantOrderMutationDialogs
+        isAr={isAr}
+        locale={locale}
+        maxReasonLength={MAX_REASON_LENGTH}
+        rejectTarget={rejectTarget}
+        rejectReason={rejectReason}
+        rejectSubmitting={rejectSubmitting}
+        rejectDialogApiError={rejectDialogApiError}
+        rejectValidationError={rejectValidationError}
+        failTarget={failTarget}
+        failReasonCode={failReasonCode}
+        failNote={failNote}
+        failSubmitting={failSubmitting}
+        failDialogApiError={failDialogApiError}
+        failValidationError={failValidationError}
+        onCloseReject={() => setRejectTarget(null)}
+        onRejectReasonChange={value => {
+          setRejectReason(value);
+          if (rejectValidationError) setRejectValidationError(null);
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {isAr ? 'رفض الطلب المعلق' : 'Reject Pending Order'}
-            </DialogTitle>
-            <DialogDescription>
-              {rejectTarget && (
-                <>
-                  {isAr ? 'سيتم رفض الطلب ' : 'Rejecting order '}
-                  <bdi dir="ltr" className="font-mono font-semibold text-foreground">
-                    {rejectTarget.orderNumber}
-                  </bdi>
-                  {isAr
-                    ? ' وتحرير المخزون المحجوز فوراً. يجب توضيح سبب الرفض.'
-                    : ' will release its reserved stock immediately. A rejection reason is required.'}
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
+        onSubmitReject={handleSubmitReject}
+        onCloseFail={() => setFailTarget(null)}
+        onFailReasonCodeChange={setFailReasonCode}
+        onFailNoteChange={setFailNote}
+        onSubmitDeliveryFailure={handleSubmitDeliveryFailure}
+      />
 
-          <form onSubmit={handleSubmitReject} className="space-y-4" noValidate>
-            {rejectDialogApiError && <ApiErrorBanner error={rejectDialogApiError} />}
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="rejectOrderReason">
-                  {isAr ? 'سبب الرفض' : 'Rejection Reason'}
-                </Label>
-                <span className="text-xs text-muted-foreground">
-                  {formatNumber(rejectReason.trim().length, locale)} /{' '}
-                  {formatNumber(MAX_REASON_LENGTH, locale)}
-                </span>
-              </div>
-              <Textarea
-                id="rejectOrderReason"
-                value={rejectReason}
-                onChange={e => {
-                  setRejectReason(e.target.value);
-                  if (rejectValidationError) setRejectValidationError(null);
-                }}
-                maxLength={MAX_REASON_LENGTH + 20}
-                disabled={rejectSubmitting}
-                aria-invalid={Boolean(rejectValidationError)}
-                aria-describedby={rejectValidationError ? 'rejectOrderReasonError' : undefined}
-                placeholder={
-                  isAr
-                    ? 'مثال: نفاد الكمية المطلوبة أو تعذر التوصيل للعنوان المذكور...'
-                    : 'e.g. Requested item damaged during inspection or address outside service boundary...'
+      <MerchantOrderDetailDialog
+        slug={slug}
+        isAr={isAr}
+        locale={locale}
+        detailsOrder={detailsOrder}
+        detailsLoading={detailsLoading}
+        onClose={() => setDetailsOrder(null)}
+        onOrderUpdated={updated => {
+          setDetailsOrder(updated);
+          setOrdersPage(prev =>
+            prev
+              ? {
+                  ...prev,
+                  items: prev.items.map(o => (o.id === updated.id ? updated : o)),
                 }
-                required
-              />
-              {rejectValidationError && (
-                <p
-                  id="rejectOrderReasonError"
-                  role="alert"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {rejectValidationError}
-                </p>
-              )}
-            </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={rejectSubmitting}
-                onClick={() => setRejectTarget(null)}
-              >
-                {isAr ? 'تراجع' : 'Cancel'}
-              </Button>
-              <Button type="submit" variant="destructive" disabled={rejectSubmitting}>
-                {rejectSubmitting
-                  ? isAr
-                    ? 'جارٍ الرفض...'
-                    : 'Rejecting...'
-                  : isAr
-                    ? 'تأكيد الرفض'
-                    : 'Confirm Rejection'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Mark Delivery Failed Dialog (Domain-safe FailureReasonCode required) */}
-      <Dialog
-        open={Boolean(failTarget)}
-        onOpenChange={open => {
-          if (!open && !failSubmitting) setFailTarget(null);
+              : prev
+          );
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {isAr ? 'تسجيل تعذر التوصيل' : 'Record Delivery Failure'}
-            </DialogTitle>
-            <DialogDescription>
-              {failTarget && (
-                <>
-                  {isAr ? 'حدد رمز السبب المعتمد لتعذر توصيل الطلب ' : 'Select an authoritative failure reason for order '}
-                  <bdi dir="ltr" className="font-mono font-semibold text-foreground">
-                    {failTarget.orderNumber}
-                  </bdi>
-                  .
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleSubmitDeliveryFailure} className="space-y-4" noValidate>
-            {failDialogApiError && <ApiErrorBanner error={failDialogApiError} />}
-
-            <div className="space-y-1.5">
-              <Label htmlFor="failReasonSelect">
-                {isAr ? 'سبب تعذر التوصيل' : 'Failure Reason'}
-              </Label>
-              <Select
-                dir={isAr ? 'rtl' : 'ltr'}
-                value={failReasonCode}
-                onValueChange={setFailReasonCode}
-                disabled={failSubmitting}
-              >
-                <SelectTrigger id="failReasonSelect" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DELIVERY_FAILURE_REASON_OPTIONS.map(opt => (
-                    <SelectItem key={opt.code} value={String(opt.code)}>
-                      {isAr ? opt.labelAr : opt.labelEn}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="failDeliveryNote">
-                  {isAr ? 'ملاحظة التوصيل (اختياري)' : 'Delivery Note (Optional)'}
-                </Label>
-                <span className="text-xs text-muted-foreground">
-                  {formatNumber(failNote.trim().length, locale)} /{' '}
-                  {formatNumber(MAX_REASON_LENGTH, locale)}
-                </span>
-              </div>
-              <Textarea
-                id="failDeliveryNote"
-                value={failNote}
-                onChange={e => setFailNote(e.target.value)}
-                disabled={failSubmitting}
-                aria-invalid={Boolean(failValidationError)}
-              />
-              {failValidationError && (
-                <p role="alert" className="text-xs font-medium text-destructive">
-                  {failValidationError}
-                </p>
-              )}
-            </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={failSubmitting}
-                onClick={() => setFailTarget(null)}
-              >
-                {isAr ? 'إلغاء' : 'Cancel'}
-              </Button>
-              <Button type="submit" variant="destructive" disabled={failSubmitting}>
-                {failSubmitting
-                  ? isAr
-                    ? 'جارٍ الحفظ...'
-                    : 'Saving...'
-                  : isAr
-                    ? 'تسجيل تعذر التوصيل'
-                    : 'Record Failure'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Order Details & Fulfillment Attempts Dialog */}
-      <Dialog
-        open={Boolean(detailsOrder)}
-        onOpenChange={open => {
-          if (!open) setDetailsOrder(null);
+        onRefreshOrder={orderId => {
+          void merchantApi
+            .getOrderById(slug, orderId)
+            .then(fresh => {
+              setDetailsOrder(fresh);
+              setOrdersPage(prev =>
+                prev
+                  ? {
+                      ...prev,
+                      items: prev.items.map(o => (o.id === fresh.id ? fresh : o)),
+                    }
+                  : prev
+              );
+            })
+            .catch(() => {});
         }}
-      >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-2">
-              <span>{isAr ? 'تفاصيل الطلب' : 'Order Details'}</span>
-              {detailsOrder && (
-                <bdi dir="ltr" className="font-mono text-base">
-                  {detailsOrder.orderNumber}
-                </bdi>
-              )}
-            </DialogTitle>
-            <DialogDescription>
-              {detailsOrder && (
-                <>
-                  {isAr ? 'تاريخ الإنشاء: ' : 'Created: '}
-                  {formatDateTime(new Date(detailsOrder.createdAtUtc), locale, {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
-                  })}
-                  {' • '}
-                  {isAr ? 'معرّف العميل: ' : 'Customer ID: '}
-                  <bdi dir="ltr" className="font-mono">
-                    {detailsOrder.customerId}
-                  </bdi>
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-
-          {detailsOrder && (
-            <div className="space-y-4 text-sm">
-              {detailsLoading && (
-                <p role="status" className="text-xs text-muted-foreground">
-                  {isAr ? 'جارٍ تحديث بيانات الطلب...' : 'Refreshing order details...'}
-                </p>
-              )}
-
-              {/* Status Summary Grid */}
-              <div className="grid grid-cols-2 gap-2.5 rounded-[var(--radius-control)] bg-well p-3 sm:grid-cols-4">
-                <div>
-                  <div className="text-xs text-muted-foreground">
-                    {isAr ? 'حالة الطلب' : 'Order Status'}
-                  </div>
-                  <div className="mt-1">
-                    <Badge
-                      variant={getOrderStatusPresentation(detailsOrder.orderStatus, isAr).variant}
-                    >
-                      {getOrderStatusPresentation(detailsOrder.orderStatus, isAr).label}
-                    </Badge>
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground">
-                    {isAr ? 'التنفيذ' : 'Fulfillment'}
-                  </div>
-                  <div className="mt-1">
-                    <Badge
-                      variant={
-                        getFulfillmentStatusPresentation(detailsOrder.fulfillmentStatus, isAr)
-                          .variant
-                      }
-                    >
-                      {
-                        getFulfillmentStatusPresentation(detailsOrder.fulfillmentStatus, isAr)
-                          .label
-                      }
-                    </Badge>
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground">
-                    {isAr ? 'الدفع' : 'Payment'}
-                  </div>
-                  <div className="mt-1">
-                    <Badge
-                      variant={
-                        getPaymentStatusPresentation(detailsOrder.paymentStatus, isAr).variant
-                      }
-                    >
-                      {getPaymentStatusPresentation(detailsOrder.paymentStatus, isAr).label}
-                    </Badge>
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground">
-                    {isAr ? 'حالة الحجز' : 'Reservation'}
-                  </div>
-                  <div className="mt-1">
-                    <Badge
-                      variant={
-                        getOrderReservationSummaryPresentation(
-                          detailsOrder.reservationSummary,
-                          isAr
-                        ).variant
-                      }
-                    >
-                      {
-                        getOrderReservationSummaryPresentation(
-                          detailsOrder.reservationSummary,
-                          isAr
-                        ).label
-                      }
-                    </Badge>
-                  </div>
-                </div>
-              </div>
-
-              {/* Delivery / Rejection metadata */}
-              {(detailsOrder.customerPhone ||
-                detailsOrder.deliveryAddress ||
-                detailsOrder.deliveryZoneName ||
-                detailsOrder.cancellationReason) && (
-                <div className="space-y-1.5 rounded-[var(--radius-control)] border border-border p-3 text-xs">
-                  {detailsOrder.customerPhone && (
-                    <div>
-                      <span className="font-semibold text-foreground">
-                        {isAr ? 'هاتف العميل:' : 'Customer Phone:'}
-                      </span>{' '}
-                      <a href={`tel:${detailsOrder.customerPhone}`} dir="ltr" className="text-primary underline-offset-2 hover:underline">{detailsOrder.customerPhone}</a>
-                    </div>
-                  )}
-                  {detailsOrder.deliveryZoneName && (
-                    <div>
-                      <span className="font-semibold text-foreground">
-                        {isAr ? 'منطقة التوصيل:' : 'Delivery Zone:'}
-                      </span>{' '}
-                      {detailsOrder.deliveryZoneName}
-                    </div>
-                  )}
-                  {detailsOrder.deliveryAddress && (
-                    <div>
-                      <span className="font-semibold text-foreground">
-                        {isAr ? 'عنوان التوصيل:' : 'Delivery Address:'}
-                      </span>{' '}
-                      {detailsOrder.deliveryAddress}
-                    </div>
-                  )}
-                  {detailsOrder.cancellationReason && (
-                    <div className="text-destructive">
-                      <span className="font-semibold">
-                        {isAr ? 'سبب الإلغاء / الرفض:' : 'Rejection / Cancellation Reason:'}
-                      </span>{' '}
-                      {detailsOrder.cancellationReason}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Order Line Items */}
-              <div className="space-y-2">
-                <h3 className="font-semibold text-foreground">
-                  {isAr ? 'عناصر الطلب' : 'Order Items'} (
-                  {formatNumber(detailsOrder.items.length, locale)})
-                </h3>
-                <div className="divide-y divide-border rounded-[var(--radius-control)] border border-border">
-                  {detailsOrder.items.map((item, idx) => (
-                    <div
-                      key={item.orderItemId || `${item.productId}-${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-xs"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="font-semibold text-foreground">{item.productName}</div>
-                        <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                          {item.sku && (
-                            <span className="font-mono">
-                              <bdi dir="ltr">{item.sku}</bdi>
-                            </span>
-                          )}
-                          <span>
-                            {formatNumber(item.quantity, locale)} ×{' '}
-                            {formatMoneyAmount(item.unitPrice, locale, detailsOrder.currencyCode)}{' '}
-                            <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
-                          </span>
-                          <Badge variant="outline">
-                            {getItemReservationStatusLabel(item.reservationStatus, isAr)}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className="font-semibold text-foreground">
-                        {formatMoneyAmount(item.lineTotal, locale, detailsOrder.currencyCode)}{' '}
-                        <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Financial Summary */}
-              <div className="space-y-1 rounded-[var(--radius-control)] bg-well/60 p-3 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">
-                    {isAr ? 'المجموع الفرعي' : 'Subtotal'}
-                  </span>
-                  <span>
-                    {formatMoneyAmount(detailsOrder.subtotal, locale, detailsOrder.currencyCode)}{' '}
-                    <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">
-                    {isAr ? 'رسوم التوصيل' : 'Delivery Fee'}
-                  </span>
-                  <span>
-                    {formatMoneyAmount(
-                      detailsOrder.deliveryFee,
-                      locale,
-                      detailsOrder.currencyCode
-                    )}{' '}
-                    <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
-                  </span>
-                </div>
-                <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold text-foreground">
-                  <span>{isAr ? 'الإجمالي' : 'Total'}</span>
-                  <span>
-                    {formatMoneyAmount(detailsOrder.total, locale, detailsOrder.currencyCode)}{' '}
-                    <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
-                  </span>
-                </div>
-              </div>
-
-              {/* Fulfillment Attempts History */}
-              {detailsOrder.fulfillmentAttempts && detailsOrder.fulfillmentAttempts.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="font-semibold text-foreground">
-                    {isAr ? 'محاولات التوصيل والتنفيذ' : 'Fulfillment Attempts'}
-                  </h3>
-                  <div className="space-y-2">
-                    {detailsOrder.fulfillmentAttempts.map((att, idx) => {
-                      const attPres = getAttemptStatusPresentation(att.status, isAr);
-                      const reasonLabel = getDeliveryFailureReasonLabel(
-                        att.failureReasonCode,
-                        isAr
-                      );
-                      const catLabel = getDeliveryFailureCategoryLabel(att.failureCategory, isAr);
-                      return (
-                        <div
-                          key={att.id}
-                          className="rounded-[var(--radius-control)] border border-border p-3 text-xs space-y-1"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold text-foreground">
-                              {isAr ? 'محاولة رقم' : 'Attempt #'}{' '}
-                              {formatNumber(att.attemptNumber ?? idx + 1, locale)}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              {att.isActive && (
-                                <Badge variant="secondary">
-                                  {isAr ? 'نشطة' : 'Active'}
-                                </Badge>
-                              )}
-                              <Badge variant={attPres.variant}>{attPres.label}</Badge>
-                            </div>
-                          </div>
-                          <div className="text-muted-foreground">
-                            {isAr ? 'التجهيز:' : 'Prepared:'}{' '}
-                            {formatDateTime(new Date(att.preparedAtUtc), locale, {
-                              dateStyle: 'short',
-                              timeStyle: 'short',
-                            })}
-                            {att.dispatchedAtUtc && (
-                              <>
-                                {' • '}
-                                {isAr ? 'الإرسال:' : 'Dispatched:'}{' '}
-                                {formatDateTime(new Date(att.dispatchedAtUtc), locale, {
-                                  dateStyle: 'short',
-                                  timeStyle: 'short',
-                                })}
-                              </>
-                            )}
-                            {att.deliveredAtUtc && (
-                              <>
-                                {' • '}
-                                {isAr ? 'التسليم:' : 'Delivered:'}{' '}
-                                {formatDateTime(new Date(att.deliveredAtUtc), locale, {
-                                  dateStyle: 'short',
-                                  timeStyle: 'short',
-                                })}
-                              </>
-                            )}
-                          </div>
-                          {reasonLabel && (
-                            <div className="text-destructive">
-                              {reasonLabel}
-                              {catLabel ? ` (${catLabel})` : ''}
-                              {att.failureNote ? ` — ${att.failureNote}` : ''}
-                            </div>
-                          )}
-                          {att.resolutionNote && (
-                            <div className="text-ok-ink">
-                              {isAr ? 'التصحيح:' : 'Resolution:'} {att.resolutionNote}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-              <MerchantOrderRecoveryPanel
-                slug={slug}
-                order={detailsOrder}
-                onOrderUpdated={updated => {
-                  setDetailsOrder(updated);
-                  setOrdersPage(prev =>
-                    prev
-                      ? {
-                          ...prev,
-                          items: prev.items.map(o => (o.id === updated.id ? updated : o)),
-                        }
-                      : prev
-                  );
-                }}
-                onRefreshOrder={() => {
-                  void merchantApi
-                    .getOrderById(slug, detailsOrder.id)
-                    .then(fresh => {
-                      setDetailsOrder(fresh);
-                      setOrdersPage(prev =>
-                        prev
-                          ? {
-                              ...prev,
-                              items: prev.items.map(o => (o.id === fresh.id ? fresh : o)),
-                            }
-                          : prev
-                      );
-                    })
-                    .catch(() => {});
-                }}
-              />
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      />
     </div>
   );
 }

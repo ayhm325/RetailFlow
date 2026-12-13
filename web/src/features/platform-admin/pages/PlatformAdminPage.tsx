@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Copy,
-  ExternalLink,
-  MailPlus,
-  RefreshCw,
-  Store as StoreIcon,
-  UserMinus,
-} from 'lucide-react';
+import { CheckCircle2, RefreshCw } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   AppRole,
@@ -25,31 +16,16 @@ import { platformApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { formatDateTime, formatNumber } from '@/lib/format';
 import { PlatformAdminAuthCard } from '../components/PlatformAdminAuthCard';
+import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmDialogs';
+import { PlatformAdminCreateStoreCard } from '../components/PlatformAdminCreateStoreCard';
 import { PlatformAdminMfaEnrollment } from '../components/PlatformAdminMfaEnrollment';
 import { PlatformAdminOverviewMetrics } from '../components/PlatformAdminOverviewMetrics';
-import { getInvitationStatusLabel, getPlatformStoreLifecycleCapabilities, getPlatformStoreStatusLabel } from '../view-models/platform-admin.view-model';
+import { PlatformAdminStoreDetailsCard } from '../components/PlatformAdminStoreDetailsCard';
+import { PlatformAdminStoreDirectoryCard } from '../components/PlatformAdminStoreDirectoryCard';
+import { PlatformAdminStoreInvitationsCard } from '../components/PlatformAdminStoreInvitationsCard';
+import { getPlatformStoreLifecycleCapabilities } from '../view-models/platform-admin.view-model';
 
 export function PlatformAdminPage() {
   const { isAr, locale } = useAppPreferences();
@@ -359,6 +335,31 @@ export function PlatformAdminPage() {
     }
   };
 
+  const handleSaveStoreType = async () => {
+    if (!storeDetails) return;
+    const targetType = editStoreType ?? storeDetails.storeType;
+    setError(null);
+    setStatusMsg(null);
+    setUpdatingStoreType(true);
+    try {
+      const updated = await platformApi.updateStore(storeDetails.id, {
+        storeType: targetType,
+      });
+      setStoreDetails(updated);
+      setEditStoreType(null);
+      setStatusMsg(
+        isAr
+          ? `تم تحديث نوع المتجر إلى ${targetType === StoreType.OnlineOnly ? 'إلكتروني فقط' : 'فعلي'}.`
+          : `Store type updated to ${targetType === StoreType.OnlineOnly ? 'OnlineOnly' : 'Physical'}.`,
+      );
+      await refreshAll(storeDetails.id);
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      setUpdatingStoreType(false);
+    }
+  };
+
   const handleInviteMerchant = async (e: FormEvent) => {
     e.preventDefault();
     if (!storeDetails) return;
@@ -545,7 +546,6 @@ export function PlatformAdminPage() {
         </div>
       )}
 
-      {/* 1. Dashboard Overview Metrics */}
       <PlatformAdminOverviewMetrics
         overview={overview}
         loading={overviewLoading}
@@ -553,822 +553,116 @@ export function PlatformAdminPage() {
         locale={locale}
       />
 
-      {/* 2. Store Management Directory */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <StoreIcon className="size-4 text-primary" aria-hidden="true" />
-            <span>{isAr ? 'دليل المتاجر' : 'Store Management Directory'}</span>
-          </CardTitle>
-          <CardDescription>
-            {isAr
-              ? 'ابحث وصفّ المتاجر واختر متجراً لإدارة حالته وملاك المتجر المرتبطين به.'
-              : 'Search, filter, and select any store to manage lifecycle and merchant invitations.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1">
-              <Label htmlFor="storeSearch">{isAr ? 'بحث' : 'Search'}</Label>
-              <Input
-                id="storeSearch"
-                value={searchTerm}
-                onChange={e => {
-                  setSearchTerm(e.target.value);
-                  setPage(1);
-                }}
-                placeholder={isAr ? 'الاسم، الرابط، البريد، أو المعرف' : 'Name, slug, email, or ID'}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="storeStatusFilter">{isAr ? 'الحالة' : 'Status'}</Label>
-              <Select
-                value={statusFilter}
-                onValueChange={v => {
-                  setStatusFilter(v);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger id="storeStatusFilter" className="w-full" aria-label={isAr ? 'تصفية الحالة' : 'Filter by status'}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{isAr ? 'الكل' : 'All Statuses'}</SelectItem>
-                  <SelectItem value="1">{isAr ? 'بانتظار الاعتماد' : 'Pending Approval'}</SelectItem>
-                  <SelectItem value="2">{isAr ? 'نشط' : 'Active'}</SelectItem>
-                  <SelectItem value="3">{isAr ? 'معلّق' : 'Suspended'}</SelectItem>
-                  <SelectItem value="4">{isAr ? 'مرفوض' : 'Rejected'}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="storeTypeFilter">{isAr ? 'النوع' : 'Type'}</Label>
-              <Select
-                value={typeFilter}
-                onValueChange={v => {
-                  setTypeFilter(v);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger id="storeTypeFilter" className="w-full" aria-label={isAr ? 'تصفية النوع' : 'Filter by type'}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{isAr ? 'الكل' : 'All Types'}</SelectItem>
-                  <SelectItem value={String(StoreType.Physical)}>{isAr ? 'متجر فعلي' : 'Physical'}</SelectItem>
-                  <SelectItem value={String(StoreType.OnlineOnly)}>{isAr ? 'إلكتروني فقط' : 'OnlineOnly'}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="storeSort">{isAr ? 'الترتيب' : 'Sort'}</Label>
-              <Select
-                value={sortBy}
-                onValueChange={v => {
-                  setSortBy(v as NonNullable<PlatformStoreListQuery['sort']>);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger id="storeSort" className="w-full" aria-label={isAr ? 'ترتيب المتاجر' : 'Sort stores'}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="created_desc">{isAr ? 'الأحدث أولاً' : 'Newest First'}</SelectItem>
-                  <SelectItem value="created_asc">{isAr ? 'الأقدم أولاً' : 'Oldest First'}</SelectItem>
-                  <SelectItem value="name_asc">{isAr ? 'الاسم (أ-ي)' : 'Name (A-Z)'}</SelectItem>
-                  <SelectItem value="name_desc">{isAr ? 'الاسم (ي-أ)' : 'Name (Z-A)'}</SelectItem>
-                  <SelectItem value="status_asc">{isAr ? 'حسب الحالة' : 'By Status'}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+      <PlatformAdminStoreDirectoryCard
+        isAr={isAr}
+        locale={locale}
+        searchTerm={searchTerm}
+        statusFilter={statusFilter}
+        typeFilter={typeFilter}
+        sortBy={sortBy}
+        page={page}
+        totalPages={totalPages}
+        storesPage={storesPage}
+        storesLoading={storesLoading}
+        selectedStoreId={selectedStoreId}
+        onSearchTermChange={value => {
+          setSearchTerm(value);
+          setPage(1);
+        }}
+        onStatusFilterChange={value => {
+          setStatusFilter(value);
+          setPage(1);
+        }}
+        onTypeFilterChange={value => {
+          setTypeFilter(value);
+          setPage(1);
+        }}
+        onSortByChange={value => {
+          setSortBy(value);
+          setPage(1);
+        }}
+        onPageChange={setPage}
+        onSelectStore={setSelectedStoreId}
+      />
 
-          {storesLoading && !storesPage ? (
-            <Skeleton className="h-36 w-full" />
-          ) : !storesPage || storesPage.items.length === 0 ? (
-            <div className="rounded-[var(--radius-control)] border border-dashed border-border p-6 text-center text-sm">
-              <p className="font-medium text-foreground">
-                {isAr ? 'لا توجد متاجر مطابقة' : 'No matching stores'}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {isAr
-                  ? 'جرّب تغيير معايير البحث أو أنشئ متجراً جديداً أدناه.'
-                  : 'Adjust search filters or create a new store below.'}
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full border-collapse text-start text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-xs text-muted-foreground">
-                      <th className="py-2 pe-3 text-start font-medium">{isAr ? 'المتجر' : 'Store'}</th>
-                      <th className="py-2 pe-3 text-start font-medium">{isAr ? 'الرابط' : 'Slug'}</th>
-                      <th className="py-2 pe-3 text-start font-medium">{isAr ? 'النوع' : 'Type'}</th>
-                      <th className="py-2 pe-3 text-start font-medium">{isAr ? 'العملة' : 'Currency'}</th>
-                      <th className="py-2 pe-3 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
-                      <th className="py-2 pe-3 text-start font-medium">{isAr ? 'التاجر' : 'Merchant Owner'}</th>
-                      <th className="py-2 pe-3 text-start font-medium">{isAr ? 'المنتجات' : 'Products'}</th>
-                      <th className="py-2 pe-3 text-start font-medium">{isAr ? 'تاريخ الإنشاء' : 'Created'}</th>
-                      <th className="py-2 text-end font-medium">{isAr ? 'إجراء' : 'Action'}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {storesPage.items.map(s => (
-                      <tr
-                        key={s.id}
-                        className={`border-b border-border/60 ${
-                          selectedStoreId === s.id ? 'bg-primary/5' : ''
-                        }`}
-                      >
-                        <td className="py-2.5 pe-3 font-medium">{s.name}</td>
-                        <td className="py-2.5 pe-3 text-xs">
-                          <bdi dir="ltr">{s.slug}</bdi>
-                        </td>
-                        <td className="py-2.5 pe-3 text-xs">
-                          {s.storeType === StoreType.OnlineOnly
-                            ? isAr
-                              ? 'إلكتروني'
-                              : 'OnlineOnly'
-                            : isAr
-                              ? 'فعلي'
-                              : 'Physical'}
-                        </td>
-                        <td className="py-2.5 pe-3 text-xs">
-                          <bdi dir="ltr">{s.currencyCode}</bdi>
-                        </td>
-                        <td className="py-2.5 pe-3">
-                          <Badge variant={s.status === 2 ? 'success' : s.status === 4 ? 'destructive' : 'warning'}>
-                            {getPlatformStoreStatusLabel(s.status, isAr)}
-                          </Badge>
-                        </td>
-                        <td className="py-2.5 pe-3 text-xs">
-                          {s.primaryMerchantEmail ? (
-                            <bdi dir="ltr">{s.primaryMerchantEmail}</bdi>
-                          ) : (
-                            <span className="text-muted-foreground">
-                              {isAr ? 'غير معيّن' : 'Unassigned'}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2.5 pe-3 tabular-nums">
-                          {formatNumber(s.productCount, locale)}
-                        </td>
-                        <td className="py-2.5 pe-3 text-xs tabular-nums">
-                          {formatDateTime(new Date(s.createdAtUtc), locale)}
-                        </td>
-                        <td className="py-2.5 text-end">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={selectedStoreId === s.id ? 'default' : 'outline'}
-                            onClick={() => setSelectedStoreId(s.id)}
-                          >
-                            {isAr ? 'إدارة' : 'Manage'}
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="space-y-3 md:hidden">
-                {storesPage.items.map(s => (
-                  <div
-                    key={s.id}
-                    className="space-y-2 rounded-[var(--radius-control)] border border-border p-3 text-sm"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">{s.name}</span>
-                      <Badge variant={s.status === 2 ? 'success' : s.status === 4 ? 'destructive' : 'warning'}>
-                        {getPlatformStoreStatusLabel(s.status, isAr)}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      <bdi dir="ltr">{s.slug}</bdi> · <bdi dir="ltr">{s.currencyCode}</bdi> ·{' '}
-                      {formatNumber(s.productCount, locale)} {isAr ? 'منتج' : 'products'}
-                    </p>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={selectedStoreId === s.id ? 'default' : 'outline'}
-                      className="w-full"
-                      onClick={() => setSelectedStoreId(s.id)}
-                    >
-                      {isAr ? 'إدارة المتجر' : 'Manage Store'}
-                    </Button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
-                <span>
-                  {isAr
-                    ? `صفحة ${formatNumber(page, locale)} من ${formatNumber(totalPages, locale)} (الإجمالي ${formatNumber(storesPage.totalCount, locale)})`
-                    : `Page ${formatNumber(page, locale)} of ${formatNumber(totalPages, locale)} (Total ${formatNumber(storesPage.totalCount, locale)})`}
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={page <= 1 || storesLoading}
-                    onClick={() => setPage(p => Math.max(1, p - 1))}
-                  >
-                    {isAr ? 'السابق' : 'Previous'}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={page >= totalPages || storesLoading}
-                    onClick={() => setPage(p => p + 1)}
-                  >
-                    {isAr ? 'التالي' : 'Next'}
-                  </Button>
-                </div>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* 3. Selected Store Details, Lifecycle & Merchant Invitations */}
       {selectedStoreId && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                {isAr ? 'تفاصيل المتجر ودورة الحياة' : 'Store Details & Lifecycle'}
-              </CardTitle>
-              <CardDescription>
-                {isAr
-                  ? 'مراجعة الإعدادات وتنفيذ انتقالات الحالة المعتمدة من الخادم.'
-                  : 'Inspect configuration and run validated store lifecycle transitions.'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {detailsLoading && !storeDetails ? (
-                <Skeleton className="h-44 w-full" />
-              ) : storeDetails ? (
-                <>
-                  <div className="space-y-2 rounded-[var(--radius-control)] border border-border/70 bg-muted/30 p-3 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold">{storeDetails.name}</span>
-                      <Badge
-                        variant={
-                          storeDetails.status === 2
-                            ? 'success'
-                            : storeDetails.status === 4
-                              ? 'destructive'
-                              : 'warning'
-                        }
-                      >
-                        {getPlatformStoreStatusLabel(storeDetails.status, isAr)}
-                      </Badge>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <span>
-                        {isAr ? 'المعرّف:' : 'ID:'} <bdi dir="ltr">{storeDetails.id}</bdi>
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-xs"
-                        onClick={() => void handleCopyStoreId(storeDetails.id)}
-                      >
-                        <Copy className="size-3" aria-hidden="true" />
-                        <span>{copiedId ? (isAr ? 'تم النسخ' : 'Copied') : isAr ? 'نسخ' : 'Copy'}</span>
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {isAr ? 'الرابط:' : 'Slug:'} <bdi dir="ltr">{storeDetails.slug}</bdi> ·{' '}
-                      {isAr ? 'العملة:' : 'Currency:'}{' '}
-                      <bdi dir="ltr">{storeDetails.currencyCode}</bdi> ·{' '}
-                      {isAr ? 'المنطقة الزمنية:' : 'Timezone:'}{' '}
-                      <bdi dir="ltr">{storeDetails.timeZoneId}</bdi>
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {isAr ? 'التصنيفات:' : 'Categories:'}{' '}
-                      <span className="tabular-nums">{formatNumber(storeDetails.categoryCount, locale)}</span>{' '}
-                      · {isAr ? 'المنتجات:' : 'Products:'}{' '}
-                      <span className="tabular-nums">{formatNumber(storeDetails.productCount, locale)}</span>
-                    </p>
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      <a
-                        href={`/s/${encodeURIComponent(storeDetails.slug)}`}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-4"
-                      >
-                        <span>{isAr ? 'فتح الواجهة العامة' : 'Open Storefront'}</span>
-                        <ExternalLink className="size-3" aria-hidden="true" />
-                      </a>
-                      <a
-                        href={`/s/${encodeURIComponent(storeDetails.slug)}/merchant`}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-4"
-                      >
-                        <span>{isAr ? 'بوابة التاجر' : 'Merchant Workspace'}</span>
-                        <ExternalLink className="size-3" aria-hidden="true" />
-                      </a>
-                    </div>
-                  </div>
+          <PlatformAdminStoreDetailsCard
+            isAr={isAr}
+            locale={locale}
+            detailsLoading={detailsLoading}
+            storeDetails={storeDetails}
+            copiedId={copiedId}
+            canApprove={canApprove}
+            canSuspend={canSuspend}
+            canReject={canReject}
+            lifecycleBusy={lifecycleBusy}
+            editStoreType={editStoreType}
+            updatingStoreType={updatingStoreType}
+            onCopyStoreId={id => void handleCopyStoreId(id)}
+            onLifecycleAction={setLifecycleConfirm}
+            onEditStoreTypeChange={setEditStoreType}
+            onSaveStoreType={() => void handleSaveStoreType()}
+          />
 
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={!canApprove || lifecycleBusy}
-                      onClick={() => setLifecycleConfirm('approve')}
-                    >
-                      {storeDetails.status === 3
-                        ? isAr
-                          ? 'إعادة تفعيل المتجر'
-                          : 'Reactivate Store'
-                        : isAr
-                          ? 'اعتماد المتجر'
-                          : 'Approve Store'}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={!canSuspend || lifecycleBusy}
-                      onClick={() => setLifecycleConfirm('suspend')}
-                    >
-                      {isAr ? 'تعليق المتجر' : 'Suspend Store'}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="destructive"
-                      disabled={!canReject || lifecycleBusy}
-                      onClick={() => setLifecycleConfirm('reject')}
-                    >
-                      {isAr ? 'رفض المتجر' : 'Reject Store'}
-                    </Button>
-                  </div>
-
-                  <div className="space-y-2 border-t border-border/70 pt-3">
-                    <Label htmlFor="editStoreType">
-                      {isAr ? 'تعديل نوع المتجر' : 'Change Store Type'}
-                    </Label>
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      <Select
-                        value={String(editStoreType ?? storeDetails.storeType)}
-                        onValueChange={v => setEditStoreType(Number(v) as StoreType)}
-                      >
-                        <SelectTrigger
-                          id="editStoreType"
-                          className="w-full"
-                          aria-label={isAr ? 'تعديل نوع المتجر' : 'Change Store Type'}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={String(StoreType.Physical)}>
-                            {isAr ? 'متجر فعلي (Physical)' : 'Physical'}
-                          </SelectItem>
-                          <SelectItem value={String(StoreType.OnlineOnly)}>
-                            {isAr ? 'إلكتروني فقط (OnlineOnly)' : 'OnlineOnly'}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          updatingStoreType ||
-                          (editStoreType ?? storeDetails.storeType) === storeDetails.storeType
-                        }
-                        onClick={async () => {
-                          const targetType = editStoreType ?? storeDetails.storeType;
-                          setError(null);
-                          setStatusMsg(null);
-                          setUpdatingStoreType(true);
-                          try {
-                            const updated = await platformApi.updateStore(storeDetails.id, {
-                              storeType: targetType,
-                            });
-                            setStoreDetails(updated);
-                            setEditStoreType(null);
-                            setStatusMsg(
-                              isAr
-                                ? `تم تحديث نوع المتجر إلى ${targetType === StoreType.OnlineOnly ? 'إلكتروني فقط' : 'فعلي'}.`
-                                : `Store type updated to ${targetType === StoreType.OnlineOnly ? 'OnlineOnly' : 'Physical'}.`,
-                            );
-                            await refreshAll(storeDetails.id);
-                          } catch (err) {
-                            setError(err as ApiError);
-                          } finally {
-                            setUpdatingStoreType(false);
-                          }
-                        }}
-                      >
-                        {updatingStoreType
-                          ? isAr
-                            ? 'جارٍ الحفظ...'
-                            : 'Saving...'
-                          : isAr
-                            ? 'حفظ النوع'
-                            : 'Save Type'}
-                      </Button>
-                    </div>
-                  </div>
-                </>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <MailPlus className="size-4 text-primary" aria-hidden="true" />
-                <span>{isAr ? 'إدارة ملاك المتجر والدعوات' : 'Merchant Owners & Invitations'}</span>
-              </CardTitle>
-              <CardDescription>
-                {isAr
-                  ? 'ادعُ مالك المتجر عبر البريد الإلكتروني ليعيّن كلمة مروره بنفسه بدون تمرير كلمات مرور من الإدارة.'
-                  : 'Invite Merchant Owners by email so they set their own credentials through the invitation flow.'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {storeDetails ? (
-                <>
-                  {!canInviteMerchant && (
-                    <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-amber-500/40 bg-[var(--warn-bg)] p-2.5 text-xs text-[var(--warn-ink)]">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        {isAr
-                          ? 'يجب أن يكون المتجر في حالة نشط (معتمد) قبل إرسال دعوات التاجر.'
-                          : 'Store must be Active before issuing Merchant Owner invitations.'}
-                      </span>
-                    </div>
-                  )}
-
-                  <form onSubmit={handleInviteMerchant} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                    <div className="flex-1 space-y-1.5">
-                      <Label htmlFor="inviteMerchantEmail">
-                        {isAr ? 'بريد مالك المتجر' : 'Merchant Email'}
-                      </Label>
-                      <Input
-                        id="inviteMerchantEmail"
-                        type="email"
-                        dir="ltr"
-                        value={inviteEmail}
-                        onChange={e => setInviteEmail(e.target.value)}
-                        placeholder="owner@store.example"
-                        disabled={!canInviteMerchant || inviting}
-                        required
-                      />
-                    </div>
-                    <Button
-                      type="submit"
-                      effect="specular"
-                      disabled={!canInviteMerchant || inviting}
-                    >
-                      {inviting
-                        ? isAr
-                          ? 'جارٍ الإرسال...'
-                          : 'Inviting...'
-                        : isAr
-                          ? 'دعوة مالك المتجر'
-                          : 'Invite Merchant'}
-                    </Button>
-                  </form>
-
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isAr ? 'الدعوات' : 'Invitations'}
-                    </h3>
-                    {storeDetails.invitations.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        {isAr ? 'لا توجد دعوات مسجلة لهذا المتجر.' : 'No invitations recorded for this store.'}
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {storeDetails.invitations.map(inv => (
-                          <div
-                            key={inv.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border/70 p-2.5 text-xs"
-                          >
-                            <div className="space-y-0.5">
-                              <p className="font-medium">
-                                <bdi dir="ltr">{inv.intendedEmail}</bdi>
-                              </p>
-                              <p className="text-muted-foreground">
-                                {isAr ? 'تنتهي:' : 'Expires:'}{' '}
-                                <span className="tabular-nums">
-                                  {formatDateTime(new Date(inv.expiresAtUtc), locale)}
-                                </span>
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <Badge
-                                variant={
-                                  inv.status === 'Accepted'
-                                    ? 'success'
-                                    : inv.status === 'Pending'
-                                      ? 'warning'
-                                      : 'destructive'
-                                }
-                              >
-                                {getInvitationStatusLabel(inv.status, isAr)}
-                              </Badge>
-                              {inv.status === 'Pending' && (
-                                <>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={!canInviteMerchant || invitationActionId === inv.id}
-                                    onClick={() => void handleResendInvitation(inv)}
-                                  >
-                                    {isAr ? 'إعادة إرسال' : 'Resend'}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="destructive"
-                                    disabled={invitationActionId === inv.id}
-                                    onClick={() => setRevokeConfirm(inv)}
-                                  >
-                                    {isAr ? 'إلغاء' : 'Revoke'}
-                                  </Button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      {isAr ? 'حسابات ملاك المتجر' : 'Associated Merchant Accounts'}
-                    </h3>
-                    {storeDetails.merchants.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        {isAr ? 'لا يوجد ملاك متجر مسجلون بعد.' : 'No Merchant Owner accounts yet.'}
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {storeDetails.merchants.map(m => (
-                          <div
-                            key={m.userId}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border/70 p-2.5 text-xs"
-                          >
-                            <div className="space-y-0.5">
-                              <p className="font-medium">
-                                {m.displayName} (<bdi dir="ltr">{m.email}</bdi>)
-                              </p>
-                              <p className="text-muted-foreground">
-                                {m.emailConfirmed
-                                  ? isAr
-                                    ? 'البريد مؤكد'
-                                    : 'Email Confirmed'
-                                  : isAr
-                                    ? 'البريد غير مؤكد'
-                                    : 'Email Unconfirmed'}{' '}
-                                · MFA: <bdi dir="ltr">{m.mfaEnrollmentStatus}</bdi>
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <Badge variant={m.isActive ? 'success' : 'destructive'}>
-                                {m.isActive
-                                  ? isAr
-                                    ? 'نشط'
-                                    : 'Active'
-                                  : isAr
-                                    ? 'معطّل'
-                                    : 'Deactivated'}
-                              </Badge>
-                              {m.isActive && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => setDeactivateConfirm(m)}
-                                >
-                                  <UserMinus className="size-3.5" aria-hidden="true" />
-                                  <span>{isAr ? 'تعطيل' : 'Deactivate'}</span>
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : null}
-            </CardContent>
-          </Card>
+          <PlatformAdminStoreInvitationsCard
+            isAr={isAr}
+            locale={locale}
+            storeDetails={storeDetails}
+            canInviteMerchant={canInviteMerchant}
+            inviteEmail={inviteEmail}
+            inviting={inviting}
+            invitationActionId={invitationActionId}
+            onInviteEmailChange={setInviteEmail}
+            onInviteMerchant={handleInviteMerchant}
+            onResendInvitation={inv => void handleResendInvitation(inv)}
+            onRevokeInvitation={setRevokeConfirm}
+            onDeactivateMerchant={setDeactivateConfirm}
+          />
         </div>
       )}
 
-      {/* 4. Create Store Provisioning Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{isAr ? 'إنشاء متجر جديد' : 'Create Store'}</CardTitle>
-          <CardDescription>
-            {isAr
-              ? 'ينشأ المتجر بحالة بانتظار الاعتماد دون اعتماد تلقائي أو إنشاء تاجر مسبقاً.'
-              : 'Creates a store in PendingApproval status without auto-approving or creating users.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleCreateStore} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="storeName">{isAr ? 'اسم المتجر' : 'Store Name'}</Label>
-              <Input
-                id="storeName"
-                value={storeName}
-                onChange={e => setStoreName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="storeSlug">{isAr ? 'الرابط المختصر' : 'Store Slug'}</Label>
-              <Input
-                id="storeSlug"
-                dir="ltr"
-                value={storeSlug}
-                onChange={e => setStoreSlug(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="currencyCode">{isAr ? 'رمز العملة' : 'Currency Code'}</Label>
-              <Input
-                id="currencyCode"
-                dir="ltr"
-                value={currencyCode}
-                onChange={e => setCurrencyCode(e.target.value)}
-                maxLength={3}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="timeZoneId">{isAr ? 'المنطقة الزمنية (IANA)' : 'TimeZoneId (IANA)'}</Label>
-              <Input
-                id="timeZoneId"
-                dir="ltr"
-                value={timeZoneId}
-                onChange={e => setTimeZoneId(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="storeType">{isAr ? 'نوع المتجر' : 'Store Type'}</Label>
-              <Select
-                value={String(storeType)}
-                onValueChange={v => {
-                  const nextType = Number(v) as StoreType;
-                  setStoreType(nextType);
-                  if (nextType === StoreType.OnlineOnly) {
-                    setPickupEnabled(false);
-                  }
-                }}
-              >
-                <SelectTrigger id="storeType" className="w-full" aria-label={isAr ? 'نوع المتجر' : 'Store Type'}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={String(StoreType.Physical)}>
-                    {isAr ? 'متجر فعلي (Physical)' : 'Physical'}
-                  </SelectItem>
-                  <SelectItem value={String(StoreType.OnlineOnly)}>
-                    {isAr ? 'إلكتروني فقط (OnlineOnly)' : 'OnlineOnly'}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-wrap items-center gap-4 pt-6 text-sm">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={deliveryEnabled}
-                  onChange={e => setDeliveryEnabled(e.target.checked)}
-                />
-                <span>{isAr ? 'تفعيل التوصيل' : 'Delivery Enabled'}</span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={storeType === StoreType.OnlineOnly ? false : pickupEnabled}
-                  disabled={storeType === StoreType.OnlineOnly}
-                  onChange={e => setPickupEnabled(e.target.checked)}
-                />
-                <span>{isAr ? 'تفعيل الاستلام' : 'Pickup Enabled'}</span>
-              </label>
-            </div>
-            <div className="sm:col-span-2 lg:col-span-3">
-              <Button type="submit" effect="specular" disabled={creatingStore}>
-                {creatingStore
-                  ? isAr
-                    ? 'جارٍ الإنشاء...'
-                    : 'Creating Store...'
-                  : isAr
-                    ? 'إنشاء المتجر'
-                    : 'Create Store'}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+      <PlatformAdminCreateStoreCard
+        isAr={isAr}
+        storeName={storeName}
+        storeSlug={storeSlug}
+        currencyCode={currencyCode}
+        timeZoneId={timeZoneId}
+        storeType={storeType}
+        deliveryEnabled={deliveryEnabled}
+        pickupEnabled={pickupEnabled}
+        creatingStore={creatingStore}
+        onStoreNameChange={setStoreName}
+        onStoreSlugChange={setStoreSlug}
+        onCurrencyCodeChange={setCurrencyCode}
+        onTimeZoneIdChange={setTimeZoneId}
+        onStoreTypeChange={nextType => {
+          setStoreType(nextType);
+          if (nextType === StoreType.OnlineOnly) {
+            setPickupEnabled(false);
+          }
+        }}
+        onDeliveryEnabledChange={setDeliveryEnabled}
+        onPickupEnabledChange={setPickupEnabled}
+        onSubmit={handleCreateStore}
+      />
 
-      {/* Confirmation Dialogs */}
-      <Dialog open={lifecycleConfirm !== null} onOpenChange={open => !open && setLifecycleConfirm(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {lifecycleConfirm === 'approve'
-                ? isAr
-                  ? 'تأكيد اعتماد / تفعيل المتجر'
-                  : 'Confirm Store Approval / Reactivation'
-                : lifecycleConfirm === 'suspend'
-                  ? isAr
-                    ? 'تأكيد تعليق المتجر'
-                    : 'Confirm Store Suspension'
-                  : isAr
-                    ? 'تأكيد رفض المتجر'
-                    : 'Confirm Store Rejection'}
-            </DialogTitle>
-            <DialogDescription>
-              {storeDetails ? `${storeDetails.name} (${storeDetails.slug})` : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setLifecycleConfirm(null)}
-              disabled={lifecycleBusy}
-            >
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button
-              type="button"
-              variant={lifecycleConfirm === 'reject' ? 'destructive' : 'default'}
-              onClick={() => void executeLifecycleAction()}
-              disabled={lifecycleBusy}
-            >
-              {isAr ? 'تأكيد' : 'Confirm'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={revokeConfirm !== null} onOpenChange={open => !open && setRevokeConfirm(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{isAr ? 'تأكيد إلغاء الدعوة' : 'Confirm Invitation Revocation'}</DialogTitle>
-            <DialogDescription>
-              {revokeConfirm ? revokeConfirm.intendedEmail : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setRevokeConfirm(null)}>
-              {isAr ? 'تراجع' : 'Cancel'}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={invitationActionId !== null}
-              onClick={() => void executeRevokeInvitation()}
-            >
-              {isAr ? 'إلغاء الدعوة' : 'Revoke Invitation'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={deactivateConfirm !== null} onOpenChange={open => !open && setDeactivateConfirm(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{isAr ? 'تأكيد تعطيل حساب التاجر' : 'Confirm Account Deactivation'}</DialogTitle>
-            <DialogDescription>
-              {deactivateConfirm ? `${deactivateConfirm.displayName} (${deactivateConfirm.email})` : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setDeactivateConfirm(null)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deactivateBusy}
-              onClick={() => void executeDeactivateMerchant()}
-            >
-              {isAr ? 'تعطيل الحساب' : 'Deactivate Account'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PlatformAdminConfirmDialogs
+        isAr={isAr}
+        storeDetails={storeDetails}
+        lifecycleConfirm={lifecycleConfirm}
+        lifecycleBusy={lifecycleBusy}
+        revokeConfirm={revokeConfirm}
+        invitationActionId={invitationActionId}
+        deactivateConfirm={deactivateConfirm}
+        deactivateBusy={deactivateBusy}
+        onCloseLifecycle={() => setLifecycleConfirm(null)}
+        onConfirmLifecycle={() => void executeLifecycleAction()}
+        onCloseRevoke={() => setRevokeConfirm(null)}
+        onConfirmRevoke={() => void executeRevokeInvitation()}
+        onCloseDeactivate={() => setDeactivateConfirm(null)}
+        onConfirmDeactivate={() => void executeDeactivateMerchant()}
+      />
     </main>
   );
 }
