@@ -3,7 +3,7 @@ using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Catalog;
 
-/// <summary>Default electronics taxonomy based on the public White Angel store navigation.</summary>
+/// <summary>Default electronics taxonomy for RetailFlow electronics storefronts.</summary>
 public static class ElectronicsCatalogDefaults
 {
     private static readonly (string Slug, string Name, string NameAr, string? Parent, int Sort, string Icon)[] Categories =
@@ -39,7 +39,7 @@ public static class ElectronicsCatalogDefaults
         "Lenovo", "LINKCOMN", "Logitech", "Mercury", "MERCUSYS", "Motorola", "MSI", "Nokia",
         "NVIDIA", "Palit", "PNY", "Razer", "Redragon", "Samsung", "SAPPHIRE PULSE", "Sony", "SteelSeries",
         "TeamGroup", "TECNO", "Thermal Grizzly", "Thermalright", "Thermaltake", "TP-Link", "UGREEN",
-        "White Angel", "ZOTAC"
+        "ZOTAC"
     ];
 
     public static (int CategoriesCreated, int BrandsCreated) AddMissing(RetailFlowDbContext dbContext, Guid storeId)

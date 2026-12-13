@@ -1,4 +1,4 @@
-/* White Angel-style storefront content composition for NexaCore. */
+/* NexaCore-style storefront content composition for NexaCore. */
 .rf-app-shell--nexacore .rf-nexa-campaign {
   position: relative;
   display: grid;
@@ -490,7 +490,7 @@
   .rf-app-shell--nexacore .rf-category-showcase__scroll { width: 1.65rem; min-width: 1.65rem; height: 1.65rem; }
 }
 
-/* White Angel-style manufacturer/logo rail: compact horizontal wordmarks. */
+/* NexaCore-style manufacturer/logo rail: compact horizontal wordmarks. */
 .rf-app-shell--nexacore .rf-nexa-brands__viewport {
   display: flex;
   align-items: center;

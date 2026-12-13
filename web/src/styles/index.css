@@ -10,6 +10,6 @@
 
 /* NexaCore tenant theme layers; order is intentional and documented. */
 @import "./themes/nexacore/refresh.css";
-@import "./themes/nexacore/whiteangel-layout.css";
+@import "./themes/nexacore/nexacore-layout.css";
 @import "./themes/nexacore/commerce-polish.css";
 @import "./themes/nexacore/white-shell-polish.css";

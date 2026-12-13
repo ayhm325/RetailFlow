@@ -1,4 +1,4 @@
-/* White Angel-inspired storefront mega menu: departments, selected department, popular brands. */
+/* NexaCore-inspired storefront mega menu: departments, selected department, popular brands. */
 .rf-store-header--nexacore .rf-nexa-mega-layout {
   display: grid;
   grid-template-columns: minmax(12.5rem, .9fr) minmax(24rem, 2.2fr) minmax(11rem, .85fr);
