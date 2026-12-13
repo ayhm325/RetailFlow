@@ -1,4 +1,5 @@
 import { Suspense, lazy } from 'react';
+import { AppRole } from '@/api/contracts';
 import { AppHeader } from '@/app/components/AppHeader';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
@@ -76,7 +77,15 @@ function AppShell() {
       : null;
 
   const session = useStoreSession(activeSlug);
-  const isStoreCustomerRoute = Boolean(activeSlug && route.kind !== 'merchant');
+  const isStoreAuthRoute =
+    route.kind === 'store-auth' ||
+    route.kind === 'store-accept-invitation' ||
+    route.kind === 'store-confirm-email' ||
+    route.kind === 'store-reset-password';
+  const isStoreCustomerRoute = Boolean(activeSlug && route.kind !== 'merchant' && !isStoreAuthRoute);
+  const isMinimalHeaderRoute = Boolean(
+    isStoreAuthRoute || (route.kind === 'merchant' && session.user?.role !== AppRole.MerchantOwner)
+  );
   const isNexaCoreCustomerArea = Boolean(isStoreCustomerRoute && activeSlug && isNexaCoreStore(session.store, activeSlug));
   const isViewportCenteredRoute =
     route.kind === 'store-confirm-email' ||
@@ -91,11 +100,12 @@ function AppShell() {
       </a>
       {isStoreCustomerRoute && <StorefrontAtmosphere />}
       <AppHeader
-        key={activeSlug ?? 'global'}
+        key={`header:${activeSlug ?? 'global'}`}
         slug={activeSlug ?? undefined}
         store={session.store}
         user={session.user}
         activePath={pathname}
+        minimal={isMinimalHeaderRoute}
         onNavigate={navigate}
         onLogout={activeSlug ? () => void session.logout() : undefined}
       />
@@ -284,8 +294,8 @@ function AppShell() {
         )}
       </div>
 
-      {activeSlug && route.kind !== 'merchant' && (
-        <StoreFooter key={activeSlug} slug={activeSlug} store={session.store} onNavigate={navigate} />
+      {activeSlug && route.kind !== 'merchant' && !isStoreAuthRoute && (
+        <StoreFooter key={`footer:${activeSlug}`} slug={activeSlug} store={session.store} onNavigate={navigate} />
       )}
     </div>
   );

@@ -64,4 +64,52 @@ describe('App routing & Portal', () => {
     expect(document.documentElement.lang).toBe('en');
     expect(document.documentElement.dir).toBe('ltr');
   });
+
+  it('never duplicates AppHeader when navigating between catalog and merchant dashboard', async () => {
+    window.history.pushState(null, '', '/s/nexacore');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/auth/me')) {
+        return new Response(JSON.stringify({
+          userId: '11111111-1111-1111-1111-111111111111',
+          storeId: '22222222-2222-2222-2222-222222222222',
+          email: 'merchant@nexacore.test',
+          displayName: 'NexaCore Owner',
+          role: 'MerchantOwner',
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (url.endsWith('/api/stores/nexacore')) {
+        return new Response(JSON.stringify({
+          storeName: 'NexaCore',
+          storeSlug: 'nexacore',
+          storeType: 1,
+          currencyCode: 'JOD',
+          logoUrl: null,
+          primaryColor: null,
+          contactEmail: null,
+          contactPhone: null,
+          deliveryEnabled: true,
+          pickupEnabled: false,
+          publicAddress: null,
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ items: [], totalCount: 0, categories: [], brands: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    render(<App />);
+    await screen.findByRole('link', { name: 'لوحة التاجر' });
+    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+
+    fireEvent.click(screen.getByRole('link', { name: 'لوحة التاجر' }));
+    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+
+    fireEvent.click(screen.getByRole('link', { name: 'الكتالوج' }));
+    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+
+    fireEvent.click(screen.getByRole('link', { name: 'لوحة التاجر' }));
+    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+  });
 });

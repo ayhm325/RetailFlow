@@ -31,6 +31,7 @@ interface AppHeaderProps {
   store?: PublicStoreIdentityDto | null;
   user?: AuthenticatedUserDto | null;
   activePath: string;
+  minimal?: boolean;
   onNavigate: (to: string) => void;
   onLogout?: () => void;
 }
@@ -70,6 +71,7 @@ export function AppHeader({
   store,
   user,
   activePath,
+  minimal = false,
   onNavigate,
   onLogout,
 }: AppHeaderProps) {
@@ -380,6 +382,27 @@ export function AppHeader({
           <div className="flex items-center gap-2">
             <div id="btnLang"><LanguageToggle isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" /></div>
             <a href="/platform" onClick={event => followLocalLink(event, '/platform', onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">{isAr ? 'بوابة المنصة' : 'Platform portal'}</a>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
+  if (minimal && slug) {
+    return (
+      <header className="rf-app-header rf-app-header--minimal sticky top-0 z-40 border-b px-4 py-3 text-[var(--sidebar-fg)] sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+          <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className="inline-flex items-center gap-2.5 rounded-xl font-bold tracking-tight">
+            <span className="flex size-9 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[var(--specular-rim)]">
+              {showLogo ? <img src={store!.logoUrl!} alt="" className="size-6 rounded object-contain" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-4" />}
+            </span>
+            <span>{store?.storeName ?? slug}</span>
+          </a>
+          <div className="flex items-center gap-2">
+            <div id="btnLang"><LanguageToggle isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" /></div>
+            <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">
+              {isAr ? 'العودة إلى المتجر' : 'Back to store'}
+            </a>
           </div>
         </div>
       </header>
