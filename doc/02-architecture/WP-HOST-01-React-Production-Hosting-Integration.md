@@ -1,14 +1,14 @@
 # WP-HOST-01 — React Production Hosting Integration
 
-**Status:** Approved Specification — Implementation Not Started  
+**Status:** Partially Verified (Implemented & Locally Verified Post-Sync; Pre-Sync CI Passed — Post-Sync CI Pending Push)  
 **Date:** 2026-12-13  
 **Owner / Approver:** Project Owner (architecture and specification approved)  
-**Baseline:** `main` @ `db51cc985b2d8e2005aa33350a1f25cd01b3375b`  
+**Baseline:** `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (reconciled into `feature/wp-host-01-react-publish-artifact` at `f8b6b7d` + local closure updates)  
 **Related ADRs:** [ADR-007](./adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md), [ADR-FE-001](./adr/ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md)  
 **Related Contract:** [Frontend Hosting and Routing Contract](./Frontend-Hosting-and-Routing-Contract.md)  
 **Engineering Methodology:** RetailFlow Engineering Methodology v1.5
 
-> هذه الوثيقة مواصفات تنفيذ معتمدة وليست دليلاً على أن التنفيذ قد تم. لا يوجد ضمن هذا العمل تغيير في كود المنتج أو CI. لا يُغلق WP-HOST-01 إلا بعد اجتياز معايير القبول على Release Artifact فعلي.
+> **تحديث الحالة (2026-12-13 — `Partially Verified`):** تم تنفيذ `scripts/publish-product.ps1` و`scripts/PublishProduct.Validation.psm1` و`scripts/tests/Test-PublishProduct.ps1` و`PublishedArtifactIntegrationTests` وربط `.github/workflows/ci.yml` على فرع `feature/wp-host-01-react-publish-artifact`. نجح CI قبل المزامنة على `2b73f05` (Run `49116285117`)، ثم دُفع `origin/main` (`b99b7f9`) إلى الفرع (`f8b6b7d`) وتم التحقق محلياً على Windows PowerShell 5.1 (`Test-PublishProduct.ps1` `9/9`، `publish-product.ps1` `130` ملفاً / `91,268,981` بايت، `PublishedArtifactIntegrationTests` `1/1` على `(localdb)\MSSQLLocalDB`، وفحص Playwright). يظل تشغيل CI الجديد بعد المزامنة معلقاً حتى دفع التحديثات.
 
 ## 1. Objective
 
@@ -283,3 +283,13 @@ Remove duplicated orchestration only where behavior remains identical. Keep the 
 | OPEN-PERF-01 | Establish production bundle/transfer-size and cache-performance baselines from the assembled artifact | Performance verification work package |
 
 **Closure rule:** WP-HOST-01 is complete only after the publish script, artifact verification, Product Host HTTP tests, CI artifact, and independent diff review all pass. Merely creating `wwwroot/` or seeing `GET /` succeed on Vite does not close this package.
+
+## 14. Post-Sync Verification Evidence (2026-12-13)
+
+- **Pre-sync PR CI (`2b73f052aff58b3997bcfeb07ac287c2e96e8af6`):** `RetailFlow CI` Run [`49116285117`](https://github.com/ayhm325/RetailFlow/actions/runs/49116285117) passed (`windows-powershell-51-publish`, `publish-product-artifact`, `Build, SQL Integration & Playwright E2E`, `SQL Integration Shard 1/2/3`, `Frontend Quality Gates`, `CodeQL`). This run preceded the merge of `origin/main` (`b99b7f96c2f09b0fa2fd86bdf20185de28d27862`).
+- **Post-sync local verification (after merge commit `f8b6b7d` on Windows PowerShell `5.1.29683.1000`, Node `v24.22.1`, npm `11.19.1`, .NET SDK `10.0.404`):**
+  - `.\scripts\tests\Test-PublishProduct.ps1`: **9/9 passed** (including `javascript:` scheme and backslash path regression checks, plus isolated nested-junction `Remove-Item -Recurse` PoC).
+  - `.\scripts\publish-product.ps1` (invoked from `$env:TEMP`): **succeeded** — `Frontend files: 60` (`2,055,558` bytes), `Publish files: 130` (`91,268,981` bytes) at `artifacts/publish/RetailFlow.Api/`.
+  - `PublishedArtifactIntegrationTests`: **1/1 passed** against disposable `(localdb)\MSSQLLocalDB`.
+  - Local Playwright smoke test against published `RetailFlow.Api.dll` (`http://127.0.0.1:56199`): `GET /` (`200`, `no-store`), `/s/nexacore` (`200`, `no-store`), `/brand/nexacore/logo-compact.svg` (`200`, `image/svg+xml`), and 23 hashed JS/CSS/brand asset requests (`200`), `pageErrors: []`, `failedRequests: []` (`503` API console logs from unseeded disposable DB).
+- **Pending for full `Verified` closure:** Push post-sync commits to `origin/feature/wp-host-01-react-publish-artifact` and verify the resulting PR #46 CI run and uploaded `retailflow-product-host-publish-<sha>` artifact.

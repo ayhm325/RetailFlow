@@ -1,8 +1,8 @@
 # Frontend Hosting and Routing Contract
 
-**Status:** Approved Architecture Contract — WP-HOST-01 implementation pending  
+**Status:** Approved Architecture Contract — WP-HOST-01 Partially Verified (Locally Verified Post-Sync; Post-Sync CI Pending Push)  
 **Date:** 2026-12-13  
-**Baseline:** `main` @ `db51cc985b2d8e2005aa33350a1f25cd01b3375b`  
+**Baseline:** `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (reconciled in `feature/wp-host-01-react-publish-artifact` @ `f8b6b7d`)  
 **Architecture authority:** [ADR-007](./adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md) and [ADR-FE-001](./adr/ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md)  
 **Implementation specification:** [WP-HOST-01](./WP-HOST-01-React-Production-Hosting-Integration.md)
 
@@ -25,7 +25,7 @@ ASP.NET Core Product Host
 
 React source remains under `web/`. Production build output is assembled into the Product Host publish artifact under `wwwroot/`. The source tree must not become the destination for generated production files.
 
-**Important status distinction:** Same-Origin is an accepted architecture decision. The build/publish integration is approved for implementation but is not implemented or verified at this baseline.
+**Important status distinction:** Same-Origin is an accepted architecture decision. The build/publish integration (`scripts/publish-product.ps1`, `PublishedArtifactIntegrationTests`, and `.github/workflows/ci.yml`) is implemented and locally verified after merging `origin/main` (`b99b7f9`), with pre-sync CI Run `49116285117` passed and post-sync CI pending push (`Partially Verified`).
 
 ## 2. Current Runtime Routing Contract
 

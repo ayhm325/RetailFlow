@@ -1,8 +1,8 @@
 # خط أساس المستودع
 
-> **تحديث 2026-12-13:** حُدّث هذا الخط الأساسي ليعكس الحالة الفعلية لفرع `main` عند Commit `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4` (بعد دمج PR `#41`).
+> **تحديث 2026-12-13 (`feature/wp-host-01-react-publish-artifact`):** حُدّثت الأرقام لتعكس دمج `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` وإضافة حزمة `WP-HOST-01` (`scripts/publish-product.ps1` و`PublishProduct.Validation.psm1` و`Test-PublishProduct.ps1` و`PublishedArtifactIntegrationTests.cs` ووظيفتي CI).
 
-**المرجع:** `main` عند `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4`، تاريخ التحديث `2026-12-13`.
+**المرجع:** `feature/wp-host-01-react-publish-artifact` (بعد دمج `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862`)، تاريخ التحديث `2026-12-13`.
 
 ## ملخص التكوين
 
@@ -25,7 +25,7 @@
 
 هذه أرقام متحققة من شجرة المستودع ونتائج البناء/الاختبار في Release عند baseline المحدد:
 
-- **Tracked files (`git ls-files`):** `784` ملفاً متعقباً (منها `85` ملفاً ضمن `doc/` و`263` ملفاً ضمن `web/` قبل تنظيف ملفات المراجعة الزائدة).
+- **Tracked files (`git ls-files`):** `763` ملفاً متعقباً (منها `84` ملفاً ضمن `doc/` و`8` ملفات ضمن `scripts/`).
 - **مشاريع Product Host والاختبارات (في `RetailFlow.slnx`):** 6 مشاريع (`4` في `src/` و`2` في `tests/`).
 - **ملفات `src/`:**
   - `RetailFlow.Domain`: `26` ملفاً
@@ -34,7 +34,7 @@
   - `RetailFlow.Api`: `31` ملفاً
 - **ملفات `tests/`:**
   - `RetailFlow.Domain.UnitTests`: `9` ملفات (`59` اختباراً)
-  - `RetailFlow.Api.IntegrationTests`: `63` ملفاً (`545` اختباراً)
+  - `RetailFlow.Api.IntegrationTests`: `64` ملفاً (بما فيها `PublishedArtifactIntegrationTests.cs`؛ `545` اختبار شرائح + `1` اختبار `PublishedArtifactIntegrationTests`)
 - **الحزم الأساسية (`*.csproj`):**
   - `RetailFlow.Api`: `Microsoft.AspNetCore.OpenApi` (`10.0.16`), `Microsoft.EntityFrameworkCore.Design` (`10.0.16`)
   - `RetailFlow.Infrastructure`: `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` (`10.0.16`), `Microsoft.AspNetCore.Identity.EntityFrameworkCore` (`10.0.16`), `Microsoft.EntityFrameworkCore.SqlServer` (`10.0.16`), `StackExchange.Redis` (`3.5.0`)
@@ -65,7 +65,7 @@ experiments/
 - `RetailFlow.slnx`: الحل الأساسي، يضم أربعة مشاريع إنتاجية ومشروعَي اختبار.
 - `global.json`: يحدد SDK (`10.0.404`, `rollForward: latestPatch`).
 - **CI Workflows:**
-  - `.github/workflows/ci.yml`: يبني المنتج والتجارب، يفحص NuGet (`0` ثغرات)، يطبّق `27` migration، يتحقق من Coverage Guard عبر `scripts/ci-shard-filters.sh`، ويشغّل اختبارات الوحدة، والتجارب، و**3 Matrix Shards** متوازية لاختبارات التكامل (`545` اختباراً)، و`Frontend Quality Gates`.
+  - `.github/workflows/ci.yml`: يبني المنتج والتجارب، يفحص NuGet (`0` ثغرات)، يطبّق الترحيلات، يتحقق من Coverage Guard عبر `scripts/ci-shard-filters.sh` (مع استثناء `PublishedArtifactIntegrationTests` من الشرائح الثلاث)، ويشغّل اختبارات الوحدة، والتجارب، و**3 Matrix Shards** متوازية لاختبارات التكامل، و`Frontend Quality Gates`، ثم وظيفتي `windows-powershell-51-publish` و`publish-product-artifact` عبر `scripts/publish-product.ps1`.
   - `.github/workflows/security-supply-chain.yml`: فحوصات أمان سلسلة التوريد (Gitleaks, CycloneDX SBOM للـ Backend وWeb, `npm audit`, CodeQL C# وJS/TS).
 - `src/RetailFlow.Api/appsettings.json`: إعدادات Logging فقط؛ لا يحتوي `AllowedHosts` أو connection string.
 - `src/RetailFlow.Api/Properties/launchSettings.json`: Development profile على `https://localhost:56062` و`http://localhost:56063`.

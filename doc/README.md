@@ -1,10 +1,10 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
-**الإصدار:** 1.3.1 (Same-Origin Hosting Decision Documentation)\
+**الإصدار:** 1.3.2 (Same-Origin Hosting Implementation & Post-Sync Verification)\
 **تاريخ التحديث:** 2026-12-13
 **المستودع:** https://github.com/ayhm325/RetailFlow  
-**المرجع الحالي لهذا التحديث:** فرع `main` عند `db51cc985b2d8e2005aa33350a1f25cd01b3375b` (بعد دمج PR `#42`).
-**حالة هذا التحديث:** ADR-FE-001 وWP-HOST-01 معتمدان كقرار ومواصفات؛ التنفيذ لم يبدأ.
+**المرجع الحالي لهذا التحديث:** فرع `feature/wp-host-01-react-publish-artifact` بعد دمج `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (PR `#46`).
+**حالة هذا التحديث:** `ADR-FE-001` معتمد؛ `WP-HOST-01` في حالة **`Partially Verified`** (تم التنفيذ والتحقق المحلي بعد المزامنة؛ تشغيل CI ما بعد المزامنة معلق على الدفع).
 
 > هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `db51cc9`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
@@ -111,11 +111,11 @@ doc/
     └── Standards-and-References.md
 ```
 
-## تحديث 2026-12-13 — Same-Origin Production Hosting
+## تحديث 2026-12-13 — Same-Origin Production Hosting (`WP-HOST-01` — `Partially Verified`)
 
-تم اعتماد اتجاه Same-Origin Hosting وتوثيق حزمة `WP-HOST-01` على `main` عند `db51cc985b2d8e2005aa33350a1f25cd01b3375b`. هذا تحديث محدد النطاق: **المعمارية والمواصفات معتمدة، لكن بناء/تجميع Release Artifact والتنفيذ والاختبارات ما زالت غير منفذة**.
+تم تنفيذ حزمة `WP-HOST-01` على فرع `feature/wp-host-01-react-publish-artifact` (PR `#46`)، ودمج أحدث `main` (`b99b7f96c2f09b0fa2fd86bdf20185de28d27862`) في الفرع (`f8b6b7d`). نجح CI قبل المزامنة على `2b73f05` (Run `49116285117` شاملةً `windows-powershell-51-publish` و`publish-product-artifact`)، وتم التحقق محلياً بعد المزامنة على Windows PowerShell `5.1.29683.1000` (`Test-PublishProduct.ps1` `9/9`، و`publish-product.ps1` `60` ملف واجهة / `130` ملف نشر / `91,268,981` بايت، و`PublishedArtifactIntegrationTests` `1/1` على `(localdb)\MSSQLLocalDB`، وفحص Playwright). يظل تشغيل CI الجديد بعد المزامنة مطلوباً لإغلاق الحالة إلى `Verified`.
 
-القرار يثبت فصل مصدر React عن ملفات الإنتاج، ويحدد تجميع `web/dist` داخل `wwwroot` في مجلد النشر، مع الإبقاء على `UseStaticFiles` في هذه المرحلة. لا يتضمن توسيع CSP أو تغيير API أو Authentication/CSRF أو قاعدة البيانات أو نشر التطبيق.
+القرار يثبت فصل مصدر React عن ملفات الإنتاج، ويحدد تجميع `web/dist` داخل `wwwroot` في مجلد النشر `artifacts/publish/RetailFlow.Api/`، مع الإبقاء على `UseStaticFiles` في هذه المرحلة. لا يتضمن توسيع CSP أو تغيير API أو Authentication/CSRF أو قاعدة البيانات أو نشر التطبيق.
 
 **حدود دليل CI:** التشغيل `49094358173` اكتمل بنجاح على commit `4a0c939d1490348db0cc0045a2b35b2b1881cb16` في فرع `feature/nexacore-storefront-catalog`، وليس على `main` عند `db51cc9`. لذلك لا يُستخدم كإثبات CI لهذا الـ baseline الأحدث.
 

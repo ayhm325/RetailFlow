@@ -1,9 +1,9 @@
 # ADR-FE-001: React Boundary and Same-Origin Hosting
 
-**Status:** Accepted — Owner Approved (2026-12-13); implementation pending  
+**Status:** Accepted — Owner Approved (2026-12-13); Partially Verified (Implemented & Locally Verified Post-Sync; Post-Sync CI Pending Push)  
 **Date:** 2026-12-13  
 **Owner / Approver:** Project Owner  
-**Baseline:** `main` @ `db51cc985b2d8e2005aa33350a1f25cd01b3375b`  
+**Baseline:** `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (reconciled in `feature/wp-host-01-react-publish-artifact` @ `f8b6b7d`)  
 **Related:** [ADR-007](./ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md), [WP-HOST-01](../WP-HOST-01-React-Production-Hosting-Integration.md), [Frontend Hosting and Routing Contract](../Frontend-Hosting-and-Routing-Contract.md)
 
 ## Context
@@ -124,4 +124,4 @@ Discard the generated `artifacts/publish/RetailFlow.Api/` artifact and revert on
 
 ## Approval Boundary
 
-This ADR approves the hosting architecture and implementation direction. It does **not** certify the integration as implemented, approve production deployment, approve a CSP change, or waive separate production-readiness gates.
+This ADR approves the hosting architecture and implementation direction. As of 2026-12-13 post-sync verification on `feature/wp-host-01-react-publish-artifact`, `scripts/publish-product.ps1`, `scripts/PublishProduct.Validation.psm1`, `scripts/tests/Test-PublishProduct.ps1`, `PublishedArtifactIntegrationTests`, and `.github/workflows/ci.yml` are implemented and locally verified (`Partially Verified` pending post-sync CI run on PR #46). It does **not** approve production deployment, approve a CSP change, or waive separate production-readiness gates.

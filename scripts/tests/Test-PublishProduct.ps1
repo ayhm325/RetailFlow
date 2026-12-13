@@ -116,6 +116,16 @@ try {
         Assert-RetailFlowFrontendOutput -Directory $dist | Out-Null
     }
 
+    Write-TestFile -Path (Join-Path $dist "index.html") -Content '<script type="module" src="javascript:alert(1)"></script>'
+    Assert-ExpectedFailure -Name "unsupported URL scheme" -ExpectedMessage "Unsupported URL scheme" -Action {
+        Assert-RetailFlowFrontendOutput -Directory $dist | Out-Null
+    }
+
+    Write-TestFile -Path (Join-Path $dist "index.html") -Content '<link rel="stylesheet" href="\assets\site.css">'
+    Assert-ExpectedFailure -Name "backslash asset path" -ExpectedMessage "Backslashes are not allowed" -Action {
+        Assert-RetailFlowFrontendOutput -Directory $dist | Out-Null
+    }
+
     Write-Host "All publish-output validation tests passed."
 }
 finally {
