@@ -7,7 +7,7 @@ function Get-RetailFlowHtmlAttributeValue {
     )
 
     $escapedName = [regex]::Escape($Name)
-    $pattern = "(?is)(?:^|\s)$escapedName\s*=\s*(?:""(?<double>[^""]*)""|'(?<single>[^']*)'|(?<bare>[^\s>]+))"
+    $pattern = '(?is)(?:^|\s)' + $escapedName + '\s*=\s*(?:"(?<double>[^"]*)"|''(?<single>[^'']*)''|(?<bare>[^\s>]+))'
     $match = [regex]::Match($Tag, $pattern)
 
     if (-not $match.Success) {
