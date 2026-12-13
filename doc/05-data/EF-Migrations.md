@@ -1,12 +1,12 @@
 # EF Core Migrations
 
 > [!NOTE]
-> **الحالة الموثقة:** Current / Implemented — `21` Migration في `src/RetailFlow.Infrastructure/Persistence/Migrations/`  
-> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+> **الحالة الموثقة:** Current / Implemented — `27` Migration في `src/RetailFlow.Infrastructure/Persistence/Migrations/`  
+> **التاريخ:** `2026-12-13` | **الفرع:** `main` | **Commit:** `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4`
 
 ---
 
-## 1. التسلسل الزمني الكامل للـ Migrations (21 ملفاً)
+## 1. التسلسل الزمني الكامل للـ Migrations (27 ملفاً)
 
 | # | اسم الملف (Exact Migration Name) | الغرض المرصود |
 |---|---|---|
@@ -31,6 +31,12 @@
 | 19 | `20261202081232_WP03_AddSessionAndUserForeignKeys.cs` | إضافة `IX_SessionTickets_UserId`, `IX_SessionTickets_StoreId` و3 مفاتيح أجنبية: `FK_SessionTickets_AspNetUsers_UserId` (`Cascade`), `FK_SessionTickets_Stores_StoreId` (`NoAction`), `FK_AspNetUsers_Stores_StoreId` (`Restrict`) |
 | 20 | `20261203122500_WP05M_AddCheckoutRequestOrderForeignKey.cs` | إضافة `FK_CheckoutRequests_Orders_StoreId_OrderId` (`Restrict`) والفهرس `IX_CheckoutRequests_StoreId_OrderId` |
 | 21 | `20261204191035_AddBackendIntegrityAndIndexes.cs` | إضافة `RowVersion` إلى `Stores`, `StoreSettings`, `Categories`, `Products`, `DeliveryZones`؛ توسيع `Orders.DeliveryZoneName` إلى `nvarchar(200)`؛ إضافة `AK_DeliveryZones_StoreId_Id` و4 قيود CHECK على `OrderStatusHistories` و5 فهارس (`IX_Orders_Pending_ReservationExpiresAtUtc_Id`, `IX_Orders_StoreId_CreatedAtUtc_Id`, `IX_Orders_StoreId_DeliveryZoneId`, `IX_OrderItems_StoreId_ProductId`, `IX_CheckoutRequests_ExpiresAtUtc_Id`) ومفتاحَي ربط (`FK_OrderItems_Products_StoreId_ProductId`, `FK_Orders_DeliveryZones_StoreId_DeliveryZoneId`) |
+| 22 | `20261207232633_WP03_AddMerchantInvitations.cs` | إنشاء جدول `MerchantInvitations` (`TokenHash`, `ExpiresAtUtc`, `AcceptedAtUtc`, `StoreId`, `InvitedByUserId`) |
+| 23 | `20261209200000_AddElectronicsCatalogTemplate.cs` | إضافة دعم شجرة الفئات (`ParentCategoryId`, `Description`, `ImageUrl`) ومواصفات المنتجات (`ProductSpecifications`) لقالب متجر الإلكترونيات |
+| 24 | `20261209213000_AddProductBrandAndSalePricing.cs` | إنشاء جدول `Brands` وإضافة `BrandId`, `CompareAtPrice`, `IsFeatured`, `Warranty` إلى `Products` |
+| 25 | `20261209220000_AddStorefrontCatalogCapabilities.cs` | إضافة `NameAr`, `IconKey` للفئات وفهارس العرض والتصفية للكتالوج العام |
+| 26 | `20261209233500_AddOrderCustomerPhoneForPublicTracking.cs` | إضافة `CustomerPhone` إلى `Orders` لدعم تتبع الطلبات العامة (`TrackPublicOrderAsync`) |
+| 27 | `20261213080241_AddMfaChallenges.cs` | إنشاء جدول `MfaChallenges` وفهارسه لدعم تحديات MFA القائمة على التوكن لـ `MerchantOwner` |
 
 كل migration لها ملف `.Designer.cs` مقابل، ويوجد `RetailFlowDbContextModelSnapshot.cs`.
 

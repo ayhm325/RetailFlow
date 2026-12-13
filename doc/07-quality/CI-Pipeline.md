@@ -1,13 +1,11 @@
 # GitHub Actions CI & Supply Chain Security Pipelines
 
-**آخر تحديث:** `2026-12-09` | **المصدر:** `RetailFlow-Audit.zip` (بلا `.git`; لا يمكن إثبات branch/HEAD)
+**آخر تحديث:** `2026-12-13` | **المرجع:** `main` @ `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4`
 
-**ملفات Workflows:**
+**ملفات Workflows والمساعدات:**
 - `.github/workflows/ci.yml` — `RetailFlow CI`
+- `scripts/ci-shard-filters.sh` — تعريف فلاتر الشرائح الثلاث (`SHARD1_FILTER`, `SHARD2_FILTER`, `SHARD3_FILTER`)
 - `.github/workflows/security-supply-chain.yml` — `Supply Chain Security`
-
-> [!WARNING]
-> **Historical mapping snapshot — not a current-main compliance count.** This matrix was mapped to `feature/wp-b-supply-chain` / the 2026-12-04 evidence set. The current product baseline is `main` @ `7c6ebd4ed24c3358083140a1adc85f615a93e960` and includes the React/TypeScript client in `web/`. Reconcile applicability, evidence, tests, and CI run IDs against the current baseline before reusing any counts or marking requirements Verified. The current findings and remediation order are in [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md).
 
 ## 1. Triggers, Permissions & Concurrency
 
@@ -22,53 +20,49 @@
 
 ```mermaid
 flowchart LR
-    T["Trigger: push (main, feature/**), PR (main), workflow_dispatch"] --> CI["ci.yml: build-and-test (ubuntu-24.04)"]
+    T["Trigger: push (main, feature/**), PR (main), workflow_dispatch"] --> CI_Build["ci.yml: build-and-test"]
+    T --> CI_Shards["ci.yml: integration-shards (matrix 1..3)"]
+    T --> FE_QG["ci.yml: frontend-quality-gates"]
+    FE_QG --> FE_E2E["ci.yml: frontend-e2e (Playwright)"]
     T --> SC["security-supply-chain.yml"]
 
-    subgraph CI_Steps["RetailFlow CI"]
+    subgraph CI_Build_Steps["build-and-test (ubuntu-24.04)"]
         C1["Checkout & Serena Guard"] --> C2["SQL Server 2022 Container"]
-        C2 --> C3["Setup .NET (global.json) & NuGet Cache"]
-        C3 --> C4["Restore Locked & Build Product Host (Release)"]
-        C4 --> C5["NuGet Vulnerability Scan (JSON)"]
-        C5 --> C6["Build Experiments & Apply EF Migrations"]
-        C6 --> C7["Domain Unit Tests (Release)"]
-        C7 --> C8["Integration Tests: Coverage Guard + 3 Parallel Shards"]
-        C8 --> C9["Experiments Tests & Playwright E2E"]
-        C9 --> C10["Upload ci-test-diagnostics & Stop SQL"]
+        C2 --> C3["Setup .NET & Restore Locked (10.0.16)"]
+        C3 --> C4["Build Product Host & NuGet Vuln Scan"]
+        C4 --> C5["Build Spikes & Apply 27 EF Migrations"]
+        C5 --> C6["Domain Unit Tests (59) + Shard Coverage Guard"]
+        C6 --> C7["IdentitySpike, SessionTransportSpike & Playwright Tests"]
     end
 
-    CI --> C1
-
-    subgraph SC_Jobs["Supply Chain Security"]
-        S1["secret-scan (Gitleaks)"]
-        S2["sbom (CycloneDX .NET src)"]
-        S3["web-sbom (npm audit + CycloneDX web)"]
-        S4["codeql C# + CodeQL JavaScript/TypeScript"]
-        S5["dependency-review (PR only)"]
+    subgraph CI_Shard_Steps["integration-shards (3 Parallel Runners)"]
+        M1["Each shard: own SQL Server 2022 + scripts/ci-shard-filters.sh"] --> M2["dotnet test --blame-hang-timeout 60s -- xUnit.ParallelizeTestCollections=false"]
     end
-
-    SC --> S1
-    SC --> S2
-    SC --> S3
-    SC --> S4
 ```
 
-## 3. تفاصيل `ci.yml` (`build-and-test` على `ubuntu-24.04`)
+## 3. تفاصيل `ci.yml`
 
-1. Checkout (`actions/checkout@v7.0.1`, مثبت على full commit SHA).
-2. التحقق من عدم تتبع `.serena/cache` أو `.serena/project.local.yml` في Git.
-3. تشغيل SQL Server 2022 container مؤقت (`mcr.microsoft.com/mssql/server:2022-latest`) على منفذ `1433` مع كلمة مرور SA عشوائية masked، وتصدير `RETAILFLOW_CONNECTION`، `ConnectionStrings__RetailFlow`، `RETAILFLOW_TEST_SQLSERVER_CONNECTION`، `RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433`، و`RETAILFLOW_IDENTITY_SPIKE_CONNECTION`.
-4. إعداد .NET SDK من `global.json` وتفعيل NuGet cache.
-5. `dotnet tool restore --tool-manifest experiments/IdentitySpike/dotnet-tools.json`.
-6. `dotnet restore RetailFlow.slnx --locked-mode` ثم `dotnet build RetailFlow.slnx --configuration Release --no-restore`.
-7. فحص ثغرات NuGet عبر `dotnet list RetailFlow.slnx package --vulnerable --include-transitive --format json` وإفشال البناء عند وجود أي ثغرة.
-8. بناء حلول التجارب (`IdentitySpike`، `SessionTransportSpike`، `SessionTransportSpike.Playwright`) في وضع `Release`.
-9. تطبيق EF Core migrations (`dotnet-ef database update`) لكل من `IdentitySpike` و`SessionTicketDbContext` و`RetailFlowDbContext`.
-10. تثبيت Playwright Chromium وOS dependencies (`playwright.ps1 install --with-deps chromium`).
-11. تشغيل `RetailFlow.Domain.UnitTests` في وضع `Release`.
-12. تشغيل `RetailFlow.Api.IntegrationTests` في **3 shards متوازية** بعد التحقق عبر Coverage Guard (`--list-tests`) من تطابق اتحاد الشرائح مع القائمة الكاملة دون تكرار أو نقص.
-13. تشغيل اختبارات `IdentitySpike` و`SessionTransportSpike` و`SessionTransportSpike.PlaywrightTests`.
-14. رفع `ci-test-diagnostics` (TRX، `console.log`، وPlaywright artifacts) عند `always()` وإزالة حاوية SQL عند `always()`.
+### أ. `build-and-test` (`ubuntu-24.04`)
+1. Checkout (`actions/checkout@v7.0.1`, مثبت على full commit SHA) والتحقق من عدم تتبع `.serena/cache` أو `.serena/project.local.yml`.
+2. تشغيل SQL Server 2022 container مؤقت (`mcr.microsoft.com/mssql/server:2022-latest`) على منفذ `1433` وتصدير متغيرات الاتصال الموثقة.
+3. إعداد .NET SDK من `global.json` وتفعيل NuGet cache واستعادة أدوات `experiments/IdentitySpike/dotnet-tools.json`.
+4. `dotnet restore RetailFlow.slnx --locked-mode` ثم `dotnet build RetailFlow.slnx --configuration Release --no-restore`.
+5. فحص ثغرات NuGet عبر `dotnet list RetailFlow.slnx package --vulnerable --include-transitive --format json` (يجب أن يعيد `0` ثغرات).
+6. بناء حلول التجارب (`IdentitySpike`, `SessionTransportSpike`, `SessionTransportSpike.Playwright`) وتطبيق EF Core migrations (`dotnet-ef database update`) على SQL Server.
+7. تثبيت Playwright Chromium وتشغيل `RetailFlow.Domain.UnitTests` (`59/59`).
+8. التحقق عبر **Coverage Guard** (`--list-tests` مع `scripts/ci-shard-filters.sh`) من تطابق اتحاد الشرائح الثلاث (`545` اختبار تكامل) مع القائمة الكاملة دون تكرار أو نقص.
+9. تشغيل اختبارات `IdentitySpike` و`SessionTransportSpike` و`SessionTransportSpike.PlaywrightTests`، ورفع `ci-test-diagnostics`.
+
+### ب. `integration-shards` (Matrix `[1, 2, 3]` على 3 Runners منفصلة)
+- كل Shard (`1`, `2`, `3`) يعمل على Runner مستقل وحاوية SQL Server 2022 مستقلة لمنع اختناق الموارد.
+- ينفذ `dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 60s --filter "$FILTER" -- xUnit.ParallelizeTestCollections=false`.
+- يرفع diagnostics خاصة بكل Shard عند `always()` (`ci-integration-shard-<n>-diagnostics`).
+
+### ج. `frontend-quality-gates` و`frontend-e2e`
+- `frontend-quality-gates`: `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` داخل `web/`.
+- `frontend-e2e`: يعتمد على `frontend-quality-gates` ويُشغَّل عند تفعيل `PLAYWRIGHT_E2E_ENABLED` في متغيرات المستودع.
+
+> **آخر تحقق فعلي:** Run `49094358173` (`2026-12-13`، `7m 27s`) اجتاز `build-and-test` (`2m 52s`) و`frontend-quality-gates` (`49s`) والـ 3 `integration-shards` (`5m 7s`, `4m 27s`, `7m 27s`) بنجاح كامل.
 
 ## 4. تفاصيل `security-supply-chain.yml` (على `ubuntu-24.04`)
 
