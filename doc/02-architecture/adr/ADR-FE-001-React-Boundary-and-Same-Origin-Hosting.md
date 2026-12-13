@@ -1,9 +1,9 @@
 # ADR-FE-001: React Boundary and Same-Origin Hosting
 
-**Status:** Accepted — Owner Approved (2026-12-13); implementation pending  
+**Status:** Accepted — Owner Approved (2026-12-13); WP-HOST-01 implementation verified by local tests and post-sync GitHub CI  
 **Date:** 2026-12-13  
 **Owner / Approver:** Project Owner  
-**Baseline:** `main` @ `db51cc985b2d8e2005aa33350a1f25cd01b3375b`  
+**Baseline:** `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862`; implementation verified on `feature/wp-host-01-react-publish-artifact` @ `b15fa46db6898122cc3c7f97a42ddf466245e01e`  
 **Related:** [ADR-007](./ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md), [WP-HOST-01](../WP-HOST-01-React-Production-Hosting-Integration.md), [Frontend Hosting and Routing Contract](../Frontend-Hosting-and-Routing-Contract.md)
 
 ## Context
@@ -124,4 +124,4 @@ Discard the generated `artifacts/publish/RetailFlow.Api/` artifact and revert on
 
 ## Approval Boundary
 
-This ADR approves the hosting architecture and implementation direction. It does **not** certify the integration as implemented, approve production deployment, approve a CSP change, or waive separate production-readiness gates.
+This ADR approves the hosting architecture and implementation direction. `WP-HOST-01` is implemented and verified locally and by post-sync GitHub CI on commit `b15fa46` (Push Run `49120550361`; PR Run `49120553963`), with the Product Host publish artifact uploaded successfully. The separate Frontend Browser E2E & Axe-Core CI job was skipped by its repository-variable condition; the local published-host Playwright smoke test passed. This ADR does **not** approve production deployment, approve a CSP change, or waive separate production-readiness gates.

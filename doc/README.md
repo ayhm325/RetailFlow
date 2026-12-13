@@ -1,12 +1,12 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
-**الإصدار:** 1.3.1 (Same-Origin Hosting Decision Documentation)\
+**الإصدار:** 1.3.2 (Same-Origin Hosting Implementation & Post-Sync Verification)\
 **تاريخ التحديث:** 2026-12-13
 **المستودع:** https://github.com/ayhm325/RetailFlow  
-**المرجع الحالي لهذا التحديث:** فرع `main` عند `db51cc985b2d8e2005aa33350a1f25cd01b3375b` (بعد دمج PR `#42`).
-**حالة هذا التحديث:** ADR-FE-001 وWP-HOST-01 معتمدان كقرار ومواصفات؛ التنفيذ لم يبدأ.
+**المرجع الحالي لهذا التحديث:** فرع `feature/wp-host-01-react-publish-artifact` عند commit `b15fa46db6898122cc3c7f97a42ddf466245e01e`، المبني على `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (PR `#46`).
+**حالة هذا التحديث:** `ADR-FE-001` معتمد؛ `WP-HOST-01` في حالة **`Verified`** بعد نجاح التحقق المحلي وPush/PR CI بعد المزامنة ورفع publish artifact. وظيفة Frontend Browser E2E & Axe-Core كانت `Skipped` بشرط تفعيل منفصل، مع نجاح Playwright smoke المحلي للـ publish output.
 
-> هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `db51cc9`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
+> هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` مع تحقق التنفيذ على `b15fa46db6898122cc3c7f97a42ddf466245e01e`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
 ## كيف تستخدم الحزمة؟
 
@@ -111,13 +111,13 @@ doc/
     └── Standards-and-References.md
 ```
 
-## تحديث 2026-12-13 — Same-Origin Production Hosting
+## تحديث 2026-12-13 — Same-Origin Production Hosting (`WP-HOST-01` — `Verified`)
 
-تم اعتماد اتجاه Same-Origin Hosting وتوثيق حزمة `WP-HOST-01` على `main` عند `db51cc985b2d8e2005aa33350a1f25cd01b3375b`. هذا تحديث محدد النطاق: **المعمارية والمواصفات معتمدة، لكن بناء/تجميع Release Artifact والتنفيذ والاختبارات ما زالت غير منفذة**.
+تم تنفيذ حزمة `WP-HOST-01` على فرع `feature/wp-host-01-react-publish-artifact` (PR `#46`) بعد دمج `main` (`b99b7f96c2f09b0fa2fd86bdf20185de28d27862`). التحقق المحلي بعد المزامنة نجح على Windows PowerShell `5.1.29683.1000` (`Test-PublishProduct.ps1` `9/9`، `publish-product.ps1` `60` ملف واجهة / `130` ملف نشر، و`PublishedArtifactIntegrationTests` `1/1` على LocalDB، وفحص Playwright ضد الـ publish output). كما نجح Push CI Run `49120550361` وPR CI Run `49120553963` على `b15fa46db6898122cc3c7f97a42ddf466245e01e`، بما فيها SQL Integration Shards الثلاثة وFrontend Quality Gates وWindows PowerShell 5.1 وPublish Artifact verification. تم رفع artifact بحجم أرشيف `30,965,965` bytes وSHA-256 `bdb9021ec75185b15dc33600e486390f1ed02ffa4fff71e707208d0d99f0487f`. وظيفة Frontend Browser E2E & Axe-Core كانت `Skipped` بشرط التفعيل، بينما نجح Playwright smoke المحلي. لا يشمل ذلك نشر Production أو اعتماد Gate E.
 
-القرار يثبت فصل مصدر React عن ملفات الإنتاج، ويحدد تجميع `web/dist` داخل `wwwroot` في مجلد النشر، مع الإبقاء على `UseStaticFiles` في هذه المرحلة. لا يتضمن توسيع CSP أو تغيير API أو Authentication/CSRF أو قاعدة البيانات أو نشر التطبيق.
+القرار يثبت فصل مصدر React عن ملفات الإنتاج، ويحدد تجميع `web/dist` داخل `wwwroot` في مجلد النشر `artifacts/publish/RetailFlow.Api/`، مع الإبقاء على `UseStaticFiles` في هذه المرحلة. لا يتضمن توسيع CSP أو تغيير API أو Authentication/CSRF أو قاعدة البيانات أو نشر التطبيق.
 
-**حدود دليل CI:** التشغيل `49094358173` اكتمل بنجاح على commit `4a0c939d1490348db0cc0045a2b35b2b1881cb16` في فرع `feature/nexacore-storefront-catalog`، وليس على `main` عند `db51cc9`. لذلك لا يُستخدم كإثبات CI لهذا الـ baseline الأحدث.
+**حدود دليل CI:** التشغيل `49094358173` دليل تاريخي على فرع `feature/nexacore-storefront-catalog` فقط. أما إثبات WP-HOST-01 الحالي فهو Push Run `49120550361` وPR Run `49120553963` على commit `b15fa46db6898122cc3c7f97a42ddf466245e01e`.
 
 ## تحديث 2026-12-09
 
