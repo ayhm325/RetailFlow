@@ -1,8 +1,8 @@
 # Frontend Hosting and Routing Contract
 
-**Status:** Approved Architecture Contract — WP-HOST-01 Partially Verified (Locally Verified Post-Sync; Post-Sync CI Pending Push)  
+**Status:** Approved Architecture Contract — WP-HOST-01 Verified (post-sync CI and publish artifact passed; Frontend Browser E2E/Axe-Core remains separately gated)  
 **Date:** 2026-12-13  
-**Baseline:** `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (reconciled in `feature/wp-host-01-react-publish-artifact` @ `f8b6b7d`)  
+**Baseline:** `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862`; implementation verified on `feature/wp-host-01-react-publish-artifact` @ `b15fa46db6898122cc3c7f97a42ddf466245e01e`  
 **Architecture authority:** [ADR-007](./adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md) and [ADR-FE-001](./adr/ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md)  
 **Implementation specification:** [WP-HOST-01](./WP-HOST-01-React-Production-Hosting-Integration.md)
 
@@ -25,7 +25,7 @@ ASP.NET Core Product Host
 
 React source remains under `web/`. Production build output is assembled into the Product Host publish artifact under `wwwroot/`. The source tree must not become the destination for generated production files.
 
-**Important status distinction:** Same-Origin is an accepted architecture decision. The build/publish integration (`scripts/publish-product.ps1`, `PublishedArtifactIntegrationTests`, and `.github/workflows/ci.yml`) is implemented and locally verified after merging `origin/main` (`b99b7f9`), with pre-sync CI Run `49116285117` passed and post-sync CI pending push (`Partially Verified`).
+**Implementation status:** Same-Origin remains the accepted architecture decision. The build/publish integration (`scripts/publish-product.ps1`, `PublishedArtifactIntegrationTests`, and `.github/workflows/ci.yml`) is implemented and verified locally and by post-sync GitHub CI on `b15fa46` (Push Run `49120550361`; PR Run `49120553963`). The publish artifact was uploaded successfully. The separate Frontend Browser E2E & Axe-Core job was skipped by its repository-variable condition; a local Playwright smoke test against the published Product Host passed.
 
 ## 2. Current Runtime Routing Contract
 
@@ -74,7 +74,7 @@ The code can serve the SPA when a valid index and its static assets exist in the
 
 ### 3.2 Required publish sequence
 
-The canonical entry point is `scripts/publish-product.ps1` (to be created by WP-HOST-01):
+The implemented canonical entry point is `scripts/publish-product.ps1`:
 
 1. Run `npm ci` in `web/`.
 2. Run `npm run build` in `web/`; output is `web/dist/`.
@@ -158,7 +158,7 @@ The current `ProductHostIntegrationTests.StaticFilesAndSpaFallback_WorkWhenIndex
 | Topic | Status / owner |
 |---|---|
 | Same-Origin topology | Accepted — ADR-007 |
-| React-to-Product-Host publish integration | Approved design; WP-HOST-01 implementation pending |
+| React-to-Product-Host publish integration | Implemented and verified by WP-HOST-01; see final CI and artifact evidence in the work-package record |
 | Remote image source policy / CSP `img-src` | Separate decision — WP-CSP-01 |
 | Store Logo Domain validation | Separate decision — WP-LOGO-01 |
 | CodeQL DOM alerts | Separate evidence-based investigation — WP-CODEQL-IMG-01 |

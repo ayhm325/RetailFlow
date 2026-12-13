@@ -1,8 +1,8 @@
 # خط أساس المستودع
 
-> **تحديث 2026-12-13 (`feature/wp-host-01-react-publish-artifact`):** حُدّثت الأرقام لتعكس دمج `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` وإضافة حزمة `WP-HOST-01` (`scripts/publish-product.ps1` و`PublishProduct.Validation.psm1` و`Test-PublishProduct.ps1` و`PublishedArtifactIntegrationTests.cs` ووظيفتي CI).
+> **تحديث 2026-12-13 (`feature/wp-host-01-react-publish-artifact` @ `b15fa46db6898122cc3c7f97a42ddf466245e01e`):** حُدّثت الأرقام لتعكس `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` وإضافة حزمة `WP-HOST-01`. نجح Push CI Run `49120550361` وPR CI Run `49120553963`، وتم رفع publish artifact لهذا الـ commit.
 
-**المرجع:** `feature/wp-host-01-react-publish-artifact` (بعد دمج `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862`)، تاريخ التحديث `2026-12-13`.
+**المرجع:** `feature/wp-host-01-react-publish-artifact` @ `b15fa46db6898122cc3c7f97a42ddf466245e01e` (بعد دمج `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862`)، تاريخ التحديث `2026-12-13`.
 
 ## ملخص التكوين
 

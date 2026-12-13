@@ -1,14 +1,14 @@
 # WP-HOST-01 — React Production Hosting Integration
 
-**Status:** Partially Verified (Implemented & Locally Verified Post-Sync; Pre-Sync CI Passed — Post-Sync CI Pending Push)  
+**Status:** Verified (post-sync local verification, successful GitHub CI, uploaded publish artifact, and independent diff review)  
 **Date:** 2026-12-13  
 **Owner / Approver:** Project Owner (architecture and specification approved)  
-**Baseline:** `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (reconciled into `feature/wp-host-01-react-publish-artifact` at `f8b6b7d` + local closure updates)  
+**Baseline:** `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862`; verified implementation head `feature/wp-host-01-react-publish-artifact` @ `b15fa46db6898122cc3c7f97a42ddf466245e01e`  
 **Related ADRs:** [ADR-007](./adr/ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md), [ADR-FE-001](./adr/ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md)  
 **Related Contract:** [Frontend Hosting and Routing Contract](./Frontend-Hosting-and-Routing-Contract.md)  
 **Engineering Methodology:** RetailFlow Engineering Methodology v1.5
 
-> **تحديث الحالة (2026-12-13 — `Partially Verified`):** تم تنفيذ `scripts/publish-product.ps1` و`scripts/PublishProduct.Validation.psm1` و`scripts/tests/Test-PublishProduct.ps1` و`PublishedArtifactIntegrationTests` وربط `.github/workflows/ci.yml` على فرع `feature/wp-host-01-react-publish-artifact`. نجح CI قبل المزامنة على `2b73f05` (Run `49116285117`)، ثم دُفع `origin/main` (`b99b7f9`) إلى الفرع (`f8b6b7d`) وتم التحقق محلياً على Windows PowerShell 5.1 (`Test-PublishProduct.ps1` `9/9`، `publish-product.ps1` `130` ملفاً / `91,268,981` بايت، `PublishedArtifactIntegrationTests` `1/1` على `(localdb)\MSSQLLocalDB`، وفحص Playwright). يظل تشغيل CI الجديد بعد المزامنة معلقاً حتى دفع التحديثات.
+> **تحديث الحالة (2026-12-13 — `Verified`):** تم تنفيذ مسار النشر والتحقق محلياً بعد دمج `main`، ثم نجح `RetailFlow CI` على commit النهائي `b15fa46db6898122cc3c7f97a42ddf466245e01e` في Push Run `49120550361` وPR Run `49120553963`. نجحت وظائف Windows PowerShell 5.1 وSQL Integration Shards الثلاثة وFrontend Quality Gates وتجميع Product Host artifact واختباره. تم رفع artifact باسم `retailflow-product-host-publish-b15fa46db6898122cc3c7f97a42ddf466245e01e` (30,965,965 bytes؛ SHA-256 `bdb9021ec75185b15dc33600e486390f1ed02ffa4fff71e707208d0d99f0487f`). وظيفة Frontend Browser E2E & Axe-Core كانت `Skipped` بسبب شرط تفعيل المتغير في GitHub؛ ويظل دليل WP-HOST-01 الخاص بتشغيل الـ publish output مغطى باختبار Playwright المحلي المسجل أدناه. لا يتضمن هذا الإغلاق نشر التطبيق إلى Production أو إغلاق Gate E.
 
 ## 1. Objective
 
@@ -62,7 +62,7 @@ The result proves that the Vite development host served its page and public asse
 
 ### 2.4 CI evidence boundary
 
-The repository documentation records a successful CI run on the pre-PR-42 history. That run is useful evidence for the then-current build/test gates, but it must not be presented as proof that the newer `main` baseline at `db51cc985b2d8e2005aa33350a1f25cd01b3375b` has itself passed a complete CI run. WP-HOST-01 must obtain its own CI artifact and run evidence after implementation.
+The initial investigation used the earlier `main` baseline at `db51cc985b2d8e2005aa33350a1f25cd01b3375b`, so older CI runs were not treated as proof for this work package. After reconciling the feature branch with `main` at `b99b7f96c2f09b0fa2fd86bdf20185de28d27862`, post-sync CI completed successfully on final commit `b15fa46db6898122cc3c7f97a42ddf466245e01e` (Push Run `49120550361`; PR Run `49120553963`) and uploaded the publish artifact.
 
 ## 3. Approved Architecture
 
@@ -292,4 +292,8 @@ Remove duplicated orchestration only where behavior remains identical. Keep the 
   - `.\scripts\publish-product.ps1` (invoked from `$env:TEMP`): **succeeded** — `Frontend files: 60` (`2,055,558` bytes), `Publish files: 130` (`91,268,981` bytes) at `artifacts/publish/RetailFlow.Api/`.
   - `PublishedArtifactIntegrationTests`: **1/1 passed** against disposable `(localdb)\MSSQLLocalDB`.
   - Local Playwright smoke test against published `RetailFlow.Api.dll` (`http://127.0.0.1:56199`): `GET /` (`200`, `no-store`), `/s/nexacore` (`200`, `no-store`), `/brand/nexacore/logo-compact.svg` (`200`, `image/svg+xml`), and 23 hashed JS/CSS/brand asset requests (`200`), `pageErrors: []`, `failedRequests: []` (`503` API console logs from unseeded disposable DB).
-- **Pending for full `Verified` closure:** Push post-sync commits to `origin/feature/wp-host-01-react-publish-artifact` and verify the resulting PR #46 CI run and uploaded `retailflow-product-host-publish-<sha>` artifact.
+- **Post-sync GitHub Actions CI:** Push Run [`49120550361`](https://github.com/ayhm325/RetailFlow/actions/runs/49120550361) and PR Run [`49120553963`](https://github.com/ayhm325/RetailFlow/actions/runs/49120553963) both completed with `success` for `b15fa46db6898122cc3c7f97a42ddf466245e01e`. The three SQL Integration Shards, Build/SQL Integration job, Frontend Quality Gates, Windows PowerShell 5.1 publish compatibility, and Product Host artifact assembly/HTTP verification all passed.
+- **Uploaded artifact:** `retailflow-product-host-publish-b15fa46db6898122cc3c7f97a42ddf466245e01e`; 30,965,965 bytes (GitHub artifact archive); SHA-256 `bdb9021ec75185b15dc33600e486390f1ed02ffa4fff71e707208d0d99f0487f`. [Push run and artifact](https://github.com/ayhm325/RetailFlow/actions/runs/49120550361).
+- **Browser E2E boundary:** `Frontend Browser E2E & Axe-Core (Playwright)` was skipped by its `PLAYWRIGHT_E2E_ENABLED` workflow condition. The local Playwright smoke test against the published `RetailFlow.Api.dll` passed for `/`, `/s/nexacore`, the public SVG, and 23 hashed JS/CSS/brand asset requests, with no page errors or failed asset requests. Its disposable database was intentionally unseeded, so API calls logged `503`; this smoke test is evidence for host/static-asset delivery, not business API behavior.
+- **Independent diff review:** Reviewed all 12 changed files in PR #46. No blocking implementation defect was identified. The branch is 20 commits ahead of `main` and 0 behind, with GitHub reporting it mergeable. No unresolved review threads or issue comments were present; Copilot's review could not run because of quota limitations.
+- **Closure:** HOST-AC-01 through HOST-AC-15 are supported by the local and CI evidence above. Production platform configuration, deployment, CSP/media policy, and performance work remain separate open items.
