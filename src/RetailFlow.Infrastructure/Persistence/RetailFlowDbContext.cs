@@ -62,6 +62,8 @@ public sealed class RetailFlowDbContext
 
     public DbSet<SessionTicket> SessionTickets => Set<SessionTicket>();
 
+    public DbSet<MfaChallenge> MfaChallenges => Set<MfaChallenge>();
+
     public DbSet<EmailCooldownReservation> EmailCooldownReservations => Set<EmailCooldownReservation>();
 
     public DbSet<EmailOutboxMessage> EmailOutboxMessages => Set<EmailOutboxMessage>();

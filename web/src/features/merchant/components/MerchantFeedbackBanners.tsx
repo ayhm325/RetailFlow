@@ -157,23 +157,54 @@ export function SectionErrorState({
   }
 
   if (error.status === 403) {
+    const code = error.code;
+    const isMfaError = code === 'MFA_SETUP_REQUIRED' || code === 'MFA_VERIFICATION_REQUIRED';
+    const isTenantMismatch = code === 'TENANT_MISMATCH';
+
+    const title =
+      code === 'MFA_SETUP_REQUIRED'
+        ? (isAr ? 'مطلوب تفعيل المصادقة الثنائية (MFA)' : 'MFA Enrollment Required')
+        : code === 'MFA_VERIFICATION_REQUIRED'
+          ? (isAr ? 'مطلوب إكمال التحقق الثنائي (TOTP)' : 'Two-Factor Verification Required')
+          : isTenantMismatch
+            ? (isAr ? 'غير مصرح بالوصول إلى بيانات هذا المتجر' : 'Access Forbidden for This Store')
+            : (isAr ? 'ليس لديك صلاحية تنفيذ هذا الإجراء' : 'Access Forbidden');
+
+    const description =
+      code === 'MFA_SETUP_REQUIRED'
+        ? (isAr
+            ? 'يتطلب حساب مالك المتجر تفعيل المصادقة الثنائية (TOTP) قبل الوصول إلى بيانات المتجر.'
+            : 'MerchantOwner accounts require TOTP MFA enrollment before accessing store data.')
+        : code === 'MFA_VERIFICATION_REQUIRED'
+          ? (isAr
+              ? 'يرجى إتمام التحقق الثنائي (TOTP) لتأكيد جلستك قبل الوصول إلى بيانات المتجر.'
+              : 'Please complete TOTP verification to access store data.')
+          : isTenantMismatch
+            ? (isAr
+                ? 'جلستك الحالية مرتبطة بمتجر آخر.'
+                : 'Your active session belongs to a different store tenant.')
+            : (isAr
+                ? 'حسابك الحالي لا يملك صلاحية مالك المتجر المطلوبة لهذا المورد.'
+                : 'Your account lacks the required MerchantOwner permission for this resource.');
+
     return (
       <div
         role="alert"
         className="rounded-[var(--radius-card)] border border-destructive/35 bg-destructive/10 p-5"
       >
-        <div className="flex items-start gap-3">
-          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
-          <div className="space-y-1">
-            <h3 className="font-semibold text-foreground">
-              {isAr ? 'غير مصرح بالوصول إلى بيانات هذا المتجر' : 'Access Forbidden for This Store'}
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              {isAr
-                ? 'جلستك الحالية مرتبطة بمتجر آخر أو لا تملك صلاحية مالك المتجر المطلوبة.'
-                : 'Your active session belongs to a different store tenant or lacks MerchantOwner permission.'}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
+            <div className="space-y-1">
+              <h3 className="font-semibold text-foreground">{title}</h3>
+              <p className="text-sm text-muted-foreground">{description}</p>
+            </div>
           </div>
+          {isMfaError && (
+            <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}>
+              {isAr ? 'إكمال المصادقة الثنائية' : 'Complete MFA'}
+            </Button>
+          )}
         </div>
       </div>
     );

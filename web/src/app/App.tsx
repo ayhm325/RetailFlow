@@ -182,6 +182,10 @@ function AppShell() {
             <StoreAuthPage
               slug={route.slug}
               previousStoreSlug={session.lastAuthenticatedSlug}
+              pendingMfaChallengeType={
+                session.mfaChallenge?.active ? session.mfaChallenge.mfaChallengeType : null
+              }
+              onMfaChallengeCleared={session.refresh}
               onLogoutFromSlug={session.logoutFromSlug}
               onAuthenticated={user => session.setUser(user)}
               onNavigate={navigate}
@@ -252,6 +256,7 @@ function AppShell() {
               section={route.section}
               store={session.store}
               user={session.user}
+              authStatus={session.authStatus}
               sessionLoading={session.loading}
               onRefreshStore={session.refresh}
               onNavigate={navigate}

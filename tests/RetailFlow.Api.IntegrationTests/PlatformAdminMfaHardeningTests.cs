@@ -698,25 +698,32 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             using var loginResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
-            // Restricted enrollment-only session is denied 403 on merchant endpoints
+            // Pre-authentication challenge must NOT issue an application session; merchant & /me endpoints return 401
             using var deniedOrders = await client.GetAsync($"/api/stores/{storeSlug}/merchant/orders");
-            Assert.Equal(HttpStatusCode.Forbidden, deniedOrders.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, deniedOrders.StatusCode);
 
-            // Complete 2FA setup + enable
-            using var setupResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/2fa/setup", new BeginTwoFactorSetupCommand(password));
+            // Complete 2FA setup + enable via the restricted challenge endpoints
+            using var setupResp = await client.PostAsync($"/api/stores/{storeSlug}/auth/mfa/enroll/setup", null);
             Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
             var secret = ExtractSecretFromUri((await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>())!.AuthenticatorUri);
             var code = ComputeTotp(secret, DateTimeOffset.UtcNow);
 
-            using var enableResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/2fa/enable", new EnableTwoFactorCommand(code));
+            using var enableResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/mfa/enroll/verify", new EnableTwoFactorCommand(code));
             Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
-            var recovery = await enableResp.Content.ReadFromJsonAsync<TwoFactorRecoveryCodesDto>();
+            var completion = await enableResp.Content.ReadFromJsonAsync<MfaEnrollmentCompletionDto>();
+            Assert.NotNull(completion);
+            Assert.Equal(10, completion.RecoveryCodes.Count);
 
-            // Logout enrollment-only session and sign in with recovery code to obtain full MFA session
+            // Logout full session and sign in via 2-step challenge with recovery code
             await client.PostAsync($"/api/stores/{storeSlug}/auth/logout", null);
 
-            using var mfaLogin = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password, RecoveryCode: recovery!.RecoveryCodes[0]));
+            using var mfaLogin = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password));
             Assert.Equal(HttpStatusCode.OK, mfaLogin.StatusCode);
+
+            using var verifyRecovery = await client.PostAsJsonAsync(
+                $"/api/stores/{storeSlug}/auth/mfa/verify",
+                new VerifyMfaChallengeCommand(RecoveryCode: completion.RecoveryCodes[0]));
+            Assert.Equal(HttpStatusCode.OK, verifyRecovery.StatusCode);
 
             using var allowedOrders = await client.GetAsync($"/api/stores/{storeSlug}/merchant/orders");
             Assert.Equal(HttpStatusCode.OK, allowedOrders.StatusCode);

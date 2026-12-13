@@ -130,6 +130,8 @@ public static class ProductHostExtensions
             .AddPolicy("Customer", policy => policy.RequireRole(nameof(AppRole.Customer)))
             .AddPolicy("PlatformAdminEnrollment", policy => policy.RequireRole(nameof(AppRole.PlatformAdmin)));
 
+        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, RetailFlowAuthorizationResultHandler>();
+
         services.AddOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>()
             .Configure<IOptions<PlatformSecurityOptions>>((options, platformSecurity) =>
             {
@@ -251,8 +253,8 @@ public static class ProductHostExtensions
                     var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                     var isSensitiveAuth = IsSensitiveAuthPath(httpContext.Request.Path);
                     var partitionKey = isSensitiveAuth
-                        ? $"auth:{BuildRateLimitPartitionKey(ip)}"
-                        : BuildRateLimitPartitionKey(ip);
+                        ? $"auth:ip:{ip}"
+                        : BuildRateLimitPartitionKey(httpContext.Request.Path, ip);
 
                     var limit = isSensitiveAuth
                         ? Math.Min(Math.Max(1, settings.AuthPermitLimit), Math.Max(1, settings.PermitLimit))
@@ -783,11 +785,19 @@ public static class ProductHostExtensions
                sourceUri.Port == expectedPort;
     }
 
-    private static string BuildRateLimitPartitionKey(string ip)
+    private static string BuildRateLimitPartitionKey(PathString path, string ip)
     {
-        // Do not partition on unvalidated route segments (such as store slug) before store resolution,
-        // otherwise a caller can bypass per-IP limits by rotating arbitrary slugs.
-        return $"ip:{ip}";
+        if (path.StartsWithSegments("/api/stores", StringComparison.OrdinalIgnoreCase))
+        {
+            var segments = path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments is { Length: >= 3 })
+            {
+                var normalizedSlug = segments[2].Trim().ToLowerInvariant();
+                return $"store:{normalizedSlug}:ip:{ip}";
+            }
+        }
+
+        return $"global:ip:{ip}";
     }
 
     private static bool IsSensitiveAuthPath(PathString path)

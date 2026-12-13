@@ -1,4 +1,5 @@
 import { BadgeCheck, FolderTree, Home, MapPin, Package, Settings, ShoppingCart, ShieldAlert } from 'lucide-react';
+import type { StoreAuthStatus } from '@/state/store-session';
 import {
   AppRole,
   type AuthenticatedUserDto,
@@ -46,6 +47,7 @@ export interface MerchantDashboardPageProps {
   section: string;
   store?: PublicStoreIdentityDto | null;
   user: AuthenticatedUserDto | null;
+  authStatus?: StoreAuthStatus;
   sessionLoading?: boolean;
   onRefreshStore?: () => void;
   onNavigate: (to: string) => void;
@@ -56,11 +58,45 @@ export function MerchantDashboardPage({
   section,
   store,
   user,
+  authStatus,
   sessionLoading = false,
   onRefreshStore,
   onNavigate,
 }: MerchantDashboardPageProps) {
   const { isAr } = useAppPreferences();
+
+  if (authStatus === 'mfa-enrollment-required' || authStatus === 'mfa-verification-required') {
+    return (
+      <main className="mx-auto max-w-xl p-6">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2 text-primary">
+              <ShieldAlert className="size-5" aria-hidden="true" />
+              <CardTitle>
+                {authStatus === 'mfa-enrollment-required'
+                  ? (isAr ? 'مطلوب تفعيل المصادقة الثنائية (MFA)' : 'MFA Enrollment Required')
+                  : (isAr ? 'مطلوب إكمال التحقق الثنائي (TOTP)' : 'Two-Factor Verification Required')}
+              </CardTitle>
+            </div>
+            <CardDescription>
+              {authStatus === 'mfa-enrollment-required'
+                ? (isAr
+                    ? 'لإدارة عمليات المتجر، يجب إكمال إعداد المصادقة الثنائية (TOTP) أولاً.'
+                    : 'You must complete TOTP multi-factor authentication setup before accessing the merchant dashboard.')
+                : (isAr
+                    ? 'يرجى إدخال رمز المصادقة الثنائية لإتمام تسجيل الدخول إلى لوحة التاجر.'
+                    : 'Please complete TOTP two-factor verification before accessing the merchant dashboard.')}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}>
+              {isAr ? 'إكمال التحقق الآن' : 'Complete MFA Now'}
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
 
   if (sessionLoading && !user) {
     return (

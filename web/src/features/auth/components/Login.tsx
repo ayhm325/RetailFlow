@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '@/api/client';
-import type { AuthenticatedUserDto } from '@/api/contracts';
+import { AppRole, type AuthenticatedUserDto, type MfaChallengeType } from '@/api/contracts';
 import { storeAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
@@ -8,11 +8,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { MerchantMfaFlow } from './MerchantMfaFlow';
 import './Login.css';
 
 export interface LoginProps {
   slug: string;
   previousStoreSlug?: string | null;
+  pendingMfaChallengeType?: MfaChallengeType | null;
+  onMfaChallengeCleared?: () => void;
   onLogoutFromSlug?: (targetSlug: string) => Promise<void>;
   onAuthenticated: (user: AuthenticatedUserDto) => void;
   onNavigate: (to: string) => void;
@@ -21,6 +24,8 @@ export interface LoginProps {
 export function Login({
   slug,
   previousStoreSlug,
+  pendingMfaChallengeType = null,
+  onMfaChallengeCleared,
   onLogoutFromSlug,
   onAuthenticated,
   onNavigate,
@@ -44,6 +49,10 @@ export function Login({
   const [feedbackKey, setFeedbackKey] = useState<'register-sent' | 'forgot-sent' | null>(null);
   const [recoverySlugInput, setRecoverySlugInput] = useState('');
   const [recoveringSession, setRecoveringSession] = useState(false);
+  const [localChallengeType, setLocalChallengeType] = useState<MfaChallengeType | null>(null);
+  const [challengeDismissed, setChallengeDismissed] = useState(false);
+
+  const effectiveChallengeType = localChallengeType ?? (challengeDismissed ? null : pendingMfaChallengeType);
 
   const loginHeadingRef = useRef<HTMLHeadingElement>(null);
   const registerHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -107,14 +116,27 @@ export function Login({
     setFeedbackKey(null);
 
     try {
-      const user = await storeAuthApi.login(slug, {
+      const result = await storeAuthApi.login(slug, {
         email: loginEmail.trim(),
         password: loginPassword,
         twoFactorCode: mfaMethod === 'totp' ? twoFactorCode.trim() || undefined : undefined,
         recoveryCode: mfaMethod === 'recovery' ? recoveryCode.trim() || undefined : undefined,
       });
-      onAuthenticated(user);
-      onNavigate(`/s/${encodeURIComponent(slug)}`);
+      if (result.kind === 'mfa-challenge') {
+        setLoginPassword('');
+        setTwoFactorCode('');
+        setRecoveryCode('');
+        setChallengeDismissed(false);
+        setLocalChallengeType(result.challengeType);
+        return;
+      }
+
+      onAuthenticated(result.user);
+      onNavigate(
+        result.user.role === AppRole.MerchantOwner
+          ? `/s/${encodeURIComponent(slug)}/merchant/overview`
+          : `/s/${encodeURIComponent(slug)}`
+      );
     } catch (err) {
       setError(err as ApiError);
     } finally {
@@ -173,6 +195,27 @@ export function Login({
       setSubmitting(false);
     }
   };
+
+  if (effectiveChallengeType) {
+    return (
+      <MerchantMfaFlow
+        slug={slug}
+        challengeType={effectiveChallengeType}
+        isAr={isAr}
+        onCompleted={user => {
+          setLocalChallengeType(null);
+          setChallengeDismissed(true);
+          onAuthenticated(user);
+          onNavigate(`/s/${encodeURIComponent(slug)}/merchant/overview`);
+        }}
+        onCancel={() => {
+          setLocalChallengeType(null);
+          setChallengeDismissed(true);
+          onMfaChallengeCleared?.();
+        }}
+      />
+    );
+  }
 
   return (
     <main className="rf-auth-page">

@@ -1217,6 +1217,22 @@ public sealed class AuthService : IAuthService
 
             if (string.IsNullOrWhiteSpace(command.TwoFactorCode) && string.IsNullOrWhiteSpace(command.RecoveryCode))
             {
+                if (role == AppRole.MerchantOwner && _platformSecurityOptions.RequireMerchantMfa && user.StoreId.HasValue)
+                {
+                    var challenge = await CreateMfaChallengeAsync(
+                        user.Id,
+                        user.StoreId.Value,
+                        MfaChallenge.PurposeVerification,
+                        now,
+                        cancellationToken);
+                    _logger.LogInformation(
+                        "Audit: MerchantMfaChallengeIssued Purpose={Purpose} StoreId={StoreId} UserId={UserId}",
+                        MfaChallenge.PurposeVerification,
+                        user.StoreId.Value,
+                        user.Id);
+                    return new AuthSignInResult(AuthSignInOutcome.RequiresTwoFactor, MfaChallenge: challenge);
+                }
+
                 return new AuthSignInResult(AuthSignInOutcome.RequiresTwoFactor);
             }
 
@@ -1271,7 +1287,25 @@ public sealed class AuthService : IAuthService
         }
         else if (mfaRequired)
         {
-            // Privileged accounts (PlatformAdmin / MerchantOwner) without MFA receive a restricted enrollment-only session.
+            if (role == AppRole.MerchantOwner && user.StoreId.HasValue)
+            {
+                var challenge = await CreateMfaChallengeAsync(
+                    user.Id,
+                    user.StoreId.Value,
+                    MfaChallenge.PurposeEnrollment,
+                    _timeProvider.GetUtcNow(),
+                    cancellationToken);
+                _logger.LogInformation(
+                    "Audit: MerchantMfaChallengeIssued Purpose={Purpose} StoreId={StoreId} UserId={UserId}",
+                    MfaChallenge.PurposeEnrollment,
+                    user.StoreId.Value,
+                    user.Id);
+                return new AuthSignInResult(
+                    AuthSignInOutcome.MfaEnrollmentRequired,
+                    MfaChallenge: challenge);
+            }
+
+            // PlatformAdmin without MFA receives a restricted enrollment-only session.
             if (_httpContextAccessor.HttpContext is not null)
             {
                 await SignInSessionAsync(user, isPersistent: false, mfaVerifiedInSession: false);
@@ -1773,6 +1807,390 @@ public sealed class AuthService : IAuthService
             {
                 _scopeAccessor.SetCurrent(previousScope);
             }
+        }
+    }
+
+    private static readonly TimeSpan MfaChallengeLifetime = TimeSpan.FromMinutes(10);
+
+    private async Task<MfaChallengeTicket> CreateMfaChallengeAsync(
+        Guid userId,
+        Guid storeId,
+        string purpose,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        // Invalidate any prior unconsumed challenges for this user + store.
+        await _dbContext.MfaChallenges
+            .Where(c => c.UserId == userId && c.StoreId == storeId && c.ConsumedAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAtUtc, now), cancellationToken);
+
+        var rawBytes = RandomNumberGenerator.GetBytes(32);
+        var rawToken = Convert.ToBase64String(rawBytes);
+        var tokenHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawToken));
+        var expiresAt = now.Add(MfaChallengeLifetime);
+        var challengeId = Guid.NewGuid();
+
+        _dbContext.MfaChallenges.Add(new MfaChallenge
+        {
+            Id = challengeId,
+            TokenHash = tokenHash,
+            UserId = userId,
+            StoreId = storeId,
+            Purpose = purpose,
+            CreatedAtUtc = now,
+            ExpiresAtUtc = expiresAt,
+        });
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return new MfaChallengeTicket(challengeId, rawToken, userId, storeId, purpose, expiresAt);
+    }
+
+    private async Task<(MfaChallenge? Challenge, RetailFlowIdentityUser? User)> ResolveValidMerchantChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        string? expectedPurpose,
+        CancellationToken cancellationToken)
+    {
+        if (challengeId == Guid.Empty || tokenHash.Length != 32 || storeId == Guid.Empty)
+        {
+            return (null, null);
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        var challenge = await _dbContext.MfaChallenges
+            .SingleOrDefaultAsync(
+                c => c.Id == challengeId &&
+                     c.StoreId == storeId &&
+                     c.ConsumedAtUtc == null &&
+                     c.ExpiresAtUtc > now,
+                cancellationToken);
+
+        if (challenge is null || !CryptographicOperations.FixedTimeEquals(challenge.TokenHash, tokenHash))
+        {
+            return (null, null);
+        }
+
+        if (expectedPurpose is not null && !string.Equals(challenge.Purpose, expectedPurpose, StringComparison.Ordinal))
+        {
+            return (null, null);
+        }
+
+        var previousScope = _scopeAccessor.Current;
+        _scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+        try
+        {
+            var user = await _userManager.FindByIdAsync(challenge.UserId.ToString());
+            if (user is null || !user.IsActive || user.StoreId != storeId)
+            {
+                return (null, null);
+            }
+
+            if (!await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner))
+            {
+                return (null, null);
+            }
+
+            return (challenge, user);
+        }
+        finally
+        {
+            if (previousScope is not null)
+            {
+                _scopeAccessor.SetCurrent(previousScope);
+            }
+        }
+    }
+
+    public async Task<MfaChallengeStatusDto> ValidateMfaChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        var (challenge, user) = await ResolveValidMerchantChallengeAsync(
+            challengeId,
+            tokenHash,
+            storeId,
+            expectedPurpose: null,
+            cancellationToken);
+
+        if (challenge is null || user is null)
+        {
+            return new MfaChallengeStatusDto(false, null, null);
+        }
+
+        var challengeType = string.Equals(challenge.Purpose, MfaChallenge.PurposeEnrollment, StringComparison.Ordinal)
+            ? "enrollment"
+            : "verification";
+
+        return new MfaChallengeStatusDto(true, challengeType, challenge.ExpiresAtUtc);
+    }
+
+    public async Task<TwoFactorSetupDto?> BeginMerchantMfaSetupFromChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        string issuer,
+        CancellationToken cancellationToken)
+    {
+        var (challenge, user) = await ResolveValidMerchantChallengeAsync(
+            challengeId,
+            tokenHash,
+            storeId,
+            MfaChallenge.PurposeEnrollment,
+            cancellationToken);
+
+        if (challenge is null || user is null)
+        {
+            return null;
+        }
+
+        if (user.TwoFactorEnabled ||
+            user.MfaEnrollmentStatus is MfaEnrollmentStatus.Enabled or MfaEnrollmentStatus.ReplacementPending)
+        {
+            return null;
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        var rawSecret = TotpCryptoHelper.GenerateBase32Secret();
+        var expiresAt = now.Add(PendingMfaSetupLifetime);
+
+        user.ProtectedPendingAuthenticatorKey = TotpCryptoHelper.ProtectSecret(_dataProtectionProvider, rawSecret);
+        user.MfaEnrollmentStatus = MfaEnrollmentStatus.EnrollmentPending;
+        user.MfaPendingExpiresAtUtc = expiresAt;
+
+        var updateResult = await _userManager.UpdateAsync(user);
+        if (!updateResult.Succeeded)
+        {
+            return null;
+        }
+
+        _logger.LogInformation("Audit: MerchantMfaSetupInitiated StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+        return BuildSetupDto(rawSecret, issuer, user.Email ?? user.Id.ToString(), expiresAt);
+    }
+
+    public async Task<(MfaEnrollmentCompletionDto? Result, string? ErrorCode)> CompleteMerchantMfaEnrollmentFromChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        var (challenge, user) = await ResolveValidMerchantChallengeAsync(
+            challengeId,
+            tokenHash,
+            storeId,
+            MfaChallenge.PurposeEnrollment,
+            cancellationToken);
+
+        if (challenge is null || user is null)
+        {
+            return (null, "MFA_CHALLENGE_INVALID");
+        }
+
+        if (user.TwoFactorEnabled ||
+            user.MfaEnrollmentStatus != MfaEnrollmentStatus.EnrollmentPending ||
+            string.IsNullOrWhiteSpace(user.ProtectedPendingAuthenticatorKey))
+        {
+            return (null, "MFA_SETUP_REQUIRED");
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        if (!user.MfaPendingExpiresAtUtc.HasValue || user.MfaPendingExpiresAtUtc.Value <= now)
+        {
+            user.MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled;
+            user.ProtectedPendingAuthenticatorKey = null;
+            user.MfaPendingExpiresAtUtc = null;
+            await _userManager.UpdateAsync(user);
+            return (null, "MFA_SETUP_EXPIRED");
+        }
+
+        if (user.MfaLockoutEndUtc.HasValue && user.MfaLockoutEndUtc.Value > now)
+        {
+            return (null, "MFA_LOCKED_OUT");
+        }
+
+        var rawSecret = TotpCryptoHelper.UnprotectSecret(_dataProtectionProvider, user.ProtectedPendingAuthenticatorKey);
+        if (!await VerifyTotpAgainstSecretWithReplayAndLockoutAsync(user, rawSecret, code, now, cancellationToken))
+        {
+            var locked = user.MfaLockoutEndUtc.HasValue && user.MfaLockoutEndUtc.Value > now;
+            return (null, locked ? "MFA_LOCKED_OUT" : "MFA_INVALID_CODE");
+        }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, user.Id, cancellationToken);
+
+        var consumedRows = await _dbContext.MfaChallenges
+            .Where(c => c.Id == challenge.Id && c.ConsumedAtUtc == null && c.ExpiresAtUtc > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAtUtc, now), cancellationToken);
+        if (consumedRows != 1)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return (null, "MFA_CHALLENGE_INVALID");
+        }
+
+        var tokenResult = await _userManager.SetAuthenticationTokenAsync(user, InternalLoginProvider, AuthenticatorKeyTokenName, rawSecret);
+        if (!tokenResult.Succeeded)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return (null, "MFA_ENROLLMENT_FAILED");
+        }
+
+        var enableResult = await _userManager.SetTwoFactorEnabledAsync(user, true);
+        if (!enableResult.Succeeded)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return (null, "MFA_ENROLLMENT_FAILED");
+        }
+
+        user.MfaEnrollmentStatus = MfaEnrollmentStatus.Enabled;
+        user.ProtectedPendingAuthenticatorKey = null;
+        user.MfaPendingExpiresAtUtc = null;
+
+        var updateResult = await _userManager.UpdateAsync(user);
+        if (!updateResult.Succeeded)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return (null, "MFA_ENROLLMENT_FAILED");
+        }
+
+        var stampResult = await _userManager.UpdateSecurityStampAsync(user);
+        if (!stampResult.Succeeded)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return (null, "MFA_ENROLLMENT_FAILED");
+        }
+
+        var recoveryCodes = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        if (recoveryCodes is null)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return (null, "MFA_ENROLLMENT_FAILED");
+        }
+
+        await tx.CommitAsync(cancellationToken);
+
+        if (_httpContextAccessor.HttpContext is not null)
+        {
+            await SignInSessionAsync(user, isPersistent: true, mfaVerifiedInSession: true, revokeOtherSessions: true);
+        }
+
+        _logger.LogInformation("Audit: MerchantMfaEnabled StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+        var dto = new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.MerchantOwner);
+        return (new MfaEnrollmentCompletionDto(dto, [.. recoveryCodes]), null);
+    }
+
+    public async Task<(AuthSignInResult Result, string? ErrorCode)> VerifyMerchantMfaChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        VerifyMfaChallengeCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var (challenge, user) = await ResolveValidMerchantChallengeAsync(
+            challengeId,
+            tokenHash,
+            storeId,
+            MfaChallenge.PurposeVerification,
+            cancellationToken);
+
+        if (challenge is null || user is null)
+        {
+            return (new AuthSignInResult(AuthSignInOutcome.Failed), "MFA_CHALLENGE_INVALID");
+        }
+
+        if (!user.TwoFactorEnabled)
+        {
+            return (new AuthSignInResult(AuthSignInOutcome.MfaEnrollmentRequired), "MFA_SETUP_REQUIRED");
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        if (user.MfaLockoutEndUtc.HasValue && user.MfaLockoutEndUtc.Value > now)
+        {
+            return (new AuthSignInResult(AuthSignInOutcome.LockedOut), "MFA_LOCKED_OUT");
+        }
+
+        var passed = false;
+        if (!string.IsNullOrWhiteSpace(command.TwoFactorCode))
+        {
+            var activeSecret = await _userManager.GetAuthenticatorKeyAsync(user);
+            if (!string.IsNullOrWhiteSpace(activeSecret))
+            {
+                passed = await VerifyTotpAgainstSecretWithReplayAndLockoutAsync(
+                    user,
+                    activeSecret,
+                    command.TwoFactorCode,
+                    now,
+                    cancellationToken);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(command.RecoveryCode))
+        {
+            var redeemResult = await _userManager.RedeemTwoFactorRecoveryCodeAsync(
+                user,
+                command.RecoveryCode.Replace(" ", string.Empty, StringComparison.Ordinal));
+            passed = redeemResult.Succeeded;
+
+            if (passed)
+            {
+                _logger.LogInformation("Audit: MerchantMfaRecoveryCodeUsed StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+            }
+            else
+            {
+                await RecordMfaFailureAsync(user, now, cancellationToken);
+            }
+        }
+
+        if (!passed)
+        {
+            _logger.LogWarning("Audit: MerchantMfaVerificationFailed StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+            var locked = user.MfaLockoutEndUtc.HasValue && user.MfaLockoutEndUtc.Value > now;
+            return (new AuthSignInResult(locked ? AuthSignInOutcome.LockedOut : AuthSignInOutcome.RequiresTwoFactor),
+                locked ? "MFA_LOCKED_OUT" : "MFA_INVALID_CODE");
+        }
+
+        var consumedRows = await _dbContext.MfaChallenges
+            .Where(c => c.Id == challenge.Id && c.ConsumedAtUtc == null && c.ExpiresAtUtc > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAtUtc, now), cancellationToken);
+
+        if (consumedRows != 1)
+        {
+            return (new AuthSignInResult(AuthSignInOutcome.Failed), "MFA_CHALLENGE_INVALID");
+        }
+
+        if (_httpContextAccessor.HttpContext is not null)
+        {
+            await SignInSessionAsync(user, isPersistent: true, mfaVerifiedInSession: true);
+        }
+
+        _logger.LogInformation("Audit: MerchantMfaVerificationSucceeded StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+        return (new AuthSignInResult(
+            AuthSignInOutcome.Succeeded,
+            new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.MerchantOwner)), null);
+    }
+
+    public async Task CancelMfaChallengeAsync(
+        Guid challengeId,
+        byte[] tokenHash,
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        var (challenge, _) = await ResolveValidMerchantChallengeAsync(
+            challengeId,
+            tokenHash,
+            storeId,
+            expectedPurpose: null,
+            cancellationToken);
+
+        if (challenge is not null)
+        {
+            var now = _timeProvider.GetUtcNow();
+            await _dbContext.MfaChallenges
+                .Where(c => c.Id == challenge.Id && c.ConsumedAtUtc == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAtUtc, now), cancellationToken);
         }
     }
 

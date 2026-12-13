@@ -1552,7 +1552,8 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
                             ["AllowedHosts"] = "localhost",
                             ["RETAILFLOW_CONNECTION"] = ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = ConnectionString,
-                            ["PlatformSecurity:RequireAdminMfa"] = "false"
+                            ["PlatformSecurity:RequireAdminMfa"] = "false",
+                            ["PlatformSecurity:RequireMerchantMfa"] = "false"
                         });
                     });
                 });

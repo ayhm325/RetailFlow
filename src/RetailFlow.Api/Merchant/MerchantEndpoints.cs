@@ -942,7 +942,11 @@ public sealed class TenantClaimMatchEndpointFilter : IEndpointFilter
             var loggerFactory = context.HttpContext.RequestServices.GetService<ILoggerFactory>();
             loggerFactory?.CreateLogger("RetailFlow.Audit.Security")
                 .LogWarning("Audit: TenantBoundaryViolation Path={Path}", context.HttpContext.Request.Path.Value);
-            return TypedResults.Forbid();
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Tenant mismatch",
+                detail: "Your active session does not belong to this store.",
+                extensions: new Dictionary<string, object?> { ["code"] = "TENANT_MISMATCH" });
         }
 
         return await next(context);

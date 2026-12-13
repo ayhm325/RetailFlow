@@ -65,6 +65,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["PlatformSecurity:RequireAdminMfa"] = "false",
+                        ["PlatformSecurity:RequireMerchantMfa"] = "false",
                         ["RateLimiting:PermitLimit"] = "5000",
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };

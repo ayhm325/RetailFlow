@@ -155,6 +155,29 @@ export interface AuthenticatedUserDto {
   mfaRequiredForPlatformAccess?: boolean;
 }
 
+export type MfaChallengeType = 'enrollment' | 'verification';
+
+export interface MfaChallengeStatusDto {
+  active: boolean;
+  mfaChallengeType: MfaChallengeType | null;
+  expiresAtUtc: string | null;
+}
+
+export interface TwoFactorSetupDto {
+  sharedKey: string;
+  authenticatorUri: string;
+  expiresAtUtc: string;
+}
+
+export interface MfaEnrollmentCompletionDto {
+  user: AuthenticatedUserDto;
+  recoveryCodes: string[];
+}
+
+export type StoreLoginResult =
+  | { kind: 'authenticated'; user: AuthenticatedUserDto }
+  | { kind: 'mfa-challenge'; challengeType: MfaChallengeType; expiresAtUtc: string };
+
 export interface PublicStoreIdentityDto {
   storeName: string;
   storeSlug: string;
