@@ -3,10 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   DeliveryFailureReasonCode,
-  FulfillmentMode,
   FulfillmentStatus,
-  OrderStatus,
-  PaymentStatus,
   type OrderDto,
   type PagedOrdersResponse,
 } from '@/api/contracts';

@@ -36,7 +36,6 @@ export function useHeaderCommerceSummary(input: {
 
   useEffect(() => {
     if (!slug || isMerchant) {
-      setSavedCount(0);
       return;
     }
 
@@ -52,7 +51,6 @@ export function useHeaderCommerceSummary(input: {
 
   useEffect(() => {
     if (!slug || isMerchant) {
-      setCompareCount(0);
       return;
     }
 
@@ -68,11 +66,6 @@ export function useHeaderCommerceSummary(input: {
 
   useEffect(() => {
     if (!slug || !user || isMerchant) {
-      if (!user || isMerchant) {
-        setCartCount(0);
-        setCartSubtotal(0);
-        setCartCurrencyCode(fallbackCurrency);
-      }
       return;
     }
 
@@ -107,11 +100,6 @@ export function useHeaderCommerceSummary(input: {
 
   useEffect(() => {
     if (!slug || user || isMerchant) {
-      if (!slug || isMerchant) {
-        setCartCount(0);
-        setCartSubtotal(0);
-        setCartCurrencyCode(fallbackCurrency);
-      }
       return;
     }
 
@@ -130,6 +118,16 @@ export function useHeaderCommerceSummary(input: {
       window.removeEventListener('storage', refresh);
     };
   }, [slug, user, isMerchant, fallbackCurrency]);
+
+  if (!slug || isMerchant) {
+    return {
+      savedCount: 0,
+      compareCount: 0,
+      cartCount: 0,
+      cartSubtotal: 0,
+      cartCurrencyCode: fallbackCurrency,
+    };
+  }
 
   return { savedCount, compareCount, cartCount, cartSubtotal, cartCurrencyCode };
 }

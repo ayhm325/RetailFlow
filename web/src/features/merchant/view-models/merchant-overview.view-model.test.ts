@@ -80,8 +80,8 @@ describe('merchant overview view model', () => {
       isAr: false,
       locale: 'en-US',
       deliveryEnabled: false,
-      productsSlice: { ...products, data: { ...(products.data as object), totalCount: 3 } as MerchantPagedProductsDto },
-      ordersSlice: { ...orders, data: { ...(orders.data as object), items: [] } as PagedOrdersResponse },
+      productsSlice: { ...products, data: { ...products.data!, totalCount: 3 } },
+      ordersSlice: { ...orders, data: { ...orders.data!, items: [] } },
       categoriesSlice: categories,
       zonesSlice: zones,
     });

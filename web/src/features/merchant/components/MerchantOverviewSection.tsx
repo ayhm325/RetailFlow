@@ -48,8 +48,17 @@ export function MerchantOverviewSection({
   onNavigate: (to: string) => void;
 }) {
   const { isAr, locale } = useAppPreferences();
-  const { productsSlice, ordersSlice, categoriesSlice, zonesSlice, refreshAll } =
-    useMerchantOverviewData(slug);
+  const {
+    productsSlice,
+    ordersSlice,
+    categoriesSlice,
+    zonesSlice,
+    refreshAll,
+    retryProducts,
+    retryOrders,
+    retryCategories,
+    retryZones,
+  } = useMerchantOverviewData(slug);
   const base = `/s/${encodeURIComponent(slug)}/merchant`;
   const { enabledZonesCount, activeCategoriesCount, actionItems, allSlicesReady } =
     buildMerchantOverviewViewModel({
@@ -176,7 +185,7 @@ export function MerchantOverviewSection({
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setOrdersTick(t => t + 1)}
+                    onClick={retryOrders}
                   >
                     <RefreshCw className="size-3" aria-hidden="true" />
                     <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -220,7 +229,7 @@ export function MerchantOverviewSection({
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setProductsTick(t => t + 1)}
+                    onClick={retryProducts}
                   >
                     <RefreshCw className="size-3" aria-hidden="true" />
                     <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -264,7 +273,7 @@ export function MerchantOverviewSection({
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setCategoriesTick(t => t + 1)}
+                    onClick={retryCategories}
                   >
                     <RefreshCw className="size-3" aria-hidden="true" />
                     <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -314,7 +323,7 @@ export function MerchantOverviewSection({
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setZonesTick(t => t + 1)}
+                    onClick={retryZones}
                   >
                     <RefreshCw className="size-3" aria-hidden="true" />
                     <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -429,7 +438,7 @@ export function MerchantOverviewSection({
                 <span className="text-destructive">
                   {ordersSlice.error.detail || ordersSlice.error.message}
                 </span>
-                <Button size="sm" variant="outline" onClick={() => setOrdersTick(t => t + 1)}>
+                <Button size="sm" variant="outline" onClick={retryOrders}>
                   {isAr ? 'إعادة المحاولة' : 'Retry'}
                 </Button>
               </div>
@@ -517,7 +526,7 @@ export function MerchantOverviewSection({
                 <span className="text-destructive">
                   {productsSlice.error.detail || productsSlice.error.message}
                 </span>
-                <Button size="sm" variant="outline" onClick={() => setProductsTick(t => t + 1)}>
+                <Button size="sm" variant="outline" onClick={retryProducts}>
                   {isAr ? 'إعادة المحاولة' : 'Retry'}
                 </Button>
               </div>

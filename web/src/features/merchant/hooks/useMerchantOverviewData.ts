@@ -33,6 +33,10 @@ export interface MerchantOverviewData {
   categoriesSlice: OverviewSlice<MerchantCategoryDto[]>;
   zonesSlice: OverviewSlice<MerchantDeliveryZoneDto[]>;
   refreshAll: () => void;
+  retryProducts: () => void;
+  retryOrders: () => void;
+  retryCategories: () => void;
+  retryZones: () => void;
 }
 
 export function useMerchantOverviewData(slug: string): MerchantOverviewData {
@@ -75,6 +79,11 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
     data: zonesState.data,
     error: zonesState.settledKey === zonesKey ? zonesState.error : null,
   };
+
+  const retryProducts = useCallback(() => setProductsTick(t => t + 1), []);
+  const retryOrders = useCallback(() => setOrdersTick(t => t + 1), []);
+  const retryCategories = useCallback(() => setCategoriesTick(t => t + 1), []);
+  const retryZones = useCallback(() => setZonesTick(t => t + 1), []);
 
   const refreshAll = useCallback(() => {
     setProductsTick(t => t + 1);
@@ -192,5 +201,15 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
   }, [slug, zonesKey]);
 
 
-  return { productsSlice, ordersSlice, categoriesSlice, zonesSlice, refreshAll };
+  return {
+    productsSlice,
+    ordersSlice,
+    categoriesSlice,
+    zonesSlice,
+    refreshAll,
+    retryProducts,
+    retryOrders,
+    retryCategories,
+    retryZones,
+  };
 }
