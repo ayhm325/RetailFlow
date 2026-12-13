@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -30,11 +32,14 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
         _fixture = fixture;
     }
 
-    private WebApplicationFactory<Program> CreateProductionFactory()
+    private WebApplicationFactory<Program> CreateProductionFactory() =>
+        CreateFactory(Environments.Production, requireMerchantMfa: true);
+
+    private WebApplicationFactory<Program> CreateFactory(string environmentName, bool requireMerchantMfa)
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseEnvironment(Environments.Production);
+            builder.UseEnvironment(environmentName);
             builder.ConfigureAppConfiguration((_, cfg) =>
             {
                 var values = new Dictionary<string, string?>
@@ -48,7 +53,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
                     ["EmailOutbox:MinimumDispatchDelayMs"] = "100",
                     ["PlatformSecurity:RequireAdminInProduction"] = "false",
                     ["PlatformSecurity:RequireAdminMfa"] = "true",
-                    ["PlatformSecurity:RequireMerchantMfa"] = "true"
+                    ["PlatformSecurity:RequireMerchantMfa"] = requireMerchantMfa ? "true" : "false"
                 };
                 TestDataProtectionCertHelper.ApplyTestCertificate(values);
                 cfg.AddInMemoryCollection(values);
@@ -483,6 +488,201 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
                 Assert.All(challenges, c => Assert.NotNull(c.ConsumedAtUtc));
                 Assert.False(await db.SessionTickets.AnyAsync(t => t.UserId == merchantId));
             }
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    private static async Task<string> IssueRealSessionCookieAsync(
+        WebApplicationFactory<Program> factory,
+        Guid storeId,
+        Guid userId,
+        bool includeAmrMfa)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+        scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        Assert.NotNull(user);
+
+        var principalFactory = scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<RetailFlowIdentityUser>>();
+        var principal = await principalFactory.CreateAsync(user);
+        if (includeAmrMfa && principal.Identity is ClaimsIdentity identity)
+        {
+            identity.AddClaim(new Claim("amr", "mfa"));
+        }
+
+        var httpContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        httpContext.Request.Scheme = "https";
+        httpContext.Request.Host = new HostString("retail.example.com");
+
+        var authService = scope.ServiceProvider.GetRequiredService<IAuthenticationService>();
+        await authService.SignInAsync(
+            httpContext,
+            IdentityConstants.ApplicationScheme,
+            principal,
+            new AuthenticationProperties { IsPersistent = true });
+
+        var setCookie = httpContext.Response.Headers.SetCookie
+            .FirstOrDefault(v => v is not null && v.StartsWith("__Host-RetailFlow.Session=", StringComparison.Ordinal));
+        Assert.False(string.IsNullOrWhiteSpace(setCookie));
+
+        return setCookie.Split(';', 2)[0];
+    }
+
+    private static async Task EnableMerchantMfaInDbAsync(
+        WebApplicationFactory<Program> factory,
+        Guid storeId,
+        Guid merchantId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+        scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+        var user = await userManager.FindByIdAsync(merchantId.ToString());
+        Assert.NotNull(user);
+
+        var setKey = await userManager.SetAuthenticationTokenAsync(
+            user,
+            "[AspNetUserStore]",
+            "AuthenticatorKey",
+            TotpCryptoHelper.GenerateBase32Secret());
+        Assert.True(setKey.Succeeded);
+        Assert.True((await userManager.SetTwoFactorEnabledAsync(user, true)).Succeeded);
+        user.MfaEnrollmentStatus = MfaEnrollmentStatus.Enabled;
+        Assert.True((await userManager.UpdateAsync(user)).Succeeded);
+    }
+
+    [Fact]
+    public async Task TestA_MerchantOwner_Enrolled_WithoutAmrMfa_IsRejected_WhenRequireMerchantMfaTrue()
+    {
+        await using var factory = CreateProductionFactory();
+        var (storeId, slug, merchantId, _, _, _) = await SeedStoreAndUsersAsync(factory, "MerchStrong!Pass2026");
+
+        try
+        {
+            await EnableMerchantMfaInDbAsync(factory, storeId, merchantId);
+            var cookieHeader = await IssueRealSessionCookieAsync(factory, storeId, merchantId, includeAmrMfa: false);
+
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://retail.example.com"),
+                HandleCookies = false
+            });
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"/api/stores/{slug}/auth/me");
+            req.Headers.Add("Cookie", cookieHeader);
+            using var resp = await client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            Assert.False(await db.SessionTickets.AnyAsync(t => t.UserId == merchantId));
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task TestB_MerchantOwner_WithAmrMfa_IsAccepted_WhenRequireMerchantMfaTrue()
+    {
+        await using var factory = CreateProductionFactory();
+        var (storeId, slug, merchantId, _, _, _) = await SeedStoreAndUsersAsync(factory, "MerchStrong!Pass2026");
+
+        try
+        {
+            await EnableMerchantMfaInDbAsync(factory, storeId, merchantId);
+            var cookieHeader = await IssueRealSessionCookieAsync(factory, storeId, merchantId, includeAmrMfa: true);
+
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://retail.example.com"),
+                HandleCookies = false
+            });
+
+            using var meReq = new HttpRequestMessage(HttpMethod.Get, $"/api/stores/{slug}/auth/me");
+            meReq.Headers.Add("Cookie", cookieHeader);
+            using var meResp = await client.SendAsync(meReq);
+            Assert.Equal(HttpStatusCode.OK, meResp.StatusCode);
+
+            using var ordersReq = new HttpRequestMessage(HttpMethod.Get, $"/api/stores/{slug}/merchant/orders");
+            ordersReq.Headers.Add("Cookie", cookieHeader);
+            using var ordersResp = await client.SendAsync(ordersReq);
+            Assert.Equal(HttpStatusCode.OK, ordersResp.StatusCode);
+
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            Assert.True(await db.SessionTickets.AnyAsync(t => t.UserId == merchantId));
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task TestC_Customer_WithoutAmrMfa_IsAccepted_WhenRequireMerchantMfaTrue()
+    {
+        await using var factory = CreateProductionFactory();
+        var (storeId, slug, _, _, customerId, _) = await SeedStoreAndUsersAsync(factory, "CustStrong!Pass2026");
+
+        try
+        {
+            var cookieHeader = await IssueRealSessionCookieAsync(factory, storeId, customerId, includeAmrMfa: false);
+
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://retail.example.com"),
+                HandleCookies = false
+            });
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"/api/stores/{slug}/auth/me");
+            req.Headers.Add("Cookie", cookieHeader);
+            using var resp = await client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            Assert.True(await db.SessionTickets.AnyAsync(t => t.UserId == customerId));
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Fact]
+    public async Task TestD_MerchantOwner_Enrolled_WithoutAmrMfa_IsAccepted_WhenRequireMerchantMfaFalse()
+    {
+        await using var factory = CreateFactory(Environments.Development, requireMerchantMfa: false);
+        var (storeId, slug, merchantId, _, _, _) = await SeedStoreAndUsersAsync(factory, "MerchStrong!Pass2026");
+
+        try
+        {
+            await EnableMerchantMfaInDbAsync(factory, storeId, merchantId);
+            var cookieHeader = await IssueRealSessionCookieAsync(factory, storeId, merchantId, includeAmrMfa: false);
+
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://retail.example.com"),
+                HandleCookies = false
+            });
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"/api/stores/{slug}/auth/me");
+            req.Headers.Add("Cookie", cookieHeader);
+            using var resp = await client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            Assert.True(await db.SessionTickets.AnyAsync(t => t.UserId == merchantId));
         }
         finally
         {
