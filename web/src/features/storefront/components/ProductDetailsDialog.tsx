@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Heart, ShoppingBag, XCircle } from 'lucide-react';
 import type { CatalogProductDetailsDto } from '@/api/contracts';
 import { ProductImage } from '@/components/shared/ProductImage';
@@ -10,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useNexaTiltPhysics } from '@/features/storefront/components/useNexaTiltPhysics';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { cn } from 'cn';
 
@@ -38,6 +40,15 @@ export function ProductDetailsDialog({
   isSaved = false,
   onToggleSaved,
 }: ProductDetailsDialogProps) {
+  const [dialogEl, setDialogEl] = useState<HTMLDivElement | null>(null);
+  const isNexaCore = typeof document !== 'undefined' && Boolean(document.querySelector('.rf-app-shell--nexacore'));
+
+  useNexaTiltPhysics(dialogEl, {
+    enabled: isNexaCore && Boolean(detail),
+    tiltStrength: 7,
+    parallaxDepth: 8,
+  });
+
   const sortedGalleryImages = detail
     ? [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)
     : [];
@@ -53,12 +64,20 @@ export function ProductDetailsDialog({
   return (
     <Dialog open={Boolean(detail)} onOpenChange={open => !open && onClose()}>
       <DialogContent
+        ref={setDialogEl}
         className={cn(
           'rf-product-dialog flex max-h-[calc(100vh-1.5rem)] max-h-[calc(100dvh-1.5rem)] flex-col gap-0 overflow-hidden p-0',
           'sm:max-h-[calc(100vh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:max-w-3xl lg:max-w-4xl',
-          '[&_[data-slot=dialog-close]]:z-20 [&_[data-slot=dialog-close]]:border [&_[data-slot=dialog-close]]:border-border/70 [&_[data-slot=dialog-close]]:bg-card/90 [&_[data-slot=dialog-close]]:backdrop-blur-xs'
+          '[&_[data-slot=dialog-close]]:z-20 [&_[data-slot=dialog-close]]:border [&_[data-slot=dialog-close]]:border-border/70 [&_[data-slot=dialog-close]]:bg-card/90 [&_[data-slot=dialog-close]]:backdrop-blur-xs',
+          isNexaCore && 'rf-product-dialog--nexacore'
         )}
       >
+        {isNexaCore && detail && (
+          <>
+            <span className="rf-product-dialog__glare" aria-hidden="true" />
+            <span className="rf-product-dialog__rim" aria-hidden="true" />
+          </>
+        )}
         {detail && (
           <div
             className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-12"
@@ -180,10 +199,29 @@ export function ProductDetailsDialog({
                         {detail.categoryName}
                       </span>
                       {onToggleSaved && (
-                        <Button type="button" size="sm" variant="outline" className="shrink-0 gap-1.5 bg-card" aria-pressed={isSaved} onClick={() => onToggleSaved(detail)}>
-                          <Heart className="size-3.5" fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" />
-                          {isSaved ? (isAr ? 'محفوظ' : 'Saved') : (isAr ? 'حفظ المنتج' : 'Save item')}
-                        </Button>
+                        <button
+                          type="button"
+                          aria-pressed={isSaved}
+                          aria-label={
+                            isSaved
+                              ? isAr
+                                ? `إزالة ${detail.name} من المفضلة`
+                                : `Remove ${detail.name} from saved items`
+                              : isAr
+                                ? `حفظ ${detail.name}`
+                                : `Save ${detail.name}`
+                          }
+                          title={isSaved ? (isAr ? 'محفوظ' : 'Saved') : (isAr ? 'حفظ المنتج' : 'Save item')}
+                          className={cn(
+                            'inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 transition-transform duration-200 hover:scale-115 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                            isSaved
+                              ? 'text-rose-600 hover:text-rose-700'
+                              : 'text-muted-foreground hover:text-rose-500'
+                          )}
+                          onClick={() => onToggleSaved(detail)}
+                        >
+                          <Heart className="size-7 transition-transform duration-200" strokeWidth={2.1} fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" />
+                        </button>
                       )}
                     </div>
                     <DialogTitle className="text-lg font-bold leading-tight text-foreground sm:text-2xl">
