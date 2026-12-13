@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, Shapes } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, LayoutGrid, Shapes } from 'lucide-react';
 import { getCategoryIcon } from '@/features/storefront/components/category-icon';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { useSpecularRim } from '@/lib/use-specular-rim';
@@ -56,11 +56,21 @@ export function StoreCategoryShowcase({
   return (
     <section className={`rf-category-showcase ${isNexaCore ? 'rf-category-showcase--nexacore' : ''}`} aria-labelledby="rf-category-showcase-title" id="rf-nexa-categories">
       <div className="rf-category-showcase__heading">
-        <div>
-          {!isNexaCore && <p className="rf-discovery__eyebrow">{isAr ? 'اكتشف مجموعات المتجر' : 'FIND YOUR NEXT FAVORITE'}</p>}
-          <h2 id="rf-category-showcase-title">{isAr ? (isNexaCore ? 'استكشف أقسامنا' : 'تسوّق حسب التصنيف') : (isNexaCore ? 'Explore our categories' : 'Shop by category')}</h2>
-          {!isNexaCore && <p>{isAr ? 'ابدأ من القسم الأقرب لما تبحث عنه.' : 'Start with the category closest to what you need.'}</p>}
-        </div>
+        {isNexaCore ? (
+          <div className="rf-nexa-deals__title-wrap">
+            <span className="rf-nexa-deals__icon"><LayoutGrid className="size-5" aria-hidden="true" /></span>
+            <div>
+              <p className="rf-section-eyebrow">{isAr ? 'تصفح حسب القسم' : 'BROWSE DEPARTMENTS'}</p>
+              <h2 id="rf-category-showcase-title">{isAr ? 'استكشف أقسامنا' : 'Explore our categories'}</h2>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <p className="rf-discovery__eyebrow">{isAr ? 'اكتشف مجموعات المتجر' : 'FIND YOUR NEXT FAVORITE'}</p>
+            <h2 id="rf-category-showcase-title">{isAr ? 'تسوّق حسب التصنيف' : 'Shop by category'}</h2>
+            <p>{isAr ? 'ابدأ من القسم الأقرب لما تبحث عنه.' : 'Start with the category closest to what you need.'}</p>
+          </div>
+        )}
         <div className="rf-category-showcase__heading-actions">
           {!isNexaCore && sortedCategories.length > visibleLimit && (
             <button type="button" className="rf-category-showcase__all" aria-expanded={showAll} aria-controls="rf-category-showcase-grid" onClick={() => setShowAll(value => !value)}>

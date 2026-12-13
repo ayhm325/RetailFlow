@@ -35,6 +35,10 @@ public sealed class StoreSettings
     /// </summary>
     public string? FulfillmentAddress { get; private set; }
 
+    public int NewProductBadgeDays { get; private set; } = 14;
+
+    public int MinDiscountBadgePercent { get; private set; } = 5;
+
     public byte[] RowVersion { get; private set; } = [];
 
     public Currency? Currency { get; private set; }
@@ -47,7 +51,9 @@ public sealed class StoreSettings
         bool deliveryEnabled,
         bool pickupEnabled,
         string? publicAddress = null,
-        string? fulfillmentAddress = null)
+        string? fulfillmentAddress = null,
+        int newProductBadgeDays = 14,
+        int minDiscountBadgePercent = 5)
     {
         if (id == Guid.Empty)
         {
@@ -81,6 +87,8 @@ public sealed class StoreSettings
             throw new ArgumentException("TimeZoneId is required.", nameof(timeZoneId));
         }
 
+        ValidateBadgePolicy(newProductBadgeDays, minDiscountBadgePercent);
+
         return new StoreSettings
         {
             Id = id,
@@ -90,7 +98,9 @@ public sealed class StoreSettings
             DeliveryEnabled = deliveryEnabled,
             PickupEnabled = pickupEnabled,
             PublicAddress = normalizedPublicAddress,
-            FulfillmentAddress = NormalizeOptional(fulfillmentAddress)
+            FulfillmentAddress = NormalizeOptional(fulfillmentAddress),
+            NewProductBadgeDays = newProductBadgeDays,
+            MinDiscountBadgePercent = minDiscountBadgePercent
         };
     }
 
@@ -141,6 +151,30 @@ public sealed class StoreSettings
 
         PublicAddress = normalizedPublicAddress;
         FulfillmentAddress = NormalizeOptional(fulfillmentAddress);
+    }
+
+    public void UpdateBadgePolicy(int newProductBadgeDays, int minDiscountBadgePercent)
+    {
+        ValidateBadgePolicy(newProductBadgeDays, minDiscountBadgePercent);
+        NewProductBadgeDays = newProductBadgeDays;
+        MinDiscountBadgePercent = minDiscountBadgePercent;
+    }
+
+    private static void ValidateBadgePolicy(int newProductBadgeDays, int minDiscountBadgePercent)
+    {
+        if (newProductBadgeDays is < 0 or > 90)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(newProductBadgeDays),
+                "New product badge window must be between 0 and 90 days.");
+        }
+
+        if (minDiscountBadgePercent is < 0 or > 90)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(minDiscountBadgePercent),
+                "Minimum discount badge percent must be between 0 and 90.");
+        }
     }
 
     public void ApplyStoreTypeInvariants(StoreType storeType)

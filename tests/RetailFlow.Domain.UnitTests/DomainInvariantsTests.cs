@@ -311,4 +311,24 @@ public sealed class DomainInvariantsTests
             compareAtPrice: 499.000m));
     }
 
+    [Fact]
+    public void StoreSettings_BadgePolicy_ValidatesBoundsAndDefaults()
+    {
+        var store = Store.Create(Guid.NewGuid(), "Badge Store", "badge-store", StoreType.OnlineOnly,
+            StoreStatus.Active, DateTimeOffset.UtcNow);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman",
+            deliveryEnabled: true, pickupEnabled: false);
+
+        Assert.Equal(14, settings.NewProductBadgeDays);
+        Assert.Equal(5, settings.MinDiscountBadgePercent);
+
+        settings.UpdateBadgePolicy(0, 10);
+        Assert.Equal(0, settings.NewProductBadgeDays);
+        Assert.Equal(10, settings.MinDiscountBadgePercent);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.UpdateBadgePolicy(-1, 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.UpdateBadgePolicy(91, 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.UpdateBadgePolicy(14, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.UpdateBadgePolicy(14, 91));
+    }
 }

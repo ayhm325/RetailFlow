@@ -81,6 +81,15 @@ export function MerchantSettingsSection({
   );
   const [savingFulfillment, setSavingFulfillment] = useState(false);
 
+  // Badge policy state
+  const [newProductBadgeDays, setNewProductBadgeDays] = useState(
+    String(store?.newProductBadgeDays ?? 14)
+  );
+  const [minDiscountBadgePercent, setMinDiscountBadgePercent] = useState(
+    String(store?.minDiscountBadgePercent ?? 5)
+  );
+  const [savingBadgePolicy, setSavingBadgePolicy] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
@@ -117,6 +126,19 @@ export function MerchantSettingsSection({
   const fulfillmentDirty =
     isDeliveryOn !== Boolean(store?.deliveryEnabled) ||
     isPickupOn !== Boolean(store?.pickupEnabled);
+
+  const parsedNewDays = Number.parseInt(newProductBadgeDays, 10);
+  const parsedMinDiscount = Number.parseInt(minDiscountBadgePercent, 10);
+  const badgePolicyValid =
+    Number.isInteger(parsedNewDays) &&
+    parsedNewDays >= 0 &&
+    parsedNewDays <= 90 &&
+    Number.isInteger(parsedMinDiscount) &&
+    parsedMinDiscount >= 0 &&
+    parsedMinDiscount <= 90;
+  const badgePolicyDirty =
+    parsedNewDays !== (store?.newProductBadgeDays ?? 14) ||
+    parsedMinDiscount !== (store?.minDiscountBadgePercent ?? 5);
 
   const resetBranding = () => {
     setName(store?.storeName ?? '');
@@ -302,6 +324,26 @@ export function MerchantSettingsSection({
       setError(toApiError(err, isAr ? 'تعذر حفظ خيارات التنفيذ.' : 'Failed to save fulfillment options.'));
     } finally {
       setSavingFulfillment(false);
+    }
+  };
+
+  const handleSaveBadgePolicy = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!badgePolicyValid) return;
+    setSavingBadgePolicy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await merchantApi.updateBadgePolicy(slug, {
+        newProductBadgeDays: parsedNewDays,
+        minDiscountBadgePercent: parsedMinDiscount,
+      });
+      setFeedback(isAr ? 'تم حفظ سياسة شارات المنتجات.' : 'Product badge policy saved.');
+      onRefreshStore?.();
+    } catch (err) {
+      setError(toApiError(err, isAr ? 'تعذر حفظ سياسة الشارات.' : 'Failed to save badge policy.'));
+    } finally {
+      setSavingBadgePolicy(false);
     }
   };
 
@@ -644,6 +686,67 @@ export function MerchantSettingsSection({
                       {isAr ? 'تراجع' : 'Reset'}
                     </Button>
                   )}
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card id="settingsBadgePolicyCard">
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <span>{isAr ? 'سياسة شارات المنتجات' : 'Product Badge Policy'}</span>
+                </CardTitle>
+                {badgePolicyDirty && (
+                  <Badge variant="warning">{isAr ? 'تغييرات غير محفوظة' : 'Unsaved changes'}</Badge>
+                )}
+              </div>
+              <CardDescription>
+                {isAr
+                  ? 'حدد مدة ظهور شارة "جديد" من تاريخ النشر (0 لتعطيلها) والحد الأدنى لنسبة الخصم لإظهار شارة التخفيض.'
+                  : 'Control how many days products show as "New" (0 disables) and the minimum discount percentage to display a sale badge.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSaveBadgePolicy} className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="newProductBadgeDaysInput">
+                      {isAr ? 'مدة شارة جديد (بالأيام، 0–90)' : 'New badge window (days, 0–90)'}
+                    </Label>
+                    <Input
+                      id="newProductBadgeDaysInput"
+                      type="number"
+                      min={0}
+                      max={90}
+                      value={newProductBadgeDays}
+                      onChange={e => setNewProductBadgeDays(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="minDiscountBadgePercentInput">
+                      {isAr ? 'الحد الأدنى لشارة الخصم (%， 0–90)' : 'Minimum discount badge (%, 0–90)'}
+                    </Label>
+                    <Input
+                      id="minDiscountBadgePercentInput"
+                      type="number"
+                      min={0}
+                      max={90}
+                      value={minDiscountBadgePercent}
+                      onChange={e => setMinDiscountBadgePercent(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={savingBadgePolicy || !badgePolicyValid}>
+                    {savingBadgePolicy
+                      ? isAr
+                        ? 'جارٍ الحفظ...'
+                        : 'Saving...'
+                      : isAr
+                        ? 'حفظ سياسة الشارات'
+                        : 'Save Badge Policy'}
+                  </Button>
                 </div>
               </form>
             </CardContent>

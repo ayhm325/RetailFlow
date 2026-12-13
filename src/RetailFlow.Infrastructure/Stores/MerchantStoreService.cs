@@ -90,6 +90,27 @@ public sealed class MerchantStoreService : IMerchantStoreService
         return true;
     }
 
+    public async Task<bool> UpdateBadgePolicyAsync(
+        Guid storeId,
+        UpdateStoreBadgePolicyCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var store = await _dbContext.Stores
+            .Include(s => s.Settings)
+            .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
+
+        if (store?.Settings is null)
+        {
+            return false;
+        }
+
+        store.Settings.UpdateBadgePolicy(command.NewProductBadgeDays, command.MinDiscountBadgePercent);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<IReadOnlyList<MerchantDeliveryZoneDto>> GetDeliveryZonesAsync(
         Guid storeId,
         CancellationToken cancellationToken)

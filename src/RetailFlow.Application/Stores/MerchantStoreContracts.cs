@@ -17,6 +17,10 @@ public sealed record UpdateFulfillmentOptionsCommand(
     bool DeliveryEnabled,
     bool PickupEnabled);
 
+public sealed record UpdateStoreBadgePolicyCommand(
+    int NewProductBadgeDays,
+    int MinDiscountBadgePercent);
+
 public sealed record CreateDeliveryZoneCommand(
     string Name,
     decimal FlatFee,
@@ -51,6 +55,11 @@ public interface IMerchantStoreService
     Task<bool> UpdateFulfillmentOptionsAsync(
         Guid storeId,
         UpdateFulfillmentOptionsCommand command,
+        CancellationToken cancellationToken);
+
+    Task<bool> UpdateBadgePolicyAsync(
+        Guid storeId,
+        UpdateStoreBadgePolicyCommand command,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<MerchantDeliveryZoneDto>> GetDeliveryZonesAsync(
