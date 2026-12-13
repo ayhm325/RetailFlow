@@ -3,7 +3,7 @@
 /* Shared foundation and component styles. */
 @import "./base/tokens.css";
 @import "./components/specular.css";
-@import "./components/floating-lines.css";
+@import "./components/storefront-atmosphere.css";
 
 /* Base application and feature styles, preserving the historical cascade. */
 @import "./retailflow.css";

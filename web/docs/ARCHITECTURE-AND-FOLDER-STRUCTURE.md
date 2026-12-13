@@ -103,4 +103,4 @@ The pass reduced `AppHeader`, `MerchantOverviewSection`, and `PlatformAdminPage`
 
 ## Storefront atmosphere layer
 
-The decorative `FloatingLines` WebGL background is mounted once in `AppShell` for public store routes (excluding merchant dashboard routes). It lives in `features/storefront/components/StorefrontAtmosphere.tsx`, uses the reusable primitive in `components/ui/FloatingLines.tsx`, and is layered behind the header, main content and footer. Individual pages must not instantiate their own background. See `docs/STOREFRONT-FLOATING-LINES-BACKGROUND.md` for the motion, performance and fallback behavior.
+The decorative `WebThreads` WebGL background is mounted once in `AppShell` for public store routes (excluding merchant dashboard routes). It lives in `features/storefront/components/StorefrontAtmosphere.tsx`, uses the reusable primitive in `components/ui/WebThreads.tsx`, and is layered behind the header, main content and footer. Individual pages must not instantiate their own background. See `docs/STOREFRONT-WEB-THREADS-BACKGROUND.md` for the motion, performance and fallback behavior.
