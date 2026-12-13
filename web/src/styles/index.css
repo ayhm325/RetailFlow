@@ -1,6 +1,15 @@
 @import "tailwindcss";
-@import "./tokens.css";
-@import "./specular.css";
+
+/* Shared foundation and component styles. */
+@import "./base/tokens.css";
+@import "./components/specular.css";
+@import "./components/floating-lines.css";
+
+/* Base application and feature styles, preserving the historical cascade. */
 @import "./retailflow.css";
-@import "./nexacore-refresh.css";
-@import "./nexacore-whiteangel-layout.css";
+
+/* NexaCore tenant theme layers; order is intentional and documented. */
+@import "./themes/nexacore/refresh.css";
+@import "./themes/nexacore/whiteangel-layout.css";
+@import "./themes/nexacore/commerce-polish.css";
+@import "./themes/nexacore/white-shell-polish.css";

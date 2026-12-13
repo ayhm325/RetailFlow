@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { shouldHandleSpaNavigation } from '@/app/router';
+import { shouldHandleSpaNavigation } from '@/lib/navigation';
 import { useAppPreferences } from '@/lib/app-preferences';
 
 interface StoreBreadcrumbsProps {

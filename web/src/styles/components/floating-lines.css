@@ -1,0 +1,58 @@
+/* -------------------------------------------------------------------------- */
+/* Storefront ambient background                                                */
+/* -------------------------------------------------------------------------- */
+
+.rf-app-shell--store-customer {
+  position: relative;
+  isolation: isolate;
+  background: var(--background, #ffffff);
+}
+
+.rf-store-atmosphere {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 12% 12%, rgba(233, 69, 245, 0.075), transparent 40%),
+    radial-gradient(ellipse at 84% 35%, rgba(207, 38, 56, 0.045), transparent 46%),
+    radial-gradient(ellipse at 50% 92%, rgba(233, 69, 245, 0.035), transparent 42%);
+}
+
+.rf-store-atmosphere__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.rf-app-shell--store-customer > #main-content,
+.rf-app-shell--store-customer > .rf-store-footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Keep the header's existing sticky positioning and its z-40 utility intact. */
+.rf-app-shell--store-customer > .rf-store-header {
+  z-index: 40;
+}
+
+.rf-app-shell--store-customer > .rf-skip-link {
+  z-index: 100;
+}
+
+@media (max-width: 700px) {
+  .rf-store-atmosphere {
+    background:
+      radial-gradient(ellipse at 8% 10%, rgba(233, 69, 245, 0.06), transparent 38%),
+      radial-gradient(ellipse at 92% 55%, rgba(207, 38, 56, 0.035), transparent 44%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-store-atmosphere__canvas {
+    animation: none !important;
+  }
+}

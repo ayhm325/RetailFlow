@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { CatalogCategoryDto, PublicStoreIdentityDto } from '@/api/contracts';
 import { storePublicApi } from '@/api/endpoints';
-import { shouldHandleSpaNavigation } from '@/app/router';
+import { shouldHandleSpaNavigation } from '@/lib/navigation';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { isNexaCoreStore } from '@/lib/store-brand';
+import { getMotionSafeScrollBehavior } from '@/lib/motion';
 
 interface StoreFooterProps {
   slug: string;
@@ -127,7 +128,7 @@ export function StoreFooter({ slug, store, onNavigate }: StoreFooterProps) {
           <p>© {currentYear} <bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi>. {isAr ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}</p>
           <div className="flex items-center justify-between gap-4 sm:justify-end">
             <span>{isAr ? 'مدعوم بواسطة' : 'Powered by'} <b className="text-[var(--specular-rim)]">RetailFlow</b></span>
-            <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="rf-footer-top" aria-label={isAr ? 'العودة إلى الأعلى' : 'Back to top'}><ArrowUp className="size-4" /></button>
+            <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: getMotionSafeScrollBehavior() })} className="rf-footer-top" aria-label={isAr ? 'العودة إلى الأعلى' : 'Back to top'}><ArrowUp className="size-4" /></button>
           </div>
         </div>
       </div>

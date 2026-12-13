@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
-
-export type StoreCommerceView = 'shop' | 'categories' | 'category' | 'brands' | 'brand' | 'deals' | 'new-arrivals' | 'compare' | 'track' | 'account' | 'about' | 'return-policy' | 'privacy-policy' | 'terms';
+import { useCallback, useEffect, useState } from 'react';
+import { isSafeLocalPath } from '@/lib/navigation';
+import type { StoreCommerceView } from '@/features/storefront';
 
 export type ParsedRoute =
   | { kind: 'portal' }
@@ -97,37 +97,6 @@ export function parseRoute(pathname: string): ParsedRoute {
   }
 
   return { kind: 'not-found', path: clean };
-}
-
-export function isSafeLocalPath(target: string): boolean {
-  return target.startsWith('/') && !target.startsWith('//');
-}
-
-export function shouldHandleSpaNavigation(event: ReactMouseEvent<HTMLElement>): boolean {
-  if (
-    event.defaultPrevented ||
-    event.button !== 0 ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey
-  ) {
-    return false;
-  }
-  const anchor =
-    event.currentTarget instanceof HTMLAnchorElement
-      ? event.currentTarget
-      : event.currentTarget.closest('a');
-  if (anchor) {
-    const target = anchor.getAttribute('target');
-    if (target && target.toLowerCase() !== '_self') {
-      return false;
-    }
-    if (anchor.hasAttribute('download')) {
-      return false;
-    }
-  }
-  return true;
 }
 
 export function useSpaRouter() {

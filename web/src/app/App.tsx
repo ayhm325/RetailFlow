@@ -1,56 +1,57 @@
 import { Suspense, lazy } from 'react';
-import { AppHeader } from '@/components/shared/AppHeader';
+import { AppHeader } from '@/app/components/AppHeader';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { SessionRecoveryBanner } from '@/components/shared/SessionRecoveryBanner';
 import { StoreFooter } from '@/components/shared/StoreFooter';
+import { StorefrontAtmosphere } from '@/features/storefront';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { isNexaCoreStore } from '@/lib/store-brand';
-import { PortalPage } from '@/pages/PortalPage';
+import { PortalPage } from '@/features/portal/pages/PortalPage';
 import { useStoreSession } from '@/state/store-session';
 import { useSpaRouter } from './router';
 
 const CartCheckoutPage = lazy(() =>
-  import('@/pages/CartCheckoutPage').then(m => ({ default: m.CartCheckoutPage }))
+  import('@/features/cart/pages/CartCheckoutPage').then(m => ({ default: m.CartCheckoutPage }))
 );
 const CustomerOrdersPage = lazy(() =>
-  import('@/pages/CustomerOrdersPage').then(m => ({ default: m.CustomerOrdersPage }))
+  import('@/features/customer-orders/pages/CustomerOrdersPage').then(m => ({ default: m.CustomerOrdersPage }))
 );
 const CustomerOrderDetailPage = lazy(() =>
-  import('@/pages/CustomerOrderDetailPage').then(m => ({ default: m.CustomerOrderDetailPage }))
+  import('@/features/customer-orders/pages/CustomerOrderDetailPage').then(m => ({ default: m.CustomerOrderDetailPage }))
 );
 const EmailConfirmationPage = lazy(() =>
-  import('@/pages/EmailConfirmationPage').then(m => ({ default: m.EmailConfirmationPage }))
+  import('@/features/auth/pages/EmailConfirmationPage').then(m => ({ default: m.EmailConfirmationPage }))
 );
 const MerchantDashboardPage = lazy(() =>
-  import('@/pages/MerchantDashboardPage').then(m => ({ default: m.MerchantDashboardPage }))
+  import('@/features/merchant/pages/MerchantDashboardPage').then(m => ({ default: m.MerchantDashboardPage }))
 );
 const PasswordResetPage = lazy(() =>
-  import('@/pages/PasswordResetPage').then(m => ({ default: m.PasswordResetPage }))
+  import('@/features/auth/pages/PasswordResetPage').then(m => ({ default: m.PasswordResetPage }))
 );
 const PlatformAdminPage = lazy(() =>
-  import('@/pages/PlatformAdminPage').then(m => ({ default: m.PlatformAdminPage }))
+  import('@/features/platform-admin/pages/PlatformAdminPage').then(m => ({ default: m.PlatformAdminPage }))
 );
 const StoreAuthPage = lazy(() =>
-  import('@/pages/StoreAuthPage').then(m => ({ default: m.StoreAuthPage }))
+  import('@/features/auth/pages/StoreAuthPage').then(m => ({ default: m.StoreAuthPage }))
 );
 const AcceptInvitationPage = lazy(() =>
-  import('@/pages/AcceptInvitationPage').then(m => ({ default: m.AcceptInvitationPage }))
+  import('@/features/auth/pages/AcceptInvitationPage').then(m => ({ default: m.AcceptInvitationPage }))
 );
 const StorefrontPage = lazy(() =>
-  import('@/pages/StorefrontPage').then(m => ({ default: m.StorefrontPage }))
+  import('@/features/storefront/pages/StorefrontPage').then(m => ({ default: m.StorefrontPage }))
 );
 const SavedItemsPage = lazy(() =>
-  import('@/pages/SavedItemsPage').then(m => ({ default: m.SavedItemsPage }))
+  import('@/features/storefront/pages/SavedItemsPage').then(m => ({ default: m.SavedItemsPage }))
 );
 const StoreCommercePages = lazy(() =>
-  import('@/pages/StoreCommercePages').then(m => ({ default: m.StoreCommercePages }))
+  import('@/features/storefront/pages/StoreCommercePages').then(m => ({ default: m.StoreCommercePages }))
 );
 const ProductDetailsPage = lazy(() =>
-  import('@/pages/ProductDetailsPage').then(m => ({ default: m.ProductDetailsPage }))
+  import('@/features/storefront/pages/ProductDetailsPage').then(m => ({ default: m.ProductDetailsPage }))
 );
 
 function AppShell() {
@@ -74,7 +75,8 @@ function AppShell() {
       : null;
 
   const session = useStoreSession(activeSlug);
-  const isNexaCoreCustomerArea = Boolean(activeSlug && route.kind !== 'merchant' && isNexaCoreStore(session.store, activeSlug));
+  const isStoreCustomerRoute = Boolean(activeSlug && route.kind !== 'merchant');
+  const isNexaCoreCustomerArea = Boolean(isStoreCustomerRoute && activeSlug && isNexaCoreStore(session.store, activeSlug));
   const isViewportCenteredRoute =
     route.kind === 'store-confirm-email' ||
     route.kind === 'store-reset-password' ||
@@ -82,10 +84,11 @@ function AppShell() {
     route.kind === 'platform-reset-password';
 
   return (
-    <div className={`rf-app-shell min-h-screen bg-background text-foreground ${isNexaCoreCustomerArea ? 'rf-app-shell--nexacore' : ''}`}>
+    <div className={`rf-app-shell min-h-screen bg-background text-foreground ${isStoreCustomerRoute ? 'rf-app-shell--store-customer' : ''} ${isNexaCoreCustomerArea ? 'rf-app-shell--nexacore' : ''}`}>
       <a className="rf-skip-link" href="#main-content">
         {isAr ? 'تجاوز إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
+      {isStoreCustomerRoute && <StorefrontAtmosphere />}
       <AppHeader
         key={activeSlug ?? 'global'}
         slug={activeSlug ?? undefined}

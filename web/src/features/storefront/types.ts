@@ -1,0 +1,15 @@
+export type StoreCommerceView =
+  | 'shop'
+  | 'categories'
+  | 'category'
+  | 'brands'
+  | 'brand'
+  | 'deals'
+  | 'new-arrivals'
+  | 'compare'
+  | 'track'
+  | 'account'
+  | 'about'
+  | 'return-policy'
+  | 'privacy-policy'
+  | 'terms';

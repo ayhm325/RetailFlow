@@ -1,0 +1,191 @@
+/* Phase 2: category discovery and accessible commerce chrome */
+.rf-category-showcase {
+  padding-block: 0.25rem 0.5rem;
+}
+
+.rf-category-showcase__heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.rf-category-showcase__heading h2 {
+  margin: 0.2rem 0 0;
+  color: var(--foreground);
+  font-size: clamp(1.2rem, 2vw, 1.65rem);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+}
+
+.rf-category-showcase__heading > div > p:last-child {
+  margin: 0.35rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.rf-category-showcase__all {
+  display: inline-flex;
+  min-height: 2.5rem;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  padding-inline: 0.85rem;
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.rf-category-showcase__all:hover {
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+  background: var(--well);
+}
+
+.rf-category-showcase__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.7rem;
+}
+
+.rf-category-showcase__tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 8.25rem;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid rgba(91, 67, 54, 0.12);
+  border-radius: 1.1rem;
+  background: linear-gradient(145deg, #fffdf9, #f4ede4);
+  padding: 0.9rem;
+  text-align: start;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.rf-category-showcase__tile::after {
+  position: absolute;
+  inset-inline-end: -2.6rem;
+  inset-block-end: -3rem;
+  width: 8rem;
+  height: 8rem;
+  border: 1px solid rgba(132, 43, 59, 0.1);
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.rf-category-showcase__tile--1 {
+  background: linear-gradient(145deg, #f9f0e7, #eadbca);
+}
+
+.rf-category-showcase__tile--2 {
+  background: linear-gradient(145deg, #f4edeb, #eadfe0);
+}
+
+.rf-category-showcase__tile:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
+  box-shadow: 0 14px 28px -24px rgba(45, 27, 25, 0.55);
+}
+
+.rf-category-showcase__index {
+  color: var(--muted-foreground);
+  font-size: 0.62rem;
+  font-weight: 850;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-category-showcase__symbol {
+  position: absolute;
+  inset-block-start: 0.9rem;
+  inset-inline-end: 0.9rem;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid rgba(132, 43, 59, 0.12);
+  border-radius: 0.75rem;
+  background: rgba(255, 253, 250, 0.68);
+  color: var(--primary);
+}
+
+.rf-category-showcase__name {
+  position: relative;
+  z-index: 1;
+  max-width: calc(100% - 1.5rem);
+  color: #382a27;
+  font-size: 0.9rem;
+  font-weight: 850;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.rf-category-showcase__arrow {
+  position: absolute;
+  inset-block-end: 0.9rem;
+  inset-inline-end: 0.9rem;
+  color: var(--muted-foreground);
+}
+
+.rf-search-suggestion.is-active {
+  background: var(--well);
+  outline: 2px solid color-mix(in srgb, var(--primary) 38%, transparent);
+  outline-offset: -2px;
+}
+
+.rf-store-header button:focus-visible,
+.rf-store-header a:focus-visible,
+.rf-store-footer button:focus-visible,
+.rf-store-footer a:focus-visible,
+.rf-category-showcase button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 56%, white);
+  outline-offset: 3px;
+}
+
+.rf-footer-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 640px) {
+  .rf-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .rf-footer-grid {
+    grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 0.8fr));
+  }
+  .rf-footer-grid--with-categories {
+    grid-template-columns: minmax(0, 1.2fr) repeat(4, minmax(0, 0.8fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .rf-category-showcase__heading {
+    align-items: flex-start;
+  }
+  .rf-category-showcase__all {
+    min-height: 2.2rem;
+    padding-inline: 0.65rem;
+    font-size: 0.62rem;
+  }
+  .rf-category-showcase__tile {
+    min-height: 7rem;
+    padding: 0.75rem;
+  }
+  .rf-category-showcase__name {
+    font-size: 0.78rem;
+  }
+}
+
+
+

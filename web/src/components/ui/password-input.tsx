@@ -35,7 +35,7 @@ export function PasswordInput({
         aria-pressed={visible}
         title={toggleLabel}
         onClick={() => setVisible(prev => !prev)}
-        className="absolute top-1/2 end-1.5 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[calc(var(--radius-control)-2px)] text-muted-foreground transition-colors hover:bg-border/50 hover:text-foreground focus-visible:outline-[2px] focus-visible:outline-solid focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
+        className="absolute top-1/2 end-1.5 inline-flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[calc(var(--radius-control)-2px)] text-foreground transition-colors hover:bg-border/50 focus-visible:outline-[2px] focus-visible:outline-solid focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
       >
         {visible ? (
           <EyeOff className="size-4" aria-hidden="true" />

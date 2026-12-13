@@ -1,0 +1,301 @@
+/* White Angel-inspired commerce UX adapted to NexaCore's existing identity. */
+.rf-app-shell--nexacore .rf-storefront-page--nexacore {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1rem, 2.2vw, 1.65rem);
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero {
+  min-height: clamp(11rem, 21vw, 15rem);
+  overflow: hidden;
+  border-radius: 1rem;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__inner {
+  min-height: inherit;
+  padding: clamp(.9rem, 2.3vw, 1.6rem) clamp(1rem, 3vw, 2rem);
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__title {
+  font-size: clamp(1.45rem, 3.2vw, 2.35rem);
+  line-height: 1.13;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__description {
+  max-width: 27rem;
+  font-size: clamp(.72rem, 1vw, .86rem);
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__visual .rf-nexa-hero__art {
+  max-height: 15rem;
+}
+
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__heading h2,
+.rf-app-shell--nexacore .rf-nexa-arrivals__heading h2,
+.rf-app-shell--nexacore .rf-store-catalog .rf-discovery__title {
+  font-size: clamp(1.05rem, 1.65vw, 1.32rem);
+  letter-spacing: -.02em;
+}
+
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .55rem;
+}
+
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile {
+  min-height: 6.5rem;
+  padding: .55rem .35rem;
+  transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
+}
+
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol {
+  height: 3.65rem;
+}
+
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol img {
+  padding: .18rem;
+}
+
+.rf-app-shell--nexacore .rf-nexa-arrivals__heading {
+  margin-bottom: .7rem;
+}
+
+.rf-app-shell--nexacore .rf-nexa-arrivals__heading h2 {
+  font-weight: 850;
+}
+
+.rf-app-shell--nexacore .rf-nexa-arrival-card {
+  border-color: #e2e6ec;
+  background: linear-gradient(180deg, #f5f6f8, #f7f8fa);
+  transition: transform 170ms ease, border-color 170ms ease, box-shadow 170ms ease;
+}
+
+.rf-app-shell--nexacore .rf-nexa-arrival-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(239, 52, 59, .62);
+  box-shadow: 0 12px 28px rgba(31, 41, 55, 0.08);
+}
+
+.rf-app-shell--nexacore .rf-nexa-arrival-card__price {
+  font-size: .72rem;
+}
+
+.rf-app-shell--nexacore .rf-product-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .85rem;
+}
+
+.rf-app-shell--nexacore .rf-product-card {
+  overflow: hidden;
+  border-color: #e2e6ec;
+  border-radius: .9rem;
+  background: #ffffff;
+  transition: transform 170ms ease, border-color 170ms ease, box-shadow 170ms ease;
+}
+
+.rf-app-shell--nexacore .rf-product-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(239, 52, 59, .56);
+  box-shadow: 0 12px 26px rgba(31, 41, 55, 0.08);
+}
+
+.rf-app-shell--nexacore .rf-product-card__media,
+.rf-app-shell--nexacore .rf-product-card__image {
+  background: #f5f6f8;
+}
+
+.rf-app-shell--nexacore .rf-product-card__media {
+  aspect-ratio: 1 / 1;
+}
+
+.rf-app-shell--nexacore .rf-product-card__image {
+  aspect-ratio: 1 / 1;
+}
+
+.rf-app-shell--nexacore .rf-product-card__image img {
+  padding: .45rem;
+  object-fit: contain;
+}
+
+.rf-app-shell--nexacore .rf-product-card__body {
+  gap: .45rem;
+  padding: .75rem;
+}
+
+.rf-app-shell--nexacore .rf-product-card__name {
+  min-height: 2.55em;
+  font-size: .82rem;
+  line-height: 1.45;
+}
+
+.rf-app-shell--nexacore .rf-product-card__price {
+  color: #cf2638;
+  font-size: .9rem;
+  font-weight: 850;
+}
+
+.rf-app-shell--nexacore .rf-product-card__actions {
+  gap: .35rem;
+}
+
+.rf-app-shell--nexacore .rf-store-catalog {
+  padding-top: 1.15rem;
+}
+
+.rf-app-shell--nexacore .rf-discovery {
+  gap: .75rem;
+}
+
+.rf-app-shell--nexacore .rf-category-rail {
+  padding-block: .2rem .45rem;
+  scrollbar-color: #d9dfe7 transparent;
+}
+
+.rf-app-shell--nexacore .rf-category-chip {
+  border-radius: 999px;
+  background: #f5f6f8;
+  border-color: #e2e6ec;
+  font-size: .72rem;
+  font-weight: 700;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.rf-app-shell--nexacore .rf-catalog-tools input,
+.rf-app-shell--nexacore .rf-catalog-tools [data-slot="select-trigger"] {
+  min-height: 2.7rem;
+  border-color: #e2e6ec;
+  background: #ffffff;
+}
+
+.rf-app-shell--nexacore .rf-product-detail-layout {
+  gap: clamp(1rem, 2.8vw, 2rem);
+}
+
+.rf-app-shell--nexacore .rf-product-gallery__main {
+  overflow: hidden;
+  border: 1px solid #e2e6ec;
+  border-radius: 1rem;
+  background: radial-gradient(circle at 50% 40%, #f0f2f5, #ffffff 72%);
+}
+
+.rf-app-shell--nexacore .rf-product-gallery__thumbnails button {
+  border-color: #e2e6ec;
+  background: #f5f6f8;
+}
+
+.rf-app-shell--nexacore .rf-product-gallery__thumbnails button.is-active {
+  border-color: #e7b5bb;
+  box-shadow: 0 0 0 1px #cf2638;
+}
+
+.rf-app-shell--nexacore .rf-product-detail-panel {
+  border: 1px solid #e2e6ec;
+  border-radius: 1rem;
+  background: #ffffff;
+  padding: clamp(1rem, 2.4vw, 1.55rem);
+}
+
+.rf-app-shell--nexacore .rf-product-detail-price strong {
+  color: #cf2638;
+}
+
+.rf-app-shell--nexacore .rf-product-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: .6rem;
+}
+
+.rf-app-shell--nexacore .rf-product-quantity {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: .2rem;
+  border: 1px solid #d9dfe7;
+  border-radius: .65rem;
+  background: #f5f6f8;
+  padding: .2rem;
+}
+
+.rf-app-shell--nexacore .rf-product-quantity button {
+  display: grid;
+  width: 2.35rem;
+  height: 2.35rem;
+  place-items: center;
+  border-radius: .45rem;
+  color: #273445;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.rf-app-shell--nexacore .rf-product-quantity button:hover:not(:disabled) {
+  background: #e9edf2;
+  color: #cf2638;
+}
+
+.rf-app-shell--nexacore .rf-product-quantity button:disabled {
+  cursor: not-allowed;
+  opacity: .35;
+}
+
+.rf-app-shell--nexacore .rf-product-quantity output {
+  min-width: 2rem;
+  color: #1f2937;
+  font-size: .88rem;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-app-shell--nexacore .rf-related-products .rf-product-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1050px) {
+  .rf-app-shell--nexacore .rf-product-grid,
+  .rf-app-shell--nexacore .rf-related-products .rf-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 679px) {
+  .rf-app-shell--nexacore .rf-nexa-hero { min-height: 11.5rem; }
+  .rf-app-shell--nexacore .rf-nexa-hero__inner { padding: .75rem .65rem; }
+  .rf-app-shell--nexacore .rf-nexa-hero__title { font-size: clamp(1.15rem, 5.5vw, 1.6rem); }
+  .rf-app-shell--nexacore .rf-nexa-hero__description { font-size: .62rem; }
+  .rf-app-shell--nexacore .rf-nexa-hero__visual .rf-nexa-hero__art { max-height: 10.5rem; }
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .35rem;
+  }
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile { min-height: 5.6rem; }
+  .rf-app-shell--nexacore .rf-product-grid,
+  .rf-app-shell--nexacore .rf-related-products .rf-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .55rem;
+  }
+  .rf-app-shell--nexacore .rf-product-card__body { padding: .58rem; }
+  .rf-app-shell--nexacore .rf-product-card__name { font-size: .73rem; }
+  .rf-app-shell--nexacore .rf-product-card__price { font-size: .8rem; }
+  .rf-app-shell--nexacore .rf-product-detail-actions > button:first-of-type { min-width: 0; }
+  .rf-app-shell--nexacore .rf-product-quantity { flex: 0 0 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-app-shell--nexacore .rf-product-card,
+  .rf-app-shell--nexacore .rf-nexa-arrival-card,
+  .rf-app-shell--nexacore .rf-category-showcase__tile {
+    transition: none !important;
+  }
+  .rf-app-shell--nexacore .rf-nexa-hero__copy { animation: none !important; }
+}
+
+
+.rf-app-shell--nexacore #rf-nexa-categories,
+.rf-app-shell--nexacore #rf-nexa-arrivals,
+.rf-app-shell--nexacore #rf-product-list {
+  scroll-margin-top: 8.5rem;
+}
+

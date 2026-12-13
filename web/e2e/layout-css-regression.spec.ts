@@ -83,6 +83,27 @@ function createFixture(theme: 'standard' | 'nexacore'): string {
 }
 
 test.describe('isolated responsive layout contract', () => {
+  test('keeps NexaCore accents aligned with the current red storefront theme', async () => {
+    const css = (await loadLayoutStyles()).toLowerCase();
+    const retiredBluePalette = [
+      '#0876d1', '#075fa8', '#075fae', '#0864b5', '#0866bb', '#0b72ce',
+      '#1689e3', '#1688df', '#1683e1', '#0875c8', '#0c70c7', '#0b68b6',
+      '#075ca5', '#126fb4', '#36a5ed', '#70c7f7', '#0b72ce',
+      '#086db9', '#7eaed6', '#1d6da9', '#3e8ec2', '#9ec8ef', '#0868bc',
+    ];
+
+    for (const color of retiredBluePalette) {
+      expect(css, `Retired NexaCore accent ${color} must not return`).not.toContain(color);
+    }
+    expect(css).not.toContain('rgba(8, 118, 209');
+    expect(css).not.toContain('rgba(11,114,206');
+    expect(css).not.toContain('rgba(11, 114, 206');
+    expect(css).not.toContain('rgba(20, 75, 120');
+    expect(css).not.toContain('#f0f6fc');
+    expect(css).not.toContain('#f0f7ff');
+    expect(css).not.toContain('#dcecfb');
+  });
+
   test('keeps standard and NexaCore pages dynamic, and separates footer from fixed controls', async ({ page }) => {
     const css = await loadLayoutStyles();
     await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
@@ -258,7 +279,7 @@ test.describe('isolated responsive layout contract', () => {
   });
 
 
-  test('keeps the NexaCore language switch visible and tappable across desktop and mobile widths', async ({ page }) => {
+  test('keeps the compact circular language toggle visible and keyboard accessible', async ({ page }) => {
     const css = await loadLayoutStyles();
     await page.setContent('<!doctype html><html lang="ar" dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
     await page.addStyleTag({ content: css });
@@ -266,41 +287,158 @@ test.describe('isolated responsive layout contract', () => {
       body.innerHTML = `
         <header class="rf-store-header rf-store-header--nexacore">
           <div class="rf-store-header__actions">
-            <button class="rf-header-action rf-header-action--language" type="button" aria-label="Switch language to English" aria-pressed="true">
-              <span class="rf-language-switch__icon-wrap" aria-hidden="true"><span class="rf-language-switch__icon">◎</span></span>
-              <span class="rf-language-switch__current" aria-hidden="true">AR</span>
-              <span class="rf-language-switch__swap" aria-hidden="true">↔</span>
-              <span class="rf-language-switch__target" aria-hidden="true">EN</span>
-            </button>
+            <button class="rf-language-toggle rf-header-action rf-header-action--language" type="button" aria-label="Switch language to English" aria-pressed="true">AR</button>
           </div>
         </header>
       `;
+      const button = body.querySelector<HTMLButtonElement>('.rf-language-toggle');
+      button?.addEventListener('click', () => {
+        const isAr = button.textContent?.trim() === 'AR';
+        button.textContent = isAr ? 'EN' : 'AR';
+        button.setAttribute('aria-label', isAr ? 'Switch language to Arabic' : 'Switch language to English');
+        button.setAttribute('aria-pressed', String(!isAr));
+      });
     });
 
     for (const width of [360, 390, 768, 1024, 1366]) {
       await page.setViewportSize({ width, height: 800 });
-      const metrics = await page.locator('.rf-header-action--language').evaluate(button => {
+      const metrics = await page.locator('.rf-language-toggle').evaluate(button => {
         const rect = button.getBoundingClientRect();
-        const current = button.querySelector<HTMLElement>('.rf-language-switch__current');
-        const target = button.querySelector<HTMLElement>('.rf-language-switch__target');
         return {
           width: rect.width,
           height: rect.height,
-          currentDisplay: current ? getComputedStyle(current).display : 'missing',
-          targetDisplay: target ? getComputedStyle(target).display : 'missing',
+          text: button.textContent?.trim(),
+          childCount: button.children.length,
+          borderRadius: getComputedStyle(button).borderRadius,
           visible: rect.width > 0 && rect.height > 0,
         };
       });
       expect(metrics.visible, `Language control must remain visible at ${width}px`).toBe(true);
-      expect(metrics.width, `Language control must remain tappable at ${width}px`).toBeGreaterThanOrEqual(width <= 380 ? 58 : 66);
-      expect(metrics.height, `Language control must remain tappable at ${width}px`).toBeGreaterThanOrEqual(36);
-      expect(metrics.currentDisplay, `Current language must remain visible at ${width}px`).not.toBe('none');
-      if (width <= 380) {
-        expect(metrics.targetDisplay, `Alternate language hint should collapse on compact screens at ${width}px`).toBe('none');
-      } else {
-        expect(metrics.targetDisplay, `Alternate language hint should remain visible at ${width}px`).not.toBe('none');
-      }
+      expect(metrics.width, `Language control must be 40px wide at ${width}px`).toBeCloseTo(40, 0);
+      expect(metrics.height, `Language control must be 40px tall at ${width}px`).toBeCloseTo(40, 0);
+      expect(metrics.borderRadius, `Language control must be circular at ${width}px`).toBe('50%');
+      expect(metrics.text, `Only the active language should be visible at ${width}px`).toBe('AR');
+      expect(metrics.childCount, `Language control must not include arrows or extra labels at ${width}px`).toBe(0);
     }
+
+    const languageButton = page.getByRole('button', { name: 'Switch language to English' });
+    await languageButton.focus();
+    await expect(languageButton).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Switch language to Arabic' })).toHaveText('EN');
+  });
+
+  test('shows visible keyboard focus for NexaCore language, sorting, and search controls', async ({ page }) => {
+    const css = await loadLayoutStyles();
+    await page.setContent('<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
+    await page.addStyleTag({ content: css });
+    await page.locator('body').evaluate(body => {
+      body.innerHTML = `
+        <div class="rf-app-shell rf-app-shell--nexacore">
+          <header class="rf-store-header rf-store-header--nexacore">
+            <button class="rf-language-toggle rf-header-action rf-header-action--language" type="button">EN</button>
+          </header>
+          <label class="rf-commerce-sort">Sort
+            <select><option value="newest">Newest</option></select>
+          </label>
+          <label class="rf-commerce-search-box"><span aria-hidden="true">⌕</span><input type="search" aria-label="Search products" /></label>
+          <label class="rf-commerce-filter-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Filter categories" /></label>
+        </div>
+      `;
+    });
+
+    await page.keyboard.press('Tab');
+    const language = page.locator('.rf-language-toggle');
+    await expect(language).toBeFocused();
+    expect(await language.evaluate(element => getComputedStyle(element).outlineStyle)).not.toBe('none');
+
+    await page.keyboard.press('Tab');
+    const sort = page.locator('.rf-commerce-sort select');
+    await expect(sort).toBeFocused();
+    expect(await sort.evaluate(element => getComputedStyle(element).outlineStyle)).not.toBe('none');
+
+    await page.keyboard.press('Tab');
+    const commerceSearch = page.locator('.rf-commerce-search-box');
+    await expect(page.getByRole('searchbox', { name: 'Search products' })).toBeFocused();
+    const searchFocus = await commerceSearch.evaluate(element => ({
+      borderColor: getComputedStyle(element).borderTopColor,
+      boxShadow: getComputedStyle(element).boxShadow,
+    }));
+    expect(searchFocus.borderColor).toBe('rgb(201, 37, 54)');
+    expect(searchFocus.boxShadow).not.toBe('none');
+
+    await page.keyboard.press('Tab');
+    const filterSearch = page.locator('.rf-commerce-filter-search');
+    await expect(page.getByRole('searchbox', { name: 'Filter categories' })).toBeFocused();
+    const filterFocus = await filterSearch.evaluate(element => ({
+      borderColor: getComputedStyle(element).borderTopColor,
+      boxShadow: getComputedStyle(element).boxShadow,
+    }));
+    expect(filterFocus.borderColor).toBe('rgb(201, 37, 54)');
+    expect(filterFocus.boxShadow).not.toBe('none');
+  });
+
+  test('keeps NexaCore product and category labels readable on light cards', async ({ page }) => {
+    const css = await loadLayoutStyles();
+    await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
+    await page.addStyleTag({ content: css });
+    await page.locator('body').evaluate(body => {
+      body.innerHTML = `
+        <div class="rf-app-shell rf-app-shell--nexacore">
+          <section class="rf-category-showcase rf-category-showcase--nexacore">
+            <button class="rf-category-showcase__tile" type="button">
+              <span class="rf-category-showcase__name">Graphics Cards</span>
+              <span class="rf-category-showcase__subtitle">Graphics Cards</span>
+            </button>
+          </section>
+          <section class="rf-nexa-arrivals">
+            <article class="rf-nexa-arrival-card">
+              <button class="rf-nexa-arrival-card__name" type="button">GeForce RTX Graphics Card</button>
+            </article>
+          </section>
+        </div>
+      `;
+    });
+
+    const metrics = await page.evaluate(() => {
+      const contrast = (foreground: string, background: string) => {
+        const channel = (value: number) => {
+          const normalized = value / 255;
+          return normalized <= .04045 ? normalized / 12.92 : ((normalized + .055) / 1.055) ** 2.4;
+        };
+        const rgb = (value: string) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+        const luminance = (value: string) => {
+          const [r, g, b] = rgb(value).map(channel);
+          return .2126 * r + .7152 * g + .0722 * b;
+        };
+        const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+        return (values[0] + .05) / (values[1] + .05);
+      };
+      const read = (selector: string, backgroundSelector: string) => {
+        const element = document.querySelector<HTMLElement>(selector);
+        const background = document.querySelector<HTMLElement>(backgroundSelector);
+        if (!element || !background) return null;
+        const style = getComputedStyle(element);
+        const backgroundColor = getComputedStyle(background).backgroundColor;
+        return {
+          color: style.color,
+          fontSize: Number.parseFloat(style.fontSize),
+          contrast: contrast(style.color, backgroundColor),
+          text: element.textContent?.trim(),
+        };
+      };
+      return {
+        categorySubtitle: read('.rf-category-showcase__subtitle', '.rf-category-showcase__tile'),
+        arrivalName: read('.rf-nexa-arrival-card__name', '.rf-nexa-arrival-card'),
+      };
+    });
+
+    expect(metrics.categorySubtitle?.text).toBe('Graphics Cards');
+    expect(metrics.arrivalName?.text).toBe('GeForce RTX Graphics Card');
+    expect(metrics.categorySubtitle?.fontSize ?? 0).toBeGreaterThanOrEqual(10);
+    expect(metrics.arrivalName?.fontSize ?? 0).toBeGreaterThanOrEqual(11);
+    expect(metrics.categorySubtitle?.contrast ?? 0).toBeGreaterThanOrEqual(4.5);
+    expect(metrics.arrivalName?.contrast ?? 0).toBeGreaterThanOrEqual(4.5);
   });
 
 });

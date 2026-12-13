@@ -1,97 +1,117 @@
 # UI Component Inventory — RetailFlow
 
-**تاريخ الجرد:** 10 ديسمبر 2026  
-**النطاق:** Static inventory من مجلد `web/src` و`web/e2e` في الحزمة المستلمة والمعدلة.
+**آخر تحديث:** 12 ديسمبر 2026
+**النطاق:** جرد ساكن بعد Feature-Based Architecture ومرحلة تفكيك Hooks / View Models / Presentational Components.
+
+## FloatingLines (storefront atmosphere)
+
+- Source: `src/components/ui/FloatingLines.tsx`
+- Store-level integration: `src/features/storefront/components/StorefrontAtmosphere.tsx`
+- Mounted once by `AppShell` for public store routes; it is not mounted in merchant or platform administration.
+- Decorative-only layer (`aria-hidden`, `pointer-events: none`) behind the store header, page content and footer.
+- Uses WebGL2 with a CSS ambient fallback; does not add an npm dependency.
+- Respects `prefers-reduced-motion`, stops the animation-frame loop in reduced-motion mode, and disables pointer-driven work on compact viewports.
+
 
 ## 1. Summary
 
-| المجموعة | العدد | ملاحظة |
+| المجموعة | العدد | طريقة العد |
 |---|---:|---|
-| Pages | 15 | ملفات الصفحات الفعلية، دون ملفات الاختبار |
-| Modules under `src/components` | 56 | تشمل TSX components وTS helper/hooks |
-| UI primitive modules | 16 | تشمل `variants.ts` |
-| Unit test files | 31 | `*.test.ts(x)` تحت `src` |
-| Playwright test files | 4 | تحت `e2e` |
-| CSS files | 8 | تحت `src` |
-| Public assets | 10 | SVG/WEBP وغيرها |
-| TypeScript/TSX files | 122 | تشمل test source |
+| Feature Pages | 19 | `src/features/*/pages/*.tsx` |
+| Feature component modules | 41 | ملفات TS/TSX داخل `features/*/components` دون الاختبارات |
+| Shared component modules | 23 | ملفات `src/components` و`src/app/components` دون الاختبارات |
+| UI primitive files | 17 | الملفات المباشرة تحت `src/components/ui` |
+| Unit/component/integration tests | 43 | `*.test.ts(x)` تحت `src` |
+| Playwright E2E specs | 4 | `e2e/*.spec.ts` |
+| CSS files | 29 | كل `*.css` تحت `src` |
+| Public assets | 10 | الملفات تحت `public` |
+| TypeScript/TSX files | 159 | ملفات `.ts` و`.tsx` تحت `src` شاملة الاختبارات |
+| Files under `src/features` | 93 | كل الملفات تحت Features |
 
 ## 2. Pages
 
-- `src/pages/AcceptInvitationPage.tsx`
-- `src/pages/CartCheckoutPage.tsx`
-- `src/pages/CustomerOrderDetailPage.tsx`
-- `src/pages/CustomerOrdersPage.tsx`
-- `src/pages/EmailConfirmationPage.tsx`
-- `src/pages/GuestCartCheckoutPage.tsx`
-- `src/pages/MerchantDashboardPage.tsx`
-- `src/pages/PasswordResetPage.tsx`
-- `src/pages/PlatformAdminPage.tsx`
-- `src/pages/PortalPage.tsx`
-- `src/pages/ProductDetailsPage.tsx`
-- `src/pages/SavedItemsPage.tsx`
-- `src/pages/StoreAuthPage.tsx`
-- `src/pages/StoreCommercePages.tsx`
-- `src/pages/StorefrontPage.tsx`
+- `src/features/auth/pages/AcceptInvitationPage.tsx`
+- `src/features/auth/pages/EmailConfirmationPage.tsx`
+- `src/features/auth/pages/PasswordResetPage.tsx`
+- `src/features/auth/pages/StoreAuthPage.tsx`
+- `src/features/cart/pages/CartCheckoutPage.test.tsx`
+- `src/features/cart/pages/CartCheckoutPage.tsx`
+- `src/features/cart/pages/GuestCartCheckoutPage.tsx`
+- `src/features/customer-orders/pages/CustomerOrderDetailPage.tsx`
+- `src/features/customer-orders/pages/CustomerOrdersPage.tsx`
+- `src/features/merchant/pages/MerchantDashboardPage.test.tsx`
+- `src/features/merchant/pages/MerchantDashboardPage.tsx`
+- `src/features/platform-admin/pages/PlatformAdminPage.test.tsx`
+- `src/features/platform-admin/pages/PlatformAdminPage.tsx`
+- `src/features/portal/pages/PortalPage.tsx`
+- `src/features/storefront/pages/ProductDetailsPage.tsx`
+- `src/features/storefront/pages/SavedItemsPage.tsx`
+- `src/features/storefront/pages/StoreCommercePages.tsx`
+- `src/features/storefront/pages/StorefrontPage.test.tsx`
+- `src/features/storefront/pages/StorefrontPage.tsx`
 
-## 3. Component and helper inventory
+## 3. Feature components
 
-### Root / authentication / cart / order / navigation / shared / storefront / merchant
+- `src/features/auth/components/Login.tsx`
+- `src/features/cart/components/CartEmptyState.tsx`
+- `src/features/cart/components/CartItemRow.tsx`
+- `src/features/cart/components/CheckoutPanel.tsx`
+- `src/features/customer-orders/components/CancelOrderDialog.tsx`
+- `src/features/customer-orders/components/CustomerOrderCard.tsx`
+- `src/features/customer-orders/components/CustomerOrdersEmptyState.tsx`
+- `src/features/customer-orders/components/OrderConfirmationHeader.tsx`
+- `src/features/customer-orders/components/OrderStatusGrid.tsx`
+- `src/features/merchant/components/MerchantBrandsSection.tsx`
+- `src/features/merchant/components/MerchantCategoriesSection.tsx`
+- `src/features/merchant/components/MerchantDeliveryZonesSection.tsx`
+- `src/features/merchant/components/MerchantFeedbackBanners.tsx`
+- `src/features/merchant/components/MerchantOrderRecoveryPanel.tsx`
+- `src/features/merchant/components/MerchantOrdersSection.tsx`
+- `src/features/merchant/components/MerchantOverviewSection.tsx`
+- `src/features/merchant/components/MerchantProductsSection.tsx`
+- `src/features/merchant/components/MerchantSettingsSection.tsx`
+- `src/features/merchant/components/ProductMediaDialog.tsx`
+- `src/features/merchant/components/merchant-labels.ts`
+- `src/features/merchant/components/navigation/MerchantSidebar.tsx`
+- `src/features/merchant/components/orders/MerchantOrderActions.tsx`
+- `src/features/merchant/components/orders/merchant-order-rules.ts`
+- `src/features/merchant/components/products/MerchantProductActions.tsx`
+- `src/features/merchant/components/products/merchant-product-form.utils.ts`
+- `src/features/merchant/components/use-compact-viewport.ts`
+- `src/features/platform-admin/components/PlatformAdminAuthCard.tsx`
+- `src/features/platform-admin/components/PlatformAdminMfaEnrollment.tsx`
+- `src/features/platform-admin/components/PlatformAdminOverviewMetrics.tsx`
+- `src/features/storefront/components/NexaCampaignBanner.tsx`
+- `src/features/storefront/components/NexaHomeArrivals.tsx`
+- `src/features/storefront/components/NexaHomeBrandRail.tsx`
+- `src/features/storefront/components/NexaHomeDeals.tsx`
+- `src/features/storefront/components/ProductCompareBar.tsx`
+- `src/features/storefront/components/ProductDetailsDialog.tsx`
+- `src/features/storefront/components/StoreCategoryShowcase.tsx`
+- `src/features/storefront/components/StoreDiscoveryBar.tsx`
+- `src/features/storefront/components/StoreIntroduction.tsx`
+- `src/features/storefront/components/StoreProductCard.tsx`
+- `src/features/storefront/components/StorefrontAtmosphere.tsx`
+- `src/features/storefront/components/category-icon.ts`
+
+## 4. Shared and shell components
 
 - `src/components/MagicBento.tsx`
 - `src/components/PillNav.tsx`
 - `src/components/SpecularButton.tsx`
-- `src/components/auth/Login.tsx`
-- `src/components/cart/CartEmptyState.tsx`
-- `src/components/cart/CartItemRow.tsx`
-- `src/components/cart/CheckoutPanel.tsx`
-- `src/components/merchant/MerchantBrandsSection.tsx`
-- `src/components/merchant/MerchantCategoriesSection.tsx`
-- `src/components/merchant/MerchantDeliveryZonesSection.tsx`
-- `src/components/merchant/MerchantFeedbackBanners.tsx`
-- `src/components/merchant/MerchantOrderRecoveryPanel.tsx`
-- `src/components/merchant/MerchantOrdersSection.tsx`
-- `src/components/merchant/MerchantOverviewSection.tsx`
-- `src/components/merchant/MerchantProductsSection.tsx`
-- `src/components/merchant/MerchantSettingsSection.tsx`
-- `src/components/merchant/ProductMediaDialog.tsx`
-- `src/components/merchant/merchant-labels.ts`
-- `src/components/merchant/use-compact-viewport.ts`
-- `src/components/navigation/MerchantSidebar.tsx`
-- `src/components/orders/CancelOrderDialog.tsx`
-- `src/components/orders/CustomerOrderCard.tsx`
-- `src/components/orders/CustomerOrdersEmptyState.tsx`
-- `src/components/orders/OrderConfirmationHeader.tsx`
-- `src/components/orders/OrderStatusGrid.tsx`
 - `src/components/shared/ApiErrorBanner.tsx`
-- `src/components/shared/AppHeader.tsx`
 - `src/components/shared/ProductImage.tsx`
 - `src/components/shared/SessionRecoveryBanner.tsx`
 - `src/components/shared/StoreBreadcrumbs.tsx`
 - `src/components/shared/StoreFooter.tsx`
-- `src/components/storefront/NexaCampaignBanner.tsx`
-- `src/components/storefront/NexaHomeArrivals.tsx`
-- `src/components/storefront/NexaHomeBrandRail.tsx`
-- `src/components/storefront/NexaHomeDeals.tsx`
-- `src/components/storefront/ProductCompareBar.tsx`
-- `src/components/storefront/ProductDetailsDialog.tsx`
-- `src/components/storefront/StoreCategoryShowcase.tsx`
-- `src/components/storefront/StoreDiscoveryBar.tsx`
-- `src/components/storefront/StoreIntroduction.tsx`
-- `src/components/storefront/StoreProductCard.tsx`
-- `src/components/storefront/category-icon.ts`
-
-### UI primitives
-
 - `src/components/ui/badge.tsx`
 - `src/components/ui/button.tsx`
 - `src/components/ui/card.tsx`
-- `src/components/ui/design-system.test.tsx`
 - `src/components/ui/dialog.tsx`
+- `src/components/ui/FloatingLines.tsx`
 - `src/components/ui/input.tsx`
 - `src/components/ui/label.tsx`
 - `src/components/ui/numeric-input.tsx`
-- `src/components/ui/password-input.test.tsx`
 - `src/components/ui/password-input.tsx`
 - `src/components/ui/select.tsx`
 - `src/components/ui/separator.tsx`
@@ -99,98 +119,130 @@
 - `src/components/ui/table.tsx`
 - `src/components/ui/textarea.tsx`
 - `src/components/ui/variants.ts`
+- `src/app/components/AppHeader.tsx`
 
-## 4. Custom Hooks
+## 5. Hooks and view models
 
-المواضع التي تم رصدها بالبحث الساكن عن custom hook definitions:
+### Hooks
 
-- `useSpaRouter` — `src/app/router.tsx`
-- `useAppPreferences` — `src/lib/app-preferences.ts`
-- `useCompactViewport` — `src/components/merchant/use-compact-viewport.ts`
-- `useCompareProducts` — `src/state/compare-products.tsx`
-- `useSavedProducts` و`useRecentProducts` — `src/state/saved-products.tsx`
-- `useGuestCart` — `src/state/guest-cart.tsx`
-- `useStoreSession` — `src/state/store-session.tsx`
+- `src/app/hooks/useHeaderCommerceSummary.ts`
+- `src/features/merchant/hooks/useMerchantOverviewData.ts`
 
-`useIsomorphicLayoutEffect` موجود كـ internal alias داخل `MagicBento.tsx` وليس public hook مشترك.
+### View models
 
-## 5. Styling files
+- `src/app/view-models/header-navigation.test.ts`
+- `src/app/view-models/header-navigation.ts`
+- `src/features/merchant/view-models/merchant-overview.view-model.test.ts`
+- `src/features/merchant/view-models/merchant-overview.view-model.ts`
+- `src/features/merchant/view-models/merchant-product-list.view-model.test.ts`
+- `src/features/merchant/view-models/merchant-product-list.view-model.ts`
+- `src/features/merchant/view-models/merchant-status.view-model.ts`
+- `src/features/platform-admin/view-models/platform-admin.view-model.test.ts`
+- `src/features/platform-admin/view-models/platform-admin.view-model.ts`
 
-- `src/components/auth/Login.css`
-- `src/components/navigation/MerchantSidebar.css`
+## 6. State and shared libraries
+
+- `src/lib/browser-storage.ts` — resilient JSON storage helper.
+- `src/lib/store-scoped-updates.ts` — same-tab/cross-tab subscription helper.
+- `src/lib/navigation.ts` — SPA anchor interception/path-safety helper.
+- `src/features/cart/index.ts` — public cart contracts and operations.
+- `src/features/catalog/index.ts` — public catalog validation and image cache.
+- `src/features/storefront/index.ts` — saved/compare projections and shared storefront atmosphere.
+- `src/state/store-session.tsx` — app-wide store session.
+- `src/state/store-events.ts` — cross-surface events.
+
+## 7. Stylesheets
+
+- `src/features/auth/components/Login.css`
+- `src/features/merchant/components/navigation/MerchantSidebar.css`
+- `src/styles/base/application-foundations.css`
+- `src/styles/base/portal-and-motion.css`
+- `src/styles/base/tokens.css`
+- `src/styles/components/floating-lines.css`
+- `src/styles/components/specular.css`
+- `src/styles/features/customer-commerce.css`
+- `src/styles/features/merchant-workspace.css`
+- `src/styles/features/storefront/catalog-foundations.css`
+- `src/styles/features/storefront/category-discovery.css`
+- `src/styles/features/storefront/commerce-chrome.css`
+- `src/styles/features/storefront/floating-and-responsive-controls.css`
 - `src/styles/index.css`
-- `src/styles/nexacore-refresh.css`
-- `src/styles/nexacore-whiteangel-layout.css`
 - `src/styles/retailflow.css`
-- `src/styles/specular.css`
-- `src/styles/tokens.css`
+- `src/styles/themes/nexacore/accessibility-and-discovery-polish.css`
+- `src/styles/themes/nexacore/catalog-and-order-details.css`
+- `src/styles/themes/nexacore/commerce-polish.css`
+- `src/styles/themes/nexacore/homepage-footer-components.css`
+- `src/styles/themes/nexacore/homepage-foundation.css`
+- `src/styles/themes/nexacore/homepage-merchandising.css`
+- `src/styles/themes/nexacore/mega-menu.css`
+- `src/styles/themes/nexacore/product-detail-and-commerce.css`
+- `src/styles/themes/nexacore/refresh.css`
+- `src/styles/themes/nexacore/store-identity-and-layout.css`
+- `src/styles/themes/nexacore/white-shell-polish.css`
+- `src/styles/themes/nexacore/whiteangel-alignment.css`
+- `src/styles/themes/nexacore/whiteangel-layout.css`
+- `src/styles/themes/nexacore/whiteangel-storefront-adaptation.css`
 
-## 6. Tests
+## 8. Tests
 
-### Unit / component / integration tests
+### Unit / component / integration
 
 - `src/api/client.test.ts`
 - `src/api/merchant-endpoints.test.ts`
 - `src/app/App.test.tsx`
 - `src/app/DesignSystemPreview.test.tsx`
+- `src/app/components/AppHeader.test.tsx`
+- `src/app/view-models/header-navigation.test.ts`
 - `src/components/SpecularButton.test.tsx`
-- `src/components/auth/Login.test.tsx`
-- `src/components/merchant/MerchantOrderRecoveryPanel.test.tsx`
-- `src/components/merchant/MerchantOverviewSection.test.tsx`
-- `src/components/merchant/MerchantSettingsAndMedia.test.tsx`
-- `src/components/navigation/MerchantSidebar.test.tsx`
-- `src/components/shared/AppHeader.test.tsx`
-- `src/components/storefront/category-icon.test.ts`
 - `src/components/ui/design-system.test.tsx`
 - `src/components/ui/password-input.test.tsx`
+- `src/features/storefront/components/StorefrontAtmosphere.test.tsx`
+- `src/features/auth/components/Login.test.tsx`
+- `src/features/cart/pages/CartCheckoutPage.test.tsx`
+- `src/features/cart/state/guest-cart.test.tsx`
+- `src/features/catalog/state/product-image-cache.test.ts`
+- `src/features/catalog/validation.test.ts`
+- `src/features/merchant/components/MerchantOrderRecoveryPanel.test.tsx`
+- `src/features/merchant/components/MerchantOverviewSection.test.tsx`
+- `src/features/merchant/components/MerchantSettingsAndMedia.test.tsx`
+- `src/features/merchant/components/navigation/MerchantSidebar.test.tsx`
+- `src/features/merchant/components/orders/merchant-order-rules.test.ts`
+- `src/features/merchant/components/products/merchant-product-form.utils.test.ts`
+- `src/features/merchant/pages/MerchantDashboardPage.test.tsx`
+- `src/features/merchant/view-models/merchant-overview.view-model.test.ts`
+- `src/features/merchant/view-models/merchant-product-list.view-model.test.ts`
+- `src/features/platform-admin/pages/PlatformAdminPage.test.tsx`
+- `src/features/platform-admin/view-models/platform-admin.view-model.test.ts`
+- `src/features/storefront/components/category-icon.test.ts`
+- `src/features/storefront/pages/StorefrontPage.test.tsx`
+- `src/features/storefront/state/compare-products.test.tsx`
+- `src/features/storefront/state/saved-products.test.ts`
+- `src/lib/browser-storage.test.ts`
 - `src/lib/format.test.ts`
 - `src/lib/i18n.test.tsx`
+- `src/lib/motion.test.ts`
 - `src/lib/store-brand.test.ts`
-- `src/pages/CartCheckoutPage.test.tsx`
-- `src/pages/CustomerFlow.test.tsx`
-- `src/pages/CustomerOrdersAndDetails.test.tsx`
-- `src/pages/MerchantDashboardPage.test.tsx`
-- `src/pages/PlatformAdminPage.test.tsx`
-- `src/pages/StorefrontPage.test.tsx`
-- `src/pages/contracts-integration.test.tsx`
-- `src/pages/design-completion.test.tsx`
-- `src/pages/recovery.test.tsx`
-- `src/state/compare-products.test.tsx`
-- `src/state/guest-cart.test.tsx`
-- `src/state/saved-products.test.ts`
-- `src/state/store-scoped-storage.test.ts`
+- `src/lib/store-scoped-updates.test.ts`
 - `src/state/store-session.test.tsx`
+- `src/test/integration/CustomerFlow.test.tsx`
+- `src/test/integration/CustomerOrdersAndDetails.test.tsx`
+- `src/test/integration/contracts-integration.test.tsx`
+- `src/test/integration/design-completion.test.tsx`
+- `src/test/integration/password-reset-password-input.test.tsx`
+- `src/test/integration/recovery.test.tsx`
 
 ### Playwright E2E
 
-- `customer-and-a11y.spec.ts`
-- `layout-css-regression.spec.ts`
-- `layout-regression.spec.ts`
-- `merchant-operations.spec.ts`
+- `e2e/customer-and-a11y.spec.ts`
+- `e2e/layout-css-regression.spec.ts`
+- `e2e/layout-regression.spec.ts`
+- `e2e/merchant-operations.spec.ts`
 
-## 7. Interactive element scan
+## 9. Decomposition notes
 
-Static source scan over non-test `.ts`/`.tsx` files returned:
-
-| Pattern | Count |
-|---|---:|
-| `<Button ...>` opening tokens | 246 |
-| Native `<button ...>` opening tokens | 86 |
-| `onClick=` props | 344 |
-| `useEffect(...)` calls | 70 |
-| `useLayoutEffect(...)` calls | 5 |
-
-هذه أرقام بحث نصي تقريبي وليست AST inventory أو DOM runtime census. تم استخدام هذا الجرد لمعرفة مدى انتشار نمط `Button` وnative controls، وليس لإثبات اختبار كل Event Handler داخل Browser.
-
-## 8. Standardization decisions
-
-- `src/components/ui/button.tsx` هو public shared Button API.
-- `src/components/SpecularButton.tsx` هو rendering engine للتأثير، وليس Button API مستقلًا بديلًا عن shared `Button`.
-- `src/components/ui/variants.ts` هو مصدر Variants المستخدم من shared controls.
-- Native custom buttons تظل native للحفاظ على وظيفة tabs/menus/slider/filter actions، وتستفيد من CSS specular treatment العام بدل تحويلها بشكل آلي.
-- Links وnavigation elements تبقى `<a>` أو عناصر التنقل المناسبة؛ لا يتم تحويل semantic element بسبب الشكل المرئي.
-- الاختلافات الوظيفية بين Cart, Merchant, Admin, Storefront controls تبقى داخل feature components ولا تُدمج في مكون عملاق.
-
-## 9. Review boundary
-
-هذا المستند يمثل inventory من مسارات المشروع ونتائج بحث static. لم يتم إجراء visual browser pass على جميع الصفحات في هذه الجولة، لذلك لا يدعي أن كل component خضع لاختبار بصري حي أو أن كل State/interaction تم تشغيله فعليًا.
+- Merchant overview async loading is owned by `useMerchantOverviewData`; deterministic action/count derivation is in `merchant-overview.view-model.ts`.
+- Merchant product rows use a dedicated list view model; form parsing and validation are pure utilities; action controls are presentational.
+- Merchant order transition eligibility is isolated in `merchant-order-rules.ts`; action controls are presentational.
+- Platform Admin login, MFA enrollment and overview KPIs are separate components; store lifecycle labels/capabilities are pure view models.
+- `AppHeader` composes commerce state through `useHeaderCommerceSummary` and category fallback data through `header-navigation.ts`.
+- The owning page continues to orchestrate mutations, conflict handling, dialogs and API workflows.

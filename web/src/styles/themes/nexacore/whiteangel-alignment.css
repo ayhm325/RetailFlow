@@ -1,0 +1,575 @@
+/* -------------------------------------------------------------------------- */
+/* NexaCore reference-alignment pass — desktop proportions and blue palette   */
+/* -------------------------------------------------------------------------- */
+.rf-app-shell--nexacore {
+  --background: #f6f7f9;
+  --foreground: #202a38;
+  --card: #ffffff;
+  --card-foreground: #202a38;
+  --well: #f4f6f8;
+  --popover: #ffffff;
+  --popover-foreground: #202a38;
+  --primary: #cf2638;
+  --primary-foreground: #ffffff;
+  --secondary: #fff1f2;
+  --secondary-foreground: #344054;
+  --muted: #f0f3f7;
+  --muted-foreground: #667384;
+  --accent: #e44a58;
+  --accent-foreground: #ffffff;
+  --border: #e2e6ec;
+  --input: #d3dce7;
+  --ring: #cf2638;
+  --radius-card: 12px;
+  --radius-control: 9px;
+  --shadow-ambient: 0 1px 3px rgba(26, 42, 60, .055), 0 10px 26px -20px rgba(26, 42, 60, .18);
+}
+
+.rf-store-header--nexacore {
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(30, 50, 70, .055);
+}
+
+.rf-store-header--nexacore .rf-store-header__utility {
+  display: none !important;
+}
+
+.rf-store-header--nexacore .rf-store-header__main {
+  min-height: 5.7rem;
+  background: #fff;
+  border-bottom: 1px solid #e2e6ec;
+}
+
+.rf-store-header--nexacore .rf-store-header__main > div {
+  display: grid;
+  width: min(calc(100% - 2.5rem), 90rem);
+  min-height: 5.7rem;
+  margin-inline: auto;
+  grid-template-columns: 8.75rem minmax(25rem, 37.5rem) minmax(19rem, 1fr);
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(1rem, 3.2vw, 3.75rem);
+  padding: .5rem 0;
+  direction: ltr;
+}
+
+.rf-store-header--nexacore .rf-store-header__brand--nexa {
+  width: 8.75rem;
+  justify-self: start;
+}
+
+.rf-store-header--nexacore .rf-store-header__wordmark {
+  width: 8.75rem;
+  max-height: 3.25rem;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.rf-store-header--nexacore .rf-store-search-wrap {
+  width: 100%;
+  max-width: 37.5rem;
+  justify-self: center;
+  direction: ltr;
+}
+
+.rf-store-header--nexacore .rf-store-search {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: .55rem;
+  border: 1px solid #d9dfe7;
+  border-radius: 999px;
+  background: #f6f7f9;
+  padding: .2rem .25rem .2rem .85rem;
+  box-shadow: inset 0 1px 2px rgba(25, 44, 66, .025);
+}
+
+.rf-store-header--nexacore .rf-store-search input {
+  min-width: 0;
+  min-height: 2.25rem;
+  color: #394657;
+  font-size: .82rem;
+  text-align: left;
+}
+
+.rf-store-header--nexacore .rf-store-search input::placeholder {
+  color: #536171;
+  opacity: 1;
+}
+
+.rf-store-header--nexacore .rf-store-search__submit {
+  display: inline-flex;
+  width: auto;
+  min-width: 7.1rem;
+  min-height: 2.35rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #cf2638, #ad1e2e);
+  padding: 0 .9rem;
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 750;
+  box-shadow: 0 3px 8px rgba(207, 38, 56, .12);
+}
+
+.rf-store-header--nexacore .rf-store-search__submit:hover {
+  background: #ad1e2e;
+}
+
+.rf-store-header--nexacore .rf-store-header__actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-self: end;
+  justify-content: flex-end;
+  gap: clamp(.65rem, 1.35vw, 1.35rem);
+  direction: ltr;
+}
+
+.rf-store-header--nexacore .rf-header-action {
+  min-width: auto;
+  flex: 0 0 auto;
+  color: #273443;
+  font-size: .75rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rf-store-header--nexacore .rf-header-action:hover,
+.rf-store-header--nexacore .rf-header-action.is-active {
+  color: #cf2638;
+}
+
+.rf-store-header--nexacore .rf-header-action--icon-only {
+  width: 2rem;
+  min-width: 2rem;
+  height: 2.5rem;
+}
+
+.rf-store-header--nexacore .rf-header-action--icon-only > span:not(.rf-header-action__icon) {
+  display: none;
+}
+
+.rf-store-header--nexacore .rf-header-action__icon {
+  display: inline-flex;
+  width: 2rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+.rf-store-header--nexacore .rf-header-action__icon svg {
+  width: 1.22rem;
+  height: 1.22rem;
+  stroke-width: 1.85;
+}
+
+.rf-store-header--nexacore .rf-header-count {
+  top: -.05rem;
+  inset-inline-end: -.2rem;
+  min-width: .95rem;
+  height: .95rem;
+  border: 1px solid #fff;
+  background: #cf2638;
+  color: #fff;
+  font-size: .55rem;
+}
+
+.rf-store-header--nexacore .rf-header-action--cart {
+  min-height: 2.75rem;
+  flex-direction: row;
+  gap: .55rem;
+  border: 1px solid #e2e6ec;
+  border-radius: .7rem;
+  background: #fff;
+  padding: .28rem .72rem;
+  box-shadow: 0 1px 2px rgba(24, 42, 60, .035);
+}
+
+.rf-store-header--nexacore .rf-header-action--cart .rf-header-action__icon {
+  width: 1.55rem;
+  min-width: 1.55rem;
+  min-height: 1.8rem;
+}
+
+.rf-store-header--nexacore .rf-header-action__cart-label {
+  display: flex !important;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  color: #536170;
+  line-height: 1.2;
+}
+
+.rf-store-header--nexacore .rf-header-action__cart-label b {
+  color: #303c4b;
+  font-size: .66rem;
+  font-weight: 600;
+}
+
+.rf-store-header--nexacore .rf-header-action__cart-label small {
+  color: #222d3b;
+  font-size: .68rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.rf-store-header--nexacore .rf-header-action--profile {
+  flex-direction: row;
+  align-items: center;
+  gap: .45rem;
+  min-width: auto;
+}
+
+.rf-store-header--nexacore .rf-header-action--profile > span:not(.rf-header-action__icon) {
+  display: inline-block !important;
+  max-width: 5.8rem;
+  overflow: hidden;
+  color: #3b4654;
+  font-size: .76rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rf-header-avatar {
+  display: inline-grid;
+  width: 1.85rem;
+  height: 1.85rem;
+  place-items: center;
+  border: 2px solid #f1dfe2;
+  border-radius: 50%;
+  background: #cf2638;
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 800;
+}
+
+.rf-store-header--nexacore .rf-store-header__nav-wrap {
+  display: block;
+  min-height: 2.9rem;
+  border-top: 0;
+  border-bottom: 1px solid #e2e6ec;
+  background: #fff;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav {
+  display: flex;
+  width: min(calc(100% - 2.5rem), 90rem);
+  min-height: 2.9rem;
+  margin-inline: auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .7rem;
+  direction: ltr;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__all {
+  display: inline-flex;
+  width: 9.2rem;
+  min-width: 9.2rem;
+  min-height: 2.2rem;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  border: 1px solid #cf2638;
+  border-radius: .58rem;
+  background: linear-gradient(180deg, #cf2638, #ad1e2e);
+  padding-inline: .65rem;
+  color: #fff;
+  font-size: .77rem;
+  font-weight: 750;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(207, 38, 56, .10);
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__all:hover,
+.rf-store-header--nexacore .rf-nexa-nav__all.is-active {
+  background: #ad1e2e;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__rail-shell {
+  display: flex;
+  min-width: 0;
+  height: 2.2rem;
+  flex: 1 1 auto;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #e2e6ec;
+  border-radius: .6rem;
+  background: #fff;
+  padding: .12rem;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__rail {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: clamp(.5rem, 1.4vw, 1.45rem);
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-inline: .45rem;
+  scrollbar-width: none;
+  white-space: nowrap;
+  direction: ltr;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__rail::-webkit-scrollbar {
+  display: none;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__category {
+  display: inline-flex;
+  min-height: 1.8rem;
+  flex: 0 0 auto;
+  align-items: center;
+  border: 0;
+  color: #343d49;
+  font-size: .77rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__category:hover,
+.rf-store-header--nexacore .rf-nexa-nav__category.is-active {
+  color: #cf2638;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__scroll {
+  display: grid;
+  width: 1.9rem;
+  min-width: 1.9rem;
+  height: 1.9rem;
+  place-items: center;
+  border: 1px solid #e2e6ec;
+  border-radius: .48rem;
+  background: #fff;
+  color: #687587;
+}
+
+.rf-store-header--nexacore .rf-nexa-nav__scroll:hover {
+  border-color: #e7b5bb;
+  color: #cf2638;
+}
+
+.rf-app-shell--nexacore .rf-storefront-page--nexacore {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding: 0 0 3rem;
+}
+
+.rf-app-shell--nexacore .rf-storefront-page--nexacore > *:not(.rf-nexa-hero) {
+  width: min(calc(100% - 3rem), 90rem);
+  margin-inline: auto !important;
+}
+
+.rf-app-shell--nexacore .rf-storefront-page--nexacore > .rf-nexa-hero {
+  width: 100%;
+  max-width: none;
+  min-height: clamp(24rem, 25.4vw, 30.5rem);
+  height: auto;
+  margin: 0 !important;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #fff6f7;
+  box-shadow: none;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__background {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__inner {
+  width: min(100%, 90rem);
+  height: auto;
+  min-height: inherit;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem clamp(1.5rem, 3.2vw, 3.5rem);
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__copy {
+  max-width: 38rem;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__eyebrow {
+  margin-bottom: .8rem;
+  border-color: rgba(207, 38, 56, .12);
+  background: rgba(255, 255, 255, .74);
+  padding: .42rem .8rem;
+  color: #ad1e2e;
+  font-size: .78rem;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__title {
+  color: #172333;
+  font-size: clamp(2.7rem, 4.5vw, 4.7rem);
+  font-weight: 850;
+  letter-spacing: -.04em;
+  line-height: 1.07;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__title bdi {
+  color: #cf2638;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__description {
+  max-width: 35rem;
+  margin-block: 1rem 1.15rem;
+  color: #4f6073;
+  font-size: clamp(.95rem, 1.15vw, 1.12rem);
+  line-height: 1.8;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__browse {
+  min-height: 3.15rem;
+  border-radius: .85rem;
+  background: #cf2638;
+  padding-inline: 1.7rem;
+  color: #fff;
+  font-size: .95rem;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__browse:hover {
+  background: #ad1e2e;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__arrow {
+  width: 2.45rem;
+  height: 2.45rem;
+  border: 1px solid rgba(255, 255, 255, .72);
+  background: rgba(66, 77, 90, .58);
+  color: #fff;
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__pagination {
+  bottom: .8rem;
+  gap: .42rem;
+  border-radius: 999px;
+  background: rgba(47, 62, 79, .56);
+  padding: .42rem .65rem;
+  transform: translateX(-50%);
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__pagination button {
+  width: .42rem;
+  height: .42rem;
+  background: rgba(255, 255, 255, .72);
+}
+
+.rf-app-shell--nexacore .rf-nexa-hero__pagination button.is-active {
+  width: .88rem;
+  background: #fff;
+}
+
+@media (max-width: 1100px) {
+  .rf-store-header--nexacore .rf-store-header__main > div {
+    grid-template-columns: 8rem minmax(19rem, 1fr) auto;
+    gap: 1rem;
+  }
+  .rf-store-header--nexacore .rf-store-header__actions {
+    gap: .5rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .rf-store-header--nexacore .rf-store-header__main > div {
+    width: calc(100% - 1.25rem);
+    min-height: 4.8rem;
+    grid-template-columns: minmax(6.5rem, 1fr) auto;
+    gap: .45rem;
+    padding-block: .4rem;
+  }
+  .rf-store-header--nexacore .rf-store-header__brand--nexa,
+  .rf-store-header--nexacore .rf-store-header__wordmark {
+    width: 7.4rem;
+  }
+  .rf-store-header--nexacore .rf-store-search-wrap {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: none;
+    max-width: none;
+  }
+  .rf-store-header--nexacore .rf-store-search-wrap.is-mobile-open {
+    display: block;
+  }
+  .rf-store-header--nexacore .rf-store-header__actions {
+    grid-column: 2;
+    grid-row: 1;
+    gap: .25rem;
+  }
+  .rf-store-header--nexacore .rf-header-action--profile > span:not(.rf-header-action__icon) {
+    display: none !important;
+  }
+  .rf-store-header--nexacore .rf-header-action--cart {
+    min-height: 2.4rem;
+    padding: .18rem .4rem;
+  }
+  .rf-store-header--nexacore .rf-header-action__cart-label small {
+    font-size: .58rem;
+  }
+  .rf-store-header--nexacore .rf-store-header__nav-wrap,
+  .rf-store-header--nexacore .rf-nexa-nav {
+    min-height: 2.65rem;
+  }
+  .rf-store-header--nexacore .rf-nexa-nav {
+    width: calc(100% - 1rem);
+    gap: .35rem;
+  }
+  .rf-store-header--nexacore .rf-nexa-nav__all {
+    width: 7.9rem;
+    min-width: 7.9rem;
+    min-height: 2rem;
+    font-size: .67rem;
+  }
+  .rf-store-header--nexacore .rf-nexa-nav__rail-shell {
+    height: 2rem;
+  }
+  .rf-store-header--nexacore .rf-nexa-nav__scroll {
+    width: 1.65rem;
+    min-width: 1.65rem;
+    height: 1.65rem;
+  }
+  .rf-app-shell--nexacore .rf-storefront-page--nexacore > *:not(.rf-nexa-hero) {
+    width: calc(100% - 1.25rem);
+  }
+  .rf-app-shell--nexacore .rf-storefront-page--nexacore > .rf-nexa-hero {
+    height: auto;
+  }
+  .rf-app-shell--nexacore .rf-nexa-hero__inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
+    padding-inline: .85rem;
+  }
+  .rf-app-shell--nexacore .rf-nexa-hero__title {
+    font-size: clamp(1.65rem, 5.5vw, 2.4rem);
+  }
+  .rf-app-shell--nexacore .rf-nexa-hero__description {
+    font-size: .78rem;
+  }
+}
+
+
+.rf-app-shell--nexacore .rf-nexa-hero__inner {
+  position: relative;
+  z-index: 1;
+}
+

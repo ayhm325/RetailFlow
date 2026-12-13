@@ -1,0 +1,83 @@
+/* -------------------------------------------------------------------------- */
+/* Merchant workbench                                                          */
+/* -------------------------------------------------------------------------- */
+
+.rf-merchant-shell {
+  width: min(100% - 2rem, 94rem);
+  padding-block: 1.35rem 2.75rem;
+}
+
+.rf-merchant-main {
+  min-width: 0;
+  flex: 1 1 auto;
+  border-radius: 1.25rem;
+}
+
+.rf-merchant-main > * {
+  min-width: 0;
+}
+
+.rf-merchant-main > div > header,
+.rf-merchant-main > header {
+  border-color: var(--border);
+}
+
+.rf-sidebar {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(circle at 95% 0%, rgba(179, 128, 87, 0.16), transparent 15rem),
+    linear-gradient(160deg, #2b2021 0%, #21191b 100%);
+  box-shadow: 0 18px 42px -30px rgba(31, 21, 22, 0.65);
+}
+
+.rf-sidebar-header {
+  border-block-end: 1px solid var(--sidebar-border);
+  margin-block-end: 0.35rem;
+  padding-block-end: 0.65rem;
+}
+
+.rf-sidebar-control {
+  min-height: 2.85rem;
+  border-radius: 0.85rem;
+  font-size: 0.88rem;
+}
+
+.rf-sidebar-control[aria-current="page"] {
+  background: linear-gradient(100deg, rgba(185, 130, 87, 0.26), rgba(185, 130, 87, 0.12));
+  box-shadow: inset 3px 0 0 #c38a5d;
+}
+
+[dir="rtl"] .rf-sidebar-control[aria-current="page"] {
+  box-shadow: inset -3px 0 0 #c38a5d;
+}
+
+.rf-sidebar-mobile-trigger {
+  min-height: 2.75rem;
+  border-color: var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card);
+  box-shadow: var(--shadow-ambient);
+}
+
+.rf-sidebar-mobile-trigger:hover {
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
+  background: var(--card);
+}
+
+/* Merchant statistics & workbench cards */
+[data-testid^="kpi-"] {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-testid^="kpi-"]::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  content: "";
+  opacity: 0.8;
+}
+
+/* -------------------------------------------------------------------------- */

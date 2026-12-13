@@ -97,6 +97,7 @@ export function ProductImage({
         src={trimmed}
         alt={alt}
         loading={loading}
+        decoding="async"
         fetchPriority={fetchPriority}
         onLoad={() => setLoadedSrc(trimmed)}
         onError={() => setFailedSrc(trimmed)}
