@@ -440,7 +440,7 @@ public sealed class AuditPhasesIntegrationTests : IClassFixture<CatalogSqlTestFi
 
     private static Task<string> ComputeTestHashAsync(Guid storeId, Guid customerId, CheckoutCommand command, string cartSignature)
     {
-        var canonical = $"{storeId:N}|{customerId:N}|{(int)command.FulfillmentMode}|{command.DeliveryZoneId:N}|{command.DeliveryAddress?.Trim()}|{cartSignature}";
+        var canonical = $"{storeId:N}|{customerId:N}|{(int)command.FulfillmentMode}|{command.DeliveryZoneId:N}|{command.DeliveryAddress?.Trim()}|{command.CustomerPhone?.Trim()}|{cartSignature}";
         var bytes = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical));
         return Task.FromResult(Convert.ToHexString(bytes));
     }

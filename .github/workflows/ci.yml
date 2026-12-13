@@ -330,7 +330,8 @@ jobs:
             --filter "$FILTER" \
             --results-directory "TestResults/ProductHost-Shard${{ matrix.shard }}" \
             --logger "trx" \
-            --logger "console;verbosity=normal"
+            --logger "console;verbosity=normal" \
+            -- xUnit.ParallelizeTestCollections=false
 
       - name: Upload shard test diagnostics
         if: always()
