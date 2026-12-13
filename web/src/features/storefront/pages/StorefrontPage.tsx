@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Heart, Package, RotateCcw, Store, Truck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Heart, Package, RotateCcw, Store, Truck } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type {
   AuthenticatedUserDto,
@@ -71,6 +71,11 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const [brands, setBrands] = useState<StoreBrandDto[]>([]);
   const [compareNotice, setCompareNotice] = useState<string | null>(null);
   const catalogSectionRef = useRef<HTMLDivElement | null>(null);
+  const recentTrackRef = useRef<HTMLDivElement | null>(null);
+  const scrollRecent = (direction: -1 | 1) => recentTrackRef.current?.scrollBy({
+    left: direction * Math.max(240, (recentTrackRef.current?.clientWidth ?? 900) * .72),
+    behavior: getMotionSafeScrollBehavior(),
+  });
 
   const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${reloadTick}`;
   const loading = settledKey !== queryKey;
@@ -318,15 +323,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         />
       )}
 
-      {isNexaCore && showHomeSections && brands.length > 0 && (
-        <NexaHomeBrandRail
-          brands={brands}
-          isAr={isAr}
-          onOpenBrand={brandSlug => onNavigate(`/s/${encodeURIComponent(slug)}/brand/${encodeURIComponent(brandSlug)}`)}
-          onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/brands`)}
-        />
-      )}
-
       {isNexaCore && showHomeSections && sort === 'newest' && products?.items.length ? (
         <NexaHomeArrivals
           products={products.items}
@@ -343,6 +339,16 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         />
       ) : null}
 
+      {isNexaCore && showHomeSections && brands.length > 0 && (
+        <NexaHomeBrandRail
+          brands={brands}
+          isAr={isAr}
+          onOpenBrand={brandSlug => onNavigate(`/s/${encodeURIComponent(slug)}/brand/${encodeURIComponent(brandSlug)}`)}
+          onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/brands`)}
+        />
+      )}
+
+      {(!isNexaCore || !showHomeSections) && (
       <div ref={catalogSectionRef} id="rf-product-list" className="rf-store-catalog space-y-5">
         {compareNotice && (
           <p role="status" className="rf-compare-notice">{compareNotice}</p>
@@ -471,16 +477,21 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           </>
         )}
       </div>
+      )}
 
       {recentProducts.products.length > 0 && (
         <section className="rf-recently-viewed space-y-4" aria-labelledby="rf-recently-viewed-title">
           <div className="rf-discovery__heading">
             <div><p className="rf-discovery__eyebrow">{isAr ? 'تابع من حيث توقفت' : 'PICK UP WHERE YOU LEFT OFF'}</p><h2 id="rf-recently-viewed-title" className="rf-discovery__title">{isAr ? 'شاهدتها مؤخراً' : 'Recently viewed'}</h2></div>
           </div>
-          <div className="rf-product-grid">
-            {recentProducts.products.map(item => (
-              <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingId === item.id} isRecentlyAdded={recentlyAddedId === item.id} isSaved={savedProducts.isSaved(item.id)} onToggleSaved={savedProducts.toggle} onOpenDetails={openDetails} onQuickView={openDetails} onOpenPage={openProductPage} productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`} onAddToCart={handleAddToCart} />
-            ))}
+          <div className="rf-recently-viewed__viewport" dir={isAr ? 'rtl' : 'ltr'}>
+            <button type="button" className="rf-recently-viewed__scroll" aria-label={isAr ? 'المنتجات السابقة' : 'Previous items'} onClick={() => scrollRecent(isAr ? 1 : -1)}><ArrowLeft className="size-4" aria-hidden="true" /></button>
+            <div ref={recentTrackRef} className="rf-product-grid">
+              {recentProducts.products.map(item => (
+                <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingId === item.id} isRecentlyAdded={recentlyAddedId === item.id} isSaved={savedProducts.isSaved(item.id)} onToggleSaved={savedProducts.toggle} onOpenDetails={openDetails} onQuickView={openDetails} onOpenPage={openProductPage} productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`} onAddToCart={handleAddToCart} />
+              ))}
+            </div>
+            <button type="button" className="rf-recently-viewed__scroll" aria-label={isAr ? 'المنتجات التالية' : 'Next items'} onClick={() => scrollRecent(isAr ? -1 : 1)}><ArrowRight className="size-4" aria-hidden="true" /></button>
           </div>
         </section>
       )}

@@ -89,7 +89,7 @@ function PageHeading({
 }
 
 function FilterGroup({
-  title, items, selected, onToggle, searchable = false, isAr = false,
+  title, items, selected, onToggle, searchable = false, isAr = false, showBadgeCount = false,
 }: {
   title: string;
   items: Array<{ value: string; label: string; count?: number }>;
@@ -97,18 +97,24 @@ function FilterGroup({
   onToggle: (value: string) => void;
   searchable?: boolean;
   isAr?: boolean;
+  showBadgeCount?: boolean;
 }) {
   const [expanded, setExpanded] = useState(true);
   const [search, setSearch] = useState('');
-  const visibleItems = searchable ? items.filter(item => item.label.toLowerCase().includes(search.toLowerCase())) : items;
+  const canSearch = searchable || items.length > 8;
+  const visibleItems = canSearch ? items.filter(item => item.label.toLowerCase().includes(search.toLowerCase())) : items;
   if (items.length === 0) return null;
   return (
     <section className="rf-commerce-filter-group">
       <button type="button" className="rf-commerce-filter-group__trigger" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}>
-        <span>{title}</span><ChevronDown className={cx('size-4 transition-transform', expanded && 'rotate-180')} />
+        <span className="rf-commerce-filter-group__title">
+          <span>{title}</span>
+          {showBadgeCount && <em className="rf-commerce-filter-group__badge">{formatNumber(items.length, 'en')}</em>}
+        </span>
+        <ChevronDown className={cx('size-4 transition-transform', expanded && 'rotate-180')} />
       </button>
       {expanded && <div className="rf-commerce-filter-group__items">
-        {searchable && <label className="rf-commerce-filter-search"><Search className="size-3.5" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder={isAr ? 'ابحث عن علامة تجارية…' : 'Search brands…'} /></label>}
+        {canSearch && <label className="rf-commerce-filter-search"><Search className="size-3.5" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder={isAr ? `ابحث في ${title}…` : `Search ${title.toLowerCase()}…`} /></label>}
         {visibleItems.map(item => (
           <label className="rf-commerce-check" key={item.value}>
             <input type="checkbox" checked={selected.includes(item.value)} onChange={() => onToggle(item.value)} />
@@ -138,6 +144,9 @@ function ProductArchive({
   const [search, setSearch] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [debouncedMinPrice, setDebouncedMinPrice] = useState('');
+  const [debouncedMaxPrice, setDebouncedMaxPrice] = useState('');
   const [availability, setAvailability] = useState<'all' | 'in-stock' | 'out-of-stock'>('all');
   const [saleOnly, setSaleOnly] = useState(view === 'deals');
   const [quickViewDetail, setQuickViewDetail] = useState<CatalogProductDetailsDto | null>(null);
@@ -145,6 +154,8 @@ function ProductArchive({
   const [quickViewLoading, setQuickViewLoading] = useState(false);
   const [filters, setFilters] = useState<ActiveFilters>(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [priceExpanded, setPriceExpanded] = useState(true);
+  const [availabilityExpanded, setAvailabilityExpanded] = useState(true);
   const [completedLoadKey, setCompletedLoadKey] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
@@ -153,36 +164,58 @@ function ProductArchive({
   const compared = useCompareProducts(slug);
   const basePath = `/s/${encodeURIComponent(slug)}`;
 
-  const query = useMemo(() => ({
-    page,
-    pageSize,
-    search: search.trim() || undefined,
-    categorySlug: view === 'category' ? entitySlug : undefined,
-    brandSlug: view === 'brand' ? entitySlug : undefined,
-    onSale: view === 'deals' || saleOnly ? true : undefined,
-    sort,
-    minPrice: minPrice.trim() ? Number(minPrice) : undefined,
-    maxPrice: maxPrice.trim() ? Number(maxPrice) : undefined,
-    inStock: availability === 'all' ? undefined : availability === 'in-stock',
-    ...filters,
-  }), [page, pageSize, search, view, entitySlug, sort, minPrice, maxPrice, availability, filters, saleOnly]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+      setDebouncedMinPrice(minPrice);
+      setDebouncedMaxPrice(maxPrice);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, minPrice, maxPrice]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      storePublicApi.getCategories(slug, controller.signal).catch(() => ({ storeName: '', storeSlug: slug, categories: [] })),
+      storePublicApi.getBrands(slug, controller.signal).catch(() => []),
+      storePublicApi.getCatalogFilters(slug, view === 'category' ? entitySlug : undefined, controller.signal).catch(() => null),
+    ]).then(([categoryResult, brandResult, filterResult]) => {
+      if (controller.signal.aborted) return;
+      setCategories(categoryResult.categories);
+      setBrands(brandResult);
+      setFacets(filterResult);
+    });
+    return () => controller.abort();
+  }, [slug, view, entitySlug]);
+
+  const query = useMemo(() => {
+    const rawMin = debouncedMinPrice.trim() ? Math.max(0, Number(debouncedMinPrice)) : undefined;
+    const rawMax = debouncedMaxPrice.trim() ? Math.max(0, Number(debouncedMaxPrice)) : undefined;
+    const safeMin = rawMin !== undefined && rawMax !== undefined ? Math.min(rawMin, rawMax) : rawMin;
+    const safeMax = rawMin !== undefined && rawMax !== undefined ? Math.max(rawMin, rawMax) : rawMax;
+    return {
+      page,
+      pageSize,
+      search: debouncedSearch.trim() || undefined,
+      categorySlug: view === 'category' ? entitySlug : undefined,
+      brandSlug: view === 'brand' ? entitySlug : undefined,
+      onSale: view === 'deals' || saleOnly ? true : undefined,
+      sort,
+      minPrice: safeMin,
+      maxPrice: safeMax,
+      inStock: availability === 'all' ? undefined : availability === 'in-stock',
+      ...filters,
+    };
+  }, [page, pageSize, debouncedSearch, view, entitySlug, sort, debouncedMinPrice, debouncedMaxPrice, availability, filters, saleOnly]);
   const queryKey = JSON.stringify(query);
   const loadKey = `${slug}:${queryKey}`;
   const loading = completedLoadKey !== loadKey;
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([
-      storePublicApi.getProducts(slug, query, controller.signal),
-      storePublicApi.getCategories(slug, controller.signal).catch(() => ({ storeName: '', storeSlug: slug, categories: [] })),
-      storePublicApi.getBrands(slug, controller.signal).catch(() => []),
-      storePublicApi.getCatalogFilters(slug, view === 'category' ? entitySlug : undefined, controller.signal).catch(() => null),
-    ]).then(([productResult, categoryResult, brandResult, filterResult]) => {
+    storePublicApi.getProducts(slug, query, controller.signal).then(productResult => {
       if (controller.signal.aborted) return;
       setProducts(productResult);
-      setCategories(categoryResult.categories);
-      setBrands(brandResult);
-      setFacets(filterResult);
       productResult.items.forEach(product => rememberProductImage(slug, product));
       setError(null);
     }).catch(err => {
@@ -286,12 +319,114 @@ function ProductArchive({
         <aside className={cx('rf-commerce-filters', filtersOpen && 'is-open')} aria-label={isAr ? 'فلاتر المنتجات' : 'Product filters'}>
           <div className="rf-commerce-filters__head"><h2><SlidersHorizontal className="size-4" />{isAr ? 'الفلاتر' : 'Filters'}</h2><button type="button" onClick={clearFilters}>{isAr ? 'مسح الكل' : 'Clear all'}</button></div>
           <div className="rf-commerce-price-filter">
-            <h3>{isAr ? 'السعر' : 'Filter by price'}</h3>
-            <div className="rf-commerce-price-filter__inputs"><label><span>{isAr ? 'من' : 'Min'}</span><Input type="number" min="0" inputMode="decimal" value={minPrice} onChange={event => { setMinPrice(event.target.value); setPage(1); }} placeholder={facets ? String(facets.priceRange.min) : '0'} /></label><i>–</i><label><span>{isAr ? 'إلى' : 'Max'}</span><Input type="number" min="0" inputMode="decimal" value={maxPrice} onChange={event => { setMaxPrice(event.target.value); setPage(1); }} placeholder={facets ? String(facets.priceRange.max) : '—'} /></label></div>
-            {facets && <div className="rf-commerce-price-filter__range"><span>{formatMoneyAmount(facets.priceRange.min, locale, storeCurrency(products?.items))}</span><span>{formatMoneyAmount(facets.priceRange.max, locale, storeCurrency(products?.items))}</span></div>}
+            <button type="button" className="rf-commerce-filter-group__trigger" onClick={() => setPriceExpanded(value => !value)} aria-expanded={priceExpanded}>
+              <span>{isAr ? 'السعر' : 'FILTER BY PRICE'}</span>
+              <ChevronDown className={cx('size-4 transition-transform', priceExpanded && 'rotate-180')} />
+            </button>
+            {priceExpanded && (() => {
+              const rangeMin = Math.floor(facets?.priceRange.min ?? 0);
+              const rangeMax = Math.max(rangeMin + 1, Math.ceil(facets?.priceRange.max ?? 1000));
+              const parsedMin = minPrice.trim() ? Number(minPrice) : rangeMin;
+              const parsedMax = maxPrice.trim() ? Number(maxPrice) : rangeMax;
+              const currentMin = Number.isFinite(parsedMin) ? Math.min(Math.max(parsedMin, rangeMin), rangeMax) : rangeMin;
+              const currentMax = Number.isFinite(parsedMax) ? Math.max(Math.min(parsedMax, rangeMax), currentMin) : rangeMax;
+              const span = Math.max(1, rangeMax - rangeMin);
+              const startPct = ((currentMin - rangeMin) / span) * 100;
+              const endPct = ((currentMax - rangeMin) / span) * 100;
+              return (
+                <>
+                  <div className="rf-commerce-price-slider" dir={isAr ? 'rtl' : 'ltr'}>
+                    <div className="rf-commerce-price-slider__track">
+                      <div className="rf-commerce-price-slider__fill" style={{ insetInlineStart: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }} />
+                    </div>
+                    <input
+                      type="range"
+                      min={rangeMin}
+                      max={rangeMax}
+                      step="1"
+                      value={currentMin}
+                      aria-label={isAr ? 'الحد الأدنى للسعر' : 'Minimum price'}
+                      onChange={event => {
+                        const next = Math.min(Number(event.target.value), currentMax);
+                        setMinPrice(next <= rangeMin ? '' : String(next));
+                        setPage(1);
+                      }}
+                    />
+                    <input
+                      type="range"
+                      min={rangeMin}
+                      max={rangeMax}
+                      step="1"
+                      value={currentMax}
+                      aria-label={isAr ? 'الحد الأعلى للسعر' : 'Maximum price'}
+                      onChange={event => {
+                        const next = Math.max(Number(event.target.value), currentMin);
+                        setMaxPrice(next >= rangeMax ? '' : String(next));
+                        setPage(1);
+                      }}
+                    />
+                  </div>
+                  <div className="rf-commerce-price-filter__inputs">
+                    <label>
+                      <span>{isAr ? 'من' : 'Min'}</span>
+                      <Input
+                        type="number"
+                        min={rangeMin}
+                        max={currentMax}
+                        inputMode="decimal"
+                        value={minPrice !== '' ? minPrice : (facets ? String(rangeMin) : '')}
+                        onChange={event => {
+                          const val = event.target.value;
+                          if (!val.trim()) { setMinPrice(''); setPage(1); return; }
+                          const next = Math.min(Math.max(Number(val), rangeMin), currentMax);
+                          setMinPrice(next <= rangeMin ? '' : String(next));
+                          setPage(1);
+                        }}
+                      />
+                    </label>
+                    <i>–</i>
+                    <label>
+                      <span>{isAr ? 'إلى' : 'Max'}</span>
+                      <Input
+                        type="number"
+                        min={currentMin}
+                        max={rangeMax}
+                        inputMode="decimal"
+                        value={maxPrice !== '' ? maxPrice : (facets ? String(rangeMax) : '')}
+                        onChange={event => {
+                          const val = event.target.value;
+                          if (!val.trim()) { setMaxPrice(''); setPage(1); return; }
+                          const next = Math.max(Math.min(Number(val), rangeMax), currentMin);
+                          setMaxPrice(next >= rangeMax ? '' : String(next));
+                          setPage(1);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {facets && (
+                    <div className="rf-commerce-price-filter__selected">
+                      <span>{isAr ? 'المختار:' : 'Selected:'}</span>{' '}
+                      <strong><bdi dir="ltr">{currentMin} – {currentMax} {storeCurrency(products?.items)}</bdi></strong>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
-          <div className="rf-commerce-filter-group"><h3>{isAr ? 'التوفر' : 'Availability'}</h3><div className="rf-commerce-filter-group__items"><label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'all'} onChange={() => { setAvailability('all'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'الكل' : 'All products'}</span></label><label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'in-stock'} onChange={() => { setAvailability('in-stock'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'متوفر' : 'In stock'}</span></label><label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'out-of-stock'} onChange={() => { setAvailability('out-of-stock'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'غير متوفر' : 'Out of stock'}</span></label></div></div>
-          {filterGroups.map(group => <FilterGroup key={group.key} title={group.title} items={group.items} selected={filters[group.key]} onToggle={value => toggleFilter(group.key, value)} searchable={group.key === 'manufacturer'} isAr={isAr} />)}
+          <div className="rf-commerce-filter-group">
+            <button type="button" className="rf-commerce-filter-group__trigger" onClick={() => setAvailabilityExpanded(value => !value)} aria-expanded={availabilityExpanded}>
+              <span>{isAr ? 'التوفر' : 'AVAILABILITY'}</span>
+              <ChevronDown className={cx('size-4 transition-transform', availabilityExpanded && 'rotate-180')} />
+            </button>
+            {availabilityExpanded && (
+              <div className="rf-commerce-filter-group__items">
+                <label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'all'} onChange={() => { setAvailability('all'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'الكل' : 'All products'}</span></label>
+                <label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'in-stock'} onChange={() => { setAvailability('in-stock'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'متوفر' : 'In Stock'}</span>{typeof facets?.inStockCount === 'number' && <small>{formatNumber(facets.inStockCount, 'en')}</small>}</label>
+                <label className="rf-commerce-check"><input type="radio" name="availability" checked={availability === 'out-of-stock'} onChange={() => { setAvailability('out-of-stock'); setPage(1); }} /><span className="rf-commerce-check__radio" /><span className="rf-commerce-check__label">{isAr ? 'غير متوفر' : 'Out of Stock'}</span>{typeof facets?.outOfStockCount === 'number' && <small>{formatNumber(facets.outOfStockCount, 'en')}</small>}</label>
+              </div>
+            )}
+          </div>
+          {filterGroups.map(group => <FilterGroup key={group.key} title={group.title} items={group.items} selected={filters[group.key]} onToggle={value => toggleFilter(group.key, value)} searchable={group.key === 'manufacturer'} showBadgeCount={group.key === 'manufacturer'} isAr={isAr} />)}
           <div className="rf-commerce-filter-group"><h3>{isAr ? 'العروض' : 'Promotions'}</h3><label className="rf-commerce-check"><input type="checkbox" checked={view === 'deals' || saleOnly} disabled={view === 'deals'} onChange={event => { setSaleOnly(event.target.checked); setPage(1); }} /><span className="rf-commerce-check__box"><Check className="size-3" /></span><span className="rf-commerce-check__label">{isAr ? 'المنتجات المخفّضة فقط' : 'On sale only'}</span></label></div>
           <div className="rf-commerce-filter-footer"><span>{isAr ? 'الفلاتر تطبق على نتائج الكتالوج' : 'Filters apply to catalog results'}</span><Button size="sm" onClick={() => setFiltersOpen(false)} className="lg:hidden">{isAr ? 'عرض النتائج' : 'Show results'}</Button></div>
         </aside>
