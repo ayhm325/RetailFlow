@@ -26,6 +26,8 @@ interface StoreProductCardProps {
   onOpenPage?: (productId: string) => void;
   productHref?: string;
   isCartBusy?: boolean;
+  newProductBadgeDays?: number;
+  minDiscountBadgePercent?: number;
 }
 
 export function StoreProductCard({
@@ -44,10 +46,24 @@ export function StoreProductCard({
   onOpenPage,
   productHref,
   isCartBusy = false,
+  newProductBadgeDays = 14,
+  minDiscountBadgePercent = 5,
 }: StoreProductCardProps) {
   const hasDiscount = typeof item.regularPrice === 'number' && item.regularPrice > item.price;
+  const rawDiscountPercent =
+    typeof item.discountPercent === 'number' && item.discountPercent > 0
+      ? item.discountPercent
+      : hasDiscount && item.regularPrice
+        ? ((item.regularPrice - item.price) / item.regularPrice) * 100
+        : 0;
+  const flooredDiscountPercent = Math.floor(rawDiscountPercent);
+  const showDiscountBadge = hasDiscount && flooredDiscountPercent >= minDiscountBadgePercent;
   const hasRating = typeof item.rating === 'number' && Number.isFinite(item.rating);
-  const isNew = Boolean(item.createdAtUtc && Number.isFinite(Date.parse(item.createdAtUtc)) && CATALOG_BADGE_REFERENCE_TIME - Date.parse(item.createdAtUtc) <= 30 * 24 * 60 * 60 * 1000);
+  const parsedCreatedAt = item.createdAtUtc ? Date.parse(item.createdAtUtc) : Number.NaN;
+  const isNew =
+    newProductBadgeDays > 0 &&
+    Number.isFinite(parsedCreatedAt) &&
+    CATALOG_BADGE_REFERENCE_TIME - parsedCreatedAt <= newProductBadgeDays * 24 * 60 * 60 * 1000;
 
   const productMedia = (
     <>
@@ -64,10 +80,10 @@ export function StoreProductCard({
       <span className="rf-product-card__category" aria-hidden="true">{item.categoryName}</span>
       <div className="rf-product-card__badges">
         {isNew && <Badge variant="secondary" className="rf-product-card__badge-new">{isAr ? 'جديد' : 'New'}</Badge>}
-        {hasDiscount && <Badge variant="destructive" className="rf-product-card__badge-sale">{typeof item.discountPercent === 'number' && item.discountPercent > 0 ? `-${Math.round(item.discountPercent)}%` : (isAr ? 'عرض' : 'Sale')}</Badge>}
+        {showDiscountBadge && <Badge variant="destructive" className="rf-product-card__badge-sale">{flooredDiscountPercent > 0 ? `-${flooredDiscountPercent}%` : (isAr ? 'عرض' : 'Sale')}</Badge>}
       </div>
       {!item.isAvailable && (
-        <div className="pointer-events-none absolute top-3 start-3">
+        <div className="rf-product-card__stock-overlay pointer-events-none absolute top-3 start-3">
           <Badge variant="warning" className="gap-1 bg-card/95 shadow-xs backdrop-blur-xs">
             <XCircle className="size-3" aria-hidden="true" />
             {isAr ? 'غير متوفر' : 'Out of Stock'}

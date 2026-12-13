@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Award } from 'lucide-react';
 import type { StoreBrandDto } from '@/api/contracts';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { useSpecularRim } from '@/lib/use-specular-rim';
@@ -26,9 +26,12 @@ export function NexaHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: Nexa
   return (
     <section className="rf-nexa-brands" id="rf-nexa-brands" aria-labelledby="rf-nexa-brands-title">
       <div className="rf-nexa-brands__heading">
-        <div>
-          <p>{isAr ? 'اكتشف أبرز المصنّعين' : 'DISCOVER THE MAKERS'}</p>
-          <h2 id="rf-nexa-brands-title">{isAr ? 'تسوق حسب العلامة التجارية' : 'Shop by brand'}</h2>
+        <div className="rf-nexa-deals__title-wrap">
+          <span className="rf-nexa-deals__icon"><Award className="size-5" aria-hidden="true" /></span>
+          <div>
+            <p className="rf-section-eyebrow">{isAr ? 'اكتشف أبرز المصنّعين' : 'DISCOVER THE MAKERS'}</p>
+            <h2 id="rf-nexa-brands-title">{isAr ? 'تسوق حسب العلامة التجارية' : 'Shop by brand'}</h2>
+          </div>
         </div>
         <button type="button" onClick={onViewAll}>{isAr ? 'كل العلامات التجارية' : 'All brands'}{isAr ? <ArrowLeft className="size-4" /> : <ArrowRight className="size-4" />}</button>
       </div>

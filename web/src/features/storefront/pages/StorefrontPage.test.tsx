@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoreType, type PublicStoreIdentityDto } from '@/api/contracts';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
@@ -243,9 +243,10 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     expect(container.querySelector('.rf-nexa-arrivals__timer')).not.toBeInTheDocument();
     expect(container.querySelector('.rf-nexa-arrival-card__discount')).not.toBeInTheDocument();
     expect(container.querySelector('.rf-nexa-arrival-card__old-price')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'أضف Demo Graphics Card إلى السلة' })).toBeInTheDocument();
     expect(container.querySelector('.rf-nexa-hero')).toBeInTheDocument();
-    expect(container.querySelector('#rf-nexa-arrivals')).toBeInTheDocument();
+    const arrivalsSection = container.querySelector<HTMLElement>('#rf-nexa-arrivals');
+    expect(arrivalsSection).toBeInTheDocument();
+    expect(within(arrivalsSection!).getByRole('button', { name: 'أضف للسلة' })).toBeInTheDocument();
     expect(container.querySelector('.rf-category-showcase__symbol img')).toHaveAttribute('src', '/images/demo-gpu.png');
     await waitFor(() => {
       expect(container.querySelector('#rf-nexa-deals')).toBeInTheDocument();

@@ -677,10 +677,13 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
 .rf-app-shell--nexacore .rf-category-showcase--nexacore,
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__viewport,
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid,
+.rf-app-shell--nexacore .rf-nexa-deals,
 .rf-app-shell--nexacore .rf-nexa-brands,
 .rf-app-shell--nexacore .rf-nexa-brands__viewport,
 .rf-app-shell--nexacore .rf-nexa-brands__grid {
   border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0;
   background: transparent !important;
   box-shadow: none !important;
   -webkit-backdrop-filter: none !important;
@@ -765,11 +768,35 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
 }
 .rf-app-shell--nexacore .rf-nexa-deals__heading h2,
 .rf-app-shell--nexacore .rf-nexa-brands__heading h2,
-.rf-app-shell--nexacore .rf-nexa-arrivals__heading h2 {
+.rf-app-shell--nexacore .rf-nexa-arrivals__heading h2,
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__heading h2,
+.rf-app-shell--nexacore .rf-recently-viewed .rf-discovery__title {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
   color: #202938;
   font-size: clamp(1.2rem, 1.9vw, 1.55rem);
   font-weight: 850;
   letter-spacing: -.025em;
+}
+.rf-app-shell--nexacore .rf-recently-viewed .rf-discovery__title::before,
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__heading h2::before,
+.rf-app-shell--nexacore .rf-nexa-deals__heading h2::before,
+.rf-app-shell--nexacore .rf-nexa-arrivals__heading h2::before,
+.rf-app-shell--nexacore .rf-nexa-brands__heading h2::before {
+  content: "";
+  display: inline-block;
+  width: 3.5px;
+  height: 1.05em;
+  border-radius: 99px;
+  background: #cf2638;
+}
+.rf-app-shell--nexacore .rf-section-eyebrow,
+.rf-app-shell--nexacore .rf-nexa-deals__heading p {
+  margin: 0 0 .15rem;
+  color: #667085;
+  font-size: .72rem;
+  font-weight: 700;
 }
 .rf-app-shell--nexacore .rf-nexa-brands__viewport {
   padding-block: .15rem .35rem;
@@ -812,12 +839,16 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   font-size: .64rem;
   font-weight: 650;
 }
-.rf-app-shell--nexacore .rf-recently-viewed__viewport {
+.rf-app-shell--nexacore .rf-recently-viewed__viewport,
+.rf-app-shell--nexacore .rf-nexa-deals__viewport,
+.rf-app-shell--nexacore .rf-nexa-arrivals__viewport {
   display: flex;
   align-items: center;
   gap: .55rem;
 }
-.rf-app-shell--nexacore .rf-recently-viewed .rf-product-grid {
+.rf-app-shell--nexacore .rf-recently-viewed .rf-product-grid,
+.rf-app-shell--nexacore .rf-nexa-deals__track,
+.rf-app-shell--nexacore .rf-nexa-arrivals__track {
   display: grid;
   min-width: 0;
   flex: 1 1 auto;
@@ -832,10 +863,16 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   scroll-snap-type: inline mandatory;
   scrollbar-width: none;
 }
-.rf-app-shell--nexacore .rf-recently-viewed .rf-product-grid::-webkit-scrollbar {
+.rf-app-shell--nexacore .rf-recently-viewed .rf-product-grid::-webkit-scrollbar,
+.rf-app-shell--nexacore .rf-nexa-deals__track::-webkit-scrollbar,
+.rf-app-shell--nexacore .rf-nexa-arrivals__track::-webkit-scrollbar {
   display: none;
 }
-.rf-app-shell--nexacore .rf-recently-viewed .rf-product-grid > * {
+.rf-app-shell--nexacore .rf-recently-viewed .rf-product-grid > *,
+.rf-app-shell--nexacore .rf-nexa-deals__track > *,
+.rf-app-shell--nexacore .rf-nexa-arrivals__track > * {
+  width: auto;
+  min-width: 0;
   scroll-snap-align: start;
 }
 .rf-app-shell--nexacore .rf-recently-viewed__scroll {

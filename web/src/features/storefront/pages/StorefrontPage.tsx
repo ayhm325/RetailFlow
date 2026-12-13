@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Heart, Package, RotateCcw, Store, Truck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Heart, History, Package, RotateCcw, Store, Truck } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type {
   AuthenticatedUserDto,
@@ -332,8 +332,11 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           isAdding={productId => addingId === productId}
           isRecentlyAdded={productId => recentlyAddedId === productId}
           isSaved={productId => savedProducts.isSaved(productId)}
+          isCompared={productId => compared.isCompared(productId)}
           onToggleSaved={savedProducts.toggle}
+          onToggleCompare={toggleCompare}
           onOpenProduct={openProductPage}
+          onQuickView={openDetails}
           onAddToCart={handleAddToCart}
           onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/new-arrivals`)}
         />
@@ -440,6 +443,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
                   isCompared={compared.isCompared(item.id)}
                   onToggleCompare={toggleCompare}
                   onAddToCart={handleAddToCart}
+                  newProductBadgeDays={store?.newProductBadgeDays}
+                  minDiscountBadgePercent={store?.minDiscountBadgePercent}
                 />
               ))}
             </div>
@@ -482,13 +487,19 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       {recentProducts.products.length > 0 && (
         <section className="rf-recently-viewed space-y-4" aria-labelledby="rf-recently-viewed-title">
           <div className="rf-discovery__heading">
-            <div><p className="rf-discovery__eyebrow">{isAr ? 'تابع من حيث توقفت' : 'PICK UP WHERE YOU LEFT OFF'}</p><h2 id="rf-recently-viewed-title" className="rf-discovery__title">{isAr ? 'شاهدتها مؤخراً' : 'Recently viewed'}</h2></div>
+            <div className="rf-nexa-deals__title-wrap">
+              <span className="rf-nexa-deals__icon"><History className="size-5" aria-hidden="true" /></span>
+              <div>
+                <p className="rf-section-eyebrow">{isAr ? 'تابع من حيث توقفت' : 'PICK UP WHERE YOU LEFT OFF'}</p>
+                <h2 id="rf-recently-viewed-title" className="rf-discovery__title">{isAr ? 'شاهدتها مؤخراً' : 'Recently viewed'}</h2>
+              </div>
+            </div>
           </div>
           <div className="rf-recently-viewed__viewport" dir={isAr ? 'rtl' : 'ltr'}>
             <button type="button" className="rf-recently-viewed__scroll" aria-label={isAr ? 'المنتجات السابقة' : 'Previous items'} onClick={() => scrollRecent(isAr ? 1 : -1)}><ArrowLeft className="size-4" aria-hidden="true" /></button>
             <div ref={recentTrackRef} className="rf-product-grid">
               {recentProducts.products.map(item => (
-                <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingId === item.id} isRecentlyAdded={recentlyAddedId === item.id} isSaved={savedProducts.isSaved(item.id)} onToggleSaved={savedProducts.toggle} onOpenDetails={openDetails} onQuickView={openDetails} onOpenPage={openProductPage} productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`} onAddToCart={handleAddToCart} />
+                <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingId === item.id} isRecentlyAdded={recentlyAddedId === item.id} isSaved={savedProducts.isSaved(item.id)} onToggleSaved={savedProducts.toggle} onOpenDetails={openDetails} onQuickView={openDetails} onOpenPage={openProductPage} productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`} onAddToCart={handleAddToCart} newProductBadgeDays={store?.newProductBadgeDays} minDiscountBadgePercent={store?.minDiscountBadgePercent} />
               ))}
             </div>
             <button type="button" className="rf-recently-viewed__scroll" aria-label={isAr ? 'المنتجات التالية' : 'Next items'} onClick={() => scrollRecent(isAr ? -1 : 1)}><ArrowRight className="size-4" aria-hidden="true" /></button>

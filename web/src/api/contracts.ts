@@ -190,6 +190,8 @@ export interface PublicStoreIdentityDto {
   deliveryEnabled: boolean;
   pickupEnabled: boolean;
   publicAddress: string | null;
+  newProductBadgeDays?: number;
+  minDiscountBadgePercent?: number;
 }
 
 export interface PublicDeliveryZoneDto {
@@ -724,6 +726,11 @@ export interface UpdateStoreAddressesCommand {
 export interface UpdateFulfillmentOptionsCommand {
   deliveryEnabled: boolean;
   pickupEnabled: boolean;
+}
+
+export interface UpdateStoreBadgePolicyCommand {
+  newProductBadgeDays: number;
+  minDiscountBadgePercent: number;
 }
 
 export interface AddProductImageCommand {
