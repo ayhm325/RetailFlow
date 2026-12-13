@@ -14,9 +14,9 @@ function Get-NativeCommandPath {
         throw "Required native command was not found on PATH: $Name"
     }
 
-    $commandPath = $command.Path
+    $commandPath = $command.Source
     if ([string]::IsNullOrWhiteSpace($commandPath)) {
-        $commandPath = $command.Source
+        $commandPath = $command.Definition
     }
 
     if ([string]::IsNullOrWhiteSpace($commandPath)) {
@@ -38,7 +38,7 @@ function Invoke-NativeCommand {
     Push-Location -LiteralPath $WorkingDirectory
     try {
         $global:LASTEXITCODE = 0
-        & $FilePath @Arguments
+        & $FilePath @Arguments 2>&1 | ForEach-Object { Write-Host "$_" }
         $commandExitCode = $LASTEXITCODE
     }
     finally {
