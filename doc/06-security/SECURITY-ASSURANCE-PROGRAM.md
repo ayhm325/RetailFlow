@@ -20,6 +20,11 @@ The current source hardening is recorded in [Security-Implementation-Update-2026
 
 ---
 
+> [!NOTE]
+> **Governance charter retained; implementation-status sections are a historical snapshot.** This version was last updated on 2026-12-04 against `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd`. The current Product baseline is `main` @ `7c6ebd4ed24c3358083140a1adc85f615a93e960`, which includes the React/TypeScript application under `web/` and newer CI evidence. For present findings and remediation order, use [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md). Reconcile the ASVS applicability/verification matrix before reusing its historical counts or marking current requirements Verified.
+
+
+
 ## Section 1 — Program Charter
 
 ### 1.1 Purpose

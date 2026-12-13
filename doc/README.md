@@ -10,6 +10,8 @@
 
 ## كيف تستخدم الحزمة؟
 
+**ابدأ الآن بالتقييم الأمني المحدث:** [Security Assessment and Remediation Plan](./06-security/Security-Assessment-and-Remediation-Plan.md) يسجل نتائج `main` الحالية، ويصنف الفجوات، ويحدد Work Packages وخطوات الإصلاح والاختبارات ومعايير الإغلاق. [Security Standards and Practitioner References](./11-references/Security-Standards-and-Practitioner-References.md) يربط كل قرار بالمصادر الرسمية ومراجع الخبرة. لا تعتبر أرقام ASVS أو حالات الـ Gap المسجلة قبل 2026-12-09 baseline حاليًا قبل إعادة التحقق.
+
 ابدأ من `00-governance/Documentation-Standard.md` لفهم قواعد قراءة هذه الوثائق، ثم اقرأ نظرة المنتج والنطاق، فالمعمارية، ثم Domain وAPI وقاعدة البيانات والأمن والاختبارات والتشغيل. وثائق `09-traceability` تربط السلوك الملحوظ بمواقع الكود والاختبارات. أما `10-open-items` فتسجل ما لم يثبت أو ما يحتاج معالجة قبل إطلاق إنتاجي.
 
 ## شجرة الوثائق
@@ -79,6 +81,7 @@ doc/
 │   ├── Security-Architecture.md
 │   ├── Security-Implementation-Update-2026-12-09.md
 │   ├── SECURITY-ASSURANCE-PROGRAM.md
+│   ├── Security-Assessment-and-Remediation-Plan.md
 │   ├── Security-Gap-Register.md
 │   ├── Security-Remediation-Backlog.md
 │   ├── Security-Sign-Off.md
