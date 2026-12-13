@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 
@@ -97,7 +98,7 @@ public sealed class PublishedArtifactIntegrationTests : IClassFixture<CatalogSql
             var mediaType = assetResponse.Content.Headers.ContentType?.MediaType;
             if (extension == ".js" || extension == ".mjs")
             {
-                Assert.Contains(mediaType, new[] { "text/javascript", "application/javascript" });
+                Assert.True(mediaType is "text/javascript" or "application/javascript", $"Unexpected JavaScript content type: {mediaType}");
             }
             else if (extension == ".css")
             {
