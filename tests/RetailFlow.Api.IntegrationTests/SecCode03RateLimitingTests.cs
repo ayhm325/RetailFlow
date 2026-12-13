@@ -303,4 +303,71 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
 
         Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
     }
+
+    [Fact]
+    public async Task RotatingUnvalidatedStoreSlugs_DoesNotBypassPerIpAuthRateLimit()
+    {
+        await using var factory = CreateFactory(new Dictionary<string, string?>
+        {
+            ["RateLimiting:PermitLimit"] = "100",
+            ["RateLimiting:AuthPermitLimit"] = "2",
+            ["RateLimiting:WindowSeconds"] = "60"
+        });
+
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+        for (var i = 1; i <= 2; i++)
+        {
+            using var resp = await client.PostAsJsonAsync(
+                $"/api/stores/nonexistent-slug-{i}/auth/forgot-password",
+                new ForgotPasswordCommand($"user{i}@retailflow.test"));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, resp.StatusCode);
+        }
+
+        using var resp3 = await client.PostAsJsonAsync(
+            "/api/stores/nonexistent-slug-3/auth/forgot-password",
+            new ForgotPasswordCommand("user3@retailflow.test"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, resp3.StatusCode);
+    }
+
+    [Fact]
+    public async Task PublicOrderTracking_ExhaustingOneOrderNumber_DoesNotBlockOtherOrders()
+    {
+        var store = await SeedActiveStoreAsync("track-rl");
+        try
+        {
+            await using var factory = CreateFactory(new Dictionary<string, string?>
+            {
+                ["RateLimiting:PermitLimit"] = "500",
+                ["RateLimiting:AuthPermitLimit"] = "500",
+                ["RateLimiting:AccountAuthPermitLimit"] = "2",
+                ["RateLimiting:AccountGlobalPermitLimit"] = "2",
+                ["RateLimiting:WindowSeconds"] = "60"
+            });
+
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+            for (var i = 1; i <= 2; i++)
+            {
+                using var resp = await client.PostAsJsonAsync(
+                    $"/api/stores/{store.Slug}/orders/track",
+                    new { orderNumber = "ORD-TARGET-1", phoneNumber = "0790000001" });
+                Assert.NotEqual(HttpStatusCode.TooManyRequests, resp.StatusCode);
+            }
+
+            using var throttled = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/orders/track",
+                new { orderNumber = "ORD-TARGET-1", phoneNumber = "0790000001" });
+            Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
+
+            using var otherOrder = await client.PostAsJsonAsync(
+                $"/api/stores/{store.Slug}/orders/track",
+                new { orderNumber = "ORD-OTHER-2", phoneNumber = "0790000002" });
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, otherOrder.StatusCode);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
 }

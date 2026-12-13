@@ -254,6 +254,15 @@ public static class AuthEndpoints
         using var activity = RetailFlowTelemetry.StartSecurityActivity("auth.store.login", store.StoreId);
         var logger = loggerFactory.CreateLogger("RetailFlow.Audit.Auth");
         var result = await authService.SignInStoreUserAsync(store.StoreId, command, cancellationToken);
+        if (result.Outcome == AuthSignInOutcome.MfaEnrollmentRequired && result.User is not null)
+        {
+            logger.LogInformation(
+                "Audit: MerchantOwnerMfaEnrollmentRequired StoreId={StoreId} UserId={UserId}",
+                store.StoreId,
+                result.User.UserId);
+            return TypedResults.Ok(result.User);
+        }
+
         if (result.Outcome != AuthSignInOutcome.Succeeded || result.User is null)
         {
             logger.LogWarning("Audit: StoreLoginFailed StoreId={StoreId} Outcome={Outcome}", store.StoreId, result.Outcome);

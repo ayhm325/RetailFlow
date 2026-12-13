@@ -1202,7 +1202,9 @@ public sealed class AuthService : IAuthService
             return new AuthSignInResult(AuthSignInOutcome.Failed);
         }
 
-        var mfaRequiredForPlatform = role == AppRole.PlatformAdmin && _platformSecurityOptions.RequireAdminMfa;
+        var mfaRequired =
+            (role == AppRole.PlatformAdmin && _platformSecurityOptions.RequireAdminMfa) ||
+            (role == AppRole.MerchantOwner && _platformSecurityOptions.RequireMerchantMfa);
         var mfaVerifiedInSession = false;
 
         if (user.TwoFactorEnabled)
@@ -1267,9 +1269,9 @@ public sealed class AuthService : IAuthService
 
             mfaVerifiedInSession = true;
         }
-        else if (mfaRequiredForPlatform)
+        else if (mfaRequired)
         {
-            // PlatformAdmin without MFA receives a restricted enrollment-only session (cannot access /api/platform/stores/*).
+            // Privileged accounts (PlatformAdmin / MerchantOwner) without MFA receive a restricted enrollment-only session.
             if (_httpContextAccessor.HttpContext is not null)
             {
                 await SignInSessionAsync(user, isPersistent: false, mfaVerifiedInSession: false);

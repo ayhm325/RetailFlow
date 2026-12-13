@@ -128,12 +128,21 @@ public static class ProductHostExtensions
 
         services.AddAuthorizationBuilder()
             .AddPolicy("Customer", policy => policy.RequireRole(nameof(AppRole.Customer)))
-            .AddPolicy("MerchantOwner", policy => policy.RequireRole(nameof(AppRole.MerchantOwner)))
             .AddPolicy("PlatformAdminEnrollment", policy => policy.RequireRole(nameof(AppRole.PlatformAdmin)));
 
         services.AddOptions<Microsoft.AspNetCore.Authorization.AuthorizationOptions>()
             .Configure<IOptions<PlatformSecurityOptions>>((options, platformSecurity) =>
             {
+                options.AddPolicy("MerchantOwner", policy =>
+                {
+                    policy.RequireRole(nameof(AppRole.MerchantOwner));
+                    if (platformSecurity.Value.RequireMerchantMfa)
+                    {
+                        policy.RequireClaim("mfa_enrolled", "true");
+                        policy.RequireClaim("amr", "mfa");
+                    }
+                });
+
                 options.AddPolicy("PlatformAdmin", policy =>
                 {
                     policy.RequireRole(nameof(AppRole.PlatformAdmin));
@@ -242,8 +251,8 @@ public static class ProductHostExtensions
                     var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                     var isSensitiveAuth = IsSensitiveAuthPath(httpContext.Request.Path);
                     var partitionKey = isSensitiveAuth
-                        ? $"auth:{BuildRateLimitPartitionKey(httpContext.Request.Path, ip)}"
-                        : BuildRateLimitPartitionKey(httpContext.Request.Path, ip);
+                        ? $"auth:{BuildRateLimitPartitionKey(ip)}"
+                        : BuildRateLimitPartitionKey(ip);
 
                     var limit = isSensitiveAuth
                         ? Math.Min(Math.Max(1, settings.AuthPermitLimit), Math.Max(1, settings.PermitLimit))
@@ -774,19 +783,11 @@ public static class ProductHostExtensions
                sourceUri.Port == expectedPort;
     }
 
-    private static string BuildRateLimitPartitionKey(PathString path, string ip)
+    private static string BuildRateLimitPartitionKey(string ip)
     {
-        if (path.StartsWithSegments("/api/stores", StringComparison.OrdinalIgnoreCase))
-        {
-            var segments = path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments is { Length: >= 3 })
-            {
-                var normalizedSlug = segments[2].Trim().ToLowerInvariant();
-                return $"store:{normalizedSlug}:ip:{ip}";
-            }
-        }
-
-        return $"global:ip:{ip}";
+        // Do not partition on unvalidated route segments (such as store slug) before store resolution,
+        // otherwise a caller can bypass per-IP limits by rotating arbitrary slugs.
+        return $"ip:{ip}";
     }
 
     private static bool IsSensitiveAuthPath(PathString path)
@@ -824,10 +825,10 @@ public static class ProductHostExtensions
     {
         public ValidateOptionsResult Validate(string? name, PlatformSecurityOptions options)
         {
-            if (!environment.IsDevelopment() && !options.RequireAdminMfa)
+            if (!environment.IsDevelopment() && (!options.RequireAdminMfa || !options.RequireMerchantMfa))
             {
                 return ValidateOptionsResult.Fail(
-                    "PlatformSecurity:RequireAdminMfa must be enabled outside Development and cannot be disabled.");
+                    "PlatformSecurity:RequireAdminMfa and PlatformSecurity:RequireMerchantMfa must be enabled outside Development and cannot be disabled.");
             }
 
             return ValidateOptionsResult.Success;

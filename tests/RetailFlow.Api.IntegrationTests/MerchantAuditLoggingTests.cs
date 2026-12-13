@@ -75,6 +75,7 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["PlatformSecurity:RequireAdminMfa"] = "false",
+                        ["PlatformSecurity:RequireMerchantMfa"] = "false",
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);

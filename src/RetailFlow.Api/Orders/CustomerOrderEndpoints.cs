@@ -38,14 +38,20 @@ public static class CustomerOrderEndpoints
             CancellationToken ct) =>
         {
             var store = accessor.Current ?? throw new InvalidOperationException("Store context was not resolved.");
+            var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+            var hasValidOrderNumber = !string.IsNullOrWhiteSpace(command.OrderNumber) && command.OrderNumber.Trim().Length <= 64;
+            var trackingPartition = hasValidOrderNumber
+                ? command.OrderNumber.Trim()
+                : $"invalid:{remoteIp ?? "unknown"}";
+
             await rateLimiter.EnforceAsync(
                 "order_tracking",
-                store.StoreSlug,
-                "public_order_tracking",
-                httpContext.Connection.RemoteIpAddress?.ToString(),
+                store.StoreId.ToString("N"),
+                trackingPartition,
+                remoteIp,
                 ct);
 
-            if (string.IsNullOrWhiteSpace(command.OrderNumber) || command.OrderNumber.Trim().Length > 64 ||
+            if (!hasValidOrderNumber ||
                 string.IsNullOrWhiteSpace(command.PhoneNumber) || command.PhoneNumber.Trim().Length is < 7 or > 24)
             {
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]>

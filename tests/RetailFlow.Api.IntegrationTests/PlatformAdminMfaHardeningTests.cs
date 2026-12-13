@@ -625,4 +625,105 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             await CleanupUserAsync(adminId);
         }
     }
+
+    [Fact]
+    public void Production_CannotDisableRequireMerchantMfa()
+    {
+        using var factory = CreateFactory(
+            Environments.Production,
+            new Dictionary<string, string?>
+            {
+                ["PlatformSecurity:RequireMerchantMfa"] = "false"
+            });
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("RequireMerchantMfa", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MerchantOwner_RequiresMfaEnrollment_AndTotpSignIn_InProduction()
+    {
+        await using var factory = CreateFactory(Environments.Production);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var storeId = Guid.NewGuid();
+        var merchantId = Guid.NewGuid();
+        var storeSlug = $"mfa-merch-{suffix}";
+        var merchantEmail = $"merch-mfa-{suffix}@retailflow.test";
+        const string password = "MerchMfaPass!2026";
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlow.Infrastructure.Persistence.RetailFlowDbContext>();
+            var currency = await db.Currencies.FirstAsync(c => c.Code == "JOD");
+            var store = Store.Create(storeId, "MFA Merch Store", storeSlug, StoreType.OnlineOnly, StoreStatus.Active, DateTimeOffset.UtcNow);
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, currency, "Asia/Amman", true, false);
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            await db.SaveChangesAsync();
+
+            var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+            scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<RetailFlowIdentityRole>>();
+
+            if (!await roleManager.RoleExistsAsync(IdentityRoleNames.MerchantOwner))
+            {
+                await roleManager.CreateAsync(new RetailFlowIdentityRole
+                {
+                    Id = RetailFlowIdentityRole.MerchantOwnerRoleId,
+                    Name = IdentityRoleNames.MerchantOwner,
+                    NormalizedName = IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+                });
+            }
+
+            var user = new RetailFlowIdentityUser
+            {
+                Id = merchantId,
+                StoreId = storeId,
+                UserName = $"{storeId:N}:{merchantEmail}",
+                Email = merchantEmail,
+                EmailConfirmed = true,
+                DisplayName = "MFA Merchant",
+                IsActive = true
+            };
+            Assert.True((await userManager.CreateAsync(user, password)).Succeeded);
+            Assert.True((await userManager.AddToRoleAsync(user, IdentityRoleNames.MerchantOwner)).Succeeded);
+        }
+
+        try
+        {
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://retail.example.com"), HandleCookies = true });
+            client.DefaultRequestHeaders.Add("X-CSRF", "1");
+
+            using var loginResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password));
+            Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+
+            // Restricted enrollment-only session is denied 403 on merchant endpoints
+            using var deniedOrders = await client.GetAsync($"/api/stores/{storeSlug}/merchant/orders");
+            Assert.Equal(HttpStatusCode.Forbidden, deniedOrders.StatusCode);
+
+            // Complete 2FA setup + enable
+            using var setupResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/2fa/setup", new BeginTwoFactorSetupCommand(password));
+            Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
+            var secret = ExtractSecretFromUri((await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>())!.AuthenticatorUri);
+            var code = ComputeTotp(secret, DateTimeOffset.UtcNow);
+
+            using var enableResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/2fa/enable", new EnableTwoFactorCommand(code));
+            Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
+            var recovery = await enableResp.Content.ReadFromJsonAsync<TwoFactorRecoveryCodesDto>();
+
+            // Logout enrollment-only session and sign in with recovery code to obtain full MFA session
+            await client.PostAsync($"/api/stores/{storeSlug}/auth/logout", null);
+
+            using var mfaLogin = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password, RecoveryCode: recovery!.RecoveryCodes[0]));
+            Assert.Equal(HttpStatusCode.OK, mfaLogin.StatusCode);
+
+            using var allowedOrders = await client.GetAsync($"/api/stores/{storeSlug}/merchant/orders");
+            Assert.Equal(HttpStatusCode.OK, allowedOrders.StatusCode);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
 }
