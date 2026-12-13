@@ -4,17 +4,15 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$modulePath = Join-Path $PSScriptRoot "..\PublishProduct.Validation.psm1"
+$modulePath = Join-Path (Split-Path -Parent $PSScriptRoot) "PublishProduct.Validation.psm1"
 Import-Module -Name $modulePath -Force
 
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("RetailFlow.PublishProduct.Tests." + [guid]::NewGuid().ToString("N"))
 $dist = Join-Path $testRoot "dist"
 $public = Join-Path $testRoot "public"
 $distAssets = Join-Path $dist "assets"
-$distBrand = Join-Path $dist "brand"
-$distNexaCore = Join-Path $distBrand "nexacore"
-$publicBrand = Join-Path $public "brand"
-$publicNexaCore = Join-Path $publicBrand "nexacore"
+$distNexaCore = Join-Path (Join-Path $dist "brand") "nexacore"
+$publicNexaCore = Join-Path (Join-Path $public "brand") "nexacore"
 $publicLogo = Join-Path $publicNexaCore "logo-compact.svg"
 $distLogo = Join-Path $distNexaCore "logo-compact.svg"
 
@@ -70,11 +68,11 @@ try {
 </body>
 </html>
 '@
-    Write-TestFile -Path (Join-Path $dist "assets\site.css") -Content "body { margin: 0; }"
-    Write-TestFile -Path (Join-Path $dist "assets\app.js") -Content "console.log('production');"
+    Write-TestFile -Path (Join-Path $distAssets "site.css") -Content "body { margin: 0; }"
+    Write-TestFile -Path (Join-Path $distAssets "app.js") -Content "console.log('production');"
     Write-TestFile -Path (Join-Path $dist "favicon.svg") -Content "<svg xmlns='http://www.w3.org/2000/svg'></svg>"
-    Write-TestFile -Path (Join-Path $public "brand\nexacore\logo-compact.svg") -Content "<svg></svg>"
-    Write-TestFile -Path (Join-Path $dist "brand\nexacore\logo-compact.svg") -Content "<svg></svg>"
+    Write-TestFile -Path $publicLogo -Content "<svg></svg>"
+    Write-TestFile -Path $distLogo -Content "<svg></svg>"
 
     $valid = Assert-RetailFlowFrontendOutput -Directory $dist -PublicDirectory $public
     if ($valid.References.Count -ne 3) {
@@ -98,7 +96,7 @@ try {
     }
 
     Write-TestFile -Path (Join-Path $dist "index.html") -Content '<link rel="stylesheet" href="/assets/site.css">'
-    Remove-Item -LiteralPath (Join-Path $dist "brand\nexacore\logo-compact.svg") -Force
+    Remove-Item -LiteralPath $distLogo -Force
     Assert-ExpectedFailure -Name "missing Vite public asset" -Action {
         Assert-RetailFlowFrontendOutput -Directory $dist -PublicDirectory $public | Out-Null
     }
