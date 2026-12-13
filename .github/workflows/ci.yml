@@ -434,7 +434,7 @@ jobs:
           path: |
             web/playwright-report
             web/test-results
-publish-product-artifact:
+  publish-product-artifact:
     name: Assemble and verify Product Host publish artifact
     needs:
       - build-and-test
@@ -467,7 +467,7 @@ publish-product-artifact:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj', '**/*.slnx', 'global.json') }}}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj', '**/*.slnx', 'global.json') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
