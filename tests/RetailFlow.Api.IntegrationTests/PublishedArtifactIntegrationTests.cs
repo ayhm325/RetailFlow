@@ -171,7 +171,7 @@ public sealed class PublishedArtifactIntegrationTests : IClassFixture<CatalogSql
 
             if (string.IsNullOrWhiteSpace(url) ||
                 url.StartsWith("//", StringComparison.Ordinal) ||
-                Uri.TryCreate(url, UriKind.Absolute, out _))
+                Regex.IsMatch(url, @"^[A-Za-z][A-Za-z0-9+.-]*:", RegexOptions.CultureInvariant))
             {
                 continue;
             }
