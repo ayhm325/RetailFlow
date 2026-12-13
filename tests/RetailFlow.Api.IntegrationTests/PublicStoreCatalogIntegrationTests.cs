@@ -1553,7 +1553,9 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
                             ["RETAILFLOW_CONNECTION"] = ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = ConnectionString,
                             ["PlatformSecurity:RequireAdminMfa"] = "false",
-                            ["PlatformSecurity:RequireMerchantMfa"] = "false"
+                            ["PlatformSecurity:RequireMerchantMfa"] = "false",
+                            ["RateLimiting:PermitLimit"] = "5000",
+                            ["RateLimiting:AuthPermitLimit"] = "5000"
                         });
                     });
                 });
@@ -1702,11 +1704,14 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.CartItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Carts.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.SessionTickets.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
+        await db.MfaChallenges.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.MerchantInvitations.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Users.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
+        await db.ProductSpecifications.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.ProductImages.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.InventoryItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Products.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.Brands.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Categories.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.DeliveryZones.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.StoreSettings.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();

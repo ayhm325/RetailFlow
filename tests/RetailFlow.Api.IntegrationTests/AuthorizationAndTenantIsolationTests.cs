@@ -154,13 +154,11 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
 
     private static async Task EnrollAndSignInMerchantMfaAsync(
         HttpClient client,
-        string storeSlug,
-        string email,
-        string password)
+        string storeSlug)
     {
-        using var setupResp = await client.PostAsJsonAsync(
-            $"/api/stores/{storeSlug}/auth/2fa/setup",
-            new BeginTwoFactorSetupCommand(password));
+        using var setupResp = await client.PostAsync(
+            $"/api/stores/{storeSlug}/auth/mfa/enroll/setup",
+            null);
         Assert.Equal(HttpStatusCode.OK, setupResp.StatusCode);
         var setup = await setupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>(JsonOptions);
         var uri = new Uri(setup!.AuthenticatorUri);
@@ -194,12 +192,9 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
         var code = (binary % 1_000_000).ToString("D6");
 
         using var enableResp = await client.PostAsJsonAsync(
-            $"/api/stores/{storeSlug}/auth/2fa/enable",
+            $"/api/stores/{storeSlug}/auth/mfa/enroll/verify",
             new EnableTwoFactorCommand(code));
         Assert.Equal(HttpStatusCode.OK, enableResp.StatusCode);
-        var recovery = await enableResp.Content.ReadFromJsonAsync<TwoFactorRecoveryCodesDto>(JsonOptions);
-        await client.PostAsync($"/api/stores/{storeSlug}/auth/logout", null);
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(email, password, RecoveryCode: recovery!.RecoveryCodes[0]))).StatusCode);
     }
 
     [Fact]
@@ -219,6 +214,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
 
             Assert.Equal(HttpStatusCode.OK, (await cust.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/auth/login", new LoginCommand(custEmail, pass))).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await merch.PostAsJsonAsync($"/api/stores/{s.Store.Slug}/auth/login", new LoginCommand(merchEmail, pass))).StatusCode);
+            await EnrollAndSignInMerchantMfaAsync(merch, s.Store.Slug);
 
             // Anonymous -> protected customer, merchant, platform routes => 401
             Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync($"/api/stores/{s.Store.Slug}/cart")).StatusCode);
@@ -317,7 +313,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
             using var merchA = CreateCookieClient(factory);
             using var custB = CreateCookieClient(factory);
             Assert.Equal(HttpStatusCode.OK, (await merchA.PostAsJsonAsync($"/api/stores/{sA.Store.Slug}/auth/login", new LoginCommand(merchAEmail, pass))).StatusCode);
-            await EnrollAndSignInMerchantMfaAsync(merchA, sA.Store.Slug, merchAEmail, pass);
+            await EnrollAndSignInMerchantMfaAsync(merchA, sA.Store.Slug);
             Assert.Equal(HttpStatusCode.OK, (await custB.PostAsJsonAsync($"/api/stores/{sB.Store.Slug}/auth/login", new LoginCommand(custBEmail, pass))).StatusCode);
 
             // Create an order in Store B

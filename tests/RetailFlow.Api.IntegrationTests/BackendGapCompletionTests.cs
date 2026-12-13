@@ -53,6 +53,7 @@ public sealed class BackendGapCompletionTests : IClassFixture<CatalogSqlTestFixt
                         ["RateLimiting:PermitLimit"] = "200",
                         ["RateLimiting:AuthPermitLimit"] = "200",
                         ["PlatformSecurity:RequireAdminMfa"] = "false",
+                        ["PlatformSecurity:RequireMerchantMfa"] = "false",
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["PlatformBootstrap:RequireAdminInProduction"] = "false",
                         ["BreachedPassword:Enabled"] = "false"

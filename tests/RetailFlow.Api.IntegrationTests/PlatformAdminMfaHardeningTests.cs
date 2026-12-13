@@ -330,7 +330,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
             var winningClient = results[0].StatusCode == HttpStatusCode.OK ? c1 : c2;
             using var healthDetails = await winningClient.GetAsync("/health/ready/details");
             Assert.Equal(HttpStatusCode.OK, healthDetails.StatusCode);
-            Assert.Equal("no-store", healthDetails.Headers.CacheControl?.ToString());
+            Assert.True(healthDetails.Headers.CacheControl?.NoStore);
             var healthJson = await healthDetails.Content.ReadAsStringAsync();
             Assert.Contains("database", healthJson, StringComparison.Ordinal);
 
