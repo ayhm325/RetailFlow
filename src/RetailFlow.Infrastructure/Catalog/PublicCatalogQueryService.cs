@@ -110,10 +110,22 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         var inStock = await products.CountAsync(p => p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved, cancellationToken);
         var total = await products.CountAsync(cancellationToken);
 
-        var manufacturers = await products.Where(p => p.Brand != null && p.Brand.IsActive)
-            .GroupBy(p => new { p.Brand!.Slug, p.Brand.Name })
-            .Select(g => new CatalogFacetValueDto(g.Key.Slug, g.Key.Name, g.Count()))
-            .OrderByDescending(x => x.Count).ThenBy(x => x.Label).Take(100).ToListAsync(cancellationToken);
+        var manufacturerRows = await products
+            .Where(p => p.BrandId.HasValue)
+            .Join(
+                _dbContext.Brands.AsNoTracking().Where(b => b.StoreId == store.StoreId && b.IsActive),
+                p => p.BrandId!.Value,
+                b => b.Id,
+                (p, b) => new { b.Slug, b.Name })
+            .GroupBy(b => new { b.Slug, b.Name })
+            .Select(g => new { g.Key.Slug, g.Key.Name, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Name)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+        var manufacturers = manufacturerRows
+            .Select(x => new CatalogFacetValueDto(x.Slug, x.Name, x.Count))
+            .ToList();
 
         var cpuBrands = await GetSpecificationFacetsAsync(products, "cpu", cancellationToken);
         var gpuBrands = await GetSpecificationFacetsAsync(products, "gpu", cancellationToken);
@@ -329,9 +341,13 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             "ssd-capacity" => specs.Where(s => (s.GroupName.ToLower().Contains("storage") || s.GroupName.ToLower().Contains("ssd")) && (s.Name.ToLower().Contains("capacity") || s.Name.ToLower() == "size")),
             _ => specs.Where(_ => false)
         };
-        return await specs.GroupBy(s => s.Value)
-            .Select(g => new CatalogFacetValueDto(g.Key, g.Key, g.Select(x => x.ProductId).Distinct().Count()))
-            .OrderByDescending(x => x.Count).ThenBy(x => x.Label).Take(40).ToListAsync(cancellationToken);
+        var rows = await specs.GroupBy(s => s.Value)
+            .Select(g => new { Value = g.Key, Count = g.Select(x => x.ProductId).Distinct().Count() })
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Value)
+            .Take(40)
+            .ToListAsync(cancellationToken);
+        return rows.Select(x => new CatalogFacetValueDto(x.Value, x.Value, x.Count)).ToList();
     }
 
     private IQueryable<Product> ApplySpecificationFilter(IQueryable<Product> query, IReadOnlyList<string>? values, string facet)
