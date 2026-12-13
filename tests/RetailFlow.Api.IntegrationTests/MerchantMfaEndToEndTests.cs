@@ -147,6 +147,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
                 HandleCookies = true
             });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
+            client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
 
             // 1. Login without MFA -> receives mfaChallengeType=enrollment, NO SessionTicket created, /me and /merchant/* return 401
             using var loginResp = await client.PostAsJsonAsync($"/api/stores/{slug}/auth/login", new LoginCommand(merchantEmail, password));
@@ -282,6 +283,201 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
         finally
         {
             await _fixture.DeleteStoresAsync(storeId, otherStoreId);
+        }
+    }
+
+    [Fact]
+    public async Task MerchantMfa_PreAuthEndpoints_EnforceStrictSameOriginCsrf_AndPreserveChallengeState()
+    {
+        await using var factory = CreateProductionFactory();
+        const string password = "MerchStrong!Pass2026";
+        var (storeId, slug, merchantId, merchantEmail, _, _) = await SeedStoreAndUsersAsync(factory, password);
+
+        try
+        {
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://retail.example.com"),
+                HandleCookies = true
+            });
+
+            // Establish an enrollment challenge and seed an initial pending authenticator key.
+            using var loginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/login")
+            {
+                Content = JsonContent.Create(new LoginCommand(merchantEmail, password))
+            };
+            loginReq.Headers.Add("X-CSRF", "1");
+            loginReq.Headers.Add("Origin", "https://retail.example.com");
+            loginReq.Headers.Add("Sec-Fetch-Site", "same-origin");
+            using var loginResp = await client.SendAsync(loginReq);
+            Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+
+            // Safe GET /mfa/challenge remains read-only and succeeds without X-CSRF.
+            using var getChallengeResp = await client.GetAsync($"/api/stores/{slug}/auth/mfa/challenge");
+            Assert.Equal(HttpStatusCode.OK, getChallengeResp.StatusCode);
+
+            // Legitimate same-origin setup succeeds (with X-CSRF + Origin + Sec-Fetch-Site: same-origin).
+            using var initSetupReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/enroll/setup");
+            initSetupReq.Headers.Add("X-CSRF", "1");
+            initSetupReq.Headers.Add("Origin", "https://retail.example.com");
+            initSetupReq.Headers.Add("Sec-Fetch-Site", "same-origin");
+            using var initSetupResp = await client.SendAsync(initSetupReq);
+            Assert.Equal(HttpStatusCode.OK, initSetupResp.StatusCode);
+            var initSetupDto = await initSetupResp.Content.ReadFromJsonAsync<TwoFactorSetupDto>();
+            Assert.NotNull(initSetupDto);
+            var secret = ExtractSecretFromUri(initSetupDto.AuthenticatorUri);
+
+            string? initialProtectedKey;
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                initialProtectedKey = await db.Users
+                    .Where(u => u.Id == merchantId)
+                    .Select(u => u.ProtectedPendingAuthenticatorKey)
+                    .SingleAsync();
+                Assert.False(string.IsNullOrWhiteSpace(initialProtectedKey));
+            }
+
+            // Negative CSRF scenarios across all 4 unsafe pre-auth MFA endpoints.
+            var validCode = ComputeTotp(secret, DateTimeOffset.UtcNow);
+            Func<HttpRequestMessage>[] buildRequests =
+            [
+                () => new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/enroll/setup"),
+                () => new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/enroll/verify")
+                {
+                    Content = JsonContent.Create(new EnableTwoFactorCommand(validCode))
+                },
+                () => new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/verify")
+                {
+                    Content = JsonContent.Create(new VerifyMfaChallengeCommand(TwoFactorCode: validCode))
+                },
+                () => new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/cancel")
+            ];
+
+            (string Name, Action<HttpRequestMessage> ApplyHeaders)[] negativeCases =
+            [
+                ("MissingXCsrf", req =>
+                {
+                    req.Headers.Add("Origin", "https://retail.example.com");
+                    req.Headers.Add("Sec-Fetch-Site", "same-origin");
+                }),
+                ("ForeignOrigin", req =>
+                {
+                    req.Headers.Add("X-CSRF", "1");
+                    req.Headers.Add("Origin", "https://evil.example");
+                }),
+                ("OpaqueNullOrigin", req =>
+                {
+                    req.Headers.Add("X-CSRF", "1");
+                    req.Headers.Add("Origin", "null");
+                }),
+                ("SameSiteSiblingSubdomain", req =>
+                {
+                    req.Headers.Add("X-CSRF", "1");
+                    req.Headers.Add("Origin", "https://blog.example.com");
+                    req.Headers.Add("Sec-Fetch-Site", "same-site");
+                }),
+                ("CrossSiteFetchMetadata", req =>
+                {
+                    req.Headers.Add("X-CSRF", "1");
+                    req.Headers.Add("Sec-Fetch-Site", "cross-site");
+                }),
+                ("MissingOriginRefererAndFetchMetadata", req =>
+                {
+                    req.Headers.Add("X-CSRF", "1");
+                })
+            ];
+
+            foreach (var (caseName, applyHeaders) in negativeCases)
+            {
+                foreach (var buildReq in buildRequests)
+                {
+                    using var req = buildReq();
+                    applyHeaders(req);
+                    using var resp = await client.SendAsync(req);
+                    Assert.True(
+                        resp.StatusCode == HttpStatusCode.Forbidden,
+                        $"Expected 403 Forbidden for {caseName} on {req.RequestUri}, got {(int)resp.StatusCode} {resp.StatusCode}.");
+                }
+            }
+
+            // Rejected /mfa/cancel and /mfa/enroll/setup must NOT consume the challenge, replace the pending key, or create a session.
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                var challenge = await db.MfaChallenges.SingleAsync(c => c.UserId == merchantId);
+                Assert.Null(challenge.ConsumedAtUtc);
+
+                var currentProtectedKey = await db.Users
+                    .Where(u => u.Id == merchantId)
+                    .Select(u => u.ProtectedPendingAuthenticatorKey)
+                    .SingleAsync();
+                Assert.Equal(initialProtectedKey, currentProtectedKey);
+                Assert.False(await db.SessionTickets.AnyAsync(t => t.UserId == merchantId));
+            }
+
+            // Scenario 7: Missing Sec-Fetch-Site with valid same-origin Origin fallback succeeds.
+            using var fallbackVerifyReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/enroll/verify")
+            {
+                Content = JsonContent.Create(new EnableTwoFactorCommand(validCode))
+            };
+            fallbackVerifyReq.Headers.Add("X-CSRF", "1");
+            fallbackVerifyReq.Headers.Add("Origin", "https://retail.example.com");
+            using var fallbackVerifyResp = await client.SendAsync(fallbackVerifyReq);
+            Assert.Equal(HttpStatusCode.OK, fallbackVerifyResp.StatusCode);
+
+            // Logout and start verification challenge, then test invalid/absent cookie with valid CSRF headers -> 401 MFA_CHALLENGE_INVALID.
+            using var logoutReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/logout");
+            logoutReq.Headers.Add("X-CSRF", "1");
+            logoutReq.Headers.Add("Origin", "https://retail.example.com");
+            await client.SendAsync(logoutReq);
+
+            using var noCookieClient = factory.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://retail.example.com"),
+                HandleCookies = false
+            });
+            using var noCookieReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/verify")
+            {
+                Content = JsonContent.Create(new VerifyMfaChallengeCommand(TwoFactorCode: "123456"))
+            };
+            noCookieReq.Headers.Add("X-CSRF", "1");
+            noCookieReq.Headers.Add("Origin", "https://retail.example.com");
+            noCookieReq.Headers.Add("Sec-Fetch-Site", "same-origin");
+            using var noCookieResp = await noCookieClient.SendAsync(noCookieReq);
+            Assert.Equal(HttpStatusCode.Unauthorized, noCookieResp.StatusCode);
+            var noCookieJson = await noCookieResp.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("MFA_CHALLENGE_INVALID", noCookieJson.GetProperty("code").GetString());
+
+            // Legitimate verification challenge + cancel with valid CSRF headers succeeds (204) and consumes challenge.
+            using var login2Req = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/login")
+            {
+                Content = JsonContent.Create(new LoginCommand(merchantEmail, password))
+            };
+            login2Req.Headers.Add("X-CSRF", "1");
+            login2Req.Headers.Add("Origin", "https://retail.example.com");
+            login2Req.Headers.Add("Sec-Fetch-Site", "same-origin");
+            using var login2Resp = await client.SendAsync(login2Req);
+            Assert.Equal(HttpStatusCode.OK, login2Resp.StatusCode);
+
+            using var cancelReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/auth/mfa/cancel");
+            cancelReq.Headers.Add("X-CSRF", "1");
+            cancelReq.Headers.Add("Origin", "https://retail.example.com");
+            cancelReq.Headers.Add("Sec-Fetch-Site", "same-origin");
+            using var cancelResp = await client.SendAsync(cancelReq);
+            Assert.Equal(HttpStatusCode.NoContent, cancelResp.StatusCode);
+
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                var challenges = await db.MfaChallenges.Where(c => c.UserId == merchantId).ToListAsync();
+                Assert.All(challenges, c => Assert.NotNull(c.ConsumedAtUtc));
+                Assert.False(await db.SessionTickets.AnyAsync(t => t.UserId == merchantId));
+            }
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
         }
     }
 

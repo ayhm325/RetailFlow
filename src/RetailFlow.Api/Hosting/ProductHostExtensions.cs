@@ -452,14 +452,17 @@ public static class ProductHostExtensions
                 !HttpMethods.IsHead(context.Request.Method) &&
                 !HttpMethods.IsOptions(context.Request.Method);
 
-            if (isUnsafeMethod && context.User.Identity?.IsAuthenticated == true)
+            var isPreAuthMfaTarget = isUnsafeMethod && IsPreAuthMfaCsrfTarget(context.Request);
+            if (isUnsafeMethod && (context.User.Identity?.IsAuthenticated == true || isPreAuthMfaTarget))
             {
                 var hasCsrfMarker = string.Equals(
                     context.Request.Headers["X-CSRF"].FirstOrDefault(),
                     "1",
                     StringComparison.Ordinal);
 
-                var originValid = IsSameOriginIfPresent(context.Request);
+                var originValid = isPreAuthMfaTarget
+                    ? IsStrictSameOriginRequest(context.Request)
+                    : IsSameOriginIfPresent(context.Request);
 
                 if (!hasCsrfMarker || !originValid)
                 {
@@ -482,8 +485,8 @@ public static class ProductHostExtensions
                                 Status = StatusCodes.Status403Forbidden,
                                 Title = "CSRF Validation Failed",
                                 Detail = !hasCsrfMarker
-                                    ? "Missing or invalid X-CSRF header for authenticated state-changing request."
-                                    : "Origin/Referer header does not match request host."
+                                    ? "Missing or invalid X-CSRF header for state-changing request."
+                                    : "Origin/Referer or Fetch Metadata header does not satisfy same-origin policy."
                             }
                         });
                     }
@@ -753,6 +756,54 @@ public static class ProductHostExtensions
         }
     }
 
+    private static bool IsPreAuthMfaCsrfTarget(HttpRequest request)
+    {
+        var path = request.Path.Value;
+        return (!string.IsNullOrEmpty(path) && path.Contains("/auth/mfa/", StringComparison.OrdinalIgnoreCase)) ||
+               request.Cookies.ContainsKey(MfaChallengeCookieHelper.CookieName);
+    }
+
+    private static bool IsStrictSameOriginRequest(HttpRequest request)
+    {
+        var secFetchSite = request.Headers["Sec-Fetch-Site"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(secFetchSite))
+        {
+            if (!string.Equals(secFetchSite, "same-origin", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            // When Fetch Metadata confirms same-origin, still verify Origin/Referer if supplied.
+            var presentOriginOrReferer = GetOriginOrReferer(request);
+            return string.IsNullOrWhiteSpace(presentOriginOrReferer) || MatchesRequestOrigin(request, presentOriginOrReferer);
+        }
+
+        // Fallback when Sec-Fetch-Site is absent: require an explicit Origin or Referer matching request origin.
+        var sourceHeader = GetOriginOrReferer(request);
+        return !string.IsNullOrWhiteSpace(sourceHeader) && MatchesRequestOrigin(request, sourceHeader);
+    }
+
+    private static string? GetOriginOrReferer(HttpRequest request)
+    {
+        var origin = request.Headers.Origin.FirstOrDefault();
+        return !string.IsNullOrWhiteSpace(origin)
+            ? origin
+            : request.Headers.Referer.FirstOrDefault();
+    }
+
+    private static bool MatchesRequestOrigin(HttpRequest request, string headerValue)
+    {
+        if (!Uri.TryCreate(headerValue, UriKind.Absolute, out var sourceUri))
+        {
+            return false;
+        }
+
+        var expectedPort = request.Host.Port ?? (string.Equals(request.Scheme, "https", StringComparison.OrdinalIgnoreCase) ? 443 : 80);
+        return string.Equals(sourceUri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(sourceUri.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase) &&
+               sourceUri.Port == expectedPort;
+    }
+
     private static bool IsSameOriginIfPresent(HttpRequest request)
     {
         var secFetchSite = request.Headers["Sec-Fetch-Site"].FirstOrDefault();
@@ -763,26 +814,13 @@ public static class ProductHostExtensions
             return false;
         }
 
-        var headerValue = request.Headers.Origin.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(headerValue))
-        {
-            headerValue = request.Headers.Referer.FirstOrDefault();
-        }
-
+        var headerValue = GetOriginOrReferer(request);
         if (string.IsNullOrWhiteSpace(headerValue))
         {
             return true;
         }
 
-        if (!Uri.TryCreate(headerValue, UriKind.Absolute, out var sourceUri))
-        {
-            return false;
-        }
-
-        var expectedPort = request.Host.Port ?? (string.Equals(request.Scheme, "https", StringComparison.OrdinalIgnoreCase) ? 443 : 80);
-        return string.Equals(sourceUri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(sourceUri.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase) &&
-               sourceUri.Port == expectedPort;
+        return MatchesRequestOrigin(request, headerValue);
     }
 
     private static string BuildRateLimitPartitionKey(PathString path, string ip)

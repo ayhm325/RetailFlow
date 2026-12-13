@@ -532,6 +532,7 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                 AllowAutoRedirect = false
             });
             raceMerchantClient.DefaultRequestHeaders.Add("X-CSRF", "1");
+            raceMerchantClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
 
             using var loginResp = await raceMerchantClient.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/login",

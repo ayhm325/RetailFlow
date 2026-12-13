@@ -406,6 +406,7 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                 AllowAutoRedirect = false
             });
             raceClient.DefaultRequestHeaders.Add("X-CSRF", "1");
+            raceClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
 
             using var loginResp = await raceClient.PostAsJsonAsync(
                 $"/api/stores/{slug}/auth/login",

@@ -77,6 +77,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
             AllowAutoRedirect = false
         });
         client.DefaultRequestHeaders.Add("X-CSRF", "1");
+        client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
         return client;
     }
 
