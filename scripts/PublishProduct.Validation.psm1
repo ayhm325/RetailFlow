@@ -68,7 +68,7 @@ function Resolve-RetailFlowLocalAssetReference {
         }
     }
 
-    $relativePath = $decodedPath.TrimStart('/')
+    $relativePath = $decodedPath.TrimStart([char[]]@('/'))
     if ([string]::IsNullOrWhiteSpace($relativePath)) {
         return $null
     }
