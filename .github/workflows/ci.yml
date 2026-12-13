@@ -181,6 +181,7 @@ jobs:
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SessionLifetimeHardeningTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SecurityHardeningVerificationTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.OwaspApiSecurityIntegrationTests.' \
+            'FullyQualifiedName~RetailFlow.Api.IntegrationTests.PublicOrderTrackingIntegrationTests.' \
             'FullyQualifiedName~RetailFlow.Api.IntegrationTests.WP04CartProductIntegrityTests.')
           SHARD1_FILTER="${SHARD1_FILTER%|}"
 
