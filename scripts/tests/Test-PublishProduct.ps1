@@ -33,6 +33,7 @@ function Write-TestFile {
 function Assert-ExpectedFailure {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$ExpectedMessage,
         [Parameter(Mandatory = $true)][scriptblock]$Action
     )
 
@@ -41,6 +42,10 @@ function Assert-ExpectedFailure {
         & $Action | Out-Null
     }
     catch {
+        $actualMessage = $_.Exception.Message
+        if ($actualMessage -notlike "*$ExpectedMessage*") {
+            throw "Unexpected validation failure for '$Name'. Expected '$ExpectedMessage'; received '$actualMessage'."
+        }
         $didFail = $true
     }
 
@@ -81,33 +86,33 @@ try {
     Write-Host "PASS: valid production output and external URL handling"
 
     Remove-Item -LiteralPath (Join-Path $dist "index.html") -Force
-    Assert-ExpectedFailure -Name "missing index.html" -Action {
+    Assert-ExpectedFailure -Name "missing index.html" -ExpectedMessage "missing index.html" -Action {
         Assert-RetailFlowFrontendOutput -Directory $dist | Out-Null
     }
 
     Write-TestFile -Path (Join-Path $dist "index.html") -Content '<script type="module" src="/assets/missing.js"></script>'
-    Assert-ExpectedFailure -Name "missing JavaScript bundle" -Action {
+    Assert-ExpectedFailure -Name "missing JavaScript bundle" -ExpectedMessage "does not exist" -Action {
         Assert-RetailFlowFrontendOutput -Directory $dist | Out-Null
     }
 
     Write-TestFile -Path (Join-Path $dist "index.html") -Content '<link rel="stylesheet" href="/assets/missing.css">'
-    Assert-ExpectedFailure -Name "missing CSS bundle" -Action {
+    Assert-ExpectedFailure -Name "missing CSS bundle" -ExpectedMessage "does not exist" -Action {
         Assert-RetailFlowFrontendOutput -Directory $dist | Out-Null
     }
 
     Write-TestFile -Path (Join-Path $dist "index.html") -Content '<link rel="stylesheet" href="/assets/site.css">'
     Remove-Item -LiteralPath $distLogo -Force
-    Assert-ExpectedFailure -Name "missing Vite public asset" -Action {
+    Assert-ExpectedFailure -Name "missing Vite public asset" -ExpectedMessage "Required Vite public asset is missing" -Action {
         Assert-RetailFlowFrontendOutput -Directory $dist -PublicDirectory $public | Out-Null
     }
 
     Write-TestFile -Path (Join-Path $dist "index.html") -Content '<script type="module" src="/@vite/client"></script>'
-    Assert-ExpectedFailure -Name "Vite development client/HMR reference" -Action {
+    Assert-ExpectedFailure -Name "Vite development client/HMR reference" -ExpectedMessage "Vite development/HMR" -Action {
         Assert-RetailFlowFrontendOutput -Directory $dist | Out-Null
     }
 
     Write-TestFile -Path (Join-Path $dist "index.html") -Content '<script type="module" src="/%2e%2e/outside.js"></script>'
-    Assert-ExpectedFailure -Name "encoded path traversal" -Action {
+    Assert-ExpectedFailure -Name "encoded path traversal" -ExpectedMessage "Path traversal" -Action {
         Assert-RetailFlowFrontendOutput -Directory $dist | Out-Null
     }
 
