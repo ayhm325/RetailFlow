@@ -112,11 +112,12 @@ public static class DependencyInjection
                 ?? resolvedConfig["RateLimiting:RedisConnectionString"]
                 ?? resolvedConfig.GetConnectionString("Redis");
             var explicitUseRedis = resolvedConfig["RateLimiting:UseRedis"];
-            var useRedis = !string.Equals(explicitUseRedis, "false", StringComparison.OrdinalIgnoreCase) &&
-                (!isDevelopment ||
-                 opts.CurrentValue.UseRedis ||
-                 string.Equals(explicitUseRedis, "true", StringComparison.OrdinalIgnoreCase) ||
-                 !string.IsNullOrWhiteSpace(redisConnStr));
+            var useRedis = isDevelopment
+                ? !string.Equals(explicitUseRedis, "false", StringComparison.OrdinalIgnoreCase) &&
+                  (opts.CurrentValue.UseRedis ||
+                   string.Equals(explicitUseRedis, "true", StringComparison.OrdinalIgnoreCase) ||
+                   !string.IsNullOrWhiteSpace(redisConnStr))
+                : true;
 
             if (!useRedis)
             {
@@ -201,16 +202,54 @@ public static class DependencyInjection
                 return ValidateOptionsResult.Fail("RateLimiting account permit limits and window seconds must be at least 1.");
             }
 
+            var explicitUseRedis = configuration["RateLimiting:UseRedis"];
             var redisConnStr = options.RedisConnectionString
                 ?? configuration["RateLimiting:RedisConnectionString"]
                 ?? configuration.GetConnectionString("Redis");
 
-            if (!isDevelopment &&
-                !string.IsNullOrWhiteSpace(redisConnStr) &&
-                string.IsNullOrWhiteSpace(options.HmacKeyBase64))
+            if (!isDevelopment)
             {
-                return ValidateOptionsResult.Fail(
-                    "RateLimiting:HmacKeyBase64 is required when Redis rate limiting is configured outside Development.");
+                if (string.Equals(explicitUseRedis, "false", StringComparison.OrdinalIgnoreCase) ||
+                    (explicitUseRedis is not null && !options.UseRedis))
+                {
+                    return ValidateOptionsResult.Fail(
+                        "RateLimiting:UseRedis cannot be disabled outside Development.");
+                }
+
+                if (string.IsNullOrWhiteSpace(redisConnStr))
+                {
+                    return ValidateOptionsResult.Fail(
+                        "A Redis connection string (RateLimiting:RedisConnectionString or ConnectionStrings:Redis) is required outside Development.");
+                }
+
+                try
+                {
+                    _ = StackExchange.Redis.ConfigurationOptions.Parse(redisConnStr);
+                }
+                catch (Exception ex) when (ex is ArgumentException or FormatException)
+                {
+                    return ValidateOptionsResult.Fail(
+                        "RateLimiting Redis connection string is malformed.");
+                }
+
+                if (string.IsNullOrWhiteSpace(options.HmacKeyBase64))
+                {
+                    return ValidateOptionsResult.Fail(
+                        "RateLimiting:HmacKeyBase64 is required when Redis rate limiting is configured outside Development.");
+                }
+            }
+            else if (!string.Equals(explicitUseRedis, "false", StringComparison.OrdinalIgnoreCase) &&
+                     !string.IsNullOrWhiteSpace(redisConnStr))
+            {
+                try
+                {
+                    _ = StackExchange.Redis.ConfigurationOptions.Parse(redisConnStr);
+                }
+                catch (Exception ex) when (ex is ArgumentException or FormatException)
+                {
+                    return ValidateOptionsResult.Fail(
+                        "RateLimiting Redis connection string is malformed.");
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(options.HmacKeyBase64))

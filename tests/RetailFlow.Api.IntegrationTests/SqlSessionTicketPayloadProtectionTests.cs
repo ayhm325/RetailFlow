@@ -56,7 +56,6 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
-                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = "5000",
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };
@@ -67,14 +66,18 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
                         {
                             values[kvp.Key] = kvp.Value;
                         }
+                        values.TryAdd("RateLimiting:RedisConnectionString", TestRedisConfigurationHelper.TestRedisConnectionString);
+                        values.TryAdd("RateLimiting:HmacKeyBase64", TestRedisConfigurationHelper.TestHmacKeyBase64);
                     }
                     else
                     {
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                        TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     }
 
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
 
                 if (!string.IsNullOrWhiteSpace(applicationNameOverride))
                 {

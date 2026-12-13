@@ -1,18 +1,26 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+using RetailFlow.Api.Hosting;
 using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Currencies;
 using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Identity;
+
+using StackExchange.Redis;
 
 namespace RetailFlow.Api.IntegrationTests;
 
@@ -228,7 +236,9 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                             ["Email:RequireConfiguredInProduction"] = "false",
-                            ["PlatformBootstrap:RequireAdminInProduction"] = "false"
+                            ["PlatformBootstrap:RequireAdminInProduction"] = "false",
+                            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                         };
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
                         config.AddInMemoryCollection(values);
@@ -368,6 +378,318 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
         finally
         {
             await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    private WebApplicationFactory<Program> CreateEnvironmentFactory(
+        string environmentName,
+        Dictionary<string, string?> extraConfig)
+    {
+        return new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment(environmentName);
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    var values = new Dictionary<string, string?>
+                    {
+                        ["AllowedHosts"] = "retail.example.com",
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["PlatformBootstrap:RequireAdminInProduction"] = "false"
+                    };
+                    TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    foreach (var kv in extraConfig)
+                    {
+                        values[kv.Key] = kv.Value;
+                    }
+                    config.AddInMemoryCollection(values);
+                });
+            });
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    [InlineData("QA")]
+    public void NonDevelopment_WithMissingRedisConnectionString_FailsStartupValidation(string environmentName)
+    {
+        using var factory = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
+        {
+            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
+        });
+
+        Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void NonDevelopment_WithMalformedRedisConnectionString_FailsStartupValidationWithoutLeakingSecret(string environmentName)
+    {
+        const string secretConn = "invalid=redis;password=SuperSecretRedisPassword!123";
+        using var factory = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
+        {
+            ["RateLimiting:RedisConnectionString"] = secretConn,
+            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
+        });
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.DoesNotContain("SuperSecretRedisPassword!123", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    [InlineData("QA")]
+    public void NonDevelopment_WithUseRedisFalse_FailsStartupValidation(string environmentName)
+    {
+        using var factory = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
+        {
+            ["RateLimiting:UseRedis"] = "false",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
+        });
+
+        Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void NonDevelopment_WithMissingOrInvalidHmacKey_FailsStartupValidation(string environmentName)
+    {
+        using var fMissing = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
+        {
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false"
+        });
+        Assert.Throws<OptionsValidationException>(() => fMissing.CreateClient());
+
+        using var fBadBase64 = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
+        {
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+            ["RateLimiting:HmacKeyBase64"] = "not-valid-base64!!!"
+        });
+        Assert.Throws<OptionsValidationException>(() => fBadBase64.CreateClient());
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void NonDevelopment_WithValidRedisConfig_ResolvesRedisAccountRateLimiter(string environmentName)
+    {
+        using var factory = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
+        {
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
+        });
+
+        using var _ = factory.CreateClient();
+        var limiter = factory.Services.GetRequiredService<IAccountRateLimiter>();
+        Assert.IsType<RedisAccountRateLimiter>(limiter);
+        Assert.IsNotType<InMemoryAccountRateLimiter>(limiter);
+    }
+
+    [Fact]
+    public void Development_AllowsInMemoryWhenDisabled_AndRedisWhenEnabled()
+    {
+        using var devInMemory = CreateEnvironmentFactory("Development", new Dictionary<string, string?>
+        {
+            ["RateLimiting:UseRedis"] = "false"
+        });
+        using (var _ = devInMemory.CreateClient())
+        {
+            Assert.IsType<InMemoryAccountRateLimiter>(devInMemory.Services.GetRequiredService<IAccountRateLimiter>());
+        }
+
+        using var devRedis = CreateEnvironmentFactory("Development", new Dictionary<string, string?>
+        {
+            ["RateLimiting:UseRedis"] = "true",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
+        });
+        using (var _ = devRedis.CreateClient())
+        {
+            Assert.IsType<RedisAccountRateLimiter>(devRedis.Services.GetRequiredService<IAccountRateLimiter>());
+        }
+    }
+
+    [Fact]
+    public async Task HealthEndpoints_ReflectRedisReadinessInProduction_WhileLivenessRemainsHealthy()
+    {
+        using var prodUnavailable = CreateEnvironmentFactory("Production", new Dictionary<string, string?>
+        {
+            ["AllowedHosts"] = "localhost",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false,connectTimeout=100",
+            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
+        });
+
+        using var client = prodUnavailable.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var liveResp = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, liveResp.StatusCode);
+
+        using var readyResp = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, readyResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task RedisRateLimiterHealthCheck_CoversHealthyDisconnectedTimeoutAndDevInMemory()
+    {
+        var opts = new FakeOptionsMonitor<AccountRateLimitingOptions>(new AccountRateLimitingOptions
+        {
+            AccountAuthPermitLimit = 2,
+            AccountGlobalPermitLimit = 5,
+            WindowSeconds = 60,
+            HmacKeyBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        });
+
+        var isConnected = true;
+        Func<Task<TimeSpan>> pingBehavior = () => Task.FromResult(TimeSpan.FromMilliseconds(2));
+        var dbProxy = FakeRedisDbProxy.Create(() => pingBehavior(), () => Task.FromResult(RedisResult.Create(new RedisValue[] { 1, 0 })));
+        var muxProxy = FakeMuxProxy.Create(() => isConnected, dbProxy);
+
+        using var redisLimiter = new RedisAccountRateLimiter(muxProxy, opts, NullLogger<RedisAccountRateLimiter>.Instance);
+        var prodEnv = new StubHostEnvironment("Production");
+        var devEnv = new StubHostEnvironment("Development");
+
+        var hcProd = new RedisRateLimiterHealthCheck(redisLimiter, prodEnv);
+        var reg = new HealthCheckRegistration("redis_rate_limiter", hcProd, HealthStatus.Unhealthy, ["ready"], TimeSpan.FromMilliseconds(200));
+        var hcContext = new HealthCheckContext { Registration = reg };
+
+        // 16. Healthy when connected and PING responds
+        var healthyResult = await hcProd.CheckHealthAsync(hcContext);
+        Assert.Equal(HealthStatus.Healthy, healthyResult.Status);
+
+        // 17. Unhealthy when multiplexer is disconnected
+        isConnected = false;
+        var disconnectedResult = await hcProd.CheckHealthAsync(hcContext);
+        Assert.Equal(HealthStatus.Unhealthy, disconnectedResult.Status);
+
+        // 18a. Unhealthy when PING throws RedisException
+        isConnected = true;
+        pingBehavior = () => throw new RedisException("Simulated Redis failure");
+        var failedResult = await hcProd.CheckHealthAsync(hcContext);
+        Assert.Equal(HealthStatus.Unhealthy, failedResult.Status);
+
+        // 18b. Unhealthy when PING times out
+        pingBehavior = async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            return TimeSpan.FromSeconds(5);
+        };
+        var timeoutResult = await hcProd.CheckHealthAsync(hcContext);
+        Assert.Equal(HealthStatus.Unhealthy, timeoutResult.Status);
+
+        // 19. Development InMemory mode does not require Redis readiness
+        using var inMemoryLimiter = new InMemoryAccountRateLimiter(opts, NullLogger<InMemoryAccountRateLimiter>.Instance);
+        var hcDevInMemory = new RedisRateLimiterHealthCheck(inMemoryLimiter, devEnv);
+        var devResult = await hcDevInMemory.CheckHealthAsync(hcContext);
+        Assert.Equal(HealthStatus.Healthy, devResult.Status);
+    }
+
+    [Fact]
+    public async Task RedisAccountRateLimiter_RecoversAfterReconnectWithoutRestart()
+    {
+        var opts = new FakeOptionsMonitor<AccountRateLimitingOptions>(new AccountRateLimitingOptions
+        {
+            AccountAuthPermitLimit = 2,
+            AccountGlobalPermitLimit = 5,
+            WindowSeconds = 60,
+            HmacKeyBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        });
+
+        var isConnected = false;
+        var dbProxy = FakeRedisDbProxy.Create(
+            () => Task.FromResult(TimeSpan.FromMilliseconds(1)),
+            () => Task.FromResult(RedisResult.Create(new RedisValue[] { 1, 0 })));
+        var muxProxy = FakeMuxProxy.Create(() => isConnected, dbProxy);
+
+        using var limiter = new RedisAccountRateLimiter(muxProxy, opts, NullLogger<RedisAccountRateLimiter>.Instance);
+
+        // Outage -> fails closed
+        await Assert.ThrowsAsync<RateLimitServiceUnavailableException>(async () =>
+            await limiter.EnforceAsync("login", "demo", "user@retailflow.test", "127.0.0.1"));
+
+        // Simulated multiplexer reconnect -> recovers without restarting limiter
+        isConnected = true;
+        await limiter.EnforceAsync("login", "demo", "user@retailflow.test", "127.0.0.1");
+    }
+
+    [Fact]
+    public void TestHelpers_DataProtectionCertHelper_DoesNotInjectRedisConfig()
+    {
+        var dpOnly = new Dictionary<string, string?>();
+        TestDataProtectionCertHelper.ApplyTestCertificate(dpOnly);
+
+        Assert.False(dpOnly.ContainsKey("RateLimiting:RedisConnectionString"));
+        Assert.False(dpOnly.ContainsKey("RateLimiting:HmacKeyBase64"));
+        Assert.True(dpOnly.ContainsKey("DataProtection:CertificatePath"));
+
+        var redisOnly = new Dictionary<string, string?>();
+        TestRedisConfigurationHelper.ApplyTestRedisConfig(redisOnly);
+
+        Assert.True(redisOnly.ContainsKey("RateLimiting:RedisConnectionString"));
+        Assert.True(redisOnly.ContainsKey("RateLimiting:HmacKeyBase64"));
+        Assert.False(redisOnly.ContainsKey("DataProtection:CertificatePath"));
+    }
+
+    private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "RetailFlow.Api";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private class FakeMuxProxy : DispatchProxy
+    {
+        private Func<bool> _isConnected = () => false;
+        private IDatabase _db = null!;
+
+        public static IConnectionMultiplexer Create(Func<bool> isConnected, IDatabase db)
+        {
+            var proxy = Create<IConnectionMultiplexer, FakeMuxProxy>();
+            var impl = (FakeMuxProxy)(object)proxy;
+            impl._isConnected = isConnected;
+            impl._db = db;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            return targetMethod?.Name switch
+            {
+                "get_IsConnected" => _isConnected(),
+                "GetDatabase" => _db,
+                "Dispose" => null,
+                _ => throw new NotSupportedException($"Unexpected IConnectionMultiplexer call: {targetMethod?.Name}")
+            };
+        }
+    }
+
+    private class FakeRedisDbProxy : DispatchProxy
+    {
+        private Func<Task<TimeSpan>> _ping = () => Task.FromResult(TimeSpan.Zero);
+        private Func<Task<RedisResult>> _scriptEvaluate = () => Task.FromResult(RedisResult.Create(new RedisValue[] { 1, 0 }));
+
+        public static IDatabase Create(Func<Task<TimeSpan>> ping, Func<Task<RedisResult>> scriptEvaluate)
+        {
+            var proxy = Create<IDatabase, FakeRedisDbProxy>();
+            var impl = (FakeRedisDbProxy)(object)proxy;
+            impl._ping = ping;
+            impl._scriptEvaluate = scriptEvaluate;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            return targetMethod?.Name switch
+            {
+                "PingAsync" => _ping(),
+                "ScriptEvaluateAsync" => _scriptEvaluate(),
+                _ => throw new NotSupportedException($"Unexpected IDatabase call: {targetMethod?.Name}")
+            };
         }
     }
 }

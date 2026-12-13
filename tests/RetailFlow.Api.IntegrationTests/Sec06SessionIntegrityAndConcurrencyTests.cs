@@ -63,13 +63,14 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
-                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = "5000",
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
 
                 if (timeProvider is not null)
                 {

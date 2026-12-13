@@ -332,12 +332,13 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                         ["AllowedHosts"] = "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                        ["Email:RequireConfiguredInProduction"] = "false",
-                        ["RateLimiting:UseRedis"] = "false"
+                        ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
                 builder.Configure(app =>
                 {
                     app.UseExceptionHandler();
@@ -503,12 +504,13 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                             ["AllowedHosts"] = "localhost",
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                            ["Email:RequireConfiguredInProduction"] = "false",
-                        ["RateLimiting:UseRedis"] = "false"
+                            ["Email:RequireConfiguredInProduction"] = "false"
                         };
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                        TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                         config.AddInMemoryCollection(values);
                     });
+                    TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
                     builder.ConfigureServices(services =>
                     {
                         services.AddScoped<IOrderService>(sp =>

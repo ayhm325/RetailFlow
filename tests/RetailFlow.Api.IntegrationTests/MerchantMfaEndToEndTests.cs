@@ -43,7 +43,6 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
                     ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                     ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                     ["Email:RequireConfiguredInProduction"] = "false",
-                    ["RateLimiting:UseRedis"] = "false",
                     ["EmailCooldown:FingerprintKeyBase64"] = Convert.ToBase64String(new byte[64]),
                     ["EmailOutbox:MinimumDispatchDelayMs"] = "100",
                     ["PlatformSecurity:RequireAdminInProduction"] = "false",
@@ -51,8 +50,10 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
                     ["PlatformSecurity:RequireMerchantMfa"] = "true"
                 };
                 TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                 cfg.AddInMemoryCollection(values);
             });
+            TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
         });
     }
 

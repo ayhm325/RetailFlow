@@ -5,9 +5,11 @@
 
 **المعرف:** `SEC-CODE-03` (استكمال `SEC-01` — راجع قرار المالك `D-01` في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))  
 **الطبقة (Tier):** `Tier 3 — Security / Architecture / Data Integrity`  
-**الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  
-**تاريخ التحديث:** `2026-12-04`  
-**الحالة:** **Implemented in Code (`RedisAccountRateLimiter` + `InMemoryAccountRateLimiter`) | Live Multi-Instance Redis Execution: Pending Verification** *(تم تنفيذ التوجه المعماري `D-01` في الكود واختبار `503` عند عدم الاتصال وبنية سكربت Lua محلياً؛ بينما لم يُختبر خادم Redis حي متعدد الـ Instances محلياً، وتبقى `KnownProxies` وEdge/WAF مؤجلة للنشر).*
+**المستودع / الفرع:** `ayhm325/RetailFlow` — `feature/redis-wp-01-distributed-rate-limiting`\
+**Base SHA (`origin/main`):** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9`\
+**Current HEAD SHA:** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9` *(يضم تعديلات `REDIS-WP-01` غير الملتزم بها في شجرة العمل)*\
+**تاريخ التحديث:** `2026-12-14` (`REDIS-WP-01`)\
+**الحالة:** **`REDIS-WP-01: CLOSED — APPROVED` (`APPROVED — IMPLEMENTATION AND INDEPENDENT REVIEW COMPLETE`) | Live Multi-Instance Redis Verification: Pending** *(تم فرض Redis وإلغاء fallback إلى InMemory في كل بيئة خارج `Development` في `DependencyInjection.cs`، وإضافة `RedisRateLimiterHealthCheck` على `/health/ready`، وفصل `TestRedisConfigurationHelper`، واجتياز المراجعة المستقلة `APPROVED`؛ بينما لم يُختبر خادم Redis حي متعدد الـ Instances، ويظل `GlobalLimiter` محلياً لكل Instance، وتبقى `KnownProxies` وEdge/WAF مؤجلة للنشر).*
 
 ---
 
@@ -17,9 +19,12 @@
 
 1. **Distributed Per-Account & Account+IP Rate Limiter (`D-01`)** ([RedisAccountRateLimiter.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/RedisAccountRateLimiter.cs), [DependencyInjection.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/DependencyInjection.cs#L103-L141), [RetailFlowExceptionHandler.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/RetailFlowExceptionHandler.cs#L157-L188)):
    - يستخدم `StackExchange.Redis` `3.5.0` لتنفيذ سكربت Lua ذري لنافذة منزلقة (`SlidingWindowLuaScript`) مع مهلة انتهاء صريحة (`PEXPIRE`) ومفاتيح مستعارة بـ `HMAC-SHA256` (`rl:acct_ip:{op}:{scope}:{hmac}:{ip}` و`rl:acct:{op}:{scope}:{hmac}`), وإرجاع `Retry-After` عند التجاوز (`RateLimitExceededException` -> `429`).
-   - يفشل مغلقاً (`RateLimitServiceUnavailableException` -> `503 Service Unavailable` مع `Retry-After: 5`) في `Production` عند تعذر الاتصال بـ Redis أو أخطاء Redis/Timeout.
-   - يستخدم `InMemoryAccountRateLimiter` فقط عند `RateLimiting:UseRedis=false` أو في البيئات غير الإنتاجية دون اتصال Redis.
-   - **حدود التحقق الحالي:** تم اختبار سلوك `503` عند عدم الاتصال وبنية سكربت Lua في `SecCode03RateLimitingTests`، **ولم يُختبر خادم Redis حي محلياً**.
+   - يفشل مغلقاً (`RateLimitServiceUnavailableException` -> `503 Service Unavailable` (`rate_limit_unavailable`) مع `Retry-After: 5`) في كل بيئة خارج `Development` عند تعذر الاتصال بـ Redis أو أخطاء Redis/Timeout، **دون أي Runtime fallback إلى InMemory**.
+   - **سياسة البيئات (`REDIS-WP-01`):**
+     - `Development`: يُسمح باستخدام `InMemoryAccountRateLimiter` وفق الإعدادات المعتمدة، ويمكن تفعيل Redis صراحةً عبر `RateLimiting:UseRedis=true` أو تزويد سلسلة اتصال.
+     - كل بيئة خارج `Development` (`Staging`، `Production`، وأي بيئة أخرى): **Redis إلزامي** و**لا يُسمح باستخدام `InMemoryAccountRateLimiter`**؛ يفشل الإقلاع (`ValidateOnStart()`) إذا ضُبط `RateLimiting:UseRedis=false` أو غابت/تعطلت صيغة سلسلة الاتصال (`RateLimiting:RedisConnectionString` / `ConnectionStrings:Redis`) أو غاب `RateLimiting:HmacKeyBase64` (`>= 32` بايت Base64).
+   - **دورة حياة الاتصال والجاهزية (`RedisRateLimiterHealthCheck`):** يُسجّل `ConnectionMultiplexer` كـ singleton مشترك مع `AbortOnConnectFail = false` لإعادة الاتصال التلقائي دون إعادة تشغيل؛ وتفشل نقاط `/health/ready` و`/health/ready/details` (`503 Unhealthy`) إذا كان المجمّع مفصولاً أو فشل `PING` المحدود زمنياً، بينما يبقى `/health/live` مستقلاً عن Redis.
+   - **حدود التحقق الحالي:** اختبارات `PING`/Reconnect في `SecCode03RateLimitingTests` تعتمد على واجهة محاكاة (`DispatchProxy` لـ `IConnectionMultiplexer`/`IDatabase`) وليست Redis integration tests حقيقية؛ **ولم يُختبر خادم Redis حي أو Multi-instance فعلي** (هذه القيود لا تزال مفتوحة). كما يظل `GlobalLimiter` في `ProductHostExtensions.cs` محلياً لكل Instance (`In-Memory`).
 2. **IP-Based Fixed Window Rate Limiter** ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs)):
    - `PartitionedRateLimiter` في الذاكرة لكل App Instance.
    - `PermitLimit = 120`، `AuthPermitLimit = 20`، `WindowSeconds = 60`، `QueueLimit = 0`.
@@ -118,5 +123,47 @@
 - *(لا تُخترع أرقام أداء أو عتبات رقمية هنا؛ تُحدد من قياسات خط الأساس ومتطلبات المنتج).*
 
 ### ب. حالة التنفيذ والتحقق المتبقية (Implementation & Verification Status)
-- **منفذ في الكود:** `RedisAccountRateLimiter` (`StackExchange.Redis` `3.5.0`، سكربت Lua ذري لنافذة منزلقة مع TTL، مفاتيح `HMAC-SHA256`، `Retry-After`، فشل مغلق `503` في Production) و`InMemoryAccountRateLimiter` (عند `RateLimiting:UseRedis=false` أو خارج Production دون Redis).
-- **معلق للتحقق التشغيلي:** (1) اختبار خادم Redis حي متعدد الـ Instances (`Cross-instance enforcement`)؛ (2) ضبط `KnownProxies`/`KnownNetworks` في بيئة الاستضافة؛ (3) طبقة Edge/CDN/WAF؛ (4) اختبارات الحمل `P95`/`P99` و`GAP-018`؛ (5) تدوير مفاتيح `HMAC` ومقاييس الرصد.
+- **منفذ في الكود (`REDIS-WP-01`):** `RedisAccountRateLimiter` (`StackExchange.Redis` `3.5.0`، سكربت Lua ذري لنافذة منزلقة مع TTL، مفاتيح `HMAC-SHA256`، `Retry-After`، فشل مغلق `503`، `AbortOnConnectFail=false` لإعادة الاتصال التلقائي)، وفرض Redis و`HmacKeyBase64` ومنع `UseRedis=false` في `Staging`/`Production`/غير `Development` عبر `AccountRateLimitingOptionsValidator`، و`RedisRateLimiterHealthCheck` ضمن `/health/ready` (`/health/live` معفى)؛ و`InMemoryAccountRateLimiter` محصور بـ `Development` (وبالاختبارات المعزولة عبر `UseInMemoryRateLimiterForTestOnly` في مشروع الاختبارات فقط).
+- **معلق للتحقق التشغيلي والقيود المتبقية:** (1) اختبار خادم Redis حي متعدد الـ Instances (`Cross-instance enforcement`)؛ (2) `GlobalLimiter` (`PartitionedRateLimiter`) في `ProductHostExtensions.cs` ما زال محلياً لكل Instance (`In-Memory`) ويُتابَع كقرار منفصل؛ (3) ضبط `KnownProxies`/`KnownNetworks` في بيئة الاستضافة؛ (4) طبقة Edge/CDN/WAF؛ (5) اختبارات الحمل `P95`/`P99` و`GAP-018` وتدوير مفاتيح `HMAC`.
+
+---
+
+## 7. سجل الإغلاق والاعتماد الرسمي — REDIS-WP-01 (Formal Closure & Approval Record)
+
+### أ. حالة الاعتماد (Approval Status)
+- **Work Package:** `REDIS-WP-01 — Distributed Rate Limiting Enforcement & Production Readiness`
+- **Implementation Status:** `COMPLETE`
+- **Independent Review:** `APPROVED` *(لا توجد أي ملاحظات Critical أو High أو Medium أو Low متبقية)*
+- **Final Decision:** `APPROVED — IMPLEMENTATION AND INDEPENDENT REVIEW COMPLETE` (`REDIS-WP-01: CLOSED — APPROVED`)
+- **Branch:** `feature/redis-wp-01-distributed-rate-limiting`
+- **Base SHA (`origin/main`):** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9`
+
+### ب. أدلة التحقق النهائية (Verification Evidence)
+1. **اختبارات نُفذت مباشرة أثناء المراجعة المستقلة النهائية:**
+   - `SecurityBaselineRemediationTests`: **`4/4`** passed.
+   - `SecCode03RateLimitingTests`: **`27/27`** passed.
+   - المجموع المشترك للتحقق المباشر: **`31/31`** passed (`dotnet test ... --no-build --filter "FullyQualifiedName~SecurityBaselineRemediationTests|FullyQualifiedName~SecCode03RateLimitingTests"`).
+   - بناء Release (`src/RetailFlow.Api/RetailFlow.Api.csproj`): **`0` warnings, `0` errors**.
+   - `git diff --check`: **Passed** (`Exit Code 0`).
+2. **نتائج مسجلة من جولة التحقق السابقة (لم يُعد تشغيلها في المراجعة المستقلة النهائية):**
+   - حزمة التراجع المحددة لـ `REDIS-WP-01` (15 مجموعة عبر `(localdb)\MSSQLLocalDB`): **`115/115`** passed *(ولا تمثل تشغيل كامل مشروع اختبارات التكامل).*
+
+### ج. ملخص النطاق المكتمل والقرارات التقنية (Completed Scope & Technical Decisions)
+1. إلزامية Redis في كل بيئة خارج `Development`.
+2. السماح بـ `InMemoryAccountRateLimiter` في `Development` فقط (ومحصوراً في الاختبارات المعزولة عبر `TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly` غير المرجع من كود الإنتاج).
+3. فشل الإقلاع (`ValidateOnStart()`) خارج `Development` عند غياب أو عدم صلاحية إعدادات Redis أو تعطيل `RateLimiting:UseRedis`.
+4. إدراج فحص اتصال Redis (`RedisRateLimiterHealthCheck`) ضمن فحوصات الجاهزية (`/health/ready` و`/health/ready/details`).
+5. إبقاء فحص الحيوية (`/health/live`) مستقلاً عن Redis.
+6. الحفاظ على سلوك الفشل المغلق (`Fail-Closed` -> `503 rate_limit_unavailable`) عند تعذر Redis.
+7. فصل إعدادات Redis الاختبارية (`TestRedisConfigurationHelper`) عن إعدادات شهادة Data Protection (`TestDataProtectionCertHelper`).
+8. إبقاء `GlobalLimiter` في `ProductHostExtensions.cs` محلياً لكل Instance (`per-instance`) دون تعديل.
+
+### د. القيود المتبقية كأعمال تحقق مستقبلية (Explicit Remaining Limitations)
+- لم يُنفذ أي تحقق تكاملي على خادم Redis حي (`Live Redis server`).
+- لم يُنفذ أي تحقق فعلي لتحديد المعدل الموزع عبر عدة نسخ (`Multi-instance`).
+- يظل `GlobalLimiter` محلياً على مستوى العملية/النسخة (`process-local / per-instance`).
+
+### هـ. حدود الإغلاق (Closure Boundaries)
+- التعديلات المعتمدة في شجرة العمل ما زالت غير ملتزم بها (`uncommitted`).
+- لم يتم إنشاء أي `commit`، ولم يُنفذ أي `push` أو `Pull Request` أو `merge` أو نشر (`deployment`).
+- يُغلق `REDIS-WP-01` ضمن نطاق التنفيذ والمراجعة المستقلة المعتمد فقط؛ وتبقى اختبارات Redis الحي وMulti-instance عملاً مستقبلياً منفصلاً.
