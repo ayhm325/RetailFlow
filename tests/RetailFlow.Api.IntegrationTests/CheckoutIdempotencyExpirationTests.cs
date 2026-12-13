@@ -406,7 +406,7 @@ public sealed class CheckoutIdempotencyExpirationTests : IClassFixture<CatalogSq
             {
                 // Update hash to match actual cart so Lease Recovery proceeds
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes($"{store.Id:N}|{customerId:N}|{(int)cmd.FulfillmentMode}|{cmd.DeliveryZoneId:N}|{cmd.DeliveryAddress?.Trim()}|{prod.Id}:2")));
+                    System.Text.Encoding.UTF8.GetBytes($"{store.Id:N}|{customerId:N}|{(int)cmd.FulfillmentMode}|{cmd.DeliveryZoneId:N}|{cmd.DeliveryAddress?.Trim()}|{cmd.CustomerPhone?.Trim()}|{prod.Id}:2")));
                 await dbSetHash.CheckoutRequests.Where(r => r.Id == failedClaim.Id)
                     .ExecuteUpdateAsync(s => s.SetProperty(r => r.RequestHash, hash));
             }
@@ -414,6 +414,12 @@ public sealed class CheckoutIdempotencyExpirationTests : IClassFixture<CatalogSq
             await using var dbRecover = _fixture.CreateDbContext();
             var svcRecover = new CheckoutService(dbRecover, scopeFactory, NullLogger<CheckoutService>.Instance, tp, hook);
             var recoverTask = svcRecover.CheckoutAsync(store.Id, customerId, key, cmd, CancellationToken.None);
+            var completedFirst = await Task.WhenAny(hook.Entered, recoverTask);
+            if (completedFirst == recoverTask)
+            {
+                var earlyResult = await recoverTask;
+                Assert.Fail($"Expected checkout recovery to enter finalization hook, but it completed early with status {earlyResult.Status}.");
+            }
             await hook.Entered;
 
             // Advance 40s (past t0 + 24h, STILL inside Lease + 5m grace) and run Cleanup -> MUST delete 0 rows!
