@@ -1,12 +1,12 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
-**الإصدار:** 1.3.0 (Main Baseline: .NET 10.0.16, Merchant MFA & Parallel CI)\
+**الإصدار:** 1.3.1 (Same-Origin Hosting Decision Documentation)\
 **تاريخ التحديث:** 2026-12-13
 **المستودع:** https://github.com/ayhm325/RetailFlow  
-**المرجع الحالي:** فرع `main` عند `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4` (PR `#41`).
-**حالة الوثائق:** Code-Derived & CI-Verified (`RetailFlow CI` Run `49094358173`) with Approved Product & Security Decisions (`ADR-007`..`ADR-011`, Stage 2 `D-01`..`D-08`)
+**المرجع الحالي لهذا التحديث:** فرع `main` عند `db51cc985b2d8e2005aa33350a1f25cd01b3375b` (بعد دمج PR `#42`).
+**حالة هذا التحديث:** ADR-FE-001 وWP-HOST-01 معتمدان كقرار ومواصفات؛ التنفيذ لم يبدأ.
 
-> هذه الوثائق محدّثة استناداً إلى الكود الفعلي وإعدادات البناء والـ CI على `main` (`cef779c`). عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج الـ CI دليل السلوك المختبَر، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
+> هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `db51cc9`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
 ## كيف تستخدم الحزمة؟
 
@@ -31,6 +31,7 @@ doc/
 │   ├── Frontend-Accessibility-UX-and-Performance-Standards.md
 │   ├── Frontend-Foundation-Architecture.md
 │   ├── Frontend-Hosting-and-Routing-Contract.md
+│   ├── WP-HOST-01-React-Production-Hosting-Integration.md
 │   ├── Frontend-Localization-and-Formatting-Standards.md
 │   ├── Frontend-Tenant-Cache-Strategy.md
 │   ├── Runtime-Pipeline-and-Request-Flow.md
@@ -109,6 +110,14 @@ doc/
     ├── Frontend-Official-Documentation-Register.md
     └── Standards-and-References.md
 ```
+
+## تحديث 2026-12-13 — Same-Origin Production Hosting
+
+تم اعتماد اتجاه Same-Origin Hosting وتوثيق حزمة `WP-HOST-01` على `main` عند `db51cc985b2d8e2005aa33350a1f25cd01b3375b`. هذا تحديث محدد النطاق: **المعمارية والمواصفات معتمدة، لكن بناء/تجميع Release Artifact والتنفيذ والاختبارات ما زالت غير منفذة**.
+
+القرار يثبت فصل مصدر React عن ملفات الإنتاج، ويحدد تجميع `web/dist` داخل `wwwroot` في مجلد النشر، مع الإبقاء على `UseStaticFiles` في هذه المرحلة. لا يتضمن توسيع CSP أو تغيير API أو Authentication/CSRF أو قاعدة البيانات أو نشر التطبيق.
+
+**حدود دليل CI:** التشغيل `49094358173` اكتمل بنجاح على commit `4a0c939d1490348db0cc0045a2b35b2b1881cb16` في فرع `feature/nexacore-storefront-catalog`، وليس على `main` عند `db51cc9`. لذلك لا يُستخدم كإثبات CI لهذا الـ baseline الأحدث.
 
 ## تحديث 2026-12-09
 
