@@ -10,11 +10,20 @@ function Get-NativeCommandPath {
     $command = Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1
 
-    if ($null -eq $command -or [string]::IsNullOrWhiteSpace($command.Path)) {
+    if ($null -eq $command) {
         throw "Required native command was not found on PATH: $Name"
     }
 
-    return $command.Path
+    $commandPath = $command.Path
+    if ([string]::IsNullOrWhiteSpace($commandPath)) {
+        $commandPath = $command.Source
+    }
+
+    if ([string]::IsNullOrWhiteSpace($commandPath)) {
+        throw "Native command path could not be resolved: $Name"
+    }
+
+    return $commandPath
 }
 
 function Invoke-NativeCommand {
