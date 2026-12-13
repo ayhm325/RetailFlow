@@ -65,7 +65,7 @@ App-wide store session and cross-surface cart update events remain under `state/
 
 `styles/index.css` is the sole global style entrypoint. It imports tokens and shared component styles first, the ordered `retailflow.css` aggregator second, and NexaCore tenant layers last. The old 5,439-line `retailflow.css` source was divided into 18 contiguous CSS modules. Their concatenation was verified byte-for-byte against the source archive (SHA-256 `8ebb225fa2c88bec44b4f35804a1911d7a8688a56a54ad67efd33680afb5167b`). The import sequence intentionally preserves the original cascade; do not reorder modules casually.
 
-NexaCore layers are now under `styles/themes/nexacore/` and retain their previous order: `refresh`, `whiteangel-layout`, `commerce-polish`, then `white-shell-polish`. Avoid adding a new global override at the end as a first response; prefer updating the owning feature/theme module.
+NexaCore layers are now under `styles/themes/nexacore/` and retain their previous order: `refresh`, `nexacore-layout`, `commerce-polish`, then `white-shell-polish`. Avoid adding a new global override at the end as a first response; prefer updating the owning feature/theme module.
 
 ## Tests
 
@@ -103,4 +103,4 @@ The pass reduced `AppHeader`, `MerchantOverviewSection`, and `PlatformAdminPage`
 
 ## Storefront atmosphere layer
 
-The decorative `FloatingLines` WebGL background is mounted once in `AppShell` for public store routes (excluding merchant dashboard routes). It lives in `features/storefront/components/StorefrontAtmosphere.tsx`, uses the reusable primitive in `components/ui/FloatingLines.tsx`, and is layered behind the header, main content and footer. Individual pages must not instantiate their own background. See `docs/STOREFRONT-FLOATING-LINES-BACKGROUND.md` for the motion, performance and fallback behavior.
+The decorative `WebThreads` WebGL background is mounted once in `AppShell` for public store routes (excluding merchant dashboard routes). It lives in `features/storefront/components/StorefrontAtmosphere.tsx`, uses the reusable primitive in `components/ui/WebThreads.tsx`, and is layered behind the header, main content and footer. Individual pages must not instantiate their own background. See `docs/STOREFRONT-WEB-THREADS-BACKGROUND.md` for the motion, performance and fallback behavior.

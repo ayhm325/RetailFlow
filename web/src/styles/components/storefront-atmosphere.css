@@ -15,9 +15,9 @@
   overflow: hidden;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 12% 12%, rgba(233, 69, 245, 0.075), transparent 40%),
-    radial-gradient(ellipse at 84% 35%, rgba(207, 38, 56, 0.045), transparent 46%),
-    radial-gradient(ellipse at 50% 92%, rgba(233, 69, 245, 0.035), transparent 42%);
+    radial-gradient(ellipse at 12% 12%, rgba(82, 39, 255, 0.055), transparent 40%),
+    radial-gradient(ellipse at 84% 35%, rgba(255, 159, 252, 0.06), transparent 46%),
+    radial-gradient(ellipse at 50% 92%, rgba(82, 39, 255, 0.035), transparent 42%);
 }
 
 .rf-store-atmosphere__canvas {
@@ -46,8 +46,8 @@
 @media (max-width: 700px) {
   .rf-store-atmosphere {
     background:
-      radial-gradient(ellipse at 8% 10%, rgba(233, 69, 245, 0.06), transparent 38%),
-      radial-gradient(ellipse at 92% 55%, rgba(207, 38, 56, 0.035), transparent 44%);
+      radial-gradient(ellipse at 8% 10%, rgba(82, 39, 255, 0.045), transparent 38%),
+      radial-gradient(ellipse at 92% 55%, rgba(255, 159, 252, 0.045), transparent 44%);
   }
 }
 

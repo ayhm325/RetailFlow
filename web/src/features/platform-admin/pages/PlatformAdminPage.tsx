@@ -506,36 +506,54 @@ export function PlatformAdminPage() {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">
-            {isAr ? 'وحدة تحكم إدارة المنصة' : 'Platform Admin Console'}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {isAr
-              ? 'إدارة المتاجر، مراجعة دورة الاعتماد، ودعوة ملاك المتاجر بأمان.'
-              : 'Manage stores, lifecycle approvals, and secure Merchant Owner invitations.'}
-          </p>
+      <header className="relative overflow-hidden rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-[var(--shadow-ambient)] sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-accent to-primary/60"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold tracking-wider text-accent uppercase">
+                {isAr ? 'حوكمة المنصة' : 'Platform Governance'}
+              </span>
+              <span className="text-border" aria-hidden="true">•</span>
+              <Badge variant="outline" className="bg-well/60 font-mono text-[11px]">
+                <bdi dir="ltr">{admin.email}</bdi>
+              </Badge>
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {isAr ? 'وحدة تحكم إدارة المنصة' : 'Platform Admin Console'}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {isAr
+                ? 'إدارة المتاجر، مراجعة دورة الاعتماد، ودعوة ملاك المتاجر بأمان.'
+                : 'Manage stores, lifecycle approvals, and secure Merchant Owner invitations.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="bg-card"
+              onClick={() => void refreshAll()}
+              disabled={overviewLoading || storesLoading}
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="bg-card hover:border-destructive/40 hover:text-destructive"
+              onClick={() => platformApi.logout().then(() => setAdmin(null))}
+            >
+              {isAr ? 'تسجيل الخروج' : 'Sign Out'}
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">
-            <bdi dir="ltr">{admin.email}</bdi>
-          </Badge>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void refreshAll()}
-            disabled={overviewLoading || storesLoading}
-          >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            <span>{isAr ? 'تحديث' : 'Refresh'}</span>
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => platformApi.logout().then(() => setAdmin(null))}>
-            {isAr ? 'تسجيل الخروج' : 'Sign Out'}
-          </Button>
-        </div>
-      </div>
+      </header>
 
       <ApiErrorBanner error={error} />
 

@@ -73,4 +73,8 @@ public interface IMerchantStoreService
         UpdateDeliveryZoneCommand command,
         IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
+
+    Task<int> GetRegisteredCustomerCountAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
 }

@@ -1,6 +1,6 @@
 # مصفوفة الربط بين القدرات والكود والاختبارات
 
-> **Source archive reconciliation — 2026-12-09:** Historical rows below retain the evidence available when they were authored. This ZIP has no `.git` metadata and current code tests were not executed here. The addendum at the end maps source changes and regression tests in the uploaded archive; it does not upgrade old CI/test statuses.
+> **تحديث 2026-12-13 (`main` @ `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4`):** حُدّثت المصفوفة لتشمل التتبع العام للطلبات، وMFA التاجر (`OBS-025`)، والترقية إلى `.NET 10.0.16` مع تحقق CI الكامل (`RetailFlow CI` Run `49094358173`).
 
 
 > المعرفات `OBS-*` وصفية وليست متطلبات Stakeholder معتمدة.
@@ -28,14 +28,16 @@
 | OBS-023 | Backend integrity, concurrency tokens, user-session lock & indexes | `MerchantCatalogEndpoints`, `CustomerOrderEndpoints`, `AuthService` | `UserSessionLockHelper`, `20261204191035_AddBackendIntegrityAndIndexes`, `Order`, `DeliveryZone`, `Store`, `Category`, `Product` | `RowVersion` on `Stores`/`StoreSettings`/`Categories`/`Products`/`DeliveryZones`, `Orders.DeliveryZoneName`, check constraints & indexes | `BackendGapCompletionTests`, `BackendGapDomainTests`, `AtomicUserAndSessionRevocationTests`, `RequestLimitsAndValidationTests`, `ResponseCachingSecurityTests` |
 | OBS-024 | Merchant Operations React SPA Workspace (`WP-FE-03`) | `/s/{slug}/merchant/{overview\|orders\|products\|categories\|zones}`, `web/src/api/endpoints.ts` (`merchantApi`, `/auth/me` role normalization) | `MerchantDashboardPage`, `MerchantOverviewSection`, `MerchantOrdersSection`, `MerchantProductsSection`, `MerchantCategoriesSection`, `MerchantDeliveryZonesSection`, `formatMoneyAmount` (`FE-REQ-11`) | Consumes `MerchantEndpoints` & `AuthEndpoints` over HTTPS `__Host-RetailFlow.Session` + `X-CSRF: 1` + `If-Match` | `MerchantDashboardPage.test.tsx` (`10/10`), `merchant-endpoints.test.ts` (`5/5`), `format.test.ts` (`5/5`), `contracts-integration.test.tsx` (`4/4`) (`77/77` total Vitest across `15` suites) + live isolated SQL Server (`RetailFlowTest_*`) Playwright E2E (`13/13` operational & concurrency flows, `29/29` RTL/LTR viewport scans) |
 | OBS-025 | Merchant MFA End-to-End Flow (`__Host-RetailFlow.MfaChallenge`, TOTP Enrollment & Verification, Error Codes) | `/api/stores/{slug}/auth/login`, `/auth/mfa/{challenge\|enroll/setup\|enroll/verify\|verify\|cancel}`, `/s/{slug}/auth` | `AuthEndpoints`, `AuthService`, `MfaChallengeCookieHelper`, `RetailFlowAuthorizationResultHandler`, `RetailFlowCookieEvents`, `MerchantMfaFlow`, `QrCodeSvg`, `TotpCodeInput`, `MerchantFeedbackBanners` | `MfaChallenges` (`AddMfaChallenges` migration), `SessionTickets` (only post-MFA), `AspNetUsers`/`AspNetUserTokens` | `MerchantMfaEndToEndTests` (`1/1` SQL Server), `PlatformAdminMfaHardeningTests.MerchantOwner_RequiresMfaEnrollment_AndTotpSignIn_InProduction` (`1/1` SQL Server), `MerchantMfaFlow.test.tsx` (`5/5` Vitest; `181/181` total), `merchant-mfa.spec.ts` (Playwright spec authored) |
+| OBS-026 | Public Order Tracking | `POST /api/stores/{slug}/orders/track` (`CustomerOrderEndpoints`) | `OrderService.TrackPublicOrderAsync` (`FixedTimeEquals` on `CustomerPhone`, `IAccountRateLimiter` per `OrderNumber`) | `Orders` (`CustomerPhone`), `OrderStatusHistories`, `FulfillmentAttempts` | `PublicOrderTrackingIntegrationTests`, `SecCode03RateLimitingTests.PublicOrderTracking_ExhaustingOneOrderNumber_DoesNotBlockOtherOrders` |
 
 ## Coverage interpretation
 
-- `Test evidence` refers to named tests that exist in the current tree. Latest local Release verification (`2026-12-04`, branch `feature/wp-b-supply-chain`, HEAD `1a20b7a6d95e46837a7afdd270742c3213be1dcd` + uncommitted local changes):
-  - `dotnet build RetailFlow.slnx -c Release`: `0 Warning(s)`, `0 Error(s)`.
-  - `RetailFlow.Domain.UnitTests`: `29/29` passed (`0` failed, `0` skipped).
-  - `RetailFlow.Api.IntegrationTests` (sequential `-- xUnit.ParallelizeTestCollections=false` against local SQL Server `localhost`): `489/490` passed, `1` failed due to a transient SQL `InvalidOperationException` in `Concurrent_Retry_WithDifferentIdempotencyKeys_ProducesSingleActiveAttempt`, which passed `1/1` on immediate targeted re-run.
-  - Live multi-instance Redis execution (`RedisAccountRateLimiter`) was **not** run locally due to absence of a local Redis server/Docker/WSL distro; only disconnected fail-closed `503` and Lua script structure were verified.
+- Latest full CI verification on `main` @ `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4` (`RetailFlow CI` Run `49094358173`, `2026-12-13`):
+  - `RetailFlow.slnx` (packages `10.0.16`): `0` NuGet vulnerabilities, Release build `0` errors.
+  - `RetailFlow.Domain.UnitTests`: `59/59` passed (`0` failed, `0` skipped).
+  - `RetailFlow.Api.IntegrationTests`: `545/545` passed across 3 parallel CI shards on SQL Server 2022 (`Shard 1`: `5m 7s`, `Shard 2`: `4m 27s`, `Shard 3`: `7m 27s`).
+  - `Frontend Quality Gates`: `typecheck`, `eslint`, `vitest`, and `vite build` all passed (`49s`).
+  - Live multi-instance Redis execution (`RedisAccountRateLimiter`) was **not** run in CI; disconnected fail-closed `503` and Lua script structure are verified in `SecCode03RateLimitingTests`.
 - بعض الصفوف تربط feature باختبار end-to-end شامل، ولا يعني ذلك أن كل حالة فرعية مغطاة.
 - لا يوجد في هذه المصفوفة ادعاء بأن كل source file قد روجع line-by-line.
 - أي تغيير يكسر الربط يجب أن يحدّث هذه المصفوفة ضمن نفس PR.

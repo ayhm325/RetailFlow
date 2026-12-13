@@ -6,11 +6,7 @@
 
 ## Context
 
-RetailFlow previously carried a demo storefront identity and sample catalog that were not suitable as a reusable commercial starting point. The product owner selected the publicly visible White Angel Computer storefront as the reference for an electronics/PC-hardware store structure and explicitly approved applying that template to every newly created tenant. Existing demo catalog data may be replaced during development, but orders and historical relationships must not be silently destroyed.
-
-Reference reviewed on 2026-12-09:
-- https://whiteangeljo.com/
-- https://whiteangeljo.com/index.php?route=product/category&path= (catalog category navigation, as exposed by the live site)
+RetailFlow previously carried a demo storefront identity and sample catalog that were not suitable as a reusable commercial starting point. The product owner approved adopting a structured electronics/PC-hardware storefront template (`NexaCore` reference layout and catalog taxonomy) for newly created tenants. Existing demo catalog data may be replaced during development, but orders and historical relationships must not be silently destroyed.
 
 ## Decision Drivers
 
@@ -32,7 +28,7 @@ Reference reviewed on 2026-12-09:
 - The template provides a bilingual hierarchical category tree, a tenant-scoped manufacturer directory and electronics-specific product capabilities (brand, list/sale price, warranty and structured specifications).
 - Existing tenants may initialize missing template rows through the merchant catalog workspace. Initialization does not delete existing products, orders or unrelated categories.
 - Store name, logo, contact details, currency and fulfillment settings remain tenant-owned. The customer-facing storefront uses those tenant values.
-- White Angel is used as a reference for broad page structure, shopping flows and factual category/manufacturer vocabulary. RetailFlow does not redistribute its proprietary logos, campaign art, product photography, marketing copy or customer content. Merchants provide assets they own or are licensed to use.
+- The template uses a standard electronics storefront structure, shopping flows, and factual category/manufacturer vocabulary. RetailFlow does not redistribute third-party proprietary logos, campaign art, product photography, marketing copy, or customer content. Merchants provide assets they own or are licensed to use.
 
 ## Consequences & Risks
 

@@ -32,11 +32,13 @@ export interface MerchantOverviewData {
   ordersSlice: OverviewSlice<PagedOrdersResponse>;
   categoriesSlice: OverviewSlice<MerchantCategoryDto[]>;
   zonesSlice: OverviewSlice<MerchantDeliveryZoneDto[]>;
+  customersSlice: OverviewSlice<{ registeredCustomers: number }>;
   refreshAll: () => void;
   retryProducts: () => void;
   retryOrders: () => void;
   retryCategories: () => void;
   retryZones: () => void;
+  retryCustomers: () => void;
 }
 
 export function useMerchantOverviewData(slug: string): MerchantOverviewData {
@@ -48,16 +50,20 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
     useState<SettledSlice<MerchantCategoryDto[]>>(INITIAL_SETTLED);
   const [zonesState, setZonesState] =
     useState<SettledSlice<MerchantDeliveryZoneDto[]>>(INITIAL_SETTLED);
+  const [customersState, setCustomersState] =
+    useState<SettledSlice<{ registeredCustomers: number }>>(INITIAL_SETTLED);
 
   const [productsTick, setProductsTick] = useState(0);
   const [ordersTick, setOrdersTick] = useState(0);
   const [categoriesTick, setCategoriesTick] = useState(0);
   const [zonesTick, setZonesTick] = useState(0);
+  const [customersTick, setCustomersTick] = useState(0);
 
   const productsKey = `${slug}:products:${productsTick}`;
   const ordersKey = `${slug}:orders:${ordersTick}`;
   const categoriesKey = `${slug}:categories:${categoriesTick}`;
   const zonesKey = `${slug}:zones:${zonesTick}`;
+  const customersKey = `${slug}:customers:${customersTick}`;
 
   const productsSlice = {
     loading: productsState.settledKey !== productsKey,
@@ -79,17 +85,24 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
     data: zonesState.data,
     error: zonesState.settledKey === zonesKey ? zonesState.error : null,
   };
+  const customersSlice = {
+    loading: customersState.settledKey !== customersKey,
+    data: customersState.data,
+    error: customersState.settledKey === customersKey ? customersState.error : null,
+  };
 
   const retryProducts = useCallback(() => setProductsTick(t => t + 1), []);
   const retryOrders = useCallback(() => setOrdersTick(t => t + 1), []);
   const retryCategories = useCallback(() => setCategoriesTick(t => t + 1), []);
   const retryZones = useCallback(() => setZonesTick(t => t + 1), []);
+  const retryCustomers = useCallback(() => setCustomersTick(t => t + 1), []);
 
   const refreshAll = useCallback(() => {
     setProductsTick(t => t + 1);
     setOrdersTick(t => t + 1);
     setCategoriesTick(t => t + 1);
     setZonesTick(t => t + 1);
+    setCustomersTick(t => t + 1);
   }, []);
 
   useEffect(() => {
@@ -201,15 +214,46 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
   }, [slug, zonesKey]);
 
 
+  useEffect(() => {
+    let ignore = false;
+    const controller = new AbortController();
+
+    merchantApi
+      .getCustomerCount(slug, controller.signal)
+      .then(data => {
+        if (ignore || controller.signal.aborted) return;
+        setCustomersState({
+          settledKey: customersKey,
+          data: typeof data?.registeredCustomers === 'number' ? data : { registeredCustomers: 0 },
+          error: null,
+        });
+      })
+      .catch(err => {
+        if (ignore || controller.signal.aborted || isAbortError(err)) return;
+        setCustomersState(prev => ({
+          settledKey: customersKey,
+          data: prev.data,
+          error: toApiError(err, 'Failed to load registered customers count'),
+        }));
+      });
+
+    return () => {
+      ignore = true;
+      controller.abort();
+    };
+  }, [slug, customersKey]);
+
   return {
     productsSlice,
     ordersSlice,
     categoriesSlice,
     zonesSlice,
+    customersSlice,
     refreshAll,
     retryProducts,
     retryOrders,
     retryCategories,
     retryZones,
+    retryCustomers,
   };
 }

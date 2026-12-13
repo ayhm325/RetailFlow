@@ -40,10 +40,12 @@ export function PortalPage({ onNavigate }: { onNavigate: (to: string) => void })
         </div>
 
         <div className="rf-portal-grid grid w-full grid-cols-1 gap-5 md:grid-cols-2">
-          <Card interactive>
+          <Card interactive className="flex flex-col justify-between rounded-3xl">
             <CardHeader>
-              <div className="flex items-center gap-2 text-primary">
-                <Store className="size-5" aria-hidden="true" />
+              <div className="flex items-center gap-2.5 text-primary">
+                <span className="inline-flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Store className="size-4" aria-hidden="true" />
+                </span>
                 <CardTitle>{isAr ? 'دخول متجر معين' : 'Open Storefront'}</CardTitle>
               </div>
               <CardDescription>
@@ -70,12 +72,13 @@ export function PortalPage({ onNavigate }: { onNavigate: (to: string) => void })
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <Button type="submit" effect="specular">
+                  <Button type="submit" effect="specular" className="rounded-full">
                     {isAr ? 'فتح المتجر' : 'Open Store'}
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
+                    className="rounded-full"
                     onClick={() => {
                       const cleaned = slug.trim().toLowerCase();
                       if (!cleaned) {
@@ -92,10 +95,12 @@ export function PortalPage({ onNavigate }: { onNavigate: (to: string) => void })
             </CardContent>
           </Card>
 
-          <Card interactive>
+          <Card interactive className="flex flex-col justify-between rounded-3xl">
             <CardHeader>
-              <div className="flex items-center gap-2 text-secondary">
-                <ShieldCheck className="size-5" aria-hidden="true" />
+              <div className="flex items-center gap-2.5 text-primary">
+                <span className="inline-flex size-9 items-center justify-center rounded-full bg-accent/15 text-accent">
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                </span>
                 <CardTitle>{isAr ? 'إدارة المنصة' : 'Platform Administration'}</CardTitle>
               </div>
               <CardDescription>
@@ -105,12 +110,12 @@ export function PortalPage({ onNavigate }: { onNavigate: (to: string) => void })
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
+              <div className="rounded-2xl border border-border/70 bg-well/50 p-3.5 text-xs leading-relaxed text-muted-foreground">
                 {isAr
                   ? 'تتطلب لوحة المنصة تسجيل دخول مسؤول المنصة والتحقق الثنائي عند التفعيل.'
                   : 'Platform console requires PlatformAdmin authentication.'}
-              </p>
-              <Button variant="secondary" effect="subtle" onClick={() => onNavigate('/platform')}>
+              </div>
+              <Button variant="secondary" effect="subtle" className="rounded-full" onClick={() => onNavigate('/platform')}>
                 {isAr ? 'الانتقال إلى وحدة تحكم المنصة' : 'Open Platform Console'}
               </Button>
             </CardContent>

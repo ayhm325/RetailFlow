@@ -4,6 +4,7 @@ using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Fulfillment;
+using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Stores;
@@ -201,6 +202,21 @@ public sealed class MerchantStoreService : IMerchantStoreService
         }
 
         return Map(zone);
+    }
+
+    public async Task<int> GetRegisteredCustomerCountAsync(
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.StoreId == storeId)
+            .Join(
+                _dbContext.UserRoles.Where(ur => ur.RoleId == RetailFlowIdentityRole.CustomerRoleId),
+                u => u.Id,
+                ur => ur.UserId,
+                (u, ur) => u.Id)
+            .CountAsync(cancellationToken);
     }
 
     private static string EncodeRowVersion(byte[] rowVersion) =>

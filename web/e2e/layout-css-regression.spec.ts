@@ -2,11 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 const STYLE_FILES = [
-  'tokens.css',
-  'specular.css',
+  'base/tokens.css',
+  'components/specular.css',
   'retailflow.css',
-  'nexacore-refresh.css',
-  'nexacore-whiteangel-layout.css',
+  'themes/nexacore/refresh.css',
+  'themes/nexacore/nexacore-layout.css',
 ] as const;
 
 const VIEWPORTS = [

@@ -67,29 +67,39 @@ export function MerchantDashboardPage({
 
   if (authStatus === 'mfa-enrollment-required' || authStatus === 'mfa-verification-required') {
     return (
-      <main className="mx-auto max-w-xl p-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2 text-primary">
+      <main className="mx-auto flex min-h-[calc(100vh-140px)] max-w-xl items-center justify-center p-6">
+        <Card className="w-full overflow-hidden shadow-[var(--shadow-raised)]">
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-full bg-gradient-to-r from-primary via-accent to-primary/60"
+          />
+          <CardHeader className="space-y-3">
+            <div className="inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 text-primary">
               <ShieldAlert className="size-5" aria-hidden="true" />
-              <CardTitle>
+            </div>
+            <div className="space-y-1">
+              <CardTitle className="text-xl">
                 {authStatus === 'mfa-enrollment-required'
                   ? (isAr ? 'مطلوب تفعيل المصادقة الثنائية (MFA)' : 'MFA Enrollment Required')
                   : (isAr ? 'مطلوب إكمال التحقق الثنائي (TOTP)' : 'Two-Factor Verification Required')}
               </CardTitle>
+              <CardDescription className="leading-relaxed">
+                {authStatus === 'mfa-enrollment-required'
+                  ? (isAr
+                      ? 'لإدارة عمليات المتجر، يجب إكمال إعداد المصادقة الثنائية (TOTP) أولاً.'
+                      : 'You must complete TOTP multi-factor authentication setup before accessing the merchant dashboard.')
+                  : (isAr
+                      ? 'يرجى إدخال رمز المصادقة الثنائية لإتمام تسجيل الدخول إلى لوحة التاجر.'
+                      : 'Please complete TOTP two-factor verification before accessing the merchant dashboard.')}
+              </CardDescription>
             </div>
-            <CardDescription>
-              {authStatus === 'mfa-enrollment-required'
-                ? (isAr
-                    ? 'لإدارة عمليات المتجر، يجب إكمال إعداد المصادقة الثنائية (TOTP) أولاً.'
-                    : 'You must complete TOTP multi-factor authentication setup before accessing the merchant dashboard.')
-                : (isAr
-                    ? 'يرجى إدخال رمز المصادقة الثنائية لإتمام تسجيل الدخول إلى لوحة التاجر.'
-                    : 'Please complete TOTP two-factor verification before accessing the merchant dashboard.')}
-            </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}>
+            <Button
+              effect="specular"
+              className="w-full sm:w-auto"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}
+            >
               {isAr ? 'إكمال التحقق الآن' : 'Complete MFA Now'}
             </Button>
           </CardContent>
@@ -121,18 +131,31 @@ export function MerchantDashboardPage({
 
   if (!user) {
     return (
-      <main className="mx-auto max-w-xl p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>{isAr ? 'لوحة التاجر' : 'Merchant Dashboard'}</CardTitle>
-            <CardDescription>
-              {isAr
-                ? 'يتطلب الوصول تسجيل الدخول بحساب مالك المتجر (MerchantOwner).'
-                : 'Access requires signing in with a MerchantOwner account.'}
-            </CardDescription>
+      <main className="mx-auto flex min-h-[calc(100vh-140px)] max-w-xl items-center justify-center p-6">
+        <Card className="w-full overflow-hidden shadow-[var(--shadow-raised)]">
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-full bg-gradient-to-r from-primary via-accent to-primary/60"
+          />
+          <CardHeader className="space-y-3">
+            <div className="inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] border border-border bg-well/70 text-primary">
+              <Home className="size-5" aria-hidden="true" />
+            </div>
+            <div className="space-y-1">
+              <CardTitle className="text-xl">{isAr ? 'لوحة التاجر' : 'Merchant Dashboard'}</CardTitle>
+              <CardDescription className="leading-relaxed">
+                {isAr
+                  ? 'يتطلب الوصول تسجيل الدخول بحساب مالك المتجر (MerchantOwner).'
+                  : 'Access requires signing in with a MerchantOwner account.'}
+              </CardDescription>
+            </div>
           </CardHeader>
           <CardContent>
-            <Button onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}>
+            <Button
+              effect="specular"
+              className="w-full sm:w-auto"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}
+            >
               {isAr ? 'تسجيل الدخول' : 'Sign In'}
             </Button>
           </CardContent>
@@ -143,20 +166,26 @@ export function MerchantDashboardPage({
 
   if (user.role !== AppRole.MerchantOwner) {
     return (
-      <main className="mx-auto max-w-xl p-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2 text-destructive">
+      <main className="mx-auto flex min-h-[calc(100vh-140px)] max-w-xl items-center justify-center p-6">
+        <Card className="w-full overflow-hidden shadow-[var(--shadow-raised)]">
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-full bg-destructive"
+          />
+          <CardHeader className="space-y-3">
+            <div className="inline-flex size-11 items-center justify-center rounded-[var(--radius-control)] border border-destructive/20 bg-destructive/10 text-destructive">
               <ShieldAlert className="size-5" aria-hidden="true" />
-              <CardTitle>
+            </div>
+            <div className="space-y-1">
+              <CardTitle className="text-xl">
                 {isAr ? 'صلاحية غير كافية (403)' : 'Forbidden Access (403)'}
               </CardTitle>
+              <CardDescription className="leading-relaxed">
+                {isAr
+                  ? 'حسابك الحالي لا يملك صلاحية مالك المتجر (MerchantOwner) لإدارة عمليات هذا المتجر.'
+                  : 'Your signed-in account does not have MerchantOwner permissions for this store.'}
+              </CardDescription>
             </div>
-            <CardDescription>
-              {isAr
-                ? 'حسابك الحالي لا يملك صلاحية مالك المتجر (MerchantOwner) لإدارة عمليات هذا المتجر.'
-                : 'Your signed-in account does not have MerchantOwner permissions for this store.'}
-            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             <Button

@@ -52,4 +52,4 @@ npm run build
 
 ## Storefront background
 
-Public store pages share one `FloatingLines` atmosphere layer mounted by `AppShell`. It is intentionally excluded from merchant dashboard and platform-admin routes. See `docs/STOREFRONT-FLOATING-LINES-BACKGROUND.md` for the integration scope, responsive settings, WebGL fallback and reduced-motion behavior.
+Public store pages share one `WebThreads` atmosphere layer mounted by `AppShell`. It is intentionally excluded from merchant dashboard and platform-admin routes. See `docs/STOREFRONT-WEB-THREADS-BACKGROUND.md` for the integration scope, responsive settings, WebGL fallback and reduced-motion behavior.

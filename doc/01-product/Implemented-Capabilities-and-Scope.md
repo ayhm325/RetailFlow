@@ -14,7 +14,7 @@
 | OBS-008 | قراءة تفاصيل منتج وصوره | Implemented | `GetProductDetailsAsync` |
 | OBS-009 | تعديل Branding والعناوين وخيارات التوصيل ومناطق التوصيل مع تسجيل تدقيق التاجر (`Audit:`) | Implemented | `MerchantEndpoints`, `MerchantStoreService` |
 | OBS-010 | CRUD محدود للفئات والمنتجات والصور والمخزون مع تسجيل تدقيق التاجر (`Audit:`) | Implemented | `MerchantEndpoints`, `MerchantCatalogService` |
-| OBS-011 | مصادقة ASP.NET Core Identity (`Store` و`PlatformAdmin` و`PlatformAdmin` MFA/TOTP، تأكيد بريد إلزامي `RequireConfirmedEmail = true`، تسجيل عام غير كاشف `200 OK`، وسياسة كلمات مرور `15..128` Unicode code points + `NFC` + HIBP k-anonymity بمهلة 5s) | Implemented | `AuthEndpoints`, `AuthService`, `RetailFlowPasswordValidator`, `HibpCompromisedPasswordChecker`, `DependencyInjection` |
+| OBS-011 | مصادقة ASP.NET Core Identity (`Store` و`PlatformAdmin`)، وMFA/TOTP إلزامي لـ `PlatformAdmin` و`MerchantOwner` (قائم على `MfaChallenges` لـ `MerchantOwner` مع `/auth/mfa/enroll/*` و`/auth/mfa/verify`)، وتأكيد بريد إلزامي `RequireConfirmedEmail = true`، ودعوات التجار (`MerchantInvitations`)، وسياسة كلمات مرور `15..128` + HIBP k-anonymity | Implemented | `AuthEndpoints`, `AuthService`, `MfaChallenge`, `MerchantInvitation`, `PlatformSecurityOptions` |
 | OBS-012 | Cookie authentication مع SQL-backed ticket store (idle/absolute timeout) وData Protection بشهادة X.509 | Implemented | `ProductHostExtensions`, `SqlSessionTicketStore`, `DataProtectionSetup` |
 | OBS-013 | Cart per store/customer مع ETag/`If-Match` و`RowVersion` | Implemented | `Cart`, `CartService`, customer endpoints |
 | OBS-014 | Checkout مع Idempotency-Key، cart snapshot hash، processing lease، واسترداد الأعطال | Implemented | `CheckoutService`, `CheckoutRequest` |
@@ -24,11 +24,11 @@
 | OBS-018 | Health live/ready/details؛ `/health/live` dependency-free، `/health/ready` coarse status، `/health/ready/details` PlatformAdmin + MFA بعد تعيين Platform Identity Scope؛ حدود IP محلية لفحوص readiness/details. يشمل تتبع `CorrelationIdMiddleware` (`X-Correlation-ID`) وOpenAPI في Development | Implemented in source; production proxy/WAF limits remain unverified | `ProductHostExtensions`, `RetailFlowIdentityScopeMiddleware`, `CorrelationIdMiddleware`, `EmailOutboxHealthCheck` |
 | OBS-019 | Rate limiting (محلي + موزع بـ Redis fail-closed `503` في الإنتاج عبر Lua script ومفاتيح HMAC)، Security response headers، وCSRF (`X-CSRF: 1` + `Origin`) | Implemented | `ProductHostExtensions`, `RedisAccountRateLimiter`, `RetailFlowExceptionHandler` |
 | OBS-020 | Email Outbox موثوق في SQL Server مع معالجة خلفية، احتفاظ (`Retention`)، وCooldown ذري في SQL | Implemented | `EmailOutboxProcessor`, `EmailOutboxRetentionProcessor`, `SqlEmailCooldownStore` |
+| OBS-021 | تتبع الطلبات العامة (`POST /api/stores/{slug}/orders/track`) برقم الطلب ورقم الهاتف (`FixedTimeEquals`) مع Rate Limiting لكل رقم طلب | Implemented | `CustomerOrderEndpoints`, `OrderService.TrackPublicOrderAsync` |
+| OBS-022 | واجهة React/TypeScript SPA تحت `web/` (المتجر، السلة، الدفع، طلبات العميل، لوحة التاجر، تدفق MFA للتاجر، وإدارة المنصة) | Implemented & Quality-Gated | `web/src/features/*`, `web/src/app/*`, `web/e2e/*` |
 
 ## خارج النطاق المثبت (Post-MVP / Future)
 
-> **تصحيح مصدر 2026-12-09:** يوجد React/TypeScript client فعلي تحت `web/` في الأرشيف. لا يعني ذلك أن إنتاج الأصول إلى `src/RetailFlow.Api/wwwroot` أو نشر الـ Product Host معها قد تم إثباته في هذا الأرشيف؛ تحقق من build/deploy pipeline قبل وصف الواجهة بأنها live.
-
-لم يظهر في Product Host عند baseline الحالي: بوابة دفع إلكتروني، استرجاع/Refund، رسوم/ضرائب، كوبونات، شحن مع شركات خارجية، إدارة إرجاع، تعدد مستودعات، تقارير محاسبية، تكامل React SPA منشور ومثبت في بيئة Product Host (المصدر الأمامي موجود في `web/` لكن النشر الحي غير مثبت)، أو Passkeys/FIDO2.
+لم يظهر في Product Host عند baseline الحالي (`main` @ `cef779c`): بوابة دفع إلكتروني، استرجاع/Refund، رسوم/ضرائب، كوبونات، شحن مع شركات خارجية، إدارة إرجاع، تعدد مستودعات، تقارير محاسبية، Passkeys/FIDO2، أو نشر Production حي (Docker/Azure manifests).
 
 وجود مفاهيم في Roadmap أو في `experiments/` لا يغير حالة هذه القائمة. يجب إضافة كل قدرة جديدة إلى هذا الجدول بعد ربطها بـ endpoint وخدمة واختبار.

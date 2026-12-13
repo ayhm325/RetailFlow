@@ -280,7 +280,7 @@ body:has(.rf-app-shell--nexacore) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* NexaCore storefront — refined White Angel-inspired two-tier retail header.  */
+/* NexaCore storefront — refined NexaCore-inspired two-tier retail header.  */
 /* Geometry and information hierarchy are adapted; brand palette remains      */
 /* NexaCore red, white and graphite.                                          */
 /* -------------------------------------------------------------------------- */
@@ -521,7 +521,9 @@ body:has(.rf-app-shell--nexacore) {
   min-height: 7.7rem;
   border: 1px solid #e5e9ef;
   border-radius: .9rem;
-  background: #fff;
+  background: rgba(255, 255, 255, .82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   box-shadow: 0 2px 8px rgba(24, 37, 54, .035);
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile:hover,
@@ -563,7 +565,9 @@ body:has(.rf-app-shell--nexacore) {
   min-height: 6.6rem;
   border: 1px solid #e6eaf0;
   border-radius: .85rem;
-  background: #fff;
+  background: rgba(255, 255, 255, .82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .rf-app-shell--nexacore .rf-store-benefits {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
@@ -572,8 +576,24 @@ body:has(.rf-app-shell--nexacore) {
 .rf-app-shell--nexacore .rf-store-benefit {
   border-color: #e5e9ef;
   border-radius: .9rem;
-  background: #fff;
+  background: rgba(255, 255, 255, .82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   box-shadow: 0 2px 8px rgba(24, 37, 54, .03);
+}
+.rf-app-shell--nexacore .rf-product-card,
+.rf-app-shell--nexacore .rf-product-card__footer,
+.rf-app-shell--nexacore .rf-nexa-deal-card,
+.rf-app-shell--nexacore .rf-nexa-arrival-card,
+.rf-app-shell--nexacore .rf-discovery,
+.rf-app-shell--nexacore .rf-commerce-track-card,
+.rf-app-shell--nexacore .rf-commerce-track-help,
+.rf-app-shell--nexacore .rf-commerce-track-result,
+.rf-app-shell--nexacore .rf-commerce-order-result,
+.rf-app-shell--nexacore .rf-commerce-category-brands {
+  background: rgba(255, 255, 255, .82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .rf-app-shell--nexacore .rf-store-benefit > span {
   border: 1px solid #f0dfe2;

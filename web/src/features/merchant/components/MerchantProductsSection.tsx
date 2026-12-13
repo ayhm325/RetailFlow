@@ -814,6 +814,7 @@ export function MerchantProductsSection({
                   </TableCaption>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-12">#</TableHead>
                       <TableHead>{isAr ? 'المنتج' : 'Product'}</TableHead>
                       <TableHead>SKU</TableHead>
                       <TableHead>{isAr ? 'التصنيف' : 'Category'}</TableHead>
@@ -826,12 +827,16 @@ export function MerchantProductsSection({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {productsPage.items.map(product => {
+                    {productsPage.items.map((product, index) => {
+                      const rowNumber = (productsPage.page - 1) * currentPageSize + index + 1;
                       const { status: st, availableStock: available, categoryLabel: catLabel } =
                         buildMerchantProductListItemViewModel(product, categoryNameById.get(product.categoryId), isAr);
 
                       return (
                         <TableRow key={product.id}>
+                          <TableCell className="text-xs font-medium text-muted-foreground tabular-nums">
+                            {formatNumber(rowNumber, locale)}
+                          </TableCell>
                           <TableCell className="max-w-[220px] whitespace-normal">
                             <div className="font-semibold text-foreground">{product.name}</div>
                             {product.description && (
@@ -872,7 +877,8 @@ export function MerchantProductsSection({
               </div>
               ) : (
               <div className="space-y-3">
-                {productsPage.items.map(product => {
+                {productsPage.items.map((product, index) => {
+                  const rowNumber = (productsPage.page - 1) * currentPageSize + index + 1;
                   const { status: st, availableStock: available, categoryLabel: catLabel } =
                     buildMerchantProductListItemViewModel(product, categoryNameById.get(product.categoryId), isAr);
 
@@ -883,7 +889,12 @@ export function MerchantProductsSection({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-foreground">{product.name}</div>
+                          <div className="font-semibold text-foreground">
+                            <span className="me-1.5 text-xs font-medium text-muted-foreground tabular-nums">
+                              #{formatNumber(rowNumber, locale)}
+                            </span>
+                            {product.name}
+                          </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             <span>{catLabel}</span>
                             {product.sku && (

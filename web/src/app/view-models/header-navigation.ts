@@ -58,7 +58,7 @@ const NEXACORE_NAVIGATION_CHILDREN: CatalogCategoryDto[] = [
 const NEXACORE_POPULAR_BRANDS: StoreBrandDto[] = [
   ['msi', 'MSI'],
   ['redragon', 'Redragon'],
-  ['white-angel', 'White Angel'],
+  ['asus', 'ASUS'],
 ].map(([slug, name], index) => ({
   id: slug,
   slug,
