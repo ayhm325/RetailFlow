@@ -10,6 +10,13 @@ Import-Module -Name $modulePath -Force
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("RetailFlow.PublishProduct.Tests." + [guid]::NewGuid().ToString("N"))
 $dist = Join-Path $testRoot "dist"
 $public = Join-Path $testRoot "public"
+$distAssets = Join-Path $dist "assets"
+$distBrand = Join-Path $dist "brand"
+$distNexaCore = Join-Path $distBrand "nexacore"
+$publicBrand = Join-Path $public "brand"
+$publicNexaCore = Join-Path $publicBrand "nexacore"
+$publicLogo = Join-Path $publicNexaCore "logo-compact.svg"
+$distLogo = Join-Path $distNexaCore "logo-compact.svg"
 
 function Write-TestFile {
     param(
