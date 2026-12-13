@@ -401,4 +401,102 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
             if (File.Exists(cert2Path)) File.Delete(cert2Path);
         }
     }
+
+    private static string CreateTempEcdsaPfx(
+        string subjectName,
+        DateTimeOffset notBefore,
+        DateTimeOffset notAfter,
+        string password,
+        out string thumbprint)
+    {
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var req = new CertificateRequest($"CN={subjectName}", ecdsa, HashAlgorithmName.SHA256);
+        using var cert = req.CreateSelfSigned(notBefore, notAfter);
+        thumbprint = cert.Thumbprint;
+        var pfxBytes = cert.Export(X509ContentType.Pfx, password);
+        var path = Path.Combine(Path.GetTempPath(), $"rf-dp-ecdsa-{Guid.NewGuid():N}.pfx");
+        File.WriteAllBytes(path, pfxBytes);
+        return path;
+    }
+
+    [Fact]
+    public void TestJ_EcdsaPrimaryCertificate_IsRejectedDuringStartupValidation()
+    {
+        const string pass = "EcdsaPrimarySecret!2026";
+        var ecdsaCertPath = CreateTempEcdsaPfx(
+            "RF-ECDSA-Primary",
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(30),
+            pass,
+            out var thumb);
+
+        try
+        {
+            using var factory = CreateProductionDpFactory(new Dictionary<string, string?>
+            {
+                ["DataProtection:CertificatePath"] = ecdsaCertPath,
+                ["DataProtection:CertificatePassword"] = pass,
+                ["DataProtection:CertificateThumbprint"] = thumb
+            });
+
+            var ex = Assert.Throws<OptionsValidationException>(() =>
+            {
+                using var _ = factory.CreateClient();
+            });
+
+            Assert.Contains("RSA", ex.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(pass, ex.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("BEGIN PRIVATE KEY", ex.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (File.Exists(ecdsaCertPath)) File.Delete(ecdsaCertPath);
+        }
+    }
+
+    [Fact]
+    public void TestK_EcdsaPreviousCertificate_IsRejectedDuringStartupValidation()
+    {
+        const string rsaPass = "RsaPrimarySecret!2026";
+        const string ecdsaPass = "EcdsaPrevSecret!2026";
+        var rsaCertPath = CreateTempPfx(
+            "RF-RSA-Primary",
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(30),
+            rsaPass,
+            out var rsaThumb);
+        var ecdsaPrevPath = CreateTempEcdsaPfx(
+            "RF-ECDSA-Previous",
+            DateTimeOffset.UtcNow.AddDays(-30),
+            DateTimeOffset.UtcNow.AddDays(-1),
+            ecdsaPass,
+            out var ecdsaThumb);
+
+        try
+        {
+            using var factory = CreateProductionDpFactory(new Dictionary<string, string?>
+            {
+                ["DataProtection:CertificatePath"] = rsaCertPath,
+                ["DataProtection:CertificatePassword"] = rsaPass,
+                ["DataProtection:CertificateThumbprint"] = rsaThumb,
+                ["DataProtection:PreviousCertificates:0:CertificatePath"] = ecdsaPrevPath,
+                ["DataProtection:PreviousCertificates:0:CertificatePassword"] = ecdsaPass,
+                ["DataProtection:PreviousCertificates:0:CertificateThumbprint"] = ecdsaThumb
+            });
+
+            var ex = Assert.Throws<OptionsValidationException>(() =>
+            {
+                using var _ = factory.CreateClient();
+            });
+
+            Assert.Contains("RSA", ex.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(ecdsaPass, ex.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(rsaPass, ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(rsaCertPath)) File.Delete(rsaCertPath);
+            if (File.Exists(ecdsaPrevPath)) File.Delete(ecdsaPrevPath);
+        }
+    }
 }
