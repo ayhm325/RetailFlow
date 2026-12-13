@@ -72,12 +72,29 @@ export function MerchantMfaFlow({
   }, [slug]);
 
   useEffect(() => {
-    if (challengeType === 'enrollment') {
-      void loadEnrollmentSetup();
-    } else {
-      setFlow({ stage: 'verification', method: 'totp' });
+    if (challengeType !== 'enrollment') {
+      return;
     }
-  }, [challengeType, loadEnrollmentSetup]);
+
+    let cancelled = false;
+    storeAuthApi
+      .beginMfaEnrollmentSetup(slug)
+      .then((setup) => {
+        if (!cancelled) {
+          setFlow({ stage: 'enrollment', setup, loadingSetup: false });
+        }
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setError(cause as ApiError);
+          setFlow({ stage: 'enrollment', setup: null, loadingSetup: false });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [challengeType, slug]);
 
   const handleCancel = async () => {
     setBusy(true);
