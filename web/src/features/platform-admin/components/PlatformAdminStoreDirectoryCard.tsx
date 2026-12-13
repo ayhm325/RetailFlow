@@ -150,6 +150,7 @@ export function PlatformAdminStoreDirectoryCard({
               <table className="w-full border-collapse text-start text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
+                    <th className="py-2 pe-3 text-start font-medium">#</th>
                     <th className="py-2 pe-3 text-start font-medium">{isAr ? 'المتجر' : 'Store'}</th>
                     <th className="py-2 pe-3 text-start font-medium">{isAr ? 'الرابط' : 'Slug'}</th>
                     <th className="py-2 pe-3 text-start font-medium">{isAr ? 'النوع' : 'Type'}</th>
@@ -162,13 +163,18 @@ export function PlatformAdminStoreDirectoryCard({
                   </tr>
                 </thead>
                 <tbody>
-                  {storesPage.items.map(s => (
+                  {storesPage.items.map((s, index) => {
+                    const rowNumber = (storesPage.page - 1) * storesPage.pageSize + index + 1;
+                    return (
                     <tr
                       key={s.id}
                       className={`border-b border-border/60 ${
                         selectedStoreId === s.id ? 'bg-primary/5' : ''
                       }`}
                     >
+                      <td className="py-2.5 pe-3 text-xs font-medium text-muted-foreground tabular-nums">
+                        {formatNumber(rowNumber, locale)}
+                      </td>
                       <td className="py-2.5 pe-3 font-medium">{s.name}</td>
                       <td className="py-2.5 pe-3 text-xs">
                         <bdi dir="ltr">{s.slug}</bdi>
@@ -216,19 +222,27 @@ export function PlatformAdminStoreDirectoryCard({
                         </Button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
             <div className="space-y-3 md:hidden">
-              {storesPage.items.map(s => (
+              {storesPage.items.map((s, index) => {
+                const rowNumber = (storesPage.page - 1) * storesPage.pageSize + index + 1;
+                return (
                 <div
                   key={s.id}
                   className="space-y-2 rounded-[var(--radius-control)] border border-border p-3 text-sm"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{s.name}</span>
+                    <span className="font-semibold">
+                      <span className="me-1.5 text-xs font-medium text-muted-foreground tabular-nums">
+                        #{formatNumber(rowNumber, locale)}
+                      </span>
+                      {s.name}
+                    </span>
                     <Badge variant={s.status === 2 ? 'success' : s.status === 4 ? 'destructive' : 'warning'}>
                       {getPlatformStoreStatusLabel(s.status, isAr)}
                     </Badge>
@@ -247,7 +261,8 @@ export function PlatformAdminStoreDirectoryCard({
                     {isAr ? 'إدارة المتجر' : 'Manage Store'}
                   </Button>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">

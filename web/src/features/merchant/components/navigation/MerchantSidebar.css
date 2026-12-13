@@ -10,8 +10,10 @@
   padding-inline: 12px;
   border-radius: var(--radius-card);
   border: 1px solid var(--sidebar-border);
-  background: var(--sidebar-bg);
-  box-shadow: var(--shadow-ambient);
+  background:
+    radial-gradient(circle at 18% 0%, rgba(178, 116, 76, 0.2), transparent 45%),
+    var(--sidebar-bg);
+  box-shadow: var(--shadow-raised);
   color: var(--sidebar-fg);
   box-sizing: border-box;
   transition:

@@ -101,6 +101,15 @@ public static class MerchantEndpoints
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
+        group.MapGet("/customers/count", async Task<IResult> (
+            IStoreRequestContextAccessor accessor,
+            IMerchantStoreService storeService,
+            CancellationToken ct) =>
+        {
+            var registeredCustomers = await storeService.GetRegisteredCustomerCountAsync(accessor.Current!.StoreId, ct);
+            return TypedResults.Ok(new { registeredCustomers });
+        });
+
         group.MapGet("/delivery-zones", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
             IMerchantStoreService storeService,

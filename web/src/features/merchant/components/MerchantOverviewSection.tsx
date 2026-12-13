@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ShoppingCart,
   Store,
+  Users,
 } from 'lucide-react';
 import {
   StoreType,
@@ -19,7 +20,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -53,11 +53,13 @@ export function MerchantOverviewSection({
     ordersSlice,
     categoriesSlice,
     zonesSlice,
+    customersSlice,
     refreshAll,
     retryProducts,
     retryOrders,
     retryCategories,
     retryZones,
+    retryCustomers,
   } = useMerchantOverviewData(slug);
   const base = `/s/${encodeURIComponent(slug)}/merchant`;
   const { enabledZonesCount, activeCategoriesCount, actionItems, allSlicesReady } =
@@ -75,7 +77,12 @@ export function MerchantOverviewSection({
   return (
     <div className="space-y-6">
       {/* Workbench Header */}
-      <header className="flex flex-col gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <header className="relative overflow-hidden rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-[var(--shadow-ambient)] sm:p-6">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-accent to-primary/60"
+        />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-semibold tracking-wider text-accent uppercase">
@@ -161,197 +168,221 @@ export function MerchantOverviewSection({
             <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
           </Button>
         </div>
+        </div>
       </header>
 
-      {/* 4 Independent Authoritative KPI Cards */}
+      {/* 5 Independent Authoritative KPI Cards */}
       <section aria-label={isAr ? 'مؤشرات المتجر الأساسية' : 'Key Store Counts'}>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {/* Orders KPI */}
-          <Card interactive data-testid="kpi-orders-card" className="justify-between border-border bg-card">
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <CardDescription className="text-xs font-semibold tracking-wide uppercase">
+          <Card interactive data-testid="kpi-orders-card" className="justify-between rounded-3xl border-border/80 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <CardDescription className="text-xs font-semibold text-muted-foreground">
                   {isAr ? 'إجمالي الطلبات' : 'Total Orders'}
                 </CardDescription>
-                <ShoppingCart className="size-4 text-accent" aria-hidden="true" />
+                {ordersSlice.loading && !ordersSlice.data ? (
+                  <Skeleton className="h-8 w-16 rounded-xl" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
+                ) : ordersSlice.error ? (
+                  <div role="alert" className="space-y-1.5 pt-1">
+                    <p className="text-xs font-medium text-destructive">
+                      {isAr ? 'تعذر تحميل عدد الطلبات.' : 'Could not load orders count.'}
+                    </p>
+                    <Button size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" onClick={retryOrders}>
+                      <RefreshCw className="size-3" aria-hidden="true" />
+                      <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <CardTitle data-testid="kpi-orders-value" className="text-2xl font-bold tabular-nums">
+                    {formatNumber(ordersSlice.data?.totalCount ?? 0, locale)}
+                  </CardTitle>
+                )}
               </div>
-              {ordersSlice.loading && !ordersSlice.data ? (
-                <Skeleton className="mt-1 h-8 w-20" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
-              ) : ordersSlice.error ? (
-                <div role="alert" className="space-y-2 pt-1">
-                  <p className="text-xs font-medium text-destructive">
-                    {isAr ? 'تعذر تحميل عدد الطلبات.' : 'Could not load orders count.'}
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={retryOrders}
-                  >
-                    <RefreshCw className="size-3" aria-hidden="true" />
-                    <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
-                  </Button>
-                </div>
-              ) : (
-                <CardTitle data-testid="kpi-orders-value" className="text-3xl font-bold tabular-nums">
-                  {formatNumber(ordersSlice.data?.totalCount ?? 0, locale)}
-                </CardTitle>
-              )}
-            </CardHeader>
-            <CardFooter className="border-t border-border/50 pt-2.5">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="w-full justify-between px-2 text-xs"
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <ShoppingCart className="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-3 pt-2">
+              <button
+                type="button"
                 onClick={() => onNavigate(`${base}/orders`)}
+                className="inline-flex w-full cursor-pointer items-center justify-between rounded-full bg-well/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-well"
               >
                 <span>{isAr ? 'إدارة الطلبات' : 'Manage Orders'}</span>
                 <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
-              </Button>
-            </CardFooter>
+              </button>
+            </div>
           </Card>
 
           {/* Products KPI */}
-          <Card interactive data-testid="kpi-products-card" className="justify-between border-border bg-card">
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <CardDescription className="text-xs font-semibold tracking-wide uppercase">
+          <Card interactive data-testid="kpi-products-card" className="justify-between rounded-3xl border-border/80 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <CardDescription className="text-xs font-semibold text-muted-foreground">
                   {isAr ? 'إجمالي المنتجات' : 'Total Products'}
                 </CardDescription>
-                <Package className="size-4 text-accent" aria-hidden="true" />
+                {productsSlice.loading && !productsSlice.data ? (
+                  <Skeleton className="h-8 w-16 rounded-xl" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
+                ) : productsSlice.error ? (
+                  <div role="alert" className="space-y-1.5 pt-1">
+                    <p className="text-xs font-medium text-destructive">
+                      {isAr ? 'تعذر تحميل عدد المنتجات.' : 'Could not load products count.'}
+                    </p>
+                    <Button size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" onClick={retryProducts}>
+                      <RefreshCw className="size-3" aria-hidden="true" />
+                      <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <CardTitle data-testid="kpi-products-value" className="text-2xl font-bold tabular-nums">
+                    {formatNumber(productsSlice.data?.totalCount ?? 0, locale)}
+                  </CardTitle>
+                )}
               </div>
-              {productsSlice.loading && !productsSlice.data ? (
-                <Skeleton className="mt-1 h-8 w-20" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
-              ) : productsSlice.error ? (
-                <div role="alert" className="space-y-2 pt-1">
-                  <p className="text-xs font-medium text-destructive">
-                    {isAr ? 'تعذر تحميل عدد المنتجات.' : 'Could not load products count.'}
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={retryProducts}
-                  >
-                    <RefreshCw className="size-3" aria-hidden="true" />
-                    <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
-                  </Button>
-                </div>
-              ) : (
-                <CardTitle data-testid="kpi-products-value" className="text-3xl font-bold tabular-nums">
-                  {formatNumber(productsSlice.data?.totalCount ?? 0, locale)}
-                </CardTitle>
-              )}
-            </CardHeader>
-            <CardFooter className="border-t border-border/50 pt-2.5">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="w-full justify-between px-2 text-xs"
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                <Package className="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-3 pt-2">
+              <button
+                type="button"
                 onClick={() => onNavigate(`${base}/products`)}
+                className="inline-flex w-full cursor-pointer items-center justify-between rounded-full bg-well/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-well"
               >
                 <span>{isAr ? 'المنتجات والمخزون' : 'Products & Inventory'}</span>
                 <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
-              </Button>
-            </CardFooter>
+              </button>
+            </div>
+          </Card>
+
+          {/* Registered Customers KPI */}
+          <Card interactive data-testid="kpi-customers-card" className="justify-between rounded-3xl border-border/80 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <CardDescription className="text-xs font-semibold text-muted-foreground">
+                  {isAr ? 'العملاء المسجلون' : 'Registered Customers'}
+                </CardDescription>
+                {customersSlice.loading && !customersSlice.data ? (
+                  <Skeleton className="h-8 w-16 rounded-xl" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
+                ) : customersSlice.error ? (
+                  <div role="alert" className="space-y-1.5 pt-1">
+                    <p className="text-xs font-medium text-destructive">
+                      {isAr ? 'تعذر تحميل عدد العملاء.' : 'Could not load customers count.'}
+                    </p>
+                    <Button size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" onClick={retryCustomers}>
+                      <RefreshCw className="size-3" aria-hidden="true" />
+                      <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <CardTitle data-testid="kpi-customers-value" className="text-2xl font-bold tabular-nums">
+                    {formatNumber(customersSlice.data?.registeredCustomers ?? 0, locale)}
+                  </CardTitle>
+                )}
+              </div>
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--ok-bg)] text-[var(--ok-ink)]">
+                <Users className="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-3 pt-2">
+              <span className="inline-flex w-full items-center justify-between rounded-full bg-well/50 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+                <span>{isAr ? 'حسابات المتجر' : 'Store Accounts'}</span>
+                <Users className="size-3.5" aria-hidden="true" />
+              </span>
+            </div>
           </Card>
 
           {/* Categories KPI */}
-          <Card interactive data-testid="kpi-categories-card" className="justify-between border-border bg-card">
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <CardDescription className="text-xs font-semibold tracking-wide uppercase">
+          <Card interactive data-testid="kpi-categories-card" className="justify-between rounded-3xl border-border/80 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <CardDescription className="text-xs font-semibold text-muted-foreground">
                   {isAr ? 'التصنيفات' : 'Categories'}
                 </CardDescription>
-                <FolderTree className="size-4 text-accent" aria-hidden="true" />
+                {categoriesSlice.loading && !categoriesSlice.data ? (
+                  <Skeleton className="h-8 w-16 rounded-xl" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
+                ) : categoriesSlice.error ? (
+                  <div role="alert" className="space-y-1.5 pt-1">
+                    <p className="text-xs font-medium text-destructive">
+                      {isAr ? 'تعذر تحميل التصنيفات.' : 'Could not load categories.'}
+                    </p>
+                    <Button size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" onClick={retryCategories}>
+                      <RefreshCw className="size-3" aria-hidden="true" />
+                      <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-baseline gap-2">
+                    <CardTitle data-testid="kpi-categories-value" className="text-2xl font-bold tabular-nums">
+                      {formatNumber(categoriesSlice.data?.length ?? 0, locale)}
+                    </CardTitle>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      ({formatNumber(activeCategoriesCount, locale)} {isAr ? 'نشط' : 'active'})
+                    </span>
+                  </div>
+                )}
               </div>
-              {categoriesSlice.loading && !categoriesSlice.data ? (
-                <Skeleton className="mt-1 h-8 w-20" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
-              ) : categoriesSlice.error ? (
-                <div role="alert" className="space-y-2 pt-1">
-                  <p className="text-xs font-medium text-destructive">
-                    {isAr ? 'تعذر تحميل التصنيفات.' : 'Could not load categories.'}
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={retryCategories}
-                  >
-                    <RefreshCw className="size-3" aria-hidden="true" />
-                    <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-0.5">
-                  <CardTitle data-testid="kpi-categories-value" className="text-3xl font-bold tabular-nums">
-                    {formatNumber(categoriesSlice.data?.length ?? 0, locale)}
-                  </CardTitle>
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {formatNumber(activeCategoriesCount, locale)}{' '}
-                    {isAr ? 'نشط' : 'active'}
-                  </p>
-                </div>
-              )}
-            </CardHeader>
-            <CardFooter className="border-t border-border/50 pt-2.5">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="w-full justify-between px-2 text-xs"
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <FolderTree className="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-3 pt-2">
+              <button
+                type="button"
                 onClick={() => onNavigate(`${base}/categories`)}
+                className="inline-flex w-full cursor-pointer items-center justify-between rounded-full bg-well/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-well"
               >
                 <span>{isAr ? 'إدارة التصنيفات' : 'Manage Categories'}</span>
                 <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
-              </Button>
-            </CardFooter>
+              </button>
+            </div>
           </Card>
 
           {/* Delivery Zones KPI */}
-          <Card interactive data-testid="kpi-zones-card" className="justify-between border-border bg-card">
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <CardDescription className="text-xs font-semibold tracking-wide uppercase">
+          <Card interactive data-testid="kpi-zones-card" className="justify-between rounded-3xl border-border/80 bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <CardDescription className="text-xs font-semibold text-muted-foreground">
                   {isAr ? 'مناطق التوصيل' : 'Delivery Zones'}
                 </CardDescription>
-                <MapPin className="size-4 text-accent" aria-hidden="true" />
+                {zonesSlice.loading && !zonesSlice.data ? (
+                  <Skeleton className="h-8 w-16 rounded-xl" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
+                ) : zonesSlice.error ? (
+                  <div role="alert" className="space-y-1.5 pt-1">
+                    <p className="text-xs font-medium text-destructive">
+                      {isAr ? 'تعذر تحميل مناطق التوصيل.' : 'Could not load delivery zones.'}
+                    </p>
+                    <Button size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" onClick={retryZones}>
+                      <RefreshCw className="size-3" aria-hidden="true" />
+                      <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-baseline gap-2">
+                    <CardTitle data-testid="kpi-zones-value" className="text-2xl font-bold tabular-nums">
+                      {formatNumber(zonesSlice.data?.length ?? 0, locale)}
+                    </CardTitle>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      ({formatNumber(enabledZonesCount, locale)} {isAr ? 'مفعّلة' : 'enabled'})
+                    </span>
+                  </div>
+                )}
               </div>
-              {zonesSlice.loading && !zonesSlice.data ? (
-                <Skeleton className="mt-1 h-8 w-20" aria-label={isAr ? 'جارٍ التحميل' : 'Loading'} />
-              ) : zonesSlice.error ? (
-                <div role="alert" className="space-y-2 pt-1">
-                  <p className="text-xs font-medium text-destructive">
-                    {isAr ? 'تعذر تحميل مناطق التوصيل.' : 'Could not load delivery zones.'}
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={retryZones}
-                  >
-                    <RefreshCw className="size-3" aria-hidden="true" />
-                    <span>{isAr ? 'إعادة المحاولة' : 'Retry'}</span>
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-0.5">
-                  <CardTitle data-testid="kpi-zones-value" className="text-3xl font-bold tabular-nums">
-                    {formatNumber(zonesSlice.data?.length ?? 0, locale)}
-                  </CardTitle>
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {formatNumber(enabledZonesCount, locale)}{' '}
-                    {isAr ? 'مفعّلة' : 'enabled'}
-                  </p>
-                </div>
-              )}
-            </CardHeader>
-            <CardFooter className="border-t border-border/50 pt-2.5">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="w-full justify-between px-2 text-xs"
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                <MapPin className="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div className="mt-3 pt-2">
+              <button
+                type="button"
                 onClick={() => onNavigate(`${base}/zones`)}
+                className="inline-flex w-full cursor-pointer items-center justify-between rounded-full bg-well/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-well"
               >
                 <span>{isAr ? 'إدارة المناطق' : 'Manage Zones'}</span>
                 <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
-              </Button>
-            </CardFooter>
+              </button>
+            </div>
           </Card>
         </div>
       </section>

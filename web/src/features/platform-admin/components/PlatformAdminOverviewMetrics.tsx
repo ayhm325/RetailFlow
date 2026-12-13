@@ -1,3 +1,14 @@
+import type { ComponentType } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Mail,
+  Package,
+  PauseCircle,
+  Store,
+  UserX,
+  XCircle,
+} from 'lucide-react';
 import type { PlatformOverviewDto } from '@/api/contracts';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,8 +24,9 @@ export interface PlatformAdminOverviewMetricsProps {
 interface MetricDefinition {
   key: keyof PlatformOverviewDto;
   label: string;
+  icon: ComponentType<{ className?: string }>;
+  iconTone: string;
   valueClassName?: string;
-  valueSize?: 'large' | 'regular';
 }
 
 /** Pure presentation for the platform-wide KPI summary. */
@@ -28,8 +40,8 @@ export function PlatformAdminOverviewMetrics({
     return (
       <section aria-label={isAr ? 'ملخص المنصة' : 'Platform Overview'}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-20 w-full" />
+          {Array.from({ length: 8 }).map((_, index) => (
+            <Skeleton key={index} className="h-20 w-full rounded-3xl" />
           ))}
         </div>
       </section>
@@ -39,29 +51,82 @@ export function PlatformAdminOverviewMetrics({
   if (!overview) return null;
 
   const metrics: MetricDefinition[] = [
-    { key: 'totalStores', label: isAr ? 'إجمالي المتاجر' : 'Total Stores' },
-    { key: 'activeStores', label: isAr ? 'المتاجر النشطة' : 'Active Stores', valueClassName: 'text-[var(--ok-ink)]' },
-    { key: 'pendingApprovalStores', label: isAr ? 'بانتظار الاعتماد' : 'Pending Approval', valueClassName: 'text-[var(--warn-ink)]' },
-    { key: 'pendingInvitations', label: isAr ? 'دعوات معلّقة' : 'Pending Invitations' },
-    { key: 'suspendedStores', label: isAr ? 'متاجر معلّقة' : 'Suspended Stores', valueSize: 'regular' },
-    { key: 'rejectedStores', label: isAr ? 'متاجر مرفوضة' : 'Rejected Stores', valueSize: 'regular' },
-    { key: 'totalProducts', label: isAr ? 'إجمالي المنتجات' : 'Total Products', valueSize: 'regular' },
-    { key: 'storesWithoutActiveMerchantOwner', label: isAr ? 'متاجر بلا تاجر نشط' : 'Without Active Merchant', valueSize: 'regular' },
+    {
+      key: 'totalStores',
+      label: isAr ? 'إجمالي المتاجر' : 'Total Stores',
+      icon: Store,
+      iconTone: 'bg-primary/10 text-primary',
+    },
+    {
+      key: 'activeStores',
+      label: isAr ? 'المتاجر النشطة' : 'Active Stores',
+      icon: CheckCircle2,
+      iconTone: 'bg-[var(--ok-bg)] text-[var(--ok-ink)]',
+      valueClassName: 'text-[var(--ok-ink)]',
+    },
+    {
+      key: 'pendingApprovalStores',
+      label: isAr ? 'بانتظار الاعتماد' : 'Pending Approval',
+      icon: Clock,
+      iconTone: 'bg-[var(--warn-bg)] text-[var(--warn-ink)]',
+      valueClassName: 'text-[var(--warn-ink)]',
+    },
+    {
+      key: 'pendingInvitations',
+      label: isAr ? 'دعوات معلّقة' : 'Pending Invitations',
+      icon: Mail,
+      iconTone: 'bg-accent/15 text-accent',
+    },
+    {
+      key: 'suspendedStores',
+      label: isAr ? 'متاجر معلّقة' : 'Suspended Stores',
+      icon: PauseCircle,
+      iconTone: 'bg-well text-muted-foreground',
+    },
+    {
+      key: 'rejectedStores',
+      label: isAr ? 'متاجر مرفوضة' : 'Rejected Stores',
+      icon: XCircle,
+      iconTone: 'bg-destructive/10 text-destructive',
+    },
+    {
+      key: 'totalProducts',
+      label: isAr ? 'إجمالي المنتجات' : 'Total Products',
+      icon: Package,
+      iconTone: 'bg-primary/10 text-primary',
+    },
+    {
+      key: 'storesWithoutActiveMerchantOwner',
+      label: isAr ? 'متاجر بلا تاجر نشط' : 'Without Active Merchant',
+      icon: UserX,
+      iconTone: 'bg-[var(--warn-bg)] text-[var(--warn-ink)]',
+    },
   ];
 
   return (
     <section aria-label={isAr ? 'ملخص المنصة' : 'Platform Overview'}>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {metrics.map(metric => (
-          <Card key={metric.key}>
-            <CardContent className="p-4">
-              <p className="text-xs text-muted-foreground">{metric.label}</p>
-              <p className={`mt-1 tabular-nums ${metric.valueSize === 'regular' ? 'text-xl font-semibold' : 'text-2xl font-bold'} ${metric.valueClassName ?? ''}`}>
-                {formatNumber(overview[metric.key] as number, locale)}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
+        {metrics.map(metric => {
+          const Icon = metric.icon;
+          return (
+            <Card key={metric.key} interactive className="rounded-3xl border-border/80">
+              <CardContent className="flex items-center justify-between gap-3 p-4">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="truncate text-xs font-medium text-muted-foreground">{metric.label}</p>
+                  <p className={`text-2xl font-bold tracking-tight tabular-nums ${metric.valueClassName ?? 'text-foreground'}`}>
+                    {formatNumber(overview[metric.key] as number, locale)}
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${metric.iconTone}`}
+                  aria-hidden="true"
+                >
+                  <Icon className="size-4" />
+                </span>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
     </section>
   );

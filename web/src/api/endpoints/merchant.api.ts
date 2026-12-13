@@ -28,6 +28,12 @@ import type {
 import { enc } from './shared';
 
 export const merchantApi = {
+  getCustomerCount: (slug: string, signal?: AbortSignal) =>
+    apiRequest<{ registeredCustomers: number }>(
+      `/api/stores/${enc(slug)}/merchant/customers/count`,
+      { signal }
+    ),
+
   getCategories: (slug: string, signal?: AbortSignal) =>
     apiRequest<MerchantCategoryDto[]>(`/api/stores/${enc(slug)}/merchant/categories`, { signal }),
 
