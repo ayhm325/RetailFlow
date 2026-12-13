@@ -480,6 +480,73 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   background: rgba(255, 255, 255, .18);
   color: #ffffff;
 }
+.rf-store-header--nexacore .rf-profile-menu-wrap {
+  position: relative;
+}
+.rf-store-header--nexacore .rf-profile-menu {
+  position: absolute;
+  top: calc(100% + .55rem);
+  inset-inline-end: 0;
+  z-index: 80;
+  width: 16.5rem;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 20px 44px -12px rgba(15, 23, 42, .22), 0 4px 14px rgba(15, 23, 42, .06);
+}
+.rf-store-header--nexacore .rf-profile-menu__head {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  border-bottom: 1px solid #eef2f6;
+  padding: .95rem 1rem;
+}
+.rf-store-header--nexacore .rf-profile-menu__avatar {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #176fc1;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 800;
+  box-shadow: 0 0 0 3px #e8f0fb;
+}
+.rf-store-header--nexacore .rf-profile-menu__head strong {
+  color: #0f172a;
+  font-size: .88rem;
+  font-weight: 750;
+}
+.rf-store-header--nexacore .rf-profile-menu__head small {
+  color: #64748b;
+  font-size: .74rem;
+}
+.rf-store-header--nexacore .rf-profile-menu__items {
+  display: grid;
+  padding: .4rem;
+}
+.rf-store-header--nexacore .rf-profile-menu__items button {
+  width: 100%;
+  border-radius: .6rem;
+  padding: .58rem .8rem;
+  color: #1e293b;
+  font-size: .85rem;
+  font-weight: 600;
+  text-align: start;
+  transition: background-color .14s ease, color .14s ease;
+}
+.rf-store-header--nexacore .rf-profile-menu__items button:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+.rf-store-header--nexacore .rf-profile-menu__logout:hover {
+  background: #fff1f2 !important;
+  color: #cf2638 !important;
+}
 
 /* The language control remains the previously agreed 40×40 active-locale circle. */
 .rf-store-header--nexacore .rf-header-action--language {

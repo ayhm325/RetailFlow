@@ -91,6 +91,7 @@ export function AppHeader({
   const [activeCategorySlug, setActiveCategorySlug] = useState<string | null>(null);
   const [featuredCategoryProductState, setFeaturedCategoryProductState] = useState<{ key: string; product: CatalogProductSummaryDto | null } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [suggestions, setSuggestions] = useState<CatalogProductSummaryDto[]>([]);
@@ -102,6 +103,7 @@ export function AppHeader({
   const searchResultsId = useId();
   const searchWrapId = useId();
   const headerRef = useRef<HTMLElement | null>(null);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const mobileNavRef = useRef<HTMLElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mobileSearchButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -165,6 +167,7 @@ export function AppHeader({
   const accountPath = slug ? (user ? `${basePath}/account` : `${basePath}/auth`) : '/platform';
   const closeFloatingUi = () => {
     setMenuOpen(false);
+    setProfileMenuOpen(false);
     setSuggestionsOpen(false);
     setActiveSuggestionIndex(-1);
     setMobileSearchOpen(false);
@@ -300,6 +303,9 @@ export function AppHeader({
         setSuggestionsOpen(false);
         setActiveSuggestionIndex(-1);
       }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(target)) {
+        setProfileMenuOpen(false);
+      }
       const insideHeader = headerRef.current?.contains(target) ?? false;
       const insideMobileNav = mobileNavRef.current?.contains(target) ?? false;
       if (!insideHeader && !insideMobileNav) setMenuOpen(false);
@@ -321,6 +327,9 @@ export function AppHeader({
       if (menuOpen) {
         setMenuOpen(false);
         menuButtonRef.current?.focus();
+      }
+      if (profileMenuOpen) {
+        setProfileMenuOpen(false);
       }
       if (mobileSearchOpen) {
         setMobileSearchOpen(false);
@@ -621,14 +630,60 @@ export function AppHeader({
                     <span className="rf-header-action__icon"><HugeiconsIcon icon={ShoppingCart02Icon} size={20} strokeWidth={1.85} aria-hidden="true" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
                     <span className="rf-header-action__cart-label"><b>{isAr ? 'السلة' : 'Cart'}</b><small><bdi dir="ltr">{cartFormattedSubtotal} {cartCurrencyCode}</bdi></small></span>
                   </a>
-                  <a href={accountPath} onClick={event => followLocalLink(event, accountPath, onNavigate, closeFloatingUi)} className="rf-header-action rf-header-action--profile rf-ruby-specular" aria-label={user ? (isAr ? 'حسابي' : 'Account') : (isAr ? 'تسجيل الدخول' : 'Sign in')}>
-                    <span className="rf-header-action__icon">
-                      {user
-                        ? <span className="rf-header-avatar">{(user.displayName?.trim().slice(0, 1) || 'A').toUpperCase()}</span>
-                        : <HugeiconsIcon icon={UserCircleIcon} size={20} strokeWidth={1.85} aria-hidden="true" />}
-                    </span>
-                    <span>{user?.displayName?.trim() || (isAr ? 'تسجيل الدخول' : 'Sign in')}</span>
-                  </a>
+                  {user ? (
+                    <div className="rf-profile-menu-wrap" ref={profileMenuRef}>
+                      <button
+                        type="button"
+                        onClick={() => setProfileMenuOpen(open => !open)}
+                        className="rf-header-action rf-header-action--profile rf-ruby-specular"
+                        aria-haspopup="menu"
+                        aria-expanded={profileMenuOpen}
+                        aria-label={isAr ? 'قائمة الحساب' : 'Account menu'}
+                      >
+                        <span className="rf-header-action__icon">
+                          <span className="rf-header-avatar">{(user.displayName?.trim().slice(0, 1) || 'A').toUpperCase()}</span>
+                        </span>
+                        <span>{user.displayName?.trim() || (isAr ? 'حسابي' : 'Account')}</span>
+                      </button>
+                      {profileMenuOpen && (
+                        <div className="rf-profile-menu" role="menu" aria-label={isAr ? 'خيارات الحساب' : 'Account options'}>
+                          <div className="rf-profile-menu__head">
+                            <span className="rf-profile-menu__avatar">{(user.displayName?.trim().slice(0, 1) || 'A').toUpperCase()}</span>
+                            <div className="min-w-0">
+                              <strong className="block truncate">{user.displayName?.trim() || (isAr ? 'حسابي' : 'Account')}</strong>
+                              {user.email && <small className="block truncate" dir="ltr">{user.email}</small>}
+                            </div>
+                          </div>
+                          <div className="rf-profile-menu__items">
+                            <button type="button" role="menuitem" onClick={() => { closeFloatingUi(); onNavigate(`${basePath}/account`); }}>
+                              {isAr ? 'حسابي' : 'Account'}
+                            </button>
+                            <button type="button" role="menuitem" onClick={() => { closeFloatingUi(); onNavigate(`${basePath}/orders`); }}>
+                              {isAr ? 'طلباتي' : 'Orders'}
+                            </button>
+                            <button type="button" role="menuitem" onClick={() => { closeFloatingUi(); onNavigate(`${basePath}/account?tab=profile`); }}>
+                              {isAr ? 'الملف الشخصي' : 'Profile'}
+                            </button>
+                            <button type="button" role="menuitem" onClick={() => { closeFloatingUi(); onNavigate(`${basePath}/account?tab=security`); }}>
+                              {isAr ? 'الأمان' : 'Security'}
+                            </button>
+                            {onLogout && (
+                              <button type="button" role="menuitem" className="rf-profile-menu__logout" onClick={() => { closeFloatingUi(); onLogout(); }}>
+                                {isAr ? 'تسجيل الخروج' : 'Log out'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <a href={accountPath} onClick={event => followLocalLink(event, accountPath, onNavigate, closeFloatingUi)} className="rf-header-action rf-header-action--profile rf-ruby-specular" aria-label={isAr ? 'تسجيل الدخول' : 'Sign in'}>
+                      <span className="rf-header-action__icon">
+                        <HugeiconsIcon icon={UserCircleIcon} size={20} strokeWidth={1.85} aria-hidden="true" />
+                      </span>
+                      <span>{isAr ? 'تسجيل الدخول' : 'Sign in'}</span>
+                    </a>
+                  )}
                 </>
               ) : (
                 <>
