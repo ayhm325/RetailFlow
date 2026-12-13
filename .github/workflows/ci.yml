@@ -175,9 +175,9 @@ jobs:
             awk '/^The following Tests are available:/{flag=1; next} flag && /^    /{sub(/^    /, ""); print}'
           }
 
-          # The publish-artifact suite runs in its dedicated job after the regular gates.
+          # The publish-artifact suite runs in its dedicated job and LiveRedis runs in redis-integration.
           dotnet test "$PROJECT" --configuration Release --no-build --list-tests \
-            --filter "FullyQualifiedName!~PublishedArtifactIntegrationTests" \
+            --filter "FullyQualifiedName!~PublishedArtifactIntegrationTests&Category!=LiveRedis" \
             | extract_tests | LC_ALL=C sort > "$GUARD_DIR/all.txt"
           dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$SHARD1_FILTER" \
             | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s1.txt"
@@ -348,6 +348,134 @@ jobs:
       - name: Stop ephemeral SQL Server container
         if: always()
         run: docker rm -f retailflow-sql || true
+
+  redis-integration:
+    name: Redis Integration (Redis 8 & SQL Server 2022)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start ephemeral SQL Server container
+        run: |
+          PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
+          echo "::add-mask::$PW"
+
+          docker run -d \
+            --name retailflow-sql \
+            -e ACCEPT_EULA=Y \
+            -e "MSSQL_SA_PASSWORD=$PW" \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+          CONN_PROD="Server=localhost,1433;Database=RetailFlowProduct;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
+          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
+          echo "::add-mask::$CONN_PROD"
+          echo "::add-mask::$CONN_TEST"
+          echo "RETAILFLOW_CONNECTION=$CONN_PROD" >> "$GITHUB_ENV"
+          echo "ConnectionStrings__RetailFlow=$CONN_PROD" >> "$GITHUB_ENV"
+          echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
+          echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
+
+          for i in $(seq 1 24); do
+            if docker exec retailflow-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" >/dev/null 2>&1; then
+              echo "SQL Server is ready."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "SQL Server failed to become ready."
+          exit 1
+
+      - name: Start ephemeral Redis 8 container (pinned by digest)
+        run: |
+          # redis:8 (8.12.2, linux/amd64 manifest sha256:4c66dca3c1a2ef28c0f5967e7a12302740a331785af5d39450e02d024b234177)
+          REDIS_IMAGE="redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
+          docker run -d \
+            --name retailflow-redis \
+            -p 127.0.0.1:6379:6379 \
+            "$REDIS_IMAGE"
+
+          for i in $(seq 1 15); do
+            PING_OUT="$(docker exec retailflow-redis redis-cli ping 2>/dev/null || true)"
+            if [ "$PING_OUT" = "PONG" ]; then
+              echo "Redis 8 is ready (PONG)."
+              echo "RETAILFLOW_TEST_REDIS_CONNECTION=127.0.0.1:6379" >> "$GITHUB_ENV"
+              echo "RETAILFLOW_TEST_REDIS_CONTAINER=retailflow-redis" >> "$GITHUB_ENV"
+              echo "RETAILFLOW_TEST_DOCKER_PATH=/usr/bin/docker" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Redis 8 failed to become ready."
+          exit 1
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj', '**/*.slnx', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore .NET local tools
+        run: dotnet tool restore --tool-manifest experiments/IdentitySpike/dotnet-tools.json
+
+      - name: Restore and Build Product Host Integration Tests (Release)
+        run: |
+          dotnet restore RetailFlow.slnx --locked-mode
+          dotnet build tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj --configuration Release --no-restore
+
+      - name: Apply Product Host EF Core migrations
+        working-directory: experiments/IdentitySpike
+        run: |
+          dotnet tool run dotnet-ef database update \
+            --project ../../src/RetailFlow.Infrastructure \
+            --startup-project ../../src/RetailFlow.Api \
+            --configuration Release \
+            --no-build \
+            --context RetailFlowDbContext \
+            --connection "$RETAILFLOW_CONNECTION"
+
+      - name: Run Live Redis Integration Tests (Release)
+        run: |
+          dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj \
+            --configuration Release \
+            --no-build \
+            --blame-hang-timeout 60s \
+            --filter "Category=LiveRedis" \
+            --results-directory TestResults/LiveRedis \
+            --logger "trx" \
+            --logger "console;verbosity=normal" \
+            -- xUnit.ParallelizeTestCollections=false
+
+      - name: Upload Live Redis test diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-redis-integration-diagnostics
+          if-no-files-found: warn
+          path: |
+            TestResults/**/*.trx
+            TestResults/**/In/**
+
+      - name: Stop ephemeral Redis and SQL Server containers
+        if: always()
+        run: |
+          docker rm -f retailflow-redis || true
+          docker rm -f retailflow-sql || true
 
   frontend-quality-gates:
     name: Frontend Quality Gates (React / TypeScript)
