@@ -239,6 +239,7 @@ export function ProductDetailsDialog({
                   <Button
                     type="button"
                     size="lg"
+                    effect="subtle"
                     className="w-full gap-2"
                     disabled={!detail.isAvailable || isAdding}
                     onClick={handleActionClick}
@@ -272,6 +273,7 @@ export function ProductDetailsDialog({
                 <Button
                   type="button"
                   size="lg"
+                  effect="subtle"
                   className="min-h-11 flex-1 gap-2"
                   disabled={!detail.isAvailable || isAdding}
                   onClick={handleActionClick}

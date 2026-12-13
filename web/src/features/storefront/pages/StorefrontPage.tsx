@@ -286,7 +286,13 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           onSelect={nextSlug => {
             setCategorySlug(nextSlug);
             setPage(1);
-            catalogSectionRef.current?.scrollIntoView({ behavior: getMotionSafeScrollBehavior(), block: 'start' });
+            window.requestAnimationFrame(() => {
+              if (isNexaCore) {
+                window.scrollTo({ top: 0, behavior: getMotionSafeScrollBehavior() });
+              } else {
+                catalogSectionRef.current?.scrollIntoView({ behavior: getMotionSafeScrollBehavior(), block: 'start' });
+              }
+            });
           }}
           onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/shop`)}
         />
@@ -336,8 +342,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/new-arrivals`)}
         />
       ) : null}
-
-      {isNexaCore && showHomeSections && storeServices}
 
       <div ref={catalogSectionRef} id="rf-product-list" className="rf-store-catalog space-y-5">
         {compareNotice && (

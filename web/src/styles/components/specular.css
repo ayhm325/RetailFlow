@@ -98,3 +98,75 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+/* Shared ruby-glass specular surface driven by useSpecularRim (--spec-x, --spec-y, --spec-o). */
+.rf-ruby-specular {
+  --ruby-border: 1.5px solid rgba(255, 120, 132, .52);
+  --ruby-bg: radial-gradient(circle at 32% 26%, rgba(255, 120, 132, .45) 0%, rgba(218, 14, 34, .92) 30%, rgba(140, 6, 20, .97) 68%, rgba(60, 0, 8, .99) 100%);
+  --ruby-shadow:
+    0 12px 24px -6px rgba(130, 6, 20, .46),
+    0 4px 10px -2px rgba(45, 0, 6, .32),
+    inset 0 2px 6px rgba(255, 220, 224, .52),
+    inset 0 -8px 16px rgba(45, 0, 6, .62);
+  position: relative;
+  isolation: isolate;
+  border: var(--ruby-border);
+  background: var(--ruby-bg);
+  color: #ffffff;
+  box-shadow: var(--ruby-shadow);
+  transition: transform .22s cubic-bezier(.2, .8, .2, 1), border-color .22s ease, box-shadow .22s ease;
+}
+
+.rf-ruby-specular > :not(.rf-header-count) {
+  position: relative;
+  z-index: 2;
+}
+
+.rf-ruby-specular::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: var(--ruby-rim-pad, 2.5px);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--spec-o, .45);
+  background: radial-gradient(
+    var(--ruby-rim-size, 125px) circle at var(--spec-x, 26%) var(--spec-y, 20%),
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 110, 125, .95) 30%,
+    rgba(185, 12, 32, .35) 62%,
+    transparent 82%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  transition: opacity .22s ease;
+}
+
+.rf-ruby-specular::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 68% 34% at 50% 15%, rgba(255, 255, 255, .38) 0%, rgba(255, 255, 255, .06) 62%, transparent 100%),
+    radial-gradient(var(--ruby-pool-size, 100px) circle at var(--spec-x, 28%) var(--spec-y, 22%), rgba(255, 115, 130, calc(.36 * var(--spec-o, .45))) 0%, transparent 72%);
+  transition: opacity .22s ease;
+}
+
+.rf-ruby-specular:hover,
+.rf-ruby-specular:focus-visible {
+  border-color: rgba(255, 195, 200, .85);
+  box-shadow:
+    0 16px 30px -6px rgba(175, 10, 28, .55),
+    0 0 18px rgba(239, 68, 68, .35),
+    inset 0 2px 8px rgba(255, 235, 238, .68),
+    inset 0 -8px 16px rgba(55, 0, 8, .62);
+  transform: var(--ruby-hover-transform, translateY(-4px) scale(1.04));
+}

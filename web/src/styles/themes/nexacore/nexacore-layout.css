@@ -1240,11 +1240,11 @@ body:has(.rf-app-shell--nexacore) {
 .rf-store-header--nexacore .rf-nexa-nav__category:hover,
 .rf-store-header--nexacore .rf-nexa-nav__category:focus-visible {
   z-index: 2;
-  transform: scale(1.1);
+  transform: scale(1.18);
 }
 .rf-store-header--nexacore .rf-nexa-nav__category:focus-visible {
   border-radius: .25rem;
-  outline: 2px solid rgba(207, 38, 56, .35);
+  outline: 2px solid rgba(37, 99, 235, .35);
   outline-offset: 1px;
 }
 .rf-store-header--nexacore .rf-nexa-nav__rail-shell.is-paused .rf-nexa-nav__rail {
@@ -1256,7 +1256,7 @@ body:has(.rf-app-shell--nexacore) {
   }
   .rf-store-header--nexacore .rf-nexa-nav__category:hover,
   .rf-store-header--nexacore .rf-nexa-nav__category:focus-visible {
-    transform: scale(1.06);
+    transform: scale(1.12);
   }
 }
 @media (prefers-reduced-motion: reduce) {
