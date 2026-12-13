@@ -44,26 +44,26 @@ export function NexaHomeDeals({
         </div>
         <div className="rf-nexa-deals__actions">
           <button type="button" className="rf-nexa-deals__view-all" onClick={onViewAll}>{isAr ? 'كل العروض' : 'View all deals'}{isAr ? <ArrowLeft className="size-4" /> : <ArrowRight className="size-4" />}</button>
-          <div className="rf-nexa-deals__arrows">
-            <button type="button" onClick={() => scroll(-1)} aria-label={isAr ? 'العروض السابقة' : 'Previous deals'}><ArrowLeft className="size-4 rtl:rotate-180" /></button>
-            <button type="button" onClick={() => scroll(1)} aria-label={isAr ? 'العروض التالية' : 'Next deals'}><ArrowRight className="size-4 rtl:rotate-180" /></button>
-          </div>
         </div>
       </div>
-      <div className="rf-nexa-deals__track" ref={trackRef}>
-        {products.map(product => (
-          <div className="rf-nexa-deals__item" key={product.id}>
-            <StoreProductCard
-              item={product} isAr={isAr} locale={locale}
-              isAdding={addingId(product.id)} isRecentlyAdded={recentlyAddedId(product.id)}
-              isSaved={isSaved(product.id)} onToggleSaved={onToggleSaved}
-              isCompared={isCompared(product.id)} onToggleCompare={onToggleCompare}
-              onOpenDetails={onOpenProduct} onQuickView={onQuickView} onOpenPage={onOpenProduct}
-              productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(product.id)}`}
-              onAddToCart={onAddToCart}
-            />
-          </div>
-        ))}
+      <div className="rf-nexa-deals__viewport" dir={isAr ? 'rtl' : 'ltr'}>
+        <button type="button" className="rf-recently-viewed__scroll" onClick={() => scroll(isAr ? 1 : -1)} aria-label={isAr ? 'العروض السابقة' : 'Previous deals'}><ArrowLeft className="size-4" /></button>
+        <div className="rf-nexa-deals__track" ref={trackRef}>
+          {products.map(product => (
+            <div className="rf-nexa-deals__item" key={product.id}>
+              <StoreProductCard
+                item={product} isAr={isAr} locale={locale}
+                isAdding={addingId(product.id)} isRecentlyAdded={recentlyAddedId(product.id)}
+                isSaved={isSaved(product.id)} onToggleSaved={onToggleSaved}
+                isCompared={isCompared(product.id)} onToggleCompare={onToggleCompare}
+                onOpenDetails={onOpenProduct} onQuickView={onQuickView} onOpenPage={onOpenProduct}
+                productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(product.id)}`}
+                onAddToCart={onAddToCart}
+              />
+            </div>
+          ))}
+        </div>
+        <button type="button" className="rf-recently-viewed__scroll" onClick={() => scroll(isAr ? -1 : 1)} aria-label={isAr ? 'العروض التالية' : 'Next deals'}><ArrowRight className="size-4" /></button>
       </div>
     </section>
   );

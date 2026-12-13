@@ -21,7 +21,9 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             .Select(s => new PublicStoreIdentityDto(s.Name, s.Slug, s.StoreType, s.Settings!.CurrencyCode,
                 s.LogoUrl, s.PrimaryColor, s.ContactEmail, s.ContactPhone, s.Settings.DeliveryEnabled,
                 s.StoreType == StoreType.Physical && s.Settings.PickupEnabled,
-                s.StoreType == StoreType.Physical ? s.Settings.PublicAddress : null))
+                s.StoreType == StoreType.Physical ? s.Settings.PublicAddress : null,
+                s.Settings.NewProductBadgeDays,
+                s.Settings.MinDiscountBadgePercent))
             .SingleOrDefaultAsync(cancellationToken);
     }
 

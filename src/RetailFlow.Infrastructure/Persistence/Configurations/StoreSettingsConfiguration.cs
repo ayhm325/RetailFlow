@@ -38,6 +38,14 @@ internal sealed class StoreSettingsConfiguration : IEntityTypeConfiguration<Stor
         builder.Property(x => x.FulfillmentAddress)
             .HasMaxLength(500);
 
+        builder.Property(x => x.NewProductBadgeDays)
+            .HasDefaultValue(14)
+            .IsRequired();
+
+        builder.Property(x => x.MinDiscountBadgePercent)
+            .HasDefaultValue(5)
+            .IsRequired();
+
         builder.Property(x => x.RowVersion)
             .IsRowVersion();
 

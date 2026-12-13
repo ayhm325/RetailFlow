@@ -78,6 +78,29 @@ public static class MerchantEndpoints
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
+        group.MapPut("/badge-policy", async Task<IResult> (
+            UpdateStoreBadgePolicyCommand command,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantStoreService storeService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ok = await storeService.UpdateBadgePolicyAsync(accessor.Current!.StoreId, command, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantBadgePolicyUpdated StoreId={StoreId} NewProductBadgeDays={NewProductBadgeDays} MinDiscountBadgePercent={MinDiscountBadgePercent} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        command.NewProductBadgeDays,
+                        command.MinDiscountBadgePercent,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+            }
+
+            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+        });
+
         group.MapPut("/fulfillment-options", async Task<IResult> (
             UpdateFulfillmentOptionsCommand command,
             ClaimsPrincipal user,

@@ -23,6 +23,7 @@ import type {
   UpdateFulfillmentOptionsCommand,
   UpdateProductCommand,
   UpdateStoreAddressesCommand,
+  UpdateStoreBadgePolicyCommand,
   UpdateStoreBrandingCommand,
 } from '../contracts';
 import { enc } from './shared';
@@ -232,6 +233,12 @@ export const merchantApi = {
 
   updateFulfillmentOptions: (slug: string, payload: UpdateFulfillmentOptionsCommand) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/merchant/fulfillment-options`, {
+      method: 'PUT',
+      body: payload,
+    }),
+
+  updateBadgePolicy: (slug: string, payload: UpdateStoreBadgePolicyCommand) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/badge-policy`, {
       method: 'PUT',
       body: payload,
     }),
