@@ -175,7 +175,9 @@ jobs:
             awk '/^The following Tests are available:/{flag=1; next} flag && /^    /{sub(/^    /, ""); print}'
           }
 
+          # The publish-artifact suite runs in its dedicated job after the regular gates.
           dotnet test "$PROJECT" --configuration Release --no-build --list-tests \
+            --filter "FullyQualifiedName!~PublishedArtifactIntegrationTests" \
             | extract_tests | LC_ALL=C sort > "$GUARD_DIR/all.txt"
           dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$SHARD1_FILTER" \
             | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s1.txt"
@@ -432,3 +434,113 @@ jobs:
           path: |
             web/playwright-report
             web/test-results
+publish-product-artifact:
+    name: Assemble and verify Product Host publish artifact
+    needs:
+      - build-and-test
+      - integration-shards
+      - frontend-quality-gates
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj', '**/*.slnx', 'global.json') }}}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Test publish-output validation rules
+        shell: pwsh
+        run: ./scripts/tests/Test-PublishProduct.ps1
+
+      - name: Assemble Product Host publish artifact
+        shell: pwsh
+        run: ./scripts/publish-product.ps1
+
+      - name: Start isolated SQL Server for publish HTTP integration test
+        run: |
+          PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
+          echo "::add-mask::$PW"
+
+          docker run -d \
+            --name retailflow-publish-sql \
+            -e ACCEPT_EULA=Y \
+            -e "MSSQL_SA_PASSWORD=$PW" \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
+          echo "::add-mask::$CONN_TEST"
+          echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
+          echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
+
+          for i in $(seq 1 24); do
+            if docker exec retailflow-publish-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" >/dev/null 2>&1; then
+              echo "SQL Server is ready."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "SQL Server failed to become ready."
+          exit 1
+
+      - name: Restore publish integration tests (locked mode)
+        run: dotnet restore tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj --locked-mode
+
+      - name: Build publish integration tests (Release)
+        run: dotnet build tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj --configuration Release --no-restore
+
+      - name: Verify assembled Product Host over HTTP
+        env:
+          RETAILFLOW_PUBLISH_DIRECTORY: ${{ github.workspace }}/artifacts/publish/RetailFlow.Api
+        run: |
+          dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj \
+            --configuration Release \
+            --no-build \
+            --filter "FullyQualifiedName~PublishedArtifactIntegrationTests" \
+            --results-directory TestResults/PublishArtifact \
+            --logger "trx" \
+            --logger "console;verbosity=normal" \
+            -- xUnit.ParallelizeTestCollections=false
+
+      - name: Upload publish integration test diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publish-artifact-test-diagnostics
+          if-no-files-found: warn
+          path: TestResults/PublishArtifact/**/*.trx
+
+      - name: Upload verified Product Host publish artifact
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: retailflow-product-host-publish-${{ github.sha }}
+          if-no-files-found: error
+          path: artifacts/publish/RetailFlow.Api/
+
+      - name: Stop isolated SQL Server
+        if: always()
+        run: docker rm -f retailflow-publish-sql || true
