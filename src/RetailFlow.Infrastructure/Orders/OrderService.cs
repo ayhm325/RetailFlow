@@ -460,31 +460,31 @@ public sealed class OrderService : IOrderService
         var normalizedKey = idempotencyKey.Trim();
         var requestHash = ComputeRetryRequestHash(storeId, orderId, note);
 
-        var order = await LoadOrderAggregateAsync(storeId, orderId, cancellationToken);
-        if (order is null)
-        {
-            return null;
-        }
-
-        // Replay lookup BEFORE If-Match evaluation (lost-response retry may carry old ETag)
-        var existingAttempt = order.FulfillmentAttempts
-            .SingleOrDefault(a => string.Equals(a.RetryIdempotencyKey, normalizedKey, StringComparison.Ordinal));
-        if (existingAttempt is not null)
-        {
-            if (!string.Equals(existingAttempt.RetryRequestHash, requestHash, StringComparison.Ordinal))
-            {
-                throw new OrderIdempotencyPayloadMismatchException(
-                    "Idempotency-Key was already used with a different delivery retry payload.");
-            }
-
-            return Map(order);
-        }
-
-        EnsureExpectedVersion(order, ifMatch);
-        order.RetryDelivery(actorUserId, "MerchantOwner", _timeProvider.GetUtcNow(), normalizedKey, requestHash);
-
         try
         {
+            var order = await LoadOrderAggregateAsync(storeId, orderId, cancellationToken);
+            if (order is null)
+            {
+                return null;
+            }
+
+            // Replay lookup BEFORE If-Match evaluation (lost-response retry may carry old ETag)
+            var existingAttempt = order.FulfillmentAttempts
+                .SingleOrDefault(a => string.Equals(a.RetryIdempotencyKey, normalizedKey, StringComparison.Ordinal));
+            if (existingAttempt is not null)
+            {
+                if (!string.Equals(existingAttempt.RetryRequestHash, requestHash, StringComparison.Ordinal))
+                {
+                    throw new OrderIdempotencyPayloadMismatchException(
+                        "Idempotency-Key was already used with a different delivery retry payload.");
+                }
+
+                return Map(order);
+            }
+
+            EnsureExpectedVersion(order, ifMatch);
+            order.RetryDelivery(actorUserId, "MerchantOwner", _timeProvider.GetUtcNow(), normalizedKey, requestHash);
+
             await _dbContext.SaveChangesAsync(cancellationToken);
             return Map(order);
         }
@@ -492,15 +492,23 @@ public sealed class OrderService : IOrderService
         {
             _dbContext.ChangeTracker.Clear();
 
-            await using var scope = _scopeFactory.CreateAsyncScope();
-            var freshDb = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
-            var freshOrder = await freshDb.Orders
-                .AsNoTracking()
-                .Include(o => o.Items)
-                .Include(o => o.FulfillmentAttempts)
-                .ThenInclude(a => a.Items)
-                .AsSplitQuery()
-                .SingleOrDefaultAsync(o => o.StoreId == storeId && o.Id == orderId, cancellationToken);
+            Order? freshOrder;
+            try
+            {
+                await using var scope = _scopeFactory.CreateAsyncScope();
+                var freshDb = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                freshOrder = await freshDb.Orders
+                    .AsNoTracking()
+                    .Include(o => o.Items)
+                    .Include(o => o.FulfillmentAttempts)
+                    .ThenInclude(a => a.Items)
+                    .AsSplitQuery()
+                    .SingleOrDefaultAsync(o => o.StoreId == storeId && o.Id == orderId, cancellationToken);
+            }
+            catch (Exception replayEx) when (IsSqlDeadlock(replayEx))
+            {
+                throw new OrderConcurrencyConflictException(orderId, nameof(RetryDeliveryAsync), replayEx);
+            }
 
             if (freshOrder is not null)
             {
