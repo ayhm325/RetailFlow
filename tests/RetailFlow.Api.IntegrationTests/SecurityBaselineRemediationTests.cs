@@ -104,14 +104,16 @@ public sealed class SecurityBaselineRemediationTests : IClassFixture<CatalogSqlT
             builder.UseEnvironment(Environments.Staging);
             builder.ConfigureAppConfiguration((_, config) =>
             {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
+                var values = new Dictionary<string, string?>
                 {
                     ["AllowedHosts"] = "localhost",
                     ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                     ["Email:RequireConfiguredInProduction"] = "false",
                     ["EmailCooldown:FingerprintKeyBase64"] = Convert.ToBase64String(new byte[64]),
                     ["PlatformSecurity:RequireAdminMfa"] = "false"
-                });
+                };
+                TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
+                config.AddInMemoryCollection(values);
             });
         });
 

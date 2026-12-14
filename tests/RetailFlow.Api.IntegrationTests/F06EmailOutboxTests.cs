@@ -1285,6 +1285,7 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
                         ["EmailOutbox:MinimumResponseMilliseconds"] = invalidMs
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
                 builder.ConfigureServices(s =>

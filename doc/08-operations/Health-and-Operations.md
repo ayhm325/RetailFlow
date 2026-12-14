@@ -8,12 +8,13 @@
 
 | Endpoint | ما يفحصه | رمز الاستجابة | Authentication |
 |---|---|---|---|
-| `/health/live` | العملية نفسها (`Predicate = _ => false`) ولا يفحص SQL أو Outbox | `200`؛ `503` فقط إذا تعذر تشغيل endpoint نفسه | عام؛ مستثنى من limiter لأجل liveness |
-| `/health/ready` | الفحوصات الموسومة `ready` (`database` و`email_outbox`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`)، نص status فقط | عام؛ محدود افتراضياً بـ `30/60s` لكل IP ولكل instance |
+| `/health/live` | العملية نفسها (`Predicate = _ => false`) ولا يفحص SQL أو Outbox أو Redis | `200`؛ `503` فقط إذا تعذر تشغيل endpoint نفسه | عام؛ مستثنى من limiter لأجل liveness |
+| `/health/ready` | الفحوصات الموسومة `ready` (`database` و`email_outbox` و`redis_rate_limiter`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`)، نص status فقط | عام؛ محدود افتراضياً بـ `30/60s` لكل IP ولكل instance |
 | `/health/ready/details` | نفس فحوصات `ready` مع JSON تفصيلي (`status`, `totalDurationMs`, `checks[]`, `description`, `data`) | `200` (`Healthy`/`Degraded`)، `503` (`Unhealthy`) | `PlatformAdmin` policy؛ MFA مطلوبة خارج Development |
 
 - **`DatabaseReadinessHealthCheck` (`database`, `failureStatus: Unhealthy`, timeout `5s`):** يتحقق من `Database.CanConnectAsync` (يعيد `Unhealthy` عند الفشل)، وإذا كان المزود SQL Server يفحص `Database.GetPendingMigrationsAsync` ويعيد `Degraded` مع `pendingMigrationsCount` عند وجود migrations معلقة.
 - **`EmailOutboxHealthCheck` (`email_outbox`, `failureStatus: Degraded`, timeout `5s`):** يفحص `EmailOutboxMessages` ويعيد `Degraded` (مع `stalePendingCount` و`deadLetterCount`) إذا وُجدت رسائل `Pending` أقدم من `15` دقيقة أو رسائل `DeadLettered`.
+- **`RedisRateLimiterHealthCheck` (`redis_rate_limiter`, `failureStatus: Unhealthy`, timeout `5s`):** في `Development` عند تفعيل `InMemoryAccountRateLimiter` يعيد `Healthy`؛ أما خارج `Development` (أو عند تفعيل Redis) فيتحقق من `IsConnected` وينفذ `PING` محدود المهلة، ويعيد `Unhealthy` (`503`) عند الانقطاع أو الفشل أو انتهاء المهلة دون كشف سلسلة الاتصال.
 
 ## 2. مخطط الصحة والمراقبة والتدقيق
 
@@ -28,6 +29,7 @@ flowchart LR
     Pipeline --> Ready["/health/ready & /health/ready/details"]
     Ready --> DB["DatabaseReadinessHealthCheck (CanConnect + PendingMigrations)"]
     Ready --> Outbox["EmailOutboxHealthCheck (StalePending > 15m / DeadLettered)"]
+    Ready --> Redis["RedisRateLimiterHealthCheck (IsConnected + Bounded PING)"]
 
     Pipeline --> Audit["Structured Audit Loggers"]
     Audit --> AM["RetailFlow.Audit.Merchant (MerchantEndpoints)"]

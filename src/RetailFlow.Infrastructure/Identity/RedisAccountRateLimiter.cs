@@ -160,6 +160,29 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
         return Convert.ToHexString(hash)[..24];
     }
 
+    public async Task<(bool IsReady, string Reason)> CheckConnectivityAsync(CancellationToken cancellationToken)
+    {
+        if (_multiplexer is null || !_multiplexer.IsConnected)
+        {
+            return (false, "Redis rate limiter multiplexer is disconnected.");
+        }
+
+        try
+        {
+            var db = _multiplexer.GetDatabase();
+            await db.PingAsync().WaitAsync(cancellationToken);
+            return (true, "Redis rate limiter connection succeeded.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return (false, "Redis rate limiter connectivity check timed out or was cancelled.");
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            return (false, "Redis rate limiter connectivity check failed.");
+        }
+    }
+
     public void Dispose()
     {
         if (_ownsMultiplexer)

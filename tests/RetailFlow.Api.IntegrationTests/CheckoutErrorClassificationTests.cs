@@ -43,12 +43,13 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
                         ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                        ["Email:RequireConfiguredInProduction"] = "false",
-                        ["RateLimiting:UseRedis"] = "false"
+                        ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
 
                 if (configureServices is not null)
                 {

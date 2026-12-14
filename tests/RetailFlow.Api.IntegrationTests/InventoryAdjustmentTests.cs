@@ -373,12 +373,13 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                             ["AllowedHosts"] = "localhost",
                             ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                            ["Email:RequireConfiguredInProduction"] = "false",
-                            ["RateLimiting:UseRedis"] = "false"
+                            ["Email:RequireConfiguredInProduction"] = "false"
                         };
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                        TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                         config.AddInMemoryCollection(values);
                     });
+                    TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
                     builder.ConfigureServices(services =>
                     {
                         var apiInterceptor = new CompetingUpdateInterceptor(async ct =>

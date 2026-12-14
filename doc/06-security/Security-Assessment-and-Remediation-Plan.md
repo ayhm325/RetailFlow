@@ -120,12 +120,11 @@
 
 - **الأولوية:** P1
 - **النوع:** Design Improvement + Verification Gap
-- **المواقع:** ProductHostExtensions.cs (GlobalLimiter)، RedisAccountRateLimiter.cs، DependencyInjection.cs
-- **الموجود:** Account-level limiter يستخدم Redis وLua مع fail-closed عند انقطاع Redis خارج Development. كما يوجد Global IP limiter مبني على ASP.NET Core PartitionedRateLimiter.
+- **المواقع:** ProductHostExtensions.cs (GlobalLimiter, RedisRateLimiterHealthCheck)، RedisAccountRateLimiter.cs، DependencyInjection.cs
+- **الموجود (`REDIS-WP-01`):** Account-level limiter يفرض Redis و`HmacKeyBase64` وسلسلة اتصال صالحة في `Staging` و`Production` وأي بيئة غير `Development` (`ValidateOnStart()`، مع حظر `RateLimiting:UseRedis=false` ومنع fallback إلى `InMemoryAccountRateLimiter`)، مع fail-closed (`503`) عند انقطاع Redis و`AbortOnConnectFail=false` لإعادة الاتصال، وإضافة `RedisRateLimiterHealthCheck` (`redis_rate_limiter` موسوم `ready`) على `/health/ready` مع بقاء `/health/live` مستقلاً. كما يوجد Global IP limiter مبني على ASP.NET Core PartitionedRateLimiter.
 - **الناقص:**
   - GlobalLimiter الحالي in-memory داخل كل API process؛ لذلك الحصة العامة لكل IP لا تُجمع تلقائيًا بين عدة Instances.
-  - لا يوجد دليل في run الأخير على اختبار Redis حي مشترك بين عدة Instances أو فشل/تعافي Redis.
-  - Health checks الظاهرة تسجل Database وEmail Outbox؛ لا يظهر فحص Redis ضمن readiness checks.
+  - لا يوجد دليل على اختبار خادم Redis حي مشترك بين عدة Instances (تم التحقق محليًا من `27/27` في `SecCode03RateLimitingTests`، مع محاكاة `PING`/Reconnect عبر `DispatchProxy`).
 - **سيناريو الخطر:** مع Scale-out قد يحصل العميل على حصة IP منفصلة في كل Instance، فتزيد الحصة الفعلية مع عدد النسخ. كما قد يبقى Redis dependency degraded غير واضح للمشغلين إذا لم توجد metrics/alerts مناسبة.
 - **خطة الإصلاح:**
   1. إضافة integration environment يحتوي على Redis فعلي (Container/managed test service) ونسختين على الأقل من Product Host.

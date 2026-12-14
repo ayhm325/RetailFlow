@@ -50,6 +50,7 @@ public sealed class PublishedArtifactIntegrationTests : IClassFixture<CatalogSql
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
             });

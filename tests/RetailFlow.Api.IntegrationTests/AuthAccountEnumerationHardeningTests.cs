@@ -54,13 +54,14 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["PlatformSecurity:RequireAdminMfa"] = requireAdminMfa ? "true" : "false",
-                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = "5000",
                         ["RateLimiting:AuthPermitLimit"] = "5000"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
             });
     }
 

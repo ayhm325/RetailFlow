@@ -58,13 +58,14 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
-                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = "500",
                         ["RateLimiting:AuthPermitLimit"] = "500"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
             });
     }
 

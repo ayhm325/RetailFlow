@@ -46,14 +46,14 @@
 |---|---|---|
 | `RateLimiting:AccountAuthPermitLimit` | `10` | حد محاولات المصادقة لكل حساب+IP (`>= 1`) |
 | `RateLimiting:AccountGlobalPermitLimit` | `30` | الحد العام لكل حساب عبر جميع IPs (`>= 1`) |
-| `RateLimiting:HmacKeyBase64` | اختياري في `Development`؛ **إلزامي** خارج `Development` عند ضبط `RedisConnectionString` | مفتاح HMAC-SHA256 بترميز Base64 (`>= 32` بايت) لتسمية مفاتيح الحصص؛ إذا غاب في `Development` يُولّد مفتاح عشوائي عند التشغيل |
-| `RateLimiting:UseRedis` | `false` في `AccountRateLimitingOptions` (انظر سلوك الاختيار أدناه) | يتحكم في اختيار `RedisAccountRateLimiter` مقابل `InMemoryAccountRateLimiter` |
-| `RateLimiting:RedisConnectionString` (أو `ConnectionStrings:Redis`) | غير محدد | سلسلة اتصال Redis؛ تُقرأ من `RateLimiting:RedisConnectionString` ثم `ConnectionStrings:Redis` |
+| `RateLimiting:HmacKeyBase64` | اختياري في `Development`؛ **إلزامي** خارج `Development` (`Staging`/`Production`/غيرها) | مفتاح HMAC-SHA256 بترميز Base64 (`>= 32` بايت) لتسمية مفاتيح الحصص؛ إذا غاب في `Development` يُولّد مفتاح عشوائي عند التشغيل |
+| `RateLimiting:UseRedis` | `false` افتراضياً في `Development`؛ **ممنوع تعطيله** خارج `Development` | يتحكم في اختيار `RedisAccountRateLimiter` مقابل `InMemoryAccountRateLimiter`؛ أي قيمة `"false"` خارج `Development` تفشل التحقق عند الإقلاع (`ValidateOnStart()`) |
+| `RateLimiting:RedisConnectionString` (أو `ConnectionStrings:Redis`) | اختياري في `Development`؛ **إلزامي** خارج `Development` | سلسلة اتصال Redis؛ تُقرأ من `RateLimiting:RedisConnectionString` ثم `ConnectionStrings:Redis` ويُتحقق من صيغتها عبر `ConfigurationOptions.Parse()` عند الإقلاع دون كشف الأسرار |
 
-**آلية اختيار المحدّد في `DependencyInjection.cs`:**
-- إذا كان `RateLimiting:UseRedis` مضبوطاً صراحة إلى `"false"`, يستخدم `InMemoryAccountRateLimiter`.
-- خارج `Development` (بما فيها `Production`)، يستخدم `RedisAccountRateLimiter` افتراضياً ما لم يُعطل صراحة بـ `"false"`. وعند عدم اتصال Redis يفشل بشكل مغلق (`RateLimitServiceUnavailableException`).
-- في `Development`، يستخدم `InMemoryAccountRateLimiter` ما لم يكن `RateLimiting:UseRedis=true` أو وُجدت سلسلة اتصال Redis.
+**آلية اختيار المحدّد في `DependencyInjection.cs` (`REDIS-WP-01`):**
+- **خارج `Development` (`Staging`, `Production`, وأي بيئة غير `Development`):** `RedisAccountRateLimiter` إلزامي ولا يُسمح إطلاقاً بـ `InMemoryAccountRateLimiter`. يفشل الإقلاع إذا كان `RateLimiting:UseRedis=false` أو غابت/تعطلت صيغة سلسلة اتصال Redis أو غاب `RateLimiting:HmacKeyBase64`. يُستخدم `AbortOnConnectFail=false` لإعادة الاتصال التلقائي، ويفشل التشغيل مغلقاً (`503 rate_limit_unavailable`) عند انقطاع Redis.
+- **في `Development`:** يُستخدم `InMemoryAccountRateLimiter` ما لم يكن `RateLimiting:UseRedis=true` أو وُجدت سلسلة اتصال Redis (مع إمكانية التعطيل الصريح عبر `RateLimiting:UseRedis=false`).
+- *(ملاحظة معمارية: `GlobalLimiter` HTTP في `ProductHostExtensions.cs` يظل `PartitionedRateLimiter` في الذاكرة لكل Instance.)*
 
 ## 4. Breached Password Check (`BreachedPassword` / HIBP)
 

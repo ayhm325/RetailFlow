@@ -46,14 +46,15 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
-                        ["RateLimiting:UseRedis"] = "false",
                         ["RateLimiting:PermitLimit"] = permitLimit.ToString(),
                         ["RateLimiting:AuthPermitLimit"] = authPermitLimit.ToString(),
                         ["RateLimiting:WindowSeconds"] = "60"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
             });
     }
 
