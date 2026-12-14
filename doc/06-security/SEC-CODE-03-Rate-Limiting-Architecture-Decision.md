@@ -9,7 +9,7 @@
 **Base SHA (`origin/main`):** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9`\
 **Current HEAD SHA:** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9` *(يضم تعديلات `REDIS-WP-01` غير الملتزم بها في شجرة العمل)*\
 **تاريخ التحديث:** `2026-12-14` (`REDIS-WP-01`)\
-**الحالة:** **`REDIS-WP-01: CLOSED — APPROVED` (`APPROVED — IMPLEMENTATION AND INDEPENDENT REVIEW COMPLETE`) | Live Multi-Instance Redis Verification: Pending** *(تم فرض Redis وإلغاء fallback إلى InMemory في كل بيئة خارج `Development` في `DependencyInjection.cs`، وإضافة `RedisRateLimiterHealthCheck` على `/health/ready`، وفصل `TestRedisConfigurationHelper`، واجتياز المراجعة المستقلة `APPROVED`؛ بينما لم يُختبر خادم Redis حي متعدد الـ Instances، ويظل `GlobalLimiter` محلياً لكل Instance، وتبقى `KnownProxies` وEdge/WAF مؤجلة للنشر).*
+**الحالة:** **`REDIS-WP-01: CLOSED — APPROVED` | `WP-02: CLOSED — CI VERIFIED`** *(تم التحقق من Redis حي ومشاركة الحصة بين مضيفي اختبار مستقلين داخل العملية نفسها، واختبار outage/recovery، وإضافة LiveRedis إلى CI. لم يُثبت ذلك نشرًا متعدد العمليات/العُقد أو توزيع `GlobalLimiter`؛ وتبقى `KnownProxies` وEdge/WAF واختبارات الحمل أعمالًا تشغيلية منفصلة).*
 
 ---
 
@@ -24,7 +24,7 @@
      - `Development`: يُسمح باستخدام `InMemoryAccountRateLimiter` وفق الإعدادات المعتمدة، ويمكن تفعيل Redis صراحةً عبر `RateLimiting:UseRedis=true` أو تزويد سلسلة اتصال.
      - كل بيئة خارج `Development` (`Staging`، `Production`، وأي بيئة أخرى): **Redis إلزامي** و**لا يُسمح باستخدام `InMemoryAccountRateLimiter`**؛ يفشل الإقلاع (`ValidateOnStart()`) إذا ضُبط `RateLimiting:UseRedis=false` أو غابت/تعطلت صيغة سلسلة الاتصال (`RateLimiting:RedisConnectionString` / `ConnectionStrings:Redis`) أو غاب `RateLimiting:HmacKeyBase64` (`>= 32` بايت Base64).
    - **دورة حياة الاتصال والجاهزية (`RedisRateLimiterHealthCheck`):** يُسجّل `ConnectionMultiplexer` كـ singleton مشترك مع `AbortOnConnectFail = false` لإعادة الاتصال التلقائي دون إعادة تشغيل؛ وتفشل نقاط `/health/ready` و`/health/ready/details` (`503 Unhealthy`) إذا كان المجمّع مفصولاً أو فشل `PING` المحدود زمنياً، بينما يبقى `/health/live` مستقلاً عن Redis.
-   - **حدود التحقق الحالي:** اختبارات `PING`/Reconnect في `SecCode03RateLimitingTests` تعتمد على واجهة محاكاة (`DispatchProxy` لـ `IConnectionMultiplexer`/`IDatabase`) وليست Redis integration tests حقيقية؛ **ولم يُختبر خادم Redis حي أو Multi-instance فعلي** (هذه القيود لا تزال مفتوحة). كما يظل `GlobalLimiter` في `ProductHostExtensions.cs` محلياً لكل Instance (`In-Memory`).
+   - **حدود التحقق:** بالإضافة إلى اختبارات المحاكاة، أُضيفت اختبارات تكامل فعلية مع Redis حي (`LiveRedisRateLimitingTests` و`LiveRedisOutageAndRecoveryTests`). اختبارات المضيفين المستقلين تستخدم `WebApplicationFactory` منفصلًا وDI providers وmultiplexers منفصلة مع Redis مشترك؛ لكنها تعمل داخل العملية المحلية نفسها، ولا تثبت نشرًا متعدد العمليات أو عقد إنتاجية. يظل `GlobalLimiter` في `ProductHostExtensions.cs` محليًا لكل عملية/Instance (`In-Memory`).
 2. **IP-Based Fixed Window Rate Limiter** ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs)):
    - `PartitionedRateLimiter` في الذاكرة لكل App Instance.
    - `PermitLimit = 120`، `AuthPermitLimit = 20`، `WindowSeconds = 60`، `QueueLimit = 0`.
@@ -124,7 +124,7 @@
 
 ### ب. حالة التنفيذ والتحقق المتبقية (Implementation & Verification Status)
 - **منفذ في الكود (`REDIS-WP-01`):** `RedisAccountRateLimiter` (`StackExchange.Redis` `3.5.0`، سكربت Lua ذري لنافذة منزلقة مع TTL، مفاتيح `HMAC-SHA256`، `Retry-After`، فشل مغلق `503`، `AbortOnConnectFail=false` لإعادة الاتصال التلقائي)، وفرض Redis و`HmacKeyBase64` ومنع `UseRedis=false` في `Staging`/`Production`/غير `Development` عبر `AccountRateLimitingOptionsValidator`، و`RedisRateLimiterHealthCheck` ضمن `/health/ready` (`/health/live` معفى)؛ و`InMemoryAccountRateLimiter` محصور بـ `Development` (وبالاختبارات المعزولة عبر `UseInMemoryRateLimiterForTestOnly` في مشروع الاختبارات فقط).
-- **معلق للتحقق التشغيلي والقيود المتبقية:** (1) اختبار خادم Redis حي متعدد الـ Instances (`Cross-instance enforcement`)؛ (2) `GlobalLimiter` (`PartitionedRateLimiter`) في `ProductHostExtensions.cs` ما زال محلياً لكل Instance (`In-Memory`) ويُتابَع كقرار منفصل؛ (3) ضبط `KnownProxies`/`KnownNetworks` في بيئة الاستضافة؛ (4) طبقة Edge/CDN/WAF؛ (5) اختبارات الحمل `P95`/`P99` و`GAP-018` وتدوير مفاتيح `HMAC`.
+- **معلق للتحقق التشغيلي والقيود المتبقية:** (1) التحقق في نشر فعلي متعدد العمليات/العُقد، إذ إن اختبارات المضيفين المستقلين نُفذت داخل عملية الاختبار نفسها؛ (2) `GlobalLimiter` (`PartitionedRateLimiter`) في `ProductHostExtensions.cs` ما زال محليًا لكل عملية/Instance (`In-Memory`) ويُتابع كقرار منفصل؛ (3) ضبط `KnownProxies`/`KnownNetworks` في بيئة الاستضافة؛ (4) طبقة Edge/CDN/WAF؛ (5) اختبارات الحمل `P95`/`P99` و`GAP-018` وتدوير مفاتيح `HMAC`.
 
 ---
 
@@ -159,11 +159,56 @@
 8. إبقاء `GlobalLimiter` في `ProductHostExtensions.cs` محلياً لكل Instance (`per-instance`) دون تعديل.
 
 ### د. القيود المتبقية كأعمال تحقق مستقبلية (Explicit Remaining Limitations)
-- لم يُنفذ أي تحقق تكاملي على خادم Redis حي (`Live Redis server`).
-- لم يُنفذ أي تحقق فعلي لتحديد المعدل الموزع عبر عدة نسخ (`Multi-instance`).
-- يظل `GlobalLimiter` محلياً على مستوى العملية/النسخة (`process-local / per-instance`).
+- تم التحقق من خادم Redis حي محليًا، ومن مشاركة الحصة بين مضيفي اختبار مستقلين يستخدمان Redis مشتركًا. لم يُثبت ذلك نشرًا متعدد العمليات/العُقد أو بيئة إنتاجية.
+- يظل `GlobalLimiter` محليًا على مستوى العملية/النسخة (`process-local / per-instance`).
+- تبقى `KnownProxies`/`KnownNetworks` وEdge/CDN/WAF واختبارات الحمل وقياس `P95`/`P99` وتدوير مفاتيح HMAC ضمن الأعمال التشغيلية المنفصلة.
 
 ### هـ. حدود الإغلاق (Closure Boundaries)
-- التعديلات المعتمدة في شجرة العمل ما زالت غير ملتزم بها (`uncommitted`).
-- لم يتم إنشاء أي `commit`، ولم يُنفذ أي `push` أو `Pull Request` أو `merge` أو نشر (`deployment`).
-- يُغلق `REDIS-WP-01` ضمن نطاق التنفيذ والمراجعة المستقلة المعتمد فقط؛ وتبقى اختبارات Redis الحي وMulti-instance عملاً مستقبلياً منفصلاً.
+- أُنشئت commits ودُفعت إلى الفرع `feature/redis-wp-01-distributed-rate-limiting`؛ ويُجهز Pull Request للمراجعة مقابل `main`.
+- لا يعني الإغلاق تنفيذ `merge` أو نشر (`deployment`)؛ كلاهما خارج النطاق ويحتاج موافقة مستقلة.
+- يُغلق `REDIS-WP-01` و`WP-02` ضمن نطاق التنفيذ والاختبارات وCI الموثق فقط؛ ولا يمثل ذلك اعتمادًا تشغيليًا للإنتاج أو إغلاق القيود المذكورة أعلاه.
+
+
+---
+
+## 8. سجل إغلاق WP-02 — Live Redis Integration & CI Verification
+
+### أ. النطاق والحالة
+- **Work Package:** `WP-02 — Live Redis Integration, Multi-Host Verification, Outage/Recovery & CI`
+- **Status:** `CLOSED — CI VERIFIED`
+- **Branch:** `feature/redis-wp-01-distributed-rate-limiting`
+- **Final implementation commit at CI verification:** `7a21a93775da5c1f35bfcb7c1296b89a8aa1cee3`
+- **GitHub Actions:** [RetailFlow CI — Run #292](https://github.com/ayhm325/RetailFlow/actions/runs/49183298568)
+- **Workflow result:** `completed / success` (2026-12-14).
+
+### ب. مراحل التنفيذ والتحقق
+1. **Phase 2.1 — Live Redis integration:** اختبارات فعلية ضد Redis 8 للتحقق من اتصال Redis وLua/key TTL وسلوك الحصص و429/Retry-After ومسار Login.
+2. **Phase 2.2 — Two independent hosts:** مضيفان مستقلان عبر `WebApplicationFactory`، مع DI providers وRedis multiplexers منفصلة وRedis مشترك؛ تم التحقق من مشاركة الحصة في الاتجاهين. القيد: المضيفان داخل عملية اختبار واحدة، وليس عمليتين/حاويتين منفصلتين.
+3. **Phase 2.3 — Outage/recovery/readiness:** إيقاف وإعادة تشغيل حاوية Redis نفسها، والتحقق من `/health/ready` و`/health/live` وسلوك Login أثناء الانقطاع وبعد التعافي، دون InMemory fallback خارج Development.
+4. **Phase 2.4 — CI integration:** إضافة وظيفة CI مخصصة لـ Live Redis مع Redis 8 مثبت بالـ digest وSQL Server، وتشغيل اختبارات Redis الحية السبعة وجمع diagnostics.
+
+### ج. أدلة CI النهائية — Run #292
+- **Commit:** `7a21a93775da5c1f35bfcb7c1296b89a8aa1cee3`
+- **SQL Integration Shard 1:** Success.
+- **SQL Integration Shard 2:** Success.
+- **SQL Integration Shard 3:** Success — يتضمن إصلاح إعداد Redis في `EmailHardeningTests.CreateProductionEmailFactory`.
+- **Redis Integration (Redis 8 & SQL Server 2022):** Success — LiveRedis tests.
+- **Build, SQL Integration & Playwright E2E:** Success.
+- **Frontend Quality Gates (React / TypeScript):** Success.
+- **Windows PowerShell 5.1 publish compatibility:** Success.
+- **Assemble and verify Product Host publish artifact:** Success.
+- **Frontend Browser E2E & Axe-Core:** Skipped by workflow; not counted as a successful executed job.
+- **Overall workflow conclusion:** `success`.
+
+### د. إصلاح اختبار Production factory
+- **Root cause:** `EmailHardeningTests.CreateProductionEmailFactory` كان يضبط بيئة Production وشهادة الاختبار لكنه لا يمرر إعداد Redis المطلوب من `ValidateOnStart()`.
+- **Minimal fix:** استدعاء `TestRedisConfigurationHelper.ApplyTestRedisConfig(values)` بعد `TestDataProtectionCertHelper.ApplyTestCertificate(values)`.
+- **Changed file:** `tests/RetailFlow.Api.IntegrationTests/EmailHardeningTests.cs` فقط في commit الإصلاح.
+- **Local evidence:** `TestB` و`TestI` نجحا منفصلين؛ `LiveRedis` = `7/7`؛ WP-01 regression = `31/31`; Release build = `0 warnings / 0 errors`.
+- **Local-only caveat:** تشغيل Shard 3 محليًا أعطى `199/200` بسبب `TestC_DevelopmentWithoutSmtp_StartsAndSkipsSafely` وتأثير `Email:SmtpHost` الموجود في user-secrets على جهاز المطور. لم يُخفَ هذا الفشل أو يُعطل الاختبار؛ CI Shard 3 نجح بالكامل في Run #292.
+
+### هـ. حدود هذا الإغلاق
+- لا يثبت Run #292 نشرًا إنتاجيًا أو توزيعًا عبر عمليات/عُقد فعلية.
+- لا يحول `GlobalLimiter` المحلي إلى limiter موزع.
+- لا يغلق أعمال Edge/CDN/WAF أو `KnownProxies` أو اختبارات الأداء والحمل.
+- لا يوجد Merge أو Deployment ضمن هذا السجل.
