@@ -138,6 +138,20 @@ test.describe('Merchant MFA End-to-End Flow', () => {
         return;
       }
 
+      if (url.includes('/catalog/categories')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ categories: [] }),
+        });
+        return;
+      }
+
+      if (url.includes('/catalog/brands')) {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        return;
+      }
+
       if (url.includes('/merchant/')) {
         await route.fulfill({
           status: 200,

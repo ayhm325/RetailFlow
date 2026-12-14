@@ -35,6 +35,8 @@
 - **ملفات `tests/`:**
   - `RetailFlow.Domain.UnitTests`: `9` ملفات (`59` اختباراً)
   - `RetailFlow.Api.IntegrationTests`: `64` ملفاً (بما فيها `PublishedArtifactIntegrationTests.cs`؛ `545` اختبار شرائح + `1` اختبار `PublishedArtifactIntegrationTests`)
+  - `RetailFlow.E2E.Seeder` *(مضاف محلياً في `WP-QA-01`، خارج `RetailFlow.slnx`)*: `3` ملفات (`RetailFlow.E2E.Seeder.csproj`, `E2EDatabaseGuard.cs` بـ `7/7` اختبارات ذاتية، `Program.cs`) لبذر قواعد بيانات E2E المعزولة فقط (`RetailFlowE2E*` / `RetailFlowTest_<32-hex>` على loopback).
+  - `web/e2e/`: أضيف `e2e-env.ts` و`e2e-env.test.ts` (`10/10` اختبارات `node:test`) مع حراس رفض الإنتاج وبيئة معزولة.
 - **الحزم الأساسية (`*.csproj`):**
   - `RetailFlow.Api`: `Microsoft.AspNetCore.OpenApi` (`10.0.16`), `Microsoft.EntityFrameworkCore.Design` (`10.0.16`)
   - `RetailFlow.Infrastructure`: `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` (`10.0.16`), `Microsoft.AspNetCore.Identity.EntityFrameworkCore` (`10.0.16`), `Microsoft.EntityFrameworkCore.SqlServer` (`10.0.16`), `StackExchange.Redis` (`3.5.0`)
@@ -53,7 +55,8 @@ src/
 
 tests/
 ├── RetailFlow.Api.IntegrationTests/
-└── RetailFlow.Domain.UnitTests/
+├── RetailFlow.Domain.UnitTests/
+└── RetailFlow.E2E.Seeder/     # Isolated E2E seed CLI & E2EDatabaseGuard (WP-QA-01)
 
 experiments/
 ├── IdentitySpike/             # Separate ASP.NET Core Identity experiment
@@ -73,6 +76,7 @@ experiments/
   - `Build, SQL Integration & Playwright E2E`: ناجح (`2m 52s`، `0` ثغرات NuGet، `59/59` Domain Unit Tests، واختبارات `IdentitySpike` و`SessionTransportSpike`).
   - `SQL Integration Shard 1` / `Shard 2` / `Shard 3`: جميعها ناجحة (`5m 7s`, `4m 27s`, `7m 27s`) تغطي `545/545` اختبار تكامل على SQL Server 2022.
   - `Frontend Quality Gates`: ناجح (`49s` — `typecheck`, `eslint`, `vitest`, `vite build`).
+  - **تحقق `WP-QA-01` المحلي (`2026-12-14` على `main` @ `addf6f6` + تعديلات محلية غير ملتزمة):** `typecheck`، `eslint`، `e2e-env.test.ts` (`10/10`)، Vitest (`47/47` ملفات، `182/182` اختباراً)، `E2EDatabaseGuard --self-test` (`7/7`)، والاختبار الكامل المعزول Playwright E2E + Axe-Core على Product Host في وضع `Production` مع LocalDB مؤقت وRedis 8 (`20/20` ناجح، `0` فاشل، `0` متخطى). التحقق في GitHub Actions للـ `frontend-e2e` المحدث معلق حتى فتح PR/Push.
   - **ملاحظة Redis:** خادم Redis حي غير متوفر في runner الـ CI الافتراضي؛ تم التحقق من سلوك fail-closed (`503`) وسكربت Lua برمجياً واختبارياً في `SecCode03RateLimitingTests`.
 
 ## حدود الفحص

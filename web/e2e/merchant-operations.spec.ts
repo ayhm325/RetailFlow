@@ -1,10 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { computeTotp, getMerchantE2EConfig } from './e2e-env.ts';
 
-const STORE_SLUG = process.env.E2E_STORE_SLUG ?? 'cedar';
-const MERCHANT_EMAIL = process.env.E2E_MERCHANT_EMAIL ?? '';
-const MERCHANT_PASSWORD = process.env.E2E_MERCHANT_PASSWORD ?? '';
-const STORE_B_SLUG = process.env.E2E_STORE_B_SLUG ?? '';
+const MERCHANT_CONFIG = getMerchantE2EConfig();
+const STORE_SLUG = MERCHANT_CONFIG.storeSlug;
+const MERCHANT_EMAIL = MERCHANT_CONFIG.email;
+const MERCHANT_PASSWORD = MERCHANT_CONFIG.password;
+const STORE_B_SLUG = MERCHANT_CONFIG.storeBSlug;
 
 interface CspViolation {
   violatedDirective: string;
@@ -56,20 +58,85 @@ async function attachRuntimeMonitors(page: Page) {
   };
 }
 
+let enrolledTotpSecret: string | null = null;
+let lastTotpStepUsed = -1;
+
+async function nextFreshTotp(secret: string): Promise<string> {
+  const currentStep = Math.floor(Date.now() / 1000 / 30);
+  const targetStep = currentStep <= lastTotpStepUsed ? lastTotpStepUsed + 1 : currentStep;
+
+  // TotpCryptoHelper.AllowedTimeStepDrift is 1; wait if targetStep would be > currentStep + 1.
+  while (Math.floor(Date.now() / 1000 / 30) < targetStep - 1) {
+    const nextWindowMs = (targetStep - 1) * 30 * 1000;
+    const waitMs = Math.max(100, nextWindowMs - Date.now() + 50);
+    await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 5_000)));
+  }
+
+  lastTotpStepUsed = targetStep;
+  return computeTotp(secret, targetStep * 30 * 1000);
+}
+
 async function loginAsMerchant(page: Page) {
   await page.goto(`/s/${STORE_SLUG}/auth`);
   await page.locator('#loginEmail').fill(MERCHANT_EMAIL);
   await page.locator('#loginPassword').fill(MERCHANT_PASSWORD);
   await page.locator('form button[type="submit"]').first().click();
-  await page.waitForURL(`**/s/${STORE_SLUG}`);
+
+  const enrollInput = page.locator('#enroll-totp-0');
+  const verifyInput = page.locator('#verify-totp-0');
+  const dashboardOrStoreUrl = new RegExp(`/s/${STORE_SLUG}(?:/merchant/overview)?/?$`);
+
+  await Promise.race([
+    enrollInput.waitFor({ state: 'visible', timeout: 15_000 }),
+    verifyInput.waitFor({ state: 'visible', timeout: 15_000 }),
+    page.waitForURL(dashboardOrStoreUrl, { timeout: 15_000 }),
+  ]);
+
+  if (await enrollInput.isVisible()) {
+    const manualKeyLocator = page
+      .locator('p')
+      .filter({ hasText: /^[a-z2-7]{4}(?:\s+[a-z2-7]{4})+$/i })
+      .first();
+    await manualKeyLocator.waitFor({ state: 'visible', timeout: 15_000 });
+    const manualKeyText = await manualKeyLocator.textContent();
+    const cleanedSecret = (manualKeyText ?? '').replace(/\s+/g, '').trim();
+    if (!cleanedSecret) {
+      throw new Error('Merchant MFA enrollment screen did not render a manual TOTP key.');
+    }
+    enrolledTotpSecret = cleanedSecret;
+    await enrollInput.fill(await nextFreshTotp(cleanedSecret));
+    await page.locator('form button[type="submit"]').first().click();
+
+    const ackCheckbox = page.getByRole('checkbox');
+    await ackCheckbox.waitFor({ state: 'visible', timeout: 15_000 });
+    await ackCheckbox.check();
+    await page
+      .getByRole('button', { name: /Continue to Merchant Dashboard|المتابعة إلى لوحة التاجر/i })
+      .click();
+    await page.waitForURL(dashboardOrStoreUrl, { timeout: 15_000 });
+    return;
+  }
+
+  if (await verifyInput.isVisible()) {
+    const secret = enrolledTotpSecret ?? MERCHANT_CONFIG.totpSecret;
+    if (!secret) {
+      throw new Error(
+        'Merchant MFA challenge appeared, but no TOTP secret is available.',
+      );
+    }
+    await verifyInput.fill(await nextFreshTotp(secret));
+    await page.locator('form button[type="submit"]').first().click();
+    await page.waitForURL(dashboardOrStoreUrl, { timeout: 15_000 });
+  }
 }
 
 test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery', () => {
-  test.skip(!MERCHANT_EMAIL || !MERCHANT_PASSWORD, 'Requires live Product Host E2E credentials');
+  test.describe.configure({ mode: 'serial' });
 
   test('serves per-request CSP nonce without unsafe-inline and runs Radix Dialog & Select with 0 CSP violations', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const monitors = await attachRuntimeMonitors(page);
 
     const docResponse = await page.goto(`/s/${STORE_SLUG}/merchant/products`);
@@ -100,8 +167,7 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
     await expect(dialog).toBeHidden();
     await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
     await expect(dialog).toHaveCount(0);
-    const activeTag = await page.evaluate(() => document.activeElement?.tagName + ':' + document.activeElement?.textContent?.trim());
-    expect(activeTag).toMatch(/BUTTON:.*(New Category|تصنيف جديد)/i);
+    await expect(newCatBtn).toBeFocused();
 
     // Open Radix Select on Products page, verify Escape + focus return
     await page.goto(`/s/${STORE_SLUG}/merchant/products`);
@@ -181,7 +247,6 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
   test('displays tenant-mismatch recovery banner when navigating from Store A to Store B', async ({
     page,
   }) => {
-    test.skip(!STORE_B_SLUG, 'Requires E2E_STORE_B_SLUG');
     const monitors = await attachRuntimeMonitors(page);
     await loginAsMerchant(page);
 
@@ -195,6 +260,7 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
   test('audits public Storefront, Store Auth, and Platform Console with axe-core in RTL & LTR', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const monitors = await attachRuntimeMonitors(page);
     const publicRoutes = [`/s/${STORE_SLUG}`, `/s/${STORE_SLUG}/auth`, '/platform'] as const;
 

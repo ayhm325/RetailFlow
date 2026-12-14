@@ -535,6 +535,15 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
     }
 
     [Fact]
+    public async Task Concurrent_Retry_WithDifferentIdempotencyKeys_UnderRepeatedContention_NeverLeaksTransientSqlException()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            await Concurrent_Retry_WithDifferentIdempotencyKeys_ProducesSingleActiveAttempt();
+        }
+    }
+
+    [Fact]
     public async Task RetryLimit_AllowsThreePhysicalDispatches_AndRejectsFourth_ViaApi()
     {
         var (storeId, slug, prodAId, prodBId, zoneId, merch, cust) = await SetupStoreAndClientsAsync(10, 10);

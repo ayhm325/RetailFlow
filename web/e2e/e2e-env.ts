@@ -1,0 +1,142 @@
+import { createHmac } from 'node:crypto';
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const PRODUCTION_HOST_PATTERNS = [
+  /(^|\.)prod(uction)?\./i,
+  /\.retailflow\./i,
+  /^retailflow\.com$/i,
+];
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function requireEnvVar(
+  name: string,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const value = env[name]?.trim();
+  if (!value) {
+    throw new Error(
+      `Missing required E2E environment variable: ${name}. Refusing to skip or fall back to hardcoded defaults.`,
+    );
+  }
+  return value;
+}
+
+export function resolveE2EBaseUrl(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const isCi = env.CI === 'true';
+  const raw = env.PLAYWRIGHT_BASE_URL?.trim();
+
+  if (!raw) {
+    if (isCi) {
+      throw new Error(
+        'PLAYWRIGHT_BASE_URL is required in CI and must not fall back to a default URL.',
+      );
+    }
+    return 'https://localhost:56062';
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Invalid PLAYWRIGHT_BASE_URL: "${raw}".`);
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(
+      `Unsupported PLAYWRIGHT_BASE_URL protocol "${parsed.protocol}". Expected https: or http:.`,
+    );
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  const isLoopback = LOOPBACK_HOSTS.has(hostname);
+
+  if (PRODUCTION_HOST_PATTERNS.some(pattern => pattern.test(hostname))) {
+    throw new Error(
+      `Refusing to run E2E against potential production target "${hostname}".`,
+    );
+  }
+
+  if (!isLoopback && env.E2E_ALLOW_NON_LOCAL_TARGET !== 'true') {
+    throw new Error(
+      `Refusing to run E2E against non-loopback target "${hostname}". Set E2E_ALLOW_NON_LOCAL_TARGET=true only for explicitly isolated non-production environments.`,
+    );
+  }
+
+  return parsed.origin;
+}
+
+export function getStoreSlug(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  if (env.CI === 'true') {
+    return requireEnvVar('E2E_STORE_SLUG', env);
+  }
+  return env.E2E_STORE_SLUG?.trim() || 'cedar';
+}
+
+export function getCustomerE2EConfig(
+  env: Record<string, string | undefined> = process.env,
+) {
+  return {
+    storeSlug: getStoreSlug(env),
+    email: requireEnvVar('E2E_CUSTOMER_EMAIL', env),
+    password: requireEnvVar('E2E_CUSTOMER_PASSWORD', env),
+  };
+}
+
+export function getMerchantE2EConfig(
+  env: Record<string, string | undefined> = process.env,
+) {
+  return {
+    storeSlug: getStoreSlug(env),
+    email: requireEnvVar('E2E_MERCHANT_EMAIL', env),
+    password: requireEnvVar('E2E_MERCHANT_PASSWORD', env),
+    storeBSlug: requireEnvVar('E2E_STORE_B_SLUG', env),
+    totpSecret: env.E2E_MERCHANT_TOTP_SECRET?.trim() || null,
+  };
+}
+
+function decodeBase32(base32: string): Buffer {
+  const cleaned = base32.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+
+  for (const char of cleaned) {
+    const idx = BASE32_ALPHABET.indexOf(char);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+
+  return Buffer.from(bytes);
+}
+
+/**
+ * Generates an RFC 6238 6-digit SHA-1 TOTP code (30s step) for test MFA verification.
+ */
+export function computeTotp(
+  base32Secret: string,
+  timestampMs: number = Date.now(),
+): string {
+  const key = decodeBase32(base32Secret);
+  const counter = Math.floor(timestampMs / 1000 / 30);
+  const counterBuffer = Buffer.alloc(8);
+  counterBuffer.writeBigUInt64BE(BigInt(counter), 0);
+
+  const hmac = createHmac('sha1', key).update(counterBuffer).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binary =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+
+  return String(binary % 1_000_000).padStart(6, '0');
+}

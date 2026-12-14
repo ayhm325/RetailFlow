@@ -43,20 +43,23 @@ interface AppHeaderProps {
 }
 
 function LanguageToggle({
+  id,
   isAr,
   onToggle,
   className = '',
 }: {
+  id?: string;
   isAr: boolean;
   onToggle: () => void;
   className?: string;
 }) {
   return (
     <button
+      id={id}
       type="button"
       className={`rf-language-toggle ${className}`.trim()}
       onClick={onToggle}
-      aria-label={isAr ? 'Switch language to English' : 'Switch language to Arabic'}
+      aria-label={isAr ? 'AR — Switch language to English' : 'EN — Switch language to Arabic'}
       aria-pressed={isAr}
       title={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
     >
@@ -396,7 +399,7 @@ export function AppHeader({
             RetailFlow
           </a>
           <div className="flex items-center gap-2">
-            <div id="btnLang"><LanguageToggle isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" /></div>
+            <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" />
             <a href="/platform" onClick={event => followLocalLink(event, '/platform', onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">{isAr ? 'بوابة المنصة' : 'Platform portal'}</a>
           </div>
         </div>
@@ -415,7 +418,7 @@ export function AppHeader({
             <span>{store?.storeName ?? slug}</span>
           </a>
           <div className="flex items-center gap-2">
-            <div id="btnLang"><LanguageToggle isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" /></div>
+            <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" />
             <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">
               {isAr ? 'العودة إلى المتجر' : 'Back to store'}
             </a>
@@ -436,13 +439,13 @@ export function AppHeader({
             href={`${basePath}/merchant`}
             onClick={event => followLocalLink(event, `${basePath}/merchant`, onNavigate, closeFloatingUi)}
             className="rf-merchant-topbar__brand"
-            aria-label={`${store?.storeName ?? 'RetailFlow'} — ${isAr ? 'لوحة التاجر' : 'Merchant dashboard'}`}
           >
             <span className="rf-merchant-topbar__store-icon">
               {showLogo ? <img src={store!.logoUrl!} alt="" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-[18px]" aria-hidden="true" />}
             </span>
             <span className="rf-merchant-topbar__brand-name">{store?.storeName ?? 'RetailFlow'}</span>
             <span className="rf-merchant-topbar__role">Merchant</span>
+            <span className="sr-only">{isAr ? ' — لوحة التاجر' : ' dashboard'}</span>
           </a>
 
           <div className="rf-merchant-topbar__actions">
@@ -466,7 +469,7 @@ export function AppHeader({
             </nav>
 
             <div className="rf-merchant-topbar__utilities">
-              <div id="btnLang"><LanguageToggle isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--merchant" /></div>
+              <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--merchant" />
               {onLogout && (
                 <Button
                   type="button"
@@ -507,12 +510,13 @@ export function AppHeader({
             ) : (
               <>
                 <p className="truncate">{isAr ? 'أهلاً بك في' : 'Welcome to'} <bdi dir="auto" className="font-semibold">{store?.storeName ?? 'RetailFlow'}</bdi></p>
-                <div className="hidden items-center gap-4 sm:flex">
-                  {store?.contactPhone && <a href={`tel:${store.contactPhone}`} dir="ltr">{store.contactPhone}</a>}
-                  {store?.contactEmail && <a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a>}
-                  <div id="btnLang"><LanguageToggle isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--utility" /></div>
+                <div className="flex items-center gap-4">
+                  <div className="hidden items-center gap-4 sm:flex">
+                    {store?.contactPhone && <a href={`tel:${store.contactPhone}`} dir="ltr">{store.contactPhone}</a>}
+                    {store?.contactEmail && <a href={`mailto:${store.contactEmail}`}>{store.contactEmail}</a>}
+                  </div>
+                  <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--utility" />
                 </div>
-                <LanguageToggle isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--utility sm:hidden" />
               </>
             )}
           </div>
@@ -524,7 +528,7 @@ export function AppHeader({
               <button type="button" className="rf-store-header__mobile-menu lg:hidden" aria-label={isAr ? 'فتح التصنيفات' : 'Open categories'} aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined} onClick={event => toggleCategoryMenu(event.currentTarget)}>
                 {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
               </button>
-              <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className={`rf-store-header__brand ${isNexaCore ? 'rf-store-header__brand--nexa' : ''}`} aria-label={store?.storeName ?? 'RetailFlow'}>
+              <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className={`rf-store-header__brand ${isNexaCore ? 'rf-store-header__brand--nexa' : ''}`} aria-label={isNexaCore ? (store?.storeName ?? 'RetailFlow') : undefined}>
                 {isNexaCore ? (
                   <img className="rf-store-header__wordmark" src="/brand/nexacore/logo.svg" alt="NexaCore — Your Tech. Our Core." />
                 ) : (
@@ -696,9 +700,12 @@ export function AppHeader({
                 </>
               )}
               {!isNexaCore && (
-                <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, closeFloatingUi)} className={`rf-header-action rf-header-action--cart ${activePath.endsWith('/cart') ? 'is-active' : ''}`} aria-label={cartAccessibleLabel}>
-                  <span className="rf-header-action__icon"><ShoppingBag className="size-5" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
-                  <span className="rf-header-action__cart-label"><b>{isAr ? 'السلة' : 'Cart'}</b><small><bdi dir="ltr">{cartFormattedSubtotal} {cartCurrencyCode}</bdi></small></span>
+                <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, closeFloatingUi)} className={`rf-header-action rf-header-action--cart ${activePath.endsWith('/cart') ? 'is-active' : ''}`}>
+                  <span className="sr-only">{cartAccessibleLabel}</span>
+                  <span aria-hidden="true" className="contents">
+                    <span className="rf-header-action__icon"><ShoppingBag className="size-5" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
+                    <span className="rf-header-action__cart-label"><b>{isAr ? 'السلة' : 'Cart'}</b><small><bdi dir="ltr">{cartFormattedSubtotal} {cartCurrencyCode}</bdi></small></span>
+                  </span>
                 </a>
               )}
             </div>

@@ -83,7 +83,7 @@ export function CheckoutPanel({
         <form onSubmit={onSubmit} noValidate className="space-y-6">
           {/* Customer contact is stored with the order and used for public order tracking. */}
           <div className="space-y-2 border-b border-border/60 pb-5">
-            <p className="text-xs font-semibold tracking-wider text-accent uppercase">
+            <p className="text-xs font-semibold tracking-wider text-[#8f5936] uppercase">
               {isAr ? 'بيانات التواصل' : 'Customer Contact'}
             </p>
             <div className="space-y-1.5">
@@ -107,7 +107,7 @@ export function CheckoutPanel({
 
           {/* 1. Fulfillment Method */}
           <div className="space-y-2.5">
-            <p className="text-xs font-semibold tracking-wider text-accent uppercase">
+            <p className="text-xs font-semibold tracking-wider text-[#8f5936] uppercase">
               {isAr ? '١. طريقة الاستلام' : '1. Fulfillment Method'}
             </p>
 
@@ -183,7 +183,7 @@ export function CheckoutPanel({
 
           {/* 2. Delivery or Pickup Information */}
           <div className="space-y-3 border-t border-border/60 pt-5">
-            <p className="text-xs font-semibold tracking-wider text-accent uppercase">
+            <p className="text-xs font-semibold tracking-wider text-[#8f5936] uppercase">
               {fulfillmentMode === FulfillmentMode.Delivery
                 ? isAr
                   ? '٢. بيانات التوصيل'
@@ -259,7 +259,7 @@ export function CheckoutPanel({
 
           {/* 3. Payment Method */}
           <div className="space-y-2.5 border-t border-border/60 pt-5">
-            <p className="text-xs font-semibold tracking-wider text-accent uppercase">
+            <p className="text-xs font-semibold tracking-wider text-[#8f5936] uppercase">
               {isAr ? '٣. طريقة الدفع' : '3. Payment Method'}
             </p>
             <div className="flex items-start gap-3 rounded-[var(--radius-control)] border border-border bg-well/45 p-3">
@@ -280,7 +280,7 @@ export function CheckoutPanel({
           {/* 4. Order Summary */}
           {cart && (
             <div className="space-y-2.5 border-t border-border/60 pt-5">
-              <p className="text-xs font-semibold tracking-wider text-accent uppercase">
+              <p className="text-xs font-semibold tracking-wider text-[#8f5936] uppercase">
                 {isAr ? '٤. ملخص الطلب' : '4. Order Summary'}
               </p>
 

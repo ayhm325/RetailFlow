@@ -136,7 +136,7 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             var categories = await client.GetFromJsonAsync<CatalogCategoriesResponse>(
                 $"/api/stores/{store.Slug}/catalog/categories", JsonOptions);
             Assert.NotNull(categories);
-            Assert.Equal(amdBoards.Id, Assert.Single(categories!.Categories.Where(item => item.Id == amdBoards.Id)).Id);
+            Assert.Equal(amdBoards.Id, Assert.Single(categories!.Categories, item => item.Id == amdBoards.Id).Id);
             Assert.Equal(motherboards.Id, categories.Categories.Single(item => item.Id == amdBoards.Id).ParentCategoryId);
             Assert.Equal(1, categories.Categories.Single(item => item.Id == motherboards.Id).ProductCount);
             Assert.Equal(1, categories.Categories.Single(item => item.Id == amdBoards.Id).ProductCount);

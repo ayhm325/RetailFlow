@@ -1,14 +1,31 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
+import { resolveE2EBaseUrl } from './e2e/e2e-env.ts';
+
+const baseURL = resolveE2EBaseUrl();
+const isCi = process.env.CI === 'true';
 
 export default defineConfig({
   testDir: './e2e',
+  testMatch: /.*\.spec\.ts$/,
   timeout: 30_000,
-  retries: 0,
+  globalTimeout: isCi ? 20 * 60 * 1000 : undefined,
+  retries: isCi ? 1 : 0,
+  workers: isCi ? 1 : undefined,
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'https://localhost:56099',
+    baseURL,
     ignoreHTTPSErrors: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  reporter: [['list']],
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never', outputFolder: 'playwright-report' }],
+    ['junit', { outputFile: 'test-results/playwright-junit.xml' }],
+  ],
 });

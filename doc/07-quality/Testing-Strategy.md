@@ -56,7 +56,7 @@ dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTest
 
 - **Performance & Load:** query plans/index usage، pagination limits، N+1 profiling، load tests (`GAP-018`).
 - **API:** contract tests شاملة لكل malformed/oversized body وunexpected content types.
-- **Browser E2E للمنتج:** يوجد React/TypeScript source تحت `web/` وPlaywright configuration/tests، لكن تشغيل Product Host Browser E2E مشروط بـ `PLAYWRIGHT_E2E_ENABLED` وإعداد بيئة اختبار مناسبة. لا تساوِ وجود الاختبارات بتشغيلها الإلزامي في CI.
+- **Browser E2E للمنتج:** في `WP-QA-01` (`2026-12-14`)، أُعدّت بيئة E2E معزولة بالكامل (`tests/RetailFlow.E2E.Seeder/` مع `E2EDatabaseGuard`، و`web/e2e/e2e-env.ts`، وتشغيل Product Host في وضع `Production` مع SQL Server وRedis 8 وحاويات/أسرار مؤقتة في `ci.yml` بشرط `PLAYWRIGHT_E2E_ENABLED != 'false'`). تم التحقق محلياً (`20/20` Playwright + Axe-Core و`182/182` Vitest)، بينما يظل التحقق على GitHub Actions معلقاً حتى رفع PR.
 - **Operational Resilience & Live Redis:** SQL outage recovery drills، backup/restore drills (`GAP-011`)، واختبار تكامل Redis حي في بيئة ممثلة للإنتاج.
 
 ## 5. تفسير نتائج الاختبار

@@ -1,9 +1,13 @@
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
+const STYLES_ROOT = fileURLToPath(new URL('../src/styles/', import.meta.url));
 const STYLE_FILES = [
   'base/tokens.css',
   'components/specular.css',
+  'components/storefront-atmosphere.css',
   'retailflow.css',
   'themes/nexacore/refresh.css',
   'themes/nexacore/nexacore-layout.css',
@@ -18,11 +22,38 @@ const VIEWPORTS = [
   { width: 1920, height: 1080 },
 ] as const;
 
+async function inlineCssImports(filePath: string, seen = new Set<string>()): Promise<string> {
+  const resolved = path.resolve(filePath);
+  if (seen.has(resolved)) {
+    return '';
+  }
+  seen.add(resolved);
+
+  const raw = await readFile(resolved, 'utf8');
+  const dir = path.dirname(resolved);
+  const importRegex = /@import\s+["']([^"']+)["']\s*;/g;
+  let result = '';
+  let lastIndex = 0;
+
+  for (const match of raw.matchAll(importRegex)) {
+    const [fullMatch, specifier] = match;
+    const matchIndex = match.index ?? 0;
+    result += raw.slice(lastIndex, matchIndex);
+    lastIndex = matchIndex + fullMatch.length;
+
+    if (specifier.startsWith('.')) {
+      result += await inlineCssImports(path.resolve(dir, specifier), seen);
+    }
+  }
+
+  result += raw.slice(lastIndex);
+  return result;
+}
+
 async function loadLayoutStyles(): Promise<string> {
+  const seen = new Set<string>();
   const styles = await Promise.all(
-    STYLE_FILES.map(file =>
-      readFile(new URL(`../src/styles/${file}`, import.meta.url), 'utf8'),
-    ),
+    STYLE_FILES.map(file => inlineCssImports(path.join(STYLES_ROOT, file), seen)),
   );
   return styles.join('\n');
 }
@@ -278,6 +309,87 @@ test.describe('isolated responsive layout contract', () => {
     }
   });
 
+
+  test('lets a long standard storefront checkout form determine the grid row height before the footer', async ({
+    page,
+  }) => {
+    const css = await loadLayoutStyles();
+    await page.setContent(
+      '<!doctype html><html lang="ar" dir="rtl"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>',
+    );
+    await page.addStyleTag({ content: css });
+
+    await page.locator('body').evaluate(body => {
+      body.innerHTML = `
+        <div id="root">
+          <div class="rf-app-shell rf-app-shell--store-customer">
+            <header class="rf-store-header">Store header</header>
+            <main id="main-content">
+              <div class="rf-checkout-page">
+                <div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:start">
+                  <section class="rf-checkout-panel-shell" style="grid-column:span 5">
+                    <div data-long-checkout-form style="min-height:1200px;padding:1rem">
+                      <h1>Checkout delivery and payment form</h1>
+                      <div style="height:1050px">Long dynamic form fields</div>
+                      <button id="placeOrderBtn" type="button" style="height:44px;width:100%">Place Order</button>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            </main>
+            <footer class="rf-store-footer"><div class="rf-footer-grid" style="min-height:240px">Store footer</div></footer>
+          </div>
+        </div>
+      `;
+    });
+
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+      const btn = page.locator('#placeOrderBtn');
+      await btn.scrollIntoViewIfNeeded();
+
+      const metrics = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>('.rf-checkout-panel-shell');
+        const form = document.querySelector<HTMLElement>('[data-long-checkout-form]');
+        const footer = document.querySelector<HTMLElement>('.rf-store-footer');
+        const placeOrderBtn = document.querySelector<HTMLElement>('#placeOrderBtn');
+        if (!panel || !form || !footer || !placeOrderBtn) return null;
+
+        const cs = getComputedStyle(panel);
+        const btnRect = placeOrderBtn.getBoundingClientRect();
+        const hitEl = document.elementFromPoint(
+          btnRect.left + btnRect.width / 2,
+          btnRect.top + btnRect.height / 2,
+        );
+
+        return {
+          maxHeight: cs.maxHeight,
+          overflowY: cs.overflowY,
+          panelHeight: panel.getBoundingClientRect().height,
+          panelScrollHeight: panel.scrollHeight,
+          formBottom: form.getBoundingClientRect().bottom + window.scrollY,
+          btnBottom: btnRect.bottom + window.scrollY,
+          footerTop: footer.getBoundingClientRect().top + window.scrollY,
+          hitIsButton: hitEl === placeOrderBtn || placeOrderBtn.contains(hitEl),
+          hitTag: hitEl ? `${hitEl.tagName.toLowerCase()}.${hitEl.className}` : 'null',
+        };
+      });
+
+      expect(metrics, `Expected standard checkout/footer measurements at ${viewport.width}x${viewport.height}`).not.toBeNull();
+      if (metrics) {
+        expect(metrics.maxHeight, `Standard checkout panel must not retain a viewport max-height at ${viewport.width}x${viewport.height}`).toBe('none');
+        expect(metrics.panelHeight, `Standard checkout panel should expand to its content at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(1199);
+        expect(metrics.footerTop, `Footer must follow all checkout form fields at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(metrics.formBottom - 1);
+        expect(metrics.hitIsButton, `Place Order button must not be intercepted (hit ${metrics.hitTag}) at ${viewport.width}x${viewport.height}`).toBe(true);
+      }
+    }
+  });
 
   test('keeps the compact circular language toggle visible and keyboard accessible', async ({ page }) => {
     const css = await loadLayoutStyles();

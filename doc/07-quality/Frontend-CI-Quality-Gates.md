@@ -14,7 +14,7 @@
 
 The earlier statement that no Product Host frontend CI existed is superseded. Current `.github/workflows/ci.yml` contains `frontend-quality-gates` for React/TypeScript: Node.js 24 setup, `npm ci`, TypeScript typecheck, ESLint, Vitest, and Vite production build. These checks run as a regular CI job on the workflow triggers.
 
-`frontend-e2e` exists separately and runs only when repository variable `PLAYWRIGHT_E2E_ENABLED == 'true'`; it needs a configured `PLAYWRIGHT_BASE_URL` and staging-like Product Host environment. Therefore, browser-level auth/CSRF/tenant isolation and Axe-Core checks are **conditional, not an unconditional blocking gate**. The full workflow source is described in [CI-Pipeline.md](./CI-Pipeline.md).
+`frontend-e2e` exists separately in `.github/workflows/ci.yml` and runs by default unless explicitly opted out (`if: ${{ vars.PLAYWRIGHT_E2E_ENABLED != 'false' }}`), provisioning an isolated ephemeral SQL Server 2022 + digest-pinned Redis 8 environment, ephemeral TLS/DataProtection cert and masked per-run secrets, `RetailFlow.E2E.Seeder` (`E2EDatabaseGuard`), and the published Product Host (`https://127.0.0.1:56062`). Locally (`WP-QA-01`, `2026-12-14`), the isolated suite passed `20/20` Playwright + Axe-Core checks alongside `182/182` Vitest tests, `10/10` `e2e-env.test.ts`, and `7/7` `E2EDatabaseGuard` self-tests; CI execution on GitHub Actions is pending PR/Push. The full workflow source is described in [CI-Pipeline.md](./CI-Pipeline.md).
 
 ---
 

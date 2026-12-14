@@ -64,9 +64,9 @@ export function ProductImage({
             )}
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1" aria-hidden="true">
             {eyebrow && (
-              <p className="text-[10px] font-semibold tracking-wider text-accent uppercase">
+              <p className="text-[10px] font-semibold tracking-wider text-[#8f5936] uppercase">
                 {eyebrow}
               </p>
             )}

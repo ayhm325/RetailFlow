@@ -523,17 +523,76 @@ jobs:
   frontend-e2e:
     name: Frontend Browser E2E & Axe-Core (Playwright)
     needs: frontend-quality-gates
-    if: ${{ vars.PLAYWRIGHT_E2E_ENABLED == 'true' }}
+    if: ${{ vars.PLAYWRIGHT_E2E_ENABLED != 'false' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     permissions:
       contents: read
-    defaults:
-      run:
-        working-directory: web
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start ephemeral SQL Server container
+        run: |
+          PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
+          echo "::add-mask::$PW"
+
+          docker run -d \
+            --name retailflow-e2e-sql \
+            -e ACCEPT_EULA=Y \
+            -e "MSSQL_SA_PASSWORD=$PW" \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+
+          CONN_E2E="Server=localhost,1433;Database=RetailFlowE2E;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
+          echo "::add-mask::$CONN_E2E"
+          echo "RETAILFLOW_E2E_SQL_CONNECTION=$CONN_E2E" >> "$GITHUB_ENV"
+
+          for i in $(seq 1 24); do
+            if docker exec retailflow-e2e-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" >/dev/null 2>&1; then
+              echo "SQL Server is ready."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "SQL Server failed to become ready."
+          exit 1
+
+      - name: Start ephemeral Redis 8 container (pinned by digest)
+        run: |
+          REDIS_IMAGE="redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
+          docker run -d \
+            --name retailflow-e2e-redis \
+            -p 127.0.0.1:6379:6379 \
+            "$REDIS_IMAGE"
+
+          for i in $(seq 1 15); do
+            PING_OUT="$(docker exec retailflow-e2e-redis redis-cli ping 2>/dev/null || true)"
+            if [ "$PING_OUT" = "PONG" ]; then
+              echo "Redis 8 is ready (PONG)."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Redis 8 failed to become ready."
+          exit 1
+
+      - name: Setup .NET SDK from global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj', '**/*.slnx', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -542,26 +601,134 @@ jobs:
           cache: "npm"
           cache-dependency-path: web/package-lock.json
 
-      - name: Install dependencies from lockfile
-        run: npm ci
+      - name: Assemble Product Host publish output
+        shell: pwsh
+        run: ./scripts/publish-product.ps1
+
+      - name: Provision ephemeral E2E TLS certificate and runtime secrets
+        run: |
+          CERT_PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)"
+          EMAIL_KEY="$(openssl rand -base64 64 | tr -d '\n')"
+          HMAC_KEY="$(openssl rand -base64 32 | tr -d '\n')"
+          CUST_PW="E2eCust-$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 16)!"
+          MERCH_PW="E2eMerch-$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 16)!"
+          TOTP_SECRET="$(python3 -c 'import os, base64; print(base64.b32encode(os.urandom(20)).decode("ascii"))')"
+
+          echo "::add-mask::$CERT_PW"
+          echo "::add-mask::$EMAIL_KEY"
+          echo "::add-mask::$HMAC_KEY"
+          echo "::add-mask::$CUST_PW"
+          echo "::add-mask::$MERCH_PW"
+          echo "::add-mask::$TOTP_SECRET"
+
+          openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout /tmp/retailflow-e2e.key \
+            -out /tmp/retailflow-e2e.crt \
+            -days 1 \
+            -subj "/CN=localhost" \
+            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+          openssl pkcs12 -export \
+            -out /tmp/retailflow-e2e-cert.pfx \
+            -inkey /tmp/retailflow-e2e.key \
+            -in /tmp/retailflow-e2e.crt \
+            -passout "pass:$CERT_PW"
+          rm -f /tmp/retailflow-e2e.key /tmp/retailflow-e2e.crt
+
+          {
+            echo "E2E_CERT_PASSWORD=$CERT_PW"
+            echo "E2E_EMAIL_COOLDOWN_KEY=$EMAIL_KEY"
+            echo "E2E_RATE_LIMIT_HMAC_KEY=$HMAC_KEY"
+            echo "E2E_STORE_SLUG=cedar"
+            echo "E2E_STORE_B_SLUG=olive"
+            echo "E2E_CUSTOMER_EMAIL=customer-e2e@cedar.test"
+            echo "E2E_CUSTOMER_PASSWORD=$CUST_PW"
+            echo "E2E_MERCHANT_EMAIL=merchant-e2e@cedar.test"
+            echo "E2E_MERCHANT_PASSWORD=$MERCH_PW"
+            echo "E2E_MERCHANT_TOTP_SECRET=$TOTP_SECRET"
+            echo "PLAYWRIGHT_BASE_URL=https://127.0.0.1:56062"
+          } >> "$GITHUB_ENV"
+
+      - name: Validate and seed isolated E2E database
+        env:
+          DataProtection__CertificatePath: /tmp/retailflow-e2e-cert.pfx
+          DataProtection__CertificatePassword: ${{ env.E2E_CERT_PASSWORD }}
+        run: |
+          dotnet restore tests/RetailFlow.E2E.Seeder/RetailFlow.E2E.Seeder.csproj
+          dotnet build tests/RetailFlow.E2E.Seeder/RetailFlow.E2E.Seeder.csproj --configuration Release --no-restore
+          dotnet run --project tests/RetailFlow.E2E.Seeder/RetailFlow.E2E.Seeder.csproj --configuration Release --no-build -- --self-test
+          dotnet run --project tests/RetailFlow.E2E.Seeder/RetailFlow.E2E.Seeder.csproj --configuration Release --no-build
+
+      - name: Start isolated Product Host and verify readiness
+        working-directory: artifacts/publish/RetailFlow.Api
+        run: |
+          ASPNETCORE_ENVIRONMENT=Production \
+          ASPNETCORE_URLS=https://127.0.0.1:56062 \
+          AllowedHosts="127.0.0.1;localhost" \
+          RETAILFLOW_CONNECTION="$RETAILFLOW_E2E_SQL_CONNECTION" \
+          ConnectionStrings__RetailFlow="$RETAILFLOW_E2E_SQL_CONNECTION" \
+          ASPNETCORE_Kestrel__Certificates__Default__Path=/tmp/retailflow-e2e-cert.pfx \
+          ASPNETCORE_Kestrel__Certificates__Default__Password="$E2E_CERT_PASSWORD" \
+          DataProtection__CertificatePath=/tmp/retailflow-e2e-cert.pfx \
+          DataProtection__CertificatePassword="$E2E_CERT_PASSWORD" \
+          Email__RequireConfiguredInProduction=false \
+          EmailCooldown__FingerprintKeyBase64="$E2E_EMAIL_COOLDOWN_KEY" \
+          RateLimiting__UseRedis=true \
+          RateLimiting__RedisConnectionString=127.0.0.1:6379 \
+          RateLimiting__HmacKeyBase64="$E2E_RATE_LIMIT_HMAC_KEY" \
+          RateLimiting__PermitLimit=5000 \
+          RateLimiting__AuthPermitLimit=5000 \
+          PlatformSecurity__RequireAdminMfa=true \
+          PlatformSecurity__RequireMerchantMfa=true \
+          BreachedPassword__Enabled=false \
+          dotnet RetailFlow.Api.dll > /tmp/retailflow-e2e-host.log 2>&1 &
+
+          HOST_PID=$!
+          echo "E2E_HOST_PID=$HOST_PID" >> "$GITHUB_ENV"
+
+          for i in $(seq 1 30); do
+            if ! kill -0 "$HOST_PID" 2>/dev/null; then
+              echo "Product Host exited prematurely:"
+              cat /tmp/retailflow-e2e-host.log
+              exit 1
+            fi
+            if curl -skf https://127.0.0.1:56062/health/ready >/dev/null 2>&1; then
+              echo "Product Host is ready (HTTPS /health/ready 200)."
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Product Host failed readiness check:"
+          cat /tmp/retailflow-e2e-host.log
+          exit 1
 
       - name: Install Playwright Chromium
+        working-directory: web
         run: npx playwright install chromium --with-deps
 
       - name: Run Playwright E2E and Axe-Core suite
-        env:
-          PLAYWRIGHT_BASE_URL: ${{ vars.PLAYWRIGHT_BASE_URL }}
+        working-directory: web
         run: npm run e2e
 
-      - name: Upload Playwright report and traces on failure
-        if: failure()
+      - name: Upload Playwright report and traces
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-e2e-diagnostics
-          if-no-files-found: ignore
+          retention-days: 14
+          if-no-files-found: warn
           path: |
             web/playwright-report
             web/test-results
+
+      - name: Cleanup ephemeral Product Host, containers, and cert
+        if: always()
+        run: |
+          if [ -n "${E2E_HOST_PID:-}" ]; then
+            kill "$E2E_HOST_PID" 2>/dev/null || true
+          fi
+          docker rm -f retailflow-e2e-sql retailflow-e2e-redis || true
+          rm -f /tmp/retailflow-e2e-cert.pfx /tmp/retailflow-e2e-host.log
   windows-powershell-51-publish:
     name: Windows PowerShell 5.1 publish compatibility
     needs:
