@@ -7,6 +7,7 @@ SHARD1_FILTER=$(printf '%s|' \
   'FullyQualifiedName~RetailFlow.Api.IntegrationTests.WP04MigrationAndLifecycleTests.' \
   'FullyQualifiedName~RetailFlow.Api.IntegrationTests.CartLockOrderAndDeadlockTests.' \
   'FullyQualifiedName~RetailFlow.Api.IntegrationTests.ProductHostIntegrationTests.' \
+  'FullyQualifiedName~RetailFlow.Api.IntegrationTests.SqlConnectionTlsPolicyTests.' \
   'FullyQualifiedName~RetailFlow.Api.IntegrationTests.IdentitySecurityHardeningTests.' \
   'FullyQualifiedName~RetailFlow.Api.IntegrationTests.AuthorizationAndTenantIsolationTests.' \
   'FullyQualifiedName~RetailFlow.Api.IntegrationTests.WP02IdentityClaimsAndRoleStoreTests.' \

@@ -10,7 +10,12 @@
 | `ConnectionStrings:RetailFlow` | بديل connection string | يستخدم إذا لم يُحدد المفتاح السابق |
 | Development fallback | local SQL Server | `Server=.;Database=RetailFlowProduct;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True` |
 
-في `Production` إذا لم يُحدد أي من المفتاحين يفشل التحقق عند startup عبر `RetailFlowDatabaseOptionsValidator.ValidateOnStart()`.
+في `Production` (وأي بيئة غير `Development`)، يتحقق `RetailFlowDatabaseOptionsValidator.ValidateOnStart()` عبر `ConnectionStringResolver.ResolveRuntime` باستخدام `SqlConnectionStringBuilder` ويرفض الإقلاع في الحالات التالية (دون كشف أي أسرار):
+- غياب كلا المفتاحين أو كونهما فارغين.
+- صيغة connection string غير صالحة.
+- `Encrypt=False` أو `Encrypt=No` أو `Encrypt=Optional`.
+- `TrustServerCertificate=True` عند استخدام `Encrypt=Mandatory`/`True`/`Yes` (أو عند ترك `Encrypt` على القيمة الافتراضية `Mandatory`). يُقبل `Encrypt=Strict` وفق دلالات `Microsoft.Data.SqlClient` (`TDS 8.0`).
+- في بيئة CI، يُهيأ حاوي SQL Server 2022 بشهادة TLS موقعة من CA مؤقتة تُضاف إلى مخزن الثقة في النظام (`scripts/ci-start-sqlserver.sh`) مع `Encrypt=True;TrustServerCertificate=False`.
 
 ## 2. Host & Forwarded Headers Configuration
 

@@ -42,16 +42,11 @@ jobs:
           PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
           echo "::add-mask::$PW"
 
-          docker run -d \
-            --name retailflow-sql \
-            -e ACCEPT_EULA=Y \
-            -e "MSSQL_SA_PASSWORD=$PW" \
-            -p 1433:1433 \
-            mcr.microsoft.com/mssql/server:2022-latest
+          bash scripts/ci-start-sqlserver.sh retailflow-sql "$PW"
 
-          CONN_PROD="Server=localhost,1433;Database=RetailFlowProduct;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
-          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
-          CONN_SPIKE="Server=localhost,1433;Database=RetailFlowIdentitySpike;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
+          CONN_PROD="Server=localhost,1433;Database=RetailFlowProduct;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False"
+          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False"
+          CONN_SPIKE="Server=localhost,1433;Database=RetailFlowIdentitySpike;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False;MultipleActiveResultSets=True"
           echo "::add-mask::$CONN_PROD"
           echo "::add-mask::$CONN_TEST"
           echo "::add-mask::$CONN_SPIKE"
@@ -60,16 +55,6 @@ jobs:
           echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
           echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
           echo "RETAILFLOW_IDENTITY_SPIKE_CONNECTION=$CONN_SPIKE" >> "$GITHUB_ENV"
-
-          for i in $(seq 1 24); do
-            if docker exec retailflow-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" >/dev/null 2>&1; then
-              echo "SQL Server is ready."
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "SQL Server failed to become ready."
-          exit 1
 
       - name: Setup .NET SDK from global.json
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -275,27 +260,12 @@ jobs:
           PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
           echo "::add-mask::$PW"
 
-          docker run -d \
-            --name retailflow-sql \
-            -e ACCEPT_EULA=Y \
-            -e "MSSQL_SA_PASSWORD=$PW" \
-            -p 1433:1433 \
-            mcr.microsoft.com/mssql/server:2022-latest
+          bash scripts/ci-start-sqlserver.sh retailflow-sql "$PW"
 
-          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
+          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False"
           echo "::add-mask::$CONN_TEST"
           echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
           echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
-
-          for i in $(seq 1 24); do
-            if docker exec retailflow-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" >/dev/null 2>&1; then
-              echo "SQL Server is ready."
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "SQL Server failed to become ready."
-          exit 1
 
       - name: Setup .NET SDK from global.json
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -368,31 +338,16 @@ jobs:
           PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
           echo "::add-mask::$PW"
 
-          docker run -d \
-            --name retailflow-sql \
-            -e ACCEPT_EULA=Y \
-            -e "MSSQL_SA_PASSWORD=$PW" \
-            -p 1433:1433 \
-            mcr.microsoft.com/mssql/server:2022-latest
+          bash scripts/ci-start-sqlserver.sh retailflow-sql "$PW"
 
-          CONN_PROD="Server=localhost,1433;Database=RetailFlowProduct;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
-          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
+          CONN_PROD="Server=localhost,1433;Database=RetailFlowProduct;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False"
+          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False"
           echo "::add-mask::$CONN_PROD"
           echo "::add-mask::$CONN_TEST"
           echo "RETAILFLOW_CONNECTION=$CONN_PROD" >> "$GITHUB_ENV"
           echo "ConnectionStrings__RetailFlow=$CONN_PROD" >> "$GITHUB_ENV"
           echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
           echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
-
-          for i in $(seq 1 24); do
-            if docker exec retailflow-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" >/dev/null 2>&1; then
-              echo "SQL Server is ready."
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "SQL Server failed to become ready."
-          exit 1
 
       - name: Start ephemeral Redis 8 container (pinned by digest)
         run: |
@@ -541,26 +496,11 @@ jobs:
           PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
           echo "::add-mask::$PW"
 
-          docker run -d \
-            --name retailflow-e2e-sql \
-            -e ACCEPT_EULA=Y \
-            -e "MSSQL_SA_PASSWORD=$PW" \
-            -p 1433:1433 \
-            mcr.microsoft.com/mssql/server:2022-latest
+          bash scripts/ci-start-sqlserver.sh retailflow-e2e-sql "$PW"
 
-          CONN_E2E="Server=localhost,1433;Database=RetailFlowE2E;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
+          CONN_E2E="Server=localhost,1433;Database=RetailFlowE2E;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False;MultipleActiveResultSets=True"
           echo "::add-mask::$CONN_E2E"
           echo "RETAILFLOW_E2E_SQL_CONNECTION=$CONN_E2E" >> "$GITHUB_ENV"
-
-          for i in $(seq 1 24); do
-            if docker exec retailflow-e2e-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" >/dev/null 2>&1; then
-              echo "SQL Server is ready."
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "SQL Server failed to become ready."
-          exit 1
 
       - name: Start ephemeral Redis 8 container (pinned by digest)
         run: |
@@ -827,27 +767,12 @@ jobs:
           PW="$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)Aa1!"
           echo "::add-mask::$PW"
 
-          docker run -d \
-            --name retailflow-publish-sql \
-            -e ACCEPT_EULA=Y \
-            -e "MSSQL_SA_PASSWORD=$PW" \
-            -p 1433:1433 \
-            mcr.microsoft.com/mssql/server:2022-latest
+          bash scripts/ci-start-sqlserver.sh retailflow-publish-sql "$PW"
 
-          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=True"
+          CONN_TEST="Server=localhost,1433;Database=master;User Id=sa;Password=${PW};Encrypt=True;TrustServerCertificate=False"
           echo "::add-mask::$CONN_TEST"
           echo "RETAILFLOW_TEST_SQLSERVER_CONNECTION=$CONN_TEST" >> "$GITHUB_ENV"
           echo "RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE=localhost,1433" >> "$GITHUB_ENV"
-
-          for i in $(seq 1 24); do
-            if docker exec retailflow-publish-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$PW" -C -Q "SELECT 1" >/dev/null 2>&1; then
-              echo "SQL Server is ready."
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "SQL Server failed to become ready."
-          exit 1
 
       - name: Restore publish integration tests (locked mode)
         run: dotnet restore tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj --locked-mode
