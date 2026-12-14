@@ -305,6 +305,11 @@ public static class ProductHostExtensions
                 "email_outbox",
                 failureStatus: HealthStatus.Degraded,
                 tags: ["ready"],
+                timeout: TimeSpan.FromSeconds(5))
+            .AddCheck<RedisRateLimiterHealthCheck>(
+                "redis_rate_limiter",
+                failureStatus: HealthStatus.Unhealthy,
+                tags: ["ready"],
                 timeout: TimeSpan.FromSeconds(5));
 
         services.AddSingleton<IValidateOptions<HostFilteringOptions>>(

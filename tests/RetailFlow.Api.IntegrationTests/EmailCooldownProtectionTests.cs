@@ -667,6 +667,7 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
                         ["EmailCooldown:FingerprintKeyBase64"] = invalidKey
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
                 builder.ConfigureServices(services =>
@@ -764,6 +765,7 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
                         [key] = value
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
                 builder.ConfigureServices(services =>

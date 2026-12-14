@@ -1666,6 +1666,7 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
                         ["Email:RequireConfiguredInProduction"] = "false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
             });

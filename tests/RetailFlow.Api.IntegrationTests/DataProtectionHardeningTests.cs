@@ -68,7 +68,9 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
-                        ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
+                        ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                        ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     };
 
                     foreach (var kvp in settings)
@@ -296,7 +298,9 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["DataProtection:RequireCertificateInProduction"] = "false",
                         ["Email:RequireConfiguredInProduction"] = "false",
-                        ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
+                        ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                        ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     });
                 });
             });
@@ -381,6 +385,8 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                             ["Email:RequireConfiguredInProduction"] = "false",
                             ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
+                            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
                             ["DataProtection:CertificatePath"] = cert1Path,
                             ["DataProtection:CertificatePassword"] = pass1
                         });

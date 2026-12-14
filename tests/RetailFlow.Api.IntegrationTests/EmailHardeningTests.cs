@@ -42,6 +42,7 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
 
                     foreach (var kvp in overrides)
                     {
@@ -182,12 +183,13 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                         ["Email:EnableSsl"] = "true",
                         ["Email:FromAddress"] = "noreply@retail.example.com",
                         ["Email:PublicBaseUrl"] = "https://shop.retail.example.com",
-                        ["EmailOutbox:PollIntervalMilliseconds"] = "50",
-                        ["RateLimiting:UseRedis"] = "false"
+                        ["EmailOutbox:PollIntervalMilliseconds"] = "50"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
                 builder.ConfigureServices(services =>
                 {
                     services.RemoveAll<IRetailFlowEmailSender>();
