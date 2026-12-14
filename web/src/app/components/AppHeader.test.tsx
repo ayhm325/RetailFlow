@@ -111,7 +111,7 @@ describe('AppHeader & PillNav hardening', () => {
 
     const primaryActions = within(document.querySelector('.rf-store-header__actions') as HTMLElement);
     const wishlistLink = primaryActions.getByRole('link', { name: /المفضلة/ });
-    const languageButton = screen.getByRole('button', { name: 'Switch language to English' });
+    const languageButton = screen.getByRole('button', { name: 'AR — Switch language to English' });
     expect(wishlistLink.nextElementSibling).toBe(languageButton);
     expect(languageButton).toHaveClass('rf-language-toggle');
     expect(languageButton).toHaveTextContent(/^AR$/);
@@ -121,7 +121,7 @@ describe('AppHeader & PillNav hardening', () => {
 
     fireEvent.click(languageButton);
     await waitFor(() => expect(document.documentElement.dir).toBe('ltr'));
-    const englishLanguageButton = screen.getByRole('button', { name: 'Switch language to Arabic' });
+    const englishLanguageButton = screen.getByRole('button', { name: 'EN — Switch language to Arabic' });
     expect(englishLanguageButton).toHaveClass('rf-language-toggle');
     expect(englishLanguageButton).toHaveTextContent(/^EN$/);
     expect(englishLanguageButton.querySelector('.rf-language-switch__current')).toBeNull();
@@ -226,9 +226,11 @@ describe('AppHeader & PillNav hardening', () => {
     expect(screen.queryByRole('link', { name: 'طلباتي' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'لوحة التاجر' })).toBeNull();
 
-    // Language toggle renders as a genuine button inside #btnLang
-    const langBtn = document.querySelector('#btnLang button');
-    expect(langBtn).toBeTruthy();
+    // Language toggle renders as a single genuine button with id #btnLang
+    expect(document.querySelectorAll('#btnLang')).toHaveLength(1);
+    expect(document.querySelectorAll('.rf-language-toggle')).toHaveLength(1);
+    const langBtn = document.querySelector('#btnLang');
+    expect(langBtn?.tagName).toBe('BUTTON');
     expect(langBtn?.textContent).toContain('AR');
 
     // Rerender as MerchantOwner
@@ -256,8 +258,8 @@ describe('AppHeader & PillNav hardening', () => {
     expect(merchantLink.getAttribute('aria-current')).toBe('page');
 
     // Re-query after the header switches from storefront to merchant mode.
-    const merchantLangBtn = document.querySelector('#btnLang button');
-    expect(merchantLangBtn).toBeTruthy();
+    const merchantLangBtn = document.querySelector('#btnLang');
+    expect(merchantLangBtn?.tagName).toBe('BUTTON');
     expect(merchantLangBtn).toHaveClass('rf-language-toggle');
 
     // Toggle to English LTR
@@ -305,7 +307,7 @@ describe('AppHeader & PillNav hardening', () => {
     expect(screen.getByRole('link', { name: 'Catalog' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Merchant' })).toHaveClass('rf-merchant-topbar__link');
     expect(screen.getByRole('button', { name: 'Sign out' })).toHaveClass('rf-merchant-topbar__logout');
-    expect(screen.getByRole('button', { name: 'Switch language to Arabic' })).toHaveClass('rf-language-toggle--merchant');
+    expect(screen.getByRole('button', { name: 'EN — Switch language to Arabic' })).toHaveClass('rf-language-toggle--merchant');
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(onLogout).toHaveBeenCalledTimes(1);

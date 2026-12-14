@@ -60,7 +60,7 @@ describe('App routing & Portal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'فتح المتجر' }));
     expect(screen.getByText(/أدخل معرف متجر صالحاً/)).toBeTruthy();
 
-    fireEvent.click(document.querySelector('#btnLang button')!);
+    fireEvent.click(document.querySelector('#btnLang')!);
     expect(document.documentElement.lang).toBe('en');
     expect(document.documentElement.dir).toBe('ltr');
   });

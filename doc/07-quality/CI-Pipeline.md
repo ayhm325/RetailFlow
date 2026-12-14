@@ -60,9 +60,10 @@ flowchart LR
 
 ### ج. `frontend-quality-gates` و`frontend-e2e`
 - `frontend-quality-gates`: `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` داخل `web/`.
-- `frontend-e2e`: يعتمد على `frontend-quality-gates` ويُشغَّل عند تفعيل `PLAYWRIGHT_E2E_ENABLED` في متغيرات المستودع.
+- `frontend-e2e`: يعتمد على `frontend-quality-gates` ويعمل افتراضياً (`if: ${{ vars.PLAYWRIGHT_E2E_ENABLED != 'false' }}`) على `ubuntu-24.04` (بمهلة `25m` وصلاحيات `contents: read` ودون أي `secrets.*` مطلوبة). يطلق حاويتي SQL Server 2022 (`retailflow-e2e-sql`) وRedis 8 المثبت بالبصمة (`@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030`)، ويبني حزمة المنتج عبر `./scripts/publish-product.ps1`، ويولد شهادة TLS/DataProtection وأسرار تشغيل مؤقتة محجوبة بـ `::add-mask::`، ويشغل `RetailFlow.E2E.Seeder` (`--self-test` ثم البذر المعزول)، ويطلق `RetailFlow.Api.dll` في وضع `Production` على `https://127.0.0.1:56062` مع فحص `/health/ready`، ثم ينفذ `npm run e2e` ويرفع `frontend-e2e-diagnostics` وينظف الحاويات والعملية والشهادة في `if: always()`.
 
-> **آخر تحقق فعلي:** Run `49094358173` (`2026-12-13`، `7m 27s`) اجتاز `build-and-test` (`2m 52s`) و`frontend-quality-gates` (`49s`) والـ 3 `integration-shards` (`5m 7s`, `4m 27s`, `7m 27s`) بنجاح كامل.
+> **آخر تحقق فعلي في CI:** Run `49094358173` (`2026-12-13`، `7m 27s`) اجتاز `build-and-test` (`2m 52s`) و`frontend-quality-gates` (`49s`) والـ 3 `integration-shards` (`5m 7s`, `4m 27s`, `7m 27s`) بنجاح كامل.
+> **تحقق `WP-QA-01` المحلي (`2026-12-14`):** اجتازت حزمة E2E الكاملة المعزولة (`20/20` Playwright + Axe-Core، `182/182` Vitest، `10/10` `e2e-env.test.ts`، `7/7` `E2EDatabaseGuard`) محلياً؛ ويبقى تشغيل وظيفة `frontend-e2e` المحدّثة في GitHub Actions معلقاً حتى رفع PR.
 
 ## 4. تفاصيل `security-supply-chain.yml` (على `ubuntu-24.04`)
 
@@ -83,7 +84,7 @@ flowchart LR
 - لا يشغل CI خادم Redis حي لاختبارات `RedisAccountRateLimiter` (الاختبارات تستخدم المسار المهيأ في الاختبارات).
 - `npm audit --audit-level=high` يغلق CI عند وجود advisory High/Critical؛ لا يثبت خلو الاعتماديات من الثغرات غير المعروفة أو سلامة Registry نفسها.
 - إعداد CodeQL/SBOM في المصدر لا يثبت نجاح تشغيل هذه الوظائف؛ يلزم التحقق من أحدث GitHub Actions run بعد رفع التغييرات.
-- لا تزال Browser E2E الخاصة بـ Product Host مشروطة بتفعيل `PLAYWRIGHT_E2E_ENABLED` وإعداد بيئة/أسرار اختبار مناسبة.
+- أُضيفت بنية `frontend-e2e` المعزولة في `.github/workflows/ci.yml` (`WP-QA-01`، مع `if: ${{ vars.PLAYWRIGHT_E2E_ENABLED != 'false' }}`)، ويبقى التحقق الفعلي من تشغيلها داخل GitHub Actions معلقاً حتى رفع التغييرات.
 
 لا تستخدم هذا الملف للقول إن آخر CI نجح؛ هو وصف Workflow source.
 

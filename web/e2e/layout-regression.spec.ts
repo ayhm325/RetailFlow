@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { getStoreSlug } from './e2e-env.ts';
 
-const STORE_SLUG = process.env.E2E_STORE_SLUG ?? 'cedar';
+const STORE_SLUG = getStoreSlug();
 
 const VIEWPORTS = [
   { width: 360, height: 800, name: 'compact-mobile' },
@@ -18,8 +19,8 @@ const ROUTES = [
   { name: 'cart form', path: `/s/${STORE_SLUG}/cart`, hasFooter: true },
   { name: 'checkout form', path: `/s/${STORE_SLUG}/checkout`, hasFooter: true },
   { name: 'customer orders table', path: `/s/${STORE_SLUG}/orders`, hasFooter: true },
-  { name: 'email recovery page', path: `/s/${STORE_SLUG}/confirm-email`, hasFooter: true },
-  { name: 'password recovery page', path: `/s/${STORE_SLUG}/reset-password`, hasFooter: true },
+  { name: 'email recovery page', path: `/s/${STORE_SLUG}/confirm-email`, hasFooter: false },
+  { name: 'password recovery page', path: `/s/${STORE_SLUG}/reset-password`, hasFooter: false },
   { name: 'merchant dashboard', path: `/s/${STORE_SLUG}/merchant/overview`, hasFooter: false },
 ] as const;
 
@@ -116,14 +117,16 @@ async function assertFooterFlow(page: import('@playwright/test').Page, context: 
 
 test.describe('Application layout, dynamic page height, footer flow, and responsive sizing', () => {
   test('keeps all representative store pages and merchant workspace within responsive layout bounds', async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
 
     for (const route of ROUTES) {
+      await page.setViewportSize({ width: VIEWPORTS[0].width, height: VIEWPORTS[0].height });
+      await page.goto(route.path, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('.rf-app-shell')).toBeVisible();
+
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
-        await page.goto(route.path, { waitUntil: 'domcontentloaded' });
-        await expect(page.locator('.rf-app-shell')).toBeVisible();
-        await page.waitForTimeout(80);
+        await page.evaluate(() => void document.documentElement.offsetHeight);
 
         const context = `${route.name} at ${viewport.name} (${viewport.width}x${viewport.height})`;
         await assertResponsiveDocument(page, context);

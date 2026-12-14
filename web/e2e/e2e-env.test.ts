@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  computeTotp,
+  getCustomerE2EConfig,
+  getMerchantE2EConfig,
+  getStoreSlug,
+  resolveE2EBaseUrl,
+} from './e2e-env.ts';
+
+test('resolveE2EBaseUrl defaults to local Product Host HTTPS port outside CI', () => {
+  const url = resolveE2EBaseUrl({});
+  assert.equal(url, 'https://localhost:56062');
+});
+
+test('resolveE2EBaseUrl throws in CI when PLAYWRIGHT_BASE_URL is missing', () => {
+  assert.throws(
+    () => resolveE2EBaseUrl({ CI: 'true' }),
+    /PLAYWRIGHT_BASE_URL is required in CI/,
+  );
+});
+
+test('resolveE2EBaseUrl rejects invalid URLs', () => {
+  assert.throws(
+    () => resolveE2EBaseUrl({ PLAYWRIGHT_BASE_URL: 'not-a-valid-url' }),
+    /Invalid PLAYWRIGHT_BASE_URL/,
+  );
+});
+
+test('resolveE2EBaseUrl rejects non-loopback production-like targets by default', () => {
+  assert.throws(
+    () => resolveE2EBaseUrl({ PLAYWRIGHT_BASE_URL: 'https://shop.retailflow.com' }),
+    /Refusing to run E2E against potential production target/,
+  );
+  assert.throws(
+    () => resolveE2EBaseUrl({ PLAYWRIGHT_BASE_URL: 'https://staging.example.com' }),
+    /Refusing to run E2E against non-loopback target/,
+  );
+});
+
+test('resolveE2EBaseUrl rejects production hostnames even when non-local override is set', () => {
+  assert.throws(
+    () =>
+      resolveE2EBaseUrl({
+        PLAYWRIGHT_BASE_URL: 'https://prod.retailflow.com',
+        E2E_ALLOW_NON_LOCAL_TARGET: 'true',
+      }),
+    /Refusing to run E2E against potential production target/,
+  );
+});
+
+test('resolveE2EBaseUrl accepts loopback IPv4, localhost, and IPv6', () => {
+  assert.equal(
+    resolveE2EBaseUrl({ CI: 'true', PLAYWRIGHT_BASE_URL: 'https://127.0.0.1:56062/' }),
+    'https://127.0.0.1:56062',
+  );
+  assert.equal(
+    resolveE2EBaseUrl({ PLAYWRIGHT_BASE_URL: 'https://localhost:56062' }),
+    'https://localhost:56062',
+  );
+  assert.equal(
+    resolveE2EBaseUrl({ PLAYWRIGHT_BASE_URL: 'https://[::1]:56062' }),
+    'https://[::1]:56062',
+  );
+});
+
+test('getCustomerE2EConfig throws when credentials are missing (no hardcoded fallback)', () => {
+  assert.throws(
+    () => getCustomerE2EConfig({ E2E_STORE_SLUG: 'cedar' }),
+    /Missing required E2E environment variable: E2E_CUSTOMER_EMAIL/,
+  );
+  assert.throws(
+    () => getCustomerE2EConfig({ E2E_STORE_SLUG: 'cedar', E2E_CUSTOMER_EMAIL: 'c@cedar.test' }),
+    /Missing required E2E environment variable: E2E_CUSTOMER_PASSWORD/,
+  );
+});
+
+test('getMerchantE2EConfig throws when merchant credentials or Store B slug are missing (no silent skip)', () => {
+  assert.throws(
+    () => getMerchantE2EConfig({ E2E_STORE_SLUG: 'cedar' }),
+    /Missing required E2E environment variable: E2E_MERCHANT_EMAIL/,
+  );
+  assert.throws(
+    () =>
+      getMerchantE2EConfig({
+        E2E_STORE_SLUG: 'cedar',
+        E2E_MERCHANT_EMAIL: 'm@cedar.test',
+        E2E_MERCHANT_PASSWORD: 'StrongTestPassword123!',
+      }),
+    /Missing required E2E environment variable: E2E_STORE_B_SLUG/,
+  );
+});
+
+test('getStoreSlug throws in CI when E2E_STORE_SLUG is missing and defaults locally', () => {
+  assert.equal(getStoreSlug({}), 'cedar');
+  assert.throws(
+    () => getStoreSlug({ CI: 'true' }),
+    /Missing required E2E environment variable: E2E_STORE_SLUG/,
+  );
+});
+
+test('computeTotp matches RFC 6238 SHA-1 test vector for JBSWY3DPEHPK3PXP at t=0', () => {
+  // Base32 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' = ASCII '12345678901234567890'
+  // RFC 6238 Table 1 at T=59s (step 1) -> 287082 (6-digit mod 10^6 of 94287082)
+  const code = computeTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000);
+  assert.equal(code, '287082');
+});

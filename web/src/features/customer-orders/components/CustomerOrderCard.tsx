@@ -39,7 +39,7 @@ export function CustomerOrderCard({
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-3.5">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold tracking-wider text-accent uppercase">
+              <span className="text-xs font-semibold tracking-wider text-[#8f5936] uppercase">
                 {isAr ? 'طلب' : 'Order'}
               </span>
               <bdi dir="ltr" className="font-mono text-base font-bold text-foreground">

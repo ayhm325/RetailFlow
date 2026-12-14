@@ -85,7 +85,7 @@ export function MerchantOverviewSection({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-semibold tracking-wider text-accent uppercase">
+            <span className="text-[11px] font-semibold tracking-wider text-[#8f5936] uppercase">
               {isAr ? 'مساحة عمل التاجر' : 'Merchant Workbench'}
             </span>
             <span className="text-border" aria-hidden="true">

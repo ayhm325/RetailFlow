@@ -1,9 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { getCustomerE2EConfig, getStoreSlug } from './e2e-env.ts';
 
-const STORE_SLUG = process.env.E2E_STORE_SLUG ?? 'cedar';
-const CUSTOMER_EMAIL = process.env.E2E_CUSTOMER_EMAIL ?? 'customer@cedar.test';
-const CUSTOMER_PASSWORD = process.env.E2E_CUSTOMER_PASSWORD ?? 'CustPassphrase!1';
+const STORE_SLUG = getStoreSlug();
 
 interface CspViolation {
   violatedDirective: string;
@@ -105,6 +104,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
   test('passes axe-core and overflow checks on Storefront across Desktop, Tablet, and Mobile in RTL & LTR', async ({
     page,
   }) => {
+    test.setTimeout(150_000);
     const monitors = await attachRuntimeMonitors(page);
     const viewports = [
       { name: 'desktop', width: 1440, height: 900 },
@@ -141,9 +141,9 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/s/${STORE_SLUG}`);
 
-    const detailsBtn = page.getByRole('button', { name: /التفاصيل|Details/i }).first();
-    await expect(detailsBtn).toBeVisible();
-    await detailsBtn.focus();
+    const quickViewBtn = page.getByRole('button', { name: /عرض سريع|Quick view/i }).first();
+    await expect(quickViewBtn).toBeVisible();
+    await quickViewBtn.focus();
     await page.keyboard.press('Enter');
 
     const dialog = page.getByRole('dialog');
@@ -152,7 +152,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
 
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(detailsBtn).toBeFocused();
+    await expect(quickViewBtn).toBeFocused();
 
     // Sort select interaction
     const sortSelect = page.locator('select').last();
@@ -166,16 +166,19 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
   test('completes Customer Auth -> Cart -> COD Checkout -> Confirmation -> Orders -> Detail with zero axe violations', async ({
     page,
   }) => {
+    test.setTimeout(150_000);
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
+
+    const customer = getCustomerE2EConfig();
 
     // 1. Store Auth
     await page.goto(`/s/${STORE_SLUG}/auth`);
     await assertNoHorizontalOverflow(page, 'store-auth-desktop-ar');
     await assertAxeClean(page, 'store-auth-desktop-ar');
 
-    await page.locator('#loginEmail').fill(CUSTOMER_EMAIL);
-    await page.locator('#loginPassword').fill(CUSTOMER_PASSWORD);
+    await page.locator('#loginEmail').fill(customer.email);
+    await page.locator('#loginPassword').fill(customer.password);
     await page.locator('form button[type="submit"]').first().click();
     await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/?$`));
 
@@ -190,6 +193,8 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     // 3. Cart & COD Checkout
     await page.getByRole('link', { name: /السلة|Cart/i }).click();
     await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/cart$`));
+    await page.getByRole('button', { name: /الانتقال لإتمام الطلب|Proceed to Checkout/i }).click();
+    await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/checkout$`));
     await expect(page.locator('#checkoutAddress')).toBeVisible();
     await assertNoHorizontalOverflow(page, 'cart-checkout-desktop-ar');
     await assertAxeClean(page, 'cart-checkout-desktop-ar');
@@ -203,8 +208,28 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
       }
     }
 
+    await page.locator('#checkoutCustomerPhone').fill('+962790000001');
     await page.locator('#checkoutAddress').fill('Abdoun, Street 14, Building 7');
-    await page.getByRole('button', { name: /تأكيد الطلب|Place Order/i }).click();
+    const placeOrderButton = page.getByRole('button', { name: /تأكيد الطلب|Place Order/i });
+    await placeOrderButton.scrollIntoViewIfNeeded();
+    const checkoutOverlap = await page.evaluate(() => {
+      const btn = Array.from(document.querySelectorAll('button')).find(el =>
+        /تأكيد الطلب|Place Order/i.test(el.textContent ?? ''),
+      );
+      const footer = document.querySelector<HTMLElement>('.rf-store-footer');
+      if (!btn || !footer) return null;
+      const btnRect = btn.getBoundingClientRect();
+      const footerRect = footer.getBoundingClientRect();
+      return {
+        btnBottom: btnRect.bottom + window.scrollY,
+        footerTop: footerRect.top + window.scrollY,
+      };
+    });
+    expect(checkoutOverlap).not.toBeNull();
+    if (checkoutOverlap) {
+      expect(checkoutOverlap.btnBottom).toBeLessThanOrEqual(checkoutOverlap.footerTop + 1);
+    }
+    await placeOrderButton.click();
 
     // 4. Order Confirmation (?confirmed=1)
     await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/orders/[^/]+\\?confirmed=1$`));

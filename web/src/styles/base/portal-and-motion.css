@@ -189,12 +189,6 @@
   object-fit: contain;
 }
 
-@media (min-width: 1024px) {
-  .rf-checkout-panel-shell {
-    max-height: calc(100vh - 7.5rem);
-  }
-}
-
 @media (max-width: 767px) {
   .rf-merchant-shell {
     padding-block-start: 1rem;

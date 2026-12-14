@@ -120,18 +120,26 @@ export function StoreProductCard({
               href={productHref}
               onClick={openProductLink}
               className="rf-product-card__media-button cursor-pointer outline-none"
-              aria-label={isAr ? `عرض تفاصيل ${item.name}` : `View details for ${item.name}`}
             >
-              {productMedia}
+              <span className="sr-only">
+                {isAr ? `عرض تفاصيل ${item.name}` : `View details for ${item.name}`}
+              </span>
+              <span aria-hidden="true" className="contents">
+                {productMedia}
+              </span>
             </a>
           ) : (
             <button
               type="button"
               onClick={() => (onOpenPage ? onOpenPage(item.id) : onOpenDetails(item.id))}
               className="rf-product-card__media-button cursor-pointer outline-none"
-              aria-label={isAr ? `عرض تفاصيل ${item.name}` : `View details for ${item.name}`}
             >
-              {productMedia}
+              <span className="sr-only">
+                {isAr ? `عرض تفاصيل ${item.name}` : `View details for ${item.name}`}
+              </span>
+              <span aria-hidden="true" className="contents">
+                {productMedia}
+              </span>
             </button>
           )}
           <button
@@ -157,7 +165,7 @@ export function StoreProductCard({
             </button>
           )}
           {onQuickView && (
-            <button type="button" className="rf-product-quick-view-button" aria-label={isAr ? `عرض سريع لـ ${item.name}` : `Quick view ${item.name}`} onClick={() => onQuickView(item.id)}>
+            <button type="button" className="rf-product-quick-view-button inline-flex min-h-7 min-w-7 items-center justify-center" aria-label={isAr ? `عرض سريع لـ ${item.name}` : `Quick view ${item.name}`} onClick={() => onQuickView(item.id)}>
               <Eye className="size-4" aria-hidden="true" />
             </button>
           )}

@@ -43,7 +43,7 @@ export function OrderConfirmationHeader({
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold tracking-wider text-accent uppercase">
+            <p className="text-[11px] font-semibold tracking-wider text-[#8f5936] uppercase">
               {isAr ? 'تأكيد استلام الطلب' : 'Order Confirmation'}
             </p>
             <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
