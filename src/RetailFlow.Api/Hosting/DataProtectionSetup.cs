@@ -268,23 +268,22 @@ internal static class DataProtectionSetup
                 $"DataProtection {roleLabel} certificate does not contain a private key.");
         }
 
-        // Verify the private key is actually accessible for cryptographic operations.
+        // Verify the private key is an accessible RSA key compatible with CertificateXmlEncryptor / EncryptedXml.
         try
         {
             using var rsa = certificate.GetRSAPrivateKey();
-            using var ecdsa = certificate.GetECDsaPrivateKey();
-            if (rsa is null && ecdsa is null)
+            if (rsa is null)
             {
                 certificate.Dispose();
                 throw new InvalidOperationException(
-                    $"DataProtection {roleLabel} certificate private key is not an accessible RSA or ECDSA key.");
+                    $"DataProtection {roleLabel} certificate private key is not an accessible RSA key.");
             }
         }
         catch (CryptographicException ex)
         {
             certificate.Dispose();
             throw new InvalidOperationException(
-                $"DataProtection {roleLabel} certificate private key is not accessible.",
+                $"DataProtection {roleLabel} certificate RSA private key is not accessible.",
                 ex);
         }
 
