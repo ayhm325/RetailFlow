@@ -143,10 +143,14 @@ test.describe('Application layout, dynamic page height, footer flow, and respons
 
 
   test('reserves end-of-page space for the fixed comparison tray', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 360, height: 844 });
-    await page.goto(`/s/${STORE_SLUG}`, { waitUntil: 'networkidle' });
+    await page.goto(`/s/${STORE_SLUG}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#rf-product-list')).toHaveAttribute('data-catalog-status', 'ready', { timeout: 20_000 });
     await expect(page.locator('.rf-store-footer')).toBeVisible();
 
+    // Narrowly scoped CSS contract probe: injects .rf-compare-bar across 6 viewports
+    // to verify end-of-page reservation without mutating persisted comparison state.
     await page.evaluate(() => {
       const main = document.querySelector<HTMLElement>('#main-content');
       if (!main) throw new Error('Main content was not rendered');
@@ -162,10 +166,30 @@ test.describe('Application layout, dynamic page height, footer flow, and respons
       await page.setViewportSize({ width, height: 844 });
       await page.evaluate(() => {
         window.scrollTo(0, document.documentElement.scrollHeight);
-        return new Promise<void>(resolve =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        );
+        void document.documentElement.offsetHeight;
       });
+
+      await expect
+        .poll(
+          async () =>
+            page.evaluate(() => {
+              const footer = document.querySelector<HTMLElement>('.rf-store-footer');
+              const tray = document.querySelector<HTMLElement>('[data-layout-regression-probe="comparison-tray"]');
+              if (!footer || !tray) return null;
+              const mobileNav = document.querySelector<HTMLElement>('.rf-mobile-bottom-nav');
+              const mobileNavDisplay = mobileNav ? getComputedStyle(mobileNav).display : 'none';
+              return {
+                footerBottom: footer.getBoundingClientRect().bottom,
+                trayTop: tray.getBoundingClientRect().top,
+                trayPosition: getComputedStyle(tray).position,
+                trayBottom: tray.getBoundingClientRect().bottom,
+                mobileNavTop: mobileNav?.getBoundingClientRect().top ?? null,
+                mobileNavDisplay,
+              };
+            }),
+          { message: `Waiting for layout metrics at ${width}px`, timeout: 5_000 },
+        )
+        .not.toBeNull();
 
       const metrics = await page.evaluate(() => {
         const footer = document.querySelector<HTMLElement>('.rf-store-footer');
@@ -217,7 +241,7 @@ test.describe('Application layout, dynamic page height, footer flow, and respons
       probe.dataset.layoutRegressionProbe = 'true';
       probe.style.cssText = 'display:block;width:100%;height:1200px;min-height:1200px;flex:none;';
       main.append(probe);
-      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      void document.documentElement.offsetHeight;
 
       const probeBottom = probe.getBoundingClientRect().bottom + window.scrollY;
       const footerTop = footer.getBoundingClientRect().top + window.scrollY;

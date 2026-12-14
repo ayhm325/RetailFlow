@@ -199,8 +199,9 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
 
     for (const section of sections) {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`/s/${STORE_SLUG}/merchant/${section}`);
-      await page.waitForLoadState('networkidle');
+      await page.goto(`/s/${STORE_SLUG}/merchant/${section}`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 20_000 });
 
       // Arabic RTL axe-core audit
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -238,8 +239,8 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
 
     // Reduced motion emulation check
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(`/s/${STORE_SLUG}/merchant/overview`);
-    await page.waitForLoadState('networkidle');
+    await page.goto(`/s/${STORE_SLUG}/merchant/overview`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
 
     await monitors.assertClean();
   });
@@ -266,8 +267,13 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
 
     for (const routePath of publicRoutes) {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(routePath);
-      await page.waitForLoadState('networkidle');
+      await page.goto(routePath, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+      if (routePath === `/s/${STORE_SLUG}`) {
+        await expect(page.locator('#rf-product-list')).toHaveAttribute('data-catalog-status', 'ready', {
+          timeout: 20_000,
+        });
+      }
 
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
       const rtlAxe = await new AxeBuilder({ page })

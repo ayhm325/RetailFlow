@@ -112,13 +112,19 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(
+    const { container } = render(
       <AppPreferencesContext.Provider value={enPrefs}>
         <StorefrontPage slug="cedar" store={storeWithLogo} user={null} onNavigate={() => {}} />
       </AppPreferencesContext.Provider>
     );
 
+    const catalogList = container.querySelector('#rf-product-list');
+    expect(catalogList).toHaveAttribute('data-catalog-status', 'loading');
+    expect(catalogList).toHaveAttribute('aria-busy', 'true');
+
     await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    expect(catalogList).toHaveAttribute('data-catalog-status', 'ready');
+    expect(catalogList).toHaveAttribute('aria-busy', 'false');
 
     // Store logo renders and falls back cleanly on image error
     const logoImg = screen.getByAltText('Cedar Craft');
@@ -166,14 +172,17 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(
+    const { container } = render(
       <AppPreferencesContext.Provider value={enPrefs}>
         <StorefrontPage slug="cedar" store={storeWithLogo} user={null} onNavigate={() => {}} />
       </AppPreferencesContext.Provider>
     );
 
+    const catalogList = container.querySelector('#rf-product-list');
+
     // 1. Catalog request failure shows error + Retry button
     await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
+    expect(catalogList).toHaveAttribute('data-catalog-status', 'error');
 
     // 2. Retry succeeds with empty catalog
     failProducts = false;
@@ -181,6 +190,7 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     await waitFor(() =>
       expect(screen.getByText('No published products are available in this store yet.')).toBeInTheDocument()
     );
+    expect(catalogList).toHaveAttribute('data-catalog-status', 'empty');
 
     // 3. Search query with 0 results shows distinct no-search-results message + Clear Filters
     fireEvent.change(screen.getByLabelText('Search products'), { target: { value: 'matcha' } });

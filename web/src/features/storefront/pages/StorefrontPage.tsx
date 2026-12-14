@@ -79,6 +79,13 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
 
   const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${reloadTick}`;
   const loading = settledKey !== queryKey;
+  const catalogStatus = loading
+    ? 'loading'
+    : error
+      ? 'error'
+      : !products || products.items.length === 0
+        ? 'empty'
+        : 'ready';
 
   useEffect(() => {
     const targetId = window.location.hash.slice(1);
@@ -356,7 +363,13 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       )}
 
       {(!isNexaCore || !showHomeSections) && (
-      <div ref={catalogSectionRef} id="rf-product-list" className="rf-store-catalog space-y-5">
+      <div
+        ref={catalogSectionRef}
+        id="rf-product-list"
+        className="rf-store-catalog space-y-5"
+        data-catalog-status={catalogStatus}
+        aria-busy={loading}
+      >
         {compareNotice && (
           <p role="status" className="rf-compare-notice">{compareNotice}</p>
         )}
