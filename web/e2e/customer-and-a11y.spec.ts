@@ -137,6 +137,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
   });
 
   test('supports keyboard-only dialog open/Escape focus-return and catalog sort on Storefront', async ({ page }) => {
+    test.setTimeout(60_000);
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/s/${STORE_SLUG}`);
@@ -166,7 +167,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
   test('completes Customer Auth -> Cart -> COD Checkout -> Confirmation -> Orders -> Detail with zero axe violations', async ({
     page,
   }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(240_000);
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 

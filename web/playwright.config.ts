@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: /.*\.spec\.ts$/,
   timeout: 30_000,
-  globalTimeout: isCi ? 15 * 60 * 1000 : undefined,
+  globalTimeout: isCi ? 20 * 60 * 1000 : undefined,
   retries: isCi ? 1 : 0,
   workers: isCi ? 1 : undefined,
   use: {

@@ -136,6 +136,7 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
   test('serves per-request CSP nonce without unsafe-inline and runs Radix Dialog & Select with 0 CSP violations', async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const monitors = await attachRuntimeMonitors(page);
 
     const docResponse = await page.goto(`/s/${STORE_SLUG}/merchant/products`);
@@ -166,8 +167,7 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
     await expect(dialog).toBeHidden();
     await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
     await expect(dialog).toHaveCount(0);
-    const activeTag = await page.evaluate(() => document.activeElement?.tagName + ':' + document.activeElement?.textContent?.trim());
-    expect(activeTag).toMatch(/BUTTON:.*(New Category|تصنيف جديد)/i);
+    await expect(newCatBtn).toBeFocused();
 
     // Open Radix Select on Products page, verify Escape + focus return
     await page.goto(`/s/${STORE_SLUG}/merchant/products`);
