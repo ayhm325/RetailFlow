@@ -1,9 +1,10 @@
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import { useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { Check, CheckCircle2, Eye, GitCompareArrows, Heart, ShoppingBag, Star, XCircle } from 'lucide-react';
 import type { CatalogProductSummaryDto } from '@/api/contracts';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useNexaTiltPhysics } from '@/features/storefront/components/useNexaTiltPhysics';
 import { formatMoneyAmount } from '@/lib/format';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
 
@@ -49,6 +50,15 @@ export function StoreProductCard({
   newProductBadgeDays = 14,
   minDiscountBadgePercent = 5,
 }: StoreProductCardProps) {
+  const cardRef = useRef<HTMLElement>(null);
+  const isNexaCore = typeof document !== 'undefined' && Boolean(document.querySelector('.rf-app-shell--nexacore'));
+
+  useNexaTiltPhysics(cardRef, {
+    enabled: isNexaCore,
+    tiltStrength: 13,
+    parallaxDepth: 8,
+  });
+
   const hasDiscount = typeof item.regularPrice === 'number' && item.regularPrice > item.price;
   const rawDiscountPercent =
     typeof item.discountPercent === 'number' && item.discountPercent > 0
@@ -100,7 +110,9 @@ export function StoreProductCard({
   };
 
   return (
-    <article className="group rf-product-card flex flex-col justify-between overflow-hidden">
+    <article ref={cardRef} className="group rf-product-card flex flex-col justify-between overflow-hidden">
+      <span className="rf-product-card__glare hidden" aria-hidden="true" />
+      <span className="rf-product-card__rim hidden" aria-hidden="true" />
       <div className="flex flex-1 flex-col">
         <div className="rf-product-card__media">
           {productHref && onOpenPage ? (
