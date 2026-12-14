@@ -293,8 +293,10 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     if (busy) return;
     e.preventDefault();
+    const d = digitsOf(e.clipboardData.getData('text'));
+    if (!d) return;
     const wasDraining = cancelDrainForEdit();
-    insert(e.clipboardData.getData('text'), wasDraining ? 0 : active);
+    insert(d, wasDraining ? 0 : active);
   };
   const onInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (busy) return;
