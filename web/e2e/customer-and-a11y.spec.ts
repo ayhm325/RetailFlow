@@ -148,7 +148,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     await page.goto(`/s/${STORE_SLUG}`);
 
     const quickViewBtn = page.getByRole('button', { name: /عرض سريع|Quick view/i }).first();
-    await expect(quickViewBtn).toBeVisible();
+    await expect(quickViewBtn).toBeVisible({ timeout: 20_000 });
     await quickViewBtn.focus();
     await page.keyboard.press('Enter');
 

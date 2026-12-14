@@ -79,7 +79,6 @@ const firstEmptyOf = (slots: string[]) => {
   return i === -1 ? slots.length - 1 : i;
 };
 const isFull = (slots: string[]) => slots.every(Boolean);
-const STYLE = '@keyframes code-slots-blink{0%,49.9%{opacity:1}50%,100%{opacity:0}}';
 
 export const CodeSlots: React.FC<CodeSlotsProps> = ({
   id,
@@ -254,12 +253,22 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
   };
 
   const busy = disabled || status === 'success';
+  const cancelDrainForEdit = () => {
+    if (!draining.current) return false;
+    clearTimeout(drainTimer.current);
+    draining.current = false;
+    slotsRef.current = Array.from({ length }, () => '');
+    return true;
+  };
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (busy || draining.current || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (busy || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
     if (/^[0-9]$/.test(k)) {
       e.preventDefault();
-      insert(k);
+      const wasDraining = cancelDrainForEdit();
+      insert(k, wasDraining ? 0 : active);
+    } else if (draining.current) {
+      return;
     } else if (k === 'Backspace') {
       e.preventDefault();
       if (slots[active]) clearSlot(active);
@@ -282,15 +291,17 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
     }
   };
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    if (busy || draining.current) return;
+    if (busy) return;
     e.preventDefault();
-    insert(e.clipboardData.getData('text'));
+    const wasDraining = cancelDrainForEdit();
+    insert(e.clipboardData.getData('text'), wasDraining ? 0 : active);
   };
   const onInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (busy || draining.current) return;
+    if (busy) return;
     const d = digitsOf(e.target.value);
     if (!d) return;
-    insert(d, d.length === 1 ? active : 0);
+    const wasDraining = cancelDrainForEdit();
+    insert(d, !wasDraining && d.length === 1 ? active : 0);
   };
   const onRowMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (disabled) return;
@@ -439,7 +450,6 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
         } as CSSProperties
       }
     >
-      <style>{STYLE}</style>
       <div
         ref={rowRef}
         className="group/row relative inline-flex cursor-text touch-manipulation gap-[var(--cs-gap)] [-webkit-tap-highlight-color:transparent] [transition:opacity_200ms_ease] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
