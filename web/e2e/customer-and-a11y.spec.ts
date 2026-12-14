@@ -76,14 +76,18 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
 
 test.describe('Customer Journey, Language Persistence, Responsive & Accessibility Gates', () => {
   test('persists language preference across reloads and toggles RTL/LTR cleanly', async ({ page }) => {
+    // Cold first Storefront load + reload + two #btnLang clicks under CPU SwiftShader WebGL takes ~33s on 2-vCPU CI.
+    test.setTimeout(60_000);
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/s/${STORE_SLUG}`);
 
+    const langButton = page.locator('#btnLang');
+    await expect(langButton).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
-    await page.locator('#btnLang').click();
+    await langButton.click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
@@ -91,10 +95,11 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     expect(storedLang).toBe('en');
 
     await page.reload();
+    await expect(langButton).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
-    await page.locator('#btnLang').click();
+    await langButton.click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
@@ -141,6 +146,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/s/${STORE_SLUG}`);
+    await expect(page.locator('#rf-product-list')).toHaveAttribute('data-catalog-status', 'ready', { timeout: 20_000 });
 
     const quickViewBtn = page.getByRole('button', { name: /عرض سريع|Quick view/i }).first();
     await expect(quickViewBtn).toBeVisible();
@@ -167,7 +173,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
   test('completes Customer Auth -> Cart -> COD Checkout -> Confirmation -> Orders -> Detail with zero axe violations', async ({
     page,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -183,7 +189,8 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     await page.locator('form button[type="submit"]').first().click();
     await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/?$`));
 
-    // 2. Add first product to cart and wait for cart update
+    // 2. Wait for explicit catalog readiness, then add first product to cart
+    await expect(page.locator('#rf-product-list')).toHaveAttribute('data-catalog-status', 'ready', { timeout: 20_000 });
     const addButton = page.getByRole('button', { name: /أضف للسلة|Add to cart/i }).first();
     await expect(addButton).toBeVisible();
     await Promise.all([

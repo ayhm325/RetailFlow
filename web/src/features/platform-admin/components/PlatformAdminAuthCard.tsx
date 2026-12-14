@@ -11,6 +11,7 @@ import type { ApiError } from '@/api/client';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CodeSlots, type CodeSlotsStatus } from '@/components/ui/code-slots';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -22,6 +23,7 @@ export interface PlatformAdminAuthCardProps {
   email: string;
   password: string;
   twoFactorCode: string;
+  twoFactorStatus?: CodeSlotsStatus;
   forgotEmail: string;
   forgotLoading: boolean;
   forgotSubmitted: boolean;
@@ -38,7 +40,7 @@ export interface PlatformAdminAuthCardProps {
 }
 
 export function PlatformAdminAuthCard({
-  isAr, authMode, error, email, password, twoFactorCode, forgotEmail, forgotLoading,
+  isAr, authMode, error, email, password, twoFactorCode, twoFactorStatus, forgotEmail, forgotLoading,
   forgotSubmitted, forgotMessage, forgotError, onEmailChange, onPasswordChange,
   onTwoFactorCodeChange, onForgotEmailChange, onLogin, onForgotPassword,
   onSwitchToForgot, onBackToLogin,
@@ -172,18 +174,20 @@ export function PlatformAdminAuthCard({
                       required
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <Label htmlFor="platTotp">{isAr ? 'رمز المصادقة (TOTP)' : 'TOTP Code'}</Label>
-                    <Input
-                      id="platTotp"
-                      dir="ltr"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      value={twoFactorCode}
-                      onChange={event => onTwoFactorCodeChange(event.target.value)}
-                      placeholder="123456"
-                      className="font-mono tracking-widest"
-                    />
+                    <div className="flex justify-center">
+                      <CodeSlots
+                        id="platTotp"
+                        length={6}
+                        value={twoFactorCode}
+                        onChange={onTwoFactorCodeChange}
+                        status={twoFactorStatus ?? (error ? 'error' : 'idle')}
+                        slotSize={40}
+                        gap={7}
+                        ariaLabel={isAr ? 'رمز المصادقة (TOTP)' : 'TOTP Code'}
+                      />
+                    </div>
                   </div>
                   <Button type="submit" effect="specular" className="w-full">
                     {isAr ? 'دخول إدارة المنصة' : 'Sign In to Platform'}

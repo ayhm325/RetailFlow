@@ -702,9 +702,11 @@ jobs:
           cat /tmp/retailflow-e2e-host.log
           exit 1
 
+      # ubuntu-24.04 pre-installs Chromium runtime libraries; omitting --with-deps avoids
+      # intermittent 403 Forbidden errors from packages.microsoft.com during apt-get update.
       - name: Install Playwright Chromium
         working-directory: web
-        run: npx playwright install chromium --with-deps
+        run: npx playwright install chromium
 
       - name: Run Playwright E2E and Axe-Core suite
         working-directory: web
