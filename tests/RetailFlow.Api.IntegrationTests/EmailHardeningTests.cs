@@ -42,6 +42,7 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
 
                     foreach (var kvp in overrides)
                     {
