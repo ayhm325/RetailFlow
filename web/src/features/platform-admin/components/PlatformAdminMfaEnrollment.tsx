@@ -6,7 +6,7 @@ import { platformApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { CodeSlots } from '@/components/ui/code-slots';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 
@@ -23,6 +23,7 @@ export function PlatformAdminMfaEnrollment({
   const [currentPassword, setCurrentPassword] = useState('');
   const [setup, setSetup] = useState<{ sharedKey: string; authenticatorUri: string } | null>(null);
   const [code, setCode] = useState('');
+  const [codeVerified, setCodeVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -45,11 +46,15 @@ export function PlatformAdminMfaEnrollment({
   const handleEnable = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
+    setCodeVerified(false);
     setBusy(true);
     try {
       const result = await platformApi.enableTwoFactor({ code: code.trim() });
+      setCodeVerified(true);
+      await new Promise(resolve => window.setTimeout(resolve, 650));
       setRecoveryCodes(result.recoveryCodes);
       setCode('');
+      setCodeVerified(false);
       const refreshedAdmin = await platformApi.me();
       onAdminUpdated(refreshedAdmin);
     } catch (cause) {
@@ -113,16 +118,21 @@ export function PlatformAdminMfaEnrollment({
                 <p className="font-semibold">{isAr ? 'المفتاح السري لتطبيق المصادقة:' : 'Authenticator Shared Key:'}</p>
                 <p dir="ltr" className="break-all font-mono text-foreground">{setup.sharedKey}</p>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mfaVerifyCode">{isAr ? 'رمز التحقق (6 أرقام)' : 'Verification Code (6 digits)'}</Label>
-                <Input
-                  id="mfaVerifyCode"
-                  dir="ltr"
-                  value={code}
-                  onChange={event => setCode(event.target.value)}
-                  placeholder="123456"
-                  required
-                />
+              <div className="space-y-2">
+                <Label htmlFor="mfaVerifyCode" className="block text-center">
+                  {isAr ? 'رمز التحقق (6 أرقام)' : 'Verification Code (6 digits)'}
+                </Label>
+                <div className="flex justify-center">
+                  <CodeSlots
+                    id="mfaVerifyCode"
+                    length={6}
+                    value={code}
+                    onChange={setCode}
+                    status={codeVerified ? 'success' : error ? 'error' : 'idle'}
+                    disabled={busy}
+                    ariaLabel={isAr ? 'رمز التحقق (6 أرقام)' : 'Verification Code (6 digits)'}
+                  />
+                </div>
               </div>
               <Button type="submit" effect="specular" className="w-full" disabled={busy}>
                 {isAr ? 'تأكيد وتفعيل MFA' : 'Verify & Enable MFA'}

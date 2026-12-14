@@ -33,6 +33,7 @@ export function PlatformAdminPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [twoFactorVerified, setTwoFactorVerified] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'forgot'>('login');
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
@@ -217,12 +218,18 @@ export function PlatformAdminPage() {
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setTwoFactorVerified(false);
     try {
       const user = await platformApi.login({
         email,
         password,
         twoFactorCode: twoFactorCode || undefined,
       });
+      if (twoFactorCode.trim().length > 0) {
+        setTwoFactorVerified(true);
+        await new Promise(resolve => window.setTimeout(resolve, 650));
+      }
+      setTwoFactorVerified(false);
       setAdmin(user);
     } catch (err) {
       setError(err as ApiError);
@@ -470,6 +477,7 @@ export function PlatformAdminPage() {
         email={email}
         password={password}
         twoFactorCode={twoFactorCode}
+        twoFactorStatus={twoFactorVerified ? 'success' : error ? 'error' : 'idle'}
         forgotEmail={forgotEmail}
         forgotLoading={forgotLoading}
         forgotSubmitted={forgotSubmitted}

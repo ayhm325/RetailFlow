@@ -413,7 +413,7 @@
 }
 .rf-app-shell--nexacore .rf-storefront-page--nexacore > * + * { margin-block-start: 2rem !important; }
 .rf-app-shell--nexacore .rf-storefront-page--nexacore > :not(.rf-nexa-hero) {
-  width: min(calc(100% - 2rem), 86rem);
+  width: min(calc(100% - 2.5rem), 86rem);
   margin-inline: auto;
 }
 .rf-app-shell--nexacore .rf-nexa-hero {

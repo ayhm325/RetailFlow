@@ -207,6 +207,9 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
     setCategorySlug('all');
     setSort('newest');
     setPage(1);
+    if (locationSearch) {
+      onNavigate(`/s/${encodeURIComponent(slug)}`);
+    }
   };
 
   const toggleCompare = (product: CatalogProductSummaryDto) => {
@@ -291,6 +294,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           onSelect={nextSlug => {
             setCategorySlug(nextSlug);
             setPage(1);
+            onNavigate(`/s/${encodeURIComponent(slug)}?category=${encodeURIComponent(nextSlug)}`);
             window.requestAnimationFrame(() => {
               if (isNexaCore) {
                 window.scrollTo({ top: 0, behavior: getMotionSafeScrollBehavior() });
@@ -365,6 +369,11 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           onCategoryChange={nextSlug => {
             setCategorySlug(nextSlug);
             setPage(1);
+            const params = new URLSearchParams();
+            if (nextSlug !== 'all') params.set('category', nextSlug);
+            if (search.trim()) params.set('search', search.trim());
+            const qs = params.toString();
+            onNavigate(`/s/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`);
           }}
           search={search}
           onSearchChange={val => {

@@ -76,14 +76,18 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
 
 test.describe('Customer Journey, Language Persistence, Responsive & Accessibility Gates', () => {
   test('persists language preference across reloads and toggles RTL/LTR cleanly', async ({ page }) => {
+    // Cold first Storefront load + reload + two #btnLang clicks under CPU SwiftShader WebGL takes ~33s on 2-vCPU CI.
+    test.setTimeout(60_000);
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/s/${STORE_SLUG}`);
 
+    const langButton = page.locator('#btnLang');
+    await expect(langButton).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
-    await page.locator('#btnLang').click();
+    await langButton.click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
@@ -91,10 +95,11 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     expect(storedLang).toBe('en');
 
     await page.reload();
+    await expect(langButton).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 
-    await page.locator('#btnLang').click();
+    await langButton.click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 

@@ -270,4 +270,96 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     expect(screen.getByRole('heading', { name: 'صورة أوضح. تجربة أقوى. NexaCore' })).toBeInTheDocument();
   });
 
+  it('navigates with ?category= when selecting a category sphere and resets to store root when clearing filters', async () => {
+    const onNavigate = vi.fn();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/nexacore/catalog/categories') {
+        return jsonRes({
+          categories: [
+            { id: 'storage', name: 'Storage', nameAr: 'Storage', slug: 'storage', sortOrder: 1 },
+            { id: 'gpu', name: 'Graphics Cards', nameAr: 'Graphics Cards', slug: 'graphics-cards', sortOrder: 2 },
+          ],
+        });
+      }
+      if (url === '/api/stores/nexacore/catalog/brands') {
+        return jsonRes([]);
+      }
+      if (url.startsWith('/api/stores/nexacore/catalog/products?')) {
+        return jsonRes({
+          page: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          items: [
+            {
+              id: 'ssd-1',
+              categoryId: 'storage',
+              categoryName: 'Storage',
+              categorySlug: 'storage',
+              name: 'NVMe SSD 1TB',
+              price: 65,
+              currencyCode: 'JOD',
+              primaryImageUrl: null,
+              isAvailable: true,
+            },
+          ],
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={arPrefs}>
+        <StorefrontPage slug="nexacore" store={nexaStore} user={null} onNavigate={onNavigate} locationSearch="?category=storage" />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'اكتشف المنتجات' })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Storage', pressed: true })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'مسح الفلاتر' }));
+    expect(onNavigate).toHaveBeenCalledWith('/s/nexacore');
+  });
+
+  it('pushes ?category= URL when clicking a category sphere on the NexaCore home view', async () => {
+    const onNavigate = vi.fn();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/nexacore/catalog/categories') {
+        return jsonRes({
+          categories: [
+            { id: 'storage', name: 'Storage', nameAr: 'Storage', slug: 'storage', sortOrder: 1 },
+          ],
+        });
+      }
+      if (url === '/api/stores/nexacore/catalog/brands') {
+        return jsonRes([]);
+      }
+      if (url.startsWith('/api/stores/nexacore/catalog/products?')) {
+        return jsonRes({
+          page: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          items: [],
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(
+      <AppPreferencesContext.Provider value={arPrefs}>
+        <StorefrontPage slug="nexacore" store={nexaStore} user={null} onNavigate={onNavigate} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(container.querySelector('#rf-nexa-categories')).toBeInTheDocument());
+    const sphereButton = within(container.querySelector('#rf-nexa-categories') as HTMLElement).getByRole('button', { name: /Storage/ });
+    fireEvent.click(sphereButton);
+    expect(onNavigate).toHaveBeenCalledWith('/s/nexacore?category=storage');
+  });
+
 });

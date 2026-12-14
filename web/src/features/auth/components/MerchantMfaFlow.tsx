@@ -52,6 +52,7 @@ export function MerchantMfaFlow({
       : { stage: 'verification', method: 'totp' }
   );
   const [totpCode, setTotpCode] = useState('');
+  const [codeVerified, setCodeVerified] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -157,9 +158,13 @@ export function MerchantMfaFlow({
 
     setBusy(true);
     setError(null);
+    setCodeVerified(false);
     try {
       const result = await storeAuthApi.completeMfaEnrollment(slug, totpCode.trim());
+      setCodeVerified(true);
+      await new Promise(resolve => window.setTimeout(resolve, 650));
       setTotpCode('');
+      setCodeVerified(false);
       setAcknowledgedCodes(false);
       setFlow({
         stage: 'recovery-codes',
@@ -197,12 +202,18 @@ export function MerchantMfaFlow({
 
     setBusy(true);
     setError(null);
+    setCodeVerified(false);
     try {
       const user = await storeAuthApi.verifyMfaChallenge(slug, {
         twoFactorCode: flow.method === 'totp' ? totpCode.trim() : undefined,
         recoveryCode: flow.method === 'recovery' ? recoveryCode.trim() : undefined,
       });
+      if (flow.method === 'totp') {
+        setCodeVerified(true);
+        await new Promise(resolve => window.setTimeout(resolve, 650));
+      }
       setTotpCode('');
+      setCodeVerified(false);
       setRecoveryCode('');
       onCompleted(user);
     } catch (cause) {
@@ -409,6 +420,7 @@ export function MerchantMfaFlow({
                     idPrefix="enroll-totp"
                     value={totpCode}
                     onChange={setTotpCode}
+                    status={codeVerified ? 'success' : error ? 'error' : 'idle'}
                     disabled={busy}
                     isAr={isAr}
                   />
@@ -472,6 +484,7 @@ export function MerchantMfaFlow({
                   idPrefix="verify-totp"
                   value={totpCode}
                   onChange={setTotpCode}
+                  status={codeVerified ? 'success' : error ? 'error' : 'idle'}
                   disabled={busy}
                   isAr={isAr}
                 />

@@ -21,6 +21,18 @@ describe('useSpaRouter', () => {
     });
     expect(scrollSpy).not.toHaveBeenCalled();
 
+    act(() => {
+      result.current.navigate('/s/nexacore?category=storage');
+    });
+    scrollSpy.mockClear();
+
+    act(() => {
+      result.current.navigate('/s/nexacore');
+    });
+    expect(result.current.pathname).toBe('/s/nexacore');
+    expect(result.current.search).toBe('');
+    expect(scrollSpy).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+
     scrollSpy.mockRestore();
   });
 });

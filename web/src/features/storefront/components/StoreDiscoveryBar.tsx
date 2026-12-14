@@ -1,4 +1,5 @@
-import { Search, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, LayoutGrid, Search, X } from 'lucide-react';
 import type { CatalogCategoryDto, CatalogSort } from '@/api/contracts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { formatNumber } from '@/lib/format';
+import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { cn } from 'cn';
 
 interface StoreDiscoveryBarProps {
@@ -41,18 +43,125 @@ export function StoreDiscoveryBar({
   hasActiveFilters,
   onClearFilters,
 }: StoreDiscoveryBarProps) {
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [isRailPaused, setIsRailPaused] = useState(false);
+
+  // Smooth, low-cost marquee movement for the category chips rail.
+  // Pauses on hover, focus, or reduced-motion preference.
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail || isRailPaused || categories.length === 0) return;
+
+    const reducedMotion = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+    if (reducedMotion?.matches || typeof window.requestAnimationFrame !== 'function') return;
+
+    let frame = 0;
+    let previousTime = 0;
+    const pixelsPerMillisecond = 0.028;
+
+    const animate = (time: number) => {
+      if (previousTime > 0) {
+        const elapsed = Math.min(time - previousTime, 48);
+        const loopWidth = rail.scrollWidth / 2;
+
+        if (loopWidth > rail.clientWidth) {
+          rail.scrollLeft += elapsed * pixelsPerMillisecond;
+          if (rail.scrollLeft >= loopWidth) rail.scrollLeft -= loopWidth;
+        }
+      }
+
+      previousTime = time;
+      frame = window.requestAnimationFrame(animate);
+    };
+
+    const start = () => {
+      if (!frame && document.visibilityState === 'visible') {
+        previousTime = 0;
+        frame = window.requestAnimationFrame(animate);
+      }
+    };
+    const stop = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
+      previousTime = 0;
+    };
+    const handleVisibilityChange = () => (document.visibilityState === 'visible' ? start() : stop());
+
+    start();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isRailPaused, categories.length]);
+
+  const scrollRail = (direction: -1 | 1) => {
+    railRef.current?.scrollBy({ left: direction * 260, behavior: getMotionSafeScrollBehavior() });
+  };
+
+  const renderCategoryChips = (isDuplicate: boolean) => (
+    <div
+      className="rf-category-rail__group"
+      aria-hidden={isDuplicate || undefined}
+      dir={isAr ? 'rtl' : 'ltr'}
+    >
+      <button
+        type="button"
+        tabIndex={isDuplicate ? -1 : undefined}
+        aria-pressed={isDuplicate ? undefined : categorySlug === 'all'}
+        onClick={() => onCategoryChange('all')}
+        className={cn(
+          'rf-category-chip cursor-pointer outline-none',
+          categorySlug === 'all'
+            ? 'is-active border-primary bg-primary text-primary-foreground'
+            : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-well'
+        )}
+      >
+        {isAr ? 'كل التصنيفات' : 'All Categories'}
+      </button>
+
+      {categories.map(cat => {
+        const active = categorySlug === cat.slug;
+        return (
+          <button
+            key={isDuplicate ? `${cat.id}-dup` : cat.id}
+            type="button"
+            tabIndex={isDuplicate ? -1 : undefined}
+            aria-pressed={isDuplicate ? undefined : active}
+            onClick={() => onCategoryChange(cat.slug)}
+            className={cn(
+              'rf-category-chip cursor-pointer outline-none',
+              active
+                ? 'is-active border-primary bg-primary text-primary-foreground font-semibold'
+                : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-well'
+            )}
+          >
+            {isAr ? cat.nameAr || cat.name : cat.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <section
       aria-label={isAr ? 'البحث والتصنيف' : 'Catalog discovery'}
       className="rf-discovery"
     >
       <div className="rf-discovery__heading">
-        <div>
-          <span className="rf-discovery__eyebrow">{isAr ? 'الكتالوج' : 'The collection'}</span>
-          <h2 className="rf-discovery__title">{isAr ? 'اكتشف المنتجات' : 'Explore the collection'}</h2>
+        <div className="rf-discovery__heading-main">
+          <span className="rf-discovery__icon" aria-hidden="true">
+            <LayoutGrid className="size-5" />
+          </span>
+          <div>
+            <span className="rf-discovery__eyebrow">{isAr ? 'الكتالوج' : 'The collection'}</span>
+            <h2 className="rf-discovery__title">{isAr ? 'اكتشف المنتجات' : 'Explore the collection'}</h2>
+          </div>
         </div>
         {typeof totalCount === 'number' && (
-          <span className="hidden text-sm font-semibold text-muted-foreground tabular-nums sm:inline">
+          <span className="rf-discovery__count tabular-nums">
             {isAr ? `${formatNumber(totalCount, locale)} منتج` : `${formatNumber(totalCount, locale)} products`}
           </span>
         )}
@@ -61,41 +170,42 @@ export function StoreDiscoveryBar({
       {categories.length > 0 && (
         <nav
           aria-label={isAr ? 'تصنيفات المتجر' : 'Store categories'}
-          className="rf-category-rail"
+          className={cn('rf-category-rail-shell', isRailPaused && 'is-paused')}
+          onMouseEnter={() => setIsRailPaused(true)}
+          onMouseLeave={event => {
+            if (!event.currentTarget.contains(document.activeElement)) setIsRailPaused(false);
+          }}
+          onFocusCapture={() => setIsRailPaused(true)}
+          onBlurCapture={event => {
+            const nextFocused = event.relatedTarget as Node | null;
+            if (!nextFocused || !event.currentTarget.contains(nextFocused)) {
+              setIsRailPaused(false);
+            }
+          }}
+          onTouchStart={() => setIsRailPaused(true)}
         >
           <button
             type="button"
-            aria-pressed={categorySlug === 'all'}
-            onClick={() => onCategoryChange('all')}
-            className={cn(
-              'rf-category-chip cursor-pointer outline-none',
-              categorySlug === 'all'
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-well'
-            )}
+            className="rf-category-rail__arrow"
+            aria-label={isAr ? 'التصنيفات السابقة' : 'Previous categories'}
+            onClick={() => scrollRail(-1)}
           >
-            {isAr ? 'كل التصنيفات' : 'All Categories'}
+            <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
 
-          {categories.map(cat => {
-            const active = categorySlug === cat.slug;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onCategoryChange(cat.slug)}
-                className={cn(
-                  'rf-category-chip cursor-pointer outline-none',
-                  active
-                    ? 'border-primary bg-primary text-primary-foreground font-semibold'
-                    : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-well'
-                )}
-              >
-                {isAr ? cat.nameAr || cat.name : cat.name}
-              </button>
-            );
-          })}
+          <div ref={railRef} className="rf-category-rail" dir="ltr">
+            {renderCategoryChips(false)}
+            {renderCategoryChips(true)}
+          </div>
+
+          <button
+            type="button"
+            className="rf-category-rail__arrow"
+            aria-label={isAr ? 'التصنيفات التالية' : 'Next categories'}
+            onClick={() => scrollRail(1)}
+          >
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
         </nav>
       )}
 
@@ -126,7 +236,7 @@ export function StoreDiscoveryBar({
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 sm:justify-end">
           {typeof totalCount === 'number' && (
-            <span className="text-xs font-medium text-muted-foreground tabular-nums">
+            <span className="rf-catalog-tools__count text-xs font-medium text-muted-foreground tabular-nums">
               {isAr
                 ? `${formatNumber(totalCount, locale)} نتيجة`
                 : `${formatNumber(totalCount, locale)} items`}
@@ -152,7 +262,7 @@ export function StoreDiscoveryBar({
               size="sm"
               variant="ghost"
               onClick={onClearFilters}
-              className="text-xs text-primary hover:bg-well"
+              className="rf-catalog-tools__clear text-xs text-primary hover:bg-well"
             >
               {isAr ? 'مسح الفلاتر' : 'Clear Filters'}
             </Button>
