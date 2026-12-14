@@ -951,7 +951,7 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
 
         // Simulate CI environment where RETAILFLOW_CONNECTION is set in process environment,
         // and prove the test's IConfiguration override still targets the unreachable DB.
-        const string unreachableConn = "Server=127.0.0.1,14399;Database=RetailFlowUnreachable;User Id=sa;Password=Invalid_123!;Connect Timeout=1;Encrypt=False";
+        const string unreachableConn = "Server=127.0.0.1,14399;Database=RetailFlowUnreachable;User Id=sa;Password=Invalid_123!;Connect Timeout=1;Encrypt=True;TrustServerCertificate=False";
         var originalEnv = Environment.GetEnvironmentVariable("RETAILFLOW_CONNECTION");
         try
         {
