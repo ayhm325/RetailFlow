@@ -143,21 +143,28 @@ test.describe('Application layout, dynamic page height, footer flow, and respons
 
 
   test('reserves end-of-page space for the fixed comparison tray', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.goto(`/s/${STORE_SLUG}`, { waitUntil: 'networkidle' });
+    await expect(page.locator('.rf-store-footer')).toBeVisible();
+
+    await page.evaluate(() => {
+      const main = document.querySelector<HTMLElement>('#main-content');
+      if (!main) throw new Error('Main content was not rendered');
+      const tray = document.createElement('aside');
+      tray.className = 'rf-compare-bar';
+      tray.textContent = 'Comparison tray layout probe';
+      tray.dataset.layoutRegressionProbe = 'comparison-tray';
+      main.append(tray);
+      document.documentElement.style.scrollBehavior = 'auto';
+    });
+
     for (const width of [360, 390, 768, 1024, 1366, 1920]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto(`/s/${STORE_SLUG}`, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('.rf-store-footer')).toBeVisible();
-
       await page.evaluate(() => {
-        const main = document.querySelector<HTMLElement>('#main-content');
-        if (!main) throw new Error('Main content was not rendered');
-        const tray = document.createElement('aside');
-        tray.className = 'rf-compare-bar';
-        tray.textContent = 'Comparison tray layout probe';
-        tray.dataset.layoutRegressionProbe = 'comparison-tray';
-        main.append(tray);
-        document.documentElement.style.scrollBehavior = 'auto';
         window.scrollTo(0, document.documentElement.scrollHeight);
+        return new Promise<void>(resolve =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
       });
 
       const metrics = await page.evaluate(() => {
