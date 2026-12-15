@@ -286,11 +286,18 @@ public sealed class BackendGapCompletionTests : IClassFixture<CatalogSqlTestFixt
             var updatedZone = await renameZoneResp.Content.ReadFromJsonAsync<MerchantDeliveryZoneDto>();
             Assert.Equal("North Updated", updatedZone!.Name);
 
-            // Fulfillment options update
-            var fulfResp = await client.PutAsJsonAsync(
-                $"/api/stores/{store.Slug}/merchant/fulfillment-options",
-                new UpdateFulfillmentOptionsCommand(true, false));
-            Assert.Equal(HttpStatusCode.NoContent, fulfResp.StatusCode);
+            // Fulfillment options update (If-Match required)
+            var currentSettings = await client.GetFromJsonAsync<MerchantStoreSettingsDto>($"/api/stores/{store.Slug}/merchant/settings");
+            Assert.NotNull(currentSettings);
+            using var fulfReq = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{store.Slug}/merchant/fulfillment-options")
+            {
+                Content = JsonContent.Create(new UpdateFulfillmentOptionsCommand(true, false))
+            };
+            fulfReq.Headers.TryAddWithoutValidation("If-Match", $"\"{currentSettings!.SettingsVersion}\"");
+            var fulfResp = await client.SendAsync(fulfReq);
+            Assert.Equal(HttpStatusCode.OK, fulfResp.StatusCode);
 
             // Unmatched /api route returns ProblemDetails 404
             var notFoundResp = await client.GetAsync($"/api/stores/{store.Slug}/merchant/does-not-exist");

@@ -161,6 +161,7 @@ public static class DependencyInjection
         services.AddScoped<IStoreDirectoryResolver, StoreDirectoryResolver>();
         services.AddScoped<IPublicCatalogQueryService, PublicCatalogQueryService>();
         services.AddScoped<IMerchantStoreService, MerchantStoreService>();
+        services.AddScoped<IMerchantOverviewService, MerchantOverviewService>();
         services.AddScoped<IMerchantCatalogService, MerchantCatalogService>();
         services.AddScoped<IPlatformStoreService, PlatformStoreService>();
         services.AddScoped<ICartService, CartService>();

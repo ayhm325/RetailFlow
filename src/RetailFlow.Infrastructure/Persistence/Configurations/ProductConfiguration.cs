@@ -65,6 +65,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasConversion<short>()
             .IsRequired();
 
+        builder.Property(x => x.HasVariants)
+            .IsRequired()
+            .HasDefaultValue(false);
+
         builder.Property(x => x.CreatedAtUtc)
             .HasPrecision(3)
             .IsRequired();

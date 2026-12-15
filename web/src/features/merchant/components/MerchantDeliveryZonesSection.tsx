@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Edit3, Plus, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Edit3, MapPin, Plus, RefreshCw, Search, SearchX, Trash2, X } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type { MerchantDeliveryZoneDto, PublicStoreIdentityDto } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
@@ -9,8 +9,6 @@ import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
 } from '@/components/ui/card';
 import {
   Dialog,
@@ -55,6 +53,8 @@ import {
 } from './MerchantFeedbackBanners';
 import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
 import { useCompactViewport } from './use-compact-viewport';
+import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
 export function MerchantDeliveryZonesSection({
   slug,
@@ -70,6 +70,9 @@ export function MerchantDeliveryZonesSection({
   const currencyCode = store?.currencyCode ?? null;
 
   const [zones, setZones] = useState<MerchantDeliveryZoneDto[] | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  const [page, setPage] = useState(1);
   const [settledKey, setSettledKey] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [mutationError, setMutationError] = useState<ApiError | null>(null);
@@ -91,6 +94,32 @@ export function MerchantDeliveryZonesSection({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [formApiError, setFormApiError] = useState<ApiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState<MerchantDeliveryZoneDto | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<ApiError | null>(null);
+
+  const ZONES_PAGE_SIZE = 20;
+
+  const filteredZones = useMemo(() => {
+    if (!zones) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return zones
+      .filter(z => {
+        if (statusFilter === 'enabled' && !z.isEnabled) return false;
+        if (statusFilter === 'disabled' && z.isEnabled) return false;
+        if (!q) return true;
+        return z.name.toLowerCase().includes(q);
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  }, [zones, searchQuery, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredZones.length / ZONES_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedZones = useMemo(() => {
+    const start = (safePage - 1) * ZONES_PAGE_SIZE;
+    return filteredZones.slice(start, start + ZONES_PAGE_SIZE);
+  }, [filteredZones, safePage]);
 
   const reloadZones = useCallback(() => {
     setReloadTick(t => t + 1);
@@ -303,10 +332,12 @@ export function MerchantDeliveryZonesSection({
     const isBusy = Boolean(busyZoneIds[zone.id]);
 
     return (
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1">
         <Button
           size="sm"
           variant="outline"
+          className="min-h-8 px-2.5 text-xs"
+          specularProps={{ webgl: false }}
           disabled={isBusy}
           onClick={() => openEditModal(zone)}
         >
@@ -316,6 +347,8 @@ export function MerchantDeliveryZonesSection({
         <Button
           size="sm"
           variant={zone.isEnabled ? 'secondary' : 'default'}
+          className="min-h-8 px-2.5 text-xs"
+          specularProps={{ webgl: false }}
           disabled={isBusy}
           onClick={() => void handleToggleEnabled(zone)}
         >
@@ -326,6 +359,20 @@ export function MerchantDeliveryZonesSection({
             : isAr
               ? 'تفعيل'
               : 'Enable'}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="min-h-8 px-2 text-xs"
+          specularProps={{ webgl: false }}
+          disabled={isBusy}
+          aria-label={isAr ? `حذف ${zone.name}` : `Delete ${zone.name}`}
+          onClick={() => {
+            setDeleteError(null);
+            setDeleteTarget(zone);
+          }}
+        >
+          <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
         </Button>
       </div>
     );
@@ -341,20 +388,16 @@ export function MerchantDeliveryZonesSection({
       <OperationNoticeBanner message={notice} onDismiss={() => setNotice(null)} />
       {mutationError && <ApiErrorBanner error={mutationError} />}
 
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">
-              {isAr ? 'مناطق التوصيل' : 'Delivery Zones'}
-            </h1>
-            <CardDescription>
-              {isAr
-                ? 'إدارة نطاقات التوصيل والرسوم الثابتة لكل منطقة وحالة تفعيلها في صفحة الدفع.'
-                : 'Configure store delivery zones, flat fees, and enabled availability at checkout.'}
-            </CardDescription>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'العمليات والتوصيل' : 'Operations & Delivery'}
+        title={isAr ? 'مناطق التوصيل' : 'Delivery Zones'}
+        description={
+          isAr
+            ? 'إدارة نطاقات التوصيل والرسوم الثابتة لكل منطقة وحالة تفعيلها في صفحة الدفع.'
+            : 'Configure store delivery zones, flat fees, and enabled availability at checkout.'
+        }
+        actions={
+          <>
             <Button size="sm" variant="outline" onClick={reloadZones} disabled={loading}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -363,10 +406,12 @@ export function MerchantDeliveryZonesSection({
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'منطقة جديدة' : 'New Zone'}</span>
             </Button>
-          </div>
-        </CardHeader>
+          </>
+        }
+      />
 
-        <CardContent className="space-y-4">
+      <Card>
+        <CardContent className="space-y-4 pt-6">
           {activeLoadError && !zones ? (
             <SectionErrorState
               error={activeLoadError}
@@ -384,24 +429,107 @@ export function MerchantDeliveryZonesSection({
               <Skeleton className="h-12 w-full" />
             </div>
           ) : !zones || zones.length === 0 ? (
-            <div className="space-y-3 rounded-[var(--radius-control)] border border-dashed border-border bg-well/45 px-4 py-10 text-center">
-              <p className="text-base font-semibold text-foreground">
-                {isAr ? 'لا توجد مناطق توصيل مضافة بعد.' : 'No delivery zones configured yet.'}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {isAr
+            <MerchantEmptyState
+              variant="no-data"
+              headingLevel="h2"
+              icon={MapPin}
+              title={isAr ? 'لا توجد مناطق توصيل مضافة بعد.' : 'No delivery zones configured yet.'}
+              description={
+                isAr
                   ? 'أضف منطقة توصيل برسوم ثابتة ليتمكن العملاء من اختيار التوصيل عند إتمام الطلب.'
-                  : 'Create at least one enabled delivery zone so customers can place delivery orders.'}
-              </p>
-              <Button size="sm" onClick={openCreateModal}>
-                {isAr ? 'إضافة منطقة توصيل' : 'Create Delivery Zone'}
-              </Button>
-            </div>
+                  : 'Create at least one enabled delivery zone so customers can place delivery orders.'
+              }
+              primaryAction={{
+                label: isAr ? 'إضافة منطقة توصيل' : 'Create Delivery Zone',
+                icon: Plus,
+                onClick: openCreateModal,
+              }}
+            />
           ) : (
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
 
-              {!isCompactViewport ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 flex-1">
+                  <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      type="search"
+                      value={searchQuery}
+                      onChange={e => {
+                        setSearchQuery(e.target.value);
+                        setPage(1);
+                      }}
+                      placeholder={isAr ? 'ابحث باسم المنطقة...' : 'Search by zone name...'}
+                      aria-label={isAr ? 'بحث في مناطق التوصيل' : 'Search delivery zones'}
+                      className="ps-9"
+                    />
+                  </div>
+                  <Select
+                    dir={isAr ? 'rtl' : 'ltr'}
+                    value={statusFilter}
+                    onValueChange={val => {
+                      setStatusFilter(val as 'all' | 'enabled' | 'disabled');
+                      setPage(1);
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
+                      className="w-[140px]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">{isAr ? 'كل الحالات' : 'All statuses'}</SelectItem>
+                      <SelectItem value="enabled">{isAr ? 'مفعّلة' : 'Enabled'}</SelectItem>
+                      <SelectItem value="disabled">{isAr ? 'معطّلة' : 'Disabled'}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span>
+                    {isAr
+                      ? `${formatNumber(filteredZones.length, locale)} من ${formatNumber(zones.length, locale)} منطقة`
+                      : `${formatNumber(filteredZones.length, locale)} of ${formatNumber(zones.length, locale)} zones`}
+                  </span>
+                  {(searchQuery.trim() || statusFilter !== 'all') && (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      aria-label={isAr ? 'مسح البحث' : 'Clear search'}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setStatusFilter('all');
+                        setPage(1);
+                      }}
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {filteredZones.length === 0 ? (
+                <MerchantEmptyState
+                  variant="no-results"
+                  headingLevel="h2"
+                  icon={SearchX}
+                  title={isAr ? 'لا توجد مناطق توصيل مطابقة.' : 'No delivery zones match your filters.'}
+                  description={isAr ? 'جرّب اسمًا آخر أو امسح عوامل التصفية.' : 'Try another name or clear the active filters.'}
+                  primaryAction={{
+                    label: isAr ? 'مسح الفلاتر' : 'Clear filters',
+                    onClick: () => {
+                      setSearchQuery('');
+                      setStatusFilter('all');
+                      setPage(1);
+                    },
+                  }}
+                />
+              ) : !isCompactViewport ? (
                 <div>
                   <Table>
                   <TableCaption className="sr-only">
@@ -411,13 +539,14 @@ export function MerchantDeliveryZonesSection({
                     <TableRow>
                       <TableHead>{isAr ? 'المنطقة' : 'Zone'}</TableHead>
                       <TableHead>{isAr ? 'الرسوم الثابتة' : 'Flat Fee'}</TableHead>
+                      <TableHead>{isAr ? 'الطلبات' : 'Orders'}</TableHead>
                       <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
                       <TableHead>{isAr ? 'تاريخ الإنشاء' : 'Created'}</TableHead>
                       <TableHead>{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {zones.map(zone => (
+                    {pagedZones.map(zone => (
                       <TableRow key={zone.id}>
                         <TableCell className="font-semibold text-foreground">
                           {zone.name}
@@ -431,8 +560,11 @@ export function MerchantDeliveryZonesSection({
                             </>
                           ) : null}
                         </TableCell>
+                        <TableCell className="tabular-nums text-xs text-muted-foreground">
+                          {formatNumber(zone.orderCount ?? 0, locale)}
+                        </TableCell>
                         <TableCell>
-                          <Badge variant={zone.isEnabled ? 'success' : 'outline'}>
+                          <Badge variant={zone.isEnabled ? 'success' : 'neutral'}>
                             {zone.isEnabled
                               ? isAr
                                 ? 'مفعّلة'
@@ -457,7 +589,7 @@ export function MerchantDeliveryZonesSection({
               </div>
               ) : (
               <div className="space-y-3">
-                {zones.map(zone => (
+                {pagedZones.map(zone => (
                   <div
                     key={zone.id}
                     className="rounded-[var(--radius-card)] border border-border bg-well/40 p-4 space-y-3"
@@ -471,9 +603,13 @@ export function MerchantDeliveryZonesSection({
                                 dateStyle: 'medium',
                               })
                             : null}
+                          {' · '}
+                          {isAr
+                            ? `${formatNumber(zone.orderCount ?? 0, locale)} طلب`
+                            : `${formatNumber(zone.orderCount ?? 0, locale)} orders`}
                         </div>
                       </div>
-                      <Badge variant={zone.isEnabled ? 'success' : 'outline'}>
+                      <Badge variant={zone.isEnabled ? 'success' : 'neutral'}>
                         {zone.isEnabled
                           ? isAr
                             ? 'مفعّلة'
@@ -500,6 +636,36 @@ export function MerchantDeliveryZonesSection({
                 ))}
               </div>
               )}
+
+              {totalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
+                  <span>
+                    {isAr
+                      ? `صفحة ${formatNumber(safePage, locale)} من ${formatNumber(totalPages, locale)}`
+                      : `Page ${formatNumber(safePage, locale)} of ${formatNumber(totalPages, locale)}`}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage(p => Math.max(1, p - 1))}
+                    >
+                      {isAr ? 'السابق' : 'Previous'}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                    >
+                      {isAr ? 'التالي' : 'Next'}
+                    </Button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </CardContent>
@@ -512,7 +678,7 @@ export function MerchantDeliveryZonesSection({
           if (!open) closeModal();
         }}
       >
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal">
           <DialogHeader>
             <DialogTitle>
               {modalMode === 'edit'
@@ -617,6 +783,79 @@ export function MerchantDeliveryZonesSection({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Delivery Zone Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={open => {
+          if (!open && !deleting) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent className="rf-merchant-portal">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'حذف منطقة التوصيل' : 'Delete Delivery Zone'}</DialogTitle>
+            <DialogDescription>
+              {deleteTarget && (deleteTarget.orderCount ?? 0) > 0
+                ? isAr
+                  ? `لا يمكن حذف «${deleteTarget.name}» لأنها مرتبطة بطلبات سابقة (${formatNumber(deleteTarget.orderCount ?? 0, locale)}). قم بتعطيلها بدلاً من الحذف لإيقاف ظهورها في الدفع الجديد.`
+                  : `"${deleteTarget.name}" cannot be deleted because it is referenced by ${formatNumber(deleteTarget.orderCount ?? 0, locale)} existing order(s). Disable it instead to exclude it from new checkouts.`
+                : isAr
+                  ? `هل أنت متأكد من حذف منطقة التوصيل «${deleteTarget?.name ?? ''}»؟ لا يمكن التراجع عن هذا الإجراء.`
+                  : `Are you sure you want to delete "${deleteTarget?.name ?? ''}"? This action cannot be undone.`}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && <ApiErrorBanner error={deleteError} />}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteError(null);
+              }}
+            >
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting || !deleteTarget || (deleteTarget.orderCount ?? 0) > 0}
+              onClick={async () => {
+                if (!deleteTarget || deleting) return;
+                setDeleting(true);
+                setDeleteError(null);
+                try {
+                  await merchantApi.deleteDeliveryZone(slug, deleteTarget.id, deleteTarget.version);
+                  setZones(prev => (prev ? prev.filter(z => z.id !== deleteTarget.id) : prev));
+                  setNotice(
+                    isAr
+                      ? `تم حذف منطقة التوصيل «${deleteTarget.name}».`
+                      : `Deleted delivery zone "${deleteTarget.name}".`
+                  );
+                  setDeleteTarget(null);
+                } catch (err) {
+                  const apiErr = toApiError(err, 'Failed to delete delivery zone');
+                  if (isConcurrencyConflictError(apiErr)) {
+                    setConflictError(apiErr);
+                    setDeleteTarget(null);
+                    reloadZones();
+                  } else {
+                    setDeleteError(apiErr);
+                  }
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+            >
+              {deleting ? (isAr ? 'جارٍ الحذف...' : 'Deleting...') : isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

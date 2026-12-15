@@ -119,8 +119,10 @@ internal sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderIte
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.OrderId).IsRequired();
         builder.Property(x => x.ProductId).IsRequired();
+        builder.Property(x => x.VariantId);
         builder.Property(x => x.ProductName).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Sku).HasMaxLength(64);
+        builder.Property(x => x.VariantSummary).HasMaxLength(ProductVariant.MaxOptionSummaryLength);
         builder.Property(x => x.UnitPrice).HasPrecision(19, 4).IsRequired();
         builder.Property(x => x.Quantity).IsRequired();
         builder.Property(x => x.LineTotal).HasPrecision(19, 4).IsRequired();
@@ -135,6 +137,13 @@ internal sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderIte
             .HasForeignKey(x => new { x.StoreId, x.ProductId })
             .HasPrincipalKey(x => new { x.StoreId, x.Id })
             .HasConstraintName("FK_OrderItems_Products_StoreId_ProductId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ProductVariant>()
+            .WithMany()
+            .HasForeignKey(x => new { x.StoreId, x.ProductId, x.VariantId })
+            .HasPrincipalKey(x => new { x.StoreId, x.ProductId, x.Id })
+            .HasConstraintName("FK_OrderItems_ProductVariants_StoreId_ProductId_VariantId")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => new { x.StoreId, x.ProductId })

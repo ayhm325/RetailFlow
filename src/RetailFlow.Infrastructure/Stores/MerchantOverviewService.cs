@@ -1,0 +1,1190 @@
+using Microsoft.EntityFrameworkCore;
+using RetailFlow.Application.Orders;
+using RetailFlow.Application.Stores;
+using RetailFlow.Domain.Catalog;
+using RetailFlow.Domain.Inventory;
+using RetailFlow.Domain.Orders;
+using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Persistence;
+
+namespace RetailFlow.Infrastructure.Stores;
+
+public sealed class MerchantOverviewService : IMerchantOverviewService
+{
+    private static readonly TimeSpan PrepDelayedThreshold = TimeSpan.FromHours(24);
+    private static readonly TimeSpan TransitDelayedThreshold = TimeSpan.FromHours(48);
+
+    private readonly RetailFlowDbContext _dbContext;
+    private readonly IOrderService _orderService;
+    private readonly IMerchantStoreService _storeService;
+    private readonly TimeProvider _timeProvider;
+
+    public MerchantOverviewService(
+        RetailFlowDbContext dbContext,
+        IOrderService orderService,
+        IMerchantStoreService storeService,
+        TimeProvider timeProvider)
+    {
+        _dbContext = dbContext;
+        _orderService = orderService;
+        _storeService = storeService;
+        _timeProvider = timeProvider;
+    }
+
+    public Task<MerchantOverviewSummaryDto> GetOverviewSummaryAsync(
+        Guid storeId,
+        int days = 30,
+        CancellationToken cancellationToken = default)
+    {
+        var preset = days switch
+        {
+            7 => "last7",
+            90 => "last90",
+            _ => "last30"
+        };
+
+        return GetOverviewSummaryAsync(storeId, new MerchantOverviewQuery(Preset: preset), cancellationToken);
+    }
+
+    public async Task<MerchantOverviewSummaryDto> GetOverviewSummaryAsync(
+        Guid storeId,
+        MerchantOverviewQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var settings = await _dbContext.StoreSettings
+            .AsNoTracking()
+            .Include(ss => ss.Currency)
+            .SingleOrDefaultAsync(ss => ss.StoreId == storeId, cancellationToken)
+            ?? throw new InvalidOperationException($"StoreSettings not found for store '{storeId}'.");
+
+        var store = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Id == storeId)
+            .Select(s => new { s.StoreType })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException($"Store '{storeId}' not found.");
+
+        int minorUnit = settings.Currency?.MinorUnit ?? 2;
+        var timeZone = ResolveTimeZone(settings.TimeZoneId);
+        var nowUtc = _timeProvider.GetUtcNow();
+        var nowLocal = TimeZoneInfo.ConvertTime(nowUtc, timeZone);
+        var todayLocal = DateOnly.FromDateTime(nowLocal.DateTime);
+
+        var resolved = ResolveDateRange(query, todayLocal, timeZone);
+        var comparePrevious = !string.Equals(query.Compare, "none", StringComparison.OrdinalIgnoreCase);
+
+        // 1. Store-wide Order Pipeline, Operational Snapshot & COD Snapshot (single SQL GroupBy)
+        var orderStatusCounts = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.StoreId == storeId)
+            .GroupBy(o => new { o.OrderStatus, o.FulfillmentStatus, o.PaymentStatus })
+            .Select(g => new
+            {
+                g.Key.OrderStatus,
+                g.Key.FulfillmentStatus,
+                g.Key.PaymentStatus,
+                Count = g.Count(),
+                TotalSum = g.Sum(x => x.Total)
+            })
+            .ToListAsync(cancellationToken);
+
+        var (operational, orderPipeline, codSnapshot) = BuildOrderSnapshots(orderStatusCounts.Select(x =>
+            (x.OrderStatus, x.FulfillmentStatus, x.PaymentStatus, x.Count, x.TotalSum)));
+
+        // 2. Inventory & Catalog Snapshot (using store's configurable LowStockThreshold)
+        int lowStockThreshold = settings.LowStockThreshold;
+        var productRows = await _dbContext.Products
+            .AsNoTracking()
+            .Where(p => p.StoreId == storeId)
+            .Select(p => new
+            {
+                p.Status,
+                OnHand = p.HasVariants
+                    ? p.InventoryItems.Where(i => i.VariantId != null).Sum(i => (int?)i.OnHand) ?? 0
+                    : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)i.OnHand).FirstOrDefault() ?? 0,
+                Reserved = p.HasVariants
+                    ? p.InventoryItems.Where(i => i.VariantId != null).Sum(i => (int?)i.Reserved) ?? 0
+                    : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)i.Reserved).FirstOrDefault() ?? 0
+            })
+            .ToListAsync(cancellationToken);
+
+        int totalProducts = productRows.Count;
+        int publishedProducts = 0;
+        int draftProducts = 0;
+        int archivedProducts = 0;
+        int outOfStockCount = 0;
+        int lowStockCount = 0;
+        int totalReservedUnits = 0;
+        int totalOnHandUnits = 0;
+        int publishedOutOfStockCount = 0;
+        int publishedLowStockCount = 0;
+        int publishedHealthyCount = 0;
+
+        foreach (var p in productRows)
+        {
+            switch (p.Status)
+            {
+                case ProductStatus.Published:
+                    publishedProducts++;
+                    break;
+                case ProductStatus.Draft:
+                    draftProducts++;
+                    break;
+                case ProductStatus.Archived:
+                    archivedProducts++;
+                    break;
+            }
+
+            totalOnHandUnits += p.OnHand;
+            totalReservedUnits += p.Reserved;
+            var available = Math.Max(0, p.OnHand - p.Reserved);
+
+            if (p.Status != ProductStatus.Archived)
+            {
+                if (available <= 0)
+                {
+                    outOfStockCount++;
+                }
+                else if (available <= lowStockThreshold)
+                {
+                    lowStockCount++;
+                }
+            }
+
+            if (p.Status == ProductStatus.Published)
+            {
+                if (available <= 0)
+                {
+                    publishedOutOfStockCount++;
+                }
+                else if (available <= lowStockThreshold)
+                {
+                    publishedLowStockCount++;
+                }
+                else
+                {
+                    publishedHealthyCount++;
+                }
+            }
+        }
+
+        int totalAvailableUnits = Math.Max(0, totalOnHandUnits - totalReservedUnits);
+        var inventory = new MerchantInventorySnapshotDto(
+            totalProducts,
+            publishedProducts,
+            draftProducts,
+            archivedProducts,
+            outOfStockCount,
+            lowStockCount,
+            totalReservedUnits,
+            totalOnHandUnits,
+            totalAvailableUnits,
+            lowStockThreshold,
+            publishedOutOfStockCount,
+            publishedLowStockCount,
+            publishedHealthyCount);
+
+        // 3. Directory counts
+        var totalCategoriesCount = await _dbContext.Categories
+            .AsNoTracking()
+            .CountAsync(c => c.StoreId == storeId, cancellationToken);
+        var activeCategoriesCount = await _dbContext.Categories
+            .AsNoTracking()
+            .CountAsync(c => c.StoreId == storeId && c.IsActive, cancellationToken);
+        var activeBrandsCount = await _dbContext.Brands
+            .AsNoTracking()
+            .CountAsync(b => b.StoreId == storeId && b.IsActive, cancellationToken);
+        var totalDeliveryZonesCount = await _dbContext.DeliveryZones
+            .AsNoTracking()
+            .CountAsync(z => z.StoreId == storeId, cancellationToken);
+        var enabledDeliveryZonesCount = await _dbContext.DeliveryZones
+            .AsNoTracking()
+            .CountAsync(z => z.StoreId == storeId && z.IsEnabled, cancellationToken);
+        var registeredCustomersCount = await _storeService.GetRegisteredCustomerCountAsync(storeId, cancellationToken);
+
+        var directory = new MerchantStoreDirectorySnapshotDto(
+            activeCategoriesCount,
+            totalCategoriesCount,
+            activeBrandsCount,
+            enabledDeliveryZonesCount,
+            totalDeliveryZonesCount,
+            registeredCustomersCount);
+
+        // 4. Period Sales KPIs & Sales Series (shared Confirmed | Completed population)
+        var queryStartUtc = comparePrevious ? resolved.PreviousStartUtc : resolved.StartUtc;
+        var confirmedWindowRows = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.StoreId == storeId
+                && o.CreatedAtUtc >= queryStartUtc
+                && o.CreatedAtUtc < resolved.EndUtcExclusive
+                && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.Completed))
+            .Select(o => new
+            {
+                o.CreatedAtUtc,
+                ProductSales = o.Items.Sum(i => i.UnitPrice * i.Quantity),
+                Units = o.Items.Sum(i => i.Quantity)
+            })
+            .ToListAsync(cancellationToken);
+
+        var (salesKpis, periodMetrics, salesSeries, previousSalesSeries) = BuildSalesAnalytics(
+            confirmedWindowRows.Select(r => (r.CreatedAtUtc, r.ProductSales, r.Units)),
+            resolved,
+            comparePrevious,
+            timeZone,
+            minorUnit,
+            codSnapshot.ConfirmedUnpaidCodExposure);
+
+        // 5. Period-aware Top Selling Products (same Confirmed | Completed population & date range)
+        var sortByValue = string.Equals(query.TopProductsSort, "value", StringComparison.OrdinalIgnoreCase);
+        var topProductBaseQuery = _dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.StoreId == storeId
+                && o.CreatedAtUtc >= resolved.StartUtc
+                && o.CreatedAtUtc < resolved.EndUtcExclusive
+                && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.Completed))
+            .SelectMany(o => o.Items)
+            .GroupBy(i => new { i.ProductId, i.ProductName, i.Sku })
+            .Select(g => new
+            {
+                g.Key.ProductId,
+                g.Key.ProductName,
+                g.Key.Sku,
+                UnitsSold = g.Sum(x => x.Quantity),
+                Revenue = g.Sum(x => x.UnitPrice * x.Quantity)
+            });
+
+        var topProductAggs = await (sortByValue
+                ? topProductBaseQuery.OrderByDescending(x => x.Revenue).ThenByDescending(x => x.UnitsSold)
+                : topProductBaseQuery.OrderByDescending(x => x.UnitsSold).ThenByDescending(x => x.Revenue))
+            .Take(5)
+            .ToListAsync(cancellationToken);
+
+        var topProductIds = topProductAggs.Select(x => x.ProductId).Distinct().ToList();
+        var productImages = topProductIds.Count == 0
+            ? new Dictionary<Guid, string?>()
+            : await _dbContext.ProductImages
+                .AsNoTracking()
+                .Where(pi => pi.StoreId == storeId && topProductIds.Contains(pi.ProductId))
+                .OrderBy(pi => pi.SortOrder)
+                .GroupBy(pi => pi.ProductId)
+                .Select(g => new { ProductId = g.Key, ImageUrl = g.Select(x => x.ImageUrl).FirstOrDefault() })
+                .ToDictionaryAsync(x => x.ProductId, x => (string?)x.ImageUrl, cancellationToken);
+
+        var productStockInfo = topProductIds.Count == 0
+            ? new Dictionary<Guid, (int Available, bool IsArchived)>()
+            : await _dbContext.Products
+                .AsNoTracking()
+                .Where(p => p.StoreId == storeId && topProductIds.Contains(p.Id))
+                .Select(p => new
+                {
+                    p.Id,
+                    IsArchived = p.Status == ProductStatus.Archived,
+                    Available = p.HasVariants
+                        ? p.InventoryItems.Where(i => i.VariantId != null).Sum(i => (int?)(i.OnHand - i.Reserved)) ?? 0
+                        : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)(i.OnHand - i.Reserved)).FirstOrDefault() ?? 0
+                })
+                .ToDictionaryAsync(x => x.Id, x => (x.Available, x.IsArchived), cancellationToken);
+
+        var topProducts = topProductAggs
+            .Select(x =>
+            {
+                var foundStock = productStockInfo.TryGetValue(x.ProductId, out var stock);
+                return new TopSellingProductDto(
+                    x.ProductId,
+                    x.ProductName,
+                    x.Sku,
+                    x.UnitsSold,
+                    x.Revenue,
+                    productImages.GetValueOrDefault(x.ProductId),
+                    foundStock ? stock.Available : 0,
+                    !foundStock || stock.IsArchived);
+            })
+            .ToList();
+
+        // 6. Action Center (store-wide, prioritized, oldest unresolved first)
+        var actionCenter = await BuildActionCenterAsync(
+            storeId,
+            nowUtc,
+            operational,
+            inventory,
+            enabledDeliveryZonesCount,
+            settings.DeliveryEnabled,
+            store.StoreType,
+            settings.PublicAddress,
+            cancellationToken);
+
+        // 7. Recent 5 Physical Stock Movements (from InventoryAdjustments)
+        var recentStockMovements = await _dbContext.InventoryAdjustments
+            .AsNoTracking()
+            .Where(ia => ia.StoreId == storeId)
+            .OrderByDescending(ia => ia.OccurredAtUtc)
+            .ThenByDescending(ia => ia.Id)
+            .Take(5)
+            .Select(ia => new MerchantStockMovementSummaryDto(
+                ia.Id,
+                ia.ProductId,
+                _dbContext.Products
+                    .Where(p => p.StoreId == storeId && p.Id == ia.ProductId)
+                    .Select(p => p.Name)
+                    .FirstOrDefault() ?? "Unknown Product",
+                _dbContext.Products
+                    .Where(p => p.StoreId == storeId && p.Id == ia.ProductId)
+                    .Select(p => p.Sku)
+                    .FirstOrDefault(),
+                (int)ia.OperationType,
+                ia.OnHandDelta,
+                ia.ReservedDelta,
+                (int?)ia.ReasonCode,
+                ia.Note,
+                ia.OrderId,
+                ia.OrderId != null
+                    ? _dbContext.Orders
+                        .Where(o => o.StoreId == storeId && o.Id == ia.OrderId)
+                        .Select(o => o.OrderNumber)
+                        .FirstOrDefault()
+                    : null,
+                ia.OccurredAtUtc))
+            .ToListAsync(cancellationToken);
+
+        // 8. Recent 5 orders
+        var recentOrdersPage = await _orderService.GetMerchantOrdersAsync(storeId, 1, 5, cancellationToken);
+
+        var periodMetadata = new MerchantPeriodMetadataDto(
+            resolved.Preset,
+            resolved.FromDate,
+            resolved.ToDate,
+            resolved.TotalDays,
+            resolved.StartUtc,
+            resolved.EndUtcExclusive,
+            comparePrevious ? "previous_period" : "none",
+            comparePrevious ? resolved.PreviousFromDate : null,
+            comparePrevious ? resolved.PreviousToDate : null,
+            resolved.ChartInterval);
+
+        return new MerchantOverviewSummaryDto(
+            settings.CurrencyCode,
+            settings.TimeZoneId,
+            resolved.TotalDays,
+            nowUtc,
+            operational,
+            inventory,
+            directory,
+            periodMetrics,
+            salesSeries,
+            topProducts,
+            recentOrdersPage.Items,
+            periodMetadata,
+            salesKpis,
+            comparePrevious ? previousSalesSeries : null,
+            orderPipeline,
+            codSnapshot,
+            actionCenter,
+            recentStockMovements);
+    }
+
+    private async Task<IReadOnlyList<MerchantActionCenterItemDto>> BuildActionCenterAsync(
+        Guid storeId,
+        DateTimeOffset nowUtc,
+        MerchantOperationalSnapshotDto operational,
+        MerchantInventorySnapshotDto inventory,
+        int enabledDeliveryZonesCount,
+        bool deliveryEnabled,
+        StoreType storeType,
+        string? publicAddress,
+        CancellationToken cancellationToken)
+    {
+        var items = new List<MerchantActionCenterItemDto>();
+
+        // 1. Critical: Failed Deliveries
+        if (operational.FailedDeliveryCount > 0)
+        {
+            var oldestFailed = await _dbContext.Orders
+                .AsNoTracking()
+                .Where(o => o.StoreId == storeId
+                    && o.OrderStatus == OrderStatus.Confirmed
+                    && o.FulfillmentStatus == FulfillmentStatus.Failed)
+                .Select(o => new
+                {
+                    o.Id,
+                    o.OrderNumber,
+                    o.CreatedAtUtc,
+                    FailedAtUtc = o.FulfillmentAttempts
+                        .Where(a => a.Status == FulfillmentAttemptStatus.Failed)
+                        .OrderByDescending(a => a.AttemptNumber)
+                        .Select(a => a.FailedAtUtc)
+                        .FirstOrDefault(),
+                    FailureReason = o.FulfillmentAttempts
+                        .Where(a => a.Status == FulfillmentAttemptStatus.Failed)
+                        .OrderByDescending(a => a.AttemptNumber)
+                        .Select(a => a.FailureReasonCode)
+                        .FirstOrDefault(),
+                    RequiresCorrection = o.FulfillmentAttempts
+                        .Where(a => a.Status == FulfillmentAttemptStatus.Failed)
+                        .OrderByDescending(a => a.AttemptNumber)
+                        .Select(a => a.FailureCategory == DeliveryFailureCategory.RequiresCorrection && a.ResolvedAtUtc == null)
+                        .FirstOrDefault(),
+                    AttemptsUsed = o.FulfillmentAttempts.Count(a => a.AttemptNumber != null)
+                })
+                .OrderBy(x => x.FailedAtUtc ?? x.CreatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var occurredAt = oldestFailed?.FailedAtUtc ?? oldestFailed?.CreatedAtUtc;
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "failed-deliveries",
+                QueueType: "failed_delivery",
+                Severity: "critical",
+                PriorityRank: 1,
+                AffectedCount: operational.FailedDeliveryCount,
+                OldestOccurredAtUtc: occurredAt,
+                OldestAgeMinutes: occurredAt.HasValue ? Math.Max(0, (int)(nowUtc - occurredAt.Value).TotalMinutes) : null,
+                OldestOrderNumber: oldestFailed?.OrderNumber,
+                OldestOrderId: oldestFailed?.Id,
+                Reason: oldestFailed?.FailureReason?.ToString(),
+                OutstandingAmount: null,
+                RequiresAddressCorrection: oldestFailed?.RequiresCorrection,
+                AttemptsUsed: oldestFailed?.AttemptsUsed,
+                MaxAttempts: 3,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: "orders?fulfillmentStatus=7"));
+        }
+
+        // 2. Critical: Pending Inventory Disposition (failed/cancelled fulfillment attempts)
+        var pendingDispRows = await _dbContext.FulfillmentAttempts
+            .AsNoTracking()
+            .Where(a => a.StoreId == storeId
+                && (a.Status == FulfillmentAttemptStatus.Failed || a.Status == FulfillmentAttemptStatus.Cancelled)
+                && a.Items.Any(i => i.ReturnDisposition == ReturnDisposition.Pending))
+            .Select(a => new
+            {
+                a.OrderId,
+                a.Status,
+                OccurredAt = a.FailedAtUtc ?? a.CancelledAtUtc ?? a.PreparedAtUtc,
+                OrderNumber = _dbContext.Orders
+                    .Where(o => o.StoreId == storeId && o.Id == a.OrderId)
+                    .Select(o => o.OrderNumber)
+                    .FirstOrDefault()
+            })
+            .OrderBy(x => x.OccurredAt)
+            .ToListAsync(cancellationToken);
+
+        if (pendingDispRows.Count > 0)
+        {
+            var oldestDisp = pendingDispRows[0];
+            var dispTargetRoute = "orders?hasPendingDisposition=true";
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "pending-disposition",
+                QueueType: "pending_disposition",
+                Severity: "critical",
+                PriorityRank: 2,
+                AffectedCount: pendingDispRows.Count,
+                OldestOccurredAtUtc: oldestDisp.OccurredAt,
+                OldestAgeMinutes: Math.Max(0, (int)(nowUtc - oldestDisp.OccurredAt).TotalMinutes),
+                OldestOrderNumber: oldestDisp.OrderNumber,
+                OldestOrderId: oldestDisp.OrderId,
+                Reason: "ReturnPending",
+                OutstandingAmount: null,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: dispTargetRoute));
+        }
+
+        // 3. High: Delayed Fulfillment (Confirmed orders in Unfulfilled/Preparing > 24h or OutForDelivery/ReadyForPickup > 48h)
+        var inFlightOrders = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.StoreId == storeId
+                && o.OrderStatus == OrderStatus.Confirmed
+                && (o.FulfillmentStatus == FulfillmentStatus.Unfulfilled
+                    || o.FulfillmentStatus == FulfillmentStatus.Preparing
+                    || o.FulfillmentStatus == FulfillmentStatus.OutForDelivery
+                    || o.FulfillmentStatus == FulfillmentStatus.ReadyForPickup))
+            .Select(o => new
+            {
+                o.Id,
+                o.OrderNumber,
+                o.FulfillmentStatus,
+                StageEnteredAtUtc = o.FulfillmentStatus == FulfillmentStatus.OutForDelivery
+                    ? (o.FulfillmentAttempts.Where(a => a.IsActive).Select(a => a.DispatchedAtUtc).FirstOrDefault() ?? o.CreatedAtUtc)
+                    : o.FulfillmentStatus == FulfillmentStatus.Preparing
+                        ? (o.FulfillmentAttempts.Where(a => a.IsActive).Select(a => (DateTimeOffset?)a.PreparedAtUtc).FirstOrDefault() ?? o.CreatedAtUtc)
+                        : (o.History
+                            .OrderByDescending(h => h.OccurredAtUtc)
+                            .Select(h => (DateTimeOffset?)h.OccurredAtUtc)
+                            .FirstOrDefault() ?? o.CreatedAtUtc)
+            })
+            .ToListAsync(cancellationToken);
+
+        var delayedOrders = inFlightOrders
+            .Where(o =>
+            {
+                var threshold = o.FulfillmentStatus is FulfillmentStatus.OutForDelivery or FulfillmentStatus.ReadyForPickup
+                    ? TransitDelayedThreshold
+                    : PrepDelayedThreshold;
+                return nowUtc - o.StageEnteredAtUtc > threshold;
+            })
+            .OrderBy(o => o.StageEnteredAtUtc)
+            .ToList();
+
+        if (delayedOrders.Count > 0)
+        {
+            var oldestDelayed = delayedOrders[0];
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "delayed-fulfillment",
+                QueueType: "delayed_fulfillment",
+                Severity: "high",
+                PriorityRank: 3,
+                AffectedCount: delayedOrders.Count,
+                OldestOccurredAtUtc: oldestDelayed.StageEnteredAtUtc,
+                OldestAgeMinutes: Math.Max(0, (int)(nowUtc - oldestDelayed.StageEnteredAtUtc).TotalMinutes),
+                OldestOrderNumber: oldestDelayed.OrderNumber,
+                OldestOrderId: oldestDelayed.Id,
+                Reason: oldestDelayed.FulfillmentStatus.ToString(),
+                OutstandingAmount: null,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: "orders?orderStatus=2"));
+        }
+
+        // 4. High: Delivered / PickedUp Awaiting COD Collection
+        var awaitingCodCount = operational.DeliveredAwaitingCodCount + operational.PickedUpAwaitingCodCount;
+        if (awaitingCodCount > 0)
+        {
+            var codOrders = await _dbContext.Orders
+                .AsNoTracking()
+                .Where(o => o.StoreId == storeId
+                    && o.OrderStatus == OrderStatus.Confirmed
+                    && o.PaymentStatus == PaymentStatus.Pending
+                    && (o.FulfillmentStatus == FulfillmentStatus.Delivered || o.FulfillmentStatus == FulfillmentStatus.PickedUp))
+                .Select(o => new
+                {
+                    o.Id,
+                    o.OrderNumber,
+                    o.Total,
+                    EventAtUtc = o.FulfillmentAttempts
+                        .Where(a => a.Status == FulfillmentAttemptStatus.Delivered)
+                        .OrderByDescending(a => a.DeliveredAtUtc)
+                        .Select(a => a.DeliveredAtUtc)
+                        .FirstOrDefault()
+                        ?? o.History
+                            .OrderByDescending(h => h.OccurredAtUtc)
+                            .Select(h => (DateTimeOffset?)h.OccurredAtUtc)
+                            .FirstOrDefault()
+                        ?? o.CreatedAtUtc
+                })
+                .ToListAsync(cancellationToken);
+
+            var oldestCod = codOrders.OrderBy(x => x.EventAtUtc).FirstOrDefault();
+            var outstandingTotal = codOrders.Sum(x => x.Total);
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "awaiting-cod",
+                QueueType: "awaiting_cod",
+                Severity: "high",
+                PriorityRank: 4,
+                AffectedCount: codOrders.Count,
+                OldestOccurredAtUtc: oldestCod?.EventAtUtc,
+                OldestAgeMinutes: oldestCod is not null ? Math.Max(0, (int)(nowUtc - oldestCod.EventAtUtc).TotalMinutes) : null,
+                OldestOrderNumber: oldestCod?.OrderNumber,
+                OldestOrderId: oldestCod?.Id,
+                Reason: "CODPendingCollection",
+                OutstandingAmount: outstandingTotal,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: "orders?orderStatus=2&paymentStatus=1"));
+        }
+
+        // 5. Warning: Pending Confirmation
+        if (operational.PendingCount > 0)
+        {
+            var oldestPending = await _dbContext.Orders
+                .AsNoTracking()
+                .Where(o => o.StoreId == storeId && o.OrderStatus == OrderStatus.Pending)
+                .OrderBy(o => o.CreatedAtUtc)
+                .Select(o => new
+                {
+                    o.Id,
+                    o.OrderNumber,
+                    o.CreatedAtUtc,
+                    o.ReservationExpiresAtUtc
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "pending-orders",
+                QueueType: "pending_confirmation",
+                Severity: "warning",
+                PriorityRank: 5,
+                AffectedCount: operational.PendingCount,
+                OldestOccurredAtUtc: oldestPending?.CreatedAtUtc,
+                OldestAgeMinutes: oldestPending is not null ? Math.Max(0, (int)(nowUtc - oldestPending.CreatedAtUtc).TotalMinutes) : null,
+                OldestOrderNumber: oldestPending?.OrderNumber,
+                OldestOrderId: oldestPending?.Id,
+                Reason: "AwaitingConfirmation",
+                OutstandingAmount: null,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: oldestPending?.ReservationExpiresAtUtc,
+                TargetRoute: "orders?orderStatus=1"));
+        }
+
+        // 6. Warning: Published Inventory Alerts (Out of Stock & Low Stock separated)
+        if (inventory.PublishedOutOfStockCount > 0)
+        {
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "published-out-of-stock",
+                QueueType: "out_of_stock",
+                Severity: "warning",
+                PriorityRank: 6,
+                AffectedCount: inventory.PublishedOutOfStockCount,
+                OldestOccurredAtUtc: null,
+                OldestAgeMinutes: null,
+                OldestOrderNumber: null,
+                OldestOrderId: null,
+                Reason: "AvailableZero",
+                OutstandingAmount: null,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: "products?status=2&availabilityStatus=2"));
+        }
+
+        if (inventory.PublishedLowStockCount > 0)
+        {
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "published-low-stock",
+                QueueType: "low_stock",
+                Severity: "warning",
+                PriorityRank: 7,
+                AffectedCount: inventory.PublishedLowStockCount,
+                OldestOccurredAtUtc: null,
+                OldestAgeMinutes: null,
+                OldestOrderNumber: null,
+                OldestOrderId: null,
+                Reason: $"BelowOrEqualThreshold:{inventory.LowStockThreshold}",
+                OutstandingAmount: null,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: "products?status=2&availabilityStatus=3"));
+        }
+
+        // 7. Information: Store Setup Warnings (secondary)
+        if (deliveryEnabled && enabledDeliveryZonesCount == 0)
+        {
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "setup-no-zones",
+                QueueType: "store_setup",
+                Severity: "info",
+                PriorityRank: 8,
+                AffectedCount: 1,
+                OldestOccurredAtUtc: null,
+                OldestAgeMinutes: null,
+                OldestOrderNumber: null,
+                OldestOrderId: null,
+                Reason: "DeliveryWithoutActiveZones",
+                OutstandingAmount: null,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: "zones"));
+        }
+
+        if (inventory.PublishedProducts == 0)
+        {
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "setup-no-published-products",
+                QueueType: "store_setup",
+                Severity: "info",
+                PriorityRank: 9,
+                AffectedCount: 1,
+                OldestOccurredAtUtc: null,
+                OldestAgeMinutes: null,
+                OldestOrderNumber: null,
+                OldestOrderId: null,
+                Reason: "NoPublishedProducts",
+                OutstandingAmount: null,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: "products"));
+        }
+
+        if (storeType == StoreType.Physical && string.IsNullOrWhiteSpace(publicAddress))
+        {
+            items.Add(new MerchantActionCenterItemDto(
+                Id: "setup-missing-public-address",
+                QueueType: "store_setup",
+                Severity: "info",
+                PriorityRank: 10,
+                AffectedCount: 1,
+                OldestOccurredAtUtc: null,
+                OldestAgeMinutes: null,
+                OldestOrderNumber: null,
+                OldestOrderId: null,
+                Reason: "MissingPublicAddress",
+                OutstandingAmount: null,
+                RequiresAddressCorrection: null,
+                AttemptsUsed: null,
+                MaxAttempts: null,
+                ReservationExpiresAtUtc: null,
+                TargetRoute: "settings"));
+        }
+
+        return items
+            .OrderBy(i => i.PriorityRank)
+            .ThenBy(i => i.OldestOccurredAtUtc ?? DateTimeOffset.MaxValue)
+            .ToList();
+    }
+
+    internal static (
+        MerchantOperationalSnapshotDto Operational,
+        MerchantOrderPipelineDto Pipeline,
+        MerchantCodOperationalSnapshotDto Cod) BuildOrderSnapshots(
+        IEnumerable<(OrderStatus OrderStatus, FulfillmentStatus FulfillmentStatus, PaymentStatus PaymentStatus, int Count, decimal TotalSum)> rows)
+    {
+        int totalOrders = 0;
+        int pendingCount = 0;
+        int confirmedCount = 0;
+        int confirmedUnfulfilledCount = 0;
+        int preparingCount = 0;
+        int outForDeliveryCount = 0;
+        int readyForPickupCount = 0;
+        int deliveredAwaitingCodCount = 0;
+        int pickedUpAwaitingCodCount = 0;
+        int failedDeliveryCount = 0;
+        int completedCount = 0;
+        int cancelledCount = 0;
+        int rejectedCount = 0;
+        decimal confirmedUnpaidCodExposure = 0m;
+        int awaitingCodOrderCount = 0;
+        decimal awaitingCodOrderTotal = 0m;
+        int collectedOrderCount = 0;
+        decimal collectedTotal = 0m;
+
+        int fUnfulfilled = 0, fPreparing = 0, fOutForDelivery = 0, fReadyForPickup = 0;
+        int fDelivered = 0, fPickedUp = 0, fFailed = 0, fCancelled = 0;
+        int pPending = 0, pCollected = 0, pVoided = 0;
+
+        foreach (var row in rows)
+        {
+            totalOrders += row.Count;
+
+            switch (row.OrderStatus)
+            {
+                case OrderStatus.Pending:
+                    pendingCount += row.Count;
+                    break;
+                case OrderStatus.Confirmed:
+                    confirmedCount += row.Count;
+                    if (row.PaymentStatus == PaymentStatus.Pending)
+                    {
+                        confirmedUnpaidCodExposure += row.TotalSum;
+                    }
+
+                    switch (row.FulfillmentStatus)
+                    {
+                        case FulfillmentStatus.Unfulfilled:
+                            confirmedUnfulfilledCount += row.Count;
+                            break;
+                        case FulfillmentStatus.Preparing:
+                            preparingCount += row.Count;
+                            break;
+                        case FulfillmentStatus.OutForDelivery:
+                            outForDeliveryCount += row.Count;
+                            break;
+                        case FulfillmentStatus.ReadyForPickup:
+                            readyForPickupCount += row.Count;
+                            break;
+                        case FulfillmentStatus.Delivered:
+                            deliveredAwaitingCodCount += row.Count;
+                            if (row.PaymentStatus == PaymentStatus.Pending)
+                            {
+                                awaitingCodOrderCount += row.Count;
+                                awaitingCodOrderTotal += row.TotalSum;
+                            }
+                            break;
+                        case FulfillmentStatus.PickedUp:
+                            pickedUpAwaitingCodCount += row.Count;
+                            if (row.PaymentStatus == PaymentStatus.Pending)
+                            {
+                                awaitingCodOrderCount += row.Count;
+                                awaitingCodOrderTotal += row.TotalSum;
+                            }
+                            break;
+                        case FulfillmentStatus.Failed:
+                            failedDeliveryCount += row.Count;
+                            break;
+                    }
+                    break;
+                case OrderStatus.Completed:
+                    completedCount += row.Count;
+                    break;
+                case OrderStatus.Cancelled:
+                    cancelledCount += row.Count;
+                    break;
+                case OrderStatus.Rejected:
+                    rejectedCount += row.Count;
+                    break;
+            }
+
+            switch (row.FulfillmentStatus)
+            {
+                case FulfillmentStatus.Unfulfilled: fUnfulfilled += row.Count; break;
+                case FulfillmentStatus.Preparing: fPreparing += row.Count; break;
+                case FulfillmentStatus.OutForDelivery: fOutForDelivery += row.Count; break;
+                case FulfillmentStatus.ReadyForPickup: fReadyForPickup += row.Count; break;
+                case FulfillmentStatus.Delivered: fDelivered += row.Count; break;
+                case FulfillmentStatus.PickedUp: fPickedUp += row.Count; break;
+                case FulfillmentStatus.Failed: fFailed += row.Count; break;
+                case FulfillmentStatus.Cancelled: fCancelled += row.Count; break;
+            }
+
+            switch (row.PaymentStatus)
+            {
+                case PaymentStatus.Pending:
+                    pPending += row.Count;
+                    break;
+                case PaymentStatus.Collected:
+                    pCollected += row.Count;
+                    collectedOrderCount += row.Count;
+                    collectedTotal += row.TotalSum;
+                    break;
+                case PaymentStatus.Voided:
+                    pVoided += row.Count;
+                    break;
+            }
+        }
+
+        var operational = new MerchantOperationalSnapshotDto(
+            totalOrders,
+            pendingCount,
+            confirmedUnfulfilledCount,
+            preparingCount,
+            outForDeliveryCount,
+            readyForPickupCount,
+            deliveredAwaitingCodCount,
+            pickedUpAwaitingCodCount,
+            failedDeliveryCount,
+            completedCount,
+            cancelledCount,
+            rejectedCount);
+
+        var pipeline = new MerchantOrderPipelineDto(
+            new CommercialOrderLifecycleCountsDto(pendingCount, confirmedCount, completedCount, rejectedCount, cancelledCount),
+            new FulfillmentPipelineCountsDto(fUnfulfilled, fPreparing, fOutForDelivery, fReadyForPickup, fDelivered, fPickedUp, fFailed, fCancelled),
+            new PaymentCollectionCountsDto(pPending, pCollected, pVoided));
+
+        var cod = new MerchantCodOperationalSnapshotDto(
+            confirmedUnpaidCodExposure,
+            awaitingCodOrderCount,
+            awaitingCodOrderTotal,
+            collectedOrderCount,
+            collectedTotal);
+
+        return (operational, pipeline, cod);
+    }
+
+    internal static (
+        MerchantSalesKpisDto Kpis,
+        MerchantPeriodMetricsDto LegacyPeriodMetrics,
+        IReadOnlyList<DailySalesPointDto> CurrentSeries,
+        IReadOnlyList<DailySalesPointDto> PreviousSeries) BuildSalesAnalytics(
+        IEnumerable<(DateTimeOffset CreatedAtUtc, decimal ProductSales, int Units)> rows,
+        ResolvedDateRange range,
+        bool comparePrevious,
+        TimeZoneInfo timeZone,
+        int minorUnit,
+        decimal confirmedUnpaidCodExposure)
+    {
+        var currentBuckets = BuildIntervalBuckets(range.FromDate, range.ToDate, range.ChartInterval);
+        var previousBuckets = comparePrevious
+            ? BuildIntervalBuckets(range.PreviousFromDate, range.PreviousToDate, range.ChartInterval)
+            : [];
+
+        var currentMap = currentBuckets.ToDictionary(b => b, _ => (Sales: 0m, Orders: 0));
+        var previousMap = previousBuckets.ToDictionary(b => b, _ => (Sales: 0m, Orders: 0));
+
+        decimal currentSales = 0m;
+        int currentOrders = 0;
+        int currentUnits = 0;
+
+        decimal previousSales = 0m;
+        int previousOrders = 0;
+        int previousUnits = 0;
+
+        foreach (var row in rows)
+        {
+            var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(row.CreatedAtUtc, timeZone).DateTime);
+            if (localDate >= range.FromDate && localDate <= range.ToDate)
+            {
+                currentSales += row.ProductSales;
+                currentOrders++;
+                currentUnits += row.Units;
+
+                var key = GetBucketKey(localDate, range.FromDate, range.ChartInterval);
+                if (currentMap.TryGetValue(key, out var b))
+                {
+                    currentMap[key] = (b.Sales + row.ProductSales, b.Orders + 1);
+                }
+            }
+            else if (comparePrevious && localDate >= range.PreviousFromDate && localDate <= range.PreviousToDate)
+            {
+                previousSales += row.ProductSales;
+                previousOrders++;
+                previousUnits += row.Units;
+
+                var key = GetBucketKey(localDate, range.PreviousFromDate, range.ChartInterval);
+                if (previousMap.TryGetValue(key, out var b))
+                {
+                    previousMap[key] = (b.Sales + row.ProductSales, b.Orders + 1);
+                }
+            }
+        }
+
+        decimal aov = currentOrders > 0
+            ? Math.Round(currentSales / currentOrders, minorUnit, MidpointRounding.AwayFromZero)
+            : 0m;
+        decimal? prevAov = comparePrevious
+            ? (previousOrders > 0 ? Math.Round(previousSales / previousOrders, minorUnit, MidpointRounding.AwayFromZero) : 0m)
+            : null;
+
+        var salesTrend = comparePrevious ? ComputeTrendPercent(currentSales, previousSales) : null;
+        var ordersTrend = comparePrevious ? ComputeTrendPercent(currentOrders, previousOrders) : null;
+        var aovTrend = comparePrevious && prevAov.HasValue ? ComputeTrendPercent(aov, prevAov.Value) : null;
+        var unitsTrend = comparePrevious ? ComputeTrendPercent(currentUnits, previousUnits) : null;
+
+        var kpis = new MerchantSalesKpisDto(
+            currentSales,
+            comparePrevious ? previousSales : null,
+            salesTrend,
+            comparePrevious && previousSales > 0m,
+            currentOrders,
+            comparePrevious ? previousOrders : null,
+            ordersTrend,
+            comparePrevious && previousOrders > 0,
+            aov,
+            prevAov,
+            aovTrend,
+            comparePrevious && prevAov.GetValueOrDefault() > 0m,
+            currentUnits,
+            comparePrevious ? previousUnits : null,
+            unitsTrend,
+            comparePrevious && previousUnits > 0,
+            minorUnit);
+
+        var legacy = new MerchantPeriodMetricsDto(
+            currentSales,
+            comparePrevious ? previousSales : 0m,
+            salesTrend,
+            currentOrders,
+            comparePrevious ? previousOrders : 0,
+            ordersTrend,
+            confirmedUnpaidCodExposure);
+
+        var currentSeries = currentBuckets
+            .Select(k => new DailySalesPointDto(k.ToString("yyyy-MM-dd"), currentMap[k].Sales, currentMap[k].Orders))
+            .ToList();
+
+        var previousSeries = previousBuckets
+            .Select(k => new DailySalesPointDto(k.ToString("yyyy-MM-dd"), previousMap[k].Sales, previousMap[k].Orders))
+            .ToList();
+
+        return (kpis, legacy, currentSeries, previousSeries);
+    }
+
+    internal static ResolvedDateRange ResolveDateRange(
+        MerchantOverviewQuery query,
+        DateOnly todayLocal,
+        TimeZoneInfo timeZone)
+    {
+        var preset = (query.Preset ?? "last30").Trim().ToLowerInvariant();
+        DateOnly fromDate;
+        DateOnly toDate;
+
+        switch (preset)
+        {
+            case "today":
+                fromDate = todayLocal;
+                toDate = todayLocal;
+                break;
+            case "yesterday":
+                fromDate = todayLocal.AddDays(-1);
+                toDate = todayLocal.AddDays(-1);
+                break;
+            case "last7":
+                fromDate = todayLocal.AddDays(-6);
+                toDate = todayLocal;
+                break;
+            case "last90":
+                fromDate = todayLocal.AddDays(-89);
+                toDate = todayLocal;
+                break;
+            case "custom":
+                fromDate = query.FromDate ?? todayLocal.AddDays(-29);
+                toDate = query.ToDate ?? todayLocal;
+                if (fromDate > toDate)
+                {
+                    (fromDate, toDate) = (toDate, fromDate);
+                }
+                break;
+            default:
+                preset = "last30";
+                fromDate = todayLocal.AddDays(-29);
+                toDate = todayLocal;
+                break;
+        }
+
+        int totalDays = toDate.DayNumber - fromDate.DayNumber + 1;
+        if (totalDays > 1095)
+        {
+            fromDate = toDate.AddDays(-1094);
+            totalDays = 1095;
+        }
+
+        var prevToDate = fromDate.AddDays(-1);
+        var prevFromDate = prevToDate.AddDays(-(totalDays - 1));
+
+        string chartInterval = totalDays <= 90
+            ? "daily"
+            : totalDays <= 365
+                ? "weekly"
+                : "monthly";
+
+        return new ResolvedDateRange(
+            preset,
+            fromDate,
+            toDate,
+            totalDays,
+            ToUtcStartOfDay(fromDate, timeZone),
+            ToUtcStartOfDay(toDate.AddDays(1), timeZone),
+            prevFromDate,
+            prevToDate,
+            ToUtcStartOfDay(prevFromDate, timeZone),
+            chartInterval);
+    }
+
+    private static List<DateOnly> BuildIntervalBuckets(DateOnly fromDate, DateOnly toDate, string chartInterval)
+    {
+        var buckets = new List<DateOnly>();
+        if (chartInterval == "monthly")
+        {
+            var cursor = new DateOnly(fromDate.Year, fromDate.Month, 1);
+            var endMonth = new DateOnly(toDate.Year, toDate.Month, 1);
+            while (cursor <= endMonth)
+            {
+                buckets.Add(cursor);
+                cursor = cursor.AddMonths(1);
+            }
+            return buckets;
+        }
+
+        if (chartInterval == "weekly")
+        {
+            var cursor = fromDate;
+            while (cursor <= toDate)
+            {
+                buckets.Add(cursor);
+                cursor = cursor.AddDays(7);
+            }
+            return buckets;
+        }
+
+        for (var d = fromDate; d <= toDate; d = d.AddDays(1))
+        {
+            buckets.Add(d);
+        }
+        return buckets;
+    }
+
+    private static DateOnly GetBucketKey(DateOnly localDate, DateOnly periodStart, string chartInterval)
+    {
+        if (chartInterval == "monthly")
+        {
+            return new DateOnly(localDate.Year, localDate.Month, 1);
+        }
+
+        if (chartInterval == "weekly")
+        {
+            var weekIndex = (localDate.DayNumber - periodStart.DayNumber) / 7;
+            return periodStart.AddDays(weekIndex * 7);
+        }
+
+        return localDate;
+    }
+
+    internal static TimeZoneInfo ResolveTimeZone(string timeZoneId)
+    {
+        if (string.IsNullOrWhiteSpace(timeZoneId))
+        {
+            return TimeZoneInfo.Utc;
+        }
+
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.Utc;
+        }
+    }
+
+    internal static DateTimeOffset ToUtcStartOfDay(DateOnly date, TimeZoneInfo timeZone)
+    {
+        var local = date.ToDateTime(TimeOnly.MinValue);
+        if (timeZone.IsInvalidTime(local))
+        {
+            local = local.AddHours(1);
+        }
+
+        TimeSpan offset;
+        if (timeZone.IsAmbiguousTime(local))
+        {
+            var offsets = timeZone.GetAmbiguousTimeOffsets(local);
+            offset = offsets.Max(); // Earlier UTC instant for deterministic boundary
+        }
+        else
+        {
+            offset = timeZone.GetUtcOffset(local);
+        }
+
+        return new DateTimeOffset(local, offset).ToUniversalTime();
+    }
+
+    private static decimal? ComputeTrendPercent(decimal current, decimal previous)
+    {
+        if (previous <= 0m)
+        {
+            return null;
+        }
+
+        return Math.Round(((current - previous) / previous) * 100m, 1, MidpointRounding.AwayFromZero);
+    }
+
+    internal sealed record ResolvedDateRange(
+        string Preset,
+        DateOnly FromDate,
+        DateOnly ToDate,
+        int TotalDays,
+        DateTimeOffset StartUtc,
+        DateTimeOffset EndUtcExclusive,
+        DateOnly PreviousFromDate,
+        DateOnly PreviousToDate,
+        DateTimeOffset PreviousStartUtc,
+        string ChartInterval);
+}

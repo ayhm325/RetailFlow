@@ -117,15 +117,16 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   const hasUnavailableItems = Boolean(cart?.items.some(i => !i.isAvailable));
   const deliveryAvailable = (store?.deliveryEnabled ?? true) && zones.length > 0;
 
-  const handleUpdateQuantity = async (productId: string, nextQuantity: number) => {
+  const handleUpdateQuantity = async (productId: string, nextQuantity: number, variantId?: string | null) => {
     if (!cart || nextQuantity < 1 || !Number.isInteger(nextQuantity)) return;
-    setBusyItemId(productId);
+    const itemKey = `${productId}:${variantId ?? 'simple'}`;
+    setBusyItemId(itemKey);
     setError(null);
     setFeedback(null);
     try {
       const updated = await customerApi.upsertCartItem(
         slug,
-        { productId, quantity: nextQuantity },
+        { productId, quantity: nextQuantity, variantId: variantId ?? null },
         cart.version
       );
       setCart(updated);
@@ -139,12 +140,13 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
     }
   };
 
-  const handleRemoveItem = async (productId: string) => {
-    setBusyItemId(productId);
+  const handleRemoveItem = async (productId: string, variantId?: string | null) => {
+    const itemKey = `${productId}:${variantId ?? 'simple'}`;
+    setBusyItemId(itemKey);
     setError(null);
     setFeedback(null);
     try {
-      const updated = await customerApi.removeCartItem(slug, productId);
+      const updated = await customerApi.removeCartItem(slug, productId, variantId ?? null);
       setCart(updated);
       notifyCartUpdated(slug);
       setFeedback(isAr ? 'تم حذف المنتج من السلة.' : 'Item removed from cart.');
@@ -322,9 +324,23 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                 )}
               </CardHeader>
               <CardContent className="divide-y divide-border/70 pt-4">
-                {cart?.items.map(item => (
-                  <CartItemRow key={item.productId} item={item} currencyCode={cart.currencyCode} imageUrl={productImages[item.productId]} isAr={isAr} locale={locale} isBusy={busyItemId === item.productId} disabled={clearing || submitting || step === 'checkout'} onUpdateQuantity={handleUpdateQuantity} onRemove={handleRemoveItem} />
-                ))}
+                {cart?.items.map(item => {
+                  const itemKey = `${item.productId}:${item.variantId ?? 'simple'}`;
+                  return (
+                    <CartItemRow
+                      key={itemKey}
+                      item={item}
+                      currencyCode={cart.currencyCode}
+                      imageUrl={productImages[item.productId]}
+                      isAr={isAr}
+                      locale={locale}
+                      isBusy={busyItemId === itemKey}
+                      disabled={clearing || submitting || step === 'checkout'}
+                      onUpdateQuantity={(pid, qty) => void handleUpdateQuantity(pid, qty, item.variantId)}
+                      onRemove={pid => void handleRemoveItem(pid, item.variantId)}
+                    />
+                  );
+                })}
               </CardContent>
             </Card>
             {step === 'checkout' && (

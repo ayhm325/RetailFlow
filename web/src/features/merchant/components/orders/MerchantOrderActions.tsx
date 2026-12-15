@@ -29,13 +29,13 @@ export function MerchantOrderActions({
   const nextFulfillment = getNextPrimaryFulfillmentStep(order, isAr);
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1">
       {order.orderStatus === OrderStatus.Pending && (
         <>
-          <Button size="sm" disabled={isBusy} onClick={() => onConfirm(order)}>
+          <Button size="sm" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onConfirm(order)}>
             {isAr ? 'تأكيد' : 'Confirm'}
           </Button>
-          <Button size="sm" variant="destructive" disabled={isBusy} onClick={() => onReject(order)}>
+          <Button size="sm" variant="destructive" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onReject(order)}>
             {isAr ? 'رفض' : 'Reject'}
           </Button>
         </>
@@ -45,6 +45,8 @@ export function MerchantOrderActions({
         <Button
           size="sm"
           variant="secondary"
+          className="min-h-8 px-2.5 text-xs"
+          specularProps={{ webgl: false }}
           disabled={isBusy}
           onClick={() => onAdvanceFulfillment(order, nextFulfillment.nextStatus)}
         >
@@ -53,13 +55,13 @@ export function MerchantOrderActions({
       )}
 
       {canMarkDeliveryFailed(order) && (
-        <Button size="sm" variant="outline" disabled={isBusy} onClick={() => onMarkDeliveryFailed(order)}>
+        <Button size="sm" variant="outline" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onMarkDeliveryFailed(order)}>
           {isAr ? 'تعذر التوصيل' : 'Mark Failed'}
         </Button>
       )}
 
       {canCollectCodPayment(order) && (
-        <Button size="sm" effect="specular" disabled={isBusy} onClick={() => onCollectPayment(order)}>
+        <Button size="sm" effect="specular" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onCollectPayment(order)}>
           {isAr ? 'تحصيل الدفع' : 'Collect COD'}
         </Button>
       )}
@@ -67,6 +69,8 @@ export function MerchantOrderActions({
       <Button
         size="sm"
         variant="ghost"
+        className="min-h-8 px-2.5 text-xs"
+        specularProps={{ webgl: false }}
         onClick={() => onOpenDetails(order)}
         aria-label={isAr ? `تفاصيل الطلب ${order.orderNumber}` : `Order details for ${order.orderNumber}`}
       >

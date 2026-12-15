@@ -1,5 +1,15 @@
-import type { OrderDto } from '@/api/contracts';
+import { useState } from 'react';
+import { Clock, Printer } from 'lucide-react';
+import {
+  FulfillmentMode,
+  FulfillmentStatus,
+  OrderStatus,
+  PaymentStatus,
+  type OrderDto,
+  type OrderStatusHistoryDto,
+} from '@/api/contracts';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -15,10 +25,10 @@ import {
   getDeliveryFailureReasonLabel,
   getFulfillmentStatusPresentation,
   getItemReservationStatusLabel,
-  getOrderReservationSummaryPresentation,
   getOrderStatusPresentation,
-  getPaymentStatusPresentation,
 } from '../merchant-labels';
+import { MerchantStatusBadge } from '../shared/MerchantStatusBadge';
+import { MerchantOrderPackingSlip } from './MerchantOrderPackingSlip';
 
 interface MerchantOrderDetailDialogProps {
   slug: string;
@@ -31,6 +41,44 @@ interface MerchantOrderDetailDialogProps {
   onRefreshOrder: (orderId: string) => void;
 }
 
+function getHistoryEventTitle(entry: OrderStatusHistoryDto, isAr: boolean): string {
+  if (entry.fromOrderStatus === null) {
+    return isAr ? 'تم إنشاء الطلب' : 'Order Placed';
+  }
+  if (entry.fromOrderStatus !== entry.toOrderStatus) {
+    if (entry.toOrderStatus === OrderStatus.Confirmed) return isAr ? 'تم تأكيد الطلب' : 'Order Confirmed';
+    if (entry.toOrderStatus === OrderStatus.Rejected) return isAr ? 'تم رفض الطلب' : 'Order Rejected';
+    if (entry.toOrderStatus === OrderStatus.Cancelled) return isAr ? 'تم إلغاء الطلب' : 'Order Cancelled';
+    if (entry.toOrderStatus === OrderStatus.Completed) {
+      return isAr ? 'اكتمل الطلب وتحصيل الدفع' : 'Order Completed & COD Collected';
+    }
+    return getOrderStatusPresentation(entry.toOrderStatus, isAr).label;
+  }
+  if (entry.fromFulfillmentStatus !== entry.toFulfillmentStatus) {
+    if (entry.toFulfillmentStatus === FulfillmentStatus.Failed) {
+      return isAr ? 'تعذر التوصيل' : 'Delivery Attempt Failed';
+    }
+    return isAr
+      ? `تحديث التنفيذ: ${getFulfillmentStatusPresentation(entry.toFulfillmentStatus, true).label}`
+      : `Fulfillment: ${getFulfillmentStatusPresentation(entry.toFulfillmentStatus, false).label}`;
+  }
+  return entry.note?.trim() || (isAr ? 'تحديث تشغيلي للطلب' : 'Order Operational Update');
+}
+
+function getActorRoleLabel(actorRole: string, isAr: boolean): string {
+  switch (actorRole.toLowerCase()) {
+    case 'customer':
+      return isAr ? 'العميل' : 'Customer';
+    case 'merchantowner':
+    case 'merchant':
+      return isAr ? 'صاحب المتجر' : 'Merchant';
+    case 'system':
+      return isAr ? 'النظام' : 'System';
+    default:
+      return actorRole;
+  }
+}
+
 export function MerchantOrderDetailDialog({
   slug,
   isAr,
@@ -41,114 +89,145 @@ export function MerchantOrderDetailDialog({
   onOrderUpdated,
   onRefreshOrder,
 }: MerchantOrderDetailDialogProps) {
+  const [showPackingSlip, setShowPackingSlip] = useState(false);
+
   return (
     <Dialog
       open={Boolean(detailsOrder)}
       onOpenChange={open => {
-        if (!open) onClose();
+        if (!open) {
+          setShowPackingSlip(false);
+          onClose();
+        }
       }}
     >
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex flex-wrap items-center gap-2">
-            <span>{isAr ? 'تفاصيل الطلب' : 'Order Details'}</span>
+      <DialogContent className="rf-merchant-portal flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <DialogHeader className="shrink-0 px-6 pt-6 pb-4 print:hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <DialogTitle className="flex flex-wrap items-center gap-2">
+                <span>{isAr ? 'تفاصيل الطلب' : 'Order Details'}</span>
+                {detailsOrder && (
+                  <bdi dir="ltr" className="rounded-md border border-[#383039] bg-[#151317] px-2 py-0.5 font-mono text-sm text-[#f2b3c1]">
+                    {detailsOrder.orderNumber}
+                  </bdi>
+                )}
+                {detailsOrder && (
+                  <Badge variant="outline">
+                    {detailsOrder.fulfillmentMode === FulfillmentMode.Delivery
+                      ? isAr
+                        ? 'توصيل'
+                        : 'Delivery'
+                      : isAr
+                        ? 'استلام'
+                        : 'Pickup'}
+                  </Badge>
+                )}
+                {detailsOrder && (
+                  <Badge variant="secondary">
+                    {isAr ? 'الدفع عند الاستلام (COD)' : 'Cash on Delivery (COD)'}
+                  </Badge>
+                )}
+              </DialogTitle>
+              <DialogDescription>
+                {detailsOrder && (
+                  <>
+                    {isAr ? 'تاريخ الإنشاء: ' : 'Created: '}
+                    {formatDateTime(new Date(detailsOrder.createdAtUtc), locale, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
+                    {' • '}
+                    {detailsOrder.customerDisplayName ? (
+                      <>
+                        {isAr ? 'العميل: ' : 'Customer: '}
+                        <span className="font-medium text-foreground">{detailsOrder.customerDisplayName}</span>
+                      </>
+                    ) : (
+                      <>
+                        {isAr ? 'العميل: ' : 'Customer: '}
+                        <bdi dir="ltr" className="font-mono">
+                          {detailsOrder.customerId.slice(0, 8)}…
+                        </bdi>
+                      </>
+                    )}
+                  </>
+                )}
+              </DialogDescription>
+            </div>
             {detailsOrder && (
-              <bdi dir="ltr" className="font-mono text-base">
-                {detailsOrder.orderNumber}
-              </bdi>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowPackingSlip(prev => !prev)}
+              >
+                <Printer className="size-3.5" aria-hidden="true" />
+                <span>
+                  {showPackingSlip
+                    ? isAr
+                      ? 'العودة للتفاصيل'
+                      : 'Back to Details'
+                    : isAr
+                      ? 'بوليصة التجهيز'
+                      : 'Packing Slip'}
+                </span>
+              </Button>
             )}
-          </DialogTitle>
-          <DialogDescription>
-            {detailsOrder && (
-              <>
-                {isAr ? 'تاريخ الإنشاء: ' : 'Created: '}
-                {formatDateTime(new Date(detailsOrder.createdAtUtc), locale, {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                })}
-                {' • '}
-                {isAr ? 'معرّف العميل: ' : 'Customer ID: '}
-                <bdi dir="ltr" className="font-mono">
-                  {detailsOrder.customerId}
-                </bdi>
-              </>
-            )}
-          </DialogDescription>
+          </div>
         </DialogHeader>
 
-        {detailsOrder && (
-          <div className="space-y-4 text-sm">
+        {detailsOrder && showPackingSlip && (
+          <div className="flex-1 overflow-y-auto px-6 py-4">
+            <MerchantOrderPackingSlip
+              slug={slug}
+              order={detailsOrder}
+              isAr={isAr}
+              locale={locale}
+              onClose={() => setShowPackingSlip(false)}
+            />
+          </div>
+        )}
+
+        {detailsOrder && !showPackingSlip && (
+          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4 text-sm">
             {detailsLoading && (
               <p role="status" className="text-xs text-muted-foreground">
                 {isAr ? 'جارٍ تحديث بيانات الطلب...' : 'Refreshing order details...'}
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-2.5 rounded-[var(--radius-control)] bg-well p-3 sm:grid-cols-4">
-              <div>
-                <div className="text-xs text-muted-foreground">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-3">
+                <div className="text-[11px] font-medium text-muted-foreground">
                   {isAr ? 'حالة الطلب' : 'Order Status'}
                 </div>
-                <div className="mt-1">
-                  <Badge
-                    variant={getOrderStatusPresentation(detailsOrder.orderStatus, isAr).variant}
-                  >
-                    {getOrderStatusPresentation(detailsOrder.orderStatus, isAr).label}
-                  </Badge>
+                <div className="mt-1.5">
+                  <MerchantStatusBadge domain="order" state={detailsOrder.orderStatus} />
                 </div>
               </div>
-              <div>
-                <div className="text-xs text-muted-foreground">
+              <div className="rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-3">
+                <div className="text-[11px] font-medium text-muted-foreground">
                   {isAr ? 'التنفيذ' : 'Fulfillment'}
                 </div>
-                <div className="mt-1">
-                  <Badge
-                    variant={
-                      getFulfillmentStatusPresentation(detailsOrder.fulfillmentStatus, isAr)
-                        .variant
-                    }
-                  >
-                    {
-                      getFulfillmentStatusPresentation(detailsOrder.fulfillmentStatus, isAr)
-                        .label
-                    }
-                  </Badge>
+                <div className="mt-1.5">
+                  <MerchantStatusBadge domain="fulfillment" state={detailsOrder.fulfillmentStatus} />
                 </div>
               </div>
-              <div>
-                <div className="text-xs text-muted-foreground">
+              <div className="rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-3">
+                <div className="text-[11px] font-medium text-muted-foreground">
                   {isAr ? 'الدفع' : 'Payment'}
                 </div>
-                <div className="mt-1">
-                  <Badge
-                    variant={
-                      getPaymentStatusPresentation(detailsOrder.paymentStatus, isAr).variant
-                    }
-                  >
-                    {getPaymentStatusPresentation(detailsOrder.paymentStatus, isAr).label}
-                  </Badge>
+                <div className="mt-1.5">
+                  <MerchantStatusBadge domain="payment" state={detailsOrder.paymentStatus} />
                 </div>
               </div>
-              <div>
-                <div className="text-xs text-muted-foreground">
+              <div className="rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-3">
+                <div className="text-[11px] font-medium text-muted-foreground">
                   {isAr ? 'حالة الحجز' : 'Reservation'}
                 </div>
-                <div className="mt-1">
-                  <Badge
-                    variant={
-                      getOrderReservationSummaryPresentation(
-                        detailsOrder.reservationSummary,
-                        isAr
-                      ).variant
-                    }
-                  >
-                    {
-                      getOrderReservationSummaryPresentation(
-                        detailsOrder.reservationSummary,
-                        isAr
-                      ).label
-                    }
-                  </Badge>
+                <div className="mt-1.5">
+                  <MerchantStatusBadge domain="reservation" state={detailsOrder.reservationSummary} />
                 </div>
               </div>
             </div>
@@ -212,6 +291,9 @@ export function MerchantOrderDetailDialog({
                   >
                     <div className="space-y-0.5">
                       <div className="font-semibold text-foreground">{item.productName}</div>
+                      {item.variantSummary && (
+                        <div className="text-[11px] font-medium text-muted-foreground">{item.variantSummary}</div>
+                      )}
                       <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
                         {item.sku && (
                           <span className="font-mono">
@@ -265,6 +347,32 @@ export function MerchantOrderDetailDialog({
                 <span>
                   {formatMoneyAmount(detailsOrder.total, locale, detailsOrder.currencyCode)}{' '}
                   <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
+                </span>
+              </div>
+              <div className="flex justify-between text-[11px] text-muted-foreground pt-1">
+                <span>
+                  {detailsOrder.paymentStatus === PaymentStatus.Pending
+                    ? isAr
+                      ? 'المبلغ المطلوب تحصيله (COD)'
+                      : 'COD Amount Due'
+                    : detailsOrder.paymentStatus === PaymentStatus.Collected
+                      ? isAr
+                        ? 'حالة الدفع (COD)'
+                        : 'COD Payment Status'
+                      : isAr
+                        ? 'حالة الدفع'
+                        : 'Payment Status'}
+                </span>
+                <span className="font-medium text-foreground">
+                  {detailsOrder.paymentStatus === PaymentStatus.Pending
+                    ? `${formatMoneyAmount(detailsOrder.total, locale, detailsOrder.currencyCode)} ${detailsOrder.currencyCode}`
+                    : detailsOrder.paymentStatus === PaymentStatus.Collected
+                      ? isAr
+                        ? 'تم التحصيل'
+                        : 'Collected'
+                      : isAr
+                        ? 'ملغى'
+                        : 'Voided'}
                 </span>
               </div>
             </div>
@@ -353,6 +461,51 @@ export function MerchantOrderDetailDialog({
               onOrderUpdated={onOrderUpdated}
               onRefreshOrder={() => onRefreshOrder(detailsOrder.id)}
             />
+
+            <div className="space-y-2">
+              <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
+                <Clock className="size-4 text-muted-foreground" aria-hidden="true" />
+                <span>{isAr ? 'السجل الزمني لحالة الطلب' : 'Order History Timeline'}</span>
+              </h3>
+              {!detailsOrder.history || detailsOrder.history.length === 0 ? (
+                <p className="rounded-[var(--radius-control)] border border-border p-3 text-xs text-muted-foreground">
+                  {isAr
+                    ? 'لا توجد أحداث تاريخية مسجلة لهذا الطلب.'
+                    : 'No historical status events recorded for this order.'}
+                </p>
+              ) : (
+                <ol className="space-y-2 rounded-[var(--radius-control)] border border-border p-3 text-xs">
+                  {detailsOrder.history.map(entry => (
+                    <li
+                      key={entry.id}
+                      className="flex flex-wrap items-start justify-between gap-2 border-b border-border/60 pb-2 last:border-b-0 last:pb-0"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-semibold text-foreground">
+                          {getHistoryEventTitle(entry, isAr)}
+                        </div>
+                        <div className="text-muted-foreground">
+                          <span>{getActorRoleLabel(entry.actorRole, isAr)}</span>
+                          {entry.actorDisplayName ? ` · ${entry.actorDisplayName}` : ''}
+                        </div>
+                        {entry.note && (
+                          <div className="text-foreground/90">{entry.note}</div>
+                        )}
+                      </div>
+                      <time
+                        dateTime={entry.occurredAtUtc}
+                        className="shrink-0 font-mono text-[11px] text-muted-foreground"
+                      >
+                        {formatDateTime(new Date(entry.occurredAtUtc), locale, {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                      </time>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
           </div>
         )}
       </DialogContent>

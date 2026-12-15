@@ -8,6 +8,9 @@ public sealed class Product
 {
     private readonly List<ProductImage> _images = [];
     private readonly List<ProductSpecification> _specifications = [];
+    private readonly List<ProductOption> _options = [];
+    private readonly List<ProductVariant> _variants = [];
+    private readonly List<InventoryItem> _inventoryItems = [];
 
     private Product()
     {
@@ -38,6 +41,8 @@ public sealed class Product
 
     public ProductStatus Status { get; private set; }
 
+    public bool HasVariants { get; private set; }
+
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
     public byte[] RowVersion { get; private set; } = [];
@@ -46,11 +51,19 @@ public sealed class Product
 
     public Brand? Brand { get; private set; }
 
-    public InventoryItem? InventoryItem { get; private set; }
+    public IReadOnlyCollection<InventoryItem> InventoryItems => _inventoryItems;
 
     public IReadOnlyCollection<ProductImage> Images => _images;
 
     public IReadOnlyCollection<ProductSpecification> Specifications => _specifications;
+
+    public IReadOnlyCollection<ProductOption> Options => _options;
+
+    public IReadOnlyCollection<ProductVariant> Variants => _variants;
+
+    public void SetHasVariants(bool hasVariants) => HasVariants = hasVariants;
+
+    public decimal GetEffectivePrice(ProductVariant? variant) => variant?.Price ?? Price;
 
     public void AddSpecification(ProductSpecification specification)
     {

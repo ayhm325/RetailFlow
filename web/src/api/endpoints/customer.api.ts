@@ -12,17 +12,19 @@ export const customerApi = {
   getCart: (slug: string, signal?: AbortSignal) =>
     apiRequest<CartDto>(`/api/stores/${enc(slug)}/cart`, { signal }),
 
-  upsertCartItem: (slug: string, payload: { productId: string; quantity: number }, version?: string) =>
+  upsertCartItem: (slug: string, payload: { productId: string; quantity: number; variantId?: string | null }, version?: string) =>
     apiRequest<CartDto>(`/api/stores/${enc(slug)}/cart/items`, {
       method: 'PUT',
       body: payload,
       headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
-  removeCartItem: (slug: string, productId: string) =>
-    apiRequest<CartDto>(`/api/stores/${enc(slug)}/cart/items/${enc(productId)}`, {
+  removeCartItem: (slug: string, productId: string, variantId?: string | null) => {
+    const query = variantId ? `?variantId=${encodeURIComponent(variantId)}` : '';
+    return apiRequest<CartDto>(`/api/stores/${enc(slug)}/cart/items/${enc(productId)}${query}`, {
       method: 'DELETE',
-    }),
+    });
+  },
 
   clearCart: (slug: string) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/cart`, { method: 'DELETE' }),

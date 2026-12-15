@@ -1337,14 +1337,19 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             var storeService = scope.ServiceProvider.GetRequiredService<IMerchantStoreService>();
             var catalogService = scope.ServiceProvider.GetRequiredService<IMerchantCatalogService>();
 
-            Assert.True(await storeService.UpdateBrandingAsync(
+            var settingsBefore = await storeService.GetSettingsAsync(storeA.Id, CancellationToken.None);
+            Assert.NotNull(settingsBefore);
+
+            Assert.NotNull(await storeService.UpdateBrandingAsync(
                 storeA.Id,
                 new UpdateStoreBrandingCommand("Merch A Updated", "https://cdn.example/a.png", "#0F172A", "a@example.com", "+962790000001"),
+                IfMatchPrecondition.FromVersion(settingsBefore!.StoreVersion),
                 CancellationToken.None));
 
-            Assert.True(await storeService.UpdateAddressesAsync(
+            Assert.NotNull(await storeService.UpdateAddressesAsync(
                 storeA.Id,
                 new UpdateStoreAddressesCommand("Al-Weibdeh, Amman", "Warehouse 12"),
+                IfMatchPrecondition.FromVersion(settingsBefore.SettingsVersion),
                 CancellationToken.None));
 
             var zone = await storeService.CreateDeliveryZoneAsync(
@@ -1711,6 +1716,9 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.ProductSpecifications.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.ProductImages.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.InventoryItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.ProductVariantOptionValues.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.ProductVariants.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.ProductOptions.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Products.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Brands.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Categories.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();

@@ -161,6 +161,7 @@ public static class CustomerOrderEndpoints
 
         group.MapDelete("/cart/items/{productId:guid}", async Task<IResult> (
             Guid productId,
+            Guid? variantId,
             HttpRequest request,
             HttpResponse response,
             ClaimsPrincipal user,
@@ -182,7 +183,8 @@ public static class CustomerOrderEndpoints
                     customerId,
                     productId,
                     ct,
-                    ifMatch.IsMissing ? null : ifMatch);
+                    ifMatch.IsMissing ? null : ifMatch,
+                    variantId);
                 SetCartETag(response, cart.Version);
                 return TypedResults.Ok(cart);
             }

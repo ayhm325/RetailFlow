@@ -78,7 +78,7 @@ export function MerchantOrderMutationDialogs({
           if (!open && !rejectSubmitting) onCloseReject();
         }}
       >
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal">
           <DialogHeader>
             <DialogTitle>
               {isAr ? 'رفض الطلب المعلق' : 'Reject Pending Order'}
@@ -166,7 +166,7 @@ export function MerchantOrderMutationDialogs({
           if (!open && !failSubmitting) onCloseFail();
         }}
       >
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal">
           <DialogHeader>
             <DialogTitle>
               {isAr ? 'تسجيل تعذر التوصيل' : 'Record Delivery Failure'}

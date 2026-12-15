@@ -74,9 +74,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  min-width: 38px;
-  height: 38px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   margin-inline-start: auto;
   border: none;
   border-radius: var(--radius-control);
@@ -266,7 +266,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   padding-inline: 12px;
   border-radius: var(--radius-control);
   border: 1px solid var(--input);

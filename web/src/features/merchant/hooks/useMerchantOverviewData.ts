@@ -3,7 +3,11 @@ import type { ApiError } from '@/api/client';
 import type {
   MerchantCategoryDto,
   MerchantDeliveryZoneDto,
+  MerchantOverviewSummaryDto,
   MerchantPagedProductsDto,
+  OverviewCompareMode,
+  OverviewDatePreset,
+  OverviewTopProductsSort,
   PagedOrdersResponse,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
@@ -28,12 +32,25 @@ export interface OverviewSlice<T> {
 }
 
 export interface MerchantOverviewData {
+  periodDays: 7 | 30 | 90;
+  setPeriodDays: (days: 7 | 30 | 90) => void;
+  preset: OverviewDatePreset;
+  setPreset: (preset: OverviewDatePreset) => void;
+  customFromDate: string;
+  customToDate: string;
+  setCustomRange: (fromDate: string, toDate: string) => void;
+  compareMode: OverviewCompareMode;
+  setCompareMode: (mode: OverviewCompareMode) => void;
+  topProductsSort: OverviewTopProductsSort;
+  setTopProductsSort: (sort: OverviewTopProductsSort) => void;
+  summarySlice: OverviewSlice<MerchantOverviewSummaryDto>;
   productsSlice: OverviewSlice<MerchantPagedProductsDto>;
   ordersSlice: OverviewSlice<PagedOrdersResponse>;
   categoriesSlice: OverviewSlice<MerchantCategoryDto[]>;
   zonesSlice: OverviewSlice<MerchantDeliveryZoneDto[]>;
   customersSlice: OverviewSlice<{ registeredCustomers: number }>;
   refreshAll: () => void;
+  retrySummary: () => void;
   retryProducts: () => void;
   retryOrders: () => void;
   retryCategories: () => void;
@@ -42,6 +59,31 @@ export interface MerchantOverviewData {
 }
 
 export function useMerchantOverviewData(slug: string): MerchantOverviewData {
+  const [preset, setPresetState] = useState<OverviewDatePreset>('last30');
+  const [customFromDate, setCustomFromDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 29);
+    return d.toISOString().slice(0, 10);
+  });
+  const [customToDate, setCustomToDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [compareMode, setCompareMode] = useState<OverviewCompareMode>('previous_period');
+  const [topProductsSort, setTopProductsSort] = useState<OverviewTopProductsSort>('units');
+
+  const periodDays: 7 | 30 | 90 =
+    preset === 'last7' ? 7 : preset === 'last90' ? 90 : 30;
+  const setPeriodDays = useCallback((days: 7 | 30 | 90) => {
+    setPresetState(days === 7 ? 'last7' : days === 90 ? 'last90' : 'last30');
+  }, []);
+  const setPreset = useCallback((next: OverviewDatePreset) => {
+    setPresetState(next);
+  }, []);
+  const setCustomRange = useCallback((fromDate: string, toDate: string) => {
+    setCustomFromDate(fromDate);
+    setCustomToDate(toDate);
+    setPresetState('custom');
+  }, []);
+  const [summaryState, setSummaryState] =
+    useState<SettledSlice<MerchantOverviewSummaryDto>>(INITIAL_SETTLED);
   const [productsState, setProductsState] =
     useState<SettledSlice<MerchantPagedProductsDto>>(INITIAL_SETTLED);
   const [ordersState, setOrdersState] =
@@ -53,17 +95,25 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
   const [customersState, setCustomersState] =
     useState<SettledSlice<{ registeredCustomers: number }>>(INITIAL_SETTLED);
 
+  const [summaryTick, setSummaryTick] = useState(0);
   const [productsTick, setProductsTick] = useState(0);
   const [ordersTick, setOrdersTick] = useState(0);
   const [categoriesTick, setCategoriesTick] = useState(0);
   const [zonesTick, setZonesTick] = useState(0);
   const [customersTick, setCustomersTick] = useState(0);
 
+  const summaryKey = `${slug}:summary:${preset}:${preset === 'custom' ? `${customFromDate}:${customToDate}` : ''}:${compareMode}:${topProductsSort}:${summaryTick}`;
   const productsKey = `${slug}:products:${productsTick}`;
   const ordersKey = `${slug}:orders:${ordersTick}`;
   const categoriesKey = `${slug}:categories:${categoriesTick}`;
   const zonesKey = `${slug}:zones:${zonesTick}`;
   const customersKey = `${slug}:customers:${customersTick}`;
+
+  const summarySlice = {
+    loading: summaryState.settledKey !== summaryKey,
+    data: summaryState.data,
+    error: summaryState.settledKey === summaryKey ? summaryState.error : null,
+  };
 
   const productsSlice = {
     loading: productsState.settledKey !== productsKey,
@@ -91,6 +141,7 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
     error: customersState.settledKey === customersKey ? customersState.error : null,
   };
 
+  const retrySummary = useCallback(() => setSummaryTick(t => t + 1), []);
   const retryProducts = useCallback(() => setProductsTick(t => t + 1), []);
   const retryOrders = useCallback(() => setOrdersTick(t => t + 1), []);
   const retryCategories = useCallback(() => setCategoriesTick(t => t + 1), []);
@@ -98,12 +149,52 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
   const retryCustomers = useCallback(() => setCustomersTick(t => t + 1), []);
 
   const refreshAll = useCallback(() => {
+    setSummaryTick(t => t + 1);
     setProductsTick(t => t + 1);
     setOrdersTick(t => t + 1);
     setCategoriesTick(t => t + 1);
     setZonesTick(t => t + 1);
     setCustomersTick(t => t + 1);
   }, []);
+
+  useEffect(() => {
+    if (typeof merchantApi.getOverviewSummary !== 'function') {
+      return;
+    }
+
+    let ignore = false;
+    const controller = new AbortController();
+
+    merchantApi
+      .getOverviewSummary(
+        slug,
+        {
+          preset,
+          fromDate: preset === 'custom' ? customFromDate : undefined,
+          toDate: preset === 'custom' ? customToDate : undefined,
+          compare: compareMode,
+          topProductsSort,
+        },
+        controller.signal
+      )
+      .then(data => {
+        if (ignore || controller.signal.aborted) return;
+        setSummaryState({ settledKey: summaryKey, data, error: null });
+      })
+      .catch(err => {
+        if (ignore || controller.signal.aborted || isAbortError(err)) return;
+        setSummaryState(prev => ({
+          settledKey: summaryKey,
+          data: prev.data,
+          error: toApiError(err, 'Failed to load overview analytics'),
+        }));
+      });
+
+    return () => {
+      ignore = true;
+      controller.abort();
+    };
+  }, [slug, preset, customFromDate, customToDate, compareMode, topProductsSort, summaryKey]);
 
   useEffect(() => {
     let ignore = false;
@@ -244,12 +335,25 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
   }, [slug, customersKey]);
 
   return {
+    periodDays,
+    setPeriodDays,
+    preset,
+    setPreset,
+    customFromDate,
+    customToDate,
+    setCustomRange,
+    compareMode,
+    setCompareMode,
+    topProductsSort,
+    setTopProductsSort,
+    summarySlice,
     productsSlice,
     ordersSlice,
     categoriesSlice,
     zonesSlice,
     customersSlice,
     refreshAll,
+    retrySummary,
     retryProducts,
     retryOrders,
     retryCategories,

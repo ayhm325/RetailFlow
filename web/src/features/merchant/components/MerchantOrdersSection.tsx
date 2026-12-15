@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Search, ShoppingCart, X } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   DeliveryFailureReasonCode,
+  FulfillmentMode,
   FulfillmentStatus,
+  OrderStatus,
+  PaymentStatus,
   type OrderDto,
   type PagedOrdersResponse,
 } from '@/api/contracts';
-import { merchantApi } from '@/api/endpoints';
+import { merchantApi, type MerchantOrdersFilterParams } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
 } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -38,32 +39,104 @@ import {
   getFulfillmentModeLabel,
   getFulfillmentStatusPresentation,
   getOrderReservationSummaryPresentation,
-  getOrderStatusPresentation,
-  getPaymentStatusPresentation,
   isAbortError,
   isConcurrencyConflictError,
   toApiError,
 } from './merchant-labels';
+import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
 import { useCompactViewport } from './use-compact-viewport';
 import { MerchantOrderActions } from './orders/MerchantOrderActions';
 import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
 import { MerchantOrderMutationDialogs } from './orders/MerchantOrderMutationDialogs';
+import {
+  localDateRangeToUtcParams,
+  parseOrdersSearchParams,
+  serializeOrdersSearchParams,
+  syncUrlSearchParams,
+  type MerchantOrdersFilterState,
+  type TriStateFilter,
+} from './merchant-filters';
 
 const ORDERS_PAGE_SIZE = 20;
 const MAX_REASON_LENGTH = 500;
 
 export function MerchantOrdersSection({
   slug,
+  initialSearchQuery,
   onNavigate,
 }: {
   slug: string;
+  initialSearchQuery?: string;
   onNavigate: (to: string) => void;
 }) {
   const { isAr, locale } = useAppPreferences();
   const isCompactViewport = useCompactViewport();
 
   const [ordersPage, setOrdersPage] = useState<PagedOrdersResponse | null>(null);
-  const [page, setPage] = useState(1);
+  const [storeTimeZoneId, setStoreTimeZoneId] = useState<string>('UTC');
+  const [filterState, setFilterState] = useState<MerchantOrdersFilterState>(() =>
+    parseOrdersSearchParams(
+      typeof window !== 'undefined' ? window.location.search : '',
+      initialSearchQuery ?? ''
+    )
+  );
+  const [searchInput, setSearchInput] = useState(() => filterState.q);
+
+  const {
+    q: appliedQuery,
+    orderStatus: orderStatusFilter,
+    fulfillmentStatus: fulfillmentStatusFilter,
+    fulfillmentMode: fulfillmentModeFilter,
+    paymentStatus: paymentStatusFilter,
+    hasPendingDisposition: pendingDispositionFilter,
+    fromDate,
+    toDate,
+    page,
+  } = filterState;
+
+  const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
+
+  const updateFilterState = useCallback(
+    (updater: (prev: MerchantOrdersFilterState) => MerchantOrdersFilterState) => {
+      setFilterState(prev => {
+        const next = updater(prev);
+        syncUrlSearchParams(serializeOrdersSearchParams(next));
+        return next;
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const parsed = parseOrdersSearchParams(window.location.search, initialSearchQuery ?? '');
+      setFilterState(parsed);
+      setSearchInput(parsed.q);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [initialSearchQuery]);
+
+  useEffect(() => {
+    if (!fromDate && !toDate) return;
+    if (typeof merchantApi.getSettings !== 'function') return;
+    const controller = new AbortController();
+    merchantApi
+      .getSettings(slug, controller.signal)
+      .then(s => {
+        if (!controller.signal.aborted && s?.timeZoneId) {
+          setStoreTimeZoneId(s.timeZoneId);
+        }
+      })
+      .catch(() => {
+        // Fallback to UTC when settings endpoint is unavailable
+      });
+    return () => controller.abort();
+  }, [slug, fromDate, toDate]);
+
   const [settledKey, setSettledKey] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [mutationError, setMutationError] = useState<ApiError | null>(null);
@@ -72,8 +145,18 @@ export function MerchantOrdersSection({
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
-  const queryKey = `${slug}:${page}:${reloadTick}`;
-  const loading = settledKey !== queryKey;
+  const hasActiveFilters =
+    appliedQuery.trim().length > 0 ||
+    orderStatusFilter !== 'all' ||
+    fulfillmentStatusFilter !== 'all' ||
+    fulfillmentModeFilter !== 'all' ||
+    paymentStatusFilter !== 'all' ||
+    pendingDispositionFilter !== 'all' ||
+    fromDate.length > 0 ||
+    toDate.length > 0;
+
+  const queryKey = `${slug}:${page}:${appliedQuery}:${orderStatusFilter}:${fulfillmentStatusFilter}:${fulfillmentModeFilter}:${paymentStatusFilter}:${pendingDispositionFilter}:${fromDate}:${toDate}:${storeTimeZoneId}:${reloadTick}`;
+  const loading = !dateRangeInvalid && settledKey !== queryKey;
   const activeLoadError = settledKey === queryKey ? loadError : null;
 
   // Track in-flight order IDs to prevent duplicate submissions
@@ -105,11 +188,42 @@ export function MerchantOrdersSection({
   }, []);
 
   useEffect(() => {
+    if (dateRangeInvalid) return;
     let ignore = false;
     const controller = new AbortController();
 
-    merchantApi
-      .getOrders(slug, page, ORDERS_PAGE_SIZE, controller.signal)
+    const { fromUtc, toUtc } = localDateRangeToUtcParams(fromDate, toDate, storeTimeZoneId);
+
+    const filters: MerchantOrdersFilterParams | undefined = hasActiveFilters
+      ? {
+          orderStatus:
+            orderStatusFilter !== 'all' ? (Number(orderStatusFilter) as OrderStatus) : undefined,
+          fulfillmentStatus:
+            fulfillmentStatusFilter !== 'all'
+              ? (Number(fulfillmentStatusFilter) as FulfillmentStatus)
+              : undefined,
+          fulfillmentMode:
+            fulfillmentModeFilter !== 'all'
+              ? (Number(fulfillmentModeFilter) as FulfillmentMode)
+              : undefined,
+          paymentStatus:
+            paymentStatusFilter !== 'all'
+              ? (Number(paymentStatusFilter) as PaymentStatus)
+              : undefined,
+          hasPendingDisposition:
+            pendingDispositionFilter === 'all' ? undefined : pendingDispositionFilter === 'true',
+          fromUtc,
+          toUtc,
+          q: appliedQuery.trim() || undefined,
+        }
+      : undefined;
+
+    const requestPromise =
+      filters?.q && typeof merchantApi.searchOrders === 'function'
+        ? merchantApi.searchOrders(slug, { ...filters, page, pageSize: ORDERS_PAGE_SIZE }, controller.signal)
+        : merchantApi.getOrders(slug, page, ORDERS_PAGE_SIZE, controller.signal, filters);
+
+    requestPromise
       .then(res => {
         if (ignore || controller.signal.aborted) return;
         setOrdersPage(res);
@@ -127,7 +241,22 @@ export function MerchantOrdersSection({
       ignore = true;
       controller.abort();
     };
-  }, [slug, page, queryKey]);
+  }, [
+    slug,
+    page,
+    queryKey,
+    hasActiveFilters,
+    orderStatusFilter,
+    fulfillmentStatusFilter,
+    fulfillmentModeFilter,
+    paymentStatusFilter,
+    pendingDispositionFilter,
+    fromDate,
+    toDate,
+    storeTimeZoneId,
+    dateRangeInvalid,
+    appliedQuery,
+  ]);
 
   const applyUpdatedOrder = useCallback((updated: OrderDto) => {
     setOrdersPage(prev =>
@@ -425,19 +554,16 @@ export function MerchantOrdersSection({
       <OperationNoticeBanner message={notice} onDismiss={() => setNotice(null)} />
       {mutationError && <ApiErrorBanner error={mutationError} />}
 
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">
-              {isAr ? 'إدارة الطلبات' : 'Order Management'}
-            </h1>
-            <CardDescription>
-              {isAr
-                ? 'تأكيد أو رفض الطلبات المعلقة، متابعة مراحل التجهيز والتوصيل، وتحصيل الدفع عند الاستلام بحماية التزامن التفاؤلي.'
-                : 'Confirm or reject pending orders, advance fulfillment stages, and collect COD payments with optimistic concurrency protection.'}
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'المبيعات والعمليات' : 'Sales & Operations'}
+        title={isAr ? 'إدارة الطلبات' : 'Order Management'}
+        description={
+          isAr
+            ? 'تأكيد أو رفض الطلبات المعلقة، متابعة مراحل التجهيز والتوصيل، وتحصيل الدفع عند الاستلام بحماية التزامن التفاؤلي.'
+            : 'Confirm or reject pending orders, advance fulfillment stages, and collect COD payments with optimistic concurrency protection.'
+        }
+        actions={
+          <>
             {ordersPage && (
               <Badge variant="secondary">
                 {formatNumber(ordersPage.totalCount, locale)}{' '}
@@ -448,10 +574,183 @@ export function MerchantOrdersSection({
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
-          </div>
-        </CardHeader>
+          </>
+        }
+      />
 
-        <CardContent className="space-y-4">
+      <Card>
+        <CardContent className="space-y-4 pt-6">
+          {/* Server-Side Filter & Search Bar */}
+          <div className="flex flex-wrap items-center gap-2.5 px-4 sm:px-6">
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                updateFilterState(prev => ({ ...prev, q: searchInput, page: 1 }));
+              }}
+              className="relative min-w-[200px] flex-1"
+            >
+              <Search
+                className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                data-slot="input"
+                value={searchInput}
+                onChange={e => setSearchInput(e.target.value)}
+                placeholder={
+                  isAr
+                    ? 'بحث برقم الطلب أو رقم هاتف العميل...'
+                    : 'Search by order # or customer phone...'
+                }
+                aria-label={isAr ? 'بحث في الطلبات' : 'Search orders'}
+                className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
+              />
+            </form>
+
+            <select
+              aria-label={isAr ? 'تصفية حسب حالة الطلب' : 'Filter by order status'}
+              value={orderStatusFilter}
+              onChange={e =>
+                updateFilterState(prev => ({ ...prev, orderStatus: e.target.value, page: 1 }))
+              }
+              className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+            >
+              <option value="all">{isAr ? 'كل الحالات' : 'All Order Statuses'}</option>
+              <option value={String(OrderStatus.Pending)}>{isAr ? 'معلق' : 'Pending'}</option>
+              <option value={String(OrderStatus.Confirmed)}>{isAr ? 'مؤكد' : 'Confirmed'}</option>
+              <option value={String(OrderStatus.Completed)}>{isAr ? 'مكتمل' : 'Completed'}</option>
+              <option value={String(OrderStatus.Cancelled)}>{isAr ? 'ملغي' : 'Cancelled'}</option>
+              <option value={String(OrderStatus.Rejected)}>{isAr ? 'مرفوض' : 'Rejected'}</option>
+            </select>
+
+            <select
+              aria-label={isAr ? 'تصفية حسب حالة التجهيز' : 'Filter by fulfillment status'}
+              value={fulfillmentStatusFilter}
+              onChange={e =>
+                updateFilterState(prev => ({ ...prev, fulfillmentStatus: e.target.value, page: 1 }))
+              }
+              className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+            >
+              <option value="all">{isAr ? 'كل مراحل التجهيز' : 'All Fulfillment'}</option>
+              <option value={String(FulfillmentStatus.Unfulfilled)}>{isAr ? 'غير مجهز' : 'Unfulfilled'}</option>
+              <option value={String(FulfillmentStatus.Preparing)}>{isAr ? 'قيد التجهيز' : 'Preparing'}</option>
+              <option value={String(FulfillmentStatus.OutForDelivery)}>{isAr ? 'قيد التوصيل' : 'Out for Delivery'}</option>
+              <option value={String(FulfillmentStatus.ReadyForPickup)}>{isAr ? 'جاهز للاستلام' : 'Ready for Pickup'}</option>
+              <option value={String(FulfillmentStatus.Delivered)}>{isAr ? 'تم التوصيل' : 'Delivered'}</option>
+              <option value={String(FulfillmentStatus.PickedUp)}>{isAr ? 'تم الاستلام' : 'Picked Up'}</option>
+              <option value={String(FulfillmentStatus.Failed)}>{isAr ? 'فشل التوصيل' : 'Failed'}</option>
+              <option value={String(FulfillmentStatus.Cancelled)}>{isAr ? 'تنفيذ ملغي' : 'Cancelled'}</option>
+            </select>
+
+            <select
+              aria-label={isAr ? 'تصفية حسب طريقة الاستلام' : 'Filter by fulfillment mode'}
+              value={fulfillmentModeFilter}
+              onChange={e =>
+                updateFilterState(prev => ({ ...prev, fulfillmentMode: e.target.value, page: 1 }))
+              }
+              className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+            >
+              <option value="all">{isAr ? 'كل الطرق' : 'All Modes'}</option>
+              <option value={String(FulfillmentMode.Delivery)}>{isAr ? 'توصيل' : 'Delivery'}</option>
+              <option value={String(FulfillmentMode.Pickup)}>{isAr ? 'استلام من المتجر' : 'Pickup'}</option>
+            </select>
+
+            <select
+              aria-label={isAr ? 'تصفية حسب حالة الدفع' : 'Filter by payment status'}
+              value={paymentStatusFilter}
+              onChange={e =>
+                updateFilterState(prev => ({ ...prev, paymentStatus: e.target.value, page: 1 }))
+              }
+              className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+            >
+              <option value="all">{isAr ? 'كل حالات الدفع' : 'All Payments'}</option>
+              <option value={String(PaymentStatus.Pending)}>{isAr ? 'COD معلق' : 'COD Pending'}</option>
+              <option value={String(PaymentStatus.Collected)}>{isAr ? 'تم التحصيل' : 'Collected'}</option>
+              <option value={String(PaymentStatus.Voided)}>{isAr ? 'ملغي الدفع' : 'Voided'}</option>
+            </select>
+
+            <select
+              aria-label={isAr ? 'تصفية حسب تسوية المخزون المعلقة' : 'Filter by pending disposition'}
+              value={pendingDispositionFilter}
+              onChange={e =>
+                updateFilterState(prev => ({
+                  ...prev,
+                  hasPendingDisposition: e.target.value as TriStateFilter,
+                  page: 1,
+                }))
+              }
+              className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+            >
+              <option value="all">{isAr ? 'كل حالات التسوية' : 'All Dispositions'}</option>
+              <option value="true">{isAr ? 'بانتظار تسوية المخزون' : 'Pending Disposition'}</option>
+              <option value="false">{isAr ? 'بدون تسوية معلقة' : 'No Pending Disposition'}</option>
+            </select>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <label className="sr-only" htmlFor="ordersFromDate">
+                {isAr ? 'من تاريخ' : 'From date'}
+              </label>
+              <input
+                id="ordersFromDate"
+                type="date"
+                aria-label={isAr ? 'من تاريخ' : 'From date'}
+                value={fromDate}
+                onChange={e =>
+                  updateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
+                }
+                className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+              />
+              <span className="text-xs text-muted-foreground">–</span>
+              <label className="sr-only" htmlFor="ordersToDate">
+                {isAr ? 'إلى تاريخ' : 'To date'}
+              </label>
+              <input
+                id="ordersToDate"
+                type="date"
+                aria-label={isAr ? 'إلى تاريخ' : 'To date'}
+                value={toDate}
+                onChange={e =>
+                  updateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
+                }
+                className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+              />
+            </div>
+
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setSearchInput('');
+                  updateFilterState(() => ({
+                    q: '',
+                    orderStatus: 'all',
+                    fulfillmentStatus: 'all',
+                    fulfillmentMode: 'all',
+                    paymentStatus: 'all',
+                    hasPendingDisposition: 'all',
+                    fromDate: '',
+                    toDate: '',
+                    page: 1,
+                  }));
+                }}
+              >
+                <X className="size-3.5" aria-hidden="true" />
+                <span>{isAr ? 'مسح' : 'Clear'}</span>
+              </Button>
+            )}
+          </div>
+
+          {dateRangeInvalid && (
+            <p role="alert" className="px-4 text-xs text-destructive sm:px-6">
+              {isAr
+                ? 'تاريخ البداية يجب أن يكون أقدم من أو مساوياً لتاريخ النهاية.'
+                : 'Start date must be on or before end date.'}
+            </p>
+          )}
+
           {activeLoadError && !ordersPage ? (
             <SectionErrorState
               error={activeLoadError}
@@ -470,16 +769,17 @@ export function MerchantOrdersSection({
               <Skeleton className="h-14 w-full" />
             </div>
           ) : !ordersPage || ordersPage.items.length === 0 ? (
-            <div className="rounded-[var(--radius-control)] border border-dashed border-border bg-well/45 px-4 py-10 text-center">
-              <p className="text-base font-semibold text-foreground">
-                {isAr ? 'لا توجد طلبات حتى الآن.' : 'No orders yet.'}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {isAr
+            <MerchantEmptyState
+              variant="no-data"
+              headingLevel="h2"
+              icon={ShoppingCart}
+              title={isAr ? 'لا توجد طلبات حتى الآن.' : 'No orders yet.'}
+              description={
+                isAr
                   ? 'ستظهر طلبات العملاء هنا فور إتمام الشراء من واجهة المتجر.'
-                  : 'Customer orders will appear here as soon as checkouts complete on your storefront.'}
-              </p>
-            </div>
+                  : 'Customer orders will appear here as soon as checkouts complete on your storefront.'
+              }
+            />
           ) : (
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
@@ -503,9 +803,6 @@ export function MerchantOrdersSection({
                   </TableHeader>
                   <TableBody>
                     {ordersPage.items.map(order => {
-                      const ordSt = getOrderStatusPresentation(order.orderStatus, isAr);
-                      const fulSt = getFulfillmentStatusPresentation(order.fulfillmentStatus, isAr);
-                      const paySt = getPaymentStatusPresentation(order.paymentStatus, isAr);
                       const resSt = getOrderReservationSummaryPresentation(
                         order.reservationSummary,
                         isAr
@@ -547,7 +844,7 @@ export function MerchantOrdersSection({
                           </TableCell>
                           <TableCell className="px-2.5">
                             <div className="flex flex-col items-start gap-1">
-                              <Badge variant={ordSt.variant}>{ordSt.label}</Badge>
+                              <MerchantStatusBadge domain="order" state={order.orderStatus} />
                               <span className="text-[11px] text-muted-foreground">
                                 {resSt.label}
                               </span>
@@ -555,8 +852,8 @@ export function MerchantOrdersSection({
                           </TableCell>
                           <TableCell className="px-2.5">
                             <div className="flex flex-col items-start gap-1">
-                              <Badge variant={fulSt.variant}>{fulSt.label}</Badge>
-                              <Badge variant={paySt.variant}>{paySt.label}</Badge>
+                              <MerchantStatusBadge domain="fulfillment" state={order.fulfillmentStatus} />
+                              <MerchantStatusBadge domain="payment" state={order.paymentStatus} />
                             </div>
                           </TableCell>
                           <TableCell className="px-2.5 font-semibold">
@@ -574,12 +871,7 @@ export function MerchantOrdersSection({
               </div>
               ) : (
               <div className="space-y-3">
-                {ordersPage.items.map(order => {
-                  const ordSt = getOrderStatusPresentation(order.orderStatus, isAr);
-                  const fulSt = getFulfillmentStatusPresentation(order.fulfillmentStatus, isAr);
-                  const paySt = getPaymentStatusPresentation(order.paymentStatus, isAr);
-
-                  return (
+                {ordersPage.items.map(order => (
                     <div
                       key={order.id}
                       className="rounded-[var(--radius-card)] border border-border bg-well/40 p-4 space-y-3"
@@ -603,9 +895,9 @@ export function MerchantOrdersSection({
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
-                        <Badge variant={ordSt.variant}>{ordSt.label}</Badge>
-                        <Badge variant={fulSt.variant}>{fulSt.label}</Badge>
-                        <Badge variant={paySt.variant}>{paySt.label}</Badge>
+                        <MerchantStatusBadge domain="order" state={order.orderStatus} />
+                        <MerchantStatusBadge domain="fulfillment" state={order.fulfillmentStatus} />
+                        <MerchantStatusBadge domain="payment" state={order.paymentStatus} />
                         <Badge variant="outline">
                           {getFulfillmentModeLabel(order.fulfillmentMode, isAr)}
                         </Badge>
@@ -620,8 +912,7 @@ export function MerchantOrdersSection({
 
                       {renderOrderActions(order)}
                     </div>
-                  );
-                })}
+                ))}
               </div>
               )}
 
@@ -644,7 +935,9 @@ export function MerchantOrdersSection({
                       size="sm"
                       variant="outline"
                       disabled={page <= 1 || loading}
-                      onClick={() => setPage(p => Math.max(1, p - 1))}
+                      onClick={() =>
+                        updateFilterState(prev => ({ ...prev, page: Math.max(1, prev.page - 1) }))
+                      }
                     >
                       {isAr ? 'السابق' : 'Previous'}
                     </Button>
@@ -652,7 +945,9 @@ export function MerchantOrdersSection({
                       size="sm"
                       variant="outline"
                       disabled={page >= ordersPage.totalPages || loading}
-                      onClick={() => setPage(p => p + 1)}
+                      onClick={() =>
+                        updateFilterState(prev => ({ ...prev, page: prev.page + 1 }))
+                      }
                     >
                       {isAr ? 'التالي' : 'Next'}
                     </Button>

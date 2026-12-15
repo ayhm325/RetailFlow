@@ -93,8 +93,10 @@ function AppShell() {
     route.kind === 'platform-confirm-email' ||
     route.kind === 'platform-reset-password';
 
+  const isMerchantDashboardRoute = route.kind === 'merchant';
+
   return (
-    <div className={`rf-app-shell min-h-screen bg-background text-foreground ${isStoreCustomerRoute ? 'rf-app-shell--store-customer' : ''} ${isNexaCoreCustomerArea ? 'rf-app-shell--nexacore' : ''}`}>
+    <div className={`rf-app-shell min-h-screen bg-background text-foreground ${isStoreCustomerRoute ? 'rf-app-shell--store-customer' : ''} ${isNexaCoreCustomerArea ? 'rf-app-shell--nexacore' : ''} ${isMerchantDashboardRoute ? 'rf-app-shell--merchant' : ''}`}>
       <a className="rf-skip-link" href="#main-content">
         {isAr ? 'تجاوز إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>

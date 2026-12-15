@@ -1,4 +1,18 @@
-import { BadgeCheck, FolderTree, Home, MapPin, Package, Settings, ShoppingCart, ShieldAlert } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BadgeCheck,
+  FolderTree,
+  History,
+  Home,
+  MapPin,
+  Package,
+  Settings,
+  ShoppingCart,
+  ShieldAlert,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { Direction } from 'radix-ui';
 import type { StoreAuthStatus } from '@/state/store-session';
 import {
   AppRole,
@@ -8,6 +22,8 @@ import {
 import { MerchantCategoriesSection } from '@/features/merchant/components/MerchantCategoriesSection';
 import { MerchantBrandsSection } from '@/features/merchant/components/MerchantBrandsSection';
 import { MerchantDeliveryZonesSection } from '@/features/merchant/components/MerchantDeliveryZonesSection';
+import { MerchantInventoryMovementsSection } from '@/features/merchant/components/MerchantInventoryMovementsSection';
+import { MerchantCustomersSection } from '@/features/merchant/components/MerchantCustomersSection';
 import { MerchantOrdersSection } from '@/features/merchant/components/MerchantOrdersSection';
 import { MerchantOverviewSection } from '@/features/merchant/components/MerchantOverviewSection';
 import { MerchantProductsSection } from '@/features/merchant/components/MerchantProductsSection';
@@ -21,7 +37,9 @@ import { useAppPreferences } from '@/lib/app-preferences';
 export type MerchantSectionId =
   | 'overview'
   | 'orders'
+  | 'customers'
   | 'products'
+  | 'inventory-movements'
   | 'categories'
   | 'brands'
   | 'zones'
@@ -30,7 +48,9 @@ export type MerchantSectionId =
 const VALID_SECTIONS = new Set<MerchantSectionId>([
   'overview',
   'orders',
+  'customers',
   'products',
+  'inventory-movements',
   'categories',
   'brands',
   'zones',
@@ -202,6 +222,9 @@ export function MerchantDashboardPage({
 
   const activeSection = normalizeSection(section);
   const base = `/s/${encodeURIComponent(slug)}/merchant`;
+
+  const storeDisplayName = store?.storeName ?? slug;
+
   const navItems: MerchantNavItem[] = [
     {
       id: 'overview',
@@ -216,10 +239,22 @@ export function MerchantDashboardPage({
       icon: ShoppingCart,
     },
     {
+      id: 'customers',
+      label: isAr ? 'العملاء' : 'Customers',
+      href: `${base}/customers`,
+      icon: Users,
+    },
+    {
       id: 'products',
       label: isAr ? 'المنتجات' : 'Products',
       href: `${base}/products`,
       icon: Package,
+    },
+    {
+      id: 'inventory-movements',
+      label: isAr ? 'حركات المخزون' : 'Inventory Movements',
+      href: `${base}/inventory-movements`,
+      icon: History,
     },
     {
       id: 'categories',
@@ -248,9 +283,13 @@ export function MerchantDashboardPage({
   ];
 
   return (
-    <div className="rf-merchant-shell mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7">
+    <Direction.Provider dir={isAr ? 'rtl' : 'ltr'}>
+      <div
+        data-density="editorial"
+        className="rf-merchant-shell mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7"
+      >
       <MerchantSidebar
-        brandName={store?.storeName ?? slug}
+        brandName={storeDisplayName}
         items={navItems}
         activePath={`${base}/${activeSection}`}
         onNavigate={onNavigate}
@@ -261,9 +300,33 @@ export function MerchantDashboardPage({
           openMobileMenu: isAr ? 'فتح قائمة التاجر' : 'Open merchant menu',
           closeMobileMenu: isAr ? 'إغلاق قائمة التاجر' : 'Close merchant menu',
         }}
+        footerCard={
+          <div className="rf-sidebar-promo space-y-2.5 text-start">
+            <div className="flex items-center gap-2 text-amber-300">
+              <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+              <span className="text-xs font-bold tracking-wide">
+                {isAr ? 'واجهة المتجر المباشرة' : 'Live Storefront'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {isAr
+                ? 'عاين متجرك كما يراه العملاء وتأكد من جاهزية الطلبات والتوصيل.'
+                : 'Preview your live storefront and verify catalog & delivery readiness.'}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-full justify-between"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+            >
+              <span>{isAr ? 'فتح المتجر' : 'Open Storefront'}</span>
+              <ArrowUpRight className="size-3.5 rtl:-scale-x-100" aria-hidden="true" />
+            </Button>
+          </div>
+        }
       />
 
-      <main className="rf-merchant-main min-w-0 flex-1 space-y-6">
+      <main className="rf-merchant-main min-w-0 flex-1 space-y-4">
         {activeSection === 'overview' && (
           <MerchantOverviewSection
             key={`overview:${slug}`}
@@ -281,11 +344,27 @@ export function MerchantDashboardPage({
           />
         )}
 
+        {activeSection === 'customers' && (
+          <MerchantCustomersSection
+            key={`customers:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
         {activeSection === 'products' && (
           <MerchantProductsSection
             key={`products:${slug}`}
             slug={slug}
             store={store}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'inventory-movements' && (
+          <MerchantInventoryMovementsSection
+            key={`inventory-movements:${slug}`}
+            slug={slug}
             onNavigate={onNavigate}
           />
         )}
@@ -299,7 +378,7 @@ export function MerchantDashboardPage({
         )}
 
         {activeSection === 'brands' && (
-          <MerchantBrandsSection key={`brands:${slug}`} slug={slug} />
+          <MerchantBrandsSection key={`brands:${slug}`} slug={slug} onNavigate={onNavigate} />
         )}
 
         {activeSection === 'zones' && (
@@ -322,5 +401,6 @@ export function MerchantDashboardPage({
         )}
       </main>
     </div>
+    </Direction.Provider>
   );
 }

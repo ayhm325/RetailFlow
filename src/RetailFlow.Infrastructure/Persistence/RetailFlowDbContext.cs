@@ -32,6 +32,12 @@ public sealed class RetailFlowDbContext
 
     public DbSet<Product> Products => Set<Product>();
 
+    public DbSet<ProductOption> ProductOptions => Set<ProductOption>();
+
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+
+    public DbSet<ProductVariantOptionValue> ProductVariantOptionValues => Set<ProductVariantOptionValue>();
+
     public DbSet<Brand> Brands => Set<Brand>();
 
     public DbSet<ProductSpecification> ProductSpecifications => Set<ProductSpecification>();

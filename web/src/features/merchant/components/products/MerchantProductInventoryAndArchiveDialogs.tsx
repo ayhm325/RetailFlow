@@ -56,7 +56,7 @@ export function MerchantProductInventoryAndArchiveDialogs({
           if (!open && !inventorySubmitting) onCloseInventory();
         }}
       >
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal">
           <DialogHeader>
             <DialogTitle>
               {isAr ? 'تحديث المخزون الفعلي' : 'Update On-Hand Inventory'}
@@ -171,7 +171,7 @@ export function MerchantProductInventoryAndArchiveDialogs({
           if (!open && !archiveSubmitting) onCloseArchive();
         }}
       >
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal">
           <DialogHeader>
             <DialogTitle>
               {isAr ? 'تأكيد أرشفة المنتج' : 'Confirm Product Archival'}

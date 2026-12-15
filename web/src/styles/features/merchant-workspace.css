@@ -1,83 +1,536 @@
 /* -------------------------------------------------------------------------- */
-/* Merchant workbench                                                          */
+/* Merchant Workbench — Obsidian Crimson Unified Dark Design System           */
+/* Strictly scoped to .rf-app-shell--merchant, .rf-merchant-shell, & portals  */
 /* -------------------------------------------------------------------------- */
 
+.rf-app-shell--merchant,
+.rf-merchant-shell,
+.rf-merchant-portal,
+body:has(.rf-merchant-shell) :is(
+  [data-slot="dialog-content"],
+  [data-slot="select-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="tooltip-content"]
+) {
+  color-scheme: dark;
+
+  /* Core Obsidian Crimson Surface Hierarchy */
+  --background: #100f12;
+  --foreground: #f4f0f1;
+  --card: #1d1a20;
+  --card-foreground: #f4f0f1;
+  --popover: #242027;
+  --popover-foreground: #f4f0f1;
+  --well: #29242b;
+
+  /* Controlled Crimson & Neutral Accents */
+  --primary: #a92f4b;
+  --primary-foreground: #ffffff;
+  --secondary: #242027;
+  --secondary-foreground: #f4f0f1;
+  --muted: #242027;
+  --muted-foreground: #b8adb3;
+  --accent: #c13d5a;
+  --accent-foreground: #ffffff;
+  --accent-ink: #e58399;
+
+  /* Borders & Inputs (WCAG 1.4.11 >= 3:1 contrast on #1D1A20) */
+  --border: #383039;
+  --input: #524754;
+  --ring: #c13d5a;
+
+  /* Restrained Radii & Elevation */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --shadow-ambient: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-raised: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --shadow-overlay: 0 20px 50px rgba(0, 0, 0, 0.58);
+  --specular-intensity: 0.35;
+
+  /* Semantic Status Tokens (WCAG AA on #1D1A20 / #242027) */
+  --ok-bg: rgba(46, 158, 107, 0.16);
+  --ok-ink: #5fd19a;
+  --warn-bg: rgba(217, 154, 43, 0.16);
+  --warn-ink: #f0be63;
+  --info-bg: rgba(77, 157, 224, 0.16);
+  --info-ink: #82bff0;
+  --neu-bg: #29242b;
+  --neu-ink: #d4cbd0;
+  --err-bg: rgba(214, 69, 80, 0.16);
+  --err-ink: #f28b92;
+  --destructive: #c93b47;
+  --destructive-foreground: #ffffff;
+
+  /* Sidebar Tokens */
+  --sidebar-bg: #171318;
+  --sidebar-fg: #f4f0f1;
+  --sidebar-muted: #b8adb3;
+  --sidebar-border: #2e2730;
+  --sidebar-hover: #242027;
+  --sidebar-active: #351923;
+  --sidebar-active-fg: #f4f0f1;
+}
+
+/* Outer Application Canvas & Root Elimination of Light Surfaces */
+body:has(.rf-merchant-shell),
+body:has(.rf-app-shell--merchant) {
+  background-color: #100f12;
+  background-image: none;
+  color: #f4f0f1;
+}
+
+.rf-app-shell.rf-app-shell--merchant {
+  background: #100f12;
+  background-color: #100f12;
+  color: #f4f0f1;
+}
+
+.rf-app-shell--merchant #main-content {
+  background-color: #151317;
+}
+
+/* Integrated Dark Top Header inside Merchant Dashboard */
+.rf-app-shell--merchant .rf-app-header--merchant {
+  background: #1b171e;
+  color: #f4f0f1;
+  border-block-end: 1px solid #2e2730;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.rf-app-shell--merchant .rf-merchant-topbar__inner {
+  max-width: 102rem;
+}
+
+.rf-app-shell--merchant .rf-merchant-topbar__brand,
+.rf-app-shell--merchant .rf-merchant-topbar__brand-name,
+.rf-app-shell--merchant .rf-merchant-topbar__nav a:any-link {
+  color: #f4f0f1;
+}
+
+.rf-app-shell--merchant .rf-merchant-topbar__store-icon {
+  background: #242027;
+  border-color: #383039;
+  color: #e58399;
+}
+
+.rf-app-shell--merchant .rf-merchant-topbar__role {
+  background: #351923;
+  border-color: #5b2839;
+  color: #f2b3c1;
+}
+
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__link,
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__link:any-link,
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__link:visited {
+  color: #d6cdd2 !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__link:hover {
+  background: #242027 !important;
+  color: #ffffff !important;
+}
+
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__link.is-active,
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__link.is-active:visited,
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__link[aria-current="page"],
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__link[aria-current="page"]:visited {
+  background: #351923 !important;
+  border-color: #a92f4b !important;
+  color: #ffffff !important;
+}
+
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-language-toggle--merchant,
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__logout {
+  background: #242027 !important;
+  border-color: #383039 !important;
+  color: #f4f0f1 !important;
+}
+
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-language-toggle--merchant:hover,
+.rf-app-shell.rf-app-shell--merchant .rf-app-header--merchant .rf-merchant-topbar__logout:hover {
+  background: #29242b !important;
+  border-color: #524754 !important;
+  color: #ffffff !important;
+}
+
+/* Merchant Shell Layout */
 .rf-merchant-shell {
-  width: min(100% - 2rem, 94rem);
-  padding-block: 1.35rem 2.75rem;
+  width: min(100% - 1.5rem, 102rem);
+  padding-block: 1.25rem 3rem;
+  background-color: transparent;
+  color: var(--foreground);
+}
+
+/* Calm Enterprise Welcome Banner */
+.rf-merchant-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  border: 1px solid #383039;
+  background:
+    radial-gradient(circle at 92% 15%, rgba(169, 47, 75, 0.18), transparent 48%),
+    #1d1a20;
+  box-shadow: var(--shadow-ambient);
+}
+
+/* Consistent KPI Card System */
+.rf-kpi-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background-color: #1d1a20;
+  box-shadow: var(--shadow-ambient);
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.rf-kpi-card:hover {
+  border-color: #4f4452;
+  background-color: #211d24;
+}
+
+.rf-kpi-card--crimson {
+  border-color: #552836;
+  background:
+    linear-gradient(180deg, rgba(169, 47, 75, 0.08) 0%, transparent 100%),
+    #1d1a20;
+}
+
+.rf-kpi-card--crimson:hover {
+  border-color: #773649;
+}
+
+/* Surface Cards, Modals & Radix Portals */
+.rf-merchant-main [data-slot="card"],
+.rf-merchant-portal [data-slot="dialog-content"],
+.rf-merchant-portal [data-slot="popover-content"],
+body:has(.rf-merchant-shell) :is(
+  [data-slot="dialog-content"],
+  [data-slot="select-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="tooltip-content"]
+) {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border-color: var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-ambient);
+}
+
+body:has(.rf-merchant-shell) [data-slot="dialog-overlay"] {
+  background-color: rgba(8, 7, 10, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] {
+  border: 1px solid #3f3642;
+  box-shadow: var(--shadow-overlay);
+}
+
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-header"] {
+  border-bottom: 1px solid #2e2730;
+  padding-bottom: 0.9rem;
+  margin-bottom: 0.25rem;
+}
+
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-footer"] {
+  border-top: 1px solid #2e2730;
+  padding-top: 0.9rem;
+  margin-top: 0.5rem;
+}
+
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-close"] {
+  color: #b8adb3;
+  background-color: #242027;
+  border: 1px solid #383039;
+}
+
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-close"]:hover {
+  color: #ffffff;
+  background-color: #351923;
+  border-color: #5b2839;
+}
+
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="label"] {
+  color: #e6dfe3;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+body:has(.rf-merchant-shell) [data-slot="select-item"][data-highlighted],
+body:has(.rf-merchant-shell) [data-slot="select-item"]:focus {
+  background-color: #29242b;
+  color: #f4f0f1;
+}
+
+body:has(.rf-merchant-shell) [data-slot="select-item"][data-state="checked"] {
+  background-color: #351923;
+  color: #f4f0f1;
+}
+
+/* Skeleton Loading Placeholders */
+.rf-merchant-shell [data-slot="skeleton"],
+.rf-app-shell--merchant [data-slot="skeleton"] {
+  background-color: #29242b;
+}
+
+/* Flush Editorial Tables inside Merchant Cards */
+.rf-merchant-main [data-slot="card"]:has([data-slot="table-container"]) {
+  padding-block: 0 1rem;
+  overflow: hidden;
+}
+
+.rf-merchant-main [data-slot="card"]:has([data-slot="table-container"]) > [data-slot="card-content"] {
+  padding-inline: 0;
+  padding-top: 0;
+}
+
+.rf-merchant-main [data-slot="card"] [data-slot="table-container"] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.rf-merchant-main [data-slot="card"] [data-slot="table-header"] th {
+  background-color: #242027;
+  color: #b8adb3;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  border-bottom: 1px solid var(--border);
+  padding-block: 0.75rem;
+}
+
+[dir="rtl"] .rf-merchant-main [data-slot="card"] [data-slot="table-header"] th {
+  letter-spacing: 0;
+}
+
+.rf-merchant-main [data-slot="card"] [data-slot="table-body"] tr {
+  border-bottom: 1px solid #2c262e;
+  transition: background-color 0.15s ease;
+}
+
+.rf-merchant-main [data-slot="card"] [data-slot="table-body"] tr:hover {
+  background-color: #242027;
+}
+
+.rf-merchant-main [data-slot="card"] [data-slot="table-body"] td {
+  padding-block: 0.875rem;
+  font-size: 0.875rem;
+  vertical-align: middle;
+}
+
+/* Form Controls */
+.rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]),
+.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+  background-color: #151317;
+  color: var(--foreground);
+  border-color: var(--input);
+  border-radius: var(--radius-control);
+}
+
+.rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder,
+.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder {
+  color: #958a92;
+}
+
+.rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible,
+.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px rgba(193, 61, 90, 0.25);
+}
+
+.rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"],
+.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"],
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+/* Native <select> elements inside Merchant dark shell & dialogs */
+.rf-merchant-shell select,
+.rf-merchant-portal select,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] select {
+  background-color: #151317;
+  color: var(--foreground);
+  border-color: var(--input);
+  border-radius: var(--radius-control);
+}
+
+.rf-merchant-shell select option,
+.rf-merchant-portal select option,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] select option {
+  background-color: #1d1a20;
+  color: #f4f0f1;
+}
+
+/* Outline & Secondary Buttons inside Dark Merchant Shell */
+.rf-merchant-shell [data-slot="button"][data-variant="outline"],
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="outline"] {
+  background-color: #242027;
+  border-color: #3e3540;
+  color: #f4f0f1;
+}
+
+.rf-merchant-shell [data-slot="button"][data-variant="outline"]:hover,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="outline"]:hover {
+  background-color: #29242b;
+  border-color: #5a4e5d;
+  color: #ffffff;
 }
 
 .rf-merchant-main {
   min-width: 0;
   flex: 1 1 auto;
-  border-radius: 1.25rem;
+  border-radius: var(--radius-card);
 }
 
 .rf-merchant-main > * {
   min-width: 0;
 }
 
-.rf-merchant-main > div > header,
-.rf-merchant-main > header {
-  border-color: var(--border);
-}
-
-.rf-sidebar {
-  border-radius: 1.25rem;
-  background:
-    radial-gradient(circle at 95% 0%, rgba(179, 128, 87, 0.16), transparent 15rem),
-    linear-gradient(160deg, #2b2021 0%, #21191b 100%);
-  box-shadow: 0 18px 42px -30px rgba(31, 21, 22, 0.65);
-}
-
-.rf-sidebar-header {
-  border-block-end: 1px solid var(--sidebar-border);
-  margin-block-end: 0.35rem;
-  padding-block-end: 0.65rem;
-}
-
-.rf-sidebar-control {
-  min-height: 2.85rem;
-  border-radius: 0.85rem;
-  font-size: 0.88rem;
-}
-
-.rf-sidebar-control[aria-current="page"] {
-  background: linear-gradient(100deg, rgba(185, 130, 87, 0.26), rgba(185, 130, 87, 0.12));
-  box-shadow: inset 3px 0 0 #c38a5d;
-}
-
-[dir="rtl"] .rf-sidebar-control[aria-current="page"] {
-  box-shadow: inset -3px 0 0 #c38a5d;
-}
-
-.rf-sidebar-mobile-trigger {
-  min-height: 2.75rem;
-  border-color: var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card);
+/* Sidebar Obsidian-Crimson Refinement */
+.rf-merchant-shell .rf-sidebar {
+  width: 264px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--sidebar-border);
+  background: var(--sidebar-bg);
   box-shadow: var(--shadow-ambient);
+  color: var(--sidebar-fg);
 }
 
-.rf-sidebar-mobile-trigger:hover {
-  border-color: color-mix(in srgb, var(--primary) 30%, var(--border));
-  background: var(--card);
+.rf-merchant-shell .rf-sidebar.is-collapsed {
+  width: 76px;
 }
 
-/* Merchant statistics & workbench cards */
-[data-testid^="kpi-"] {
-  position: relative;
-  overflow: hidden;
+.rf-merchant-shell .rf-sidebar-header {
+  border-block-end: 1px solid var(--sidebar-border);
+  margin-block-end: 0.45rem;
+  padding-block-end: 0.7rem;
 }
 
-[data-testid^="kpi-"]::before {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--primary), var(--accent));
-  content: "";
-  opacity: 0.8;
+.rf-merchant-shell .rf-sidebar-control {
+  min-height: 2.85rem;
+  font-size: 0.9375rem;
+  border-radius: var(--radius-control);
+  color: var(--sidebar-muted);
+  border-inline-start: 3px solid transparent;
 }
 
-/* -------------------------------------------------------------------------- */
+.rf-merchant-shell .rf-sidebar-control:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-fg);
+}
+
+.rf-merchant-shell .rf-sidebar-control[aria-current="page"] {
+  background: var(--sidebar-active);
+  color: var(--sidebar-active-fg);
+  border-inline-start-color: #a92f4b;
+  box-shadow: none;
+}
+
+.rf-merchant-shell .rf-sidebar-control[aria-current="page"]:hover {
+  background: var(--sidebar-active);
+  color: var(--sidebar-active-fg);
+}
+
+.rf-merchant-shell .rf-sidebar-sublink {
+  min-height: 2.65rem;
+  border-radius: var(--radius-control);
+}
+
+.rf-merchant-shell .rf-sidebar-badge {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.3rem;
+  padding-inline: 0.4rem;
+  border-radius: 999px;
+  background: #a92f4b;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.rf-merchant-shell .rf-sidebar-control[aria-current="page"] .rf-sidebar-badge {
+  background: #4e2231;
+}
+
+.rf-merchant-shell .rf-sidebar.is-collapsed .rf-sidebar-badge {
+  display: none;
+}
+
+.rf-merchant-shell .rf-sidebar-promo {
+  margin-top: 0.75rem;
+  padding: 0.85rem;
+  border-radius: var(--radius-card);
+  border: 1px solid #383039;
+  background: #201c24;
+}
+
+.rf-merchant-shell .rf-sidebar.is-collapsed .rf-sidebar-promo {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-kpi-card {
+    transition: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .rf-merchant-shell {
+    width: min(100% - 1rem, 96rem);
+    padding-block: 0.75rem 2.25rem;
+  }
+
+  .rf-merchant-shell .rf-sidebar-mobile-trigger {
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0.9rem;
+    background-color: #1d1a20;
+    border-color: #383039;
+    color: #f4f0f1;
+  }
+}
+
+@media print {
+  body:has(.rf-packing-slip-sheet) {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  body:has(.rf-packing-slip-sheet) > *:not([data-radix-portal]):not(.rf-packing-slip-sheet) {
+    display: none !important;
+  }
+
+  .rf-packing-slip-sheet {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    padding: 0 !important;
+  }
+
+  @page {
+    margin: 14mm;
+  }
+}

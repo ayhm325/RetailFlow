@@ -49,18 +49,32 @@ internal sealed class CartItemConfiguration : IEntityTypeConfiguration<CartItem>
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.CartId).IsRequired();
         builder.Property(x => x.ProductId).IsRequired();
+        builder.Property(x => x.VariantId);
         builder.Property(x => x.Quantity).IsRequired();
         builder.Property(x => x.RowVersion).IsRowVersion().IsConcurrencyToken();
 
         builder.HasIndex(x => new { x.StoreId, x.CartId, x.ProductId })
             .IsUnique()
-            .HasDatabaseName("UX_CartItems_StoreId_CartId_ProductId");
+            .HasFilter("[VariantId] IS NULL")
+            .HasDatabaseName("UX_CartItems_StoreId_CartId_ProductId_Simple");
+
+        builder.HasIndex(x => new { x.StoreId, x.CartId, x.VariantId })
+            .IsUnique()
+            .HasFilter("[VariantId] IS NOT NULL")
+            .HasDatabaseName("UX_CartItems_StoreId_CartId_VariantId");
 
         builder.HasOne<Product>()
             .WithMany()
             .HasForeignKey(x => new { x.StoreId, x.ProductId })
             .HasPrincipalKey(x => new { x.StoreId, x.Id })
             .HasConstraintName("FK_CartItems_Products_StoreId_ProductId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ProductVariant>()
+            .WithMany()
+            .HasForeignKey(x => new { x.StoreId, x.ProductId, x.VariantId })
+            .HasPrincipalKey(x => new { x.StoreId, x.ProductId, x.Id })
+            .HasConstraintName("FK_CartItems_ProductVariants_StoreId_ProductId_VariantId")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

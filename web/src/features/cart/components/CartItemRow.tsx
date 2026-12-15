@@ -13,8 +13,8 @@ interface CartItemRowProps {
   locale: string;
   isBusy: boolean;
   disabled: boolean;
-  onUpdateQuantity: (productId: string, nextQuantity: number) => void;
-  onRemove: (productId: string) => void;
+  onUpdateQuantity: (productId: string, nextQuantity: number, variantId?: string | null) => void;
+  onRemove: (productId: string, variantId?: string | null) => void;
 }
 
 export function CartItemRow({
@@ -46,6 +46,9 @@ export function CartItemRow({
           <h3 className="text-base font-semibold leading-snug text-foreground">
             {item.productName}
           </h3>
+          {item.variantSummary && (
+            <p className="text-xs font-medium text-muted-foreground">{item.variantSummary}</p>
+          )}
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span className="tabular-nums">

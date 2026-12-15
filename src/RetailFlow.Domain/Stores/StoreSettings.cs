@@ -39,6 +39,8 @@ public sealed class StoreSettings
 
     public int MinDiscountBadgePercent { get; private set; } = 5;
 
+    public int LowStockThreshold { get; private set; } = 5;
+
     public byte[] RowVersion { get; private set; } = [];
 
     public Currency? Currency { get; private set; }
@@ -53,7 +55,8 @@ public sealed class StoreSettings
         string? publicAddress = null,
         string? fulfillmentAddress = null,
         int newProductBadgeDays = 14,
-        int minDiscountBadgePercent = 5)
+        int minDiscountBadgePercent = 5,
+        int lowStockThreshold = 5)
     {
         if (id == Guid.Empty)
         {
@@ -88,6 +91,7 @@ public sealed class StoreSettings
         }
 
         ValidateBadgePolicy(newProductBadgeDays, minDiscountBadgePercent);
+        ValidateInventoryPolicy(lowStockThreshold);
 
         return new StoreSettings
         {
@@ -100,7 +104,8 @@ public sealed class StoreSettings
             PublicAddress = normalizedPublicAddress,
             FulfillmentAddress = NormalizeOptional(fulfillmentAddress),
             NewProductBadgeDays = newProductBadgeDays,
-            MinDiscountBadgePercent = minDiscountBadgePercent
+            MinDiscountBadgePercent = minDiscountBadgePercent,
+            LowStockThreshold = lowStockThreshold
         };
     }
 
@@ -158,6 +163,22 @@ public sealed class StoreSettings
         ValidateBadgePolicy(newProductBadgeDays, minDiscountBadgePercent);
         NewProductBadgeDays = newProductBadgeDays;
         MinDiscountBadgePercent = minDiscountBadgePercent;
+    }
+
+    public void UpdateInventoryPolicy(int lowStockThreshold)
+    {
+        ValidateInventoryPolicy(lowStockThreshold);
+        LowStockThreshold = lowStockThreshold;
+    }
+
+    private static void ValidateInventoryPolicy(int lowStockThreshold)
+    {
+        if (lowStockThreshold is < 0 or > 1000)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(lowStockThreshold),
+                "Low stock threshold must be between 0 and 1000.");
+        }
     }
 
     private static void ValidateBadgePolicy(int newProductBadgeDays, int minDiscountBadgePercent)

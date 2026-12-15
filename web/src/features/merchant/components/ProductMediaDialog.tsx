@@ -145,7 +145,7 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
         }
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto sm:max-w-xl">
         {product && (
           <>
             <DialogHeader>

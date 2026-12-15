@@ -13,6 +13,8 @@ public sealed class InventoryItem
 
     public Guid ProductId { get; private set; }
 
+    public Guid? VariantId { get; private set; }
+
     public int OnHand { get; private set; }
 
     public int Reserved { get; private set; }
@@ -28,7 +30,8 @@ public sealed class InventoryItem
         Guid storeId,
         Guid productId,
         int onHand,
-        int reserved)
+        int reserved,
+        Guid? variantId = null)
     {
         if (id == Guid.Empty)
         {
@@ -43,6 +46,11 @@ public sealed class InventoryItem
         if (productId == Guid.Empty)
         {
             throw new ArgumentException("ProductId cannot be empty.", nameof(productId));
+        }
+
+        if (variantId == Guid.Empty)
+        {
+            throw new ArgumentException("VariantId cannot be empty Guid when specified.", nameof(variantId));
         }
 
         if (onHand < 0)
@@ -71,6 +79,7 @@ public sealed class InventoryItem
             Id = id,
             StoreId = storeId,
             ProductId = productId,
+            VariantId = variantId,
             OnHand = onHand,
             Reserved = reserved
         };
