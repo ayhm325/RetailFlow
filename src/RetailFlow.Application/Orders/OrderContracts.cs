@@ -193,6 +193,7 @@ public interface ICartService
 {
     Task<CartDto> GetCartAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken);
     Task<CartDto> UpsertItemAsync(Guid storeId, Guid customerId, UpsertCartItemCommand command, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
+    Task<CartDto> AddItemAsync(Guid storeId, Guid customerId, UpsertCartItemCommand command, Guid operationId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
     Task<CartDto> RemoveItemAsync(Guid storeId, Guid customerId, Guid productId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null, Guid? variantId = null);
     Task ClearCartAsync(Guid storeId, Guid customerId, CancellationToken cancellationToken, IfMatchPrecondition? ifMatch = null);
 }

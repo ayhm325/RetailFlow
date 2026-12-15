@@ -60,7 +60,9 @@ export function MerchantSettingsSection({
   const [serverSettings, setServerSettings] = useState<MerchantStoreSettingsDto | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [settledKey, setSettledKey] = useState('');
-  const [loadError, setLoadError] = useState<ApiError | null>(null);
+  const [zonesLoadError, setZonesLoadError] = useState<ApiError | null>(null);
+  const [productsLoadError, setProductsLoadError] = useState<ApiError | null>(null);
+  const [settingsLoadError, setSettingsLoadError] = useState<ApiError | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -115,19 +117,30 @@ export function MerchantSettingsSection({
     let ignore = false;
     const controller = new AbortController();
 
-    Promise.all([
+    Promise.allSettled([
       merchantApi.getDeliveryZones(slug, controller.signal),
       merchantApi.getProducts(slug, ProductStatus.Published, 1, 1, controller.signal),
       typeof merchantApi.getSettings === 'function'
         ? merchantApi.getSettings(slug, controller.signal)
         : Promise.resolve(null),
     ])
-      .then(([zoneRes, prodRes, settingsRes]) => {
+      .then(([zoneResult, productsResult, settingsResult]) => {
         if (ignore || controller.signal.aborted) return;
-        setZones(zoneRes);
-        setPublishedCount(prodRes.totalCount);
-        setLoadError(null);
-        if (settingsRes) {
+        if (zoneResult.status === 'fulfilled') {
+          setZones(zoneResult.value);
+          setZonesLoadError(null);
+        } else {
+          setZonesLoadError(toApiError(zoneResult.reason, isAr ? 'تعذر تحميل مناطق التوصيل.' : 'Failed to load delivery zones.'));
+        }
+        if (productsResult.status === 'fulfilled') {
+          setPublishedCount(productsResult.value.totalCount);
+          setProductsLoadError(null);
+        } else {
+          setProductsLoadError(toApiError(productsResult.reason, isAr ? 'تعذر تحميل عدد المنتجات المنشورة.' : 'Failed to load published product count.'));
+        }
+        if (settingsResult.status === 'fulfilled' && settingsResult.value) {
+          const settingsRes = settingsResult.value;
+          setSettingsLoadError(null);
           setServerSettings(prev => {
             const isFirstLoad = prev === null;
             if (isFirstLoad || name === (prev.storeName ?? '')) setName(settingsRes.storeName);
@@ -154,12 +167,17 @@ export function MerchantSettingsSection({
             setSavedLowStockThreshold(settingsRes.lowStockThreshold);
             return settingsRes;
           });
+        } else {
+          setServerSettings(null);
+          setSettingsLoadError(settingsResult.status === 'rejected'
+            ? toApiError(settingsResult.reason, isAr ? 'تعذر تحميل إعدادات المتجر.' : 'Failed to load store settings.')
+            : toApiError(new Error('Store settings unavailable.'), isAr ? 'إعدادات المتجر غير متاحة.' : 'Store settings are unavailable.'));
         }
         setSettledKey(queryKey);
       })
       .catch(err => {
         if (ignore || controller.signal.aborted || isAbortError(err)) return;
-        setLoadError(toApiError(err, isAr ? 'تعذر تحميل إعدادات المتجر.' : 'Failed to load store settings.'));
+        setSettingsLoadError(toApiError(err, isAr ? 'تعذر تحميل إعدادات المتجر.' : 'Failed to load store settings.'));
         setSettledKey(queryKey);
       });
     return () => {
@@ -313,6 +331,7 @@ export function MerchantSettingsSection({
 
   const handleSaveBranding = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.storeVersion) { setError(toApiError(new Error('Store version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     setBrandingValidation(null);
     if (!name.trim()) {
       setBrandingValidation(isAr ? 'اسم المتجر مطلوب.' : 'Store name is required.');
@@ -360,6 +379,7 @@ export function MerchantSettingsSection({
 
   const handleSaveAddresses = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.settingsVersion) { setError(toApiError(new Error('Settings version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     setSavingAddresses(true);
     setError(null);
     setConflictError(null);
@@ -391,6 +411,7 @@ export function MerchantSettingsSection({
 
   const handleSaveFulfillment = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.settingsVersion) { setError(toApiError(new Error('Settings version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     setSavingFulfillment(true);
     setError(null);
     setConflictError(null);
@@ -420,6 +441,7 @@ export function MerchantSettingsSection({
 
   const handleSaveBadgePolicy = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.settingsVersion) { setError(toApiError(new Error('Settings version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     if (!badgePolicyValid) return;
     setSavingBadgePolicy(true);
     setError(null);
@@ -450,6 +472,7 @@ export function MerchantSettingsSection({
 
   const handleSaveInventoryPolicy = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.settingsVersion) { setError(toApiError(new Error('Settings version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     if (!inventoryPolicyValid) return;
     setSavingInventoryPolicy(true);
     setError(null);
@@ -502,14 +525,16 @@ export function MerchantSettingsSection({
         }
       />
 
-      {loadError && (
+      {settingsLoadError && (
         <SectionErrorState
-          error={loadError}
+          error={settingsLoadError}
           slug={slug}
           onRetry={reloadSettings}
           onNavigate={onNavigate}
         />
       )}
+      {zonesLoadError && <ApiErrorBanner error={zonesLoadError} />}
+      {productsLoadError && <ApiErrorBanner error={productsLoadError} />}
       {conflictError && (
         <ConcurrencyConflictBanner
           error={conflictError}

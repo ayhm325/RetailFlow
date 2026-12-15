@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CatalogProductSummaryDto } from '@/api/contracts';
-import { addGuestCartItem, readGuestCart, removeGuestCartItem, updateGuestCartQuantity, useGuestCart } from './guest-cart';
+import { addGuestCartItem, ensureGuestCartMergeOperationIds, readGuestCart, removeGuestCartItem, updateGuestCartQuantity, useGuestCart } from './guest-cart';
 
 const product = (id: string, currencyCode = 'JOD'): CatalogProductSummaryDto => ({
   id,
@@ -75,5 +75,13 @@ describe('useGuestCart tenant scope', () => {
     expect(readGuestCart('store-a').items.map(item => [item.variantId, item.quantity])).toEqual([
       ['variant-s', 3],
     ]);
+  });
+
+  it('persists stable merge operation ids for guest cart retry safety', () => {
+    addGuestCartItem('store-a', product('merge-item'), 2);
+    const first = ensureGuestCartMergeOperationIds('store-a', readGuestCart('store-a'));
+    const retry = ensureGuestCartMergeOperationIds('store-a', readGuestCart('store-a'));
+    expect(first.items[0].mergeOperationId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(retry.items[0].mergeOperationId).toBe(first.items[0].mergeOperationId);
   });
 });

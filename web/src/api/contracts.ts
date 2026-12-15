@@ -354,6 +354,7 @@ export interface CartItemDto {
   isAvailable: boolean;
   variantId?: string | null;
   variantSummary?: string | null;
+  mergeOperationId?: string;
 }
 
 export interface CartDto {
@@ -1242,6 +1243,9 @@ export interface MerchantStockMovementSummaryDto {
   orderId: string | null;
   orderNumber: string | null;
   occurredAtUtc: string;
+  variantId?: string | null;
+  variantSku?: string | null;
+  variantSummary?: string | null;
 }
 
 export interface MerchantOverviewSummaryDto {

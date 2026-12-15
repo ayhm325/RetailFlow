@@ -976,6 +976,7 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         reserved: 2,
         inventoryVersion: 'inv-fresh-2',
       });
+      let productListRequests = 0;
 
       const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
         if (url.includes('/merchant/categories')) {
@@ -995,6 +996,13 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         }
         if (url.endsWith('/products/p-conf')) {
           return Promise.resolve(jsonResponse(refreshedProduct));
+        }
+        if (url.includes('/merchant/products?')) {
+          productListRequests += 1;
+          const product = productListRequests === 1
+            ? makeProduct({ id: 'p-conf', name: 'Brass Lantern', onHand: 12, reserved: 2, inventoryVersion: 'inv-old-1' })
+            : refreshedProduct;
+          return Promise.resolve(jsonResponse({ items: [product], totalCount: 1, page: 1, pageSize: 20 }));
         }
         return Promise.resolve(
           jsonResponse({

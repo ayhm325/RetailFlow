@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 
 using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Common;
@@ -487,7 +488,14 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 nowUtc));
         }
         AddSpecifications(storeId, product, command.Specifications);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException { Number: 2601 or 2627 })
+        {
+            throw new StoreOperationException("A product or variant SKU already exists in this store.", isConflict: true);
+        }
 
         return Map(product, settings.CurrencyCode);
     }
@@ -1196,7 +1204,15 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
             command.AltText);
 
         _dbContext.ProductImages.Add(image);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.GetBaseException() is SqlException { Number: 2601 or 2627 })
+        {
+            _dbContext.Entry(image).State = EntityState.Detached;
+            throw new StoreOperationException("An image already uses this sort order for the product.", isConflict: true);
+        }
 
         return new MerchantProductImageDto(
             image.Id,
@@ -1298,6 +1314,10 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 $"The {resourceName} was modified concurrently. Refresh and retry.",
                 isMissingPrecondition: false,
                 ex);
+        }
+        catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException { Number: 2601 or 2627 })
+        {
+            throw new StoreOperationException("A product SKU, variant SKU, or variant combination conflicts with an existing value in this store.", isConflict: true);
         }
     }
 

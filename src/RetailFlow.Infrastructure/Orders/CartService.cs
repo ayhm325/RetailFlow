@@ -117,8 +117,31 @@ public sealed class CartService : ICartService
         UpsertCartItemCommand command,
         CancellationToken cancellationToken,
         IfMatchPrecondition? ifMatch = null)
+        => await MutateItemAsync(storeId, customerId, command, addQuantity: false, operationId: null, cancellationToken, ifMatch);
+
+    public async Task<CartDto> AddItemAsync(
+        Guid storeId,
+        Guid customerId,
+        UpsertCartItemCommand command,
+        Guid operationId,
+        CancellationToken cancellationToken,
+        IfMatchPrecondition? ifMatch = null)
+        => await MutateItemAsync(storeId, customerId, command, addQuantity: true, operationId, cancellationToken, ifMatch);
+
+    private async Task<CartDto> MutateItemAsync(
+        Guid storeId,
+        Guid customerId,
+        UpsertCartItemCommand command,
+        bool addQuantity,
+        Guid? operationId,
+        CancellationToken cancellationToken,
+        IfMatchPrecondition? ifMatch)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (addQuantity && (!operationId.HasValue || operationId.Value == Guid.Empty))
+        {
+            throw new ArgumentException("A non-empty operation id is required when adding cart quantity.", nameof(operationId));
+        }
         if (command.Quantity <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(command), "Quantity must be positive.");
@@ -167,7 +190,7 @@ public sealed class CartService : ICartService
         await ExecuteCartMutationAsync(
             storeId,
             customerId,
-            operation: "UpsertItem",
+            operation: addQuantity ? "AddItem" : "UpsertItem",
             ifMatch,
             async (cart, now, ct) =>
             {
@@ -185,6 +208,19 @@ public sealed class CartService : ICartService
                     await _dbContext.SaveChangesAsync(ct);
                 }
 
+                if (addQuantity)
+                {
+                    var priorOperation = await _dbContext.CartAddOperations.SingleOrDefaultAsync(
+                        x => x.StoreId == storeId && x.CustomerId == customerId && x.OperationId == operationId,
+                        ct);
+                    if (priorOperation is not null)
+                    {
+                        if (!priorOperation.Matches(command.ProductId, command.VariantId, command.Quantity))
+                            throw new StoreOperationException("The idempotency key was already used for a different cart operation.", isConflict: true);
+                        return false;
+                    }
+                }
+
                 var existingItem = cart.Items.SingleOrDefault(i => i.ProductId == command.ProductId && i.VariantId == command.VariantId);
                 if (existingItem is null)
                 {
@@ -193,7 +229,18 @@ public sealed class CartService : ICartService
                 }
                 else
                 {
-                    existingItem.SetQuantity(command.Quantity);
+                    var nextQuantity = addQuantity ? (long)existingItem.Quantity + command.Quantity : command.Quantity;
+                    if (nextQuantity > int.MaxValue)
+                    {
+                        throw new StoreOperationException("Cart item quantity exceeds the supported limit.");
+                    }
+                    existingItem.SetQuantity((int)nextQuantity);
+                }
+
+                if (addQuantity)
+                {
+                    _dbContext.CartAddOperations.Add(CartAddOperation.Create(
+                        storeId, customerId, operationId!.Value, command.ProductId, command.VariantId, command.Quantity));
                 }
 
                 await _dbContext.SaveChangesAsync(ct);

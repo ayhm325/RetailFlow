@@ -272,13 +272,28 @@ export function MerchantOrdersSection({
 
   const refreshOrdersAfterConflict = useCallback(async () => {
     try {
-      const fresh = await merchantApi.getOrders(slug, page, ORDERS_PAGE_SIZE);
+      const { fromUtc, toUtc } = localDateRangeToUtcParams(fromDate, toDate, storeTimeZoneId);
+      const filters: MerchantOrdersFilterParams | undefined = hasActiveFilters
+        ? {
+            orderStatus: orderStatusFilter !== 'all' ? (Number(orderStatusFilter) as OrderStatus) : undefined,
+            fulfillmentStatus: fulfillmentStatusFilter !== 'all' ? (Number(fulfillmentStatusFilter) as FulfillmentStatus) : undefined,
+            fulfillmentMode: fulfillmentModeFilter !== 'all' ? (Number(fulfillmentModeFilter) as FulfillmentMode) : undefined,
+            paymentStatus: paymentStatusFilter !== 'all' ? (Number(paymentStatusFilter) as PaymentStatus) : undefined,
+            hasPendingDisposition: pendingDispositionFilter === 'all' ? undefined : pendingDispositionFilter === 'true',
+            fromUtc,
+            toUtc,
+            q: appliedQuery.trim() || undefined,
+          }
+        : undefined;
+      const fresh = filters?.q && typeof merchantApi.searchOrders === 'function'
+        ? await merchantApi.searchOrders(slug, { ...filters, page, pageSize: ORDERS_PAGE_SIZE })
+        : await merchantApi.getOrders(slug, page, ORDERS_PAGE_SIZE, undefined, filters);
       setOrdersPage(fresh);
       setRefreshFailedAfterConflict(false);
     } catch {
       setRefreshFailedAfterConflict(true);
     }
-  }, [slug, page]);
+  }, [slug, page, hasActiveFilters, appliedQuery, orderStatusFilter, fulfillmentStatusFilter, fulfillmentModeFilter, paymentStatusFilter, pendingDispositionFilter, fromDate, toDate, storeTimeZoneId]);
 
   const setOrderBusy = (orderId: string, busy: boolean) => {
     setBusyOrderIds(prev => {

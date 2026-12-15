@@ -157,7 +157,7 @@ describe('WP-MD-07 Product Variants UI & Storefront Selection', () => {
       if (url.includes('/catalog/products?')) {
         return jsonRes({ page: 1, pageSize: 4, totalCount: 0, totalPages: 0, items: [] });
       }
-      if (url.endsWith('/cart/items') && init?.method === 'PUT') {
+      if (url.endsWith('/cart/items/add') && init?.method === 'POST') {
         cartPayloads.push(JSON.parse(String(init.body)));
         return jsonRes({ storeId: 's1', customerId: 'c1', currencyCode: 'JOD', subtotal: 22, items: [] });
       }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowLeft, Heart, Trash2 } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type { AuthenticatedUserDto, CatalogProductDetailsDto, PublicStoreIdentityDto } from '@/api/contracts';
@@ -13,6 +13,7 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { useSavedProducts } from '@/features/storefront/state/saved-products';
 import { notifyCartUpdated } from '@/state/store-events';
 import { addGuestCartItem } from '@/features/cart';
+import { completeCartAddOperation, getCartAddOperationId, releaseRejectedCartAddOperation } from '@/features/cart/state/cart-add-operation';
 import { rememberProductImage } from '@/features/catalog';
 
 interface SavedItemsPageProps {
@@ -30,6 +31,7 @@ export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPage
   const [addingId, setAddingId] = useState<string | null>(null);
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const inFlightAddRef = useRef(new Set<string>());
 
   const openDetails = async (productId: string) => {
     try {
@@ -48,25 +50,33 @@ export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPage
       await openDetails(productId);
       return;
     }
+    if (inFlightAddRef.current.has(productId)) return;
+    inFlightAddRef.current.add(productId);
     if (!user) {
-      if (product) {
-        addGuestCartItem(slug, product, 1);
-        setRecentlyAddedId(productId);
-        window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 2200);
-      }
+      try {
+        if (product) {
+          addGuestCartItem(slug, product, 1);
+          setRecentlyAddedId(productId);
+          window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 2200);
+        }
+      } finally { inFlightAddRef.current.delete(productId); }
       return;
     }
     setAddingId(productId);
     setError(null);
+    const operationLineKey = `${slug}:${user.userId}:${productId}:simple`;
     try {
-      await customerApi.upsertCartItem(slug, { productId, quantity: 1 });
+      await customerApi.addCartItem(slug, { productId, quantity: 1 }, getCartAddOperationId(operationLineKey));
+      completeCartAddOperation(operationLineKey);
       notifyCartUpdated(slug);
       setRecentlyAddedId(productId);
       window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 2200);
     } catch (err) {
+      releaseRejectedCartAddOperation(operationLineKey, err);
       setError(err as ApiError);
     } finally {
       setAddingId(null);
+      inFlightAddRef.current.delete(productId);
     }
   };
 

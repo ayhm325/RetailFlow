@@ -44,6 +44,8 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
   const [submitting, setSubmitting] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [failedProductId, setFailedProductId] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     if (!product) {
@@ -59,12 +61,12 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
       })
       .catch(err => {
         if (!controller.signal.aborted && !isAbortError(err)) {
-          setLoadedMedia({ productId: product.id, images: [] });
+          setFailedProductId(product.id);
           setError(toApiError(err, isAr ? 'تعذر تحميل صور المنتج.' : 'Failed to load product media.'));
         }
       });
     return () => controller.abort();
-  }, [slug, product, isAr]);
+  }, [slug, product, isAr, retryTick]);
 
   const loadingImages = Boolean(product && loadedMedia?.productId !== product.id);
   const productImages =
@@ -167,7 +169,14 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
               </p>
             )}
 
-            {product.status === ProductStatus.Archived ? (
+            {failedProductId === product.id ? (
+              <div role="alert" className="space-y-2">
+                <p className="text-sm text-destructive">{isAr ? 'تعذر تحميل الصور. أعد المحاولة قبل إدارة الصور.' : 'Could not load images. Retry before managing product media.'}</p>
+                <Button type="button" variant="outline" onClick={() => { setFailedProductId(null); setError(null); setRetryTick(value => value + 1); }}>
+                  {isAr ? 'إعادة المحاولة' : 'Retry'}
+                </Button>
+              </div>
+            ) : loadingImages ? null : product.status === ProductStatus.Archived ? (
               <p className="rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-3 py-2 text-xs text-warn-ink">
                 {isAr
                   ? 'لا يمكن إضافة صور لمنتج مؤرشف. حوّله إلى مسودة أولاً.'
@@ -221,7 +230,7 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
                     />
                   </div>
                 )}
-                <Button type="submit" size="sm" disabled={submitting || !imageUrl.trim()}>
+                <Button type="submit" size="sm" disabled={submitting || !imageUrl.trim() || isDuplicateSortOrder || parsedSortOrder < 0}>
                   {submitting
                     ? isAr
                       ? 'جارٍ الإضافة...'
@@ -233,7 +242,7 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
               </form>
             )}
 
-            {loadingImages ? (
+            {failedProductId === product.id ? null : loadingImages ? (
               <p className="py-4 text-center text-xs text-muted-foreground">
                 {isAr ? 'جارٍ تحميل صور المنتج...' : 'Loading product images...'}
               </p>

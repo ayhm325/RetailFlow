@@ -223,6 +223,32 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
     expect(fulfillmentInput).toHaveValue('My Unsaved Warehouse Edit');
   });
 
+  it('loads settings when zones and published product count fail independently', async () => {
+    const settings = {
+      storeId: 's1', storeName: 'Cedar Craft', storeType: StoreType.Physical,
+      logoUrl: null, primaryColor: '#5B213A', contactEmail: null, contactPhone: null,
+      publicAddress: '', fulfillmentAddress: 'Warehouse 12', deliveryEnabled: true, pickupEnabled: true,
+      newProductBadgeDays: 14, minDiscountBadgePercent: 5, lowStockThreshold: 5,
+      currencyCode: 'JOD', timeZoneId: 'UTC', storeVersion: 'sv1', settingsVersion: 'stv1',
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/merchant/delivery-zones') return jsonRes({ title: 'Unavailable' }, 503);
+      if (url.startsWith('/api/stores/cedar/merchant/products?')) return jsonRes({ title: 'Unavailable' }, 503);
+      if (url === '/api/stores/cedar/merchant/settings') return jsonRes(settings);
+      throw new Error(`Unexpected URL: ${url}`);
+    }));
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantSettingsSection slug="cedar" store={sampleStore} onNavigate={vi.fn()} />
+      </AppPreferencesContext.Provider>
+    );
+
+    expect(await screen.findByLabelText('Fulfillment / Dispatch Address (internal only)')).toHaveValue('Warehouse 12');
+    expect(screen.getAllByText('Unavailable')).toHaveLength(2);
+  });
+
   it('validates image URL, adds product image via POST /images, and removes via DELETE', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -343,5 +369,36 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
     await waitFor(() =>
       expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1)
     );
+  });
+
+  it('distinguishes failed media loading from an empty product and retries', async () => {
+    let attempts = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/stores/cedar/merchant/products/p3/images') {
+        attempts += 1;
+        return attempts === 1 ? jsonRes({ title: 'Unavailable' }, 503) : jsonRes([]);
+      }
+      throw new Error(`Unexpected URL: ${String(input)}`);
+    }));
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <ProductMediaDialog
+          slug="cedar"
+          product={{
+            id: 'p3', storeId: 's1', categoryId: 'c1', name: 'Tea', description: null,
+            sku: 'TEA-1', price: 3, currencyCode: 'JOD', status: ProductStatus.Published,
+            onHand: 4, reserved: 0, inventoryVersion: 'iv1', productVersion: 'pv1',
+          }}
+          onClose={() => {}}
+        />
+      </AppPreferencesContext.Provider>
+    );
+
+    expect(await screen.findByText(/Could not load images/)).toBeInTheDocument();
+    expect(screen.queryByText('No images added for this product yet.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('No images added for this product yet.')).toBeInTheDocument());
+    expect(attempts).toBe(2);
   });
 });

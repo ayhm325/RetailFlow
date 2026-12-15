@@ -277,28 +277,20 @@ export function MerchantProductsSection({
     null;
 
   const refreshSingleOrPage = useCallback(
-    async (productId: string): Promise<boolean> => {
+    async (): Promise<boolean> => {
       try {
-        if (statusFilter !== 'all') {
-          const parsedStatus = Number(statusFilter) as ProductStatus;
-          const freshPage = await merchantApi.getProducts(
-            slug,
-            parsedStatus,
-            page,
-            PRODUCTS_PAGE_SIZE
-          );
-          setProductsPage(freshPage);
-        } else {
-          const freshProduct = await merchantApi.getProductById(slug, productId);
-          setProductsPage(prev =>
-            prev
-              ? {
-                  ...prev,
-                  items: prev.items.map(p => (p.id === productId ? freshProduct : p)),
-                }
-              : prev
-          );
-        }
+        const parsedStatus = statusFilter === 'all' ? undefined : (Number(statusFilter) as ProductStatus);
+        const filters: MerchantProductsFilterParams = {
+          categoryId: categoryFilter !== 'all' ? categoryFilter : undefined,
+          brandId: brandFilter !== 'all' ? brandFilter : undefined,
+          availabilityStatus: availabilityFilter !== 'all'
+            ? (Number(availabilityFilter) as MerchantProductAvailabilityFilter)
+            : undefined,
+          hasReservations: hasReservationsFilter === 'all' ? undefined : hasReservationsFilter === 'true',
+          q: appliedQuery.trim() || undefined,
+        };
+        const freshPage = await merchantApi.getProducts(slug, parsedStatus, page, PRODUCTS_PAGE_SIZE, undefined, filters);
+        setProductsPage(freshPage);
         setRefreshFailedAfterConflict(false);
         return true;
       } catch {
@@ -306,7 +298,7 @@ export function MerchantProductsSection({
         return false;
       }
     },
-    [slug, statusFilter, page]
+    [slug, statusFilter, availabilityFilter, categoryFilter, brandFilter, hasReservationsFilter, appliedQuery, page]
   );
 
   const openCreateModal = () => {
@@ -552,11 +544,10 @@ export function MerchantProductsSection({
     } catch (err) {
       const apiErr = toApiError(err, 'Failed to save product');
       if (isConcurrencyConflictError(apiErr) && editingProduct) {
-        const targetId = editingProduct.id;
         setProductModalMode(null);
         setEditingProduct(null);
         setConflictError(apiErr);
-        await refreshSingleOrPage(targetId);
+        await refreshSingleOrPage();
       } else {
         setFormApiError(apiErr);
       }
@@ -581,7 +572,7 @@ export function MerchantProductsSection({
       } else {
         await merchantApi.moveProductToDraft(slug, product.id, product.productVersion);
       }
-      await refreshSingleOrPage(product.id);
+      await refreshSingleOrPage();
       setNotice(
         action === 'publish'
           ? isAr
@@ -595,7 +586,7 @@ export function MerchantProductsSection({
       const apiErr = toApiError(err, 'Failed to update product status');
       if (isConcurrencyConflictError(apiErr)) {
         setConflictError(apiErr);
-        await refreshSingleOrPage(product.id);
+        await refreshSingleOrPage();
       } else {
         setMutationError(apiErr);
       }
@@ -613,7 +604,7 @@ export function MerchantProductsSection({
 
     try {
       await merchantApi.archiveProduct(slug, archiveTarget.id, archiveTarget.productVersion);
-      await refreshSingleOrPage(archiveTarget.id);
+      await refreshSingleOrPage();
       setNotice(
         isAr
           ? `تمت أرشفة المنتج «${archiveTarget.name}».`
@@ -622,11 +613,10 @@ export function MerchantProductsSection({
       setArchiveTarget(null);
     } catch (err) {
       const apiErr = toApiError(err, 'Failed to archive product');
-      const targetId = archiveTarget.id;
       setArchiveTarget(null);
       if (isConcurrencyConflictError(apiErr)) {
         setConflictError(apiErr);
-        await refreshSingleOrPage(targetId);
+        await refreshSingleOrPage();
       } else {
         setMutationError(apiErr);
       }
@@ -690,7 +680,7 @@ export function MerchantProductsSection({
         nextOnHand,
         inventoryTarget.inventoryVersion
       );
-      await refreshSingleOrPage(inventoryTarget.id);
+      await refreshSingleOrPage();
       setNotice(
         isAr
           ? `تم تحديث مخزون «${inventoryTarget.name}» إلى ${formatNumber(nextOnHand, locale)}.`
@@ -700,13 +690,12 @@ export function MerchantProductsSection({
     } catch (err) {
       const apiErr = toApiError(err, 'Failed to update inventory');
       if (isConcurrencyConflictError(apiErr)) {
-        const targetId = inventoryTarget.id;
         setInventoryTarget(null);
         setConflictError(apiErr);
-        await refreshSingleOrPage(targetId);
+        await refreshSingleOrPage();
       } else if (apiErr.code === 'inventory_reservation_conflict') {
         setInventoryApiError(apiErr);
-        await refreshSingleOrPage(inventoryTarget.id);
+        await refreshSingleOrPage();
       } else {
         setInventoryApiError(apiErr);
       }
@@ -1260,6 +1249,7 @@ export function MerchantProductsSection({
         onConfirmArchive={() => void handleConfirmArchive()}
       />
       <ProductMediaDialog
+        key={mediaTarget?.id ?? 'product-media-dialog'}
         slug={slug}
         product={mediaTarget}
         onClose={() => setMediaTarget(null)}

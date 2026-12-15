@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, ChevronDown, ChevronRight,
   CircleHelp, Filter, Heart, Info, ListFilter, LockKeyhole, Package, RefreshCw, Search,
@@ -27,6 +27,7 @@ import { getCategoryIcon } from '@/features/storefront/components/category-icon'
 import { useSavedProducts } from '@/features/storefront/state/saved-products';
 import { useCompareProducts } from '@/features/storefront/state/compare-products';
 import { addGuestCartItem } from '@/features/cart';
+import { completeCartAddOperation, getCartAddOperationId, releaseRejectedCartAddOperation } from '@/features/cart/state/cart-add-operation';
 import { notifyCartUpdated } from '@/state/store-events';
 import type { StoreCommerceView } from '../types';
 import { rememberProductImage } from '@/features/catalog';
@@ -159,6 +160,7 @@ function ProductArchive({
   const [completedLoadKey, setCompletedLoadKey] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
+  const inFlightAddRef = useRef(new Set<string>());
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
   const saved = useSavedProducts(slug);
   const compared = useCompareProducts(slug);
@@ -269,22 +271,30 @@ function ProductArchive({
       onNavigate(`${basePath}/products/${encodeURIComponent(productId)}`);
       return;
     }
+    if (inFlightAddRef.current.has(productId)) return;
+    inFlightAddRef.current.add(productId);
     if (!user) {
-      if (product) addGuestCartItem(slug, product, 1);
-      setRecentlyAddedId(productId);
-      window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 1800);
+      try {
+        if (product) addGuestCartItem(slug, product, 1);
+        setRecentlyAddedId(productId);
+        window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 1800);
+      } finally { inFlightAddRef.current.delete(productId); }
       return;
     }
     setAddingId(productId);
+    const operationLineKey = `${slug}:${user.userId}:${productId}:simple`;
     try {
-      await customerApi.upsertCartItem(slug, { productId, quantity: 1 });
+      await customerApi.addCartItem(slug, { productId, quantity: 1 }, getCartAddOperationId(operationLineKey));
+      completeCartAddOperation(operationLineKey);
       notifyCartUpdated(slug);
       setRecentlyAddedId(productId);
       window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 1800);
     } catch (err) {
+      releaseRejectedCartAddOperation(operationLineKey, err);
       setError(err as ApiError);
     } finally {
       setAddingId(null);
+      inFlightAddRef.current.delete(productId);
     }
   };
 

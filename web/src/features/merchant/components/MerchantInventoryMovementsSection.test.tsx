@@ -188,4 +188,32 @@ describe('WP-MD-03 MerchantInventoryMovementsSection', () => {
       expect(screen.getByText('No inventory movements recorded yet.')).toBeInTheDocument()
     );
   });
+
+  it('loads inventory filter products incrementally beyond the first 50', async () => {
+    const pageOne = Array.from({ length: 50 }, (_, index) => ({ id: `p${index + 1}`, name: `Product ${index + 1}`, sku: null }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/stores/cedar/merchant/products?')) {
+        return url.includes('page=2')
+          ? jsonRes({ items: [{ id: 'p51', name: 'Product 51', sku: 'SKU-51' }], totalCount: 51, page: 2, pageSize: 50 })
+          : jsonRes({ items: pageOne, totalCount: 51, page: 1, pageSize: 50 });
+      }
+      if (url.startsWith('/api/stores/cedar/merchant/inventory/movements?')) {
+        return jsonRes({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantInventoryMovementsSection slug="cedar" onNavigate={vi.fn()} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await screen.findByRole('option', { name: 'Product 50' });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more products' }));
+    await screen.findByRole('option', { name: 'Product 51 (SKU-51)' });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('page=2'))).toBe(true);
+  });
 });

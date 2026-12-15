@@ -19,6 +19,13 @@ export const customerApi = {
       headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
+  addCartItem: (slug: string, payload: { productId: string; quantity: number; variantId?: string | null }, operationId: string, version?: string) =>
+    apiRequest<CartDto>(`/api/stores/${enc(slug)}/cart/items/add`, {
+      method: 'POST',
+      body: payload,
+      headers: { 'Idempotency-Key': operationId, ...(version ? { 'If-Match': `"${version}"` } : {}) },
+    }),
+
   removeCartItem: (slug: string, productId: string, variantId?: string | null) => {
     const query = variantId ? `?variantId=${encodeURIComponent(variantId)}` : '';
     return apiRequest<CartDto>(`/api/stores/${enc(slug)}/cart/items/${enc(productId)}${query}`, {

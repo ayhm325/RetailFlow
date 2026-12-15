@@ -158,7 +158,7 @@ export function MerchantInventoryAndMovementsCards({
                   <li key={mov.id} className="py-2.5 first:pt-0 last:pb-0">
                     <button
                       type="button"
-                      onClick={() => onNavigate(`${basePath}/products?q=${encodeURIComponent(mov.sku || mov.productName)}`)}
+                      onClick={() => onNavigate(`${basePath}/products?q=${encodeURIComponent(mov.variantSku || mov.sku || mov.productName)}`)}
                       className="flex w-full items-center justify-between gap-3 rounded-md px-1 py-1 text-start transition-colors hover:bg-white/5"
                     >
                       <div className="min-w-0 space-y-1">
@@ -166,6 +166,11 @@ export function MerchantInventoryAndMovementsCards({
                           <span className="truncate font-semibold text-foreground">{mov.productName}</span>
                           <Badge variant={pres.variant}>{pres.label}</Badge>
                         </div>
+                        {(mov.variantSku || mov.variantSummary) && (
+                          <div className="text-[11px] font-medium text-foreground/80">
+                            {[mov.variantSku, mov.variantSummary].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
                         <div className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
                           <span>
                             {formatDateTime(new Date(mov.occurredAtUtc), locale, {

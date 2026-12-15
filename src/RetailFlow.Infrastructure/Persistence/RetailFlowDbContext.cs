@@ -40,6 +40,8 @@ public sealed class RetailFlowDbContext
 
     internal DbSet<ProductSkuRegistryEntry> ProductSkuRegistryEntries => Set<ProductSkuRegistryEntry>();
 
+    internal DbSet<CartAddOperation> CartAddOperations => Set<CartAddOperation>();
+
     public DbSet<Brand> Brands => Set<Brand>();
 
     public DbSet<ProductSpecification> ProductSpecifications => Set<ProductSpecification>();

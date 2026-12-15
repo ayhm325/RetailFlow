@@ -165,7 +165,10 @@ public sealed record MerchantStockMovementSummaryDto(
     string? Note,
     Guid? OrderId,
     string? OrderNumber,
-    DateTimeOffset OccurredAtUtc);
+    DateTimeOffset OccurredAtUtc,
+    Guid? VariantId = null,
+    string? VariantSku = null,
+    string? VariantSummary = null);
 
 public sealed record MerchantOverviewSummaryDto(
     string CurrencyCode,

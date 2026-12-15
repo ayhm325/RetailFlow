@@ -297,6 +297,27 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
                 Assert.Equal(2, cartDto!.Items.Count);
                 Assert.Equal(42.000m, cartDto.Subtotal); // 22 + 20
             }
+            var addOperationId = Guid.NewGuid();
+            CartDto? addedCart = null;
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                using var addQuantity = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{storeA.Slug}/cart/items/add");
+                addQuantity.Headers.TryAddWithoutValidation("Idempotency-Key", addOperationId.ToString());
+                addQuantity.Content = JsonContent.Create(new UpsertCartItemCommand(varProd.Id, 2, vBlkL.Id));
+                var response = await cust1.SendAsync(addQuantity);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                addedCart = await response.Content.ReadFromJsonAsync<CartDto>();
+            }
+            Assert.Equal(3, addedCart!.Items.Single(item => item.VariantId == vBlkL.Id).Quantity);
+
+            using (var setQuantity = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{storeA.Slug}/cart/items"))
+            {
+                setQuantity.Content = JsonContent.Create(new UpsertCartItemCommand(varProd.Id, 2, vBlkL.Id));
+                var response = await cust1.SendAsync(setQuantity);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var setCart = await response.Content.ReadFromJsonAsync<CartDto>();
+                Assert.Equal(2, setCart!.Items.Single(item => item.VariantId == vBlkL.Id).Quantity);
+            }
             Assert.Equal(HttpStatusCode.BadRequest,
                 (await cust1.DeleteAsync($"/api/stores/{storeA.Slug}/cart/items/{varProd.Id}")).StatusCode);
             var removeOneVariant = await cust1.DeleteAsync(

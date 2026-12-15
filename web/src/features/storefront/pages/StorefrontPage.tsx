@@ -33,6 +33,7 @@ import { useRecentProducts, useSavedProducts } from '@/features/storefront/state
 import { notifyCartUpdated } from '@/state/store-events';
 import { useCompareProducts } from '@/features/storefront/state/compare-products';
 import { addGuestCartItem } from '@/features/cart';
+import { completeCartAddOperation, getCartAddOperationId, releaseRejectedCartAddOperation } from '@/features/cart/state/cart-add-operation';
 import { rememberProductImage } from '@/features/catalog';
 
 interface StorefrontPageProps {
@@ -65,6 +66,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
   const [addingId, setAddingId] = useState<string | null>(null);
+  const inFlightAddRef = useRef(new Set<string>());
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
   const compared = useCompareProducts(slug);
   const [dealProducts, setDealProducts] = useState<CatalogProductSummaryDto[]>([]);
@@ -165,20 +167,26 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       await openDetails(productId);
       return;
     }
+    if (inFlightAddRef.current.has(productId)) return;
+    inFlightAddRef.current.add(productId);
     if (!user) {
-      if (productSummary) {
-        addGuestCartItem(slug, productSummary, 1);
-        setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Item added to cart.');
-        setRecentlyAddedId(productId);
-        window.setTimeout(() => setRecentlyAddedId(prev => (prev === productId ? null : prev)), 2200);
-      }
+      try {
+        if (productSummary) {
+          addGuestCartItem(slug, productSummary, 1);
+          setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Item added to cart.');
+          setRecentlyAddedId(productId);
+          window.setTimeout(() => setRecentlyAddedId(prev => (prev === productId ? null : prev)), 2200);
+        }
+      } finally { inFlightAddRef.current.delete(productId); }
       return;
     }
     setAddingId(productId);
     setFeedback(null);
     setError(null);
+    const operationLineKey = `${slug}:${user.userId}:${productId}:simple`;
     try {
-      await customerApi.upsertCartItem(slug, { productId, quantity: 1 });
+      await customerApi.addCartItem(slug, { productId, quantity: 1 }, getCartAddOperationId(operationLineKey));
+      completeCartAddOperation(operationLineKey);
       notifyCartUpdated(slug);
       setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Item added to cart.');
       setRecentlyAddedId(productId);
@@ -186,10 +194,12 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         setRecentlyAddedId(prev => (prev === productId ? null : prev));
       }, 2200);
     } catch (err) {
+      releaseRejectedCartAddOperation(operationLineKey, err);
       setError(err as ApiError);
       setHomeCatalogLoadFailed(false);
     } finally {
       setAddingId(null);
+      inFlightAddRef.current.delete(productId);
     }
   };
 

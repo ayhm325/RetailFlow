@@ -94,6 +94,10 @@ export function MerchantInventoryMovementsSection({
 
   const [movementsPage, setMovementsPage] = useState<MerchantPagedInventoryMovementsDto | null>(null);
   const [products, setProducts] = useState<MerchantProductDto[]>([]);
+  const [productsPage, setProductsPage] = useState(1);
+  const [productsHaveMore, setProductsHaveMore] = useState(false);
+  const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
+  const [productsLoadError, setProductsLoadError] = useState(false);
   const [storeTimeZoneId, setStoreTimeZoneId] = useState<string>('UTC');
 
   const [filterState, setFilterState] = useState<MerchantInventoryMovementsFilterState>(() =>
@@ -144,13 +148,33 @@ export function MerchantInventoryMovementsSection({
       .then(res => {
         if (!controller.signal.aborted) {
           setProducts(res.items ?? []);
+          setProductsPage(1);
+          setProductsHaveMore(res.page * res.pageSize < res.totalCount);
+          setProductsLoadError(false);
         }
       })
       .catch(() => {
-        // Product selector is best-effort; movements table remains functional
+        if (!controller.signal.aborted) setProductsLoadError(true);
       });
     return () => controller.abort();
   }, [slug]);
+
+  const loadMoreProducts = async () => {
+    if (loadingMoreProducts || !productsHaveMore) return;
+    setLoadingMoreProducts(true);
+    try {
+      const nextPage = productsPage + 1;
+      const result = await merchantApi.getProducts(slug, undefined, nextPage, 50);
+      setProducts(current => [...current, ...(result.items ?? [])]);
+      setProductsPage(nextPage);
+      setProductsHaveMore(nextPage * result.pageSize < result.totalCount);
+      setProductsLoadError(false);
+    } catch {
+      setProductsLoadError(true);
+    } finally {
+      setLoadingMoreProducts(false);
+    }
+  };
 
   useEffect(() => {
     if (!fromDate && !toDate) return;
@@ -341,6 +365,12 @@ export function MerchantInventoryMovementsSection({
                 </option>
               )}
             </select>
+            {productsHaveMore && (
+              <Button type="button" size="sm" variant="outline" disabled={loadingMoreProducts} onClick={() => void loadMoreProducts()}>
+                {loadingMoreProducts ? (isAr ? 'جارٍ التحميل...' : 'Loading...') : (isAr ? 'تحميل منتجات إضافية' : 'Load more products')}
+              </Button>
+            )}
+            {productsLoadError && <span role="status" className="text-xs text-muted-foreground">{isAr ? 'تعذر تحميل المنتجات الإضافية؛ سجل الحركات ما زال متاحًا.' : 'Could not load products; inventory movements remain available.'}</span>}
 
             <select
               aria-label={isAr ? 'تصفية حسب نوع العملية' : 'Filter by operation type'}

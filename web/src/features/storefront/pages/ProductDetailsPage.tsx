@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -38,6 +38,7 @@ import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { useRecentProducts, useSavedProducts } from '@/features/storefront/state/saved-products';
 import { useCompareProducts } from '@/features/storefront/state/compare-products';
 import { addGuestCartItem } from '@/features/cart';
+import { completeCartAddOperation, getCartAddOperationId, releaseRejectedCartAddOperation } from '@/features/cart/state/cart-add-operation';
 import { notifyCartUpdated } from '@/state/store-events';
 
 interface ProductDetailsPageProps {
@@ -86,6 +87,7 @@ export function ProductDetailsPage({
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
   const [addingProductId, setAddingProductId] = useState<string | null>(null);
+  const inFlightAddRef = useRef(new Set<string>());
   const [recentlyAddedProductId, setRecentlyAddedProductId] = useState<string | null>(null);
   const [relatedProductsState, setRelatedProductsState] = useState<{ productId: string; items: CatalogProductSummaryDto[] } | null>(null);
   const [brandProductsState, setBrandProductsState] = useState<{ productId: string; items: CatalogProductSummaryDto[] } | null>(null);
@@ -232,30 +234,38 @@ export function ProductDetailsPage({
       return;
     }
     if (addingProductId) return;
+    const selectedVariantId = productId === detail?.id && hasVariants ? selectedVariant?.id ?? null : null;
+    const operationKey = `${productId}:${selectedVariantId ?? 'simple'}`;
+    if (inFlightAddRef.current.has(operationKey)) return;
+    inFlightAddRef.current.add(operationKey);
     const safeGuestQuantity = Math.min(99, Math.max(1, requestedQuantity));
     if (!user) {
-      if (productSummary) {
-        addGuestCartItem(
-          slug,
-          productSummary,
-          productId === detail?.id ? safeGuestQuantity : 1,
-          productId === detail?.id && hasVariants && selectedVariant
-            ? { id: selectedVariant.id, sku: selectedVariant.sku, optionSummary: selectedVariant.optionSummary, price: selectedVariant.price, inStock: selectedVariant.inStock }
-            : undefined,
-        );
-        setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Added to your cart.');
-        setRecentlyAddedProductId(productId);
-        window.setTimeout(() => setRecentlyAddedProductId(current => current === productId ? null : current), 2200);
-      }
+      try {
+        if (productSummary) {
+          addGuestCartItem(
+            slug,
+            productSummary,
+            productId === detail?.id ? safeGuestQuantity : 1,
+            productId === detail?.id && hasVariants && selectedVariant
+              ? { id: selectedVariant.id, sku: selectedVariant.sku, optionSummary: selectedVariant.optionSummary, price: selectedVariant.price, inStock: selectedVariant.inStock }
+              : undefined,
+          );
+          setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Added to your cart.');
+          setRecentlyAddedProductId(productId);
+          window.setTimeout(() => setRecentlyAddedProductId(current => current === productId ? null : current), 2200);
+        }
+      } finally { inFlightAddRef.current.delete(operationKey); }
       return;
     }
     setAddingProductId(productId);
     setFeedback(null);
     setError(null);
+    const operationLineKey = `${slug}:${user.userId}:${productId}:${selectedVariantId ?? 'simple'}`;
     try {
       const safeQuantity = productId === detail?.id ? Math.min(99, Math.max(1, requestedQuantity)) : 1;
-      const variantId = productId === detail?.id && hasVariants ? selectedVariant?.id ?? null : null;
-      await customerApi.upsertCartItem(slug, { productId, quantity: safeQuantity, variantId });
+      const variantId = selectedVariantId;
+      await customerApi.addCartItem(slug, { productId, quantity: safeQuantity, variantId }, getCartAddOperationId(operationLineKey));
+      completeCartAddOperation(operationLineKey);
       notifyCartUpdated(slug);
       setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Added to your cart.');
       setRecentlyAddedProductId(productId);
@@ -263,9 +273,11 @@ export function ProductDetailsPage({
         setRecentlyAddedProductId(current => current === productId ? null : current);
       }, 2200);
     } catch (err) {
+      releaseRejectedCartAddOperation(operationLineKey, err);
       setError(err as ApiError);
     } finally {
       setAddingProductId(null);
+      inFlightAddRef.current.delete(operationKey);
     }
   };
 

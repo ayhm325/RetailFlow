@@ -353,7 +353,20 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
                         .Select(o => o.OrderNumber)
                         .FirstOrDefault()
                     : null,
-                ia.OccurredAtUtc))
+                ia.OccurredAtUtc,
+                ia.VariantId,
+                ia.VariantId.HasValue
+                    ? _dbContext.ProductVariants
+                        .Where(v => v.StoreId == storeId && v.ProductId == ia.ProductId && v.Id == ia.VariantId.Value)
+                        .Select(v => v.Sku)
+                        .FirstOrDefault()
+                    : null,
+                ia.VariantId.HasValue
+                    ? _dbContext.ProductVariants
+                        .Where(v => v.StoreId == storeId && v.ProductId == ia.ProductId && v.Id == ia.VariantId.Value)
+                        .Select(v => v.OptionSummary)
+                        .FirstOrDefault()
+                    : null))
             .ToListAsync(cancellationToken);
 
         // 8. Recent 5 orders

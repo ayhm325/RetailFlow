@@ -36,7 +36,8 @@ internal sealed class ProductImageConfiguration : IEntityTypeConfiguration<Produ
             .HasConstraintName("FK_ProductImages_Products_StoreId_ProductId")
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(x => new { x.StoreId, x.ProductId, x.SortOrder, x.Id })
-            .HasDatabaseName("IX_ProductImages_StoreId_ProductId_SortOrder_Id");
+        builder.HasIndex(x => new { x.StoreId, x.ProductId, x.SortOrder })
+            .IsUnique()
+            .HasDatabaseName("UX_ProductImages_StoreId_ProductId_SortOrder");
     }
 }

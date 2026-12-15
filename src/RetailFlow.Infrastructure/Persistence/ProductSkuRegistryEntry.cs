@@ -15,4 +15,5 @@ internal sealed class ProductSkuRegistryEntry
     public string NormalizedSku { get; private set; }
     public Guid ProductId { get; private set; }
     public Guid? VariantId { get; private set; }
+
 }

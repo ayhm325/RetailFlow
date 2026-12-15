@@ -1478,6 +1478,14 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             Assert.NotNull(img1);
             Assert.NotNull(img2);
 
+            await Assert.ThrowsAsync<StoreOperationException>(() => catalogService.AddProductImageAsync(
+                created.Id,
+                product.Id,
+                new AddProductImageCommand("https://cdn.example/duplicate.png", SortOrder: 2),
+                CancellationToken.None));
+            var unchangedImages = await catalogService.GetProductImagesAsync(created.Id, product.Id, CancellationToken.None);
+            Assert.Equal(2, unchangedImages?.Count);
+
             // Cross-tenant image add/remove is rejected
             Assert.Null(await catalogService.AddProductImageAsync(
                 Guid.NewGuid(),

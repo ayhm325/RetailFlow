@@ -21,7 +21,7 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { readProductImageCache } from '@/features/catalog';
 import { notifyCartUpdated } from '@/state/store-events';
-import { clearGuestCart, readGuestCart, useGuestCart } from '../state/guest-cart';
+import { clearGuestCart, ensureGuestCartMergeOperationIds, readGuestCart, useGuestCart } from '../state/guest-cart';
 import { GuestCartCheckoutPage } from '@/features/cart/pages/GuestCartCheckoutPage';
 
 interface CartCheckoutPageProps {
@@ -61,20 +61,14 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
       .then(async ([initialCart, z]) => {
         if (controller.signal.aborted) return;
         let mergedCart = initialCart;
-        const guestCart = readGuestCart(slug, initialCart.currencyCode);
+        const guestCart = ensureGuestCartMergeOperationIds(slug, readGuestCart(slug, initialCart.currencyCode));
         try {
-          // Use max(quantity) for a retry-safe merge: if an earlier attempt partially
-          // synchronized the guest cart, a refresh will not double the quantities.
           for (const guestItem of guestCart.items) {
-            const existing = mergedCart.items.find(item => item.productId === guestItem.productId && (item.variantId ?? null) === (guestItem.variantId ?? null));
-            const quantity = Math.max(existing?.quantity ?? 0, guestItem.quantity);
-            if (!existing || existing.quantity !== quantity) {
-              mergedCart = await customerApi.upsertCartItem(
-                slug,
-                { productId: guestItem.productId, quantity, variantId: guestItem.variantId ?? null },
-                mergedCart.version
-              );
-            }
+            mergedCart = await customerApi.addCartItem(
+              slug,
+              { productId: guestItem.productId, quantity: guestItem.quantity, variantId: guestItem.variantId ?? null },
+              guestItem.mergeOperationId!,
+            );
           }
           if (guestCart.items.length > 0) clearGuestCart(slug);
         } catch (mergeError) {

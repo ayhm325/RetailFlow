@@ -395,8 +395,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreId", "ProductId", "SortOrder", "Id")
-                        .HasDatabaseName("IX_ProductImages_StoreId_ProductId_SortOrder_Id");
+                    b.HasIndex("StoreId", "ProductId", "SortOrder")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductImages_StoreId_ProductId_SortOrder");
 
                     b.ToTable("ProductImages", (string)null);
                 });
@@ -1855,6 +1856,35 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasFilter("[StoreId] IS NOT NULL");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.CartAddOperation", b =>
+                {
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("StoreId", "CustomerId", "OperationId")
+                        .HasName("PK_CartAddOperations");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId")
+                        .HasDatabaseName("IX_CartAddOperations_StoreId_ProductId_VariantId");
+
+                    b.ToTable("CartAddOperations", (string)null);
                 });
 
             modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.EmailCooldownReservation", b =>

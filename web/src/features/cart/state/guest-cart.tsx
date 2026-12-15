@@ -46,6 +46,18 @@ export function readGuestCart(slug: string, currencyCode = 'JOD'): CartDto {
   return normalizeCart(readStoredJson(storageKey(slug)), slug, currencyCode);
 }
 
+export function ensureGuestCartMergeOperationIds(slug: string, cart: CartDto): CartDto {
+  const items = cart.items.map(item => ({
+    ...item,
+    mergeOperationId: item.mergeOperationId || crypto.randomUUID(),
+  }));
+  const prepared = { ...cart, items };
+  if (items.some((item, index) => item.mergeOperationId !== cart.items[index]?.mergeOperationId)) {
+    writeGuestCart(slug, prepared);
+  }
+  return prepared;
+}
+
 function writeGuestCart(slug: string, cart: CartDto) {
   // Guest cart persistence is best-effort when browser storage is restricted.
   writeStoredJson(storageKey(slug), normalizeCart(cart, slug, cart.currencyCode));
@@ -77,7 +89,7 @@ export function updateGuestCartQuantity(slug: string, productId: string, quantit
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return;
   const cart = readGuestCart(slug);
   const items = cart.items.map(item => item.productId === productId && (item.variantId ?? null) === (variantId ?? null)
-    ? { ...item, quantity, lineTotal: item.unitPrice * quantity }
+    ? { ...item, quantity, lineTotal: item.unitPrice * quantity, mergeOperationId: undefined }
     : item);
   writeGuestCart(slug, { ...cart, items, subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0) });
 }
