@@ -831,6 +831,17 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                     throw new StoreOperationException("Cannot convert a product with referenced variants back to a simple product. Deactivate individual variants instead.", isConflict: true);
                 }
 
+                var simpleInventory = product.InventoryItems.SingleOrDefault(i => i.VariantId == null);
+                if (simpleInventory is { Reserved: > 0 })
+                {
+                    throw new StoreOperationException("Cannot convert variants while the simple product inventory has active reservations.", isConflict: true);
+                }
+
+                var physicalOnHand = product.Variants.Sum(v => (long)(v.InventoryItem?.OnHand ?? 0)) + (simpleInventory?.OnHand ?? 0L);
+                if (physicalOnHand > int.MaxValue)
+                {
+                    throw new StoreOperationException("Variant inventory exceeds the supported simple-product quantity.");
+                }
                 await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
                 foreach (var v in product.Variants)
                 {
@@ -840,9 +851,13 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 _dbContext.ProductVariants.RemoveRange(product.Variants);
                 _dbContext.ProductOptions.RemoveRange(product.Options);
 
-                if (!product.InventoryItems.Any(i => i.VariantId == null))
+                if (simpleInventory is null)
                 {
-                    _dbContext.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), storeId, product.Id, 0, 0));
+                    _dbContext.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), storeId, product.Id, (int)physicalOnHand, 0));
+                }
+                else
+                {
+                    simpleInventory.SetOnHand((int)physicalOnHand);
                 }
 
                 product.SetHasVariants(false);
@@ -881,6 +896,13 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         if (!product.HasVariants && simpleInv is { Reserved: > 0 })
         {
             throw new StoreOperationException("Cannot enable variants while the simple product has active reservations.", isConflict: true);
+        }
+
+        if (!product.HasVariants && await _dbContext.CartItems.AnyAsync(
+                item => item.StoreId == storeId && item.ProductId == productId && item.VariantId == null,
+                cancellationToken))
+        {
+            throw new StoreOperationException("Cannot enable variants while simple-product items remain in customer carts. Ask customers to remove the item and retry.", isConflict: true);
         }
 
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -928,6 +950,17 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
             }
 
             preparedVariants.Add((v, comboKey, ProductVariant.BuildOptionSummary(orderedPairs), normalizedSku));
+        }
+
+        if (!product.HasVariants)
+        {
+            var existingOnHand = simpleInv?.OnHand ?? 0;
+            if (preparedVariants.Any(v => !v.Input.OnHand.HasValue || v.Input.OnHand.Value < 0) ||
+                preparedVariants.Sum(v => (long)v.Input.OnHand!.Value) != existingOnHand)
+            {
+                throw new StoreOperationException(
+                    $"Variant stock allocation must be explicitly provided for every variant and total exactly {existingOnHand} units.");
+            }
         }
 
         // Cross-check SKUs against other variants and products in the store
@@ -1073,7 +1106,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 var invItem = InventoryItem.Create(Guid.NewGuid(), storeId, product.Id, initialOnHand, 0, newVariantId);
                 _dbContext.InventoryItems.Add(invItem);
 
-                if (initialOnHand > 0)
+                if (initialOnHand > 0 && product.HasVariants)
                 {
                     _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateInitialStock(
                         Guid.NewGuid(),
@@ -1346,6 +1379,12 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                     p.StoreId == storeId &&
                     p.Id == ia.ProductId &&
                     (p.Name.Contains(trimmed) || (p.Sku != null && p.Sku.Contains(trimmed)))) ||
+                (ia.VariantId != null &&
+                 _dbContext.ProductVariants.Any(v =>
+                     v.StoreId == storeId &&
+                     v.ProductId == ia.ProductId &&
+                     v.Id == ia.VariantId &&
+                     ((v.Sku != null && v.Sku.Contains(trimmed)) || v.OptionSummary.Contains(trimmed)))) ||
                 (ia.OrderId != null &&
                  _dbContext.Orders.Any(o =>
                      o.StoreId == storeId &&

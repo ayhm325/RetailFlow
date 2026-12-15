@@ -271,6 +271,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
         {
             migrationBuilder.Sql("""
                 IF EXISTS (SELECT 1 FROM [dbo].[ProductVariants])
+                   OR EXISTS (SELECT 1 FROM [dbo].[ProductOptions])
+                   OR EXISTS (SELECT 1 FROM [dbo].[ProductVariantOptionValues])
+                   OR EXISTS (SELECT 1 FROM [dbo].[Products] WHERE [HasVariants] = 1)
                    OR EXISTS (SELECT 1 FROM [dbo].[InventoryItems] WHERE [VariantId] IS NOT NULL)
                    OR EXISTS (SELECT 1 FROM [dbo].[CartItems] WHERE [VariantId] IS NOT NULL)
                    OR EXISTS (SELECT 1 FROM [dbo].[OrderItems] WHERE [VariantId] IS NOT NULL)

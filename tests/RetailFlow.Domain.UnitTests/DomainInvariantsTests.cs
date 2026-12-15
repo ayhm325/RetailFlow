@@ -12,6 +12,18 @@ public sealed class DomainInvariantsTests
     private static readonly Currency Usd = Currency.Create("USD", "840", 2);
 
     [Fact]
+    public void ProductVariant_CombinationKeyIsUnambiguousAndNormalized()
+    {
+        var embeddedDelimiters = ProductVariant.BuildCombinationKey([("A", "B|C=D")]);
+        var splitOptions = ProductVariant.BuildCombinationKey([("A", "B"), ("C", "D")]);
+
+        Assert.NotEqual(embeddedDelimiters, splitOptions);
+        Assert.Equal(
+            ProductVariant.BuildCombinationKey([(" Size ", " Large "), ("Color", "Blue")]),
+            ProductVariant.BuildCombinationKey([("color", "blue"), ("size", "large")]));
+    }
+
+    [Fact]
     public void Store_LifecycleTransitions_EnforceValidStateMachine()
     {
         var store = Store.Create(

@@ -87,7 +87,7 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
         const headers = new Headers(init?.headers);
         expect(headers.get('If-Match')).toBe('"v1"');
         const body = JSON.parse(String(init?.body));
-        expect(body).toEqual({ productId: 'p1', quantity: 3 });
+        expect(body).toEqual({ productId: 'p1', quantity: 3, variantId: null });
         return jsonRes({
           ...baseCart,
           subtotal: 13.5,

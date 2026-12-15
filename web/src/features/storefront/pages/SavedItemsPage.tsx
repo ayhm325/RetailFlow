@@ -44,6 +44,10 @@ export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPage
   const addToCart = async (productId: string) => {
     const product = saved.products.find(item => item.id === productId);
     if (product) rememberProductImage(slug, product);
+    if (product?.hasVariants) {
+      await openDetails(productId);
+      return;
+    }
     if (!user) {
       if (product) {
         addGuestCartItem(slug, product, 1);

@@ -264,8 +264,12 @@ function ProductArchive({
   };
 
   const addToCart = async (productId: string) => {
+    const product = products?.items.find(item => item.id === productId);
+    if (product?.hasVariants) {
+      onNavigate(`${basePath}/products/${encodeURIComponent(productId)}`);
+      return;
+    }
     if (!user) {
-      const product = products?.items.find(item => item.id === productId);
       if (product) addGuestCartItem(slug, product, 1);
       setRecentlyAddedId(productId);
       window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 1800);

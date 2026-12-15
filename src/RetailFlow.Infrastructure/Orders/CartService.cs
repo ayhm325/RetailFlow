@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 
 using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
+using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Orders;
 using RetailFlow.Infrastructure.Persistence;
@@ -212,6 +213,16 @@ public sealed class CartService : ICartService
         IfMatchPrecondition? ifMatch = null,
         Guid? variantId = null)
     {
+        var productHasVariants = await _dbContext.Products
+            .AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.Id == productId)
+            .Select(p => (bool?)p.HasVariants)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (productHasVariants == true && !variantId.HasValue)
+        {
+            throw new StoreOperationException("VariantId is required to remove an item from a variant-enabled product.");
+        }
+
         await ExecuteCartMutationAsync(
             storeId,
             customerId,
@@ -224,9 +235,15 @@ public sealed class CartService : ICartService
                     return false;
                 }
 
+                var matchingItems = cart.Items.Where(i => i.ProductId == productId).ToList();
+                if (!variantId.HasValue && matchingItems.Count(i => i.VariantId.HasValue) > 1)
+                {
+                    throw new StoreOperationException("VariantId is required because this product has multiple cart lines.");
+                }
+
                 var item = variantId.HasValue
-                    ? cart.Items.SingleOrDefault(i => i.ProductId == productId && i.VariantId == variantId.Value)
-                    : cart.Items.FirstOrDefault(i => i.ProductId == productId);
+                    ? matchingItems.SingleOrDefault(i => i.VariantId == variantId.Value)
+                    : matchingItems.SingleOrDefault(i => !i.VariantId.HasValue);
                 if (item is null)
                 {
                     return false;

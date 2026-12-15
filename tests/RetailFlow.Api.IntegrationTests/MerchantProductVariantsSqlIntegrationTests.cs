@@ -116,6 +116,93 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
                 $"/api/stores/{storeA.Slug}/merchant/products",
                 new CreateProductCommand(cat.Id, "Classic Tee", "Cotton", null, 20.000m, ProductStatus.Published, 0))).Content.ReadFromJsonAsync<MerchantProductDto>();
 
+            // A stock conversion must reject allocations that do not conserve the source quantity.
+            using (var convertToVariants = new HttpRequestMessage(
+                       HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{simpleProd!.Id}/variants"))
+            {
+                convertToVariants.Headers.TryAddWithoutValidation("If-Match", $"\"{simpleProd.ProductVersion}\"");
+                convertToVariants.Content = JsonContent.Create(new SaveProductVariantsCommand(
+                    HasVariants: true,
+                    Options: [new ProductOptionInput("Color", 0)],
+                    Variants: [new SaveProductVariantInput(null, $"CAP-VARIANT-{suffix}", null, true, 0, 0, [new("Color", "Blue")])]));
+                Assert.Equal(HttpStatusCode.BadRequest, (await merchantA.SendAsync(convertToVariants)).StatusCode);
+            }
+
+            var stockConversionProduct = await (await merchantA.PostAsJsonAsync(
+                $"/api/stores/{storeA.Slug}/merchant/products",
+                new CreateProductCommand(cat.Id, "Stock Conversion", "", null, 5.000m, ProductStatus.Published, 5))).Content.ReadFromJsonAsync<MerchantProductDto>();
+            MerchantProductDto stockAsVariants;
+            using (var allocateStock = new HttpRequestMessage(
+                       HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{stockConversionProduct!.Id}/variants"))
+            {
+                allocateStock.Headers.TryAddWithoutValidation("If-Match", $"\"{stockConversionProduct.ProductVersion}\"");
+                allocateStock.Content = JsonContent.Create(new SaveProductVariantsCommand(
+                    true,
+                    [new ProductOptionInput("Size")],
+                    [
+                        new SaveProductVariantInput(null, null, null, true, 0, 2, [new("Size", "Small")]),
+                        new SaveProductVariantInput(null, null, null, true, 1, 3, [new("Size", "Large")])
+                    ]));
+                var response = await merchantA.SendAsync(allocateStock);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                stockAsVariants = (await response.Content.ReadFromJsonAsync<MerchantProductDto>())!;
+                Assert.Equal(5, stockAsVariants.OnHand);
+            }
+
+            using (var restoreStock = new HttpRequestMessage(
+                       HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{stockConversionProduct.Id}/variants"))
+            {
+                restoreStock.Headers.TryAddWithoutValidation("If-Match", $"\"{stockAsVariants.ProductVersion}\"");
+                restoreStock.Content = JsonContent.Create(new SaveProductVariantsCommand(false, [], []));
+                var response = await merchantA.SendAsync(restoreStock);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Equal(5, (await response.Content.ReadFromJsonAsync<MerchantProductDto>())!.OnHand);
+            }
+
+            var emptyProduct = await (await merchantA.PostAsJsonAsync(
+                $"/api/stores/{storeA.Slug}/merchant/products",
+                new CreateProductCommand(cat.Id, "Empty Conversion", "", null, 5.000m, ProductStatus.Published, 0))).Content.ReadFromJsonAsync<MerchantProductDto>();
+            MerchantProductDto emptyAsVariants;
+            using (var enableEmptyVariants = new HttpRequestMessage(
+                       HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{emptyProduct!.Id}/variants"))
+            {
+                enableEmptyVariants.Headers.TryAddWithoutValidation("If-Match", $"\"{emptyProduct.ProductVersion}\"");
+                enableEmptyVariants.Content = JsonContent.Create(new SaveProductVariantsCommand(
+                    HasVariants: true,
+                    Options: [new ProductOptionInput("Color", 0)],
+                    Variants: [new SaveProductVariantInput(null, null, null, true, 0, 0, [new("Color", "Blue")])]));
+                var response = await merchantA.SendAsync(enableEmptyVariants);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                emptyAsVariants = (await response.Content.ReadFromJsonAsync<MerchantProductDto>())!;
+            }
+
+            using (var disableEmptyVariants = new HttpRequestMessage(
+                       HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{emptyProduct.Id}/variants"))
+            {
+                disableEmptyVariants.Headers.TryAddWithoutValidation("If-Match", $"\"{emptyAsVariants.ProductVersion}\"");
+                disableEmptyVariants.Content = JsonContent.Create(new SaveProductVariantsCommand(false, [], []));
+                var response = await merchantA.SendAsync(disableEmptyVariants);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var restoredSimple = (await response.Content.ReadFromJsonAsync<MerchantProductDto>())!;
+                Assert.False(restoredSimple.HasVariants);
+                Assert.Equal(0, restoredSimple.OnHand);
+            }
+
+            // The separate Products and ProductVariants unique indexes must not permit a
+            // cross-table collision when writes bypass application pre-checks.
+            await using (var skuDb = _fixture.CreateDbContext())
+            {
+                var settings = await skuDb.StoreSettings
+                    .Include(x => x.Currency)
+                    .SingleAsync(x => x.StoreId == storeA.Id);
+                var collidingVariant = ProductVariant.Create(
+                    Guid.NewGuid(), storeA.Id, varProd!.Id, simpleProd!.Sku,
+                    "SOURCE=COLLISION", "Source: Collision", null,
+                    settings, settings.Currency!);
+                skuDb.ProductVariants.Add(collidingVariant);
+                await Assert.ThrowsAsync<DbUpdateException>(() => skuDb.SaveChangesAsync());
+            }
+
             // Duplicate SKU against existing simpleProd must fail with 409
             using (var dupSkuReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{varProd!.Id}/variants"))
             {
@@ -153,6 +240,14 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
             var vBlkL = updatedVarProd.Variants.Single(v => v.Sku == $"TEE-BLK-L-{suffix}");
             var vWhtL = updatedVarProd.Variants.Single(v => v.Sku == $"TEE-WHT-L-{suffix}");
             Assert.Equal(20.000m, vBlkL.EffectivePrice); // inherited base price
+
+            using (var disableStockedVariants = new HttpRequestMessage(
+                       HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{varProd.Id}/variants"))
+            {
+                disableStockedVariants.Headers.TryAddWithoutValidation("If-Match", $"\"{updatedVarProd.ProductVersion}\"");
+                disableStockedVariants.Content = JsonContent.Create(new SaveProductVariantsCommand(false, [], []));
+                Assert.Equal(HttpStatusCode.Conflict, (await merchantA.SendAsync(disableStockedVariants)).StatusCode);
+            }
 
             // Product-level inventory endpoint must reject variant-enabled product (409)
             using (var prodInvReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{varProd.Id}/inventory"))
@@ -202,6 +297,14 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
                 Assert.Equal(2, cartDto!.Items.Count);
                 Assert.Equal(42.000m, cartDto.Subtotal); // 22 + 20
             }
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await cust1.DeleteAsync($"/api/stores/{storeA.Slug}/cart/items/{varProd.Id}")).StatusCode);
+            var removeOneVariant = await cust1.DeleteAsync(
+                $"/api/stores/{storeA.Slug}/cart/items/{varProd.Id}?variantId={vBlkL.Id}");
+            Assert.Equal(HttpStatusCode.OK, removeOneVariant.StatusCode);
+            var remainingVariantCart = await removeOneVariant.Content.ReadFromJsonAsync<CartDto>();
+            Assert.Single(remainingVariantCart!.Items);
+            Assert.Equal(vBlkM.Id, remainingVariantCart.Items[0].VariantId);
 
             // cust2 also adds Black/M (qty 1) to compete for the 1 available unit
             var c2Cart0 = await cust2.GetAsync($"/api/stores/{storeA.Slug}/cart");
@@ -259,6 +362,11 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
             var movements = await merchantA.GetFromJsonAsync<MerchantPagedInventoryMovementsDto>($"/api/stores/{storeA.Slug}/merchant/inventory/movements?productId={varProd.Id}");
             Assert.NotNull(movements);
             Assert.Contains(movements!.Items, m => m.VariantId == vBlkM.Id && m.VariantSku == vBlkM.Sku);
+            var variantSkuSearch = await merchantA.GetFromJsonAsync<MerchantPagedInventoryMovementsDto>(
+                $"/api/stores/{storeA.Slug}/merchant/inventory/movements?q={Uri.EscapeDataString(vBlkM.Sku!)}");
+            Assert.NotNull(variantSkuSearch);
+            Assert.NotEmpty(variantSkuSearch!.Items);
+            Assert.All(variantSkuSearch.Items, movement => Assert.Equal(vBlkM.Id, movement.VariantId));
 
             // Tenant Isolation: Store B cannot modify Store A variants
             using (var crossReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{varProd.Id}/variants"))

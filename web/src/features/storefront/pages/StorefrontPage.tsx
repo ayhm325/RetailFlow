@@ -161,6 +161,10 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const handleAddToCart = async (productId: string) => {
     const productSummary = products?.items.find(item => item.id === productId) ?? dealProducts.find(item => item.id === productId);
     if (productSummary) recentProducts.add(productSummary);
+    if (productSummary?.hasVariants) {
+      await openDetails(productId);
+      return;
+    }
     if (!user) {
       if (productSummary) {
         addGuestCartItem(slug, productSummary, 1);

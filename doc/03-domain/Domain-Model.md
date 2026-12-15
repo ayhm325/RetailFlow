@@ -94,7 +94,8 @@ flowchart TB
 | الكيان / Enum | أهم الحقول / القيم | السلوك والقيود (Invariants) |
 |---|---|---|
 | `Category` | `Id`, `StoreId`, `Name`, `Slug`, `IsActive`, `SortOrder`, `RowVersion` | `Create`, `Update`؛ يُطبع `Slug` إلى lower-case. |
-| `Product` | `Id`, `StoreId`, `CategoryId`, `Name`, `Description?`, `Sku?`, `Price`, `Status`, `CreatedAtUtc`, `RowVersion`, `Category?`, `InventoryItem?`, `Images` | `Create`, `UpdateDetails`, `Publish`, `Archive`, `MoveToDraft`. يتطلب تطابق `StoreSettings.StoreId` و`Currency.Code` ودقة السعر غير السالب. |
+| `Product` | `Id`, `StoreId`, `CategoryId`, `Name`, `Description?`, `Sku?`, `Price`, `Status`, `HasVariants`, `CreatedAtUtc`, `RowVersion`, `Images` | `Create`, `UpdateDetails`, `Publish`, `Archive`, `MoveToDraft`. يتطلب تطابق `StoreSettings.StoreId` و`Currency.Code` ودقة السعر غير السالب. تحويل النوع يحافظ على إجمالي `OnHand`، ويتطلب تخصيصاً صريحاً مساوياً للمخزون البسيط عند تفعيل المتغيرات؛ التحويل يرفض الحجوزات أو المراجع التي تمنع حذف هوية المتغير بأمان. |
+| `ProductOption` / `ProductVariant` | خيار المنتج و`VariantId`, `Sku?`, `CombinationKey`, `OptionSummary`, `Price?`, `IsActive`, `SortOrder`, `RowVersion` | مفتاح التركيبة يستخدم ترميزاً بطول الحقول بعد التطبيع والترتيب، لتجنب تصادم الفواصل؛ يجب أن يحدد Cart Line هوية المتغير للمنتجات التي لديها خيارات. |
 | `ProductImage` | `Id`, `StoreId`, `ProductId`, `ImageUrl`, `AltText?`, `SortOrder` | `ImageUrl` رابط HTTP/HTTPS مطلق بحد أقصى `1000` حرف؛ `AltText` بحد أقصى `250` حرفاً؛ `SortOrder >= 0`. |
 | `ProductStatus` (`short`) | `Draft = 1`, `Published = 2`, `Archived = 3` | حالة نشر المنتج في الكتالوج. |
 
@@ -102,7 +103,7 @@ flowchart TB
 
 | الكيان / Enum | أهم الحقول / القيم | السلوك والقيود (Invariants) |
 |---|---|---|
-| `InventoryItem` | `Id`, `StoreId`, `ProductId`, `OnHand`, `Reserved`, `RowVersion`, `Available` (`OnHand - Reserved`), `IsAvailable` | `OnHand >= 0`، `Reserved >= 0`، `Reserved <= OnHand`. العمليات: `SetOnHand` (يرمي `InventoryOnHandBelowReservedException` إذا قلّ عن `Reserved`)، `AdjustOnHand`، `Reserve`، `ReleaseReservation`، `CommitReservation`، `WriteOffReservation`. |
+| `InventoryItem` | `Id`, `StoreId`, `ProductId`, `VariantId?`, `OnHand`, `Reserved`, `RowVersion`, `Available` (`OnHand - Reserved`), `IsAvailable` | سجل واحد للمنتج البسيط أو لكل Variant؛ لا يوجد حقل موقع مخزون في النموذج الحالي. `OnHand >= 0`، `Reserved >= 0`، `Reserved <= OnHand`. العمليات: `SetOnHand` (يرمي `InventoryOnHandBelowReservedException` إذا قلّ عن `Reserved`)، `AdjustOnHand`، `Reserve`، `ReleaseReservation`، `CommitReservation`، `WriteOffReservation`. |
 | `InventoryAdjustment` | `Id`, `StoreId`, `ProductId`, `OrderId`, `OrderItemId`, `FulfillmentAttemptItemId?`, `OperationType`, `OnHandDelta`, `ReservedDelta`, `ReasonCode?`, `ActorUserId`, `OccurredAtUtc`, `Note?` | سجل تدقيق غير قابل للتعديل لعمليات الشطب (`CreateWriteOff`: ينقص `OnHandDelta` و`ReservedDelta` بمقدار `-quantity`). |
 | `InventoryAdjustmentOperationType` | `WriteOffDamaged = 1`, `WriteOffLost = 2` | نوع تسوية الشطب عند التلف أو الفقد أثناء التوصيل. |
 

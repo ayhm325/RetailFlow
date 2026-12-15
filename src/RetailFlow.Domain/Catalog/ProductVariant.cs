@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 using RetailFlow.Domain.Currencies;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Stores;
@@ -97,7 +100,7 @@ public sealed class ProductVariant
     public static string BuildCombinationKey(IEnumerable<(string OptionName, string Value)> pairs)
     {
         ArgumentNullException.ThrowIfNull(pairs);
-        var parts = pairs
+        var normalizedPairs = pairs
             .Select(p =>
             {
                 var opt = p.OptionName?.Trim() ?? string.Empty;
@@ -110,13 +113,24 @@ public sealed class ProductVariant
                 return (Opt: opt.ToUpperInvariant(), Val: val.ToUpperInvariant());
             })
             .OrderBy(p => p.Opt, StringComparer.Ordinal)
-            .Select(p => $"{p.Opt}={p.Val}");
+            .ThenBy(p => p.Val, StringComparer.Ordinal)
+            .ToList();
 
-        var key = string.Join("|", parts);
-        if (string.IsNullOrEmpty(key))
+        if (normalizedPairs.Count == 0)
         {
             throw new ArgumentException("At least one option value is required for a variant.", nameof(pairs));
         }
+
+        var keyBuilder = new StringBuilder("v2:");
+        foreach (var pair in normalizedPairs)
+        {
+            keyBuilder.Append(pair.Opt.Length.ToString(CultureInfo.InvariantCulture))
+                .Append(':').Append(pair.Opt)
+                .Append(pair.Val.Length.ToString(CultureInfo.InvariantCulture))
+                .Append(':').Append(pair.Val);
+        }
+
+        var key = keyBuilder.ToString();
         if (key.Length > MaxCombinationKeyLength)
         {
             throw new ArgumentException($"Combination key cannot exceed {MaxCombinationKeyLength} characters.", nameof(pairs));

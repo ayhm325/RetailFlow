@@ -192,10 +192,21 @@ describe('WP-MD-07 Product Variants UI & Storefront Selection', () => {
     expect(screen.getByText('TEE-BLK-M')).toBeTruthy();
     expect(addBtn.disabled).toBe(false);
 
+    const increase = screen.getByRole('button', { name: 'Increase quantity' });
+    fireEvent.click(increase);
+    fireEvent.click(increase);
+    expect(screen.getByLabelText('Selected quantity').textContent).toBe('3');
+    expect((increase as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'White' }));
+    fireEvent.click(screen.getByRole('button', { name: 'L' }));
+    expect(screen.getByLabelText('Selected quantity').textContent).toBe('2');
+    expect((increase as HTMLButtonElement).disabled).toBe(true);
+
     fireEvent.click(addBtn);
     await waitFor(() => {
       expect(cartPayloads).toHaveLength(1);
     });
-    expect(cartPayloads[0]).toEqual({ productId: 'prod-var-1', quantity: 1, variantId: 'var-blk-m' });
+    expect(cartPayloads[0]).toEqual({ productId: 'prod-var-1', quantity: 2, variantId: 'var-wht-l' });
   });
 });

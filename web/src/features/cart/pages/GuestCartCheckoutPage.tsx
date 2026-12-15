@@ -13,8 +13,8 @@ interface GuestCartCheckoutPageProps {
   cart: CartDto;
   step: 'cart' | 'checkout';
   onNavigate: (to: string) => void;
-  onUpdateQuantity: (productId: string, quantity: number) => void;
-  onRemoveItem: (productId: string) => void;
+  onUpdateQuantity: (productId: string, quantity: number, variantId?: string | null) => void;
+  onRemoveItem: (productId: string, variantId?: string | null) => void;
   onClearCart: () => void;
   productImages: Record<string, string>;
 }

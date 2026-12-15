@@ -106,7 +106,16 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
                     : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)i.OnHand).FirstOrDefault() ?? 0,
                 Reserved = p.HasVariants
                     ? p.InventoryItems.Where(i => i.VariantId != null).Sum(i => (int?)i.Reserved) ?? 0
-                    : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)i.Reserved).FirstOrDefault() ?? 0
+                    : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)i.Reserved).FirstOrDefault() ?? 0,
+                SellableAvailable = p.HasVariants
+                    ? p.Variants.Where(v => v.IsActive && v.InventoryItem != null).Sum(v => (int?)(v.InventoryItem!.OnHand - v.InventoryItem.Reserved)) ?? 0
+                    : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)(i.OnHand - i.Reserved)).FirstOrDefault() ?? 0,
+                HasSellableStock = p.HasVariants
+                    ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
+                    : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved),
+                HasLowStockVariant = p.HasVariants
+                    ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved && v.InventoryItem.OnHand - v.InventoryItem.Reserved <= lowStockThreshold)
+                    : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved && i.OnHand - i.Reserved <= lowStockThreshold)
             })
             .ToListAsync(cancellationToken);
 
@@ -118,6 +127,7 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
         int lowStockCount = 0;
         int totalReservedUnits = 0;
         int totalOnHandUnits = 0;
+        int totalAvailableUnits = 0;
         int publishedOutOfStockCount = 0;
         int publishedLowStockCount = 0;
         int publishedHealthyCount = 0;
@@ -139,15 +149,14 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
 
             totalOnHandUnits += p.OnHand;
             totalReservedUnits += p.Reserved;
-            var available = Math.Max(0, p.OnHand - p.Reserved);
-
+            totalAvailableUnits += p.SellableAvailable;
             if (p.Status != ProductStatus.Archived)
             {
-                if (available <= 0)
+                if (!p.HasSellableStock)
                 {
                     outOfStockCount++;
                 }
-                else if (available <= lowStockThreshold)
+                else if (p.HasLowStockVariant)
                 {
                     lowStockCount++;
                 }
@@ -155,11 +164,11 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
 
             if (p.Status == ProductStatus.Published)
             {
-                if (available <= 0)
+                if (!p.HasSellableStock)
                 {
                     publishedOutOfStockCount++;
                 }
-                else if (available <= lowStockThreshold)
+                else if (p.HasLowStockVariant)
                 {
                     publishedLowStockCount++;
                 }
@@ -170,7 +179,6 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
             }
         }
 
-        int totalAvailableUnits = Math.Max(0, totalOnHandUnits - totalReservedUnits);
         var inventory = new MerchantInventorySnapshotDto(
             totalProducts,
             publishedProducts,
@@ -245,12 +253,10 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
                 && o.CreatedAtUtc < resolved.EndUtcExclusive
                 && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.Completed))
             .SelectMany(o => o.Items)
-            .GroupBy(i => new { i.ProductId, i.ProductName, i.Sku })
+            .GroupBy(i => i.ProductId)
             .Select(g => new
             {
-                g.Key.ProductId,
-                g.Key.ProductName,
-                g.Key.Sku,
+                ProductId = g.Key,
                 UnitsSold = g.Sum(x => x.Quantity),
                 Revenue = g.Sum(x => x.UnitPrice * x.Quantity)
             });
@@ -273,19 +279,21 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
                 .ToDictionaryAsync(x => x.ProductId, x => (string?)x.ImageUrl, cancellationToken);
 
         var productStockInfo = topProductIds.Count == 0
-            ? new Dictionary<Guid, (int Available, bool IsArchived)>()
+            ? new Dictionary<Guid, (int Available, bool IsArchived, string Name, string? Sku)>()
             : await _dbContext.Products
                 .AsNoTracking()
                 .Where(p => p.StoreId == storeId && topProductIds.Contains(p.Id))
                 .Select(p => new
                 {
                     p.Id,
+                    p.Name,
+                    p.Sku,
                     IsArchived = p.Status == ProductStatus.Archived,
                     Available = p.HasVariants
-                        ? p.InventoryItems.Where(i => i.VariantId != null).Sum(i => (int?)(i.OnHand - i.Reserved)) ?? 0
+                        ? p.Variants.Where(v => v.IsActive && v.InventoryItem != null).Sum(v => (int?)(v.InventoryItem!.OnHand - v.InventoryItem.Reserved)) ?? 0
                         : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)(i.OnHand - i.Reserved)).FirstOrDefault() ?? 0
                 })
-                .ToDictionaryAsync(x => x.Id, x => (x.Available, x.IsArchived), cancellationToken);
+                .ToDictionaryAsync(x => x.Id, x => (x.Available, x.IsArchived, x.Name, x.Sku), cancellationToken);
 
         var topProducts = topProductAggs
             .Select(x =>
@@ -293,8 +301,8 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
                 var foundStock = productStockInfo.TryGetValue(x.ProductId, out var stock);
                 return new TopSellingProductDto(
                     x.ProductId,
-                    x.ProductName,
-                    x.Sku,
+                    foundStock ? stock.Name : "Unknown Product",
+                    foundStock ? stock.Sku : null,
                     x.UnitsSold,
                     x.Revenue,
                     productImages.GetValueOrDefault(x.ProductId),

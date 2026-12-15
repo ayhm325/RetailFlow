@@ -113,12 +113,21 @@ export function ProductDetailsPage({
     );
   }, [hasVariants, detail, selectedOptions]);
 
+  const maxSelectableQuantity = hasVariants
+    ? Math.min(99, selectedVariant?.availableQuantity ?? 0)
+    : 99;
+  const selectedQuantity = hasVariants && selectedVariant && maxSelectableQuantity > 0
+    ? Math.min(quantity, maxSelectableQuantity)
+    : quantity;
+
   const effectivePrice = selectedVariant ? selectedVariant.price : (detail?.price ?? 0);
   const effectiveSku = selectedVariant ? (selectedVariant.sku ?? detail?.sku) : detail?.sku;
   const effectiveAvailable = hasVariants
     ? Boolean(selectedVariant && selectedVariant.inStock)
     : Boolean(detail?.isAvailable);
-  const canAddToCart = hasVariants ? Boolean(selectedVariant && selectedVariant.inStock) : Boolean(detail?.isAvailable);
+  const canAddToCart = hasVariants
+    ? Boolean(selectedVariant && selectedVariant.inStock && selectedQuantity <= maxSelectableQuantity)
+    : Boolean(detail?.isAvailable);
   const images = useMemo(
     () => (detail ? [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder) : []),
     [detail]
@@ -218,11 +227,22 @@ export function ProductDetailsPage({
       ? toProductSummary(detail)
       : relatedProducts.find(item => item.id === productId);
     if (productSummary) addRecentProduct(productSummary);
+    if (productId !== detail?.id && productSummary?.hasVariants) {
+      openRelatedProduct(productId);
+      return;
+    }
     if (addingProductId) return;
     const safeGuestQuantity = Math.min(99, Math.max(1, requestedQuantity));
     if (!user) {
       if (productSummary) {
-        addGuestCartItem(slug, productSummary, productId === detail?.id ? safeGuestQuantity : 1);
+        addGuestCartItem(
+          slug,
+          productSummary,
+          productId === detail?.id ? safeGuestQuantity : 1,
+          productId === detail?.id && hasVariants && selectedVariant
+            ? { id: selectedVariant.id, sku: selectedVariant.sku, optionSummary: selectedVariant.optionSummary, price: selectedVariant.price, inStock: selectedVariant.inStock }
+            : undefined,
+        );
         setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Added to your cart.');
         setRecentlyAddedProductId(productId);
         window.setTimeout(() => setRecentlyAddedProductId(current => current === productId ? null : current), 2200);
@@ -472,22 +492,22 @@ export function ProductDetailsPage({
                   <button
                     type="button"
                     aria-label={isAr ? 'تقليل الكمية' : 'Decrease quantity'}
-                    disabled={quantity <= 1 || !detail.isAvailable || Boolean(addingProductId)}
-                    onClick={() => setQuantity(current => Math.max(1, current - 1))}
+                    disabled={selectedQuantity <= 1 || !(hasVariants ? selectedVariant?.inStock : detail.isAvailable) || Boolean(addingProductId)}
+                    onClick={() => setQuantity(Math.max(1, selectedQuantity - 1))}
                   >
                     <Minus className="size-4" aria-hidden="true" />
                   </button>
-                  <output aria-live="polite" aria-label={isAr ? 'الكمية المختارة' : 'Selected quantity'}>{formatNumber(quantity, locale)}</output>
+                  <output aria-live="polite" aria-label={isAr ? 'الكمية المختارة' : 'Selected quantity'}>{formatNumber(selectedQuantity, locale)}</output>
                   <button
                     type="button"
                     aria-label={isAr ? 'زيادة الكمية' : 'Increase quantity'}
-                    disabled={quantity >= 99 || !detail.isAvailable || Boolean(addingProductId)}
-                    onClick={() => setQuantity(current => Math.min(99, current + 1))}
+                    disabled={selectedQuantity >= maxSelectableQuantity || !(hasVariants ? selectedVariant?.inStock : detail.isAvailable) || Boolean(addingProductId)}
+                    onClick={() => setQuantity(Math.min(maxSelectableQuantity, selectedQuantity + 1))}
                   >
                     <Plus className="size-4" aria-hidden="true" />
                   </button>
                 </div>
-                <Button className="h-12 flex-1 gap-2 text-sm font-bold" disabled={!canAddToCart || Boolean(addingProductId)} onClick={() => void addToCart(detail.id, quantity)}>
+                <Button className="h-12 flex-1 gap-2 text-sm font-bold" disabled={!canAddToCart || Boolean(addingProductId)} onClick={() => void addToCart(detail.id, selectedQuantity)}>
                   <ShoppingBag className="size-4" aria-hidden="true" />
                   {addingProductId === detail.id ? (isAr ? 'جارٍ الإضافة...' : 'Adding...') : (isAr ? 'أضف إلى السلة' : 'Add to cart')}
                 </Button>

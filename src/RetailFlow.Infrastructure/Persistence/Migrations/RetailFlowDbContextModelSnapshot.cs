@@ -1959,6 +1959,42 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.ProductSkuRegistryEntry", b =>
+                {
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NormalizedSku")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("StoreId", "NormalizedSku")
+                        .HasName("PK_ProductSkuRegistry");
+
+                    b.HasIndex("StoreId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductSkuRegistry_ProductOwner")
+                        .HasFilter("[VariantId] IS NULL");
+
+                    b.HasIndex("StoreId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductSkuRegistry_VariantOwner")
+                        .HasFilter("[VariantId] IS NOT NULL");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId");
+
+                    b.ToTable("ProductSkuRegistry", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductSkuRegistry_Owner", "[ProductId] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityRole", null)
@@ -2397,6 +2433,24 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasForeignKey("StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_AspNetUsers_Stores_StoreId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.ProductSkuRegistryEntry", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductSkuRegistry_Products");
+
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId", "VariantId")
+                        .HasPrincipalKey("StoreId", "ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("FK_ProductSkuRegistry_ProductVariants");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Catalog.Category", b =>

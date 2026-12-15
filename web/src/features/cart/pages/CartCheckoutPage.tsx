@@ -66,12 +66,12 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
           // Use max(quantity) for a retry-safe merge: if an earlier attempt partially
           // synchronized the guest cart, a refresh will not double the quantities.
           for (const guestItem of guestCart.items) {
-            const existing = mergedCart.items.find(item => item.productId === guestItem.productId);
+            const existing = mergedCart.items.find(item => item.productId === guestItem.productId && (item.variantId ?? null) === (guestItem.variantId ?? null));
             const quantity = Math.max(existing?.quantity ?? 0, guestItem.quantity);
             if (!existing || existing.quantity !== quantity) {
               mergedCart = await customerApi.upsertCartItem(
                 slug,
-                { productId: guestItem.productId, quantity },
+                { productId: guestItem.productId, quantity, variantId: guestItem.variantId ?? null },
                 mergedCart.version
               );
             }
@@ -106,8 +106,8 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
         cart={guestCartState.cart}
         step={step}
         onNavigate={onNavigate}
-        onUpdateQuantity={guestCartState.update}
-        onRemoveItem={guestCartState.remove}
+        onUpdateQuantity={(productId, quantity, variantId) => guestCartState.update(productId, quantity, variantId)}
+        onRemoveItem={(productId, variantId) => guestCartState.remove(productId, variantId)}
         onClearCart={guestCartState.clear}
         productImages={productImages}
       />
