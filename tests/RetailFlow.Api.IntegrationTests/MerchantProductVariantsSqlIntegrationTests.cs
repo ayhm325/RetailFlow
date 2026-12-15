@@ -149,14 +149,27 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
                 Assert.Equal(5, stockAsVariants.OnHand);
             }
 
+            await using (var ledgerDb = _fixture.CreateDbContext())
+            {
+                var reclassification = await ledgerDb.InventoryAdjustments
+                    .Where(adjustment => adjustment.StoreId == storeA.Id && adjustment.ProductId == stockConversionProduct.Id &&
+                        adjustment.Note != null && adjustment.Note.Contains("reclassified"))
+                    .ToListAsync();
+                Assert.Equal(3, reclassification.Count);
+                Assert.Equal(0, reclassification.Sum(adjustment => adjustment.OnHandDelta));
+                Assert.Equal(-5, reclassification.Single(adjustment => adjustment.VariantId == null).OnHandDelta);
+                Assert.Equal(5, await ledgerDb.InventoryAdjustments
+                    .Where(adjustment => adjustment.StoreId == storeA.Id && adjustment.ProductId == stockConversionProduct.Id)
+                    .SumAsync(adjustment => adjustment.OnHandDelta));
+            }
+
             using (var restoreStock = new HttpRequestMessage(
                        HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{stockConversionProduct.Id}/variants"))
             {
                 restoreStock.Headers.TryAddWithoutValidation("If-Match", $"\"{stockAsVariants.ProductVersion}\"");
                 restoreStock.Content = JsonContent.Create(new SaveProductVariantsCommand(false, [], []));
                 var response = await merchantA.SendAsync(restoreStock);
-                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-                Assert.Equal(5, (await response.Content.ReadFromJsonAsync<MerchantProductDto>())!.OnHand);
+                Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             }
 
             var emptyProduct = await (await merchantA.PostAsJsonAsync(

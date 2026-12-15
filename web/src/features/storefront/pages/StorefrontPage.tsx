@@ -561,7 +561,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         isAr={isAr}
         locale={locale}
         isSaved={Boolean(detail && savedProducts.isSaved(detail.id))}
-        onToggleSaved={detail => savedProducts.toggle({ id: detail.id, categoryId: detail.categoryId, categoryName: detail.categoryName, categorySlug: detail.categorySlug, name: detail.name, price: detail.price, currencyCode: detail.currencyCode, primaryImageUrl: [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)[0]?.imageUrl ?? null, isAvailable: detail.isAvailable })}
+        onToggleSaved={detail => savedProducts.toggle({ id: detail.id, categoryId: detail.categoryId, categoryName: detail.categoryName, categorySlug: detail.categorySlug, name: detail.name, price: detail.price, currencyCode: detail.currencyCode, primaryImageUrl: [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)[0]?.imageUrl ?? null, isAvailable: detail.isAvailable, hasVariants: detail.hasVariants })}
+        onOpenProduct={openProductPage}
       />
     </main>
   );

@@ -41,6 +41,8 @@ internal sealed class ProductVariantConfiguration : IEntityTypeConfiguration<Pro
     {
         builder.ToTable("ProductVariants", t =>
         {
+            t.HasTrigger("TR_ProductVariants_ProductSkuRegistry");
+            t.UseSqlOutputClause(false);
             t.HasCheckConstraint("CK_ProductVariants_Price_NonNegative", "[Price] IS NULL OR [Price] >= 0");
             t.HasCheckConstraint("CK_ProductVariants_SortOrder_NonNegative", "[SortOrder] >= 0");
         });

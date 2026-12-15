@@ -12,6 +12,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
     {
         builder.ToTable("Products", table =>
         {
+            table.HasTrigger("TR_Products_ProductSkuRegistry");
+            table.UseSqlOutputClause(false);
             table.HasCheckConstraint(
                 "CK_Products_Price_NonNegative",
                 "[Price] >= 0");

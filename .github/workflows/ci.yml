@@ -151,7 +151,6 @@ jobs:
       - name: Verify Product Host Integration Test Shard Coverage
         run: |
           PROJECT="tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj"
-          source scripts/ci-shard-filters.sh
 
           GUARD_DIR=$(mktemp -d)
           trap 'rm -rf "$GUARD_DIR"' EXIT
@@ -164,37 +163,14 @@ jobs:
           dotnet test "$PROJECT" --configuration Release --no-build --list-tests \
             --filter "FullyQualifiedName!~PublishedArtifactIntegrationTests&Category!=LiveRedis" \
             | extract_tests | LC_ALL=C sort > "$GUARD_DIR/all.txt"
-          dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$SHARD1_FILTER" \
-            | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s1.txt"
-          dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$SHARD2_FILTER" \
-            | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s2.txt"
-          dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$SHARD3_FILTER" \
-            | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s3.txt"
+          for shard in 1 2 3; do
+            filter=$(python3 scripts/ci-test-shard-partition.py --tests-file "$GUARD_DIR/all.txt" --shard "$shard")
+            dotnet test "$PROJECT" --configuration Release --no-build --list-tests --filter "$filter" \
+              | extract_tests | LC_ALL=C sort > "$GUARD_DIR/s${shard}.txt"
+          done
 
-          c_all=$(wc -l < "$GUARD_DIR/all.txt")
-          c1=$(wc -l < "$GUARD_DIR/s1.txt")
-          c2=$(wc -l < "$GUARD_DIR/s2.txt")
-          c3=$(wc -l < "$GUARD_DIR/s3.txt")
-          echo "Coverage guard counts: all=$c_all, shard1=$c1, shard2=$c2, shard3=$c3"
-
-          if (( c_all == 0 || c1 == 0 || c2 == 0 || c3 == 0 )); then
-            echo "Coverage guard failed: at least one test list is empty."
-            exit 1
-          fi
-
-          cat "$GUARD_DIR/s1.txt" "$GUARD_DIR/s2.txt" "$GUARD_DIR/s3.txt" > "$GUARD_DIR/combined_raw.txt"
-          LC_ALL=C sort "$GUARD_DIR/combined_raw.txt" > "$GUARD_DIR/combined_sorted.txt"
-          LC_ALL=C sort -u "$GUARD_DIR/combined_raw.txt" > "$GUARD_DIR/combined_unique.txt"
-
-          if ! diff -u "$GUARD_DIR/combined_unique.txt" "$GUARD_DIR/combined_sorted.txt"; then
-            echo "Coverage guard failed: duplicate tests detected across shards."
-            exit 1
-          fi
-
-          if ! diff -u "$GUARD_DIR/all.txt" "$GUARD_DIR/combined_unique.txt"; then
-            echo "Coverage guard failed: shard union does not match full test discovery."
-            exit 1
-          fi
+          python3 scripts/ci-test-shard-partition.py --verify \
+            "$GUARD_DIR/all.txt" "$GUARD_DIR/s1.txt" "$GUARD_DIR/s2.txt" "$GUARD_DIR/s3.txt"
 
       - name: Run IdentitySpike Unit & SQL Integration Tests (Release)
         run: |
@@ -287,13 +263,9 @@ jobs:
 
       - name: Run Integration Test Shard ${{ matrix.shard }}
         run: |
-          source scripts/ci-shard-filters.sh
-          case "${{ matrix.shard }}" in
-            1) FILTER="$SHARD1_FILTER" ;;
-            2) FILTER="$SHARD2_FILTER" ;;
-            3) FILTER="$SHARD3_FILTER" ;;
-            *) echo "Unknown shard: ${{ matrix.shard }}"; exit 1 ;;
-          esac
+          FILTER=$(bash scripts/ci-shard-filters.sh \
+            tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj \
+            "${{ matrix.shard }}")
 
           dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj \
             --configuration Release \

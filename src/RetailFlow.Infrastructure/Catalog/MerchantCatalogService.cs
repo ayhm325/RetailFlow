@@ -914,7 +914,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         }
 
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
-        var seenSkus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenSkus = new HashSet<string>(StringComparer.Ordinal);
         var preparedVariants = new List<(SaveProductVariantInput Input, string CombinationKey, string OptionSummary, string? NormalizedSku)>(command.Variants.Count);
 
         foreach (var v in command.Variants)
@@ -1056,6 +1056,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
 
         var nowUtc = _timeProvider.GetUtcNow();
         var existingVariantsById = product.Variants.ToDictionary(v => v.Id);
+        var conversionStockAllocations = new List<(Guid VariantId, int Quantity)>();
 
         foreach (var (input, comboKey, summary, normalizedSku) in preparedVariants)
         {
@@ -1114,6 +1115,11 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 var invItem = InventoryItem.Create(Guid.NewGuid(), storeId, product.Id, initialOnHand, 0, newVariantId);
                 _dbContext.InventoryItems.Add(invItem);
 
+                if (!product.HasVariants && initialOnHand > 0)
+                {
+                    conversionStockAllocations.Add((newVariantId, initialOnHand));
+                }
+
                 if (initialOnHand > 0 && product.HasVariants)
                 {
                     _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateInitialStock(
@@ -1126,6 +1132,20 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                         "Variant initial stock",
                         newVariantId));
                 }
+            }
+        }
+
+        if (!product.HasVariants && simpleInv is { OnHand: > 0 })
+        {
+            _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateManualAdjustment(
+                Guid.NewGuid(), storeId, product.Id, -simpleInv.OnHand, actorUserId, nowUtc,
+                "Stock reclassified from simple product during variant conversion"));
+
+            foreach (var (variantId, quantity) in conversionStockAllocations)
+            {
+                _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateManualAdjustment(
+                    Guid.NewGuid(), storeId, product.Id, quantity, actorUserId, nowUtc,
+                    "Stock reclassified to variant during product conversion", variantId));
             }
         }
 

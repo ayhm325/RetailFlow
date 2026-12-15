@@ -136,11 +136,12 @@ export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPage
         onGalleryIndexChange={setGalleryIndex}
         onClose={() => setDetail(null)}
         onAddToCart={addToCart}
+        onOpenProduct={productId => onNavigate(`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`)}
         isAdding={Boolean(detail && addingId === detail.id)}
         isAr={isAr}
         locale={locale}
         isSaved={Boolean(detail && saved.isSaved(detail.id))}
-        onToggleSaved={detail => saved.toggle({ id: detail.id, categoryId: detail.categoryId, categoryName: detail.categoryName, categorySlug: detail.categorySlug, name: detail.name, price: detail.price, currencyCode: detail.currencyCode, primaryImageUrl: [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)[0]?.imageUrl ?? null, isAvailable: detail.isAvailable })}
+        onToggleSaved={detail => saved.toggle({ id: detail.id, categoryId: detail.categoryId, categoryName: detail.categoryName, categorySlug: detail.categorySlug, name: detail.name, price: detail.price, currencyCode: detail.currencyCode, primaryImageUrl: [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)[0]?.imageUrl ?? null, isAvailable: detail.isAvailable, hasVariants: detail.hasVariants })}
       />
       {store?.storeName && <span className="sr-only">{store.storeName}</span>}
     </main>

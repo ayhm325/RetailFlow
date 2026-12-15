@@ -123,6 +123,14 @@ export function ProductDetailsPage({
     : quantity;
 
   const effectivePrice = selectedVariant ? selectedVariant.price : (detail?.price ?? 0);
+  const effectiveRegularPrice = hasVariants
+    ? selectedVariant?.compareAtPrice ?? null
+    : detail?.regularPrice ?? null;
+  const effectiveDiscountPercent = hasVariants
+    ? effectiveRegularPrice && effectiveRegularPrice > effectivePrice
+      ? ((effectiveRegularPrice - effectivePrice) / effectiveRegularPrice) * 100
+      : null
+    : detail?.discountPercent ?? null;
   const effectiveSku = selectedVariant ? (selectedVariant.sku ?? detail?.sku) : detail?.sku;
   const effectiveAvailable = hasVariants
     ? Boolean(selectedVariant && selectedVariant.inStock)
@@ -431,11 +439,11 @@ export function ProductDetailsPage({
                   <strong>{formatMoneyAmount(effectivePrice, locale, detail.currencyCode)}</strong>
                   <bdi dir="ltr">{detail.currencyCode}</bdi>
                 </div>
-                {typeof detail.regularPrice === 'number' && detail.regularPrice > detail.price && (
+                {typeof effectiveRegularPrice === 'number' && effectiveRegularPrice > effectivePrice && (
                   <div className="rf-product-detail-price-meta">
-                    <del>{formatMoneyAmount(detail.regularPrice, locale, detail.currencyCode)}</del>
-                    {typeof detail.discountPercent === 'number' && detail.discountPercent > 0 && <Badge variant="destructive">-{Math.round(detail.discountPercent)}%</Badge>}
-                    <span>{isAr ? 'وفّر' : 'You save'} {formatMoneyAmount(detail.regularPrice - detail.price, locale, detail.currencyCode)}</span>
+                    <del>{formatMoneyAmount(effectiveRegularPrice, locale, detail.currencyCode)}</del>
+                    {typeof effectiveDiscountPercent === 'number' && effectiveDiscountPercent > 0 && <Badge variant="destructive">-{Math.round(effectiveDiscountPercent)}%</Badge>}
+                    <span>{isAr ? 'وفّر' : 'You save'} {formatMoneyAmount(effectiveRegularPrice - effectivePrice, locale, detail.currencyCode)}</span>
                   </div>
                 )}
               </div>

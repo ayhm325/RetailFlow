@@ -361,6 +361,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Products", null, t =>
                         {
+                            t.HasTrigger("TR_Products_ProductSkuRegistry");
+                            t.UseSqlOutputClause(false);
                             t.HasCheckConstraint("CK_Products_CompareAtPrice_GreaterThanPrice", "[CompareAtPrice] IS NULL OR [CompareAtPrice] > [Price]");
 
                             t.HasCheckConstraint("CK_Products_Price_NonNegative", "[Price] >= 0");
@@ -549,6 +551,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ProductVariants", null, t =>
                         {
+                            t.HasTrigger("TR_ProductVariants_ProductSkuRegistry");
+                            t.UseSqlOutputClause(false);
                             t.HasCheckConstraint("CK_ProductVariants_Price_NonNegative", "[Price] IS NULL OR [Price] >= 0");
 
                             t.HasCheckConstraint("CK_ProductVariants_SortOrder_NonNegative", "[SortOrder] >= 0");

@@ -107,8 +107,12 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             products = products.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
-        var min = await products.Select(p => (decimal?)p.Price).MinAsync(cancellationToken) ?? 0m;
-        var max = await products.Select(p => (decimal?)p.Price).MaxAsync(cancellationToken) ?? 0m;
+        var simplePrices = products.Where(p => !p.HasVariants).Select(p => (decimal?)p.Price);
+        var variantPrices = products.Where(p => p.HasVariants)
+            .SelectMany(p => p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)));
+        var allPrices = simplePrices.Concat(variantPrices);
+        var min = await allPrices.MinAsync(cancellationToken) ?? 0m;
+        var max = await allPrices.MaxAsync(cancellationToken) ?? 0m;
         var inStock = await products.CountAsync(
             p => p.HasVariants
                 ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
@@ -169,8 +173,15 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                     specification.ProductId == p.Id && (specification.Name.Contains(search) || specification.Value.Contains(search))));
         }
 
-        if (query.MinPrice.HasValue) productsQuery = productsQuery.Where(p => p.Price >= query.MinPrice.Value);
-        if (query.MaxPrice.HasValue) productsQuery = productsQuery.Where(p => p.Price <= query.MaxPrice.Value);
+        if (query.MinPrice.HasValue || query.MaxPrice.HasValue)
+        {
+            productsQuery = productsQuery.Where(p => p.HasVariants
+                ? p.Variants.Any(v => v.IsActive &&
+                    (!query.MinPrice.HasValue || (v.Price ?? p.Price) >= query.MinPrice.Value) &&
+                    (!query.MaxPrice.HasValue || (v.Price ?? p.Price) <= query.MaxPrice.Value))
+                : (!query.MinPrice.HasValue || p.Price >= query.MinPrice.Value) &&
+                  (!query.MaxPrice.HasValue || p.Price <= query.MaxPrice.Value));
+        }
         if (query.InStock.HasValue)
             productsQuery = query.InStock.Value
                 ? productsQuery.Where(p => p.HasVariants
@@ -179,8 +190,12 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                 : productsQuery.Where(p => p.HasVariants
                     ? !p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
                     : !p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved));
-        if (query.OnSale == true) productsQuery = productsQuery.Where(p => p.CompareAtPrice != null && p.CompareAtPrice > p.Price);
-        if (query.OnSale == false) productsQuery = productsQuery.Where(p => p.CompareAtPrice == null);
+        if (query.OnSale == true) productsQuery = productsQuery.Where(p => p.HasVariants
+            ? p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue) && p.CompareAtPrice > p.Price
+            : p.CompareAtPrice != null && p.CompareAtPrice > p.Price);
+        if (query.OnSale == false) productsQuery = productsQuery.Where(p => p.HasVariants
+            ? !p.Variants.Any(v => v.IsActive) || p.Variants.Any(v => v.IsActive && v.Price.HasValue) || p.CompareAtPrice == null || p.CompareAtPrice <= p.Price
+            : p.CompareAtPrice == null);
         if (query.FeaturedOnly == true) productsQuery = productsQuery.Where(p => p.IsFeatured);
         if (!string.IsNullOrWhiteSpace(query.BrandSlug))
             productsQuery = productsQuery.Where(p => p.Brand != null && p.Brand.IsActive && p.Brand.Slug == query.BrandSlug);
@@ -196,12 +211,18 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         var totalCount = await productsQuery.CountAsync(cancellationToken);
         IOrderedQueryable<Product> orderedQuery = query.Sort switch
         {
-            CatalogSortOption.PriceAsc => productsQuery.OrderBy(p => p.Price).ThenBy(p => p.Id),
-            CatalogSortOption.PriceDesc => productsQuery.OrderByDescending(p => p.Price).ThenBy(p => p.Id),
+            CatalogSortOption.PriceAsc => productsQuery.OrderBy(p => p.HasVariants
+                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).Min() ?? p.Price
+                : p.Price).ThenBy(p => p.Id),
+            CatalogSortOption.PriceDesc => productsQuery.OrderByDescending(p => p.HasVariants
+                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).Min() ?? p.Price
+                : p.Price).ThenBy(p => p.Id),
             CatalogSortOption.NameAsc => productsQuery.OrderBy(p => p.Name).ThenBy(p => p.Id),
             CatalogSortOption.NameDesc => productsQuery.OrderByDescending(p => p.Name).ThenBy(p => p.Id),
-            CatalogSortOption.Discount => productsQuery.OrderByDescending(p => p.CompareAtPrice.HasValue
-                ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m).ThenBy(p => p.Id),
+            CatalogSortOption.Discount => productsQuery.OrderByDescending(p => p.HasVariants
+                ? (p.CompareAtPrice.HasValue && p.CompareAtPrice > p.Price && p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue)
+                    ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m)
+                : p.CompareAtPrice.HasValue ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m).ThenBy(p => p.Id),
             CatalogSortOption.Popular => productsQuery.OrderByDescending(p => _dbContext.OrderItems
                 .Where(item => item.StoreId == store.StoreId && item.ProductId == p.Id).Sum(item => (int?)item.Quantity) ?? 0)
                 .ThenByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id),
@@ -213,7 +234,10 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             ? []
             : await orderedQuery.Skip((int)skipLong).Take(query.PageSize)
                 .Select(p => new CatalogProductSummaryDto(
-                    p.Id, p.CategoryId, p.Category!.Name, p.Category.Slug, p.Name, p.Price,
+                    p.Id, p.CategoryId, p.Category!.Name, p.Category.Slug, p.Name,
+                    p.HasVariants
+                        ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).Min() ?? p.Price
+                        : p.Price,
                     store.CurrencyCode,
                     p.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(i => i.ImageUrl).FirstOrDefault(),
                     p.HasVariants
@@ -221,8 +245,13 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                         : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved),
                     p.Brand != null && p.Brand.IsActive ? p.Brand.Name : null,
                     p.Brand != null && p.Brand.IsActive ? p.Brand.Slug : null,
-                    p.CompareAtPrice,
-                    p.CompareAtPrice.HasValue ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m : null,
+                    !p.HasVariants || (p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue))
+                        ? p.CompareAtPrice
+                        : null,
+                    (!p.HasVariants || (p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue))) &&
+                        p.CompareAtPrice.HasValue && p.CompareAtPrice > p.Price
+                        ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m
+                        : null,
                     p.CreatedAtUtc,
                     p.Description,
                     p.IsFeatured,
@@ -253,7 +282,9 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                 p.Brand != null && p.Brand.IsActive ? p.Brand.Name : null,
                 p.Brand != null && p.Brand.IsActive ? p.Brand.Slug : null,
                 p.CompareAtPrice,
-                p.CompareAtPrice.HasValue ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m : null,
+                p.CompareAtPrice.HasValue && p.CompareAtPrice > p.Price
+                    ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m
+                    : null,
                 p.Warranty,
                 null,
                 p.IsFeatured,
@@ -306,7 +337,9 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                 v.CombinationKey,
                 v.OptionSummary,
                 effectivePrice,
-                product.RegularPrice.HasValue && product.RegularPrice.Value > effectivePrice ? product.RegularPrice.Value : null,
+                v.Price is null && product.RegularPrice.HasValue && product.RegularPrice.Value > effectivePrice
+                    ? product.RegularPrice.Value
+                    : null,
                 v.IsActive,
                 availableQty > 0,
                 availableQty,
@@ -324,6 +357,9 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
 
         return product with
         {
+            Price = publicVariants.Count > 0 ? publicVariants.Min(v => v.Price) : product.Price,
+            RegularPrice = null,
+            DiscountPercent = null,
             SpecificationGroups = groups,
             Options = publicOptions,
             Variants = publicVariants

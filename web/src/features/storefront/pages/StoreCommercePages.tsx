@@ -468,6 +468,7 @@ function ProductArchive({
         onGalleryIndexChange={setQuickViewGalleryIndex}
         onClose={() => setQuickViewDetail(null)}
         onAddToCart={addToCart}
+        onOpenProduct={productId => onNavigate(`${basePath}/products/${encodeURIComponent(productId)}`)}
         isAdding={Boolean(quickViewDetail && addingId === quickViewDetail.id)}
         isAr={isAr}
         locale={locale}
