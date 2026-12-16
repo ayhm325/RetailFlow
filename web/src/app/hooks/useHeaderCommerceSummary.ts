@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AuthenticatedUserDto } from '@/api/contracts';
+import { AppRole, type AuthenticatedUserDto } from '@/api/contracts';
 import { customerApi } from '@/api/endpoints';
 import { readComparedProducts, COMPARE_PRODUCTS_UPDATED_EVENT, readSavedProducts } from '@/features/storefront';
 import { readGuestCart, GUEST_CART_UPDATED_EVENT } from '@/features/cart';
@@ -22,7 +22,7 @@ export function useHeaderCommerceSummary(input: {
   const { slug, user, isMerchant, currencyCode } = input;
   const fallbackCurrency = currencyCode ?? 'JOD';
 
-  const [savedCount, setSavedCount] = useState(() => slug && !isMerchant ? readSavedProducts(slug).length : 0);
+  const [savedCount, setSavedCount] = useState(() => slug && !isMerchant ? readSavedProducts(slug, user).length : 0);
   const [compareCount, setCompareCount] = useState(() => slug && !isMerchant ? readComparedProducts(slug).length : 0);
   const [cartCount, setCartCount] = useState(() =>
     slug && !user && !isMerchant
@@ -39,15 +39,29 @@ export function useHeaderCommerceSummary(input: {
       return;
     }
 
-    const update = () => setSavedCount(readSavedProducts(slug).length);
+    const update = () => setSavedCount(readSavedProducts(slug, user).length);
     update();
     window.addEventListener('storage', update);
     window.addEventListener('retailflow:saved-products-updated', update);
+
+    let controller: AbortController | null = null;
+    if (user?.role === AppRole.Customer) {
+      controller = new AbortController();
+      customerApi.getSavedProducts(slug, controller.signal)
+        .then(items => {
+          if (!controller?.signal.aborted) {
+            setSavedCount(items.length);
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
+      controller?.abort();
       window.removeEventListener('storage', update);
       window.removeEventListener('retailflow:saved-products-updated', update);
     };
-  }, [slug, isMerchant]);
+  }, [slug, isMerchant, user]);
 
   useEffect(() => {
     if (!slug || isMerchant) {

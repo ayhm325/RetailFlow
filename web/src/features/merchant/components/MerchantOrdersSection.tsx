@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { RefreshCw, Search, ShoppingCart, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Printer, RefreshCw, Search, ShoppingCart, X } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   DeliveryFailureReasonCode,
@@ -10,7 +10,12 @@ import {
   type OrderDto,
   type PagedOrdersResponse,
 } from '@/api/contracts';
-import { merchantApi, type MerchantOrdersFilterParams } from '@/api/endpoints';
+import {
+  merchantApi,
+  type MerchantOrderSortDirection,
+  type MerchantOrderSortField,
+  type MerchantOrdersFilterParams,
+} from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -52,8 +57,10 @@ import { MerchantPagination } from './shared/MerchantPagination';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
 import { useCompactViewport } from './use-compact-viewport';
 import { MerchantOrderActions } from './orders/MerchantOrderActions';
+import { MerchantOrderBatchPrintDialog } from './orders/MerchantOrderBatchPrintDialog';
 import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
 import { MerchantOrderMutationDialogs } from './orders/MerchantOrderMutationDialogs';
+import { MerchantSavedOrderViewsBar } from './orders/MerchantSavedOrderViewsBar';
 import {
   localDateRangeToUtcParams,
   parseOrdersSearchParams,
@@ -97,6 +104,8 @@ export function MerchantOrdersSection({
     hasPendingDisposition: pendingDispositionFilter,
     fromDate,
     toDate,
+    sortBy,
+    sortDir,
     page,
   } = filterState;
 
@@ -115,14 +124,23 @@ export function MerchantOrdersSection({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    // Sanitize legacy `?q=` query parameters immediately via replaceState (DEC-007 / ORD-003).
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('q')) {
+      syncUrlSearchParams(serializeOrdersSearchParams(filterState), true);
+    }
     const onPopState = () => {
+      const popParams = new URLSearchParams(window.location.search);
       const parsed = parseOrdersSearchParams(window.location.search, initialSearchQuery ?? '');
+      if (popParams.has('q')) {
+        syncUrlSearchParams(serializeOrdersSearchParams(parsed), true);
+      }
       setFilterState(parsed);
       setSearchInput(parsed.q);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [initialSearchQuery]);
+  }, [initialSearchQuery]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!fromDate && !toDate) return;
@@ -149,6 +167,8 @@ export function MerchantOrdersSection({
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
+  const hasCustomSort = sortBy !== 'createdAt' || sortDir !== 'desc';
+
   const hasActiveFilters =
     appliedQuery.trim().length > 0 ||
     orderStatusFilter !== 'all' ||
@@ -157,11 +177,65 @@ export function MerchantOrdersSection({
     paymentStatusFilter !== 'all' ||
     pendingDispositionFilter !== 'all' ||
     fromDate.length > 0 ||
-    toDate.length > 0;
+    toDate.length > 0 ||
+    hasCustomSort;
 
-  const queryKey = `${slug}:${page}:${appliedQuery}:${orderStatusFilter}:${fulfillmentStatusFilter}:${fulfillmentModeFilter}:${paymentStatusFilter}:${pendingDispositionFilter}:${fromDate}:${toDate}:${storeTimeZoneId}:${reloadTick}`;
+  const queryKey = `${slug}:${page}:${appliedQuery}:${orderStatusFilter}:${fulfillmentStatusFilter}:${fulfillmentModeFilter}:${paymentStatusFilter}:${pendingDispositionFilter}:${fromDate}:${toDate}:${sortBy}:${sortDir}:${storeTimeZoneId}:${reloadTick}`;
   const loading = !dateRangeInvalid && settledKey !== queryKey;
   const activeLoadError = settledKey === queryKey ? loadError : null;
+
+  // Non-mutating bulk order selection (ORD-016 / DEC-012 Option A)
+  const [selectedOrderMap, setSelectedOrderMap] = useState<Record<string, OrderDto>>({});
+  const [batchPrintOpen, setBatchPrintOpen] = useState(false);
+
+  const selectionScopeKey = `${slug}:${appliedQuery}:${orderStatusFilter}:${fulfillmentStatusFilter}:${fulfillmentModeFilter}:${paymentStatusFilter}:${pendingDispositionFilter}:${fromDate}:${toDate}:${sortBy}:${sortDir}`;
+  const [prevSelectionScopeKey, setPrevSelectionScopeKey] = useState(selectionScopeKey);
+  if (selectionScopeKey !== prevSelectionScopeKey) {
+    setPrevSelectionScopeKey(selectionScopeKey);
+    setSelectedOrderMap({});
+    setBatchPrintOpen(false);
+  }
+
+  const visibleOrders = useMemo(() => ordersPage?.items ?? [], [ordersPage]);
+  const selectedOrders = Object.values(selectedOrderMap);
+  const allVisibleSelected =
+    visibleOrders.length > 0 && visibleOrders.every(o => Boolean(selectedOrderMap[o.id]));
+  const someVisibleSelected =
+    visibleOrders.some(o => Boolean(selectedOrderMap[o.id])) && !allVisibleSelected;
+
+  const toggleOrderSelection = useCallback((order: OrderDto) => {
+    setSelectedOrderMap(prev => {
+      if (prev[order.id]) {
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      }
+      return { ...prev, [order.id]: order };
+    });
+  }, []);
+
+  const toggleSelectAllVisible = useCallback(() => {
+    setSelectedOrderMap(prev => {
+      if (visibleOrders.length === 0) return prev;
+      const allSelected = visibleOrders.every(o => Boolean(prev[o.id]));
+      const next = { ...prev };
+      if (allSelected) {
+        for (const order of visibleOrders) {
+          delete next[order.id];
+        }
+      } else {
+        for (const order of visibleOrders) {
+          next[order.id] = order;
+        }
+      }
+      return next;
+    });
+  }, [visibleOrders]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedOrderMap({});
+    setBatchPrintOpen(false);
+  }, []);
 
   // Track in-flight order IDs to prevent duplicate submissions
   const [busyOrderIds, setBusyOrderIds] = useState<Record<string, boolean>>({});
@@ -219,6 +293,8 @@ export function MerchantOrdersSection({
           fromUtc,
           toUtc,
           q: appliedQuery.trim() || undefined,
+          sortBy: hasCustomSort ? sortBy : undefined,
+          sortDir: hasCustomSort ? sortDir : undefined,
         }
       : undefined;
 
@@ -231,6 +307,19 @@ export function MerchantOrdersSection({
       .then(res => {
         if (ignore || controller.signal.aborted) return;
         setOrdersPage(res);
+        setSelectedOrderMap(prev => {
+          const keys = Object.keys(prev);
+          if (keys.length === 0) return prev;
+          let changed = false;
+          const next = { ...prev };
+          for (const item of res.items) {
+            if (next[item.id] && next[item.id] !== item) {
+              next[item.id] = item;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
         setLoadError(null);
         setRefreshFailedAfterConflict(false);
         setSettledKey(queryKey);
@@ -257,6 +346,9 @@ export function MerchantOrdersSection({
     pendingDispositionFilter,
     fromDate,
     toDate,
+    sortBy,
+    sortDir,
+    hasCustomSort,
     storeTimeZoneId,
     dateRangeInvalid,
     appliedQuery,
@@ -272,6 +364,7 @@ export function MerchantOrdersSection({
         : prev
     );
     setDetailsOrder(prev => (prev && prev.id === updated.id ? updated : prev));
+    setSelectedOrderMap(prev => (prev[updated.id] ? { ...prev, [updated.id]: updated } : prev));
   }, []);
 
   const refreshOrdersAfterConflict = useCallback(async () => {
@@ -562,6 +655,24 @@ export function MerchantOrdersSection({
     />
   );
 
+  const applySavedViewDefinition = useCallback(
+    (patch: Omit<MerchantOrdersFilterState, 'q' | 'page'>) => {
+      updateFilterState(prev => ({
+        ...prev,
+        ...patch,
+        page: 1,
+      }));
+    },
+    [updateFilterState]
+  );
+
+  const hasExplicitUrlParams = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    params.delete('q');
+    return Array.from(params.keys()).length > 0;
+  }, []);
+
   const resetAllFilters = useCallback(() => {
     setSearchInput('');
     updateFilterState(() => ({
@@ -573,6 +684,8 @@ export function MerchantOrdersSection({
       hasPendingDisposition: 'all',
       fromDate: '',
       toDate: '',
+      sortBy: 'createdAt',
+      sortDir: 'desc',
       page: 1,
     }));
   }, [updateFilterState]);
@@ -679,6 +792,15 @@ export function MerchantOrdersSection({
         <CardContent className="space-y-4 pt-6">
           {/* Quick Triage Filter Bar + Server-Side Search & Filter Grid */}
           <div className="space-y-3 px-4 sm:px-6">
+            <MerchantSavedOrderViewsBar
+              slug={slug}
+              isAr={isAr}
+              filterState={filterState}
+              hasExplicitUrlParams={hasExplicitUrlParams}
+              onApplyDefinition={applySavedViewDefinition}
+              onResetToAllOrders={resetAllFilters}
+              onConflictError={err => setConflictError(err)}
+            />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div
                 role="group"
@@ -779,20 +901,7 @@ export function MerchantOrdersSection({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => {
-                    setSearchInput('');
-                    updateFilterState(() => ({
-                      q: '',
-                      orderStatus: 'all',
-                      fulfillmentStatus: 'all',
-                      fulfillmentMode: 'all',
-                      paymentStatus: 'all',
-                      hasPendingDisposition: 'all',
-                      fromDate: '',
-                      toDate: '',
-                      page: 1,
-                    }));
-                  }}
+                  onClick={resetAllFilters}
                 >
                   <X className="size-3.5" aria-hidden="true" />
                   <span>{isAr ? 'مسح' : 'Clear'}</span>
@@ -940,12 +1049,82 @@ export function MerchantOrdersSection({
                 <option value="true">{isAr ? 'بانتظار تسوية المخزون' : 'Pending Disposition'}</option>
                 <option value="false">{isAr ? 'بدون تسوية معلقة' : 'No Pending Disposition'}</option>
               </select>
+
+              <select
+                aria-label={isAr ? 'ترتيب الطلبات حسب' : 'Sort orders by'}
+                value={sortBy}
+                onChange={e =>
+                  updateFilterState(prev => ({
+                    ...prev,
+                    sortBy: e.target.value as MerchantOrderSortField,
+                    page: 1,
+                  }))
+                }
+                className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+              >
+                <option value="createdAt">{isAr ? 'تاريخ الإنشاء' : 'Sort: Created Date'}</option>
+                <option value="orderNumber">{isAr ? 'رقم الطلب' : 'Sort: Order Number'}</option>
+                <option value="total">{isAr ? 'إجمالي الطلب' : 'Sort: Order Total'}</option>
+                <option value="orderStatus">{isAr ? 'حالة الطلب' : 'Sort: Order Status'}</option>
+                <option value="fulfillmentStatus">{isAr ? 'حالة التجهيز' : 'Sort: Fulfillment Status'}</option>
+                <option value="paymentStatus">{isAr ? 'حالة الدفع' : 'Sort: Payment Status'}</option>
+              </select>
+
+              <select
+                aria-label={isAr ? 'اتجاه الترتيب' : 'Sort direction'}
+                value={sortDir}
+                onChange={e =>
+                  updateFilterState(prev => ({
+                    ...prev,
+                    sortDir: e.target.value as MerchantOrderSortDirection,
+                    page: 1,
+                  }))
+                }
+                className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+              >
+                <option value="desc">{isAr ? 'تنازلي' : 'Descending'}</option>
+                <option value="asc">{isAr ? 'تصاعدي' : 'Ascending'}</option>
+              </select>
             </div>
 
             <MerchantActiveFilterChips
               chips={activeFilterChips}
               onClearAll={resetAllFilters}
             />
+
+            {selectedOrders.length > 0 && (
+              <div
+                role="region"
+                aria-label={isAr ? 'الطلبات المحددة' : 'Selected orders'}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-primary/30 bg-primary/10 px-3 py-2 text-xs"
+              >
+                <span className="font-semibold text-foreground">
+                  {isAr
+                    ? `تم تحديد ${formatNumber(selectedOrders.length, locale)} طلب`
+                    : `${formatNumber(selectedOrders.length, locale)} selected`}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setBatchPrintOpen(true)}
+                  >
+                    <Printer className="size-3.5" aria-hidden="true" />
+                    <span>{isAr ? 'طباعة بوالص التجهيز' : 'Print Packing Slips'}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={clearSelection}
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                    <span>{isAr ? 'إلغاء التحديد' : 'Clear selection'}</span>
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
           {dateRangeInvalid && (
@@ -1015,6 +1194,18 @@ export function MerchantOrdersSection({
                   </TableCaption>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-10 px-2.5">
+                        <input
+                          type="checkbox"
+                          aria-label={isAr ? 'تحديد جميع طلبات الصفحة' : 'Select all orders on page'}
+                          checked={allVisibleSelected}
+                          ref={el => {
+                            if (el) el.indeterminate = someVisibleSelected;
+                          }}
+                          onChange={toggleSelectAllVisible}
+                          className="size-4 cursor-pointer rounded border-input accent-primary"
+                        />
+                      </TableHead>
                       <TableHead className="px-2.5">{isAr ? 'رقم الطلب' : 'Order #'}</TableHead>
                       <TableHead className="px-2.5">{isAr ? 'التاريخ والعميل' : 'Date & Customer'}</TableHead>
                       <TableHead className="px-2.5">{isAr ? 'التسليم' : 'Fulfillment Mode'}</TableHead>
@@ -1034,6 +1225,19 @@ export function MerchantOrdersSection({
 
                       return (
                         <TableRow key={order.id}>
+                          <TableCell className="w-10 px-2.5">
+                            <input
+                              type="checkbox"
+                              aria-label={
+                                isAr
+                                  ? `تحديد الطلب ${order.orderNumber}`
+                                  : `Select order ${order.orderNumber}`
+                              }
+                              checked={Boolean(selectedOrderMap[order.id])}
+                              onChange={() => toggleOrderSelection(order)}
+                              className="size-4 cursor-pointer rounded border-input accent-primary"
+                            />
+                          </TableCell>
                           <TableCell className="px-2.5 font-mono text-xs font-semibold">
                             <bdi dir="ltr">{order.orderNumber}</bdi>
                           </TableCell>
@@ -1100,7 +1304,18 @@ export function MerchantOrdersSection({
                       className="rounded-[var(--radius-card)] border border-border bg-well/40 p-4 space-y-3"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            aria-label={
+                              isAr
+                                ? `تحديد الطلب ${order.orderNumber}`
+                                : `Select order ${order.orderNumber}`
+                            }
+                            checked={Boolean(selectedOrderMap[order.id])}
+                            onChange={() => toggleOrderSelection(order)}
+                            className="size-4 cursor-pointer rounded border-input accent-primary"
+                          />
                           <div className="font-mono text-sm font-bold text-foreground">
                             <bdi dir="ltr">{order.orderNumber}</bdi>
                           </div>
@@ -1217,6 +1432,14 @@ export function MerchantOrdersSection({
             })
             .catch(() => {});
         }}
+      />
+      <MerchantOrderBatchPrintDialog
+        slug={slug}
+        orders={selectedOrders}
+        open={batchPrintOpen}
+        isAr={isAr}
+        locale={locale}
+        onClose={() => setBatchPrintOpen(false)}
       />
     </div>
   );

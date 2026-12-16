@@ -668,20 +668,17 @@ export function AppHeader({
                           </div>
                           <div className="rf-profile-menu__items">
                             <button type="button" role="menuitem" onClick={() => { closeFloatingUi(); onNavigate(`${basePath}/account`); }}>
-                              {isAr ? 'حسابي' : 'Account'}
+                              <CircleUserRound className="size-4" aria-hidden="true" />
+                              <span>{isAr ? 'حسابي' : 'Account'}</span>
                             </button>
                             <button type="button" role="menuitem" onClick={() => { closeFloatingUi(); onNavigate(`${basePath}/orders`); }}>
-                              {isAr ? 'طلباتي' : 'Orders'}
-                            </button>
-                            <button type="button" role="menuitem" onClick={() => { closeFloatingUi(); onNavigate(`${basePath}/account?tab=profile`); }}>
-                              {isAr ? 'الملف الشخصي' : 'Profile'}
-                            </button>
-                            <button type="button" role="menuitem" onClick={() => { closeFloatingUi(); onNavigate(`${basePath}/account?tab=security`); }}>
-                              {isAr ? 'الأمان' : 'Security'}
+                              <ShoppingBag className="size-4" aria-hidden="true" />
+                              <span>{isAr ? 'طلباتي' : 'Orders'}</span>
                             </button>
                             {onLogout && (
                               <button type="button" role="menuitem" className="rf-profile-menu__logout" onClick={() => { closeFloatingUi(); onLogout(); }}>
-                                {isAr ? 'تسجيل الخروج' : 'Log out'}
+                                <LogOut className="size-4" aria-hidden="true" />
+                                <span>{isAr ? 'تسجيل الخروج' : 'Log out'}</span>
                               </button>
                             )}
                           </div>

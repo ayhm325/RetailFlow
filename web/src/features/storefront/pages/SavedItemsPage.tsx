@@ -25,7 +25,7 @@ interface SavedItemsPageProps {
 
 export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPageProps) {
   const { isAr, locale } = useAppPreferences();
-  const saved = useSavedProducts(slug);
+  const saved = useSavedProducts(slug, user);
   const [detail, setDetail] = useState<CatalogProductDetailsDto | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [addingId, setAddingId] = useState<string | null>(null);
@@ -124,6 +124,8 @@ export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPage
                 onOpenPage={productId => onNavigate(`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`)}
                 productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`}
                 onAddToCart={addToCart}
+                newProductBadgeDays={store?.newProductBadgeDays}
+                minDiscountBadgePercent={store?.minDiscountBadgePercent}
               />
             ))}
           </div>

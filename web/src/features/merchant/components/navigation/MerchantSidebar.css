@@ -322,6 +322,11 @@
   display: flex;
 }
 
+.rf-drawer-content .rf-sidebar {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
 @media (max-width: 767px) {
   .rf-sidebar-desktop-only {
     display: none;

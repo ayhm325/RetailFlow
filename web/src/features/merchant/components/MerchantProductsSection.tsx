@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Package, Plus, RefreshCw, Search, SearchX, X } from 'lucide-react';
+import { Download, Package, Plus, RefreshCw, Search, SearchX, X } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import {
+  BulkCatalogStateTarget,
   MerchantProductAvailabilityFilter,
   ProductStatus,
   type MerchantCategoryDto,
@@ -153,6 +154,90 @@ export function MerchantProductsSection({
   const activeLoadError = settledKey === queryKey ? loadError : null;
 
   const [busyProductIds, setBusyProductIds] = useState<Record<string, boolean>>({});
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
+
+  const visibleProducts = productsPage?.items ?? [];
+  const allVisibleSelected =
+    visibleProducts.length > 0 && visibleProducts.every(p => selectedProductIds.has(p.id));
+  const someVisibleSelected =
+    visibleProducts.some(p => selectedProductIds.has(p.id)) && !allVisibleSelected;
+
+  const toggleProductSelection = (productId: string) => {
+    setSelectedProductIds(prev => {
+      const next = new Set(prev);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+  };
+
+  const toggleAllVisibleProducts = () => {
+    if (allVisibleSelected) {
+      setSelectedProductIds(new Set());
+    } else {
+      setSelectedProductIds(new Set(visibleProducts.map(p => p.id)));
+    }
+  };
+
+  const handleBulkState = async (targetState: BulkCatalogStateTarget) => {
+    const selected = visibleProducts.filter(p => selectedProductIds.has(p.id));
+    if (selected.length === 0 || bulkBusy) return;
+    setBulkBusy(true);
+    setMutationError(null);
+    setConflictError(null);
+    setNotice(null);
+    try {
+      const res = await merchantApi.bulkUpdateProductState(slug, {
+        targetState,
+        items: selected.map(p => ({ productId: p.id, expectedVersion: p.productVersion })),
+      });
+      setSelectedProductIds(new Set());
+      await refreshSingleOrPage();
+      setNotice(
+        isAr
+          ? `تم تحديث ${res.succeededCount} منتج(ات)${res.failedCount > 0 ? `، وتعذر تحديث ${res.failedCount} بسبب تعارض أو انتقال غير صالح.` : '.'}`
+          : `Updated ${res.succeededCount} product(s)${res.failedCount > 0 ? `; ${res.failedCount} failed due to concurrency or invalid transition.` : '.'}`
+      );
+    } catch (err) {
+      setMutationError(toApiError(err, 'Bulk product update failed'));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    if (exportingCsv) return;
+    setExportingCsv(true);
+    setMutationError(null);
+    try {
+      const blob = await merchantApi.exportProductsCsv(slug, {
+        status: statusFilter !== 'all' ? (Number(statusFilter) as ProductStatus) : undefined,
+        categoryId: categoryFilter !== 'all' ? categoryFilter : undefined,
+        brandId: brandFilter !== 'all' ? brandFilter : undefined,
+        availabilityStatus:
+          availabilityFilter !== 'all'
+            ? (Number(availabilityFilter) as MerchantProductAvailabilityFilter)
+            : undefined,
+        hasReservations:
+          hasReservationsFilter === 'all' ? undefined : hasReservationsFilter === 'true',
+        q: appliedQuery.trim() || undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'products-export.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setMutationError(toApiError(err, 'Failed to export products CSV'));
+    } finally {
+      setExportingCsv(false);
+    }
+  };
   const [variantsTarget, setVariantsTarget] = useState<MerchantProductDto | null>(null);
 
   // Create / Edit Product Dialog State
@@ -859,6 +944,16 @@ export function MerchantProductsSection({
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
 
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleExportCsv()}
+              disabled={exportingCsv}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              <span>{isAr ? 'تصدير CSV' : 'Export CSV'}</span>
+            </Button>
+
             <Button size="sm" effect="specular" onClick={openCreateModal}>
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'منتج جديد' : 'New Product'}</span>
@@ -1066,14 +1161,71 @@ export function MerchantProductsSection({
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
 
+              {selectedProductIds.size > 0 && (
+                <div
+                  role="region"
+                  aria-label={isAr ? 'إجراءات جماعية للمنتجات' : 'Bulk product actions'}
+                  className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-primary/30 bg-primary/5 px-3 py-2 sm:mx-6"
+                >
+                  <span className="text-xs font-semibold text-foreground">
+                    {isAr ? `${selectedProductIds.size} محدد` : `${selectedProductIds.size} selected`}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkState(BulkCatalogStateTarget.Publish)}
+                    >
+                      {isAr ? 'نشر المحدد' : 'Bulk Publish'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkState(BulkCatalogStateTarget.Draft)}
+                    >
+                      {isAr ? 'تحويل لمسودة' : 'Bulk Draft'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkState(BulkCatalogStateTarget.Archive)}
+                    >
+                      {isAr ? 'أرشفة المحدد' : 'Bulk Archive'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={bulkBusy}
+                      onClick={() => setSelectedProductIds(new Set())}
+                    >
+                      {isAr ? 'إلغاء التحديد' : 'Clear'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {!isCompactViewport ? (
-                <div>
+                <div className="w-full min-w-0 overflow-x-auto">
                   <Table>
                   <TableCaption className="sr-only">
                     {isAr ? 'جدول المنتجات والمخزون' : 'Products and inventory table'}
                   </TableCaption>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-10">
+                        <input
+                          type="checkbox"
+                          aria-label={isAr ? 'تحديد جميع المنتجات في الصفحة' : 'Select all products on page'}
+                          checked={allVisibleSelected}
+                          ref={el => {
+                            if (el) el.indeterminate = someVisibleSelected;
+                          }}
+                          onChange={toggleAllVisibleProducts}
+                        />
+                      </TableHead>
                       <TableHead className="w-12">#</TableHead>
                       <TableHead>{isAr ? 'المنتج' : 'Product'}</TableHead>
                       <TableHead>SKU</TableHead>
@@ -1094,6 +1246,14 @@ export function MerchantProductsSection({
 
                       return (
                         <TableRow key={product.id}>
+                          <TableCell>
+                            <input
+                              type="checkbox"
+                              aria-label={isAr ? `تحديد المنتج ${product.name}` : `Select product ${product.name}`}
+                              checked={selectedProductIds.has(product.id)}
+                              onChange={() => toggleProductSelection(product.id)}
+                            />
+                          </TableCell>
                           <TableCell className="text-xs font-medium text-muted-foreground tabular-nums">
                             {formatNumber(rowNumber, locale)}
                           </TableCell>
@@ -1148,7 +1308,15 @@ export function MerchantProductsSection({
                       className="rounded-[var(--radius-card)] border border-border bg-well/40 p-4 space-y-3"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <input
+                            type="checkbox"
+                            className="mt-1"
+                            aria-label={isAr ? `تحديد المنتج ${product.name}` : `Select product ${product.name}`}
+                            checked={selectedProductIds.has(product.id)}
+                            onChange={() => toggleProductSelection(product.id)}
+                          />
+                          <div className="min-w-0">
                           <div className="font-semibold text-foreground">
                             <span className="me-1.5 text-xs font-medium text-muted-foreground tabular-nums">
                               #{formatNumber(rowNumber, locale)}
@@ -1163,6 +1331,7 @@ export function MerchantProductsSection({
                               </span>
                             )}
                           </div>
+                        </div>
                         </div>
                         <MerchantStatusBadge domain="product" state={product.status} />
                       </div>

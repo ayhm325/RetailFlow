@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Banknote, CheckCircle2, Lock, PlusCircle, RefreshCw } from 'lucide-react';
+import type { ApiError } from '@/api/client';
+import {
+  CashSessionStatus,
+  CodLedgerEntryType,
+  type CashReconciliationSessionDto,
+  type CodLedgerEntryDto,
+  type FinancialOverviewDto,
+} from '@/api/contracts';
+import { merchantApi } from '@/api/endpoints';
+import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useAppPreferences } from '@/lib/app-preferences';
+import { formatMoneyAmount } from '@/lib/format';
+import { isAbortError, toApiError } from './merchant-labels';
+import { MerchantEmptyState } from './shared/MerchantEmptyState';
+
+interface MerchantFinanceSectionProps {
+  slug: string;
+}
+
+export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
+  const { isAr, locale } = useAppPreferences();
+  const [overview, setOverview] = useState<FinancialOverviewDto | null>(null);
+  const [ledger, setLedger] = useState<CodLedgerEntryDto[]>([]);
+  const [sessions, setSessions] = useState<CashReconciliationSessionDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  const [closingSession, setClosingSession] = useState<CashReconciliationSessionDto | null>(null);
+  const [countedAmount, setCountedAmount] = useState('');
+  const [varianceReason, setVarianceReason] = useState('');
+  const [closeError, setCloseError] = useState<string | null>(null);
+
+  const loadFinance = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const [ov, led, ses] = await Promise.all([
+          merchantApi.getFinancialOverview(slug, signal),
+          merchantApi.getCodLedger(slug, { page: 1, pageSize: 20 }, signal),
+          merchantApi.getCashSessions(slug, 1, 20, signal),
+        ]);
+        if (signal?.aborted) return;
+        setOverview(ov);
+        setLedger(led.items);
+        setSessions(ses.items);
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) return;
+        setError(toApiError(err, 'Failed to load financial operations'));
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [slug]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) {
+        return loadFinance(controller.signal);
+      }
+      return undefined;
+    });
+    return () => controller.abort();
+  }, [loadFinance]);
+
+  const handleOpenSession = async () => {
+    setActionBusy(true);
+    setError(null);
+    try {
+      await merchantApi.openCashSession(slug, {});
+      await loadFinance();
+    } catch (err) {
+      setError(toApiError(err, 'Failed to open cash reconciliation session'));
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleCloseSession = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!closingSession) return;
+    const parsed = Number(countedAmount);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setCloseError(isAr ? 'أدخل مبلغاً صحيحاً غير سالب.' : 'Enter a valid non-negative amount.');
+      return;
+    }
+
+    const variance = parsed - closingSession.expectedAmount;
+    if (variance !== 0 && !varianceReason.trim()) {
+      setCloseError(
+        isAr
+          ? 'سبب الفرق إلزامي عند وجود فرق بين المبلغ المتوقع والمحصّل.'
+          : 'Variance reason is required when counted/remitted differs from expected.'
+      );
+      return;
+    }
+
+    setActionBusy(true);
+    setCloseError(null);
+    try {
+      await merchantApi.closeCashSession(
+        slug,
+        closingSession.id,
+        { countedRemittedAmount: parsed, varianceReason: varianceReason.trim() || undefined },
+        closingSession.version
+      );
+      setClosingSession(null);
+      await loadFinance();
+    } catch (err) {
+      const apiErr = toApiError(err, 'Failed to close session');
+      setCloseError(apiErr.detail || apiErr.message);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const currency = overview?.currencyCode ?? 'JOD';
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Banknote className="size-5 text-primary" aria-hidden="true" />
+              <span>{isAr ? 'العمليات المالية ومطابقة الدفع عند الاستلام' : 'Financial Operations & COD Reconciliation'}</span>
+            </CardTitle>
+            <CardDescription>
+              {isAr
+                ? 'سجل تحصيل COD غير قابل للتعديل، وجلسات الإغلاق اليومي والمطابقة.'
+                : 'Immutable COD collection ledger, corrective entries, and day-close cash reconciliation sessions.'}
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => void loadFinance()} disabled={loading}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={actionBusy || !overview || overview.unsettledCollectedAmount <= 0}
+              onClick={() => void handleOpenSession()}
+            >
+              <PlusCircle className="size-4" aria-hidden="true" />
+              <span>{isAr ? 'فتح جلسة مطابقة' : 'Open Reconciliation Session'}</span>
+            </Button>
+          </div>
+        </CardHeader>
+      </Card>
+
+      {error && (
+        <div className="space-y-2">
+          <ApiErrorBanner error={error} />
+          <Button type="button" size="sm" variant="outline" onClick={() => void loadFinance()}>
+            {isAr ? 'إعادة المحاولة' : 'Retry'}
+          </Button>
+        </div>
+      )}
+
+      {loading ? (
+        <Card>
+          <CardContent className="py-10 text-center text-sm text-muted-foreground" role="status">
+            {isAr ? 'جاري تحميل البيانات المالية...' : 'Loading financial operations...'}
+          </CardContent>
+        </Card>
+      ) : overview ? (
+        <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="pb-1">
+                <CardDescription>{isAr ? 'المتوقع تحصيله (COD غير محصل)' : 'Expected Uncollected COD'}</CardDescription>
+                <CardTitle className="text-xl">
+                  {formatMoneyAmount(overview.expectedCodUncollectedAmount, locale, currency)}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1">
+                <CardDescription>{isAr ? 'إجمالي سجل التحصيل الفعلي' : 'Ledger Collected Total'}</CardDescription>
+                <CardTitle className="text-xl">
+                  {formatMoneyAmount(overview.totalLedgerCollectedAmount, locale, currency)}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1">
+                <CardDescription>{isAr ? 'محصّل بانتظار التسوية' : 'Unsettled Collected'}</CardDescription>
+                <CardTitle className="text-xl">
+                  {formatMoneyAmount(overview.unsettledCollectedAmount, locale, currency)}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1">
+                <CardDescription>{isAr ? 'صافي فروقات التسوية' : 'Net Reconciliation Variance'}</CardDescription>
+                <CardTitle className="text-xl">
+                  {formatMoneyAmount(overview.netVarianceAmount, locale, currency)}
+                </CardTitle>
+              </CardHeader>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">{isAr ? 'جلسات التسوية والمطابقة' : 'Cash Reconciliation Sessions'}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {sessions.length === 0 ? (
+                  <MerchantEmptyState
+                    icon={CheckCircle2}
+                    title={isAr ? 'لا توجد جلسات مطابقة' : 'No reconciliation sessions'}
+                    description={
+                      isAr
+                        ? 'افتح جلسة مطابقة لربط قيود التحصيل وإغلاق العهدة.'
+                        : 'Open a session to reconcile unsettled COD ledger entries.'
+                    }
+                  />
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {sessions.map(s => (
+                      <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border p-2.5">
+                        <div className="space-y-0.5">
+                          <div className="font-semibold text-foreground">{s.sessionReference}</div>
+                          <div className="text-muted-foreground">
+                            {isAr ? 'المتوقع: ' : 'Expected: '}
+                            {formatMoneyAmount(s.expectedAmount, locale, s.currencyCode)}
+                            {s.status !== CashSessionStatus.Open && (
+                              <>
+                                {' · '}
+                                {isAr ? 'المحصّل: ' : 'Remitted: '}
+                                {formatMoneyAmount(s.countedRemittedAmount, locale, s.currencyCode)}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={
+                              s.status === CashSessionStatus.ClosedWithVariance
+                                ? 'destructive'
+                                : s.status === CashSessionStatus.Closed
+                                  ? 'default'
+                                  : 'secondary'
+                            }
+                          >
+                            {s.status === CashSessionStatus.Open
+                              ? isAr ? 'مفتوحة' : 'Open'
+                              : s.status === CashSessionStatus.Closed
+                                ? isAr ? 'مغلقة متطابقة' : 'Closed (Matched)'
+                                : isAr ? 'مغلقة بفرق' : 'Closed (Variance)'}
+                          </Badge>
+                          {s.status === CashSessionStatus.Open && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setClosingSession(s);
+                                setCountedAmount(String(s.expectedAmount));
+                                setVarianceReason('');
+                                setCloseError(null);
+                              }}
+                            >
+                              <Lock className="size-3.5" aria-hidden="true" />
+                              <span>{isAr ? 'إغلاق' : 'Close'}</span>
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">{isAr ? 'سجل قيود التحصيل والتسويات' : 'Immutable COD Collection Ledger'}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {ledger.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {isAr ? 'لا توجد قيود تحصيل مسجلة بعد.' : 'No COD collection ledger entries yet.'}
+                  </p>
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {ledger.map(entry => (
+                      <div key={entry.id} className="flex items-center justify-between border-b border-border/50 py-1.5">
+                        <div>
+                          <div className="font-medium text-foreground">
+                            {entry.orderNumber} · {entry.collectionReference}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {entry.entryType === CodLedgerEntryType.Collection
+                              ? isAr ? 'تحصيل' : 'Collection'
+                              : entry.entryType === CodLedgerEntryType.Adjustment
+                                ? isAr ? 'تعديل' : 'Adjustment'
+                                : isAr ? 'عكس قيد' : 'Reversal'}
+                            {entry.reason ? ` — ${entry.reason}` : ''}
+                          </div>
+                        </div>
+                        <span className="font-semibold tabular-nums">
+                          {formatMoneyAmount(entry.collectedAmount, locale, entry.currencyCode)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      ) : null}
+
+      <Dialog open={closingSession !== null} onOpenChange={open => !open && setClosingSession(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'إغلاق جلسة المطابقة' : 'Close Cash Reconciliation Session'}</DialogTitle>
+            <DialogDescription>
+              {closingSession
+                ? `${closingSession.sessionReference} — ${isAr ? 'المبلغ المتوقع:' : 'Expected:'} ${formatMoneyAmount(closingSession.expectedAmount, locale, closingSession.currencyCode)}`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={e => void handleCloseSession(e)} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="finance-counted">{isAr ? 'المبلغ الفعلي المسلّم' : 'Counted / Remitted Amount'}</Label>
+              <Input
+                id="finance-counted"
+                type="number"
+                step="0.001"
+                value={countedAmount}
+                onChange={e => setCountedAmount(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="finance-variance-reason">{isAr ? 'سبب الفرق (عند عدم التطابق)' : 'Variance Reason (if non-zero)'}</Label>
+              <Input
+                id="finance-variance-reason"
+                value={varianceReason}
+                onChange={e => setVarianceReason(e.target.value)}
+                maxLength={500}
+              />
+            </div>
+            {closeError && <p className="text-xs text-destructive">{closeError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setClosingSession(null)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" disabled={actionBusy}>
+                {isAr ? 'تأكيد الإغلاق' : 'Confirm Close'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

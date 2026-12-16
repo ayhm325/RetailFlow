@@ -204,4 +204,70 @@ describe('WP-MD-02 Orders & Products Filter Parity and URL Sync', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(window.location.search).toBe(''));
   });
+
+  it('ORD-006: renders all 7 order filter chips, removes individual chips without PII in URL, and resets all via Clear all', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/s/cedar/merchant/orders?orderStatus=1&fulfillmentStatus=2&fulfillmentMode=1&paymentStatus=1&hasPendingDisposition=true&fromDate=2026-12-10&toDate=2026-12-15&page=2'
+    );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/stores/cedar/merchant/settings') {
+          return jsonRes({ timeZoneId: 'Asia/Amman' });
+        }
+        return jsonRes({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 });
+      })
+    );
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantOrdersSection slug="cedar" onNavigate={vi.fn()} />
+      </AppPreferencesContext.Provider>
+    );
+
+    // Apply transient search query (must appear as chip, must NOT appear in URL)
+    const searchInput = screen.getByRole('searchbox', { name: /search orders/i });
+    fireEvent.change(searchInput, { target: { value: 'RF-2026-1048' } });
+    fireEvent.submit(searchInput.closest('form')!);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Remove filter Search: RF-2026-1048/i })).toBeInTheDocument();
+    });
+    expect(window.location.search).not.toContain('RF-2026-1048');
+    expect(window.location.search).not.toContain('q=');
+
+    // Verify all 7 filter chips are present
+    const removeOrderBtn = screen.getByRole('button', { name: /Remove filter Order:/i });
+    const removeFulfillmentBtn = screen.getByRole('button', { name: /Remove filter Fulfillment:/i });
+    const removeModeBtn = screen.getByRole('button', { name: /Remove filter Mode:/i });
+    const removePaymentBtn = screen.getByRole('button', { name: /Remove filter Payment:/i });
+    const removeDispositionBtn = screen.getByRole('button', { name: /Remove filter Disposition:/i });
+    const removeDateBtn = screen.getByRole('button', { name: /Remove filter Order created:/i });
+
+    expect(removeOrderBtn).toBeInTheDocument();
+    expect(removeFulfillmentBtn).toBeInTheDocument();
+    expect(removeModeBtn).toBeInTheDocument();
+    expect(removePaymentBtn).toBeInTheDocument();
+    expect(removeDispositionBtn).toBeInTheDocument();
+    expect(removeDateBtn).toBeInTheDocument();
+
+    // Remove only Order status chip -> other filters stay, page resets to 1
+    fireEvent.click(removeOrderBtn);
+    await waitFor(() => {
+      expect(window.location.search).not.toContain('orderStatus=');
+      expect(window.location.search).toContain('paymentStatus=1');
+      expect(window.location.search).not.toContain('page=2');
+    });
+
+    // Clear all resets every remaining filter chip & search
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    await waitFor(() => {
+      expect(window.location.search).toBe('');
+      expect(screen.queryByRole('region', { name: 'Active filters' })).not.toBeInTheDocument();
+    });
+  });
 });

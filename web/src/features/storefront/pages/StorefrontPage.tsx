@@ -53,7 +53,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const rootCategories = categories
     .filter(category => !category.parentCategoryId)
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
-  const savedProducts = useSavedProducts(slug);
+  const savedProducts = useSavedProducts(slug, user);
   const recentProducts = useRecentProducts(slug);
   const [categorySlug, setCategorySlug] = useState<string>(() => initialParams.get('category') ?? 'all');
   const [sort, setSort] = useState<CatalogSort>('newest');
@@ -345,6 +345,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           onQuickView={openDetails}
           onAddToCart={handleAddToCart}
           onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/deals`)}
+          newProductBadgeDays={store?.newProductBadgeDays}
+          minDiscountBadgePercent={store?.minDiscountBadgePercent}
         />
       )}
 
@@ -364,6 +366,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           onQuickView={openDetails}
           onAddToCart={handleAddToCart}
           onViewAll={() => onNavigate(`/s/${encodeURIComponent(slug)}/new-arrivals`)}
+          newProductBadgeDays={store?.newProductBadgeDays}
+          minDiscountBadgePercent={store?.minDiscountBadgePercent}
         />
       ) : null}
 

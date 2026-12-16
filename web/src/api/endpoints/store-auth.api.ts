@@ -132,4 +132,24 @@ export const storeAuthApi = {
       method: 'POST',
       body: payload,
     }),
+
+  changePassword: (slug: string, payload: { currentPassword: string; newPassword: string }) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/auth/change-password`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  getSessions: (slug: string, signal?: AbortSignal) =>
+    apiRequest<Array<{
+      sessionId: string;
+      storeId: string | null;
+      createdAtUtc: string;
+      lastSeenAtUtc: string;
+      expiresAtUtc: string;
+    }>>(`/api/stores/${enc(slug)}/auth/sessions`, { signal }),
+
+  revokeAllSessions: (slug: string) =>
+    apiRequest<{ revokedCount: number }>(`/api/stores/${enc(slug)}/auth/sessions/revoke-all`, {
+      method: 'POST',
+    }),
 };

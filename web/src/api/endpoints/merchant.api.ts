@@ -2,7 +2,13 @@ import { apiRequest } from '../client';
 import type {
   AddProductImageCommand,
   AdvanceFulfillmentCommand,
+  BulkCatalogStateCommand,
+  BulkCatalogStateResponse,
+  CashReconciliationSessionDto,
+  CodLedgerEntryType,
   CreateBrandCommand,
+  CustomerReturnDto,
+  FinancialOverviewDto,
   CreateCategoryCommand,
   CreateDeliveryZoneCommand,
   CreateProductCommand,
@@ -14,6 +20,10 @@ import type {
   MerchantCustomerDto,
   MerchantDeliveryZoneDto,
   MerchantInventoryPolicyDto,
+  MerchantInventoryReportDto,
+  MerchantNotificationDto,
+  MerchantNotificationUnreadCountDto,
+  MerchantOrdersBreakdownReportDto,
   MerchantOverviewSummaryDto,
   MerchantPagedCustomersDto,
   MerchantPagedInventoryMovementsDto,
@@ -21,8 +31,18 @@ import type {
   MerchantProductAvailabilityFilter,
   MerchantProductDto,
   MerchantProductImageDto,
+  MerchantReportQueryParams,
+  MerchantSalesReportDto,
   MerchantStoreSettingsDto,
   OrderDto,
+  PagedCashSessionsResponse,
+  PagedCodLedgerResponse,
+  PagedCustomerReturnsResponse,
+  PagedMerchantNotificationsResponse,
+  PagedStockCountsResponse,
+  ReturnItemDisposition,
+  ReturnRequestStatus,
+  StockCountSessionDto,
   OrderStatus,
   OrderStatusHistoryDto,
   OverviewCompareMode,
@@ -42,6 +62,9 @@ import type {
   UpdateStoreAddressesCommand,
   UpdateStoreBadgePolicyCommand,
   UpdateStoreBrandingCommand,
+  CreateSavedOrderViewCommand,
+  MerchantSavedOrderViewDto,
+  UpdateSavedOrderViewCommand,
   UpdateStoreInventoryPolicyCommand,
 } from '../contracts';
 import { enc } from './shared';
@@ -54,6 +77,16 @@ export interface MerchantProductsFilterParams {
   q?: string;
 }
 
+export type MerchantOrderSortField =
+  | 'createdAt'
+  | 'orderNumber'
+  | 'total'
+  | 'orderStatus'
+  | 'fulfillmentStatus'
+  | 'paymentStatus';
+
+export type MerchantOrderSortDirection = 'asc' | 'desc';
+
 export interface MerchantOrdersFilterParams {
   orderStatus?: OrderStatus;
   fulfillmentStatus?: FulfillmentStatus;
@@ -63,6 +96,8 @@ export interface MerchantOrdersFilterParams {
   q?: string;
   fromUtc?: string;
   toUtc?: string;
+  sortBy?: MerchantOrderSortField;
+  sortDir?: MerchantOrderSortDirection;
 }
 
 export interface MerchantOverviewQueryParams {
@@ -364,6 +399,8 @@ export const merchantApi = {
     if (filters?.q?.trim()) query.set('q', filters.q.trim());
     if (filters?.fromUtc) query.set('fromUtc', filters.fromUtc);
     if (filters?.toUtc) query.set('toUtc', filters.toUtc);
+    if (filters?.sortBy) query.set('sortBy', filters.sortBy);
+    if (filters?.sortDir) query.set('sortDir', filters.sortDir);
     return apiRequest<PagedOrdersResponse>(
       `/api/stores/${enc(slug)}/merchant/orders?${query.toString()}`,
       { signal }
@@ -386,6 +423,8 @@ export const merchantApi = {
         query: params.q?.trim() || null,
         fromUtc: params.fromUtc ?? null,
         toUtc: params.toUtc ?? null,
+        sortBy: params.sortBy ?? null,
+        sortDir: params.sortDir ?? null,
         page: params.page ?? 1,
         pageSize: params.pageSize ?? 20,
       },
@@ -399,6 +438,66 @@ export const merchantApi = {
     apiRequest<OrderStatusHistoryDto[]>(
       `/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/history?maxCount=${maxCount}`,
       { signal }
+    ),
+
+  getSavedOrderViews: (slug: string, signal?: AbortSignal) =>
+    apiRequest<MerchantSavedOrderViewDto[]>(
+      `/api/stores/${enc(slug)}/merchant/orders/saved-views`,
+      { signal }
+    ),
+
+  createSavedOrderView: (slug: string, payload: CreateSavedOrderViewCommand) =>
+    apiRequest<MerchantSavedOrderViewDto>(
+      `/api/stores/${enc(slug)}/merchant/orders/saved-views`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    ),
+
+  updateSavedOrderView: (
+    slug: string,
+    viewId: string,
+    payload: UpdateSavedOrderViewCommand,
+    expectedVersion?: string
+  ) =>
+    apiRequest<MerchantSavedOrderViewDto>(
+      `/api/stores/${enc(slug)}/merchant/orders/saved-views/${enc(viewId)}`,
+      {
+        method: 'PUT',
+        body: payload,
+        headers: expectedVersion ? { 'If-Match': `"${expectedVersion}"` } : undefined,
+      }
+    ),
+
+  duplicateSavedOrderView: (slug: string, viewId: string) =>
+    apiRequest<MerchantSavedOrderViewDto>(
+      `/api/stores/${enc(slug)}/merchant/orders/saved-views/${enc(viewId)}/duplicate`,
+      { method: 'POST' }
+    ),
+
+  setSavedOrderViewDefault: (
+    slug: string,
+    viewId: string,
+    isDefault: boolean,
+    expectedVersion?: string
+  ) =>
+    apiRequest<MerchantSavedOrderViewDto>(
+      `/api/stores/${enc(slug)}/merchant/orders/saved-views/${enc(viewId)}/default`,
+      {
+        method: 'PUT',
+        body: { isDefault },
+        headers: expectedVersion ? { 'If-Match': `"${expectedVersion}"` } : undefined,
+      }
+    ),
+
+  deleteSavedOrderView: (slug: string, viewId: string, expectedVersion?: string) =>
+    apiRequest<void>(
+      `/api/stores/${enc(slug)}/merchant/orders/saved-views/${enc(viewId)}`,
+      {
+        method: 'DELETE',
+        headers: expectedVersion ? { 'If-Match': `"${expectedVersion}"` } : undefined,
+      }
     ),
 
   confirmOrder: (slug: string, orderId: string, version?: string) =>
@@ -642,6 +741,277 @@ export const merchantApi = {
       {
         method: 'POST',
         body: payload,
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  getNotifications: (
+    slug: string,
+    params?: { unreadOnly?: boolean; page?: number; pageSize?: number },
+    signal?: AbortSignal
+  ) => {
+    const qs = new URLSearchParams();
+    if (typeof params?.unreadOnly === 'boolean') qs.set('unreadOnly', String(params.unreadOnly));
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+    const query = qs.toString();
+    return apiRequest<PagedMerchantNotificationsResponse>(
+      `/api/stores/${enc(slug)}/merchant/notifications${query ? `?${query}` : ''}`,
+      { signal }
+    );
+  },
+
+  getNotificationsUnreadCount: (slug: string, signal?: AbortSignal) =>
+    apiRequest<MerchantNotificationUnreadCountDto>(
+      `/api/stores/${enc(slug)}/merchant/notifications/unread-count`,
+      { signal }
+    ),
+
+  markNotificationRead: (slug: string, notificationId: string) =>
+    apiRequest<MerchantNotificationDto>(
+      `/api/stores/${enc(slug)}/merchant/notifications/${enc(notificationId)}/read`,
+      { method: 'POST' }
+    ),
+
+  markAllNotificationsRead: (slug: string) =>
+    apiRequest<{ markedCount: number }>(`/api/stores/${enc(slug)}/merchant/notifications/read-all`, {
+      method: 'POST',
+    }),
+
+  getSalesReport: (slug: string, params?: MerchantReportQueryParams, signal?: AbortSignal) => {
+    const qs = new URLSearchParams();
+    if (params?.preset) qs.set('preset', params.preset);
+    if (params?.fromDate) qs.set('fromDate', params.fromDate);
+    if (params?.toDate) qs.set('toDate', params.toDate);
+    if (params?.compare) qs.set('compare', params.compare);
+    const query = qs.toString();
+    return apiRequest<MerchantSalesReportDto>(
+      `/api/stores/${enc(slug)}/merchant/reports/sales${query ? `?${query}` : ''}`,
+      { signal }
+    );
+  },
+
+  getOrdersReport: (slug: string, params?: MerchantReportQueryParams, signal?: AbortSignal) => {
+    const qs = new URLSearchParams();
+    if (params?.preset) qs.set('preset', params.preset);
+    if (params?.fromDate) qs.set('fromDate', params.fromDate);
+    if (params?.toDate) qs.set('toDate', params.toDate);
+    const query = qs.toString();
+    return apiRequest<MerchantOrdersBreakdownReportDto>(
+      `/api/stores/${enc(slug)}/merchant/reports/orders${query ? `?${query}` : ''}`,
+      { signal }
+    );
+  },
+
+  getInventoryReport: (slug: string, params?: MerchantReportQueryParams, signal?: AbortSignal) => {
+    const qs = new URLSearchParams();
+    if (params?.preset) qs.set('preset', params.preset);
+    if (params?.fromDate) qs.set('fromDate', params.fromDate);
+    if (params?.toDate) qs.set('toDate', params.toDate);
+    const query = qs.toString();
+    return apiRequest<MerchantInventoryReportDto>(
+      `/api/stores/${enc(slug)}/merchant/reports/inventory${query ? `?${query}` : ''}`,
+      { signal }
+    );
+  },
+
+  bulkUpdateProductState: (slug: string, payload: BulkCatalogStateCommand) =>
+    apiRequest<BulkCatalogStateResponse>(`/api/stores/${enc(slug)}/merchant/products/bulk-state`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  exportProductsCsv: async (
+    slug: string,
+    filter: MerchantProductsFilterParams & { status?: ProductStatus }
+  ) => {
+    const response = await fetch(`/api/stores/${enc(slug)}/merchant/products/export`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF': '1',
+      },
+      body: JSON.stringify({
+        status: filter.status,
+        categoryId: filter.categoryId,
+        brandId: filter.brandId,
+        availability: filter.availabilityStatus ?? 0,
+        hasReservations: filter.hasReservations,
+        query: filter.q,
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`CSV export failed with HTTP ${response.status}`);
+    }
+    return response.blob();
+  },
+
+  getFinancialOverview: (slug: string, signal?: AbortSignal) =>
+    apiRequest<FinancialOverviewDto>(`/api/stores/${enc(slug)}/merchant/finance/overview`, { signal }),
+
+  getCodLedger: (
+    slug: string,
+    params?: { orderId?: string; page?: number; pageSize?: number },
+    signal?: AbortSignal
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.orderId) qs.set('orderId', params.orderId);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+    const q = qs.toString();
+    return apiRequest<PagedCodLedgerResponse>(
+      `/api/stores/${enc(slug)}/merchant/finance/ledger${q ? `?${q}` : ''}`,
+      { signal }
+    );
+  },
+
+  recordCodAdjustment: (
+    slug: string,
+    payload: {
+      orderId: string;
+      parentEntryId?: string | null;
+      entryType: CodLedgerEntryType;
+      amountDelta: number;
+      reason: string;
+      idempotencyKey?: string;
+    }
+  ) =>
+    apiRequest(`/api/stores/${enc(slug)}/merchant/finance/ledger/adjustments`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  getCashSessions: (slug: string, page = 1, pageSize = 20, signal?: AbortSignal) =>
+    apiRequest<PagedCashSessionsResponse>(
+      `/api/stores/${enc(slug)}/merchant/finance/sessions?page=${page}&pageSize=${pageSize}`,
+      { signal }
+    ),
+
+  openCashSession: (
+    slug: string,
+    payload: { sessionReference?: string; ledgerEntryIds?: string[] }
+  ) =>
+    apiRequest<CashReconciliationSessionDto>(`/api/stores/${enc(slug)}/merchant/finance/sessions`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  closeCashSession: (
+    slug: string,
+    sessionId: string,
+    payload: { countedRemittedAmount: number; varianceReason?: string },
+    version: string
+  ) =>
+    apiRequest<CashReconciliationSessionDto>(
+      `/api/stores/${enc(slug)}/merchant/finance/sessions/${enc(sessionId)}/close`,
+      {
+        method: 'POST',
+        body: payload,
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  getReturns: (
+    slug: string,
+    params?: { status?: ReturnRequestStatus; page?: number; pageSize?: number },
+    signal?: AbortSignal
+  ) => {
+    const qs = new URLSearchParams();
+    if (typeof params?.status === 'number') qs.set('status', String(params.status));
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+    const q = qs.toString();
+    return apiRequest<PagedCustomerReturnsResponse>(
+      `/api/stores/${enc(slug)}/merchant/returns${q ? `?${q}` : ''}`,
+      { signal }
+    );
+  },
+
+  approveReturn: (slug: string, returnId: string, version: string) =>
+    apiRequest<CustomerReturnDto>(`/api/stores/${enc(slug)}/merchant/returns/${enc(returnId)}/approve`, {
+      method: 'POST',
+      headers: { 'If-Match': `"${version}"` },
+    }),
+
+  rejectReturn: (slug: string, returnId: string, reason: string, version: string) =>
+    apiRequest<CustomerReturnDto>(`/api/stores/${enc(slug)}/merchant/returns/${enc(returnId)}/reject`, {
+      method: 'POST',
+      body: { reason },
+      headers: { 'If-Match': `"${version}"` },
+    }),
+
+  receiveReturn: (slug: string, returnId: string, version: string) =>
+    apiRequest<CustomerReturnDto>(`/api/stores/${enc(slug)}/merchant/returns/${enc(returnId)}/receive`, {
+      method: 'POST',
+      headers: { 'If-Match': `"${version}"` },
+    }),
+
+  inspectReturn: (
+    slug: string,
+    returnId: string,
+    items: Array<{ returnItemId: string; disposition: ReturnItemDisposition }>,
+    version: string
+  ) =>
+    apiRequest<CustomerReturnDto>(`/api/stores/${enc(slug)}/merchant/returns/${enc(returnId)}/inspect`, {
+      method: 'POST',
+      body: { items },
+      headers: { 'If-Match': `"${version}"` },
+    }),
+
+  recordManualCodRefund: (
+    slug: string,
+    returnId: string,
+    payload: { refundReference: string; idempotencyKey: string },
+    version: string
+  ) =>
+    apiRequest<CustomerReturnDto>(
+      `/api/stores/${enc(slug)}/merchant/returns/${enc(returnId)}/refund-cod`,
+      {
+        method: 'POST',
+        body: payload,
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  getStockCounts: (slug: string, page = 1, pageSize = 20, signal?: AbortSignal) =>
+    apiRequest<PagedStockCountsResponse>(
+      `/api/stores/${enc(slug)}/merchant/stock-counts?page=${page}&pageSize=${pageSize}`,
+      { signal }
+    ),
+
+  createStockCount: (slug: string, payload: { countReference?: string; note?: string }) =>
+    apiRequest<StockCountSessionDto>(`/api/stores/${enc(slug)}/merchant/stock-counts`, {
+      method: 'POST',
+      body: payload,
+    }),
+
+  submitStockCounts: (
+    slug: string,
+    sessionId: string,
+    items: Array<{ lineId: string; countedOnHand: number }>,
+    version: string
+  ) =>
+    apiRequest<StockCountSessionDto>(
+      `/api/stores/${enc(slug)}/merchant/stock-counts/${enc(sessionId)}/counts`,
+      {
+        method: 'POST',
+        body: { items },
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  reconcileStockCount: (
+    slug: string,
+    sessionId: string,
+    decisions: Array<{ lineId: string; approve: boolean; note?: string }>,
+    version: string
+  ) =>
+    apiRequest<StockCountSessionDto>(
+      `/api/stores/${enc(slug)}/merchant/stock-counts/${enc(sessionId)}/reconcile`,
+      {
+        method: 'POST',
+        body: { decisions },
         headers: { 'If-Match': `"${version}"` },
       }
     ),

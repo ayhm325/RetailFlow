@@ -196,6 +196,7 @@ export function MerchantSidebar({
   )
   const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const dir = Direction.useDirection()
 
   if ((activeGroup?.id ?? null) !== prevActiveGroupId) {
     setPrevActiveGroupId(activeGroup?.id ?? null)
@@ -304,6 +305,7 @@ export function MerchantSidebar({
           <Dialog.Portal>
             <Dialog.Overlay className="rf-drawer-overlay" />
             <Dialog.Content
+              dir={dir}
               className="rf-drawer-content rf-merchant-portal"
               aria-label={labels.navAriaLabel}
             >

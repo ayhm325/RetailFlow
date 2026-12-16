@@ -416,7 +416,7 @@ body:has(.rf-app-shell--nexacore) { background: #f6f7f9; color: #202938; }
 .rf-app-shell--nexacore .rf-product-detail-assurances svg { color: #cf2638; }
 .rf-app-shell--nexacore .rf-product-info-tabs { border-color: #e2e6ec; }
 .rf-app-shell--nexacore .rf-product-info-tabs button { color: #667085; }
-.rf-app-shell--nexacore .rf-product-info-tabs button[aria-selected="true"] { border-color: #cf2638; color: #b52132; }
+.rf-app-shell--nexacore .rf-product-info-tabs button[aria-selected="true"] { border-color: #cf2638; color: #ffffff; }
 .rf-app-shell--nexacore .rf-product-info-panel,
 .rf-app-shell--nexacore .rf-product-spec-group { border-color: #e2e6ec; background: #ffffff; }
 .rf-app-shell--nexacore .rf-product-spec-group h3 { background: #f6f7f9; color: #344054; }

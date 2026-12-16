@@ -207,8 +207,15 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       await waitFor(() => {
         expect(screen.getAllByText('RF-2026-1048').length).toBeGreaterThan(0);
       });
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/stores/cedar/merchant/orders?');
+      const orderSectionUrls = fetchMock.mock.calls.map(call => String(call[0]));
+      expect(orderSectionUrls.some(u => u.includes('/api/stores/cedar/merchant/orders?'))).toBe(true);
+      expect(
+        orderSectionUrls.every(
+          u =>
+            u.includes('/api/stores/cedar/merchant/orders') ||
+            u.includes('/api/stores/cedar/merchant/notifications/unread-count')
+        )
+      ).toBe(true);
 
       fetchMock.mockClear();
       rerender(
@@ -1098,6 +1105,57 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       expect(screen.getByText('الصفحة المطلوبة غير موجودة في لوحة التاجر')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'العودة إلى نظرة عامة' }));
       expect(onNavigate).toHaveBeenCalledWith('/s/cedar/merchant/overview');
+    });
+
+    it('renders localized breadcrumb hierarchy with valid links and handles whitespace/empty sections safely', async () => {
+      const onNavigate = vi.fn();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => jsonResponse({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 }))
+      );
+
+      render(
+        <AppPreferencesProvider>
+          <LangToggleHarness>
+            <MerchantDashboardPage
+              slug="cedar"
+              section="  CATEGORIES  "
+              store={demoStore}
+              user={merchantUser}
+              onNavigate={onNavigate}
+            />
+          </LangToggleHarness>
+        </AppPreferencesProvider>
+      );
+
+      // Arabic RTL breadcrumb checks
+      const arBreadcrumb = screen.getByRole('navigation', { name: 'مسار التنقل' });
+      const arCurrent = within(arBreadcrumb).getByText('التصنيفات');
+      expect(arCurrent).toHaveAttribute('aria-current', 'location');
+      fireEvent.click(within(arBreadcrumb).getByRole('link', { name: 'Cedar Craft' }));
+      expect(onNavigate).toHaveBeenCalledWith('/s/cedar');
+      fireEvent.click(within(arBreadcrumb).getByRole('link', { name: 'لوحة التاجر' }));
+      expect(onNavigate).toHaveBeenCalledWith('/s/cedar/merchant/overview');
+
+      // Switch to English LTR
+      fireEvent.click(screen.getByTestId('test-lang-toggle'));
+      const enBreadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+      expect(within(enBreadcrumb).getByText('Categories')).toHaveAttribute('aria-current', 'location');
+      expect(within(enBreadcrumb).getByRole('link', { name: 'Merchant' })).toHaveAttribute('href', '/s/cedar/merchant/overview');
+
+      // Empty whitespace section renders Section Not Found instead of Overview
+      render(
+        <AppPreferencesProvider>
+          <MerchantDashboardPage
+            slug="cedar"
+            section="   "
+            store={demoStore}
+            user={merchantUser}
+            onNavigate={onNavigate}
+          />
+        </AppPreferencesProvider>
+      );
+      expect(screen.getByText('Merchant section not found')).toBeInTheDocument();
     });
   });
 });

@@ -13,11 +13,11 @@ interface NexaHomeBrandRailProps {
 
 export function NexaHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: NexaHomeBrandRailProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  useSpecularRim(trackRef, '.rf-ruby-specular', brands.length > 0);
-  if (!brands.length) return null;
-  const visibleBrands = [...brands]
-    .sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0) || a.name.localeCompare(b.name))
-    .slice(0, 16);
+  const visibleBrands = brands
+    .filter(brand => (brand.productCount ?? 0) > 0)
+    .sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0) || a.name.localeCompare(b.name));
+  useSpecularRim(trackRef, '.rf-ruby-specular', visibleBrands.length > 0);
+  if (!visibleBrands.length) return null;
   const scroll = (direction: -1 | 1) => trackRef.current?.scrollBy({
     left: direction * Math.max(220, (trackRef.current?.clientWidth ?? 900) * .72),
     behavior: getMotionSafeScrollBehavior(),

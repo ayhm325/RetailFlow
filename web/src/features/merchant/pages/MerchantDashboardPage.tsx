@@ -1,12 +1,17 @@
 import {
   ArrowUpRight,
   BadgeCheck,
+  Banknote,
+  BarChart3,
+  Bell,
   ChevronRight,
+  ClipboardList,
   FolderTree,
   History,
   Home,
   MapPin,
   Package,
+  RotateCcw,
   Settings,
   ShoppingCart,
   ShieldAlert,
@@ -29,6 +34,12 @@ import { MerchantOrdersSection } from '@/features/merchant/components/MerchantOr
 import { MerchantOverviewSection } from '@/features/merchant/components/MerchantOverviewSection';
 import { MerchantProductsSection } from '@/features/merchant/components/MerchantProductsSection';
 import { MerchantSettingsSection } from '@/features/merchant/components/MerchantSettingsSection';
+import { MerchantNotificationsSection } from '@/features/merchant/components/MerchantNotificationsSection';
+import { MerchantReportsSection } from '@/features/merchant/components/MerchantReportsSection';
+import { MerchantFinanceSection } from '@/features/merchant/components/MerchantFinanceSection';
+import { MerchantReturnsSection } from '@/features/merchant/components/MerchantReturnsSection';
+import { MerchantStockCountsSection } from '@/features/merchant/components/MerchantStockCountsSection';
+import { MerchantNotificationBell } from '@/features/merchant/components/notifications/MerchantNotificationBell';
 import { MerchantSidebar, type MerchantNavItem } from '@/features/merchant/components/navigation/MerchantSidebar';
 import { MerchantEmptyState } from '@/features/merchant/components/shared/MerchantEmptyState';
 import { Button } from '@/components/ui/button';
@@ -45,7 +56,12 @@ export type MerchantSectionId =
   | 'categories'
   | 'brands'
   | 'zones'
-  | 'settings';
+  | 'settings'
+  | 'notifications'
+  | 'reports'
+  | 'finance'
+  | 'returns'
+  | 'stock-counts';
 
 const VALID_SECTIONS = new Set<MerchantSectionId>([
   'overview',
@@ -57,6 +73,11 @@ const VALID_SECTIONS = new Set<MerchantSectionId>([
   'brands',
   'zones',
   'settings',
+  'notifications',
+  'reports',
+  'finance',
+  'returns',
+  'stock-counts',
 ]);
 
 function resolveMerchantSection(raw: string): MerchantSectionId | null {
@@ -289,6 +310,36 @@ export function MerchantDashboardPage({
       href: `${base}/settings`,
       icon: Settings,
     },
+    {
+      id: 'notifications',
+      label: isAr ? 'الإشعارات' : 'Notifications',
+      href: `${base}/notifications`,
+      icon: Bell,
+    },
+    {
+      id: 'reports',
+      label: isAr ? 'التقارير' : 'Reports',
+      href: `${base}/reports`,
+      icon: BarChart3,
+    },
+    {
+      id: 'finance',
+      label: isAr ? 'المالية والمطابقة' : 'Finance & COD',
+      href: `${base}/finance`,
+      icon: Banknote,
+    },
+    {
+      id: 'returns',
+      label: isAr ? 'المرتجعات' : 'Returns & Refunds',
+      href: `${base}/returns`,
+      icon: RotateCcw,
+    },
+    {
+      id: 'stock-counts',
+      label: isAr ? 'جرد المخزون' : 'Stock Counts',
+      href: `${base}/stock-counts`,
+      icon: ClipboardList,
+    },
   ];
 
   const activeNavItem = activeSection
@@ -340,9 +391,10 @@ export function MerchantDashboardPage({
       />
 
       <main className="rf-merchant-main min-w-0 flex-1 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
         <nav
           aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
-          className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+          className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
         >
           <a
             href={`/s/${encodeURIComponent(slug)}`}
@@ -350,7 +402,7 @@ export function MerchantDashboardPage({
               e.preventDefault();
               onNavigate(`/s/${encodeURIComponent(slug)}`);
             }}
-            className="hover:text-foreground transition-colors"
+            className="min-w-0 break-words hover:text-foreground transition-colors"
           >
             <bdi dir="auto">{storeDisplayName}</bdi>
           </a>
@@ -370,6 +422,8 @@ export function MerchantDashboardPage({
             {activeNavItem ? activeNavItem.label : (isAr ? 'قسم غير موجود' : 'Section Not Found')}
           </span>
         </nav>
+        <MerchantNotificationBell slug={slug} onNavigate={onNavigate} />
+        </div>
         {activeSection === null && (
           <MerchantEmptyState
             icon={ShieldAlert}
@@ -456,6 +510,38 @@ export function MerchantDashboardPage({
             onRefreshStore={onRefreshStore}
             onNavigate={onNavigate}
           />
+        )}
+
+        {activeSection === 'notifications' && (
+          <MerchantNotificationsSection
+            key={`notifications:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'reports' && (
+          <MerchantReportsSection
+            key={`reports:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'finance' && (
+          <MerchantFinanceSection key={`finance:${slug}`} slug={slug} />
+        )}
+
+        {activeSection === 'returns' && (
+          <MerchantReturnsSection
+            key={`returns:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'stock-counts' && (
+          <MerchantStockCountsSection key={`stock-counts:${slug}`} slug={slug} />
         )}
       </main>
     </div>

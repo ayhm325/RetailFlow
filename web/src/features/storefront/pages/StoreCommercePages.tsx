@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, ChevronDown, ChevronRight,
-  CircleHelp, Filter, Heart, Info, ListFilter, LockKeyhole, Package, RefreshCw, Search,
-  ShieldCheck, SlidersHorizontal, Star, Truck, X, GitCompareArrows, UserRound, ClipboardList,
+  CircleHelp, Filter, Info, ListFilter, LockKeyhole, Package, RefreshCw, Search,
+  ShieldCheck, SlidersHorizontal, Star, Truck, UserRound, X, GitCompareArrows, ClipboardList,
   BookOpen, Headphones, PackageCheck, Tag, Mail, MapPin, Phone,
 } from 'lucide-react';
 import type {
@@ -15,6 +15,7 @@ import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { StoreProductCard } from '@/features/storefront/components/StoreProductCard';
+import { CustomerAccountView } from '@/features/storefront/components/CustomerAccountView';
 import { ProductDetailsDialog } from '@/features/storefront/components/ProductDetailsDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -130,9 +131,9 @@ function FilterGroup({
 }
 
 function ProductArchive({
-  slug, view, entitySlug, isAr, locale, onNavigate, user,
+  slug, store, view, entitySlug, isAr, locale, onNavigate, user,
 }: {
-  slug: string; view: 'shop' | 'category' | 'brand' | 'deals' | 'new-arrivals'; entitySlug?: string;
+  slug: string; store: PublicStoreIdentityDto | null; view: 'shop' | 'category' | 'brand' | 'deals' | 'new-arrivals'; entitySlug?: string;
   isAr: boolean; locale: string; onNavigate: (to: string) => void; user: AuthenticatedUserDto | null;
 }) {
   const [categories, setCategories] = useState<CatalogCategoryDto[]>([]);
@@ -162,7 +163,7 @@ function ProductArchive({
   const [addingId, setAddingId] = useState<string | null>(null);
   const inFlightAddRef = useRef(new Set<string>());
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
-  const saved = useSavedProducts(slug);
+  const saved = useSavedProducts(slug, user);
   const compared = useCompareProducts(slug);
   const basePath = `/s/${encodeURIComponent(slug)}`;
 
@@ -455,7 +456,7 @@ function ProductArchive({
             <div className="rf-commerce-empty"><span><Package className="size-7" /></span><h2>{isAr ? 'لا توجد منتجات مطابقة' : 'No products found'}</h2><p>{isAr ? 'جرّب تغيير خيارات الفلترة أو كلمة البحث.' : 'Try adjusting your filters or search term.'}</p><Button variant="outline" onClick={clearFilters}>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset filters'}</Button></div>
           ) : (
             <div className="rf-product-grid">
-              {products.items.map(item => <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingId === item.id} isRecentlyAdded={recentlyAddedId === item.id} isSaved={saved.isSaved(item.id)} onToggleSaved={saved.toggle} onOpenDetails={id => onNavigate(`${basePath}/products/${encodeURIComponent(id)}`)} onQuickView={openQuickView} onOpenPage={id => onNavigate(`${basePath}/products/${encodeURIComponent(id)}`)} productHref={`${basePath}/products/${encodeURIComponent(item.id)}`} isCompared={compared.isCompared(item.id)} onToggleCompare={compared.toggle} onAddToCart={addToCart} />)}
+              {products.items.map(item => <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingId === item.id} isRecentlyAdded={recentlyAddedId === item.id} isSaved={saved.isSaved(item.id)} onToggleSaved={saved.toggle} onOpenDetails={id => onNavigate(`${basePath}/products/${encodeURIComponent(id)}`)} onQuickView={openQuickView} onOpenPage={id => onNavigate(`${basePath}/products/${encodeURIComponent(id)}`)} productHref={`${basePath}/products/${encodeURIComponent(item.id)}`} isCompared={compared.isCompared(item.id)} onToggleCompare={compared.toggle} onAddToCart={addToCart} newProductBadgeDays={store?.newProductBadgeDays} minDiscountBadgePercent={store?.minDiscountBadgePercent} />)}
             </div>
           )}
           {products && products.totalPages > 1 && <nav className="rf-commerce-pagination" aria-label={isAr ? 'صفحات المنتجات' : 'Product pages'}><Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}><ArrowLeft className="size-4 rtl:rotate-180" />{isAr ? 'السابق' : 'Previous'}</Button><span>{formatNumber(page, locale)} / {formatNumber(products.totalPages, locale)}</span><Button size="sm" variant="outline" disabled={page >= products.totalPages} onClick={() => setPage(value => Math.min(products.totalPages, value + 1))}>{isAr ? 'التالي' : 'Next'}<ArrowRight className="size-4 rtl:rotate-180" /></Button></nav>}
@@ -499,7 +500,7 @@ function CategoriesPage({ slug, isAr, onNavigate }: { slug: string; isAr: boolea
   return <main className="rf-commerce-page mx-auto"><StoreBreadcrumbs slug={slug} current={isAr ? 'الأقسام' : 'Categories'} onNavigate={onNavigate} /><PageHeading eyebrow="DEPARTMENTS" title={isAr ? 'تسوق حسب القسم' : 'Shop by category'} description={isAr ? 'ابدأ من القسم الأقرب لما تبحث عنه.' : 'Start with the department closest to what you are looking for.'} count={visibleRoots.length} isAr={isAr} icon={ListFilter} /><ApiErrorBanner error={error} />{loading ? <div className="rf-commerce-category-grid">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-44 rounded-2xl" />)}</div> : <div className="rf-commerce-category-grid">{visibleRoots.map(category => { const Icon = getCategoryIcon(category.name, category.slug); const children = categories.filter(child => child.parentCategoryId === category.id).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)); return <section key={category.id} className="rf-commerce-category-group"><button type="button" className="rf-commerce-category-card" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/category/${encodeURIComponent(category.slug)}`)}><span className="rf-commerce-category-card__image">{category.imageUrl ? <img src={category.imageUrl} alt="" loading="lazy" /> : <Icon className="size-10" />}</span><span className="rf-commerce-category-card__copy"><b>{isAr ? category.nameAr || category.name : category.name}</b><small>{formatNumber(category.productCount ?? 0, 'en')} {isAr ? 'منتج' : 'products'}</small></span><ChevronRight className="size-5" /></button>{children.length > 0 && <div className="rf-commerce-category-group__children">{children.map(child => <a key={child.id} href={`/s/${encodeURIComponent(slug)}/category/${encodeURIComponent(child.slug)}`} onClick={event => { event.preventDefault(); onNavigate(`/s/${encodeURIComponent(slug)}/category/${encodeURIComponent(child.slug)}`); }}>{isAr ? child.nameAr || child.name : child.name}<small>{formatNumber(child.productCount ?? 0, 'en')}</small></a>)}</div>}</section>; })}</div>}</main>;
 }
 
-function BrandsPage({ slug, isAr, onNavigate, entitySlug, user }: { slug: string; isAr: boolean; onNavigate: (to: string) => void; entitySlug?: string; user: AuthenticatedUserDto | null }) {
+function BrandsPage({ slug, store, isAr, onNavigate, entitySlug, user }: { slug: string; store: PublicStoreIdentityDto | null; isAr: boolean; onNavigate: (to: string) => void; entitySlug?: string; user: AuthenticatedUserDto | null }) {
   const [brands, setBrands] = useState<StoreBrandDto[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -508,9 +509,10 @@ function BrandsPage({ slug, isAr, onNavigate, entitySlug, user }: { slug: string
     storePublicApi.getBrands(slug, controller.signal).then(result => { if (!controller.signal.aborted) setBrands(result); }).catch(() => { if (!controller.signal.aborted) setBrands([]); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [slug]);
-  const filtered = brands.filter(brand => brand.name.toLowerCase().includes(search.toLowerCase()));
-  if (entitySlug) return <ProductArchive slug={slug} view="brand" entitySlug={entitySlug} isAr={isAr} locale={isAr ? 'ar-JO' : 'en-US'} onNavigate={onNavigate} user={user} />;
-  return <main className="rf-commerce-page mx-auto"><StoreBreadcrumbs slug={slug} current={isAr ? 'العلامات التجارية' : 'Brands'} onNavigate={onNavigate} /><PageHeading eyebrow="BRANDS DIRECTORY" title={isAr ? 'تسوق حسب العلامة التجارية' : 'Shop by brand'} description={isAr ? 'اكتشف الشركات والعلامات التجارية المتوفرة في المتجر.' : 'Explore manufacturers and brands available in the store.'} count={brands.length} isAr={isAr} icon={BadgeCheck} /><div className="rf-commerce-brand-tools"><div className="rf-commerce-search-box"><Search className="size-4" /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder={isAr ? 'ابحث عن علامة تجارية…' : 'Search brands…'} /></div><span>{isAr ? 'ترتيب أبجدي' : 'A–Z directory'}</span></div>{loading ? <div className="rf-commerce-brand-grid">{Array.from({ length: 12 }, (_, i) => <Skeleton className="h-36 rounded-2xl" key={i} />)}</div> : filtered.length === 0 ? <div className="rf-commerce-empty"><span><BadgeCheck className="size-7" /></span><h2>{isAr ? 'لا توجد علامات تجارية بعد' : 'No brands available yet'}</h2><p>{isAr ? 'ستظهر العلامات التجارية عند ربط دليل العلامات التجارية بالكتالوج.' : 'Brands will appear when the catalog brand directory is connected.'}</p></div> : <div className="rf-commerce-brand-grid">{filtered.sort((a, b) => a.name.localeCompare(b.name)).map(brand => <button type="button" key={brand.id} className="rf-commerce-brand-card" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/brand/${encodeURIComponent(brand.slug)}`)}><span className="rf-commerce-brand-card__logo">{brand.logoUrl ? <img src={brand.logoUrl} alt={`${brand.name} logo`} loading="lazy" /> : <b>{brand.name.slice(0, 1).toUpperCase()}</b>}</span><strong>{brand.name}</strong><small>{typeof brand.productCount === 'number' ? `${brand.productCount} ${isAr ? 'منتج' : 'products'}` : (isAr ? 'استكشف المنتجات' : 'Explore products')}</small><ArrowRight className="size-4" /></button>)}</div>}</main>;
+  const activeBrands = brands.filter(brand => (brand.productCount ?? 0) > 0);
+  const filtered = activeBrands.filter(brand => brand.name.toLowerCase().includes(search.toLowerCase()));
+  if (entitySlug) return <ProductArchive slug={slug} store={store} view="brand" entitySlug={entitySlug} isAr={isAr} locale={isAr ? 'ar-JO' : 'en-US'} onNavigate={onNavigate} user={user} />;
+  return <main className="rf-commerce-page mx-auto"><StoreBreadcrumbs slug={slug} current={isAr ? 'العلامات التجارية' : 'Brands'} onNavigate={onNavigate} /><PageHeading eyebrow="BRANDS DIRECTORY" title={isAr ? 'تسوق حسب العلامة التجارية' : 'Shop by brand'} description={isAr ? 'اكتشف الشركات والعلامات التجارية المتوفرة في المتجر.' : 'Explore manufacturers and brands available in the store.'} count={activeBrands.length} isAr={isAr} icon={BadgeCheck} /><div className="rf-commerce-brand-tools"><div className="rf-commerce-search-box"><Search className="size-4" /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder={isAr ? 'ابحث عن علامة تجارية…' : 'Search brands…'} /></div><span>{isAr ? 'ترتيب أبجدي' : 'A–Z directory'}</span></div>{loading ? <div className="rf-commerce-brand-grid">{Array.from({ length: 12 }, (_, i) => <Skeleton className="h-36 rounded-2xl" key={i} />)}</div> : filtered.length === 0 ? <div className="rf-commerce-empty"><span><BadgeCheck className="size-7" /></span><h2>{isAr ? 'لا توجد علامات تجارية بعد' : 'No brands available yet'}</h2><p>{isAr ? 'ستظهر العلامات التجارية عند ربط دليل العلامات التجارية بالكتالوج.' : 'Brands will appear when the catalog brand directory is connected.'}</p></div> : <div className="rf-commerce-brand-grid">{filtered.sort((a, b) => a.name.localeCompare(b.name)).map(brand => <button type="button" key={brand.id} className="rf-commerce-brand-card" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/brand/${encodeURIComponent(brand.slug)}`)}><span className="rf-commerce-brand-card__logo">{brand.logoUrl ? <img src={brand.logoUrl} alt={`${brand.name} logo`} loading="lazy" /> : <b>{brand.name.slice(0, 1).toUpperCase()}</b>}</span><strong>{brand.name}</strong><small>{typeof brand.productCount === 'number' ? `${brand.productCount} ${isAr ? 'منتج' : 'products'}` : (isAr ? 'استكشف المنتجات' : 'Explore products')}</small><ArrowRight className="size-4" /></button>)}</div>}</main>;
 }
 
 function ComparePage({ slug, isAr, locale, onNavigate }: { slug: string; isAr: boolean; locale: string; onNavigate: (to: string) => void }) {
@@ -593,51 +595,6 @@ function TrackOrderPage({ slug, isAr, onNavigate }: { slug: string; isAr: boolea
     {order.deliveryAttempts.length > 0 && <div className="rf-commerce-order-attempts"><h3>{isAr ? 'محاولات التوصيل' : 'Delivery attempts'}</h3>{order.deliveryAttempts.map((attempt, index) => <div key={`${attempt.attemptNumber ?? index}-${attempt.preparedAtUtc}`}><b>{isAr ? `المحاولة ${attempt.attemptNumber ?? index + 1}` : `Attempt ${attempt.attemptNumber ?? index + 1}`}</b><span>{attempt.status === 1 ? (isAr ? 'تم التجهيز' : 'Prepared') : attempt.status === 2 ? (isAr ? 'تم الإرسال' : 'Dispatched') : attempt.status === 3 ? (isAr ? 'تم التوصيل' : 'Delivered') : attempt.status === 4 ? (isAr ? 'تعثر التوصيل' : 'Failed') : (isAr ? 'أغلقت المحاولة' : 'Closed')}</span></div>)}</div>}
     <div className="rf-commerce-order-result__meta"><span>{isAr ? 'تاريخ الطلب' : 'Placed on'} <bdi>{new Date(order.createdAtUtc).toLocaleString(isAr ? 'ar-JO' : 'en-US')}</bdi></span><span>{isAr ? 'الإجمالي' : 'Total'} <strong>{formatMoneyAmount(order.total, isAr ? 'ar-JO' : 'en-US', order.currencyCode)}</strong></span></div>
   </section>}</main>;
-}
-
-function AccountPage({ slug, user, isAr, onNavigate }: { slug: string; user: AuthenticatedUserDto | null; isAr: boolean; onNavigate: (to: string) => void }) {
-  const basePath = `/s/${encodeURIComponent(slug)}`;
-  const activeTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
-  if (!user) return <main className="rf-commerce-page mx-auto"><StoreBreadcrumbs slug={slug} current={isAr ? 'حسابي' : 'My account'} onNavigate={onNavigate} /><PageHeading eyebrow="CUSTOMER AREA" title={isAr ? 'مرحباً بك' : 'Welcome back'} description={isAr ? 'سجّل الدخول لإدارة طلباتك ومعلومات حسابك.' : 'Sign in to manage your orders and account information.'} isAr={isAr} icon={UserRound} /><Card className="rf-commerce-account-guest"><CardContent><span><UserRound className="size-8" /></span><h2>{isAr ? 'حساب NexaCore الخاص بك' : 'Your NexaCore account'}</h2><p>{isAr ? 'تابع مشترياتك واحتفظ بقائمة المنتجات التي تهمك.' : 'Keep track of purchases and save products you are interested in.'}</p><Button onClick={() => onNavigate(`${basePath}/auth`)}>{isAr ? 'تسجيل الدخول أو إنشاء حساب' : 'Sign in or create account'}</Button></CardContent></Card></main>;
-  return (
-    <main className="rf-commerce-page mx-auto">
-      <StoreBreadcrumbs slug={slug} current={activeTab === 'profile' ? (isAr ? 'الملف الشخصي' : 'Profile') : activeTab === 'security' ? (isAr ? 'الأمان' : 'Security') : (isAr ? 'حسابي' : 'My account')} onNavigate={onNavigate} />
-      <PageHeading eyebrow="CUSTOMER ACCOUNT" title={isAr ? `أهلاً، ${user.displayName}` : `Hello, ${user.displayName}`} description={isAr ? 'إدارة حسابك وطلباتك من لوحة واحدة.' : 'Manage your account and orders in one place.'} isAr={isAr} icon={UserRound} />
-      <div className="rf-commerce-account-layout">
-        <section className="rf-commerce-profile-card">
-          <div className="rf-commerce-profile-card__avatar">{user.displayName.trim().slice(0, 1).toUpperCase()}</div>
-          <div>
-            <h2>{user.displayName}</h2>
-            <p>{user.email}</p>
-            <Badge variant="success">{isAr ? 'حساب عميل' : 'Customer account'}</Badge>
-          </div>
-        </section>
-        {activeTab === 'security' ? (
-          <div className="rf-commerce-account-links">
-            <button type="button" onClick={() => onNavigate(`${basePath}/reset-password`)}>
-              <span><LockKeyhole /></span>
-              <b>{isAr ? 'تغيير أو إعادة تعيين كلمة المرور' : 'Change or reset password'}</b>
-              <small>{isAr ? 'تحديث كلمة مرور حسابك وتأمينه' : 'Update your account password securely'}</small>
-              <ChevronRight />
-            </button>
-            <button type="button" onClick={() => onNavigate(`${basePath}/account`)}>
-              <span><ShieldCheck /></span>
-              <b>{isAr ? 'العودة إلى لوحة الحساب' : 'Back to account overview'}</b>
-              <small>{isAr ? 'عرض جميع أقسام حسابك' : 'View all account sections'}</small>
-              <ChevronRight />
-            </button>
-          </div>
-        ) : (
-          <div className="rf-commerce-account-links">
-            <button type="button" onClick={() => onNavigate(`${basePath}/orders`)}><span><ClipboardList /></span><b>{isAr ? 'طلباتي' : 'My orders'}</b><small>{isAr ? 'عرض سجل الطلبات وتتبع حالتها' : 'Review order history and status'}</small><ChevronRight /></button>
-            <button type="button" onClick={() => onNavigate(`${basePath}/saved`)}><span><Heart /></span><b>{isAr ? 'المفضلة' : 'Wishlist'}</b><small>{isAr ? 'المنتجات التي حفظتها' : 'Products you saved for later'}</small><ChevronRight /></button>
-            <button type="button" onClick={() => onNavigate(`${basePath}/compare`)}><span><GitCompareArrows /></span><b>{isAr ? 'المقارنة' : 'Compare list'}</b><small>{isAr ? 'مقارنة المنتجات المحفوظة' : 'Compare selected products'}</small><ChevronRight /></button>
-            <button type="button" onClick={() => onNavigate(`${basePath}/track`)}><span><Truck /></span><b>{isAr ? 'تتبع طلب' : 'Track an order'}</b><small>{isAr ? 'التحقق من حالة طلب باستخدام رقمه' : 'Check an order using its number'}</small><ChevronRight /></button>
-          </div>
-        )}
-      </div>
-    </main>
-  );
 }
 
 function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string; view: 'about' | 'return-policy' | 'privacy-policy' | 'terms'; isAr: boolean; store: PublicStoreIdentityDto | null; onNavigate: (to: string) => void }) {
@@ -849,10 +806,10 @@ function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string
 export function StoreCommercePages({ slug, store, user, view, entitySlug, onNavigate }: StoreCommercePagesProps) {
   const { isAr, locale } = useAppPreferences();
   if (view === 'categories') return <CategoriesPage slug={slug} isAr={isAr} onNavigate={onNavigate} />;
-  if (view === 'brands' || view === 'brand') return <BrandsPage slug={slug} isAr={isAr} onNavigate={onNavigate} user={user} entitySlug={view === 'brand' ? entitySlug : undefined} />;
-  if (view === 'shop' || view === 'category' || view === 'deals' || view === 'new-arrivals') return <ProductArchive slug={slug} view={view} entitySlug={entitySlug} isAr={isAr} locale={locale} onNavigate={onNavigate} user={user} />;
+  if (view === 'brands' || view === 'brand') return <BrandsPage slug={slug} store={store} isAr={isAr} onNavigate={onNavigate} user={user} entitySlug={view === 'brand' ? entitySlug : undefined} />;
+  if (view === 'shop' || view === 'category' || view === 'deals' || view === 'new-arrivals') return <ProductArchive slug={slug} store={store} view={view} entitySlug={entitySlug} isAr={isAr} locale={locale} onNavigate={onNavigate} user={user} />;
   if (view === 'compare') return <ComparePage slug={slug} isAr={isAr} locale={locale} onNavigate={onNavigate} />;
   if (view === 'track') return <TrackOrderPage slug={slug} isAr={isAr} onNavigate={onNavigate} />;
-  if (view === 'account') return <AccountPage slug={slug} user={user} isAr={isAr} onNavigate={onNavigate} />;
+  if (view === 'account') return <CustomerAccountView slug={slug} user={user} onNavigate={onNavigate} />;
   return <InformationPage slug={slug} view={view} isAr={isAr} store={store} onNavigate={onNavigate} />;
 }

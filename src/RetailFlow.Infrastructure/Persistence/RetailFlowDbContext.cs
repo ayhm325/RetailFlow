@@ -4,10 +4,13 @@ using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Currencies;
+using RetailFlow.Domain.Finance;
 using RetailFlow.Domain.Fulfillment;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Inventory;
+using RetailFlow.Domain.Notifications;
 using RetailFlow.Domain.Orders;
+using RetailFlow.Domain.Returns;
 using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Identity;
 
@@ -48,6 +51,8 @@ public sealed class RetailFlowDbContext
 
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
+    public DbSet<CustomerSavedProduct> CustomerSavedProducts => Set<CustomerSavedProduct>();
+
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
 
     public DbSet<DeliveryZone> DeliveryZones => Set<DeliveryZone>();
@@ -57,6 +62,24 @@ public sealed class RetailFlowDbContext
     public DbSet<CartItem> CartItems => Set<CartItem>();
 
     public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<MerchantSavedOrderView> MerchantSavedOrderViews => Set<MerchantSavedOrderView>();
+
+    public DbSet<MerchantNotificationOutboxMessage> MerchantNotificationOutboxMessages => Set<MerchantNotificationOutboxMessage>();
+
+    public DbSet<MerchantNotification> MerchantNotifications => Set<MerchantNotification>();
+
+    public DbSet<CodCollectionLedgerEntry> CodCollectionLedgerEntries => Set<CodCollectionLedgerEntry>();
+
+    public DbSet<CashReconciliationSession> CashReconciliationSessions => Set<CashReconciliationSession>();
+
+    public DbSet<CustomerReturn> CustomerReturns => Set<CustomerReturn>();
+
+    public DbSet<CustomerReturnItem> CustomerReturnItems => Set<CustomerReturnItem>();
+
+    public DbSet<StockCountSession> StockCountSessions => Set<StockCountSession>();
+
+    public DbSet<StockCountLine> StockCountLines => Set<StockCountLine>();
 
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 

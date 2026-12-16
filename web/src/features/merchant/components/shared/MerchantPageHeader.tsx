@@ -68,7 +68,7 @@ export function MerchantPageHeader({
       </div>
 
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:justify-end">
           {actions}
         </div>
       )}

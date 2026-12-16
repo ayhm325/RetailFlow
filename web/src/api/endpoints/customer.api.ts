@@ -1,6 +1,7 @@
 import { apiRequest } from '../client';
 import type {
   CartDto,
+  CatalogProductSummaryDto,
   FulfillmentMode,
   OrderDto,
   PagedOrdersResponse,
@@ -75,5 +76,29 @@ export const customerApi = {
       method: 'POST',
       body: { reason: reason ?? null },
       headers: version ? { 'If-Match': `"${version}"` } : undefined,
+    }),
+
+  getSavedProducts: (slug: string, signal?: AbortSignal) =>
+    apiRequest<CatalogProductSummaryDto[]>(`/api/stores/${enc(slug)}/saved-products`, { signal }),
+
+  saveProduct: (slug: string, productId: string) =>
+    apiRequest<CatalogProductSummaryDto[]>(`/api/stores/${enc(slug)}/saved-products/${enc(productId)}`, {
+      method: 'PUT',
+    }),
+
+  mergeSavedProducts: (slug: string, productIds: string[]) =>
+    apiRequest<CatalogProductSummaryDto[]>(`/api/stores/${enc(slug)}/saved-products/merge`, {
+      method: 'POST',
+      body: { productIds },
+    }),
+
+  removeSavedProduct: (slug: string, productId: string) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/saved-products/${enc(productId)}`, {
+      method: 'DELETE',
+    }),
+
+  clearSavedProducts: (slug: string) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/saved-products`, {
+      method: 'DELETE',
     }),
 };

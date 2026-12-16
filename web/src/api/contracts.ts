@@ -1268,3 +1268,400 @@ export interface MerchantOverviewSummaryDto {
   actionCenter?: MerchantActionCenterItemDto[] | null;
   recentStockMovements?: MerchantStockMovementSummaryDto[] | null;
 }
+
+
+export interface MerchantSavedOrderViewDefinitionDto {
+  version: number;
+  orderStatus?: OrderStatus | null;
+  fulfillmentStatus?: FulfillmentStatus | null;
+  paymentStatus?: PaymentStatus | null;
+  fulfillmentMode?: FulfillmentMode | null;
+  hasPendingDisposition?: boolean | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  sortBy: 'createdAt' | 'orderNumber' | 'total' | 'orderStatus' | 'fulfillmentStatus' | 'paymentStatus';
+  sortDir: 'asc' | 'desc';
+}
+
+export interface MerchantSavedOrderViewDto {
+  id: string;
+  name: string;
+  definition: MerchantSavedOrderViewDefinitionDto;
+  definitionVersion: number;
+  isDefault: boolean;
+  createdUtc: string;
+  updatedUtc: string;
+  version: string;
+}
+
+export interface CreateSavedOrderViewCommand {
+  name: string;
+  definition: MerchantSavedOrderViewDefinitionDto;
+  isDefault?: boolean;
+}
+
+export interface UpdateSavedOrderViewCommand {
+  name?: string;
+  definition?: MerchantSavedOrderViewDefinitionDto;
+}
+
+export const MerchantNotificationEventType = {
+  NewOrderPlaced: 1,
+  OrderCancelledByCustomer: 2,
+  DeliveryFailed: 3,
+  CodPaymentCollected: 4,
+  OrderReservationExpired: 5,
+} as const;
+export type MerchantNotificationEventType =
+  (typeof MerchantNotificationEventType)[keyof typeof MerchantNotificationEventType];
+
+export const MerchantNotificationSeverity = {
+  Info: 1,
+  Warning: 2,
+  Critical: 3,
+} as const;
+export type MerchantNotificationSeverity =
+  (typeof MerchantNotificationSeverity)[keyof typeof MerchantNotificationSeverity];
+
+export interface MerchantNotificationDto {
+  id: string;
+  eventType: MerchantNotificationEventType;
+  severity: MerchantNotificationSeverity;
+  resourceType: string;
+  resourceId: string;
+  titleKey: string;
+  bodyKey: string;
+  data: Record<string, string>;
+  createdAtUtc: string;
+  readAtUtc: string | null;
+  isRead: boolean;
+}
+
+export interface PagedMerchantNotificationsResponse {
+  items: MerchantNotificationDto[];
+  totalCount: number;
+  unreadCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface MerchantNotificationUnreadCountDto {
+  unreadCount: number;
+}
+
+export interface MerchantReportQueryParams {
+  preset?: 'last7' | 'last30' | 'last90' | 'custom';
+  fromDate?: string;
+  toDate?: string;
+  compare?: 'previous' | 'none';
+}
+
+export interface MerchantSalesByCategoryRowDto {
+  categoryId: string;
+  categoryName: string;
+  orderCount: number;
+  unitsSold: number;
+  confirmedProductSales: number;
+}
+
+export interface MerchantSalesByProductRowDto {
+  productId: string;
+  productName: string;
+  sku: string | null;
+  unitsSold: number;
+  confirmedProductSales: number;
+}
+
+export interface MerchantSalesReportDto {
+  currencyCode: string;
+  minorUnit: number;
+  timeZoneId: string;
+  preset: string;
+  fromDate: string;
+  toDate: string;
+  previousFromDate: string | null;
+  previousToDate: string | null;
+  confirmedProductSales: number;
+  previousConfirmedProductSales: number | null;
+  confirmedOrders: number;
+  previousConfirmedOrders: number | null;
+  unitsSold: number;
+  previousUnitsSold: number | null;
+  averageOrderValue: number;
+  previousAverageOrderValue: number | null;
+  dailySeries: Array<{ date: string; salesAmount: number; ordersCount: number }>;
+  byCategory: MerchantSalesByCategoryRowDto[];
+  topProducts: MerchantSalesByProductRowDto[];
+}
+
+export interface MerchantOrdersBreakdownReportDto {
+  currencyCode: string;
+  minorUnit: number;
+  timeZoneId: string;
+  preset: string;
+  fromDate: string;
+  toDate: string;
+  totalOrders: number;
+  codCollectedAmount: number;
+  confirmedUnpaidCodExposure: number;
+  pendingAwaitingCodAmount: number;
+  byOrderStatus: Array<{ orderStatus: OrderStatus; count: number; orderTotalSum: number }>;
+  byFulfillmentStatus: Array<{ fulfillmentStatus: FulfillmentStatus; count: number }>;
+  byPaymentStatus: Array<{ paymentStatus: PaymentStatus; count: number; orderTotalSum: number }>;
+  byFulfillmentMode: Array<{ fulfillmentMode: FulfillmentMode; count: number; orderTotalSum: number }>;
+}
+
+export interface MerchantInventoryReportDto {
+  timeZoneId: string;
+  preset: string;
+  fromDate: string;
+  toDate: string;
+  snapshot: MerchantInventorySnapshotDto;
+  movementSummary: Array<{
+    operationType: InventoryAdjustmentOperationType;
+    eventCount: number;
+    netQuantityDelta: number;
+  }>;
+  attentionProducts: Array<{
+    productId: string;
+    name: string;
+    sku: string | null;
+    onHand: number;
+    reserved: number;
+    available: number;
+  }>;
+}
+
+export const BulkCatalogStateTarget = {
+  Publish: 1,
+  Draft: 2,
+  Archive: 3,
+} as const;
+export type BulkCatalogStateTarget =
+  (typeof BulkCatalogStateTarget)[keyof typeof BulkCatalogStateTarget];
+
+export const BulkCatalogItemOutcomeStatus = {
+  Succeeded: 1,
+  NotFound: 2,
+  Conflict412: 3,
+  InvalidTransition: 4,
+} as const;
+export type BulkCatalogItemOutcomeStatus =
+  (typeof BulkCatalogItemOutcomeStatus)[keyof typeof BulkCatalogItemOutcomeStatus];
+
+export interface BulkCatalogStateCommand {
+  targetState: BulkCatalogStateTarget;
+  items: Array<{ productId: string; expectedVersion: string }>;
+}
+
+export interface BulkCatalogItemResultDto {
+  productId: string;
+  status: BulkCatalogItemOutcomeStatus;
+  newVersion: string | null;
+  errorMessage: string | null;
+}
+
+export interface BulkCatalogStateResponse {
+  succeededCount: number;
+  failedCount: number;
+  results: BulkCatalogItemResultDto[];
+}
+
+export const CodLedgerEntryType = {
+  Collection: 1,
+  Adjustment: 2,
+  Reversal: 3,
+} as const;
+export type CodLedgerEntryType = (typeof CodLedgerEntryType)[keyof typeof CodLedgerEntryType];
+
+export const CashSessionStatus = {
+  Open: 1,
+  Closed: 2,
+  ClosedWithVariance: 3,
+} as const;
+export type CashSessionStatus = (typeof CashSessionStatus)[keyof typeof CashSessionStatus];
+
+export interface FinancialOverviewDto {
+  currencyCode: string;
+  minorUnit: number;
+  expectedCodUncollectedAmount: number;
+  totalLedgerCollectedAmount: number;
+  unsettledCollectedAmount: number;
+  totalSettledAmount: number;
+  netVarianceAmount: number;
+  openSessionsCount: number;
+  discrepancySessionsCount: number;
+}
+
+export interface CodLedgerEntryDto {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  entryType: CodLedgerEntryType;
+  expectedAmount: number;
+  collectedAmount: number;
+  currencyCode: string;
+  collectionReference: string;
+  parentEntryId: string | null;
+  cashSessionId: string | null;
+  actorUserId: string;
+  reason: string | null;
+  occurredAtUtc: string;
+}
+
+export interface PagedCodLedgerResponse {
+  items: CodLedgerEntryDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface CashReconciliationSessionDto {
+  id: string;
+  sessionReference: string;
+  status: CashSessionStatus;
+  currencyCode: string;
+  expectedAmount: number;
+  countedRemittedAmount: number;
+  varianceAmount: number;
+  varianceReason: string | null;
+  openedByUserId: string;
+  openedAtUtc: string;
+  closedByUserId: string | null;
+  closedAtUtc: string | null;
+  attachedEntriesCount: number;
+  version: string;
+}
+
+export interface PagedCashSessionsResponse {
+  items: CashReconciliationSessionDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export const ReturnRequestStatus = {
+  Requested: 1,
+  Approved: 2,
+  Rejected: 3,
+  Received: 4,
+  Inspected: 5,
+  Completed: 6,
+} as const;
+export type ReturnRequestStatus = (typeof ReturnRequestStatus)[keyof typeof ReturnRequestStatus];
+
+export const ReturnItemDisposition = {
+  PendingInspection: 0,
+  Restockable: 1,
+  Damaged: 2,
+  Unsellable: 3,
+  Quarantined: 4,
+} as const;
+export type ReturnItemDisposition = (typeof ReturnItemDisposition)[keyof typeof ReturnItemDisposition];
+
+export const ReturnRefundStatus = {
+  Requested: 1,
+  Approved: 2,
+  PendingManualCod: 3,
+  Completed: 4,
+  BlockedNoProvider: 5,
+  Failed: 6,
+} as const;
+export type ReturnRefundStatus = (typeof ReturnRefundStatus)[keyof typeof ReturnRefundStatus];
+
+export interface CustomerReturnItemDto {
+  id: string;
+  orderItemId: string;
+  productId: string;
+  variantId: string | null;
+  productName: string;
+  unitPrice: number;
+  quantity: number;
+  disposition: ReturnItemDisposition;
+}
+
+export interface CustomerReturnDto {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  customerId: string;
+  returnNumber: string;
+  status: ReturnRequestStatus;
+  reason: string;
+  rejectionReason: string | null;
+  currencyCode: string;
+  eligibleRefundAmount: number;
+  refundStatus: ReturnRefundStatus;
+  refundReference: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  completedAtUtc: string | null;
+  items: CustomerReturnItemDto[];
+  version: string;
+}
+
+export interface PagedCustomerReturnsResponse {
+  items: CustomerReturnDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export const StockCountStatus = {
+  Draft: 1,
+  Counting: 2,
+  PendingReview: 3,
+  Completed: 4,
+  Cancelled: 5,
+} as const;
+export type StockCountStatus = (typeof StockCountStatus)[keyof typeof StockCountStatus];
+
+export const StockCountLineStatus = {
+  PendingCount: 1,
+  Counted: 2,
+  ApprovedApplied: 3,
+  Rejected: 4,
+} as const;
+export type StockCountLineStatus = (typeof StockCountLineStatus)[keyof typeof StockCountLineStatus];
+
+export interface StockCountLineDto {
+  id: string;
+  productId: string;
+  variantId: string | null;
+  productName: string;
+  sku: string | null;
+  snapshotOnHand: number;
+  snapshotReserved: number;
+  countedOnHand: number | null;
+  varianceAtCount: number | null;
+  liveOnHandAtReconciliation: number | null;
+  appliedAdjustmentDelta: number | null;
+  inventoryAdjustmentId: string | null;
+  lineStatus: StockCountLineStatus;
+  decisionNote: string | null;
+}
+
+export interface StockCountSessionDto {
+  id: string;
+  countReference: string;
+  status: StockCountStatus;
+  note: string | null;
+  createdByUserId: string;
+  createdAtUtc: string;
+  completedByUserId: string | null;
+  completedAtUtc: string | null;
+  lines: StockCountLineDto[];
+  version: string;
+}
+
+export interface PagedStockCountsResponse {
+  items: StockCountSessionDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
