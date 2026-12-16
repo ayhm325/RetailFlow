@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
@@ -31,7 +32,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
 
     private sealed class CapturingInvitationEmailSender : IRetailFlowEmailSender
     {
-        public List<(string ToEmail, string StoreName, string Link)> Invitations { get; } = [];
+        public ConcurrentQueue<(string ToEmail, string StoreName, string Link)> Invitations { get; } = new();
 
         public Task SendPasswordResetAsync(string toEmail, string resetLink, CancellationToken cancellationToken) =>
             Task.CompletedTask;
@@ -44,7 +45,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
 
         public Task SendMerchantInvitationAsync(string toEmail, string storeName, string invitationLink, CancellationToken cancellationToken)
         {
-            Invitations.Add((toEmail, storeName, invitationLink));
+            Invitations.Enqueue((toEmail, storeName, invitationLink));
             return Task.CompletedTask;
         }
     }
@@ -300,11 +301,19 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
             Assert.DoesNotContain("token", inviteRaw, StringComparison.OrdinalIgnoreCase);
 
             // 3. Process EmailOutbox -> sends #token= fragment (never ?token=) and clears ProtectedDeliveryToken
+            // EmailOutboxBackgroundService may already claim/process the message before the manual call.
             using (var scope = factory.Services.CreateScope())
             {
                 var processor = scope.ServiceProvider.GetRequiredService<EmailOutboxProcessor>();
-                var processed = await processor.ProcessDueBatchAsync(CancellationToken.None);
-                Assert.True(processed >= 1);
+                var deadline = DateTime.UtcNow.AddSeconds(5);
+                while (!sender.Invitations.Any(x => x.ToEmail == invitedEmail) && DateTime.UtcNow < deadline)
+                {
+                    await processor.ProcessDueBatchAsync(CancellationToken.None);
+                    if (!sender.Invitations.Any(x => x.ToEmail == invitedEmail))
+                    {
+                        await Task.Delay(25);
+                    }
+                }
             }
 
             var delivered = Assert.Single(sender.Invitations, x => x.ToEmail == invitedEmail);
