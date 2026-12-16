@@ -421,9 +421,12 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   top: -.25rem;
   inset-inline-end: -.25rem;
   z-index: 3;
+  min-width: 1.15rem;
+  height: 1.15rem;
   border: 2px solid #991b1b;
   background: #ffffff;
   color: #b91c1c;
+  font-size: .62rem;
   font-weight: 850;
 }
 .rf-store-header--nexacore .rf-header-action--icon-only .rf-header-count:empty {

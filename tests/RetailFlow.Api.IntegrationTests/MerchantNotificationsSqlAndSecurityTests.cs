@@ -149,14 +149,15 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
                 Assert.False(await db.MerchantNotificationOutboxMessages.AnyAsync(m => m.AggregateId == rolledBackOrderId));
             }
 
-            // B. Committed outbox event + deduplicated staging
+            // B. Committed outbox event + deduplicated staging (use past-due timestamp so SQL SYSUTCDATETIME() claim is deterministic across host/container clock skew)
             var orderId = Guid.NewGuid();
+            var enqueuedAtUtc = DateTimeOffset.UtcNow.AddSeconds(-5);
             await using (var db = _fixture.CreateDbContext())
             {
                 var writer = new MerchantNotificationOutboxWriter(db);
-                writer.EnqueueOrderPlaced(storeA.Id, orderId, "RF-NOTIF-1", 42.500m, "JOD", DateTimeOffset.UtcNow);
+                writer.EnqueueOrderPlaced(storeA.Id, orderId, "RF-NOTIF-1", 42.500m, "JOD", enqueuedAtUtc);
                 // Duplicate enqueue in same UoW is ignored
-                writer.EnqueueOrderPlaced(storeA.Id, orderId, "RF-NOTIF-1", 42.500m, "JOD", DateTimeOffset.UtcNow);
+                writer.EnqueueOrderPlaced(storeA.Id, orderId, "RF-NOTIF-1", 42.500m, "JOD", enqueuedAtUtc);
                 await db.SaveChangesAsync();
             }
 
@@ -468,12 +469,13 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
 
     private async Task CleanupAsync(Guid[] storeIds, Guid[] userIds)
     {
-        await using var db = _fixture.CreateDbContext();
-        await db.MerchantNotifications.Where(n => storeIds.Contains(n.StoreId)).ExecuteDeleteAsync();
-        await db.MerchantNotificationOutboxMessages.Where(m => storeIds.Contains(m.StoreId)).ExecuteDeleteAsync();
-        await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
-        await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
-        await db.StoreSettings.Where(s => storeIds.Contains(s.StoreId)).ExecuteDeleteAsync();
-        await db.Stores.Where(s => storeIds.Contains(s.Id)).ExecuteDeleteAsync();
+        if (userIds.Length > 0)
+        {
+            await using var db = _fixture.CreateDbContext();
+            await db.MerchantNotifications.Where(n => userIds.Contains(n.RecipientUserId)).ExecuteDeleteAsync();
+            await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
+            await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
+        }
+        await _fixture.DeleteStoresAsync(storeIds);
     }
 }

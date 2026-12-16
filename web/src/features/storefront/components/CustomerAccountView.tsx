@@ -100,12 +100,15 @@ export function CustomerAccountView({ slug, user, onNavigate }: CustomerAccountV
   useEffect(() => {
     if (!user || activeTab !== 'security') return;
     const controller = new AbortController();
-    setSessionsLoading(true);
-    setSessionsError(null);
-    storeAuthApi
-      .getSessions(slug, controller.signal)
+    Promise.resolve()
+      .then(() => {
+        if (controller.signal.aborted) return null;
+        setSessionsLoading(true);
+        setSessionsError(null);
+        return storeAuthApi.getSessions(slug, controller.signal);
+      })
       .then(list => {
-        if (!controller.signal.aborted) {
+        if (list && !controller.signal.aborted) {
           setSessions(list);
         }
       })

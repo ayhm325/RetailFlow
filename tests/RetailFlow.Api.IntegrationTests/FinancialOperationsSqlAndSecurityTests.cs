@@ -250,16 +250,12 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
 
     private async Task CleanupAsync(Guid[] storeIds, Guid[] userIds)
     {
-        await using var db = _fixture.CreateDbContext();
-        await db.CodCollectionLedgerEntries.Where(e => storeIds.Contains(e.StoreId)).ExecuteDeleteAsync();
-        await db.CashReconciliationSessions.Where(s => storeIds.Contains(s.StoreId)).ExecuteDeleteAsync();
-        await db.Orders.Where(o => storeIds.Contains(o.StoreId)).ExecuteDeleteAsync();
         if (userIds.Length > 0)
         {
+            await using var db = _fixture.CreateDbContext();
             await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
             await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
         }
-        await db.StoreSettings.Where(s => storeIds.Contains(s.StoreId)).ExecuteDeleteAsync();
-        await db.Stores.Where(s => storeIds.Contains(s.Id)).ExecuteDeleteAsync();
+        await _fixture.DeleteStoresAsync(storeIds);
     }
 }

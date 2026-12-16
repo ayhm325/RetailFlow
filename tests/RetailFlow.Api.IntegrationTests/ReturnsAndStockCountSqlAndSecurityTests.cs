@@ -215,21 +215,5 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         public override DateTimeOffset GetUtcNow() => fixedUtc;
     }
 
-    private async Task CleanupAsync(Guid[] storeIds)
-    {
-        await using var db = _fixture.CreateDbContext();
-        await db.StockCountLines.Where(l => storeIds.Contains(l.StoreId)).ExecuteDeleteAsync();
-        await db.StockCountSessions.Where(s => storeIds.Contains(s.StoreId)).ExecuteDeleteAsync();
-        await db.CustomerReturnItems.Where(i => storeIds.Contains(i.StoreId)).ExecuteDeleteAsync();
-        await db.CustomerReturns.Where(r => storeIds.Contains(r.StoreId)).ExecuteDeleteAsync();
-        await db.CodCollectionLedgerEntries.Where(e => storeIds.Contains(e.StoreId)).ExecuteDeleteAsync();
-        await db.InventoryAdjustments.Where(a => storeIds.Contains(a.StoreId)).ExecuteDeleteAsync();
-        await db.InventoryItems.Where(i => storeIds.Contains(i.StoreId)).ExecuteDeleteAsync();
-        await db.OrderItems.Where(i => db.Orders.Any(o => o.Id == i.OrderId && storeIds.Contains(o.StoreId))).ExecuteDeleteAsync();
-        await db.Orders.Where(o => storeIds.Contains(o.StoreId)).ExecuteDeleteAsync();
-        await db.Products.Where(p => storeIds.Contains(p.StoreId)).ExecuteDeleteAsync();
-        await db.Categories.Where(c => storeIds.Contains(c.StoreId)).ExecuteDeleteAsync();
-        await db.StoreSettings.Where(s => storeIds.Contains(s.StoreId)).ExecuteDeleteAsync();
-        await db.Stores.Where(s => storeIds.Contains(s.Id)).ExecuteDeleteAsync();
-    }
+    private Task CleanupAsync(Guid[] storeIds) => _fixture.DeleteStoresAsync(storeIds);
 }

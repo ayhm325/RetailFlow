@@ -545,11 +545,13 @@ public sealed class SavedOrderViewsSqlAndSecurityTests : IClassFixture<CatalogSq
 
     private async Task CleanupStoreAndUsersAsync(Guid[] storeIds, Guid[] userIds)
     {
-        await using var db = _fixture.CreateDbContext();
-        await db.MerchantSavedOrderViews.Where(v => storeIds.Contains(v.StoreId)).ExecuteDeleteAsync();
-        await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
-        await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
-        await db.StoreSettings.Where(s => storeIds.Contains(s.StoreId)).ExecuteDeleteAsync();
-        await db.Stores.Where(s => storeIds.Contains(s.Id)).ExecuteDeleteAsync();
+        if (userIds.Length > 0)
+        {
+            await using var db = _fixture.CreateDbContext();
+            await db.MerchantSavedOrderViews.Where(v => userIds.Contains(v.OwnerUserId)).ExecuteDeleteAsync();
+            await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
+            await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
+        }
+        await _fixture.DeleteStoresAsync(storeIds);
     }
 }
