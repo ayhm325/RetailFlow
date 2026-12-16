@@ -98,61 +98,8 @@ jobs:
           name: retailflow-web-sbom-cyclonedx
           path: web/retailflow-web-sbom.cdx.json
 
-  codeql:
-    name: SAST (CodeQL C#)
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup .NET SDK from global.json
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          languages: csharp
-
-      - name: Restore Product Host for CodeQL (Locked Mode)
-        run: dotnet restore RetailFlow.slnx --locked-mode
-
-      - name: Build Product Host for CodeQL
-        run: dotnet build RetailFlow.slnx --configuration Release --no-restore
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-
-  codeql-web:
-    name: SAST (CodeQL JavaScript and TypeScript)
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      # CodeQL's javascript-typescript build-mode:none does not require dependency installation.
-      - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          languages: javascript-typescript
-          build-mode: none
-
-      - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+  # CodeQL is managed by GitHub's repository-level Code Scanning Default Setup.
+  # Keep this workflow focused on secret scanning, SBOM/SCA, and PR dependency review.
 
   dependency-review:
     name: Dependency Review (PR)
