@@ -142,7 +142,7 @@
 |---|---|
 | **Decision ID** | `D-06` |
 | **Title** | Managed Transactional Email Provider Architecture & Outbox Integration |
-| **Related Gaps** | `GAP-009`, `ADR-008`, `ADR-009` |
+| **Related Gaps** | `GAP-009`, `ADR-008`, `ADR-009`, `ADR-010` |
 | **ASVS Mapping** | `v5.0.0-V1.3.11`, `v5.0.0-V12.1.1`, `v5.0.0-V13.2.1` |
 | **Current Evidence** | `EmailOutbox` ومخططه الدائم كما هما؛ أضيف `BrevoEmailSender` عبر `HttpClient` وHTTPS API، واختيار المزود في DI عبر `Email:Provider`، والتحقق من `Email:BrevoApiKey` في Production. تمرر عقود `IRetailFlowEmailSender` معرف Outbox ثابتاً لمفاتيح Brevo idempotency، ويُعامل `duplicate_parameter` كقبول سابق. أضيفت اختبارات للطلب والمفتاح الثابت والاستجابة المكررة وHTTP retry/configuration؛ لا تُعد نتائج CI ناجحة أو تجربة صندوق بريد حقيقي مثبتة حتى اكتمالها. |
 | **Risk** | ما زالت هناك فجوات تشغيلية: توثيق النطاق والمرسل، SPF/DKIM/DMARC، أحداث التسليم والارتداد والشكاوى، Suppression، مراقبة الحصة والسمعة، ومراجعة الخصوصية والنقل عبر الحدود. نجاح HTTP من Brevo يعني قبول الطلب فقط ولا يثبت وصوله إلى Inbox. |
@@ -151,7 +151,7 @@
 | **Privacy & Provider Governance** | • **الخصوصية والقانون الأردني (`PDPL No. 24 of 2023`):** الاختيار التقني لـ Brevo لا يمثل اعتماداً قانونياً أو موافقة تلقائية على النقل عبر الحدود؛ يجب مراجعة DPA والمعالجين الفرعيين ومواقع المعالجة والاحتفاظ والحذف والإخطار بالحوادث وقابلية النقل بواسطة مختص قبل التشغيل الإنتاجي.<br>• **قرار المزود:** `Brevo` هو المزود الأولي المختار؛ تبقى المقارنة مع `Amazon SES` و`Twilio SendGrid` و`Azure Communication Services Email` خياراً مستقبلياً عند ظهور حاجة تشغيلية/تكلفة/متطلبات امتثال، وليس شرطاً لتعطيل PoC الأولي. |
 | **Stage 3 PoC & Acceptance Criteria** | **معايير القبول المتبقية قبل Production:** تشغيل CI لكل الاختبارات الجديدة والحالية؛ تجربة إرسال فعلية إلى صندوق بريد حقيقي؛ إثبات تأكيد المرسل والنطاق وسجلات DNS؛ اختبار 429/408/5xx و4xx وtimeout وcancellation؛ اختبار Outbox retries وDeadLetter؛ قياس الحصة والكمون وسجلات المزود؛ ثم تنفيذ Webhooks المصادق عليها ومعالجة التكرار والترتيب وBounce/Complaint/Suppression ومراقبة متعددة النسخ. |
 | **Rollback** | التبديل السريع بين محولات المزودين خلف `IRetailFlowEmailSender` عبر DI دون تغيير عقود `Application`/`Domain` أو `EmailOutbox`. |
-| **Dependencies** | PoC المزودين + مراجعة قانونية لـ PDPL الأردني 24/2023 + تكامل `D-03` و`D-08`. |
+| **Dependencies** | إعداد حساب Brevo والتحقق من المرسل والنطاق + مراجعة قانونية لـ PDPL الأردني 24/2023 + تكامل `D-03` و`D-08`. |
 | **Owner Approval** | **Owner Selected — Brevo Initial Provider (`2026-12-16`)** *(Initial code integration in progress; DNS/account configuration, webhook lifecycle, production operations, and legal/privacy review remain pending.)* |
 | **Approval Date** | `2026-12-16` *(initial provider selection update; original architecture direction approved `2026-12-04`)* |
 
