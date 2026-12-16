@@ -6,6 +6,7 @@ using RetailFlow.Domain.Fulfillment;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
 using RetailFlow.Domain.Returns;
+using RetailFlow.Infrastructure.Inventory;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Returns;
@@ -327,6 +328,14 @@ public sealed class CustomerReturnService : ICustomerReturnService
 
             if (invItem is not null)
             {
+                await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+                    _dbContext,
+                    storeId,
+                    item.ProductId,
+                    item.VariantId,
+                    now,
+                    cancellationToken);
+
                 invItem.AdjustOnHand(item.Quantity);
                 _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateManualAdjustment(
                     Guid.NewGuid(),

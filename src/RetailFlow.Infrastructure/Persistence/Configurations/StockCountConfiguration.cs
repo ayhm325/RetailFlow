@@ -65,8 +65,32 @@ public sealed class StockCountLineConfiguration : IEntityTypeConfiguration<Stock
         builder.Property(l => l.InventoryAdjustmentId).IsRequired(false);
         builder.Property(l => l.LineStatus).HasConversion<byte>().IsRequired();
         builder.Property(l => l.DecisionNote).HasMaxLength(StockCountSession.MaxNoteLength).IsRequired(false);
+        builder.Property(l => l.ObservedOnHand).IsRequired(false);
+        builder.Property(l => l.ObservedReserved).IsRequired(false);
+        builder.Property(l => l.ObservedRowVersion).HasMaxLength(16).IsRequired(false);
+        builder.Property(l => l.CountObservedAtUtc).IsRequired(false);
+        builder.Property(l => l.HasActiveLease).HasDefaultValue(false).IsRequired();
+        builder.Property(l => l.LeaseOwnerUserId).IsRequired(false);
+        builder.Property(l => l.LeaseAcquiredAtUtc).IsRequired(false);
+        builder.Property(l => l.LeaseExpiresAtUtc).IsRequired(false);
+        builder.Property(l => l.VarianceReasonCode).HasConversion<byte>().IsRequired(false);
+        builder.Property(l => l.ReconciledByUserId).IsRequired(false);
+        builder.Property(l => l.ReconciledAtUtc).IsRequired(false);
 
         builder.HasIndex(l => new { l.StoreId, l.StockCountSessionId })
             .HasDatabaseName("IX_StockCountLines_StoreId_SessionId");
+
+        builder.HasIndex(l => new { l.StoreId, l.HasActiveLease, l.LeaseExpiresAtUtc })
+            .HasDatabaseName("IX_StockCountLines_StoreId_ActiveLease");
+
+        builder.HasIndex(l => new { l.StoreId, l.ProductId })
+            .IsUnique()
+            .HasFilter("[VariantId] IS NULL AND [HasActiveLease] = 1")
+            .HasDatabaseName("UX_StockCountLines_ActiveLease_Simple");
+
+        builder.HasIndex(l => new { l.StoreId, l.ProductId, l.VariantId })
+            .IsUnique()
+            .HasFilter("[VariantId] IS NOT NULL AND [HasActiveLease] = 1")
+            .HasDatabaseName("UX_StockCountLines_ActiveLease_Variant");
     }
 }

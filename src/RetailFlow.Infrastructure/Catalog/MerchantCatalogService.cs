@@ -7,6 +7,7 @@ using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Inventory;
+using RetailFlow.Infrastructure.Inventory;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Catalog;
@@ -787,6 +788,14 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
 
         ifMatch.EnsureMatches(inventory.RowVersion, "inventory item");
 
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext,
+            storeId,
+            productId,
+            null,
+            _timeProvider.GetUtcNow(),
+            cancellationToken);
+
         var previousOnHand = inventory.OnHand;
         inventory.SetOnHand(onHand);
         var delta = onHand - previousOnHand;
@@ -840,6 +849,14 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         }
 
         ifMatch.EnsureMatches(inventory.RowVersion, "variant inventory item");
+
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext,
+            storeId,
+            productId,
+            variantId,
+            _timeProvider.GetUtcNow(),
+            cancellationToken);
 
         var previousOnHand = inventory.OnHand;
         inventory.SetOnHand(onHand);

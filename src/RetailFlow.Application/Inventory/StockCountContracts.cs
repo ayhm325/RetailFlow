@@ -17,7 +17,16 @@ public sealed record StockCountLineDto(
     int? AppliedAdjustmentDelta,
     Guid? InventoryAdjustmentId,
     StockCountLineStatus LineStatus,
-    string? DecisionNote);
+    string? DecisionNote,
+    int? ObservedOnHand = null,
+    int? ObservedReserved = null,
+    DateTimeOffset? CountObservedAtUtc = null,
+    bool HasActiveLease = false,
+    Guid? LeaseOwnerUserId = null,
+    DateTimeOffset? LeaseExpiresAtUtc = null,
+    VarianceReasonCode? VarianceReasonCode = null,
+    Guid? ReconciledByUserId = null,
+    DateTimeOffset? ReconciledAtUtc = null);
 
 public sealed record StockCountSessionDto(
     Guid Id,
@@ -29,7 +38,11 @@ public sealed record StockCountSessionDto(
     Guid? CompletedByUserId,
     DateTimeOffset? CompletedAtUtc,
     IReadOnlyList<StockCountLineDto> Lines,
-    string Version);
+    string Version,
+    int TotalEligibleItems = 0,
+    int IncludedItems = 0,
+    int ExcludedItems = 0,
+    Guid? NextCursorInventoryItemId = null);
 
 public sealed record PagedStockCountsResponse(
     IReadOnlyList<StockCountSessionDto> Items,
@@ -41,7 +54,13 @@ public sealed record PagedStockCountsResponse(
 public sealed record CreateStockCountCommand(
     string? CountReference,
     string? Note,
-    IReadOnlyList<Guid>? ProductIds);
+    IReadOnlyList<Guid>? ProductIds,
+    Guid? AfterInventoryItemId = null);
+
+public sealed record SubmitLineCountCommand(
+    int CountedOnHand,
+    VarianceReasonCode? ReasonCode = null,
+    string? Note = null);
 
 public sealed record SubmitStockCountQuantitiesCommand(
     IReadOnlyList<StockCountQuantityInput> Items);
@@ -84,6 +103,46 @@ public interface IStockCountService
         Guid actorUserId,
         Guid sessionId,
         ReconcileStockCountCommand command,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default);
+
+    Task<StockCountSessionDto?> CancelSessionAsync(
+        Guid storeId,
+        Guid actorUserId,
+        Guid sessionId,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default);
+
+    Task<StockCountSessionDto?> BeginLineCountAsync(
+        Guid storeId,
+        Guid actorUserId,
+        Guid sessionId,
+        Guid lineId,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default);
+
+    Task<StockCountSessionDto?> RenewLineCountAsync(
+        Guid storeId,
+        Guid actorUserId,
+        Guid sessionId,
+        Guid lineId,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default);
+
+    Task<StockCountSessionDto?> SubmitLineCountAsync(
+        Guid storeId,
+        Guid actorUserId,
+        Guid sessionId,
+        Guid lineId,
+        SubmitLineCountCommand command,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default);
+
+    Task<StockCountSessionDto?> CancelLineCountAsync(
+        Guid storeId,
+        Guid actorUserId,
+        Guid sessionId,
+        Guid lineId,
         IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken = default);
 }

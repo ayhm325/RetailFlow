@@ -11,6 +11,7 @@ using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
+using RetailFlow.Infrastructure.Inventory;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Orders;
@@ -251,6 +252,14 @@ public sealed class CheckoutService : ICheckoutService
                     unitPrice = product.Price;
                     skuSnapshot = product.Sku;
                 }
+
+                await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+                    _dbContext,
+                    storeId,
+                    product.Id,
+                    targetInventory.VariantId,
+                    _timeProvider.GetUtcNow(),
+                    cancellationToken);
 
                 try
                 {

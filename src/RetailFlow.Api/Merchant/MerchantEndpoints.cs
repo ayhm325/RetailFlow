@@ -9,6 +9,7 @@ using RetailFlow.Application.Notifications;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Returns;
 using RetailFlow.Application.Stores;
+using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
 
 namespace RetailFlow.Api.Merchant;
@@ -2245,6 +2246,168 @@ public static class MerchantEndpoints
                         actorId);
                 SetETag(response, updated.Version);
                 return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/cancel", async Task<IResult> (
+            Guid sessionId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.CancelSessionAsync(accessor.Current!.StoreId, actorId, sessionId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: StockCountSessionCancelled StoreId={StoreId} SessionId={SessionId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        sessionId,
+                        actorId);
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/lines/{lineId:guid}/begin", async Task<IResult> (
+            Guid sessionId,
+            Guid lineId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.BeginLineCountAsync(accessor.Current!.StoreId, actorId, sessionId, lineId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InventoryCountLockActiveException)
+            {
+                throw;
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/lines/{lineId:guid}/renew", async Task<IResult> (
+            Guid sessionId,
+            Guid lineId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.RenewLineCountAsync(accessor.Current!.StoreId, actorId, sessionId, lineId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/lines/{lineId:guid}/submit", async Task<IResult> (
+            Guid sessionId,
+            Guid lineId,
+            SubmitLineCountCommand command,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.SubmitLineCountAsync(accessor.Current!.StoreId, actorId, sessionId, lineId, command, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/lines/{lineId:guid}/cancel-lease", async Task<IResult> (
+            Guid sessionId,
+            Guid lineId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.CancelLineCountAsync(accessor.Current!.StoreId, actorId, sessionId, lineId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
             }
             catch (InvalidOperationException ex)
             {

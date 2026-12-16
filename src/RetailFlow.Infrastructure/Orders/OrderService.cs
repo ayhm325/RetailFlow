@@ -14,6 +14,7 @@ using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
+using RetailFlow.Infrastructure.Inventory;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Orders;
@@ -1163,6 +1164,13 @@ public sealed class OrderService : IOrderService
             return;
         }
 
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext,
+            order.StoreId,
+            changedItems.Select(i => (i.ProductId, i.VariantId)),
+            occurredAtUtc,
+            cancellationToken);
+
         var productIds = changedItems.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await _dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
@@ -1250,6 +1258,13 @@ public sealed class OrderService : IOrderService
         Order order,
         CancellationToken cancellationToken)
     {
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            dbContext,
+            order.StoreId,
+            order.Items.Select(i => (i.ProductId, i.VariantId)),
+            DateTimeOffset.UtcNow,
+            cancellationToken);
+
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
@@ -1275,6 +1290,13 @@ public sealed class OrderService : IOrderService
         DateTimeOffset occurredAtUtc,
         CancellationToken cancellationToken)
     {
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext,
+            order.StoreId,
+            order.Items.Select(i => (i.ProductId, i.VariantId)),
+            occurredAtUtc,
+            cancellationToken);
+
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await _dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))

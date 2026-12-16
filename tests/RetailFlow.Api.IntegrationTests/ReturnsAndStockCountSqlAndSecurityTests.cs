@@ -210,9 +210,127 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         }
     }
 
+    [Fact]
+    public async Task StockCount_PerItemLock_ObservationBaseline_PostSubmitMovement_And_PartialExceptions_On_SqlServer()
+    {
+        var store = await _fixture.CreateStoreAsync("Stock Lock Store");
+        var otherStore = await _fixture.CreateStoreAsync("Other Lock Store");
+        var cat = await _fixture.CreateCategoryAsync(store.Id, "Cat");
+        var p1 = await _fixture.CreateSimpleProductAsync(store.Id, cat.Id, "Item A", 20m, initialOnHand: 10);
+        var p2 = await _fixture.CreateSimpleProductAsync(store.Id, cat.Id, "Item B", 15m, initialOnHand: 5);
+        var actorId = Guid.NewGuid();
+        var otherActorId = Guid.NewGuid();
+        var t0 = new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero);
+
+        try
+        {
+            await using var db = _fixture.CreateDbContext();
+            var tp = new MutableTimeProvider(t0);
+            var svc = new StockCountService(db, tp);
+
+            // 1. Create session (SnapshotOnHand = 10 for p1, 5 for p2)
+            var session = await svc.CreateSessionAsync(store.Id, actorId, new CreateStockCountCommand($"CNT-LOCK-{store.Id:N}"[..16], null, [p1, p2]));
+            Assert.Equal(2, session.IncludedItems);
+            var line1 = session.Lines.Single(l => l.ProductId == p1);
+            var line2 = session.Lines.Single(l => l.ProductId == p2);
+
+            // 2. Movement BEFORE physical observation: fulfillment reduces p1 OnHand from 10 -> 7
+            var inv1 = await db.InventoryItems.SingleAsync(i => i.ProductId == p1);
+            inv1.AdjustOnHand(-3);
+            await db.SaveChangesAsync();
+
+            // 3. BeginLineCount on p1 captures ObservedOnHand = 7 and acquires exclusive lease
+            var begun = await svc.BeginLineCountAsync(store.Id, actorId, session.Id, line1.Id, IfMatchPrecondition.FromVersion(session.Version));
+            var lockedLine1 = begun!.Lines.Single(l => l.Id == line1.Id);
+            Assert.True(lockedLine1.HasActiveLease);
+            Assert.Equal(7, lockedLine1.ObservedOnHand);
+
+            // Cross-store isolation: other store cannot access this session
+            Assert.Null(await svc.GetSessionByIdAsync(otherStore.Id, session.Id));
+
+            // Competing BeginLineCount by another user is blocked while lease active
+            await Assert.ThrowsAsync<InventoryCountLockActiveException>(() =>
+                svc.BeginLineCountAsync(store.Id, otherActorId, session.Id, line1.Id, IfMatchPrecondition.FromVersion(begun.Version)));
+
+            // Active lock blocks InventoryCountLockGuard on p1, but NOT on unlocked p2
+            await Assert.ThrowsAsync<InventoryCountLockActiveException>(() =>
+                InventoryCountLockGuard.EnsureNoActiveCountLockAsync(db, store.Id, p1, null, tp.GetUtcNow(), CancellationToken.None));
+            await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(db, store.Id, p2, null, tp.GetUtcNow(), CancellationToken.None);
+
+            // 4. Renew lease at +10m, then SubmitLineCount for 6 (variance = 6 - 7 = -1)
+            tp.SetUtcNow(t0.AddMinutes(10));
+            var renewed = await svc.RenewLineCountAsync(store.Id, actorId, session.Id, line1.Id, IfMatchPrecondition.FromVersion(begun.Version));
+            var submitted1 = await svc.SubmitLineCountAsync(
+                store.Id,
+                actorId,
+                session.Id,
+                line1.Id,
+                new SubmitLineCountCommand(6, VarianceReasonCode.Shrinkage, "1 unit missing"),
+                IfMatchPrecondition.FromVersion(renewed!.Version));
+            Assert.False(submitted1!.Lines.Single(l => l.Id == line1.Id).HasActiveLease);
+            Assert.Equal(-1, submitted1.Lines.Single(l => l.Id == line1.Id).VarianceAtCount);
+
+            // 5. Post-submission movement (-2) on p1 is preserved (7 -> 5)
+            await db.Entry(inv1).ReloadAsync();
+            inv1.AdjustOnHand(-2);
+            await db.SaveChangesAsync();
+
+            // 6. Begin & expire lease on p2, verify expired lease cannot be submitted, then re-begin & submit 5
+            var begun2 = await svc.BeginLineCountAsync(store.Id, actorId, session.Id, line2.Id, IfMatchPrecondition.FromVersion(submitted1.Version));
+            tp.SetUtcNow(t0.AddMinutes(30));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.SubmitLineCountAsync(store.Id, actorId, session.Id, line2.Id, new SubmitLineCountCommand(5), IfMatchPrecondition.FromVersion(begun2!.Version)));
+
+            var reBegun2 = await svc.BeginLineCountAsync(store.Id, actorId, session.Id, line2.Id, IfMatchPrecondition.FromVersion(begun2.Version));
+            var submitted2 = await svc.SubmitLineCountAsync(
+                store.Id,
+                actorId,
+                session.Id,
+                line2.Id,
+                new SubmitLineCountCommand(5, VarianceReasonCode.None),
+                IfMatchPrecondition.FromVersion(reBegun2!.Version));
+
+            // 7. Partial approval: approve line1 (-1), reject line2 with reason -> CompletedWithExceptions
+            var reconciled = await svc.ReconcileAndCompleteAsync(
+                store.Id,
+                actorId,
+                session.Id,
+                new ReconcileStockCountCommand([
+                    new ReconcileStockCountLineInput(line1.Id, Approve: true, "Shrinkage applied"),
+                    new ReconcileStockCountLineInput(line2.Id, Approve: false, "Hold for secondary check")
+                ]),
+                IfMatchPrecondition.FromVersion(submitted2!.Version));
+
+            Assert.Equal(StockCountStatus.CompletedWithExceptions, reconciled!.Status);
+            // Final OnHand on p1: 5 (after post-submit movement) + (-1) = 4 (NOT 1 or 6!)
+            await db.Entry(inv1).ReloadAsync();
+            Assert.Equal(4, inv1.OnHand);
+
+            // Duplicate reconciliation is rejected
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.ReconcileAndCompleteAsync(
+                    store.Id,
+                    actorId,
+                    session.Id,
+                    new ReconcileStockCountCommand([new ReconcileStockCountLineInput(line1.Id, Approve: true, "Dup")]),
+                    IfMatchPrecondition.FromVersion(reconciled.Version)));
+        }
+        finally
+        {
+            await CleanupAsync([store.Id, otherStore.Id]);
+        }
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset fixedUtc) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => fixedUtc;
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = initialUtc;
+        public void SetUtcNow(DateTimeOffset next) => _utcNow = next;
+        public override DateTimeOffset GetUtcNow() => _utcNow;
     }
 
     private Task CleanupAsync(Guid[] storeIds) => _fixture.DeleteStoresAsync(storeIds);

@@ -128,6 +128,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 isWarning: true);
         }
 
+        if (exception is InventoryCountLockActiveException countLockEx)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                countLockEx,
+                StatusCodes.Status409Conflict,
+                "Conflict",
+                countLockEx.Message,
+                "inventory_count_lock_active",
+                traceId,
+                isWarning: true);
+        }
+
         if (exception is InventoryOnHandBelowReservedException)
         {
             return await WriteProblemDetailsAsync(

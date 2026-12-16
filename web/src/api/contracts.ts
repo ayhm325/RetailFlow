@@ -1617,6 +1617,7 @@ export const StockCountStatus = {
   PendingReview: 3,
   Completed: 4,
   Cancelled: 5,
+  CompletedWithExceptions: 6,
 } as const;
 export type StockCountStatus = (typeof StockCountStatus)[keyof typeof StockCountStatus];
 
@@ -1627,6 +1628,16 @@ export const StockCountLineStatus = {
   Rejected: 4,
 } as const;
 export type StockCountLineStatus = (typeof StockCountLineStatus)[keyof typeof StockCountLineStatus];
+
+export const VarianceReasonCode = {
+  None: 0,
+  Miscount: 1,
+  Damaged: 2,
+  Shrinkage: 3,
+  ReceivingCorrection: 4,
+  Other: 5,
+} as const;
+export type VarianceReasonCode = (typeof VarianceReasonCode)[keyof typeof VarianceReasonCode];
 
 export interface StockCountLineDto {
   id: string;
@@ -1643,6 +1654,15 @@ export interface StockCountLineDto {
   inventoryAdjustmentId: string | null;
   lineStatus: StockCountLineStatus;
   decisionNote: string | null;
+  observedOnHand?: number | null;
+  observedReserved?: number | null;
+  countObservedAtUtc?: string | null;
+  hasActiveLease?: boolean;
+  leaseOwnerUserId?: string | null;
+  leaseExpiresAtUtc?: string | null;
+  varianceReasonCode?: VarianceReasonCode | null;
+  reconciledByUserId?: string | null;
+  reconciledAtUtc?: string | null;
 }
 
 export interface StockCountSessionDto {
@@ -1656,6 +1676,10 @@ export interface StockCountSessionDto {
   completedAtUtc: string | null;
   lines: StockCountLineDto[];
   version: string;
+  totalEligibleItems?: number;
+  includedItems?: number;
+  excludedItems?: number;
+  nextCursorInventoryItemId?: string | null;
 }
 
 export interface PagedStockCountsResponse {

@@ -980,7 +980,15 @@ export const merchantApi = {
       { signal }
     ),
 
-  createStockCount: (slug: string, payload: { countReference?: string; note?: string }) =>
+  createStockCount: (
+    slug: string,
+    payload: {
+      countReference?: string;
+      note?: string;
+      productIds?: string[];
+      afterInventoryItemId?: string | null;
+    }
+  ) =>
     apiRequest<StockCountSessionDto>(`/api/stores/${enc(slug)}/merchant/stock-counts`, {
       method: 'POST',
       body: payload,
@@ -1012,6 +1020,58 @@ export const merchantApi = {
       {
         method: 'POST',
         body: { decisions },
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  cancelStockCount: (slug: string, sessionId: string, version: string) =>
+    apiRequest<StockCountSessionDto>(
+      `/api/stores/${enc(slug)}/merchant/stock-counts/${enc(sessionId)}/cancel`,
+      {
+        method: 'POST',
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  beginStockCountLine: (slug: string, sessionId: string, lineId: string, version: string) =>
+    apiRequest<StockCountSessionDto>(
+      `/api/stores/${enc(slug)}/merchant/stock-counts/${enc(sessionId)}/lines/${enc(lineId)}/begin`,
+      {
+        method: 'POST',
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  renewStockCountLine: (slug: string, sessionId: string, lineId: string, version: string) =>
+    apiRequest<StockCountSessionDto>(
+      `/api/stores/${enc(slug)}/merchant/stock-counts/${enc(sessionId)}/lines/${enc(lineId)}/renew`,
+      {
+        method: 'POST',
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  submitStockCountLine: (
+    slug: string,
+    sessionId: string,
+    lineId: string,
+    payload: { countedOnHand: number; reasonCode?: number; note?: string | null },
+    version: string
+  ) =>
+    apiRequest<StockCountSessionDto>(
+      `/api/stores/${enc(slug)}/merchant/stock-counts/${enc(sessionId)}/lines/${enc(lineId)}/submit`,
+      {
+        method: 'POST',
+        body: payload,
+        headers: { 'If-Match': `"${version}"` },
+      }
+    ),
+
+  cancelStockCountLine: (slug: string, sessionId: string, lineId: string, version: string) =>
+    apiRequest<StockCountSessionDto>(
+      `/api/stores/${enc(slug)}/merchant/stock-counts/${enc(sessionId)}/lines/${enc(lineId)}/cancel-lease`,
+      {
+        method: 'POST',
         headers: { 'If-Match': `"${version}"` },
       }
     ),
