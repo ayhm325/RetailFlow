@@ -355,7 +355,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         />
       )}
 
-      {isNexaCore && showHomeSections && sort === 'newest' && products?.items.length ? (
+      {isNexaCore && showHomeSections && (sort === 'newest' || sort === 'random') && products?.items.length ? (
         <NexaHomeArrivals
           products={products.items}
           isAr={isAr}
