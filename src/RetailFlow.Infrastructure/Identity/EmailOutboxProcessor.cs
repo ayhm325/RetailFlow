@@ -500,7 +500,7 @@ public sealed class EmailOutboxProcessor
         }
     }
 
-    private static (string FailureCode, bool IsPermanent) ClassifyFailure(Exception ex, bool reachedEmailProvider)
+    internal static (string FailureCode, bool IsPermanent) ClassifyFailure(Exception ex, bool reachedEmailProvider)
     {
         if (!reachedEmailProvider)
         {
