@@ -449,7 +449,7 @@ export function MerchantDeliveryZonesSection({
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
                 <div className="flex flex-wrap items-center gap-2 flex-1">
                   <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
                     <Search
@@ -638,7 +638,7 @@ export function MerchantDeliveryZonesSection({
               )}
 
               {totalPages > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 pt-4 text-xs text-muted-foreground sm:px-6">
                   <span>
                     {isAr
                       ? `صفحة ${formatNumber(safePage, locale)} من ${formatNumber(totalPages, locale)}`
@@ -678,7 +678,7 @@ export function MerchantDeliveryZonesSection({
           if (!open) closeModal();
         }}
       >
-        <DialogContent className="rf-merchant-portal">
+        <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {modalMode === 'edit'
@@ -796,7 +796,7 @@ export function MerchantDeliveryZonesSection({
           }
         }}
       >
-        <DialogContent className="rf-merchant-portal">
+        <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isAr ? 'حذف منطقة التوصيل' : 'Delete Delivery Zone'}</DialogTitle>
             <DialogDescription>

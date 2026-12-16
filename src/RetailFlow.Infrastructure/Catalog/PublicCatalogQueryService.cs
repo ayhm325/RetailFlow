@@ -212,10 +212,10 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         IOrderedQueryable<Product> orderedQuery = query.Sort switch
         {
             CatalogSortOption.PriceAsc => productsQuery.OrderBy(p => p.HasVariants
-                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).Min() ?? p.Price
+                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
                 : p.Price).ThenBy(p => p.Id),
             CatalogSortOption.PriceDesc => productsQuery.OrderByDescending(p => p.HasVariants
-                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).Min() ?? p.Price
+                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
                 : p.Price).ThenBy(p => p.Id),
             CatalogSortOption.NameAsc => productsQuery.OrderBy(p => p.Name).ThenBy(p => p.Id),
             CatalogSortOption.NameDesc => productsQuery.OrderByDescending(p => p.Name).ThenBy(p => p.Id),
@@ -236,7 +236,7 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                 .Select(p => new CatalogProductSummaryDto(
                     p.Id, p.CategoryId, p.Category!.Name, p.Category.Slug, p.Name,
                     p.HasVariants
-                        ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).Min() ?? p.Price
+                        ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
                         : p.Price,
                     store.CurrencyCode,
                     p.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(i => i.ImageUrl).FirstOrDefault(),

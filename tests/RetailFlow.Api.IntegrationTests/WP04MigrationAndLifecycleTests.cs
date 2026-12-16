@@ -148,16 +148,21 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
         Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior);
 
         var indexes = cartItem.GetIndexes().ToList();
-        var fkIndex = indexes.SingleOrDefault(i => i.GetDatabaseName() == ExpectedIndexName);
+        var fkIndex = indexes.SingleOrDefault(i => i.GetDatabaseName() == "IX_CartItems_StoreId_ProductId_VariantId");
         Assert.NotNull(fkIndex);
         Assert.False(fkIndex.IsUnique);
-        Assert.Equal(["StoreId", "ProductId"], fkIndex.Properties.Select(p => p.Name).ToArray());
+        Assert.Equal(["StoreId", "ProductId", "VariantId"], fkIndex.Properties.Select(p => p.Name).ToArray());
 
-        var uniqueIndex = indexes.SingleOrDefault(i => i.GetDatabaseName() == "UX_CartItems_StoreId_CartId_ProductId");
-        Assert.NotNull(uniqueIndex);
-        Assert.True(uniqueIndex.IsUnique);
-        Assert.Equal(["StoreId", "CartId", "ProductId"], uniqueIndex.Properties.Select(p => p.Name).ToArray());
-        Assert.Equal(2, indexes.Count);
+        var simpleUniqueIndex = indexes.SingleOrDefault(i => i.GetDatabaseName() == "UX_CartItems_StoreId_CartId_ProductId_Simple");
+        Assert.NotNull(simpleUniqueIndex);
+        Assert.True(simpleUniqueIndex.IsUnique);
+        Assert.Equal(["StoreId", "CartId", "ProductId"], simpleUniqueIndex.Properties.Select(p => p.Name).ToArray());
+
+        var variantUniqueIndex = indexes.SingleOrDefault(i => i.GetDatabaseName() == "UX_CartItems_StoreId_CartId_VariantId");
+        Assert.NotNull(variantUniqueIndex);
+        Assert.True(variantUniqueIndex.IsUnique);
+        Assert.Equal(["StoreId", "CartId", "VariantId"], variantUniqueIndex.Properties.Select(p => p.Name).ToArray());
+        Assert.Equal(3, indexes.Count);
     }
 
     [Fact]
@@ -311,10 +316,19 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
         await using (var db = CreateDbContext(connStr))
         {
             await db.GetService<IMigrator>().MigrateAsync(TargetMigration);
-            var item = await db.CartItems.AsNoTracking().SingleAsync(x => x.Id == validCartItemId);
-            Assert.Equal(storeAId, item.StoreId);
-            Assert.Equal(prodAId, item.ProductId);
-            Assert.Equal(3, item.Quantity);
+        }
+
+        await using (var verifyConn = new SqlConnection(connStr))
+        {
+            await verifyConn.OpenAsync();
+            await using var cmd = verifyConn.CreateCommand();
+            cmd.CommandText = "SELECT StoreId, ProductId, Quantity FROM dbo.CartItems WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", validCartItemId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            Assert.True(await r.ReadAsync());
+            Assert.Equal(storeAId, r.GetGuid(0));
+            Assert.Equal(prodAId, r.GetGuid(1));
+            Assert.Equal(3, r.GetInt32(2));
         }
     }
 
@@ -503,6 +517,7 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
             // 3. Hard-deleting Product while CartItem exists is rejected by FK_CartItems_Products_StoreId_ProductId
             await using (var db = _fixture.CreateDbContext())
             {
+                await db.InventoryAdjustments.Where(x => x.StoreId == store.Id && x.ProductId == product.Id).ExecuteDeleteAsync();
                 await db.InventoryItems.Where(x => x.StoreId == store.Id && x.ProductId == product.Id).ExecuteDeleteAsync();
                 var deleteEx = await Assert.ThrowsAsync<SqlException>(() =>
                     db.Products.Where(x => x.StoreId == store.Id && x.Id == product.Id).ExecuteDeleteAsync());

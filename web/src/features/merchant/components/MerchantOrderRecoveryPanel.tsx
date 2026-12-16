@@ -595,7 +595,7 @@ export function MerchantOrderRecoveryPanel({
       )}
 
       <Dialog open={retryConfirmOpen} onOpenChange={open => !open && busyAction === null && setRetryConfirmOpen(false)}>
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal">
           <DialogHeader>
             <DialogTitle>{isAr ? 'تأكيد إعادة محاولة التوصيل' : 'Confirm Delivery Retry'}</DialogTitle>
             <DialogDescription>
@@ -639,7 +639,7 @@ export function MerchantOrderRecoveryPanel({
       </Dialog>
 
       <Dialog open={cancelConfirmOpen} onOpenChange={open => !open && busyAction === null && setCancelConfirmOpen(false)}>
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal">
           <DialogHeader>
             <DialogTitle>{isAr ? 'تأكيد إلغاء الطلب (التاجر)' : 'Confirm Merchant Order Cancellation'}</DialogTitle>
             <DialogDescription>

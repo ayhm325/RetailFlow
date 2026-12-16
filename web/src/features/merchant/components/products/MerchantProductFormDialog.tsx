@@ -416,7 +416,7 @@ export function MerchantProductFormDialog({
           if (!brandCreating) onBrandCreateOpenChange(open);
         }}
       >
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal">
           <DialogHeader>
             <DialogTitle>{isAr ? 'إضافة علامة تجارية' : 'Add brand'}</DialogTitle>
             <DialogDescription>

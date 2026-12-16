@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Menu, X, type LucideIcon } from 'lucide-react'
 import { Dialog, Direction, Tooltip } from 'radix-ui'
 import './MerchantSidebar.css'
@@ -253,7 +253,7 @@ export function MerchantSidebar({
       <nav className="rf-sidebar-nav" aria-label={labels.navAriaLabel}>
         <ul className="rf-sidebar-list">
           {items.map((item, index) => (
-            <div key={item.id} className={item.anchorBottom ? 'rf-sidebar-item--bottom' : undefined}>
+            <Fragment key={item.id}>
               {item.sectionLabel && (
                 <li
                   role="presentation"
@@ -274,7 +274,7 @@ export function MerchantSidebar({
                 onToggleGroup={() => handleToggleGroup(item)}
                 onSelectLink={handleSelectLink}
               />
-            </div>
+            </Fragment>
           ))}
         </ul>
       </nav>

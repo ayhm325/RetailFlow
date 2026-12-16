@@ -265,7 +265,7 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
             // Product-level inventory endpoint must reject variant-enabled product (409)
             using (var prodInvReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{varProd.Id}/inventory"))
             {
-                prodInvReq.Headers.TryAddWithoutValidation("If-Match", $"\"invalid\"");
+                prodInvReq.Headers.TryAddWithoutValidation("If-Match", $"\"{updatedVarProd.ProductVersion}\"");
                 prodInvReq.Content = JsonContent.Create(new { onHand = 10 });
                 Assert.Equal(HttpStatusCode.Conflict, (await merchantA.SendAsync(prodInvReq)).StatusCode);
             }
@@ -276,6 +276,13 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
             Assert.True(details!.HasVariants);
             Assert.Equal(2, details.Options!.Count);
             Assert.Equal(2, details.Variants!.Count); // White/L is inactive
+
+            // Regression: public product listing must not fail on SQL Server (error 8124) for variant products.
+            var listing = await cust1.GetFromJsonAsync<CatalogProductsResponse>($"/api/stores/{storeA.Slug}/catalog/products?page=1&pageSize=12&sort=newest");
+            Assert.Equal(20.000m, listing!.Items.Single(i => i.Id == varProd.Id).Price);
+            foreach (var query in new[] { "sort=price_asc", "sort=price_desc", "onSale=true&sort=discount" })
+                Assert.Equal(HttpStatusCode.OK, (await cust1.GetAsync($"/api/stores/{storeA.Slug}/catalog/products?page=1&pageSize=12&{query}")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await cust1.GetAsync($"/api/stores/{storeA.Slug}/catalog/filters")).StatusCode);
 
             // Cart rejects missing VariantId for variant product and rejects inactive VariantId
             using (var badCart1 = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{storeA.Slug}/cart/items"))

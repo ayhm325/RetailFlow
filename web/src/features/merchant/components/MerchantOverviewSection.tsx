@@ -352,6 +352,7 @@ export function MerchantOverviewSection({
                   {isAr ? 'مبيعات المنتجات المؤكدة' : 'Confirmed Product Sales'}
                 </p>
                 <span
+                  role="img"
                   title={
                     isAr
                       ? 'مجموع (سعر الوحدة × الكمية) للطلبات المؤكدة والمكتملة حالياً، منسوباً إلى تاريخ إنشاء الطلب. يستثني رسوم التوصيل والطلبات المعلقة والملغاة والمرفوضة.'

@@ -754,7 +754,7 @@ export function MerchantCategoriesSection({
           if (!open) closeModal();
         }}
       >
-        <DialogContent className="rf-merchant-portal">
+        <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {modalMode === 'edit'
@@ -926,7 +926,7 @@ export function MerchantCategoriesSection({
           }
         }}
       >
-        <DialogContent className="rf-merchant-portal">
+        <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isAr ? 'حذف التصنيف' : 'Delete Category'}</DialogTitle>
             <DialogDescription>

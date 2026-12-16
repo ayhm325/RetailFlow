@@ -761,9 +761,14 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
                 new LoginCommand(email, "Str0ngPassphrase!2026"));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
-            var brandResp = await client.PutAsJsonAsync(
-                $"/api/stores/{slug}/merchant/branding",
-                new UpdateStoreBrandingCommand(newName, null, null, null, null));
+            var settingsResp = await client.GetAsync($"/api/stores/{slug}/merchant/settings");
+            Assert.Equal(HttpStatusCode.OK, settingsResp.StatusCode);
+            var settingsPayload = (await settingsResp.Content.ReadFromJsonAsync<MerchantStoreSettingsDto>())!;
+
+            using var brandReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slug}/merchant/branding");
+            brandReq.Headers.TryAddWithoutValidation("If-Match", $"\"{settingsPayload.StoreVersion}\"");
+            brandReq.Content = JsonContent.Create(new UpdateStoreBrandingCommand(newName, null, null, null, null));
+            var brandResp = await client.SendAsync(brandReq);
             Assert.Equal(HttpStatusCode.NoContent, brandResp.StatusCode);
 
             await using var verifyDb = _fixture.CreateDbContext();

@@ -210,8 +210,15 @@ public sealed class FailedDeliveryPersistenceAndMigrationTests : IClassFixture<C
                 Assert.Single(failedAttempt.Items);
                 Assert.Equal(ReturnDisposition.Pending, failedAttempt.Items.Single().ReturnDisposition);
 
-                var failedOrderItem = await db.OrderItems.SingleAsync(i => i.OrderId == failedId);
-                Assert.Equal(InventoryReservationStatus.ReturnPending, failedOrderItem.ReservationStatus);
+                await using (var itemConn = new SqlConnection(connStr))
+                {
+                    await itemConn.OpenAsync();
+                    await using var itemCmd = itemConn.CreateCommand();
+                    itemCmd.CommandText = "SELECT ReservationStatus FROM dbo.OrderItems WHERE OrderId = @OrderId;";
+                    itemCmd.Parameters.AddWithValue("@OrderId", failedId);
+                    var rawResStatus = await itemCmd.ExecuteScalarAsync();
+                    Assert.Equal((int)InventoryReservationStatus.ReturnPending, Convert.ToInt32(rawResStatus));
+                }
 
                 var abandonedAttempt = await db.FulfillmentAttempts.Include(a => a.Items).SingleAsync(a => a.OrderId == cancelledPrepId);
                 Assert.Equal(FulfillmentAttemptStatus.Abandoned, abandonedAttempt.Status);
