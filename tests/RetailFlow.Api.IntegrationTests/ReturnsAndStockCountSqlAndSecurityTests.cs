@@ -213,14 +213,34 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
     [Fact]
     public async Task StockCount_PerItemLock_ObservationBaseline_PostSubmitMovement_And_PartialExceptions_On_SqlServer()
     {
-        var store = await _fixture.CreateStoreAsync("Stock Lock Store");
-        var otherStore = await _fixture.CreateStoreAsync("Other Lock Store");
-        var cat = await _fixture.CreateCategoryAsync(store.Id, "Cat");
-        var p1 = await _fixture.CreateSimpleProductAsync(store.Id, cat.Id, "Item A", 20m, initialOnHand: 10);
-        var p2 = await _fixture.CreateSimpleProductAsync(store.Id, cat.Id, "Item B", 15m, initialOnHand: 5);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var t0 = new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Stock Lock Store", $"lock-a-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, t0);
+        var otherStore = Store.Create(Guid.NewGuid(), "Other Lock Store", $"lock-b-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, t0);
+        var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", $"lcat-{suffix}", true, 1);
         var actorId = Guid.NewGuid();
         var otherActorId = Guid.NewGuid();
-        var t0 = new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero);
+        Guid p1;
+        Guid p2;
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+            var otherSettings = StoreSettings.Create(Guid.NewGuid(), otherStore, Jod, "Asia/Amman", true, false);
+            var prod1 = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Item A", 20m, settings, Jod, ProductStatus.Published, t0, sku: $"LCK-A-{suffix}");
+            var prod2 = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Item B", 15m, settings, Jod, ProductStatus.Published, t0, sku: $"LCK-B-{suffix}");
+            p1 = prod1.Id;
+            p2 = prod2.Id;
+
+            seedDb.Stores.AddRange(store, otherStore);
+            seedDb.StoreSettings.AddRange(settings, otherSettings);
+            seedDb.Categories.Add(cat);
+            seedDb.Products.AddRange(prod1, prod2);
+            seedDb.InventoryItems.AddRange(
+                InventoryItem.Create(Guid.NewGuid(), store.Id, prod1.Id, 10, 0),
+                InventoryItem.Create(Guid.NewGuid(), store.Id, prod2.Id, 5, 0));
+            await seedDb.SaveChangesAsync();
+        }
 
         try
         {

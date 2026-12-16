@@ -1187,6 +1187,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<int?>("AppliedAdjustmentDelta")
                         .HasColumnType("int");
 
+                    b.Property<DateTimeOffset?>("CountObservedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<int?>("CountedOnHand")
                         .HasColumnType("int");
 
@@ -1194,7 +1197,21 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<bool>("HasActiveLease")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid?>("InventoryAdjustmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("LeaseAcquiredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("LeaseOwnerUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<byte>("LineStatus")
@@ -1203,6 +1220,16 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<int?>("LiveOnHandAtReconciliation")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ObservedOnHand")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ObservedReserved")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("ObservedRowVersion")
+                        .HasMaxLength(16)
+                        .HasColumnType("varbinary(16)");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1210,6 +1237,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("ReconciledAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReconciledByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Sku")
                         .HasMaxLength(80)
@@ -1230,6 +1263,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<int?>("VarianceAtCount")
                         .HasColumnType("int");
 
+                    b.Property<byte?>("VarianceReasonCode")
+                        .HasColumnType("tinyint");
+
                     b.Property<Guid?>("VariantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1237,8 +1273,21 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StockCountSessionId");
 
+                    b.HasIndex("StoreId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCountLines_ActiveLease_Simple")
+                        .HasFilter("[VariantId] IS NULL AND [HasActiveLease] = 1");
+
                     b.HasIndex("StoreId", "StockCountSessionId")
                         .HasDatabaseName("IX_StockCountLines_StoreId_SessionId");
+
+                    b.HasIndex("StoreId", "HasActiveLease", "LeaseExpiresAtUtc")
+                        .HasDatabaseName("IX_StockCountLines_StoreId_ActiveLease");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCountLines_ActiveLease_Variant")
+                        .HasFilter("[VariantId] IS NOT NULL AND [HasActiveLease] = 1");
 
                     b.ToTable("StockCountLines", (string)null);
                 });
