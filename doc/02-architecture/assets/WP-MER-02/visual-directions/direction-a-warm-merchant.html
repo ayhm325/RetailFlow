@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WP-MER-02 — Direction A: Sculpted Modern / Warm Merchant</title>
+<style>
+  :root {
+    --bg: #ffffff; --card: #fffdfa; --well: #eee7dd; --fg: #261d1b; --muted: #6f6058;
+    --primary: #842b3b; --primary-fg: #fffaf6; --accent: #8f5936; --border: #e4dacf; --input: #8c7d73;
+    --sidebar: #261b1d; --sidebar-fg: #fbf5ee; --sidebar-active: rgba(201,145,100,0.2); --sidebar-active-fg: #f6d9b7;
+    --ok-bg: #e8f1e9; --ok-ink: #315b3d; --warn-bg: #fbf0db; --warn-ink: #81551d;
+    --err-bg: #fdecec; --err-ink: #a62d35; --info-bg: #e8f0f6; --info-ink: #234d6e; --neu-bg: #eee8df; --neu-ink: #4c3834;
+    --r-card: 20px; --r-ctrl: 13px; --shadow: 0 12px 30px -18px rgba(41,28,25,0.16);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, "Noto Sans Arabic", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); font-size: 14px; line-height: 1.55; }
+  .shell { max-width: 1440px; margin: 0 auto; padding: 20px; display: flex; gap: 24px; align-items: flex-start; }
+  .sidebar { width: 256px; flex: 0 0 256px; background: linear-gradient(160deg,#2b2021,#21191b); color: var(--sidebar-fg); border-radius: var(--r-card); padding: 16px 12px; }
+  .brand { font-weight: 700; font-size: 16px; padding: 8px 12px 14px; border-bottom: 1px solid rgba(255,244,230,0.13); margin-bottom: 10px; }
+  .nav { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  .nav li { padding: 10px 14px; border-radius: var(--r-ctrl); font-size: 13.5px; color: var(--sidebar-fg); }
+  .nav li.active { background: var(--sidebar-active); color: var(--sidebar-active-fg); font-weight: 600; box-shadow: inset 3px 0 0 #c38a5d; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+  .header-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); padding: 20px 24px; box-shadow: var(--shadow); display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; border-top: 4px solid var(--primary); }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+  h1 { margin: 4px 0; font-size: 26px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0; font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { min-height: 40px; padding: 0 16px; border-radius: var(--r-ctrl); font-weight: 600; font-size: 13px; border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--primary); color: var(--primary-fg); }
+  .btn-outline { background: var(--card); color: var(--fg); border-color: var(--input); }
+  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 14px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; box-shadow: var(--shadow); border-top: 3px solid var(--primary); }
+  .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .kpi-val { font-size: 24px; font-weight: 700; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
+  .kpi-link { background: var(--well); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); padding: 18px 20px; box-shadow: var(--shadow); }
+  .notice { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid rgba(49,91,61,0.25); border-radius: var(--r-ctrl); padding: 10px 14px; font-size: 13px; font-weight: 600; }
+  .badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .b-warn { background: var(--warn-bg); color: var(--warn-ink); } .b-ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .b-err { background: var(--err-bg); color: var(--err-ink); } .b-info { background: var(--info-bg); color: var(--info-ink); }
+  .b-neu { background: var(--neu-bg); color: var(--neu-ink); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .input { min-height: 40px; padding: 0 12px; border-radius: var(--r-ctrl); border: 1px solid var(--input); background: var(--card); font-size: 13px; min-width: 220px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: start; padding: 10px 12px; background: var(--well); color: var(--muted); font-size: 11.5px; text-transform: uppercase; }
+  td { padding: 12px; border-top: 1px solid var(--border); }
+  .mobile-bar { display: none; }
+  @media (max-width: 767px) {
+    .shell { flex-direction: column; padding: 12px; }
+    .sidebar { display: none; }
+    .mobile-bar { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 10px 14px; border: 1px solid var(--input); border-radius: var(--r-ctrl); background: var(--card); font-weight: 600; }
+    .kpis { grid-template-columns: 1fr; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .main, .card { width: 100%; min-width: 0; }
+    .input { min-width: 0; width: 100%; }
+    .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="mobile-bar"><span>☰ Merchant Navigation</span><span>Al-Quds Roastery</span></div>
+  <aside class="sidebar">
+    <div class="brand">Al-Quds Roastery</div>
+    <ul class="nav">
+      <li class="active">Overview</li><li>Orders</li><li>Products</li><li>Categories</li><li>Brands</li><li>Delivery Zones</li><li>Store Settings</li>
+    </ul>
+  </aside>
+  <main class="main">
+    <header class="header-card">
+      <div>
+        <div class="eyebrow">Direction A — Sculpted Modern / Warm Merchant • /roastery • JOD</div>
+        <h1>Al-Quds Roastery</h1>
+        <p class="sub">Live operational overview derived directly from your store catalog, orders, and delivery configuration.</p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-outline">Refresh Summary</button>
+        <button class="btn btn-primary">View Storefront →</button>
+      </div>
+    </header>
+    <div class="notice">✓ Order RF-2026-1048 confirmed. (Design Example — Static Preview)</div>
+    <section class="kpis">
+      <div class="kpi"><div class="kpi-label">Total Orders</div><div class="kpi-val">142</div><div class="kpi-link"><span>Manage Orders</span><span>→</span></div></div>
+      <div class="kpi"><div class="kpi-label">Total Products</div><div class="kpi-val">38</div><div class="kpi-link"><span>Products & Inventory</span><span>→</span></div></div>
+      <div class="kpi"><div class="kpi-label">Registered Customers</div><div class="kpi-val">84</div><div class="kpi-link"><span>Store Accounts</span><span>•</span></div></div>
+      <div class="kpi"><div class="kpi-label">Categories</div><div class="kpi-val">6 <small style="font-size:12px;color:var(--muted)">(5 active)</small></div><div class="kpi-link"><span>Manage Categories</span><span>→</span></div></div>
+      <div class="kpi"><div class="kpi-label">Delivery Zones</div><div class="kpi-val">4 <small style="font-size:12px;color:var(--muted)">(3 enabled)</small></div><div class="kpi-link"><span>Manage Zones</span><span>→</span></div></div>
+    </section>
+    <section class="card" style="border-color: rgba(129,85,29,0.35)">
+      <strong style="font-size:15px">⚠ Action Required</strong>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);gap:10px;flex-wrap:wrap">
+        <div><strong>3 pending orders in recent activity</strong><div class="sub">Awaiting merchant confirmation before fulfillment preparation.</div></div>
+        <button class="btn btn-outline">Review Orders →</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;gap:10px;flex-wrap:wrap">
+        <div><strong>1 failed delivery requiring follow-up</strong><div class="sub">Inspect the failure reason or schedule recovery from Orders.</div></div>
+        <button class="btn btn-primary" style="background:var(--err-ink)">Open Orders →</button>
+      </div>
+    </section>
+    <div class="grid-2">
+      <section class="card">
+        <strong>Recent Orders (Latest 5)</strong>
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><bdi dir="ltr">RF-2026-1048</bdi> • Delivery</span><span><strong>24.500 JOD</strong> <span class="badge b-warn">Pending</span> <span class="badge b-neu">Unfulfilled</span></span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><bdi dir="ltr">RF-2026-1047</bdi> • Pickup</span><span><strong>18.000 JOD</strong> <span class="badge b-info">Confirmed</span> <span class="badge b-info">Ready for Pickup</span></span></div>
+        </div>
+      </section>
+      <section class="card">
+        <strong>Recent Products (Latest 5)</strong>
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Cardamom Arabic Coffee <small class="sub">(<bdi dir="ltr">SKU-COF-01</bdi>, Avail: 22)</small></span><span><strong>12.000 JOD</strong> <span class="badge b-ok">Published</span></span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Brass Dallah Set <small class="sub">(<bdi dir="ltr">SKU-DAL-04</bdi>, Avail: 0)</small></span><span><strong>45.000 JOD</strong> <span class="badge b-neu">Draft</span> <span class="badge b-warn">Out of Stock</span></span></div>
+        </div>
+      </section>
+    </div>
+    <section class="card">
+      <div class="toolbar">
+        <input class="input" value="RF-2026-" aria-label="Search OrderNumber" />
+        <select class="input" style="min-width:160px"><option>All Order Statuses</option><option>Pending</option><option>Confirmed</option></select>
+        <button class="btn btn-outline">Apply Filters</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Order</th><th>Fulfillment</th><th>Payment</th><th>Total</th><th>Action</th></tr></thead>
+          <tbody>
+            <tr><td><bdi dir="ltr">RF-2026-1048</bdi></td><td><span class="badge b-warn">Pending</span> <span class="badge b-neu">Unfulfilled</span></td><td><span class="badge b-warn">COD Pending</span></td><td>24.500 JOD</td><td><button class="btn btn-primary" style="min-height:34px">Confirm</button></td></tr>
+            <tr><td><bdi dir="ltr">RF-2026-1046</bdi></td><td><span class="badge b-ok">Completed</span> <span class="badge b-ok">Delivered</span></td><td><span class="badge b-ok">Collected</span></td><td>31.250 JOD</td><td><button class="btn btn-outline" style="min-height:34px">Details</button></td></tr>
+            <tr><td><bdi dir="ltr">RF-2026-1045</bdi></td><td><span class="badge b-info">Confirmed</span> <span class="badge b-err">Delivery Failed</span></td><td><span class="badge b-warn">COD Pending</span></td><td>15.750 JOD</td><td><button class="btn btn-outline" style="min-height:34px">Recover</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

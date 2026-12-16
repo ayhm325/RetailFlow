@@ -6,16 +6,33 @@ import type {
   CreateCategoryCommand,
   CreateDeliveryZoneCommand,
   CreateProductCommand,
+  FulfillmentMode,
+  FulfillmentStatus,
+  InventoryAdjustmentOperationType,
   MerchantBrandDto,
   MerchantCategoryDto,
+  MerchantCustomerDto,
   MerchantDeliveryZoneDto,
+  MerchantInventoryPolicyDto,
+  MerchantOverviewSummaryDto,
+  MerchantPagedCustomersDto,
+  MerchantPagedInventoryMovementsDto,
   MerchantPagedProductsDto,
+  MerchantProductAvailabilityFilter,
   MerchantProductDto,
   MerchantProductImageDto,
+  MerchantStoreSettingsDto,
   OrderDto,
+  OrderStatus,
+  OrderStatusHistoryDto,
+  OverviewCompareMode,
+  OverviewDatePreset,
+  OverviewTopProductsSort,
   PagedOrdersResponse,
+  PaymentStatus,
   ProductStatus,
   ResolveInventoryDispositionRequest,
+  SaveProductVariantsCommand,
   UpdateBrandCommand,
   UpdateCategoryCommand,
   UpdateDeliveryDestinationCommand,
@@ -25,15 +42,134 @@ import type {
   UpdateStoreAddressesCommand,
   UpdateStoreBadgePolicyCommand,
   UpdateStoreBrandingCommand,
+  UpdateStoreInventoryPolicyCommand,
 } from '../contracts';
 import { enc } from './shared';
 
+export interface MerchantProductsFilterParams {
+  categoryId?: string;
+  brandId?: string;
+  availabilityStatus?: MerchantProductAvailabilityFilter;
+  hasReservations?: boolean;
+  q?: string;
+}
+
+export interface MerchantOrdersFilterParams {
+  orderStatus?: OrderStatus;
+  fulfillmentStatus?: FulfillmentStatus;
+  paymentStatus?: PaymentStatus;
+  fulfillmentMode?: FulfillmentMode;
+  hasPendingDisposition?: boolean;
+  q?: string;
+  fromUtc?: string;
+  toUtc?: string;
+}
+
+export interface MerchantOverviewQueryParams {
+  days?: number;
+  preset?: OverviewDatePreset;
+  fromDate?: string;
+  toDate?: string;
+  compare?: OverviewCompareMode;
+  topProductsSort?: OverviewTopProductsSort;
+}
+
+export interface MerchantInventoryMovementsFilterParams {
+  productId?: string;
+  operationType?: InventoryAdjustmentOperationType;
+  orderId?: string;
+  fromUtc?: string;
+  toUtc?: string;
+  q?: string;
+}
+
+export interface MerchantCustomersFilterParams {
+  q?: string;
+  hasOrders?: boolean;
+  isActive?: boolean;
+}
+
 export const merchantApi = {
+  getOverviewSummary: (
+    slug: string,
+    daysOrParams: number | MerchantOverviewQueryParams = 30,
+    signal?: AbortSignal
+  ) => {
+    const query = new URLSearchParams();
+    if (typeof daysOrParams === 'number') {
+      query.set('days', String(daysOrParams));
+    } else {
+      if (daysOrParams.preset) query.set('preset', daysOrParams.preset);
+      if (daysOrParams.fromDate) query.set('fromDate', daysOrParams.fromDate);
+      if (daysOrParams.toDate) query.set('toDate', daysOrParams.toDate);
+      if (daysOrParams.compare) query.set('compare', daysOrParams.compare);
+      if (daysOrParams.topProductsSort) query.set('topProductsSort', daysOrParams.topProductsSort);
+      if (daysOrParams.days !== undefined) query.set('days', String(daysOrParams.days));
+    }
+    return apiRequest<MerchantOverviewSummaryDto>(
+      `/api/stores/${enc(slug)}/merchant/overview/summary?${query.toString()}`,
+      { signal }
+    );
+  },
+
   getCustomerCount: (slug: string, signal?: AbortSignal) =>
     apiRequest<{ registeredCustomers: number }>(
       `/api/stores/${enc(slug)}/merchant/customers/count`,
       { signal }
     ),
+
+  getCustomers: (
+    slug: string,
+    page = 1,
+    pageSize = 20,
+    signal?: AbortSignal,
+    filters?: Omit<MerchantCustomersFilterParams, 'q'>
+  ) => {
+    const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (filters?.hasOrders !== undefined) query.set('hasOrders', String(filters.hasOrders));
+    if (filters?.isActive !== undefined) query.set('isActive', String(filters.isActive));
+    return apiRequest<MerchantPagedCustomersDto>(
+      `/api/stores/${enc(slug)}/merchant/customers?${query.toString()}`,
+      { signal }
+    );
+  },
+
+  searchCustomers: (
+    slug: string,
+    params: MerchantCustomersFilterParams & { page?: number; pageSize?: number },
+    signal?: AbortSignal
+  ) =>
+    apiRequest<MerchantPagedCustomersDto>(`/api/stores/${enc(slug)}/merchant/customers/search`, {
+      method: 'POST',
+      body: {
+        query: params.q?.trim() || null,
+        hasOrders: params.hasOrders ?? null,
+        isActive: params.isActive ?? null,
+        page: params.page ?? 1,
+        pageSize: params.pageSize ?? 20,
+      },
+      signal,
+    }),
+
+  getCustomerById: (slug: string, customerId: string, signal?: AbortSignal) =>
+    apiRequest<MerchantCustomerDto>(
+      `/api/stores/${enc(slug)}/merchant/customers/${enc(customerId)}`,
+      { signal }
+    ),
+
+  getCustomerOrders: (
+    slug: string,
+    customerId: string,
+    page = 1,
+    pageSize = 20,
+    signal?: AbortSignal
+  ) => {
+    const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    return apiRequest<PagedOrdersResponse>(
+      `/api/stores/${enc(slug)}/merchant/customers/${enc(customerId)}/orders?${query.toString()}`,
+      { signal }
+    );
+  },
 
   getCategories: (slug: string, signal?: AbortSignal) =>
     apiRequest<MerchantCategoryDto[]>(`/api/stores/${enc(slug)}/merchant/categories`, { signal }),
@@ -65,8 +201,23 @@ export const merchantApi = {
       }
     ),
 
+  deleteCategory: (slug: string, categoryId: string, version?: string) =>
+    apiRequest<void>(
+      `/api/stores/${enc(slug)}/merchant/categories/${enc(categoryId)}`,
+      {
+        method: 'DELETE',
+        headers: version ? { 'If-Match': `"${version}"` } : undefined,
+      }
+    ),
+
   getBrands: (slug: string, signal?: AbortSignal) =>
     apiRequest<MerchantBrandDto[]>(`/api/stores/${enc(slug)}/merchant/brands`, { signal }),
+
+  getBrandById: (slug: string, brandId: string, signal?: AbortSignal) =>
+    apiRequest<MerchantBrandDto>(
+      `/api/stores/${enc(slug)}/merchant/brands/${enc(brandId)}`,
+      { signal }
+    ),
 
   createBrand: (slug: string, payload: CreateBrandCommand) =>
     apiRequest<MerchantBrandDto>(`/api/stores/${enc(slug)}/merchant/brands`, {
@@ -81,9 +232,31 @@ export const merchantApi = {
       headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
-  getProducts: (slug: string, status?: ProductStatus, page = 1, pageSize = 20, signal?: AbortSignal) => {
+  deleteBrand: (slug: string, brandId: string, version?: string) =>
+    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/brands/${enc(brandId)}`, {
+      method: 'DELETE',
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
+    }),
+
+  getProducts: (
+    slug: string,
+    status?: ProductStatus,
+    page = 1,
+    pageSize = 20,
+    signal?: AbortSignal,
+    filters?: MerchantProductsFilterParams
+  ) => {
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (status) query.set('status', String(status));
+    if (filters?.categoryId) query.set('categoryId', filters.categoryId);
+    if (filters?.brandId) query.set('brandId', filters.brandId);
+    if (filters?.availabilityStatus !== undefined && filters.availabilityStatus !== 0) {
+      query.set('availabilityStatus', String(filters.availabilityStatus));
+    }
+    if (filters?.hasReservations !== undefined) {
+      query.set('hasReservations', String(filters.hasReservations));
+    }
+    if (filters?.q?.trim()) query.set('q', filters.q.trim());
     return apiRequest<MerchantPagedProductsDto>(
       `/api/stores/${enc(slug)}/merchant/products?${query.toString()}`,
       { signal }
@@ -117,6 +290,37 @@ export const merchantApi = {
       }
     ),
 
+  saveProductVariants: (
+    slug: string,
+    productId: string,
+    payload: SaveProductVariantsCommand,
+    version?: string
+  ) =>
+    apiRequest<MerchantProductDto>(
+      `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/variants`,
+      {
+        method: 'PUT',
+        body: payload,
+        headers: version ? { 'If-Match': `"${version}"` } : undefined,
+      }
+    ),
+
+  setVariantInventory: (
+    slug: string,
+    productId: string,
+    variantId: string,
+    onHand: number,
+    inventoryVersion?: string
+  ) =>
+    apiRequest<void>(
+      `/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/variants/${enc(variantId)}/inventory`,
+      {
+        method: 'PUT',
+        body: { onHand },
+        headers: inventoryVersion ? { 'If-Match': `"${inventoryVersion}"` } : undefined,
+      }
+    ),
+
   publishProduct: (slug: string, productId: string, version?: string) =>
     apiRequest<void>(`/api/stores/${enc(slug)}/merchant/products/${enc(productId)}/publish`, {
       method: 'POST',
@@ -142,16 +346,60 @@ export const merchantApi = {
       headers: expectedVersion ? { 'If-Match': `"${expectedVersion}"` } : undefined,
     }),
 
-  getOrders: (slug: string, page = 1, pageSize = 20, signal?: AbortSignal) => {
+  getOrders: (
+    slug: string,
+    page = 1,
+    pageSize = 20,
+    signal?: AbortSignal,
+    filters?: MerchantOrdersFilterParams
+  ) => {
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (filters?.orderStatus) query.set('orderStatus', String(filters.orderStatus));
+    if (filters?.fulfillmentStatus) query.set('fulfillmentStatus', String(filters.fulfillmentStatus));
+    if (filters?.paymentStatus) query.set('paymentStatus', String(filters.paymentStatus));
+    if (filters?.fulfillmentMode) query.set('fulfillmentMode', String(filters.fulfillmentMode));
+    if (filters?.hasPendingDisposition !== undefined) {
+      query.set('hasPendingDisposition', String(filters.hasPendingDisposition));
+    }
+    if (filters?.q?.trim()) query.set('q', filters.q.trim());
+    if (filters?.fromUtc) query.set('fromUtc', filters.fromUtc);
+    if (filters?.toUtc) query.set('toUtc', filters.toUtc);
     return apiRequest<PagedOrdersResponse>(
       `/api/stores/${enc(slug)}/merchant/orders?${query.toString()}`,
       { signal }
     );
   },
 
+  searchOrders: (
+    slug: string,
+    params: MerchantOrdersFilterParams & { page?: number; pageSize?: number },
+    signal?: AbortSignal
+  ) =>
+    apiRequest<PagedOrdersResponse>(`/api/stores/${enc(slug)}/merchant/orders/search`, {
+      method: 'POST',
+      body: {
+        orderStatus: params.orderStatus ?? null,
+        fulfillmentStatus: params.fulfillmentStatus ?? null,
+        paymentStatus: params.paymentStatus ?? null,
+        fulfillmentMode: params.fulfillmentMode ?? null,
+        hasPendingDisposition: params.hasPendingDisposition ?? null,
+        query: params.q?.trim() || null,
+        fromUtc: params.fromUtc ?? null,
+        toUtc: params.toUtc ?? null,
+        page: params.page ?? 1,
+        pageSize: params.pageSize ?? 20,
+      },
+      signal,
+    }),
+
   getOrderById: (slug: string, orderId: string, signal?: AbortSignal) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}`, { signal }),
+
+  getOrderHistory: (slug: string, orderId: string, maxCount = 200, signal?: AbortSignal) =>
+    apiRequest<OrderStatusHistoryDto[]>(
+      `/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/history?maxCount=${maxCount}`,
+      { signal }
+    ),
 
   confirmOrder: (slug: string, orderId: string, version?: string) =>
     apiRequest<OrderDto>(`/api/stores/${enc(slug)}/merchant/orders/${enc(orderId)}/confirm`, {
@@ -219,28 +467,84 @@ export const merchantApi = {
       }
     ),
 
-  updateBranding: (slug: string, payload: UpdateStoreBrandingCommand) =>
-    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/branding`, {
+  deleteDeliveryZone: (slug: string, zoneId: string, version?: string) =>
+    apiRequest<void>(
+      `/api/stores/${enc(slug)}/merchant/delivery-zones/${enc(zoneId)}`,
+      {
+        method: 'DELETE',
+        headers: version ? { 'If-Match': `"${version}"` } : undefined,
+      }
+    ),
+
+  getSettings: (slug: string, signal?: AbortSignal) =>
+    apiRequest<MerchantStoreSettingsDto>(`/api/stores/${enc(slug)}/merchant/settings`, { signal }),
+
+  updateBranding: (slug: string, payload: UpdateStoreBrandingCommand, version?: string) =>
+    apiRequest<MerchantStoreSettingsDto>(`/api/stores/${enc(slug)}/merchant/branding`, {
       method: 'PUT',
       body: payload,
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
-  updateAddresses: (slug: string, payload: UpdateStoreAddressesCommand) =>
-    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/addresses`, {
+  updateAddresses: (slug: string, payload: UpdateStoreAddressesCommand, version?: string) =>
+    apiRequest<MerchantStoreSettingsDto>(`/api/stores/${enc(slug)}/merchant/addresses`, {
       method: 'PUT',
       body: payload,
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
-  updateFulfillmentOptions: (slug: string, payload: UpdateFulfillmentOptionsCommand) =>
-    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/fulfillment-options`, {
+  updateFulfillmentOptions: (
+    slug: string,
+    payload: UpdateFulfillmentOptionsCommand,
+    version?: string
+  ) =>
+    apiRequest<MerchantStoreSettingsDto>(`/api/stores/${enc(slug)}/merchant/fulfillment-options`, {
       method: 'PUT',
       body: payload,
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
-  updateBadgePolicy: (slug: string, payload: UpdateStoreBadgePolicyCommand) =>
-    apiRequest<void>(`/api/stores/${enc(slug)}/merchant/badge-policy`, {
+  updateBadgePolicy: (slug: string, payload: UpdateStoreBadgePolicyCommand, version?: string) =>
+    apiRequest<MerchantStoreSettingsDto>(`/api/stores/${enc(slug)}/merchant/badge-policy`, {
       method: 'PUT',
       body: payload,
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
+    }),
+
+  getInventoryPolicy: (slug: string, signal?: AbortSignal) =>
+    apiRequest<MerchantInventoryPolicyDto>(`/api/stores/${enc(slug)}/merchant/inventory-policy`, {
+      signal,
+    }),
+
+  getInventoryMovements: (
+    slug: string,
+    page = 1,
+    pageSize = 20,
+    signal?: AbortSignal,
+    filters?: MerchantInventoryMovementsFilterParams
+  ) => {
+    const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (filters?.productId) query.set('productId', filters.productId);
+    if (filters?.operationType) query.set('operationType', String(filters.operationType));
+    if (filters?.orderId) query.set('orderId', filters.orderId);
+    if (filters?.fromUtc) query.set('fromUtc', filters.fromUtc);
+    if (filters?.toUtc) query.set('toUtc', filters.toUtc);
+    if (filters?.q?.trim()) query.set('q', filters.q.trim());
+    return apiRequest<MerchantPagedInventoryMovementsDto>(
+      `/api/stores/${enc(slug)}/merchant/inventory/movements?${query.toString()}`,
+      { signal }
+    );
+  },
+
+  updateInventoryPolicy: (
+    slug: string,
+    payload: UpdateStoreInventoryPolicyCommand,
+    version?: string
+  ) =>
+    apiRequest<MerchantStoreSettingsDto>(`/api/stores/${enc(slug)}/merchant/inventory-policy`, {
+      method: 'PUT',
+      body: payload,
+      headers: version ? { 'If-Match': `"${version}"` } : undefined,
     }),
 
   getProductImages: (slug: string, productId: string, signal?: AbortSignal) =>

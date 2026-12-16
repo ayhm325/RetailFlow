@@ -78,7 +78,7 @@ public sealed record CatalogProductSummaryDto(
     decimal Price, string CurrencyCode, string? PrimaryImageUrl, bool IsAvailable,
     string? BrandName = null, string? BrandSlug = null, decimal? RegularPrice = null,
     decimal? DiscountPercent = null, DateTimeOffset? CreatedAtUtc = null, string? ShortDescription = null,
-    bool IsFeatured = false);
+    bool IsFeatured = false, bool HasVariants = false);
 
 public sealed record CatalogProductsResponse(int Page, int PageSize, int TotalCount, int TotalPages, IReadOnlyList<CatalogProductSummaryDto> Items);
 public sealed record CatalogProductImageDto(string ImageUrl, string? AltText, int SortOrder);
@@ -90,4 +90,7 @@ public sealed record CatalogProductDetailsDto(
     IReadOnlyList<CatalogProductImageDto> Images, string? BrandName = null,
     string? BrandSlug = null, decimal? RegularPrice = null, decimal? DiscountPercent = null,
     string? Warranty = null, IReadOnlyList<CatalogSpecificationGroupDto>? SpecificationGroups = null,
-    bool IsFeatured = false);
+    bool IsFeatured = false,
+    bool HasVariants = false,
+    IReadOnlyList<PublicProductOptionDto>? Options = null,
+    IReadOnlyList<PublicProductVariantDto>? Variants = null);

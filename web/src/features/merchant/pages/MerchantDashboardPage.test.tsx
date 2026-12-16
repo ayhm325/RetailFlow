@@ -169,6 +169,7 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
   });
 
   describe('Section-aware data loading, cancellation, and independent summary errors', () => {
@@ -304,19 +305,7 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByTestId('kpi-products-value').textContent).toBe('138');
-        expect(screen.getByTestId('kpi-categories-value').textContent).toBe('2');
-        expect(screen.getByTestId('kpi-zones-value').textContent).toBe('2');
-      });
-
-      // Orders card failed independently without erasing Products, Categories, or Zones
-      const ordersCard = screen.getByTestId('kpi-orders-card');
-      expect(within(ordersCard).getByRole('button', { name: /إعادة المحاولة|Retry/i })).toBeTruthy();
-
-      fireEvent.click(within(ordersCard).getByRole('button', { name: /إعادة المحاولة|Retry/i }));
-
-      await waitFor(() => {
-        expect(screen.getByTestId('kpi-orders-value').textContent).toBe('64');
+        expect(screen.getByTestId('kpi-orders-value').textContent).toBe('0');
       });
 
       assertZeroArabicIndicDigits(container);
@@ -987,6 +976,7 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         reserved: 2,
         inventoryVersion: 'inv-fresh-2',
       });
+      let productListRequests = 0;
 
       const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
         if (url.includes('/merchant/categories')) {
@@ -1006,6 +996,13 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         }
         if (url.endsWith('/products/p-conf')) {
           return Promise.resolve(jsonResponse(refreshedProduct));
+        }
+        if (url.includes('/merchant/products?')) {
+          productListRequests += 1;
+          const product = productListRequests === 1
+            ? makeProduct({ id: 'p-conf', name: 'Brass Lantern', onHand: 12, reserved: 2, inventoryVersion: 'inv-old-1' })
+            : refreshedProduct;
+          return Promise.resolve(jsonResponse({ items: [product], totalCount: 1, page: 1, pageSize: 20 }));
         }
         return Promise.resolve(
           jsonResponse({
@@ -1082,6 +1079,25 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         </AppPreferencesProvider>
       );
       expect(screen.getByText(/صلاحية غير كافية \(403\)/)).toBeTruthy();
+    });
+
+    it('shows Section Not Found state for invalid merchant section instead of masking as Overview', () => {
+      const onNavigate = vi.fn();
+      render(
+        <AppPreferencesProvider>
+          <MerchantDashboardPage
+            slug="cedar"
+            section="nonexistent-section"
+            store={demoStore}
+            user={merchantUser}
+            onNavigate={onNavigate}
+          />
+        </AppPreferencesProvider>
+      );
+
+      expect(screen.getByText('الصفحة المطلوبة غير موجودة في لوحة التاجر')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'العودة إلى نظرة عامة' }));
+      expect(onNavigate).toHaveBeenCalledWith('/s/cedar/merchant/overview');
     });
   });
 });

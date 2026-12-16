@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 
 using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
+using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Orders;
 using RetailFlow.Infrastructure.Persistence;
@@ -50,9 +51,23 @@ public sealed class CartService : ICartService
         var products = await _dbContext.Products
             .AsNoTracking()
             .Include(p => p.Category)
-            .Include(p => p.InventoryItem)
+            .Include(p => p.InventoryItems)
             .Where(p => p.StoreId == storeId && productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, cancellationToken);
+
+        var variantIds = cart.Items
+            .Where(i => i.VariantId.HasValue)
+            .Select(i => i.VariantId!.Value)
+            .Distinct()
+            .ToList();
+
+        var variants = variantIds.Count == 0
+            ? new Dictionary<Guid, RetailFlow.Domain.Catalog.ProductVariant>()
+            : await _dbContext.ProductVariants
+                .AsNoTracking()
+                .Include(v => v.InventoryItem)
+                .Where(v => v.StoreId == storeId && variantIds.Contains(v.Id))
+                .ToDictionaryAsync(v => v.Id, cancellationToken);
 
         var items = new List<CartItemDto>(cart.Items.Count);
         decimal subtotal = 0m;
@@ -63,22 +78,34 @@ public sealed class CartService : ICartService
                 continue;
             }
 
-            var lineTotal = product.Price * ci.Quantity;
+            var variant = ci.VariantId.HasValue && variants.TryGetValue(ci.VariantId.Value, out var matchedVariant) && matchedVariant.ProductId == product.Id
+                ? matchedVariant
+                : null;
+
+            var unitPrice = product.HasVariants
+                ? (variant?.ResolveEffectivePrice(product.Price) ?? product.Price)
+                : product.Price;
+            var lineTotal = unitPrice * ci.Quantity;
             subtotal += lineTotal;
+
+            var simpleInv = product.InventoryItems.FirstOrDefault(i => i.VariantId == null);
             var available = product.Status == ProductStatus.Published &&
                             product.Category is not null &&
                             product.Category.IsActive &&
-                            product.InventoryItem is not null &&
-                            product.InventoryItem.Available >= ci.Quantity;
+                            (product.HasVariants
+                                ? (variant is not null && variant.IsActive && variant.InventoryItem is not null && variant.InventoryItem.Available >= ci.Quantity)
+                                : (!ci.VariantId.HasValue && simpleInv is not null && simpleInv.Available >= ci.Quantity));
 
             items.Add(new CartItemDto(
                 product.Id,
                 product.Name,
-                product.Sku,
-                product.Price,
+                variant?.Sku ?? product.Sku,
+                unitPrice,
                 ci.Quantity,
                 lineTotal,
-                available));
+                available,
+                ci.VariantId,
+                variant?.OptionSummary));
         }
 
         return new CartDto(storeId, customerId, currencyCode, subtotal, items, version);
@@ -90,24 +117,72 @@ public sealed class CartService : ICartService
         UpsertCartItemCommand command,
         CancellationToken cancellationToken,
         IfMatchPrecondition? ifMatch = null)
+        => await MutateItemAsync(storeId, customerId, command, addQuantity: false, operationId: null, cancellationToken, ifMatch);
+
+    public async Task<CartDto> AddItemAsync(
+        Guid storeId,
+        Guid customerId,
+        UpsertCartItemCommand command,
+        Guid operationId,
+        CancellationToken cancellationToken,
+        IfMatchPrecondition? ifMatch = null)
+        => await MutateItemAsync(storeId, customerId, command, addQuantity: true, operationId, cancellationToken, ifMatch);
+
+    private async Task<CartDto> MutateItemAsync(
+        Guid storeId,
+        Guid customerId,
+        UpsertCartItemCommand command,
+        bool addQuantity,
+        Guid? operationId,
+        CancellationToken cancellationToken,
+        IfMatchPrecondition? ifMatch)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (addQuantity && (!operationId.HasValue || operationId.Value == Guid.Empty))
+        {
+            throw new ArgumentException("A non-empty operation id is required when adding cart quantity.", nameof(operationId));
+        }
         if (command.Quantity <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(command), "Quantity must be positive.");
         }
 
-        var productValid = await _dbContext.Products
+        var productInfo = await _dbContext.Products
             .AsNoTracking()
-            .AnyAsync(
-                p => p.Id == command.ProductId &&
-                     p.StoreId == storeId &&
-                     p.Status == ProductStatus.Published &&
-                     p.Category != null &&
-                     p.Category.IsActive,
-                cancellationToken);
+            .Where(p => p.Id == command.ProductId &&
+                        p.StoreId == storeId &&
+                        p.Status == ProductStatus.Published &&
+                        p.Category != null &&
+                        p.Category.IsActive)
+            .Select(p => new { p.HasVariants })
+            .SingleOrDefaultAsync(cancellationToken);
 
-        if (!productValid)
+        if (productInfo is null)
+        {
+            throw new CartProductUnavailableException();
+        }
+
+        if (productInfo.HasVariants)
+        {
+            if (!command.VariantId.HasValue)
+            {
+                throw new CartProductUnavailableException();
+            }
+
+            var variantValid = await _dbContext.ProductVariants
+                .AsNoTracking()
+                .AnyAsync(
+                    v => v.StoreId == storeId &&
+                         v.ProductId == command.ProductId &&
+                         v.Id == command.VariantId.Value &&
+                         v.IsActive,
+                    cancellationToken);
+            if (!variantValid)
+            {
+                throw new CartProductUnavailableException();
+            }
+        }
+        else if (command.VariantId.HasValue)
         {
             throw new CartProductUnavailableException();
         }
@@ -115,7 +190,7 @@ public sealed class CartService : ICartService
         await ExecuteCartMutationAsync(
             storeId,
             customerId,
-            operation: "UpsertItem",
+            operation: addQuantity ? "AddItem" : "UpsertItem",
             ifMatch,
             async (cart, now, ct) =>
             {
@@ -133,15 +208,39 @@ public sealed class CartService : ICartService
                     await _dbContext.SaveChangesAsync(ct);
                 }
 
-                var existingItem = cart.Items.SingleOrDefault(i => i.ProductId == command.ProductId);
+                if (addQuantity)
+                {
+                    var priorOperation = await _dbContext.CartAddOperations.SingleOrDefaultAsync(
+                        x => x.StoreId == storeId && x.CustomerId == customerId && x.OperationId == operationId,
+                        ct);
+                    if (priorOperation is not null)
+                    {
+                        if (!priorOperation.Matches(command.ProductId, command.VariantId, command.Quantity))
+                            throw new StoreOperationException("The idempotency key was already used for a different cart operation.", isConflict: true);
+                        return false;
+                    }
+                }
+
+                var existingItem = cart.Items.SingleOrDefault(i => i.ProductId == command.ProductId && i.VariantId == command.VariantId);
                 if (existingItem is null)
                 {
-                    var newItem = CartItem.Create(Guid.NewGuid(), storeId, cart.Id, command.ProductId, command.Quantity);
+                    var newItem = CartItem.Create(Guid.NewGuid(), storeId, cart.Id, command.ProductId, command.Quantity, command.VariantId);
                     _dbContext.CartItems.Add(newItem);
                 }
                 else
                 {
-                    existingItem.SetQuantity(command.Quantity);
+                    var nextQuantity = addQuantity ? (long)existingItem.Quantity + command.Quantity : command.Quantity;
+                    if (nextQuantity > int.MaxValue)
+                    {
+                        throw new StoreOperationException("Cart item quantity exceeds the supported limit.");
+                    }
+                    existingItem.SetQuantity((int)nextQuantity);
+                }
+
+                if (addQuantity)
+                {
+                    _dbContext.CartAddOperations.Add(CartAddOperation.Create(
+                        storeId, customerId, operationId!.Value, command.ProductId, command.VariantId, command.Quantity));
                 }
 
                 await _dbContext.SaveChangesAsync(ct);
@@ -158,8 +257,19 @@ public sealed class CartService : ICartService
         Guid customerId,
         Guid productId,
         CancellationToken cancellationToken,
-        IfMatchPrecondition? ifMatch = null)
+        IfMatchPrecondition? ifMatch = null,
+        Guid? variantId = null)
     {
+        var productHasVariants = await _dbContext.Products
+            .AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.Id == productId)
+            .Select(p => (bool?)p.HasVariants)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (productHasVariants == true && !variantId.HasValue)
+        {
+            throw new StoreOperationException("VariantId is required to remove an item from a variant-enabled product.");
+        }
+
         await ExecuteCartMutationAsync(
             storeId,
             customerId,
@@ -172,7 +282,15 @@ public sealed class CartService : ICartService
                     return false;
                 }
 
-                var item = cart.Items.SingleOrDefault(i => i.ProductId == productId);
+                var matchingItems = cart.Items.Where(i => i.ProductId == productId).ToList();
+                if (!variantId.HasValue && matchingItems.Count(i => i.VariantId.HasValue) > 1)
+                {
+                    throw new StoreOperationException("VariantId is required because this product has multiple cart lines.");
+                }
+
+                var item = variantId.HasValue
+                    ? matchingItems.SingleOrDefault(i => i.VariantId == variantId.Value)
+                    : matchingItems.SingleOrDefault(i => !i.VariantId.HasValue);
                 if (item is null)
                 {
                     return false;

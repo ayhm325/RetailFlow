@@ -12,6 +12,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
     {
         builder.ToTable("Products", table =>
         {
+            table.HasTrigger("TR_Products_ProductSkuRegistry");
+            table.UseSqlOutputClause(false);
             table.HasCheckConstraint(
                 "CK_Products_Price_NonNegative",
                 "[Price] >= 0");
@@ -64,6 +66,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(x => x.Status)
             .HasConversion<short>()
             .IsRequired();
+
+        builder.Property(x => x.HasVariants)
+            .IsRequired()
+            .HasDefaultValue(false);
 
         builder.Property(x => x.CreatedAtUtc)
             .HasPrecision(3)

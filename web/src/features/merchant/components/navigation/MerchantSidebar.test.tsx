@@ -92,40 +92,54 @@ describe('MerchantSidebar (RetailFlow adapted)', () => {
     )
 
     const toggle = screen.getByRole('button', { name: 'طي القائمة الجانبية' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(toggle)
 
-    expect(screen.getByRole('button', { name: 'توسيع القائمة الجانبية' })).toBeInTheDocument()
+    const expandToggle = screen.getByRole('button', { name: 'توسيع القائمة الجانبية' })
+    expect(expandToggle).toBeInTheDocument()
+    expect(expandToggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('link', { name: 'الطلبات' })).toBeInTheDocument()
 
     // Clicking a group while collapsed expands the sidebar and opens its submenu
     const catalogBtn = screen.getByRole('button', { name: 'الكتالوج' })
     fireEvent.click(catalogBtn)
     expect(catalogBtn).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: 'طي القائمة الجانبية' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'طي القائمة الجانبية' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('opens mobile drawer and restores focus on Escape', async () => {
+  it('opens mobile drawer with portal tokens, navigates on link click, and restores focus on Escape', async () => {
+    const onNavigate = vi.fn()
     render(
       <MerchantSidebar
         brandName="دار الحرف"
         items={SAMPLE_ITEMS}
         activePath="/merchant"
         labels={LABELS}
-        onNavigate={vi.fn()}
+        onNavigate={onNavigate}
       />
     )
 
-    const mobileTrigger = screen.getByRole('button', { name: 'فتح قائمة التاجر' })
+    const mobileTrigger = screen.getByRole('button', { name: 'تنقل التاجر (فتح قائمة التاجر)' })
     mobileTrigger.focus()
     fireEvent.click(mobileTrigger)
 
     const dialog = screen.getByRole('dialog', { name: 'تنقل التاجر' })
     expect(dialog).toBeInTheDocument()
+    expect(dialog).toHaveClass('rf-merchant-portal')
 
     fireEvent.keyDown(dialog, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await waitFor(() => {
       expect(document.activeElement).toBe(mobileTrigger)
     })
+
+    // Re-open and select a link inside the mobile drawer -> closes drawer & navigates
+    fireEvent.click(mobileTrigger)
+    const drawer = screen.getByRole('dialog', { name: 'تنقل التاجر' })
+    const drawerOrdersLink = drawer.querySelector('a[href="/merchant/orders"]')
+    expect(drawerOrdersLink).not.toBeNull()
+    fireEvent.click(drawerOrdersLink!)
+    expect(onNavigate).toHaveBeenCalledWith('/merchant/orders')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

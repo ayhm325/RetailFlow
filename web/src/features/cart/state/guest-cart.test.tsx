@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CatalogProductSummaryDto } from '@/api/contracts';
-import { readGuestCart, useGuestCart } from './guest-cart';
+import { addGuestCartItem, ensureGuestCartMergeOperationIds, readGuestCart, removeGuestCartItem, updateGuestCartQuantity, useGuestCart } from './guest-cart';
 
 const product = (id: string, currencyCode = 'JOD'): CatalogProductSummaryDto => ({
   id,
@@ -55,5 +55,33 @@ describe('useGuestCart tenant scope', () => {
     expect(result.current.cart.items.map(item => item.productId)).toEqual(['gpu-a']);
     expect(result.current.cart.items[0].quantity).toBe(2);
     expect(readGuestCart('store-b').items.map(item => item.productId)).toEqual(['gpu-b']);
+  });
+
+  it('keeps variant lines distinct and updates or removes only the selected variant', () => {
+    const variantProduct = { ...product('shirt'), hasVariants: true };
+    const small = { id: 'variant-s', sku: 'SHIRT-S', optionSummary: 'Size: S', price: 10, inStock: true };
+    const large = { id: 'variant-l', sku: 'SHIRT-L', optionSummary: 'Size: L', price: 12, inStock: true };
+
+    addGuestCartItem('store-a', variantProduct, 2, small);
+    addGuestCartItem('store-a', variantProduct, 1, large);
+    addGuestCartItem('store-a', variantProduct, 1);
+
+    expect(readGuestCart('store-a').items.map(item => [item.variantId, item.quantity])).toEqual([
+      ['variant-l', 1], ['variant-s', 2],
+    ]);
+
+    updateGuestCartQuantity('store-a', 'shirt', 3, 'variant-s');
+    removeGuestCartItem('store-a', 'shirt', 'variant-l');
+    expect(readGuestCart('store-a').items.map(item => [item.variantId, item.quantity])).toEqual([
+      ['variant-s', 3],
+    ]);
+  });
+
+  it('persists stable merge operation ids for guest cart retry safety', () => {
+    addGuestCartItem('store-a', product('merge-item'), 2);
+    const first = ensureGuestCartMergeOperationIds('store-a', readGuestCart('store-a'));
+    const retry = ensureGuestCartMergeOperationIds('store-a', readGuestCart('store-a'));
+    expect(first.items[0].mergeOperationId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(retry.items[0].mergeOperationId).toBe(first.items[0].mergeOperationId);
   });
 });

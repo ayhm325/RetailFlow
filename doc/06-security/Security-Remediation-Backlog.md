@@ -3,9 +3,11 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
-## Current archive execution status — 2026-12-09
+## Current codebase reconciliation — 2026-12-16 (`feature/merchant-dashboard-completeness`)
 
-The source archive now contains implementation changes for protected Health details, per-IP readiness limiting, RFC 9110 strict `If-Match` semantics across mutable APIs, and React/TypeScript supply-chain analysis. Regression tests were added/updated but are **pending execution**. Historical work-package statuses below describe earlier branches/snapshots and must not be used as current completion evidence. Use [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md) as the current execution record. Production-dependent gaps (SQL/Redis/proxy/Data Protection provisioning, SMTP, OTLP/SIEM, E2E staging, load, privacy review) remain open.
+- **Closed in Code & Verified Locally:** `SEC-CODE-07` (`Cache-Control: no-store` + `Clear-Site-Data: "cookies", "storage"` on logout, `10/10` tests), `R-05` (Login-CSRF `IsSameOriginIfPresent` + non-JSON rejection), `R-15` (`RouteAuthorizationMatrixTests`), `R-03` (`GlobalLimiter` Redis distribution + HMAC-hashed IP keys), `R-13` (`OpenApiContractInventoryTests`), and `Incident-Response-Runbook.md`. Also previously implemented on `main`: `web/` React SPA (`WP-HOST-01` / `WP-QA-01`), `MerchantOwner` MFA, `If-Match`, `/health/ready/details` auth, and `web/` supply-chain checks.
+- **Historical Note:** Section 4 below ("لا توجد ملفات React SPA في المستودع حالياً") is retained only as a superseded `2026-12-04` snapshot note; React SPA exists in `web/` and is built into `wwwroot/` via `WP-HOST-01`.
+- **Remaining Open Gates:** Production provisioning (`GAP-004`, `GAP-011`, `R-04`, `R-11`), `D-05` Passkeys, `D-06` managed email provider, live multi-instance Redis, `OTLP/SIEM` exporter wiring (`GAP-015`), load testing (`GAP-018`), CI `frontend-e2e` PR run, and PDPL legal review (`R-12`).
 
 ---
 

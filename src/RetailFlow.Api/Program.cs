@@ -20,6 +20,7 @@ var app = builder.Build();
 app.UseProductHostPipeline();
 
 app.MapAuthEndpoints();
+app.MapEmailWebhookEndpoints();
 app.MapPublicCatalogEndpoints();
 app.MapMerchantEndpoints();
 app.MapCustomerOrderEndpoints();

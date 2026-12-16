@@ -159,8 +159,45 @@ public static class CustomerOrderEndpoints
             }
         });
 
+        group.MapPost("/cart/items/add", async Task<IResult> (
+            UpsertCartItemCommand command,
+            HttpRequest request,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            ICartService cartService,
+            CancellationToken ct) =>
+        {
+            if (command.Quantity <= 0)
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["Quantity"] = ["Quantity must be greater than zero."] });
+
+            if (!Guid.TryParse(request.Headers["Idempotency-Key"].ToString(), out var operationId) || operationId == Guid.Empty)
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["Idempotency-Key"] = ["A valid idempotency key is required."] });
+
+            var customerId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var ifMatch = IfMatchHeaderParser.Parse(request);
+            if (ifMatch.IsInvalid) return MapInvalidIfMatchHeader(request);
+
+            try
+            {
+                var cart = await cartService.AddItemAsync(
+                    accessor.Current!.StoreId, customerId, command, operationId, ct, ifMatch.IsMissing ? null : ifMatch);
+                SetCartETag(response, cart.Version);
+                return TypedResults.Ok(cart);
+            }
+            catch (CartProductUnavailableException)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "Product Unavailable", detail: "The requested product is unavailable.");
+            }
+            catch (CartConcurrencyConflictException ex)
+            {
+                return MapCartConflict(ex);
+            }
+        });
+
         group.MapDelete("/cart/items/{productId:guid}", async Task<IResult> (
             Guid productId,
+            Guid? variantId,
             HttpRequest request,
             HttpResponse response,
             ClaimsPrincipal user,
@@ -182,7 +219,8 @@ public static class CustomerOrderEndpoints
                     customerId,
                     productId,
                     ct,
-                    ifMatch.IsMissing ? null : ifMatch);
+                    ifMatch.IsMissing ? null : ifMatch,
+                    variantId);
                 SetCartETag(response, cart.Version);
                 return TypedResults.Ok(cart);
             }

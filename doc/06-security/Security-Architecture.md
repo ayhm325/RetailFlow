@@ -1,6 +1,6 @@
 # معمارية الأمن والهوية
 
-**نطاق الوثيقة:** Product Host الأساسي في `src/`، وReact/TypeScript تحت `web/`. تحديث المصدر `2026-12-09` مبني على ZIP بلا `.git`؛ لذلك لا يمكن إثبات الفرع أو commit. التفاصيل المضافة موثقة في `Security-Implementation-Update-2026-12-09.md`.
+**نطاق الوثيقة:** Product Host الأساسي في `src/` وواجهة React/TypeScript تحت `web/` (تحديث المراجعة: `2026-12-16` على فرع `feature/merchant-dashboard-completeness` بعد تنفيذ `WP-SEC-A..E`). يشمل: فرض `IsSameOriginIfPresent` على جميع الطلبات غير الآمنة (بما فيها المجهولة)، `Clear-Site-Data: "cookies", "storage"` عند تسجيل الخروج، `MerchantOwner` MFA، وتوزيع `GlobalLimiter` عبر Redis ببصمات `HMAC-SHA256`. راجع [Incident-Response-Runbook.md](../08-operations/Incident-Response-Runbook.md) للتشغيل والاستجابة للحوادث.
 
 ## 0. مخططات المعمارية وتدفقات الحماية (Mermaid Diagrams)
 

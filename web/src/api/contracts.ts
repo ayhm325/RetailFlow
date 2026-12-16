@@ -274,6 +274,7 @@ export interface CatalogProductSummaryDto {
   shortDescription?: string | null;
   specifications?: Record<string, string | number | boolean | null> | null;
   isFeatured?: boolean;
+  hasVariants?: boolean;
 }
 
 export interface CatalogProductsResponse {
@@ -312,6 +313,35 @@ export interface CatalogProductDetailsDto {
   features?: string[];
   isFeatured?: boolean;
   specificationGroups?: Array<{ title: string; items: Array<{ label: string; value: string }> }>;
+  hasVariants?: boolean;
+  options?: PublicProductOptionDto[] | null;
+  variants?: PublicProductVariantDto[] | null;
+}
+
+export interface PublicProductOptionDto {
+  id: string;
+  name: string;
+  sortOrder: number;
+  values: string[];
+}
+
+export interface MerchantProductVariantOptionValueDto {
+  optionId: string;
+  optionName: string;
+  value: string;
+}
+
+export interface PublicProductVariantDto {
+  id: string;
+  sku: string | null;
+  combinationKey: string;
+  optionSummary: string;
+  price: number;
+  compareAtPrice?: number | null;
+  isActive: boolean;
+  inStock: boolean;
+  availableQuantity: number;
+  optionValues: MerchantProductVariantOptionValueDto[];
 }
 
 export interface CartItemDto {
@@ -322,6 +352,9 @@ export interface CartItemDto {
   quantity: number;
   lineTotal: number;
   isAvailable: boolean;
+  variantId?: string | null;
+  variantSummary?: string | null;
+  mergeOperationId?: string;
 }
 
 export interface CartDto {
@@ -342,6 +375,8 @@ export interface OrderItemDto {
   lineTotal: number;
   reservationStatus: InventoryReservationStatus;
   orderItemId: string;
+  variantId?: string | null;
+  variantSummary?: string | null;
 }
 
 export interface FulfillmentAttemptItemDto {
@@ -375,6 +410,18 @@ export interface FulfillmentAttemptDto {
   items: FulfillmentAttemptItemDto[];
 }
 
+export interface OrderStatusHistoryDto {
+  id: string;
+  actorRole: string;
+  actorDisplayName?: string | null;
+  fromOrderStatus: OrderStatus | null;
+  toOrderStatus: OrderStatus;
+  fromFulfillmentStatus: FulfillmentStatus | null;
+  toFulfillmentStatus: FulfillmentStatus;
+  note?: string | null;
+  occurredAtUtc: string;
+}
+
 export interface OrderDto {
   id: string;
   storeId: string;
@@ -399,6 +446,8 @@ export interface OrderDto {
   version: string;
   fulfillmentAttempts: FulfillmentAttemptDto[] | null;
   customerPhone?: string | null;
+  customerDisplayName?: string | null;
+  history?: OrderStatusHistoryDto[] | null;
 }
 
 export interface PublicOrderTrackingHistoryDto {
@@ -576,6 +625,8 @@ export interface CreateCategoryCommand {
   imageUrl?: string | null;
   nameAr?: string | null;
   iconKey?: string | null;
+  productCount?: number;
+  childCategoryCount?: number;
 }
 
 export interface UpdateCategoryCommand {
@@ -588,6 +639,8 @@ export interface UpdateCategoryCommand {
   imageUrl?: string | null;
   nameAr?: string | null;
   iconKey?: string | null;
+  productCount?: number;
+  childCategoryCount?: number;
 }
 
 export interface MerchantCategoryDto {
@@ -603,6 +656,8 @@ export interface MerchantCategoryDto {
   imageUrl?: string | null;
   nameAr?: string | null;
   iconKey?: string | null;
+  productCount?: number;
+  childCategoryCount?: number;
 }
 
 export interface CreateBrandCommand {
@@ -633,6 +688,7 @@ export interface MerchantBrandDto {
   isActive: boolean;
   sortOrder: number;
   version: string;
+  productCount?: number;
 }
 
 export interface ProductSpecificationInput {
@@ -655,6 +711,47 @@ export interface CreateProductCommand {
   isFeatured?: boolean;
   warranty?: string | null;
   specifications?: ProductSpecificationInput[] | null;
+  hasVariants?: boolean;
+  options?: MerchantProductOptionDto[] | null;
+  variants?: MerchantProductVariantDto[] | null;
+}
+
+export interface MerchantProductOptionDto {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface MerchantProductVariantDto {
+  id: string;
+  productId: string;
+  sku: string | null;
+  combinationKey: string;
+  optionSummary: string;
+  price: number | null;
+  effectivePrice: number;
+  isActive: boolean;
+  sortOrder: number;
+  onHand: number;
+  reserved: number;
+  inventoryVersion?: string | null;
+  version: string;
+  optionValues: MerchantProductVariantOptionValueDto[];
+}
+
+export interface SaveProductVariantsCommand {
+  hasVariants: boolean;
+  options: Array<{ name: string; sortOrder: number }>;
+  variants: Array<{
+    id?: string | null;
+    sku?: string | null;
+    price?: number | null;
+    isActive: boolean;
+    sortOrder: number;
+    onHand?: number | null;
+    optionValues: Array<{ optionName: string; value: string }>;
+    version?: string | null;
+  }>;
 }
 
 export interface UpdateProductCommand {
@@ -668,6 +765,47 @@ export interface UpdateProductCommand {
   isFeatured?: boolean;
   warranty?: string | null;
   specifications?: ProductSpecificationInput[] | null;
+  hasVariants?: boolean;
+  options?: MerchantProductOptionDto[] | null;
+  variants?: MerchantProductVariantDto[] | null;
+}
+
+export interface MerchantProductOptionDto {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface MerchantProductVariantDto {
+  id: string;
+  productId: string;
+  sku: string | null;
+  combinationKey: string;
+  optionSummary: string;
+  price: number | null;
+  effectivePrice: number;
+  isActive: boolean;
+  sortOrder: number;
+  onHand: number;
+  reserved: number;
+  inventoryVersion?: string | null;
+  version: string;
+  optionValues: MerchantProductVariantOptionValueDto[];
+}
+
+export interface SaveProductVariantsCommand {
+  hasVariants: boolean;
+  options: Array<{ name: string; sortOrder: number }>;
+  variants: Array<{
+    id?: string | null;
+    sku?: string | null;
+    price?: number | null;
+    isActive: boolean;
+    sortOrder: number;
+    onHand?: number | null;
+    optionValues: Array<{ optionName: string; value: string }>;
+    version?: string | null;
+  }>;
 }
 
 export interface MerchantProductDto {
@@ -689,6 +827,47 @@ export interface MerchantProductDto {
   isFeatured?: boolean;
   warranty?: string | null;
   specifications?: ProductSpecificationInput[] | null;
+  hasVariants?: boolean;
+  options?: MerchantProductOptionDto[] | null;
+  variants?: MerchantProductVariantDto[] | null;
+}
+
+export interface MerchantProductOptionDto {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface MerchantProductVariantDto {
+  id: string;
+  productId: string;
+  sku: string | null;
+  combinationKey: string;
+  optionSummary: string;
+  price: number | null;
+  effectivePrice: number;
+  isActive: boolean;
+  sortOrder: number;
+  onHand: number;
+  reserved: number;
+  inventoryVersion?: string | null;
+  version: string;
+  optionValues: MerchantProductVariantOptionValueDto[];
+}
+
+export interface SaveProductVariantsCommand {
+  hasVariants: boolean;
+  options: Array<{ name: string; sortOrder: number }>;
+  variants: Array<{
+    id?: string | null;
+    sku?: string | null;
+    price?: number | null;
+    isActive: boolean;
+    sortOrder: number;
+    onHand?: number | null;
+    optionValues: Array<{ optionName: string; value: string }>;
+    version?: string | null;
+  }>;
 }
 
 export interface MerchantPagedProductsDto {
@@ -733,6 +912,58 @@ export interface UpdateStoreBadgePolicyCommand {
   minDiscountBadgePercent: number;
 }
 
+export interface UpdateStoreInventoryPolicyCommand {
+  lowStockThreshold: number;
+}
+
+export interface MerchantInventoryPolicyDto {
+  lowStockThreshold: number;
+}
+
+export interface MerchantCustomerDto {
+  id: string;
+  displayName: string;
+  email: string | null;
+  phoneNumber: string | null;
+  emailConfirmed: boolean;
+  isActive: boolean;
+  registeredAtUtc: string;
+  totalOrders: number;
+  confirmedOrCompletedOrders: number;
+  confirmedOrderTotal: number;
+  currencyCode: string;
+  firstOrderAtUtc: string | null;
+  lastOrderAtUtc: string | null;
+}
+
+export interface MerchantPagedCustomersDto {
+  items: MerchantCustomerDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface MerchantStoreSettingsDto {
+  storeId: string;
+  storeName: string;
+  storeType: StoreType;
+  logoUrl: string | null;
+  primaryColor: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  publicAddress: string | null;
+  fulfillmentAddress: string | null;
+  deliveryEnabled: boolean;
+  pickupEnabled: boolean;
+  newProductBadgeDays: number;
+  minDiscountBadgePercent: number;
+  lowStockThreshold: number;
+  currencyCode: string;
+  timeZoneId: string;
+  storeVersion: string;
+  settingsVersion: string;
+}
+
 export interface AddProductImageCommand {
   imageUrl: string;
   sortOrder?: number;
@@ -772,10 +1003,268 @@ export interface MerchantDeliveryZoneDto {
   isEnabled: boolean;
   createdAtUtc: string;
   version: string;
+  orderCount?: number;
 }
 
 export interface AdvanceFulfillmentCommand {
   nextStatus: FulfillmentStatus;
   failureReasonCode?: DeliveryFailureReasonCode | null;
   failureNote?: string | null;
+}
+
+export const MerchantProductAvailabilityFilter = {
+  All: 0,
+  InStock: 1,
+  OutOfStock: 2,
+  LowStock: 3,
+} as const;
+export type MerchantProductAvailabilityFilter =
+  (typeof MerchantProductAvailabilityFilter)[keyof typeof MerchantProductAvailabilityFilter];
+
+export interface MerchantOperationalSnapshotDto {
+  totalOrders: number;
+  pendingCount: number;
+  confirmedUnfulfilledCount: number;
+  preparingCount: number;
+  outForDeliveryCount: number;
+  readyForPickupCount: number;
+  deliveredAwaitingCodCount: number;
+  pickedUpAwaitingCodCount: number;
+  failedDeliveryCount: number;
+  completedCount: number;
+  cancelledCount: number;
+  rejectedCount: number;
+}
+
+export interface MerchantInventorySnapshotDto {
+  totalProducts: number;
+  publishedProducts: number;
+  draftProducts: number;
+  archivedProducts: number;
+  outOfStockCount: number;
+  lowStockCount: number;
+  totalReservedUnits: number;
+  totalOnHandUnits?: number;
+  totalAvailableUnits?: number;
+  lowStockThreshold?: number;
+  publishedOutOfStockCount?: number;
+  publishedLowStockCount?: number;
+  publishedHealthyCount?: number;
+}
+
+export interface MerchantStoreDirectorySnapshotDto {
+  activeCategoriesCount: number;
+  totalCategoriesCount: number;
+  activeBrandsCount: number;
+  enabledDeliveryZonesCount: number;
+  totalDeliveryZonesCount: number;
+  registeredCustomersCount: number;
+}
+
+export interface MerchantPeriodMetricsDto {
+  periodSalesAmount: number;
+  previousPeriodSalesAmount: number;
+  salesTrendPercent: number | null;
+  periodOrdersCount: number;
+  previousPeriodOrdersCount: number;
+  ordersTrendPercent: number | null;
+  confirmedUnpaidCodExposure: number;
+}
+
+export interface DailySalesPointDto {
+  date: string;
+  salesAmount: number;
+  ordersCount: number;
+}
+
+export interface TopSellingProductDto {
+  productId: string;
+  productName: string;
+  sku: string | null;
+  unitsSold: number;
+  revenue: number;
+  primaryImageUrl: string | null;
+  availableStock?: number;
+  isArchived?: boolean;
+}
+
+export type OverviewDatePreset =
+  | 'today'
+  | 'yesterday'
+  | 'last7'
+  | 'last30'
+  | 'last90'
+  | 'custom';
+
+export type OverviewCompareMode = 'previous_period' | 'none';
+export type OverviewTopProductsSort = 'units' | 'value';
+
+export interface MerchantPeriodMetadataDto {
+  preset: OverviewDatePreset | string;
+  fromDate: string;
+  toDate: string;
+  totalDays: number;
+  startUtc: string;
+  endUtcExclusive: string;
+  compareMode: OverviewCompareMode | string;
+  previousFromDate: string | null;
+  previousToDate: string | null;
+  chartInterval: 'daily' | 'weekly' | 'monthly' | string;
+}
+
+export interface MerchantSalesKpisDto {
+  confirmedProductSales: number;
+  previousConfirmedProductSales: number | null;
+  confirmedProductSalesTrendPercent: number | null;
+  hasProductSalesBaseline: boolean;
+  confirmedOrders: number;
+  previousConfirmedOrders: number | null;
+  confirmedOrdersTrendPercent: number | null;
+  hasOrdersBaseline: boolean;
+  averageOrderValue: number;
+  previousAverageOrderValue: number | null;
+  averageOrderValueTrendPercent: number | null;
+  hasAovBaseline: boolean;
+  unitsInConfirmedOrders: number;
+  previousUnitsInConfirmedOrders: number | null;
+  unitsTrendPercent: number | null;
+  hasUnitsBaseline: boolean;
+  currencyMinorUnit: number;
+}
+
+export interface CommercialOrderLifecycleCountsDto {
+  pending: number;
+  confirmed: number;
+  completed: number;
+  rejected: number;
+  cancelled: number;
+}
+
+export interface FulfillmentPipelineCountsDto {
+  unfulfilled: number;
+  preparing: number;
+  outForDelivery: number;
+  readyForPickup: number;
+  delivered: number;
+  pickedUp: number;
+  failed: number;
+  cancelled: number;
+}
+
+export interface PaymentCollectionCountsDto {
+  pending: number;
+  collected: number;
+  voided: number;
+}
+
+export interface MerchantOrderPipelineDto {
+  commercial: CommercialOrderLifecycleCountsDto;
+  fulfillment: FulfillmentPipelineCountsDto;
+  payment: PaymentCollectionCountsDto;
+}
+
+export interface MerchantCodOperationalSnapshotDto {
+  confirmedUnpaidCodExposure: number;
+  awaitingCodOrderCount: number;
+  awaitingCodOrderTotal: number;
+  collectedOrderCount: number;
+  collectedTotal: number;
+}
+
+export interface MerchantActionCenterItemDto {
+  id: string;
+  queueType: string;
+  severity: 'critical' | 'high' | 'warning' | 'info' | string;
+  priorityRank: number;
+  affectedCount: number;
+  oldestOccurredAtUtc: string | null;
+  oldestAgeMinutes: number | null;
+  oldestOrderNumber: string | null;
+  oldestOrderId: string | null;
+  reason: string | null;
+  outstandingAmount: number | null;
+  requiresAddressCorrection: boolean | null;
+  attemptsUsed: number | null;
+  maxAttempts: number | null;
+  reservationExpiresAtUtc: string | null;
+  targetRoute: string;
+}
+
+export const InventoryAdjustmentOperationType = {
+  WriteOffDamaged: 1,
+  WriteOffLost: 2,
+  InitialStock: 3,
+  ManualIncrease: 4,
+  ManualDecrease: 5,
+  OrderCommitted: 6,
+} as const;
+export type InventoryAdjustmentOperationType =
+  (typeof InventoryAdjustmentOperationType)[keyof typeof InventoryAdjustmentOperationType];
+
+export interface MerchantInventoryMovementDto {
+  id: string;
+  productId: string;
+  productName: string;
+  sku: string | null;
+  productArchived: boolean;
+  operationType: InventoryAdjustmentOperationType;
+  onHandDelta: number;
+  reservedDelta: number;
+  reasonCode: DeliveryFailureReasonCode | null;
+  note: string | null;
+  orderId: string | null;
+  orderNumber: string | null;
+  orderItemId: string | null;
+  fulfillmentAttemptItemId: string | null;
+  actorDisplayName: string | null;
+  occurredAtUtc: string;
+  variantId?: string | null;
+  variantSku?: string | null;
+  variantSummary?: string | null;
+}
+
+export interface MerchantPagedInventoryMovementsDto {
+  items: MerchantInventoryMovementDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface MerchantStockMovementSummaryDto {
+  id: string;
+  productId: string;
+  productName: string;
+  sku: string | null;
+  operationType: number;
+  onHandDelta: number;
+  reservedDelta: number;
+  reasonCode: number | null;
+  note: string | null;
+  orderId: string | null;
+  orderNumber: string | null;
+  occurredAtUtc: string;
+  variantId?: string | null;
+  variantSku?: string | null;
+  variantSummary?: string | null;
+}
+
+export interface MerchantOverviewSummaryDto {
+  currencyCode: string;
+  timeZoneId: string;
+  periodDays: number;
+  generatedAtUtc: string;
+  operational: MerchantOperationalSnapshotDto;
+  inventory: MerchantInventorySnapshotDto;
+  directory: MerchantStoreDirectorySnapshotDto;
+  periodMetrics: MerchantPeriodMetricsDto;
+  salesSeries: DailySalesPointDto[];
+  topProducts: TopSellingProductDto[];
+  recentOrders: OrderDto[];
+  periodMetadata?: MerchantPeriodMetadataDto | null;
+  salesKpis?: MerchantSalesKpisDto | null;
+  previousSalesSeries?: DailySalesPointDto[] | null;
+  orderPipeline?: MerchantOrderPipelineDto | null;
+  codSnapshot?: MerchantCodOperationalSnapshotDto | null;
+  actionCenter?: MerchantActionCenterItemDto[] | null;
+  recentStockMovements?: MerchantStockMovementSummaryDto[] | null;
 }

@@ -3,11 +3,12 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
-## Current source-archive reconciliation — 2026-12-09
+## Current codebase reconciliation — 2026-12-16 (`feature/merchant-dashboard-completeness`)
 
-This section supersedes any earlier status in the historical gap tables below. Source-level changes have been applied for health diagnostic authorization/rate limiting, strict `If-Match` parsing and evaluation across mutable resources, and web dependency/SAST coverage. Tests were added or updated but could not be executed in the review environment. No claim is made that production controls or the full ASVS matrix are closed. The authoritative item-by-item status, evidence limits, and remaining gates are in [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
-
-**Current decision:** Not Ready for Production Security Sign-off; no ASVS certification/attestation.
+This section supersedes earlier status rows in the historical gap tables below:
+- **Implemented & Verified Locally (`2026-12-16`):** `WP-SEC-A` (`R-05` Login-CSRF `IsSameOriginIfPresent` + pre-auth MFA `X-CSRF: 1` + non-JSON rejection), `WP-SEC-B` (`R-15` nested BOLA/BFLA/BOPLA matrix in `RouteAuthorizationMatrixTests`), `WP-SEC-C` (`R-03` distributed `GlobalLimiter` via `RedisHttpPartitionRateLimiter` + HMAC-SHA256 IP keys), `WP-SEC-D` (`SEC-CODE-07` `Clear-Site-Data: "cookies", "storage"` on logout + `retailflow.csrf.rejections` + `Incident-Response-Runbook.md`), `WP-SEC-E` (`R-13` `OpenApiContractInventoryTests`). Also previously merged on `main`: `MerchantOwner` MFA, `If-Match` strict parsing, `/health/ready/details` authorization, and `web/` supply-chain checks.
+- **Still Open (Operational / Owner-Decision Gates):** `GAP-004` (Production Data Protection cert & Restore Drill), `GAP-011` (Production SQL TLS/TDE/Audit/Least Privilege/`Gate E`), `D-05` (Passkeys/WebAuthn), `D-06` (Managed Email Provider & Webhooks), live multi-instance Redis verification, `OTLP/SIEM` exporter wiring (`GAP-015`), `Load Testing` (`GAP-018`), `frontend-e2e` CI PR execution (`GAP-006`), and Jordan PDPL legal review (`R-12`).
+- **Current decision:** Not Ready for Production Security Sign-off; no ASVS certification/attestation.
 
 ---
 

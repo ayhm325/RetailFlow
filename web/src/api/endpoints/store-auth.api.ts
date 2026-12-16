@@ -115,6 +115,12 @@ export const storeAuthApi = {
       body: payload,
     }),
 
+  resendConfirmation: (slug: string, payload: { email: string }) =>
+    apiRequest<AuthMessageResponse>(`/api/stores/${enc(slug)}/auth/resend-confirmation`, {
+      method: 'POST',
+      body: payload,
+    }),
+
   acceptInvitation: (slug: string, payload: AcceptMerchantInvitationCommand) =>
     apiRequest<RawAuthenticatedUser>(`/api/stores/${enc(slug)}/auth/accept-invitation`, {
       method: 'POST',

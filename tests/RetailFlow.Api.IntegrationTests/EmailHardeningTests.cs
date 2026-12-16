@@ -39,7 +39,13 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                     {
                         ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
-                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                        // Isolate from any machine-level Email__* env vars or secrets.
+                        ["Email:SmtpHost"] = "",
+                        ["Email:FromAddress"] = "",
+                        ["Email:PublicBaseUrl"] = "",
+                        ["Email:Username"] = "",
+                        ["Email:Password"] = ""
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
@@ -66,6 +72,45 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
 
         Assert.Contains("Email:", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("Password", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TestA2_ProductionBrevoWithoutApiKey_FailsStartupSafely()
+    {
+        using var factory = CreateProductionEmailFactory(new Dictionary<string, string?>
+        {
+            ["Email:Provider"] = "Brevo",
+            ["Email:FromAddress"] = "noreply@retail.example.com",
+            ["Email:PublicBaseUrl"] = "https://retail.example.com"
+        });
+
+        var ex = Assert.Throws<OptionsValidationException>(() =>
+        {
+            using var _ = factory.CreateClient();
+        });
+
+        Assert.Contains("Email:BrevoApiKey", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("test-brevo-api-key", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TestA3_ProductionBrevoStartsWithoutSmtpWhenApiKeyAndSenderAreConfigured()
+    {
+        await using var factory = CreateProductionEmailFactory(new Dictionary<string, string?>
+        {
+            ["Email:Provider"] = "Brevo",
+            ["Email:BrevoApiKey"] = "test-brevo-api-key",
+            ["Email:FromAddress"] = "noreply@retail.example.com",
+            ["Email:FromName"] = "RetailFlow",
+            ["Email:PublicBaseUrl"] = "https://retail.example.com"
+        });
+
+        using var client = factory.CreateClient();
+        Assert.NotNull(client);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var sender = scope.ServiceProvider.GetRequiredService<IRetailFlowEmailSender>();
+        Assert.IsType<BrevoEmailSender>(sender);
     }
 
     [Fact]
@@ -104,7 +149,13 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                     {
                         ["AllowedHosts"] = "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
-                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                        // Explicitly clear Email settings so developer User Secrets or env vars cannot leak SMTP config.
+                        ["Email:SmtpHost"] = "",
+                        ["Email:FromAddress"] = "",
+                        ["Email:PublicBaseUrl"] = "",
+                        ["Email:Username"] = "",
+                        ["Email:Password"] = ""
                     });
                 });
             });

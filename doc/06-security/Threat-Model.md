@@ -1,23 +1,9 @@
 # نموذج التهديدات الأمنية (Threat Model)
 
-
-> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
-
-## Current source-archive controls — 2026-12-09
-
-The current ZIP source includes two additional mitigations relevant to this threat model: detailed dependency health data is exposed only to an authenticated PlatformAdmin satisfying the MFA policy, and public readiness probes are rate-limited per IP while liveness remains dependency-free. Mutable Cart/Order/Merchant Catalog/Delivery Zone operations use strict RFC 9110 `If-Match` strong comparison, lists, and standalone wildcard handling. These source changes have regression tests pending execution; operational and production assumptions in the tables below still require live verification. See [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
-
----
-
-
 **المرجع:** `OWASP ASVS 5.0.0` + `OWASP API Security Top 10:2023` + `STRIDE`  
-**الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` (`1a20b7a6d95e46837a7afdd270742c3213be1dcd`)  
-**تاريخ التحديث:** `2026-12-04` *(قرارات المالك في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))*
+**تاريخ التحديث المرجعي:** `2026-12-16` *(على فرع `feature/merchant-dashboard-completeness` بعد تنفيذ `WP-SEC-A..E`؛ قرارات المالك في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))*
 
----
-
-> [!WARNING]
-> **Historical mapping snapshot — not a current-main compliance count.** This matrix was mapped to `feature/wp-b-supply-chain` / the 2026-12-04 evidence set. The current product baseline is `main` @ `7c6ebd4ed24c3358083140a1adc85f615a93e960` and includes the React/TypeScript client in `web/`. Reconcile applicability, evidence, tests, and CI run IDs against the current baseline before reusing any counts or marking requirements Verified. The current findings and remediation order are in [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md).
+> **نطاق النموذج الحالي (`2026-12-16`):** يشمل Product Host في `src/` وواجهة React/TypeScript في `web/` (`/s/{slug}` و`/platform`). تشمل الضوابط المنفذة حديثاً: فرض `IsSameOriginIfPresent` على جميع الطلبات غير الآمنة (منع Login-CSRF)، وإلزام `X-CSRF: 1` على مسارات تحدي MFA الخالية من الجسم، وتوزيع `GlobalLimiter` عبر Redis ببصمات `HMAC-SHA256`، و`MerchantOwner` MFA، و`Clear-Site-Data: "cookies", "storage"` عند تسجيل الخروج، و`If-Match` الصارم، وحصر `/health/ready/details` بـ `PlatformAdmin` بعد MFA. تبقى بوابات الإنتاج (`DataProtection` KMS/Restore Drill، SQL TLS/TDE/Audit، OTLP/SIEM، Redis الحي متعدد الـ Instances، و`D-05`/`D-06`/`R-12`) مفتوحة قبل الإطلاق الإنتاجي.
 
 ## 1. حدود الثقة والأصول الحرجة (Trust Boundaries & Assets)
 

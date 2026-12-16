@@ -33,6 +33,8 @@ internal sealed class InventoryItemConfiguration : IEntityTypeConfiguration<Inve
         builder.Property(x => x.ProductId)
             .IsRequired();
 
+        builder.Property(x => x.VariantId);
+
         builder.Property(x => x.OnHand)
             .IsRequired();
 
@@ -47,14 +49,27 @@ internal sealed class InventoryItemConfiguration : IEntityTypeConfiguration<Inve
         builder.Ignore(x => x.IsAvailable);
 
         builder.HasOne<Product>()
-            .WithOne(x => x.InventoryItem)
-            .HasForeignKey<InventoryItem>(x => new { x.StoreId, x.ProductId })
-            .HasPrincipalKey<Product>(x => new { x.StoreId, x.Id })
+            .WithMany(x => x.InventoryItems)
+            .HasForeignKey(x => new { x.StoreId, x.ProductId })
+            .HasPrincipalKey(x => new { x.StoreId, x.Id })
             .HasConstraintName("FK_InventoryItems_Products_StoreId_ProductId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ProductVariant>()
+            .WithOne(x => x.InventoryItem)
+            .HasForeignKey<InventoryItem>(x => new { x.StoreId, x.ProductId, x.VariantId })
+            .HasPrincipalKey<ProductVariant>(x => new { x.StoreId, x.ProductId, x.Id })
+            .HasConstraintName("FK_InventoryItems_ProductVariants_StoreId_ProductId_VariantId")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => new { x.StoreId, x.ProductId })
             .IsUnique()
-            .HasDatabaseName("UX_InventoryItems_StoreId_ProductId");
+            .HasFilter("[VariantId] IS NULL")
+            .HasDatabaseName("UX_InventoryItems_StoreId_ProductId_Simple");
+
+        builder.HasIndex(x => new { x.StoreId, x.VariantId })
+            .IsUnique()
+            .HasFilter("[VariantId] IS NOT NULL")
+            .HasDatabaseName("UX_InventoryItems_StoreId_VariantId");
     }
 }

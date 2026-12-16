@@ -1,9 +1,9 @@
 # خطة التقييم الأمني والمعالجة — RetailFlow
 
 **Document ID:** SEC-BASELINE-2026-12  
-**Version:** 1.0  
-**Assessment date:** 2026-12-09  
-**Repository baseline:** main @ 7c6ebd4ed24c3358083140a1adc85f615a93e960 (2026-12-08)  
+**Version:** 1.1 (Reconciled 2026-12-16)  
+**Assessment date:** 2026-12-09 (updated 2026-12-16 for `WP-SEC-A..E`, `MerchantOwner` MFA, and `web/` supply-chain updates)  
+**Repository baseline:** `main` @ `7c6ebd4ed24c3358083140a1adc85f615a93e960` + updates through `feature/merchant-dashboard-completeness` (`2026-12-16`)  
 **Runtime:** .NET 10 / ASP.NET Core 10 / EF Core 10 / SQL Server 2022 / React + TypeScript  
 **Approved security objective:** OWASP ASVS 5.0.0 Level 2، مع ضوابط Level 3 مختارة ومبررة بنموذج التهديد.  
 **Status:** Engineering assessment and remediation plan — not a penetration-test certificate, legal opinion, or ASVS compliance declaration.
@@ -121,10 +121,10 @@
 - **الأولوية:** P1
 - **النوع:** Design Improvement + Verification Gap
 - **المواقع:** ProductHostExtensions.cs (GlobalLimiter, RedisRateLimiterHealthCheck)، RedisAccountRateLimiter.cs، DependencyInjection.cs
-- **الموجود (`REDIS-WP-01`):** Account-level limiter يفرض Redis و`HmacKeyBase64` وسلسلة اتصال صالحة في `Staging` و`Production` وأي بيئة غير `Development` (`ValidateOnStart()`، مع حظر `RateLimiting:UseRedis=false` ومنع fallback إلى `InMemoryAccountRateLimiter`)، مع fail-closed (`503`) عند انقطاع Redis و`AbortOnConnectFail=false` لإعادة الاتصال، وإضافة `RedisRateLimiterHealthCheck` (`redis_rate_limiter` موسوم `ready`) على `/health/ready` مع بقاء `/health/live` مستقلاً. كما يوجد Global IP limiter مبني على ASP.NET Core PartitionedRateLimiter.
+- **الموجود (`REDIS-WP-01` + `WP-SEC-C`):** Account-level limiter و`GlobalLimiter` للمسارات العامة/المصادقة يستخدمان `RedisAccountRateLimiter` (`TryAcquireHttpPartitionAsync` + `RedisHttpPartitionRateLimiter`) مع بصمات `HMAC-SHA256` لعناوين IP (بدون تخزين IP خام في Redis) وفشل مغلق `503` في البيئات غير التطويرية، وإضافة `RedisRateLimiterHealthCheck` على `/health/ready` مع بقاء `/health/live` معفى و`/health/ready` محلياً لضمان إرجاع `503` عند تعطل Redis.
 - **الناقص:**
-  - GlobalLimiter الحالي in-memory داخل كل API process؛ لذلك الحصة العامة لكل IP لا تُجمع تلقائيًا بين عدة Instances.
-  - لا يوجد دليل على اختبار خادم Redis حي مشترك بين عدة Instances (تم التحقق محليًا من `27/27` في `SecCode03RateLimitingTests`، مع محاكاة `PING`/Reconnect عبر `DispatchProxy`).
+  - محدد `/health/ready` نفسه يظل محلياً لكل Instance (وهو مقصود كي يظل فحص الجاهزية متاحاً لتشخيص تعطل Redis).
+  - لا يوجد دليل على اختبار خادم Redis حي مشترك بين عدة Instances منفصلة على مستوى العمليات/العُقد (تم التحقق محليًا من `RedisHttpPartitionRateLimit_FailsClosedWhenDisconnected` و`SecCode03RateLimitingTests` عبر `DispatchProxy`).
 - **سيناريو الخطر:** مع Scale-out قد يحصل العميل على حصة IP منفصلة في كل Instance، فتزيد الحصة الفعلية مع عدد النسخ. كما قد يبقى Redis dependency degraded غير واضح للمشغلين إذا لم توجد metrics/alerts مناسبة.
 - **خطة الإصلاح:**
   1. إضافة integration environment يحتوي على Redis فعلي (Container/managed test service) ونسختين على الأقل من Product Host.
@@ -158,29 +158,19 @@
 
 ### R-05 — Anonymous authentication routes and Login-CSRF verification
 
-- **الأولوية:** P1
-- **النوع:** Verification Gap؛ **لا توجد ثغرة Login-CSRF مثبتة حتى الآن**.
-- **المواقع:** ProductHostExtensions.cs CSRF middleware؛ AuthEndpoints.cs؛ web/src/api/client.ts
-- **الموجود:** CSRF middleware يشترط X-CSRF: 1 وsame-origin checks على unsafe requests عندما يكون المستخدم مصادقًا. React API client يضيف X-CSRF: 1 على POST/PUT/PATCH/DELETE ويرسل credentials: same-origin.
-- **نقطة التحقق:** anonymous /login, /register, /forgot-password, /reset-password, /confirm-email, /resend-confirmation, وaccept-invitation لا تدخل شرط CSRF المرتبط بالمستخدم المصادق عليه. هذه ليست ثغرة تلقائيًا: JSON-only binding وغياب CORS قد يحدان من browser form attacks، لكن يجب إثبات ذلك لكل route.
-- **خطة الإصلاح والتحقق:**
-  1. لكل anonymous unsafe route، أرسل application/x-www-form-urlencoded وtext/plain وmultipart/form-data وapplication/json من test client.
-  2. تحقق أن أنواع المحتوى غير المدعومة تُرفض (415 أو رفض محدد) ولا تنفذ mutation.
-  3. من Origin مختلف، اختبر HTML form وFetch مع preflight، مع وبدون Origin/Referer وSec-Fetch-Site.
-  4. اختبر Login CSRF: هل يستطيع موقع خارجي جعل متصفح الضحية يسجل دخوله إلى حساب يملكه المهاجم؟ يجب ألا يحدث.
-  5. اختبر X-CSRF المفقود/المزور وغياب Fetch Metadata؛ وثّق browser compatibility.
-  6. إذا أظهرت الاختبارات نقصًا، طبّق browser-origin policy متسقة على جميع unsafe browser endpoints؛ لا تضف Synchronizer Token أو CORS واسع قبل توثيق threat-model والبدائل.
-- **لماذا هذا الاختيار؟** Microsoft تصنف SameSite كدفاع إضافي لا بديلًا عن CSRF strategy؛ OWASP تشرح custom-header pattern وقيوده.
-- **الفائدة:** إثبات أن تسجيل الدخول/التسجيل/الاستعادة لا يمكن تسخيرها عبر متصفح طرف ثالث، مع المحافظة على Same-Origin architecture.
-- **اختبارات الإغلاق:** backend content-type tests لكل route + Playwright cross-origin/Login-CSRF tests + CI execution.
+- **الأولوية:** P1 — **Implemented & Verified Locally (`WP-SEC-A`, 2026-12-16)**
+- **النوع:** Hardened & Verified on Backend SQL Integration; CI Browser E2E Pending PR
+- **المواقع:** `ProductHostExtensions.cs` CSRF middleware؛ `AuthEndpoints.cs`؛ `web/src/api/client.ts`؛ `AnonymousAuthCsrfAndContentTypeTests.cs`
+- **الموجود (`2026-12-16`):** `IsSameOriginIfPresent` (`Sec-Fetch-Site` + `Origin`/`Referer`) مفروض الآن على **جميع** الطلبات غير الآمنة حتى المجهولة لمنع Login-CSRF؛ ومسارات تحدي MFA الخالية من الجسم (`/auth/mfa/enroll/setup`، `/auth/mfa/cancel`) تشترط أيضاً `X-CSRF: 1`. جميع مسارات المصادقة المجهولة المعتمدة على JSON ترفض `application/x-www-form-urlencoded` و`text/plain` و`multipart/form-data` (`415`/`404`)، وتم التحقق من ذلك في `AnonymousAuthCsrfAndContentTypeTests` (`1/1` Passed على SQL Server المحلي بعد `RED -> GREEN`).
+- **المتبقي:** تشغيل `frontend-e2e` في CI عند رفع PR للتحقق من سيناريو المتصفح الحي.
 
 ### R-06 — MerchantOwner MFA and phishing resistance
 
 - **الأولوية:** P1
 - **النوع:** Design Improvement يحتاج قرار Product Owner
 - **المواقع:** PlatformSecurityOptions، AuthEndpoints.cs، AuthService.cs، Merchant authorization policies، existing 2FA routes
-- **الموجود:** TOTP MFA مفروض لحساب PlatformAdmin خارج Development؛ توجد مسارات إعداد/تمكين/استبدال/تعطيل MFA لمستخدمي المتاجر.
-- **الناقص:** لا يظهر شرط مماثل لإلزام MerchantOwner بإكمال MFA قبل الوصول إلى عمليات التاجر الحساسة. TOTP أيضًا ليس phishing-resistant مثل WebAuthn/Passkeys.
+- **الموجود (`2026-12-13`):** TOTP MFA مفروض لحساب `PlatformAdmin` و`MerchantOwner` (`PlatformSecurity:RequireMerchantMfa = true`, `MfaChallenges`, `MerchantMfaEndToEndTests`) خارج Development؛ وتُفرض `X-CSRF: 1` + `IsSameOriginIfPresent` على مسارات تحدي MFA.
+- **الناقص:** TOTP ليس phishing-resistant مثل WebAuthn/Passkeys (`D-05` مؤجل)، وMFA العملاء الاختياري مؤجل كذلك.
 - **الخطر:** الاستيلاء على حساب MerchantOwner قد يسمح بالتأثير في المنتجات والطلبات والمخزون وإعدادات المتجر.
 - **خطة الإصلاح:**
   1. اعتماد سياسة حسابات التاجر: هل MFA إلزامي لكل MerchantOwner أم للمالكين/العمليات عالية الخطورة فقط؟ التوصية: إلزامه لحسابات المالك وصلاحيات الإدارة الحساسة.
@@ -215,12 +205,8 @@
 - **الأولوية:** P1
 - **النوع:** Code Gap + Repository Settings Verification
 - **المواقع:** .github/workflows/security-supply-chain.yml، .github/workflows/ci.yml، web/package-lock.json
-- **الموجود:** Gitleaks، CycloneDX SBOM، CodeQL C#، Dependency Review، SHA-pinned GitHub Actions، NuGet vulnerability scan.
-- **النقص المثبت في Workflow source:**
-  - CodeQL languages csharp فقط؛ لا يشمل JavaScript/TypeScript.
-  - SBOM action يستخدم path: src؛ لا ينتج SBOM كاملًا يضم web وnpm dependency graph.
-  - لا يظهر في ci.yml scan مستقل واضح لـ npm advisories/OSV على lockfile.
-- **غير المتحقق:** Branch Protection / Required Status Checks / Push Protection / Secret Scanning settings؛ وجود Gitleaks action لا يثبت إعدادات GitHub account-level protections.
+- **الموجود (`2026-12-09`..`2026-12-16`):** Gitleaks v3، CycloneDX SBOM لـ `src/` و`web/`، `npm audit --audit-level=high`، CodeQL C# و`javascript-typescript`، Dependency Review، SHA-pinned Node 24 Actions، وNuGet vulnerability scan.
+- **غير المتحقق:** Branch Protection / Required Status Checks / Push Protection / Secret Scanning settings على مستوى إعدادات GitHub، ونتيجة تشغيل `security-supply-chain.yml` بعد التحديث الأخير.
 - **خطة الإصلاح:**
   1. توسيع CodeQL إلى csharp وjavascript-typescript بعد التحقق من build setup.
   2. توليد SBOM منفصل أو موحد لـ .NET وnpm، مع حفظه كـ artifact وربطه بـ commit/release.
@@ -237,8 +223,8 @@
 - **الأولوية:** P1
 - **النوع:** Operational Blocker لمنتج SaaS عام
 - **المواقع:** RetailFlow.Audit.*، CorrelationIdMiddleware، RetailFlowTelemetry، Health checks
-- **الموجود:** Structured audit logs للمصادقة والمنصة والتاجر والأمن؛ Correlation ID؛ Health checks لـ Database وEmail Outbox.
-- **الناقص:** OTLP exporters/SIEM correlation والتنبيهات المركزية وRunbook للحوادث لم تثبت في المستودع. كذلك لا يظهر Redis ضمن Health Checks التي تسجل حاليًا Database وEmail Outbox.
+- **الموجود (`2026-12-16`):** Structured audit logs للمصادقة والمنصة والتاجر والأمن؛ Correlation ID؛ Health checks لـ Database وEmail Outbox وRedis (`RedisRateLimiterHealthCheck`)؛ `RetailFlowTelemetry` مع `retailflow.csrf.rejections`؛ ودليل الاستجابة للحوادث [Incident-Response-Runbook.md](../08-operations/Incident-Response-Runbook.md).
+- **الناقص:** ربط OTLP exporters/SIEM الفعلي والتنبيهات المركزية وتجربة Tabletop في بيئة الإنتاج.
 - **خطة الإصلاح:**
   1. تصميم event taxonomy: Auth success/failure، lockout، MFA enable/disable/recovery، session revoke، cross-tenant denial، role changes، privileged actions، rate-limit rejection، Redis unavailable، outbox backlog/dead-letter، unexpected 5xx، elevated 429/503.
   2. إضافة OpenTelemetry traces/metrics/log export إلى backend مراقبة محمي (OTLP/SIEM) مع correlation عبر traceId وX-Correlation-ID.
@@ -332,8 +318,8 @@
 - **الأولوية:** P1
 - **النوع:** Verification Gap؛ لا يوجد استغلال BOLA/BFLA مثبت في هذه المراجعة.
 - **المواقع:** src/RetailFlow.Api/Auth/*، Catalog/Orders/Merchant/Platform endpoint groups، RetailFlow.Application services، AuthorizationAndTenantIsolationTests، OwaspApiSecurityIntegrationTests.
-- **الموجود:** Tenant scope middleware وTenantClaimMatchEndpointFilter وScopedUserStore/ScopedRoleStore وtenant-scoped service queries واختبارات عزل/Over-posting موجودة.
-- **الناقص:** لا يوجد في هذا المستند دليل مراجعة حديث يطابق *كل* Endpoint على main مع Actor/Policy/Scope/Resource ownership/DTO fields/Test method. وجود مجموعة اختبارات قوية لا يثبت وحده تغطية كل route أو كل nested resource ID.
+- **الموجود (`2026-12-16`):** Tenant scope middleware وTenantClaimMatchEndpointFilter وScopedUserStore/ScopedRoleStore وtenant-scoped service queries واختبارات `AuthorizationAndTenantIsolationTests` و`OwaspApiSecurityIntegrationTests` و`RouteAuthorizationMatrixTests` (تتبع الطلبات العام عبر المتاجر، تفاصيل عميل التاجر، عزل `PlatformAdmin` عن مسارات المتاجر، ودعوات المنصة عبر المتاجر).
+- **المتبقي:** إبقاء Route Inventory جزءاً من مراجعة أي Endpoint مستقبلي وإعادة التحقق في CI.
 - **خطة الإصلاح:**
   1. استخراج قائمة كل Minimal API routes من endpoint groups وربطها بـ HTTP method وroute template وauthorization policy وIdentityScopeMetadata وEndpoint Filters.
   2. لكل route يحمل StoreId أو CustomerId أو ProductId أو OrderId أو InvitationId، تحقق أن تحميل المورد نفسه مقيد بالـ StoreId والمالك/العميل المقصود؛ لا تعتمد على فحص slug أو GUID وحده.
@@ -414,4 +400,4 @@
 
 | Version | Date | Baseline | Change |
 |---|---|---|---|
-| 1.0 | 2026-12-09 | main @ 7c6ebd4 | First current-main assessment and remediation plan; reconciles frontend and CI evidence with older Stage-3 gap records. |
+| 1.1 | 2026-12-16 | feature/merchant-dashboard-completeness | Reconciled R-03 (distributed GlobalLimiter + HMAC IP), R-05 (Login-CSRF verified), R-06 (MerchantOwner MFA), R-08 (web supply chain), R-09 (Incident Response Runbook & telemetry), R-15 (RouteAuthorizationMatrixTests). |

@@ -46,6 +46,10 @@ internal sealed class StoreSettingsConfiguration : IEntityTypeConfiguration<Stor
             .HasDefaultValue(5)
             .IsRequired();
 
+        builder.Property(x => x.LowStockThreshold)
+            .HasDefaultValue(5)
+            .IsRequired();
+
         builder.Property(x => x.RowVersion)
             .IsRowVersion();
 

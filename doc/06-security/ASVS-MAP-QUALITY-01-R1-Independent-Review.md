@@ -1,9 +1,6 @@
 # مراجعة الأدلة المستهدفة والتصحيحات (`ASVS-MAP-QUALITY-01-R1`)
 
-> **Snapshot reconciliation 2026-12-09:** هذه الوثيقة تصف baseline/checkout أقدم لم يكن يحتوي React/TypeScript. الأرشيف الحالي يحتوي `web/`؛ لذلك لا تستخدم جمل "no frontend" كحقيقة حالية. يلزم إعادة تنفيذ التقييم/الـ mapping على `web/` قبل اعتماد ASVS أو Frontend security posture.
-
-
-> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+> **Snapshot reconciliation 2026-12-16:** هذه الوثيقة لقطة مراجعة تاريخية من Stage 1 (`2026-12-03`). ملاحظة `SEC-CODE-07` حول غياب `Cache-Control: no-store` و`Clear-Site-Data` قد أُغلقت برمجياً لاحقاً في الكود الحالي (`UseSensitiveResponseNoStore()` + `Clear-Site-Data: "cookies", "storage"` في `AuthEndpoints.LogoutAsync`، ومختبرة في `CookieSecurityHardeningTests` و`ResponseCachingSecurityTests`). راجع [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) للوضع الحالي.
 
 > [!NOTE] Implementation & Verification Status (2026-12-04)
 > This historical Stage 1 independent review (`R1`) is preserved as recorded on `03125376ce8d373b59c50891572fbbcb035d71c0`.

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Package, Plus, RefreshCw, Search, SearchX, X } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import {
+  MerchantProductAvailabilityFilter,
   ProductStatus,
   type MerchantCategoryDto,
   type MerchantBrandDto,
@@ -9,15 +10,12 @@ import {
   type MerchantProductDto,
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
-import { merchantApi } from '@/api/endpoints';
+import { merchantApi, type MerchantProductsFilterParams } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
 } from '@/components/ui/card';
 import {
   Select,
@@ -58,18 +56,34 @@ import { ProductMediaDialog } from './ProductMediaDialog';
 import { MerchantProductActions } from './products/MerchantProductActions';
 import { MerchantProductFormDialog } from './products/MerchantProductFormDialog';
 import { MerchantProductInventoryAndArchiveDialogs } from './products/MerchantProductInventoryAndArchiveDialogs';
+import { MerchantProductVariantsDialog } from './products/MerchantProductVariantsDialog';
 import { formatProductSpecifications, isValidBrandSlug, parseProductSpecifications } from './products/merchant-product-form.utils';
 import { buildMerchantProductListItemViewModel } from '../view-models/merchant-product-list.view-model';
+import { getProductStatusPresentation } from '../view-models/merchant-status.view-model';
+import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
+import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MerchantPagination } from './shared/MerchantPagination';
+import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
+import {
+  parseProductsSearchParams,
+  serializeProductsSearchParams,
+  syncUrlSearchParams,
+  type MerchantProductsFilterState,
+  type TriStateFilter,
+} from './merchant-filters';
 
 const PRODUCTS_PAGE_SIZE = 20;
 
 export function MerchantProductsSection({
   slug,
   store,
+  initialSearchQuery,
   onNavigate,
 }: {
   slug: string;
   store?: PublicStoreIdentityDto | null;
+  initialSearchQuery?: string;
   onNavigate: (to: string) => void;
 }) {
   const { isAr, locale } = useAppPreferences();
@@ -78,8 +92,46 @@ export function MerchantProductsSection({
   const [productsPage, setProductsPage] = useState<MerchantPagedProductsDto | null>(null);
   const [categories, setCategories] = useState<MerchantCategoryDto[]>([]);
   const [brands, setBrands] = useState<MerchantBrandDto[]>([]);
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [page, setPage] = useState(1);
+
+  const [filterState, setFilterState] = useState<MerchantProductsFilterState>(() =>
+    parseProductsSearchParams(
+      typeof window !== 'undefined' ? window.location.search : '',
+      initialSearchQuery ?? ''
+    )
+  );
+  const [searchInput, setSearchInput] = useState(() => filterState.q);
+
+  const {
+    q: appliedQuery,
+    status: statusFilter,
+    availabilityStatus: availabilityFilter,
+    categoryId: categoryFilter,
+    brandId: brandFilter,
+    hasReservations: hasReservationsFilter,
+    page,
+  } = filterState;
+
+  const updateFilterState = useCallback(
+    (updater: (prev: MerchantProductsFilterState) => MerchantProductsFilterState) => {
+      setFilterState(prev => {
+        const next = updater(prev);
+        syncUrlSearchParams(serializeProductsSearchParams(next));
+        return next;
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const parsed = parseProductsSearchParams(window.location.search, initialSearchQuery ?? '');
+      setFilterState(parsed);
+      setSearchInput(parsed.q);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [initialSearchQuery]);
 
   const [settledKey, setSettledKey] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
@@ -89,11 +141,19 @@ export function MerchantProductsSection({
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
-  const queryKey = `${slug}:${statusFilter}:${page}:${reloadTick}`;
+  const hasExtraFilters =
+    availabilityFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    brandFilter !== 'all' ||
+    hasReservationsFilter !== 'all' ||
+    appliedQuery.trim().length > 0;
+
+  const queryKey = `${slug}:${statusFilter}:${availabilityFilter}:${categoryFilter}:${brandFilter}:${hasReservationsFilter}:${appliedQuery}:${page}:${reloadTick}`;
   const loadingProducts = settledKey !== queryKey;
   const activeLoadError = settledKey === queryKey ? loadError : null;
 
   const [busyProductIds, setBusyProductIds] = useState<Record<string, boolean>>({});
+  const [variantsTarget, setVariantsTarget] = useState<MerchantProductDto | null>(null);
 
   // Create / Edit Product Dialog State
   const [productModalMode, setProductModalMode] = useState<'create' | 'edit' | null>(null);
@@ -167,8 +227,22 @@ export function MerchantProductsSection({
     const parsedStatus =
       statusFilter === 'all' ? undefined : (Number(statusFilter) as ProductStatus);
 
+    const extraFilters: MerchantProductsFilterParams | undefined = hasExtraFilters
+      ? {
+          categoryId: categoryFilter !== 'all' ? categoryFilter : undefined,
+          brandId: brandFilter !== 'all' ? brandFilter : undefined,
+          availabilityStatus:
+            availabilityFilter !== 'all'
+              ? (Number(availabilityFilter) as MerchantProductAvailabilityFilter)
+              : undefined,
+          hasReservations:
+            hasReservationsFilter === 'all' ? undefined : hasReservationsFilter === 'true',
+          q: appliedQuery.trim() || undefined,
+        }
+      : undefined;
+
     merchantApi
-      .getProducts(slug, parsedStatus, page, PRODUCTS_PAGE_SIZE, controller.signal)
+      .getProducts(slug, parsedStatus, page, PRODUCTS_PAGE_SIZE, controller.signal, extraFilters)
       .then(res => {
         if (ignore || controller.signal.aborted) return;
         setProductsPage(res);
@@ -186,7 +260,7 @@ export function MerchantProductsSection({
       ignore = true;
       controller.abort();
     };
-  }, [slug, statusFilter, page, queryKey]);
+  }, [slug, statusFilter, availabilityFilter, categoryFilter, brandFilter, hasReservationsFilter, appliedQuery, hasExtraFilters, page, queryKey]);
 
   const setProductBusy = (productId: string, busy: boolean) => {
     setBusyProductIds(prev => {
@@ -206,28 +280,20 @@ export function MerchantProductsSection({
     null;
 
   const refreshSingleOrPage = useCallback(
-    async (productId: string): Promise<boolean> => {
+    async (): Promise<boolean> => {
       try {
-        if (statusFilter !== 'all') {
-          const parsedStatus = Number(statusFilter) as ProductStatus;
-          const freshPage = await merchantApi.getProducts(
-            slug,
-            parsedStatus,
-            page,
-            PRODUCTS_PAGE_SIZE
-          );
-          setProductsPage(freshPage);
-        } else {
-          const freshProduct = await merchantApi.getProductById(slug, productId);
-          setProductsPage(prev =>
-            prev
-              ? {
-                  ...prev,
-                  items: prev.items.map(p => (p.id === productId ? freshProduct : p)),
-                }
-              : prev
-          );
-        }
+        const parsedStatus = statusFilter === 'all' ? undefined : (Number(statusFilter) as ProductStatus);
+        const filters: MerchantProductsFilterParams = {
+          categoryId: categoryFilter !== 'all' ? categoryFilter : undefined,
+          brandId: brandFilter !== 'all' ? brandFilter : undefined,
+          availabilityStatus: availabilityFilter !== 'all'
+            ? (Number(availabilityFilter) as MerchantProductAvailabilityFilter)
+            : undefined,
+          hasReservations: hasReservationsFilter === 'all' ? undefined : hasReservationsFilter === 'true',
+          q: appliedQuery.trim() || undefined,
+        };
+        const freshPage = await merchantApi.getProducts(slug, parsedStatus, page, PRODUCTS_PAGE_SIZE, undefined, filters);
+        setProductsPage(freshPage);
         setRefreshFailedAfterConflict(false);
         return true;
       } catch {
@@ -235,7 +301,7 @@ export function MerchantProductsSection({
         return false;
       }
     },
-    [slug, statusFilter, page]
+    [slug, statusFilter, availabilityFilter, categoryFilter, brandFilter, hasReservationsFilter, appliedQuery, page]
   );
 
   const openCreateModal = () => {
@@ -442,7 +508,7 @@ export function MerchantProductsSection({
             : `Product "${created.name}" created as Draft.`
         );
         setProductModalMode(null);
-        setPage(1);
+        updateFilterState(prev => ({ ...prev, page: 1 }));
         reloadAll();
       } else if (editingProduct) {
         const updated = await merchantApi.updateProduct(
@@ -481,11 +547,10 @@ export function MerchantProductsSection({
     } catch (err) {
       const apiErr = toApiError(err, 'Failed to save product');
       if (isConcurrencyConflictError(apiErr) && editingProduct) {
-        const targetId = editingProduct.id;
         setProductModalMode(null);
         setEditingProduct(null);
         setConflictError(apiErr);
-        await refreshSingleOrPage(targetId);
+        await refreshSingleOrPage();
       } else {
         setFormApiError(apiErr);
       }
@@ -510,7 +575,7 @@ export function MerchantProductsSection({
       } else {
         await merchantApi.moveProductToDraft(slug, product.id, product.productVersion);
       }
-      await refreshSingleOrPage(product.id);
+      await refreshSingleOrPage();
       setNotice(
         action === 'publish'
           ? isAr
@@ -524,7 +589,7 @@ export function MerchantProductsSection({
       const apiErr = toApiError(err, 'Failed to update product status');
       if (isConcurrencyConflictError(apiErr)) {
         setConflictError(apiErr);
-        await refreshSingleOrPage(product.id);
+        await refreshSingleOrPage();
       } else {
         setMutationError(apiErr);
       }
@@ -542,7 +607,7 @@ export function MerchantProductsSection({
 
     try {
       await merchantApi.archiveProduct(slug, archiveTarget.id, archiveTarget.productVersion);
-      await refreshSingleOrPage(archiveTarget.id);
+      await refreshSingleOrPage();
       setNotice(
         isAr
           ? `تمت أرشفة المنتج «${archiveTarget.name}».`
@@ -551,11 +616,10 @@ export function MerchantProductsSection({
       setArchiveTarget(null);
     } catch (err) {
       const apiErr = toApiError(err, 'Failed to archive product');
-      const targetId = archiveTarget.id;
       setArchiveTarget(null);
       if (isConcurrencyConflictError(apiErr)) {
         setConflictError(apiErr);
-        await refreshSingleOrPage(targetId);
+        await refreshSingleOrPage();
       } else {
         setMutationError(apiErr);
       }
@@ -619,7 +683,7 @@ export function MerchantProductsSection({
         nextOnHand,
         inventoryTarget.inventoryVersion
       );
-      await refreshSingleOrPage(inventoryTarget.id);
+      await refreshSingleOrPage();
       setNotice(
         isAr
           ? `تم تحديث مخزون «${inventoryTarget.name}» إلى ${formatNumber(nextOnHand, locale)}.`
@@ -629,13 +693,12 @@ export function MerchantProductsSection({
     } catch (err) {
       const apiErr = toApiError(err, 'Failed to update inventory');
       if (isConcurrencyConflictError(apiErr)) {
-        const targetId = inventoryTarget.id;
         setInventoryTarget(null);
         setConflictError(apiErr);
-        await refreshSingleOrPage(targetId);
+        await refreshSingleOrPage();
       } else if (apiErr.code === 'inventory_reservation_conflict') {
         setInventoryApiError(apiErr);
-        await refreshSingleOrPage(inventoryTarget.id);
+        await refreshSingleOrPage();
       } else {
         setInventoryApiError(apiErr);
       }
@@ -656,11 +719,87 @@ export function MerchantProductsSection({
       isBusy={Boolean(busyProductIds[product.id])}
       onEdit={openEditModal}
       onUpdateInventory={openInventoryModal}
+      onManageVariants={setVariantsTarget}
       onManageMedia={setMediaTarget}
       onTransitionStatus={handleTransitionStatus}
       onArchive={setArchiveTarget}
     />
   );
+
+  const resetAllProductFilters = useCallback(() => {
+    setSearchInput('');
+    updateFilterState(() => ({
+      q: '',
+      status: 'all',
+      availabilityStatus: 'all',
+      categoryId: 'all',
+      brandId: 'all',
+      hasReservations: 'all',
+      page: 1,
+    }));
+  }, [updateFilterState]);
+
+  const activeProductFilterChips: ActiveFilterChip[] = [];
+  if (appliedQuery.trim()) {
+    activeProductFilterChips.push({
+      key: 'q',
+      label: isAr ? 'بحث' : 'Search',
+      value: appliedQuery.trim(),
+      onRemove: () => {
+        setSearchInput('');
+        updateFilterState(prev => ({ ...prev, q: '', page: 1 }));
+      },
+    });
+  }
+  if (statusFilter !== 'all') {
+    activeProductFilterChips.push({
+      key: 'status',
+      label: isAr ? 'الحالة' : 'Status',
+      value: getProductStatusPresentation(Number(statusFilter) as ProductStatus, isAr).label,
+      onRemove: () => updateFilterState(prev => ({ ...prev, status: 'all', page: 1 })),
+    });
+  }
+  if (availabilityFilter !== 'all') {
+    const availNum = Number(availabilityFilter) as MerchantProductAvailabilityFilter;
+    const availLabel =
+      availNum === MerchantProductAvailabilityFilter.InStock
+        ? (isAr ? 'متوفر' : 'In Stock')
+        : availNum === MerchantProductAvailabilityFilter.LowStock
+          ? (isAr ? 'مخزون منخفض' : 'Low Stock')
+          : (isAr ? 'نافد' : 'Out of Stock');
+    activeProductFilterChips.push({
+      key: 'availabilityStatus',
+      label: isAr ? 'التوفر' : 'Availability',
+      value: availLabel,
+      onRemove: () => updateFilterState(prev => ({ ...prev, availabilityStatus: 'all', page: 1 })),
+    });
+  }
+  if (categoryFilter !== 'all') {
+    const catName = categories.find(c => c.id === categoryFilter)?.name ?? categoryFilter;
+    activeProductFilterChips.push({
+      key: 'categoryId',
+      label: isAr ? 'التصنيف' : 'Category',
+      value: catName,
+      onRemove: () => updateFilterState(prev => ({ ...prev, categoryId: 'all', page: 1 })),
+    });
+  }
+  if (brandFilter !== 'all') {
+    const brandName = brands.find(b => b.id === brandFilter)?.name ?? brandFilter;
+    activeProductFilterChips.push({
+      key: 'brandId',
+      label: isAr ? 'العلامة' : 'Brand',
+      value: brandName,
+      onRemove: () => updateFilterState(prev => ({ ...prev, brandId: 'all', page: 1 })),
+    });
+  }
+  if (hasReservationsFilter !== 'all') {
+    activeProductFilterChips.push({
+      key: 'hasReservations',
+      label: isAr ? 'الحجوزات' : 'Reservations',
+      value: hasReservationsFilter === 'true' ? (isAr ? 'يوجد حجز' : 'Has Reservations') : (isAr ? 'بدون حجز' : 'None'),
+      onRemove: () => updateFilterState(prev => ({ ...prev, hasReservations: 'all', page: 1 })),
+    });
+  }
 
   return (
     <div className="space-y-4">
@@ -673,27 +812,22 @@ export function MerchantProductsSection({
       <OperationNoticeBanner message={notice} onDismiss={() => setNotice(null)} />
       {mutationError && <ApiErrorBanner error={mutationError} />}
 
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">
-              {isAr ? 'المنتجات والمخزون' : 'Products & Inventory'}
-            </h1>
-            <CardDescription>
-              {isAr
-                ? 'إدارة كتالوج المتجر، حالات النشر، وتحديث المخزون الفعلي بحماية نسخة التزامن (If-Match).'
-                : 'Manage your product catalog, publication states, and on-hand stock with optimistic concurrency (If-Match).'}
-            </CardDescription>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'إدارة الكتالوج' : 'Catalog Management'}
+        title={isAr ? 'المنتجات والمخزون' : 'Products & Inventory'}
+        description={
+          isAr
+            ? 'إدارة كتالوج المتجر، حالات النشر، وتحديث المخزون الفعلي بحماية نسخة التزامن (If-Match).'
+            : 'Manage your product catalog, publication states, and on-hand stock with optimistic concurrency (If-Match).'
+        }
+        actions={
+          <>
             <Select
               dir={isAr ? 'rtl' : 'ltr'}
               value={statusFilter}
-              onValueChange={val => {
-                setStatusFilter(val);
-                setPage(1);
-              }}
+              onValueChange={val =>
+                updateFilterState(prev => ({ ...prev, status: val, page: 1 }))
+              }
             >
               <SelectTrigger
                 className="min-w-[155px]"
@@ -729,10 +863,141 @@ export function MerchantProductsSection({
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'منتج جديد' : 'New Product'}</span>
             </Button>
-          </div>
-        </CardHeader>
+          </>
+        }
+      />
 
-        <CardContent className="space-y-4">
+      <Card>
+        <CardContent className="space-y-4 pt-6">
+          {/* Server-Side Search & Inventory Filters */}
+          <div className="space-y-2.5 px-4 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <form
+                onSubmit={e => {
+                  e.preventDefault();
+                  updateFilterState(prev => ({ ...prev, q: searchInput, page: 1 }));
+                }}
+                className="relative min-w-[200px] flex-1"
+              >
+                <Search
+                  className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  data-slot="input"
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
+                  placeholder={isAr ? 'بحث باسم المنتج أو SKU...' : 'Search by product name or SKU...'}
+                  aria-label={isAr ? 'بحث في المنتجات' : 'Search products'}
+                  className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
+                />
+              </form>
+
+              {(statusFilter !== 'all' || hasExtraFilters) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchInput('');
+                    updateFilterState(() => ({
+                      q: '',
+                      status: 'all',
+                      availabilityStatus: 'all',
+                      categoryId: 'all',
+                      brandId: 'all',
+                      hasReservations: 'all',
+                      page: 1,
+                    }));
+                  }}
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                  <span>{isAr ? 'مسح' : 'Clear'}</span>
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <select
+                aria-label={isAr ? 'تصفية حسب توفر المخزون' : 'Filter by stock availability'}
+                value={availabilityFilter}
+                onChange={e =>
+                  updateFilterState(prev => ({ ...prev, availabilityStatus: e.target.value, page: 1 }))
+                }
+                className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+              >
+                <option value="all">{isAr ? 'كل حالات المخزون' : 'All Stock Levels'}</option>
+                <option value={String(MerchantProductAvailabilityFilter.InStock)}>
+                  {isAr ? 'متوفر' : 'In Stock'}
+                </option>
+                <option value={String(MerchantProductAvailabilityFilter.LowStock)}>
+                  {isAr ? 'مخزون منخفض (<= 5)' : 'Low Stock (<= 5)'}
+                </option>
+                <option value={String(MerchantProductAvailabilityFilter.OutOfStock)}>
+                  {isAr ? 'نافد من المخزون' : 'Out of Stock'}
+                </option>
+              </select>
+
+              <select
+                aria-label={isAr ? 'تصفية حسب التصنيف' : 'Filter by category'}
+                value={categoryFilter}
+                onChange={e =>
+                  updateFilterState(prev => ({ ...prev, categoryId: e.target.value, page: 1 }))
+                }
+                className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+              >
+                <option value="all">{isAr ? 'كل التصنيفات' : 'All Categories'}</option>
+                {categories.map(cat => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label={isAr ? 'تصفية حسب العلامة التجارية' : 'Filter by brand'}
+                value={brandFilter}
+                onChange={e =>
+                  updateFilterState(prev => ({ ...prev, brandId: e.target.value, page: 1 }))
+                }
+                className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+              >
+                <option value="all">{isAr ? 'كل العلامات' : 'All Brands'}</option>
+                {brands.map(brand => (
+                  <option key={brand.id} value={brand.id}>
+                    {brand.name}
+                  </option>
+                ))}
+                {brandFilter !== 'all' && !brands.some(b => b.id === brandFilter) && (
+                  <option value={brandFilter}>{isAr ? 'علامة غير معروفة' : 'Unknown brand'}</option>
+                )}
+              </select>
+
+              <select
+                aria-label={isAr ? 'تصفية حسب الحجوزات' : 'Filter by reservations'}
+                value={hasReservationsFilter}
+                onChange={e =>
+                  updateFilterState(prev => ({
+                    ...prev,
+                    hasReservations: e.target.value as TriStateFilter,
+                    page: 1,
+                  }))
+                }
+                className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+              >
+                <option value="all">{isAr ? 'كل الحجوزات' : 'All Reservations'}</option>
+                <option value="true">{isAr ? 'يوجد مخزون محجوز' : 'Has Reservations'}</option>
+                <option value="false">{isAr ? 'بدون مخزون محجوز' : 'No Reservations'}</option>
+              </select>
+            </div>
+
+            <MerchantActiveFilterChips
+              chips={activeProductFilterChips}
+              onClearAll={resetAllProductFilters}
+            />
+          </div>
+
           {activeLoadError && !productsPage ? (
             <SectionErrorState
               error={activeLoadError}
@@ -741,7 +1006,7 @@ export function MerchantProductsSection({
               onNavigate={onNavigate}
             />
           ) : loadingProducts && !productsPage ? (
-            <div role="status" aria-live="polite" className="space-y-3">
+            <div role="status" aria-live="polite" className="space-y-3 px-4 sm:px-6">
               <span className="sr-only">
                 {isAr ? 'جارٍ تحميل المنتجات...' : 'Loading products...'}
               </span>
@@ -750,58 +1015,53 @@ export function MerchantProductsSection({
               <Skeleton className="h-14 w-full" />
             </div>
           ) : !productsPage || productsPage.items.length === 0 ? (
-            <div className="space-y-3 rounded-[var(--radius-control)] border border-dashed border-border bg-well/45 px-4 py-10 text-center">
-              {statusFilter !== 'all' ? (
-                <>
-                  <p className="text-base font-semibold text-foreground">
-                    {isAr
-                      ? 'لا توجد منتجات تطابق حالة التصفية المحددة.'
-                      : 'No products match the selected status filter.'}
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setStatusFilter('all');
-                      setPage(1);
-                    }}
-                  >
-                    {isAr ? 'إعادة ضبط التصفية' : 'Reset Filter'}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <p className="text-base font-semibold text-foreground">
-                    {isAr ? 'لا توجد منتجات في الكتالوج بعد.' : 'No products in your catalog yet.'}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {categories.length === 0
-                      ? isAr
-                        ? 'ابدأ بإنشاء تصنيف أولاً قبل إضافة أول منتج.'
-                        : 'Create a category first before adding your first product.'
-                      : isAr
-                        ? 'أضف منتجك الأول وحدد السعر والكمية الابتدائية.'
-                        : 'Create your first product with price and initial stock.'}
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {categories.length === 0 ? (
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          onNavigate(`/s/${encodeURIComponent(slug)}/merchant/categories`)
-                        }
-                      >
-                        {isAr ? 'الانتقال إلى التصنيفات' : 'Go to Categories'}
-                      </Button>
-                    ) : (
-                      <Button size="sm" onClick={openCreateModal}>
-                        {isAr ? 'منتج جديد' : 'New Product'}
-                      </Button>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
+            statusFilter !== 'all' || hasExtraFilters ? (
+              <MerchantEmptyState
+                variant="no-results"
+                headingLevel="h2"
+                icon={SearchX}
+                title={
+                  isAr
+                    ? 'لا توجد منتجات تطابق معايير التصفية الحالية.'
+                    : 'No products match the current filters.'
+                }
+                primaryAction={{
+                  label: isAr ? 'إعادة ضبط التصفية' : 'Reset Filter',
+                  onClick: resetAllProductFilters,
+                }}
+              />
+            ) : (
+              <MerchantEmptyState
+                variant="no-data"
+                headingLevel="h2"
+                icon={Package}
+                title={
+                  isAr ? 'لا توجد منتجات في الكتالوج بعد.' : 'No products in your catalog yet.'
+                }
+                description={
+                  categories.length === 0
+                    ? isAr
+                      ? 'ابدأ بإنشاء تصنيف أولاً قبل إضافة أول منتج.'
+                      : 'Create a category first before adding your first product.'
+                    : isAr
+                      ? 'أضف منتجك الأول وحدد السعر والكمية الابتدائية.'
+                      : 'Create your first product with price and initial stock.'
+                }
+                primaryAction={
+                  categories.length === 0
+                    ? {
+                        label: isAr ? 'الانتقال إلى التصنيفات' : 'Go to Categories',
+                        onClick: () =>
+                          onNavigate(`/s/${encodeURIComponent(slug)}/merchant/categories`),
+                      }
+                    : {
+                        label: isAr ? 'منتج جديد' : 'New Product',
+                        icon: Plus,
+                        onClick: openCreateModal,
+                      }
+                }
+              />
+            )
           ) : (
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
@@ -829,7 +1089,7 @@ export function MerchantProductsSection({
                   <TableBody>
                     {productsPage.items.map((product, index) => {
                       const rowNumber = (productsPage.page - 1) * currentPageSize + index + 1;
-                      const { status: st, availableStock: available, categoryLabel: catLabel } =
+                      const { availableStock: available, categoryLabel: catLabel } =
                         buildMerchantProductListItemViewModel(product, categoryNameById.get(product.categoryId), isAr);
 
                       return (
@@ -866,7 +1126,7 @@ export function MerchantProductsSection({
                             {formatNumber(available, locale)}
                           </TableCell>
                           <TableCell>
-                            <Badge variant={st.variant}>{st.label}</Badge>
+                            <MerchantStatusBadge domain="product" state={product.status} />
                           </TableCell>
                           <TableCell>{renderProductActions(product)}</TableCell>
                         </TableRow>
@@ -876,10 +1136,10 @@ export function MerchantProductsSection({
                 </Table>
               </div>
               ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 px-4 sm:px-6">
                 {productsPage.items.map((product, index) => {
                   const rowNumber = (productsPage.page - 1) * currentPageSize + index + 1;
-                  const { status: st, availableStock: available, categoryLabel: catLabel } =
+                  const { availableStock: available, categoryLabel: catLabel } =
                     buildMerchantProductListItemViewModel(product, categoryNameById.get(product.categoryId), isAr);
 
                   return (
@@ -904,10 +1164,10 @@ export function MerchantProductsSection({
                             )}
                           </div>
                         </div>
-                        <Badge variant={st.variant}>{st.label}</Badge>
+                        <MerchantStatusBadge domain="product" state={product.status} />
                       </div>
 
-                      <div className="grid grid-cols-4 gap-2 rounded-[var(--radius-control)] bg-card p-2.5 text-center text-xs">
+                      <div className="grid grid-cols-2 gap-2 rounded-[var(--radius-control)] bg-card p-2.5 text-center text-xs sm:grid-cols-4">
                         <div>
                           <div className="text-muted-foreground">{isAr ? 'السعر' : 'Price'}</div>
                           <div className="mt-0.5 font-semibold">
@@ -950,47 +1210,16 @@ export function MerchantProductsSection({
               )}
 
               {/* Server Pagination Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                <span className="text-xs text-muted-foreground">
-                  {isAr ? 'إجمالي المنتجات:' : 'Total products:'}{' '}
-                  <span className="font-semibold text-foreground">
-                    {formatNumber(productsPage.totalCount, locale)}
-                  </span>
-                  {totalPages > 1 && (
-                    <>
-                      {' • '}
-                      {isAr ? 'صفحة' : 'Page'}{' '}
-                      <span className="font-semibold text-foreground">
-                        {formatNumber(productsPage.page, locale)}
-                      </span>{' '}
-                      {isAr ? 'من' : 'of'}{' '}
-                      <span className="font-semibold text-foreground">
-                        {formatNumber(totalPages, locale)}
-                      </span>
-                    </>
-                  )}
-                </span>
-
-                {totalPages > 1 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page <= 1 || loadingProducts}
-                      onClick={() => setPage(p => Math.max(1, p - 1))}
-                    >
-                      {isAr ? 'السابق' : 'Previous'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page >= totalPages || loadingProducts}
-                      onClick={() => setPage(p => p + 1)}
-                    >
-                      {isAr ? 'التالي' : 'Next'}
-                    </Button>
-                  </div>
-                )}
+              <div className="px-4 sm:px-6">
+                <MerchantPagination
+                  page={productsPage.page}
+                  totalPages={totalPages}
+                  totalCount={productsPage.totalCount}
+                  loading={loadingProducts}
+                  onPageChange={nextPage =>
+                    updateFilterState(prev => ({ ...prev, page: Math.max(1, nextPage) }))
+                  }
+                />
               </div>
             </>
           )}
@@ -1071,9 +1300,30 @@ export function MerchantProductsSection({
         onConfirmArchive={() => void handleConfirmArchive()}
       />
       <ProductMediaDialog
+        key={mediaTarget?.id ?? 'product-media-dialog'}
         slug={slug}
         product={mediaTarget}
         onClose={() => setMediaTarget(null)}
+      />
+      <MerchantProductVariantsDialog
+        key={variantsTarget?.id ?? 'none'}
+        slug={slug}
+        product={variantsTarget}
+        isAr={isAr}
+        locale={locale}
+        onClose={() => setVariantsTarget(null)}
+        onSaved={updated => {
+          setNotice(
+            isAr
+              ? `تم تحديث متغيرات المنتج «${updated.name}».`
+              : `Updated variants for "${updated.name}".`
+          );
+          setReloadTick(t => t + 1);
+        }}
+        onConcurrencyConflict={err => {
+          setConflictError(err);
+          setReloadTick(t => t + 1);
+        }}
       />
     </div>
   );

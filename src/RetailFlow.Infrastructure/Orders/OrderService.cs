@@ -206,10 +206,81 @@ public sealed class OrderService : IOrderService
         int page = 1,
         int pageSize = 20,
         CancellationToken cancellationToken = default)
+        => await GetMerchantOrdersAsync(storeId, new MerchantOrderFilter(), page, pageSize, cancellationToken);
+
+    public async Task<PagedOrdersResponse> GetMerchantOrdersAsync(
+        Guid storeId,
+        MerchantOrderFilter filter,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(filter);
+
         var baseQuery = _dbContext.Orders
             .AsNoTracking()
             .Where(o => o.StoreId == storeId);
+
+        if (filter.OrderStatus.HasValue)
+        {
+            baseQuery = baseQuery.Where(o => o.OrderStatus == filter.OrderStatus.Value);
+        }
+
+        if (filter.FulfillmentStatus.HasValue)
+        {
+            baseQuery = baseQuery.Where(o => o.FulfillmentStatus == filter.FulfillmentStatus.Value);
+        }
+
+        if (filter.PaymentStatus.HasValue)
+        {
+            baseQuery = baseQuery.Where(o => o.PaymentStatus == filter.PaymentStatus.Value);
+        }
+
+        if (filter.FulfillmentMode.HasValue)
+        {
+            baseQuery = baseQuery.Where(o => o.FulfillmentMode == filter.FulfillmentMode.Value);
+        }
+
+        if (filter.CustomerId.HasValue)
+        {
+            baseQuery = baseQuery.Where(o => o.CustomerId == filter.CustomerId.Value);
+        }
+
+        if (filter.FromUtc.HasValue)
+        {
+            baseQuery = baseQuery.Where(o => o.CreatedAtUtc >= filter.FromUtc.Value);
+        }
+
+        if (filter.ToUtc.HasValue)
+        {
+            baseQuery = baseQuery.Where(o => o.CreatedAtUtc < filter.ToUtc.Value);
+        }
+
+        if (filter.HasPendingDisposition == true)
+        {
+            baseQuery = baseQuery.Where(o => o.FulfillmentAttempts.Any(a =>
+                (a.Status == FulfillmentAttemptStatus.Failed || a.Status == FulfillmentAttemptStatus.Cancelled) &&
+                a.Items.Any(i => i.ReturnDisposition == ReturnDisposition.Pending)));
+        }
+        else if (filter.HasPendingDisposition == false)
+        {
+            baseQuery = baseQuery.Where(o => !o.FulfillmentAttempts.Any(a =>
+                (a.Status == FulfillmentAttemptStatus.Failed || a.Status == FulfillmentAttemptStatus.Cancelled) &&
+                a.Items.Any(i => i.ReturnDisposition == ReturnDisposition.Pending)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Query))
+        {
+            var trimmed = filter.Query.Trim();
+            if (trimmed.Length > 64)
+            {
+                trimmed = trimmed[..64];
+            }
+
+            baseQuery = baseQuery.Where(o =>
+                o.OrderNumber.Contains(trimmed)
+                || (o.CustomerPhone != null && o.CustomerPhone.Contains(trimmed)));
+        }
 
         return await ExecutePagedOrderQueryAsync(baseQuery, page, pageSize, cancellationToken);
     }
@@ -222,12 +293,72 @@ public sealed class OrderService : IOrderService
         var order = await _dbContext.Orders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Include(o => o.History)
             .Include(o => o.FulfillmentAttempts)
             .ThenInclude(a => a.Items)
             .AsSplitQuery()
             .SingleOrDefaultAsync(o => o.StoreId == storeId && o.Id == orderId, cancellationToken);
 
-        return order is null ? null : Map(order);
+        if (order is null)
+        {
+            return null;
+        }
+
+        var userIds = order.History
+            .Where(h => h.ActorUserId.HasValue)
+            .Select(h => h.ActorUserId!.Value)
+            .Append(order.CustomerId)
+            .Distinct()
+            .ToList();
+
+        var userNames = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.StoreId == storeId && userIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName })
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, cancellationToken);
+
+        userNames.TryGetValue(order.CustomerId, out var customerDisplayName);
+        return Map(order, customerDisplayName, userNames);
+    }
+
+    public async Task<IReadOnlyList<OrderStatusHistoryDto>?> GetMerchantOrderHistoryAsync(
+        Guid storeId,
+        Guid orderId,
+        int maxCount = 200,
+        CancellationToken cancellationToken = default)
+    {
+        var exists = await _dbContext.Orders
+            .AsNoTracking()
+            .AnyAsync(o => o.StoreId == storeId && o.Id == orderId, cancellationToken);
+        if (!exists)
+        {
+            return null;
+        }
+
+        var safeLimit = Math.Clamp(maxCount, 1, 200);
+        var entries = await _dbContext.Set<OrderStatusHistory>()
+            .AsNoTracking()
+            .Where(h => h.StoreId == storeId && h.OrderId == orderId)
+            .OrderBy(h => h.OccurredAtUtc)
+            .ThenBy(h => h.Id)
+            .Take(safeLimit)
+            .ToListAsync(cancellationToken);
+
+        var actorIds = entries
+            .Where(h => h.ActorUserId.HasValue)
+            .Select(h => h.ActorUserId!.Value)
+            .Distinct()
+            .ToList();
+
+        var actorNames = actorIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.StoreId == storeId && actorIds.Contains(u.Id))
+                .Select(u => new { u.Id, u.DisplayName })
+                .ToDictionaryAsync(u => u.Id, u => u.DisplayName, cancellationToken);
+
+        return MapHistory(entries, actorNames);
     }
 
     public async Task<OrderDto?> ConfirmOrderAsync(
@@ -369,8 +500,9 @@ public sealed class OrderService : IOrderService
             EnsureExpectedVersion(order, ifMatch);
         }
 
-        order.CollectCodPayment(actorUserId, "MerchantOwner", _timeProvider.GetUtcNow());
-        await CommitOrderReservationsAsync(order, cancellationToken);
+        var occurredAtUtc = _timeProvider.GetUtcNow();
+        order.CollectCodPayment(actorUserId, "MerchantOwner", occurredAtUtc);
+        await CommitOrderReservationsAsync(order, actorUserId, occurredAtUtc, cancellationToken);
         await SaveOrderChangesAsync(storeId, orderId, nameof(CollectCodPaymentAsync), cancellationToken);
 
         return Map(order);
@@ -855,7 +987,7 @@ public sealed class OrderService : IOrderService
             normalizedPageSize,
             totalCount,
             totalPages,
-            orders.Select(Map).ToList());
+            orders.Select(o => Map(o)).ToList());
     }
 
     private async Task SaveOrderChangesAsync(
@@ -963,13 +1095,13 @@ public sealed class OrderService : IOrderService
         var productIds = changedItems.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await _dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
-            .ToDictionaryAsync(i => i.ProductId, cancellationToken);
+            .ToDictionaryAsync(i => (i.ProductId, i.VariantId), cancellationToken);
 
         foreach (var item in changedItems)
         {
-            if (!inventories.TryGetValue(item.ProductId, out var inv))
+            if (!inventories.TryGetValue((item.ProductId, item.VariantId), out var inv))
             {
-                throw new InvalidOperationException($"InventoryItem missing for StoreId={order.StoreId}, ProductId={item.ProductId}.");
+                throw new InvalidOperationException($"InventoryItem missing for StoreId={order.StoreId}, ProductId={item.ProductId}, VariantId={item.VariantId}.");
             }
 
             if (item.ReservationStatus == InventoryReservationStatus.Released)
@@ -996,7 +1128,8 @@ public sealed class OrderService : IOrderService
                     sourceAttempt?.FailureReasonCode,
                     actorUserId,
                     occurredAtUtc,
-                    attemptItem?.ResolutionNote));
+                    attemptItem?.ResolutionNote,
+                    item.VariantId));
             }
         }
     }
@@ -1049,13 +1182,13 @@ public sealed class OrderService : IOrderService
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
-            .ToDictionaryAsync(i => i.ProductId, cancellationToken);
+            .ToDictionaryAsync(i => (i.ProductId, i.VariantId), cancellationToken);
 
         foreach (var item in order.Items)
         {
-            if (!inventories.TryGetValue(item.ProductId, out var inv))
+            if (!inventories.TryGetValue((item.ProductId, item.VariantId), out var inv))
             {
-                throw new InvalidOperationException($"Inventory item not found for product '{item.ProductId}'.");
+                throw new InvalidOperationException($"Inventory item not found for product '{item.ProductId}' (variant '{item.VariantId}').");
             }
 
             inv.ReleaseReservation(item.Quantity);
@@ -1065,25 +1198,42 @@ public sealed class OrderService : IOrderService
     private Task ReleaseOrderReservationsAsync(Order order, CancellationToken cancellationToken) =>
         ReleaseOrderReservationsAsync(_dbContext, order, cancellationToken);
 
-    private async Task CommitOrderReservationsAsync(Order order, CancellationToken cancellationToken)
+    private async Task CommitOrderReservationsAsync(
+        Order order,
+        Guid actorUserId,
+        DateTimeOffset occurredAtUtc,
+        CancellationToken cancellationToken)
     {
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await _dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
-            .ToDictionaryAsync(i => i.ProductId, cancellationToken);
+            .ToDictionaryAsync(i => (i.ProductId, i.VariantId), cancellationToken);
 
         foreach (var item in order.Items)
         {
-            if (!inventories.TryGetValue(item.ProductId, out var inv))
+            if (!inventories.TryGetValue((item.ProductId, item.VariantId), out var inv))
             {
-                throw new InvalidOperationException($"Inventory item not found for product '{item.ProductId}'.");
+                throw new InvalidOperationException($"Inventory item not found for product '{item.ProductId}' (variant '{item.VariantId}').");
             }
 
             inv.CommitReservation(item.Quantity);
+            _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateOrderCommitted(
+                Guid.NewGuid(),
+                order.StoreId,
+                item.ProductId,
+                order.Id,
+                item.Id,
+                item.Quantity,
+                actorUserId,
+                occurredAtUtc,
+                variantId: item.VariantId));
         }
     }
 
-    internal static OrderDto Map(Order order) =>
+    internal static OrderDto Map(
+        Order order,
+        string? customerDisplayName = null,
+        IReadOnlyDictionary<Guid, string>? actorDisplayNames = null) =>
         new(
             order.Id,
             order.StoreId,
@@ -1111,7 +1261,9 @@ public sealed class OrderService : IOrderService
                 i.Quantity,
                 i.LineTotal,
                 i.ReservationStatus,
-                i.Id)).ToList(),
+                i.Id,
+                i.VariantId,
+                i.VariantSummary)).ToList(),
             order.ReservationSummary,
             EncodeVersion(order.RowVersion),
             order.FulfillmentAttempts
@@ -1143,5 +1295,34 @@ public sealed class OrderService : IOrderService
                         ai.ResolvedByUserId,
                         ai.ResolutionNote)).ToList()))
                 .ToList(),
-            order.CustomerPhone);
+            order.CustomerPhone,
+            customerDisplayName,
+            order.History.Count == 0
+                ? null
+                : MapHistory(
+                    order.History.OrderBy(h => h.OccurredAtUtc).ThenBy(h => h.Id).Take(200),
+                    actorDisplayNames));
+
+    private static IReadOnlyList<OrderStatusHistoryDto> MapHistory(
+        IEnumerable<OrderStatusHistory> entries,
+        IReadOnlyDictionary<Guid, string>? actorDisplayNames) =>
+        entries.Select(h =>
+        {
+            string? actorName = null;
+            if (h.ActorUserId.HasValue && actorDisplayNames is not null)
+            {
+                actorDisplayNames.TryGetValue(h.ActorUserId.Value, out actorName);
+            }
+
+            return new OrderStatusHistoryDto(
+                h.Id,
+                h.ActorRole,
+                actorName,
+                h.FromOrderStatus,
+                h.ToOrderStatus,
+                h.FromFulfillmentStatus,
+                h.ToFulfillmentStatus,
+                h.Note,
+                h.OccurredAtUtc);
+        }).ToList();
 }

@@ -1,9 +1,19 @@
 # مصفوفة الاختبارات الأمنية والأدلة (Security Test Matrix)
 
 
-## Current source-archive test delta — 2026-12-09
+## Current verification update — 2026-12-16 (`feature/merchant-dashboard-completeness`)
 
-Regression tests added/updated in this archive cover detailed Health endpoint access (anonymous/merchant denied, PlatformAdmin MFA allowed), readiness rate limiting with liveness exemption, and strict `If-Match` semantics including malformed mixed lists and virtual empty-cart ETag behavior. The test cases exist in the source but were not executed during this review because the required .NET SDK was unavailable. Historical results below belong to earlier source snapshots only. The current list and evidence boundary are recorded in [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+- **Domain Unit Tests (`RetailFlow.Domain.UnitTests`):** `72/72` Passed (0 Failed, 0 Skipped).
+- **New & Regression Security Suites Executed Locally on SQL Server (`.`, 2026-12-16):**
+  - `AnonymousAuthCsrfAndContentTypeTests`: `1/1` Passed (Login-CSRF `403` + non-JSON `415`/`404` + pre-auth MFA `X-CSRF: 1`).
+  - `RouteAuthorizationMatrixTests`: `1/1` Passed (nested BOLA/BFLA/BOPLA matrix across Public Tracking, Merchant Customers, PlatformAdmin store isolation, and Platform Invitations).
+  - `OpenApiContractInventoryTests`: `1/1` Passed (`/openapi/v1.json` core route inventory).
+  - `EndToEndCommerceAuthIntegrationTests`: `4/4` Passed.
+  - `CookieSecurityHardeningTests` + `ResponseCachingSecurityTests`: `10/10` Passed (includes `Clear-Site-Data: "cookies", "storage"` on logout).
+  - `OwaspApiSecurityIntegrationTests` + `RedisHttpPartitionRateLimit_FailsClosedWhenDisconnected`: `14/14` Passed.
+  - `BrevoEmailIntegrationTests` + `F06EmailOutboxTests` + `D03D04EmailConfirmationAndEnumerationTests`: `27/27` Passed (Brevo API v3 payload, Bearer webhook `503`/`401`/`200` idempotent suppression, `dbo.EmailSuppressions`, and `EmailSettingsValidator`).
+  - Frontend Auth UI (`web/src/features/auth/components/Login.test.tsx`): `9/9` Passed + `npm run typecheck` + `npm run lint` (resend email confirmation UI and localized non-enumerating auth errors).
+  - *Note:* `AuthorizationAndTenantIsolationTests` (`4` tests) and `MerchantMfaEndToEndTests` (`1` test) require a SQL Server TLS certificate (`TrustServerCertificate=False` in `Production`) and were not runnable against local SQL Server without a trusted TLS cert; they run in CI SQL Server 2022.
 
 ---
 
@@ -55,7 +65,7 @@ Regression tests added/updated in this archive cover detailed Health endpoint ac
 | 16–17 (Secret leakage & Security event logging) | `RetailFlow.Audit.Merchant` مغطاة في `MerchantAuditLoggingTests`؛ ينقص تصدير OTLP/SIEM (`GAP-015`) و`Gitleaks` في CI | **Partial (`GAP-015` OTLP/SIEM Pending)** |
 | 18–20 (SQL Least Privilege, SQL TLS cert validation, Restore & recovery) | تتطلب بيئة SQL Server إنتاجية/تشغيلية ولا تُختبر داخل TestServer | **Operational Evidence Requirement (`GAP-011`)** |
 | 21 (`V3.3.1`–`V3.3.5` Cookie attributes & size) | الاختبارات الحالية تفحص بادئة `__Host-RetailFlow.Session=` فقط ولا تفحص صراحةً `HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/`, غياب `Domain`, أو طول `<= 4096` بايت | **Missing Test (`SEC-CODE-06-T`)** |
-| 22 (`V14.3.1`–`V14.3.2` Anti-caching & Logout headers) | Historical 2026-12-04 snapshot is stale: current source contains `WithSensitiveNoStoreCacheControl()` + `UseSensitiveResponseNoStore()` and `ResponseCachingSecurityTests`; `Clear-Site-Data` remains a separate unimplemented decision. | **No-store implemented/test exists in source; Clear-Site-Data remains open; rerun tests required.** |
+| 22 (`V14.3.1`–`V14.3.2` Anti-caching & Logout headers) | `WithSensitiveNoStoreCacheControl()` + `UseSensitiveResponseNoStore()` + `Clear-Site-Data: "cookies", "storage"` on `/auth/logout`, verified in `CookieSecurityHardeningTests` & `ResponseCachingSecurityTests` (`10/10` Passed on 2026-12-16). | **Implemented & Tested (`10/10`)** |
 
 
 ## Source archive test delta — 2026-12-09

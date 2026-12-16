@@ -44,10 +44,10 @@ fi
 |---|---|---|---|---|
 | **NuGet Vulnerability Scan** | **Implemented (CI + Lockfiles)** (`StackExchange.Redis` `3.5.0`, `packages.lock.json` في `Api`/`Infrastructure`/`IntegrationTests`, نتيجة نظيفة `0` ثغرات) | منخفض | الإبقاء على الفحص الحتمي (`--locked-mode` + JSON) | لا يوجد |
 | **GitHub Actions Permissions** | **Implemented (`contents: read`)** في [ci.yml:13-14](file:///c:/Users/ayhm3/source/RetailFlow/.github/workflows/ci.yml#L13-L14) | منخفض | الإبقاء على أقل صلاحية (`contents: read`) | لا يوجد |
-| **Action Version Pinning** | **Partial** (`actions/checkout@v4`, `setup-dotnet@v4`, `cache@v4`, `upload-artifact@v4` تستخدم tags بدل commit SHA) | متوسط (Supply chain tag hijacking) | تثبيت جميع Actions على **Full Commit SHA** مع تعليق الإصدار | موافقة المالك / Dependabot |
-| **Secret Scanning & Push Protection** | **Not Verified / Not in CI** | عالٍ (احتمال تسرب مفاتيح أو سلاسل اتصال في PRs) | تفعيل GitHub Secret Scanning + Push Protection وإضافة `gitleaks` في CI | إعدادات المستودع / حزمة `SEC-SUPPLY-02` |
-| **SAST & Security Analyzers** | **Not Implemented** | متوسط-عالٍ | تفعيل `.NET Security Analyzers` (`AnalysisMode=All` / `SecurityCodeScan` أو GitHub CodeQL لـ C#) | حزمة `SEC-SUPPLY-02` |
-| **SBOM Generation** | **Not Implemented** | متوسط (`SSDF PS.3` / الامتثال) | توليد CycloneDX/SPDX SBOM كـ Build Artifact في CI | حزمة `SEC-SUPPLY-02` |
-| **Dependency Review (PRs)** | **Not Implemented** | متوسط | إضافة `actions/dependency-review-action` على `pull_request` | حزمة `SEC-SUPPLY-02` |
+| **Action Version Pinning** | **Implemented** (جميع Actions في `ci.yml` و`security-supply-chain.yml` مثبتة على Full Commit SHA مع Node 24 runtimes) | منخفض | تحديث SHAs دورياً عبر Dependabot | موافقة المالك / Dependabot |
+| **Secret Scanning & Push Protection** | **Implemented in CI (`Gitleaks v3`) / GitHub Settings Unverified** | متوسط | التحقق من تفعيل GitHub Secret Scanning + Push Protection على إعدادات المستودع | إعدادات المستودع |
+| **SAST & Security Analyzers** | **Implemented in CI (`CodeQL C# + javascript-typescript`)** في `security-supply-chain.yml` | منخفض | مراجعة تنبيهات CodeQL في Security tab | لا يوجد |
+| **SBOM Generation & Web SCA** | **Implemented in CI** (`Anchore CycloneDX` لـ `src/` + `@cyclonedx/cyclonedx-npm@7.0.1` لـ `web/` + `npm audit --audit-level=high`) | منخفض | مراجعة مخرجات SBOM وتنبيهات npm دورياً | لا يوجد |
+| **Dependency Review (PRs)** | **Implemented in CI** (`actions/dependency-review-action` في `security-supply-chain.yml`) | منخفض | ضبط Branch Protection لإلزام الفحص | إعدادات المستودع |
 | **Container / DAST Scanning** | **Not Applicable / Deferred** | منخفض حالياً (لا توجد Dockerfile أو بيئة Staging حية) | يُفعّل عند إضافة Dockerfiles (`GAP-011`) أو بيئة نشر تجريبية | `GAP-011` |
 | **Artifact Integrity / Provenance** | **Not Implemented** | متوسط | إضافة SLSA/GitHub Artifact Attestations عند بناء حزم النشر | `GAP-011` |

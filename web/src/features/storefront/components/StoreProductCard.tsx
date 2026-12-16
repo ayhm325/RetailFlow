@@ -231,10 +231,12 @@ export function StoreProductCard({
           type="button"
           size="sm"
           className="flex-1 gap-1.5"
-          disabled={!item.isAvailable || isAdding || isCartBusy}
-          onClick={() => onAddToCart(item.id)}
+          disabled={!item.isAvailable || (!item.hasVariants && isAdding) || isCartBusy}
+          onClick={() => item.hasVariants
+            ? (onOpenPage ? onOpenPage(item.id) : onOpenDetails(item.id))
+            : onAddToCart(item.id)}
         >
-          {isRecentlyAdded ? (
+          {isRecentlyAdded && !item.hasVariants ? (
             <>
               <Check className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'تمت الإضافة' : 'Added'}</span>
@@ -243,7 +245,9 @@ export function StoreProductCard({
             <>
               <ShoppingBag className="size-3.5" aria-hidden="true" />
               <span>
-                {isAdding
+                {item.hasVariants
+                  ? isAr ? 'اختر الخيارات' : 'Choose options'
+                  : isAdding
                   ? isAr
                     ? 'جارٍ الإضافة...'
                     : 'Adding...'

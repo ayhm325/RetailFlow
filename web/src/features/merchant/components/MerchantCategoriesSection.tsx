@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Edit3, Plus, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Edit3, FolderTree, Plus, RefreshCw, Search, SearchX, Trash2, X } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type { MerchantCategoryDto } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
@@ -9,8 +9,6 @@ import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
 } from '@/components/ui/card';
 import {
   Dialog,
@@ -50,8 +48,17 @@ import {
 } from './MerchantFeedbackBanners';
 import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
 import { useCompactViewport } from './use-compact-viewport';
+import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const CATEGORIES_PAGE_SIZE = 24;
+
+interface CategoryTreeRow {
+  category: MerchantCategoryDto;
+  depth: number;
+  parentName: string | null;
+}
 
 function suggestAsciiSlug(name: string): string {
   return name
@@ -73,6 +80,9 @@ export function MerchantCategoriesSection({
   const isCompactViewport = useCompactViewport();
 
   const [categories, setCategories] = useState<MerchantCategoryDto[] | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [page, setPage] = useState(1);
   const [settledKey, setSettledKey] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
@@ -99,9 +109,84 @@ export function MerchantCategoriesSection({
   const [formApiError, setFormApiError] = useState<ApiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const [deleteTarget, setDeleteTarget] = useState<MerchantCategoryDto | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<ApiError | null>(null);
+
   const reloadCategories = useCallback(() => {
     setReloadTick(t => t + 1);
   }, []);
+
+  const categoryRows = useMemo((): CategoryTreeRow[] => {
+    if (!categories) return [];
+    const byId = new Map(categories.map(c => [c.id, c]));
+    const getParentName = (cat: MerchantCategoryDto) => {
+      if (!cat.parentCategoryId) return null;
+      const parent = byId.get(cat.parentCategoryId);
+      if (!parent) return null;
+      return isAr ? parent.nameAr || parent.name : parent.name;
+    };
+
+    const q = searchQuery.trim().toLowerCase();
+    const hasFilter = Boolean(q) || statusFilter !== 'all';
+
+    if (hasFilter) {
+      return categories
+        .filter(cat => {
+          if (statusFilter === 'active' && !cat.isActive) return false;
+          if (statusFilter === 'inactive' && cat.isActive) return false;
+          if (!q) return true;
+          const name = cat.name.toLowerCase();
+          const nameAr = (cat.nameAr ?? '').toLowerCase();
+          const catSlugValue = cat.slug.toLowerCase();
+          return name.includes(q) || nameAr.includes(q) || catSlugValue.includes(q);
+        })
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+        .map(cat => ({ category: cat, depth: 0, parentName: getParentName(cat) }));
+    }
+
+    const childrenByParent = new Map<string, MerchantCategoryDto[]>();
+    const roots: MerchantCategoryDto[] = [];
+    const sorted = [...categories].sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+    );
+    for (const cat of sorted) {
+      if (cat.parentCategoryId && byId.has(cat.parentCategoryId)) {
+        const list = childrenByParent.get(cat.parentCategoryId) ?? [];
+        list.push(cat);
+        childrenByParent.set(cat.parentCategoryId, list);
+      } else {
+        roots.push(cat);
+      }
+    }
+
+    const flattened: CategoryTreeRow[] = [];
+    const visited = new Set<string>();
+    const walk = (node: MerchantCategoryDto, depth: number) => {
+      if (visited.has(node.id)) return;
+      visited.add(node.id);
+      flattened.push({ category: node, depth, parentName: getParentName(node) });
+      for (const child of childrenByParent.get(node.id) ?? []) {
+        walk(child, Math.min(depth + 1, 5));
+      }
+    };
+    for (const root of roots) {
+      walk(root, 0);
+    }
+    for (const cat of sorted) {
+      if (!visited.has(cat.id)) {
+        walk(cat, 0);
+      }
+    }
+    return flattened;
+  }, [categories, searchQuery, statusFilter, isAr]);
+
+  const totalPages = Math.max(1, Math.ceil(categoryRows.length / CATEGORIES_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedCategoryRows = useMemo(() => {
+    const start = (safePage - 1) * CATEGORIES_PAGE_SIZE;
+    return categoryRows.slice(start, start + CATEGORIES_PAGE_SIZE);
+  }, [categoryRows, safePage]);
 
   useEffect(() => {
     let ignore = false;
@@ -299,19 +384,16 @@ export function MerchantCategoriesSection({
       />
       <OperationNoticeBanner message={notice} onDismiss={() => setNotice(null)} />
 
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">
-              {isAr ? 'التصنيفات' : 'Categories'}
-            </h1>
-            <CardDescription>
-              {isAr
-                ? 'تنظيم أقسام الكتالوج وترتيب ظهورها وتحديد حالة تفعيلها في المتجر.'
-                : 'Organize catalog categories, display sort order, and active visibility.'}
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'إدارة الكتالوج' : 'Catalog Management'}
+        title={isAr ? 'التصنيفات' : 'Categories'}
+        description={
+          isAr
+            ? 'تنظيم أقسام الكتالوج وترتيب ظهورها وتحديد حالة تفعيلها في المتجر.'
+            : 'Organize catalog categories, display sort order, and active visibility.'
+        }
+        actions={
+          <>
             <Button size="sm" variant="outline" onClick={reloadCategories} disabled={loading}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -320,10 +402,12 @@ export function MerchantCategoriesSection({
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'تصنيف جديد' : 'New Category'}</span>
             </Button>
-          </div>
-        </CardHeader>
+          </>
+        }
+      />
 
-        <CardContent className="space-y-4">
+      <Card>
+        <CardContent className="space-y-4 pt-6">
           {activeLoadError && !categories ? (
             <SectionErrorState
               error={activeLoadError}
@@ -341,24 +425,107 @@ export function MerchantCategoriesSection({
               <Skeleton className="h-12 w-full" />
             </div>
           ) : !categories || categories.length === 0 ? (
-            <div className="space-y-3 rounded-[var(--radius-control)] border border-dashed border-border bg-well/45 px-4 py-10 text-center">
-              <p className="text-base font-semibold text-foreground">
-                {isAr ? 'لم يتم إضافة أي تصنيفات بعد.' : 'No categories created yet.'}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {isAr
+            <MerchantEmptyState
+              variant="no-data"
+              headingLevel="h2"
+              icon={FolderTree}
+              title={isAr ? 'لم يتم إضافة أي تصنيفات بعد.' : 'No categories created yet.'}
+              description={
+                isAr
                   ? 'أنشئ تصنيفاً واحداً على الأقل لتتمكن من إضافة المنتجات إليه.'
-                  : 'Create at least one category so products can be assigned to it.'}
-              </p>
-              <Button size="sm" onClick={openCreateModal}>
-                {isAr ? 'إنشاء أول تصنيف' : 'Create First Category'}
-              </Button>
-            </div>
+                  : 'Create at least one category so products can be assigned to it.'
+              }
+              primaryAction={{
+                label: isAr ? 'إنشاء أول تصنيف' : 'Create First Category',
+                icon: Plus,
+                onClick: openCreateModal,
+              }}
+            />
           ) : (
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
 
-              {!isCompactViewport ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
+                <div className="flex flex-wrap items-center gap-2 flex-1">
+                  <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      type="search"
+                      value={searchQuery}
+                      onChange={e => {
+                        setSearchQuery(e.target.value);
+                        setPage(1);
+                      }}
+                      placeholder={isAr ? 'ابحث باسم التصنيف...' : 'Search by category name...'}
+                      aria-label={isAr ? 'بحث في التصنيفات' : 'Search categories'}
+                      className="ps-9"
+                    />
+                  </div>
+                  <Select
+                    dir={isAr ? 'rtl' : 'ltr'}
+                    value={statusFilter}
+                    onValueChange={val => {
+                      setStatusFilter(val as 'all' | 'active' | 'inactive');
+                      setPage(1);
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
+                      className="w-[140px]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">{isAr ? 'كل الحالات' : 'All statuses'}</SelectItem>
+                      <SelectItem value="active">{isAr ? 'نشط' : 'Active'}</SelectItem>
+                      <SelectItem value="inactive">{isAr ? 'غير نشط' : 'Inactive'}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span>
+                    {isAr
+                      ? `${formatNumber(categoryRows.length, locale)} من ${formatNumber(categories.length, locale)} تصنيف`
+                      : `${formatNumber(categoryRows.length, locale)} of ${formatNumber(categories.length, locale)} categories`}
+                  </span>
+                  {(searchQuery.trim() || statusFilter !== 'all') && (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      aria-label={isAr ? 'مسح البحث' : 'Clear search'}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setStatusFilter('all');
+                        setPage(1);
+                      }}
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {categoryRows.length === 0 ? (
+                <MerchantEmptyState
+                  variant="no-results"
+                  headingLevel="h2"
+                  icon={SearchX}
+                  title={isAr ? 'لا توجد تصنيفات مطابقة لبحثك.' : 'No categories match your filters.'}
+                  description={isAr ? 'جرّب اسمًا آخر أو امسح عوامل التصفية.' : 'Try another name or clear the active filters.'}
+                  primaryAction={{
+                    label: isAr ? 'مسح الفلاتر' : 'Clear filters',
+                    onClick: () => {
+                      setSearchQuery('');
+                      setStatusFilter('all');
+                      setPage(1);
+                    },
+                  }}
+                />
+              ) : !isCompactViewport ? (
                 <div>
                   <Table>
                   <TableCaption className="sr-only">
@@ -366,25 +533,58 @@ export function MerchantCategoriesSection({
                   </TableCaption>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>{isAr ? 'الاسم' : 'Name'}</TableHead>
+                      <TableHead className="w-14">#</TableHead>
+                      <TableHead>{isAr ? 'الاسم والتسلسل' : 'Name & Hierarchy'}</TableHead>
                       <TableHead>{isAr ? 'المعرف النصي (Slug)' : 'Slug'}</TableHead>
+                      <TableHead>{isAr ? 'المنتجات' : 'Products'}</TableHead>
                       <TableHead>{isAr ? 'ترتيب العرض' : 'Sort Order'}</TableHead>
                       <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
                       <TableHead>{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {categories.map(cat => (
+                    {pagedCategoryRows.map(({ category: cat, depth, parentName }, idx) => (
                       <TableRow key={cat.id}>
+                        <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {formatNumber((safePage - 1) * CATEGORIES_PAGE_SIZE + idx + 1, locale)}
+                        </TableCell>
                         <TableCell className="font-semibold text-foreground">
-                          {isAr ? cat.nameAr || cat.name : cat.name}
+                          <div
+                            className="flex flex-wrap items-center gap-1.5"
+                            style={depth > 0 ? { paddingInlineStart: `${depth * 18}px` } : undefined}
+                          >
+                            {depth > 0 && (
+                              <span className="text-muted-foreground text-xs" aria-hidden="true">↳</span>
+                            )}
+                            <span>{isAr ? cat.nameAr || cat.name : cat.name}</span>
+                            {parentName && (
+                              <span className="text-xs font-normal text-muted-foreground">
+                                ({parentName})
+                              </span>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className="font-mono text-xs">
                           <bdi dir="ltr">{cat.slug}</bdi>
                         </TableCell>
+                        <TableCell>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs tabular-nums"
+                            onClick={() =>
+                              onNavigate(
+                                `/s/${encodeURIComponent(slug)}/merchant/products?categoryId=${encodeURIComponent(cat.id)}`
+                              )
+                            }
+                          >
+                            {formatNumber(cat.productCount ?? 0, locale)}
+                          </Button>
+                        </TableCell>
                         <TableCell>{formatNumber(cat.sortOrder, locale)}</TableCell>
                         <TableCell>
-                          <Badge variant={cat.isActive ? 'success' : 'outline'}>
+                          <Badge variant={cat.isActive ? 'success' : 'neutral'}>
                             {cat.isActive
                               ? isAr
                                 ? 'نشط'
@@ -395,14 +595,29 @@ export function MerchantCategoriesSection({
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openEditModal(cat)}
-                          >
-                            <Edit3 className="size-3.5" aria-hidden="true" />
-                            <span>{isAr ? 'تعديل' : 'Edit'}</span>
-                          </Button>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              specularProps={{ webgl: false }}
+                              onClick={() => openEditModal(cat)}
+                            >
+                              <Edit3 className="size-3.5" aria-hidden="true" />
+                              <span>{isAr ? 'تعديل' : 'Edit'}</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              specularProps={{ webgl: false }}
+                              aria-label={isAr ? `حذف ${cat.name}` : `Delete ${cat.name}`}
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeleteTarget(cat);
+                              }}
+                            >
+                              <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -410,20 +625,33 @@ export function MerchantCategoriesSection({
                 </Table>
               </div>
               ) : (
-              <div className="space-y-3">
-                {categories.map(cat => (
+              <div className="space-y-3 px-4">
+                {pagedCategoryRows.map(({ category: cat, depth, parentName }, idx) => (
                   <div
                     key={cat.id}
                     className="rounded-[var(--radius-card)] border border-border bg-well/40 p-4 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-semibold text-foreground">{isAr ? cat.nameAr || cat.name : cat.name}</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                            #{formatNumber((safePage - 1) * CATEGORIES_PAGE_SIZE + idx + 1, locale)}
+                          </span>
+                          {depth > 0 && (
+                            <span className="text-xs text-muted-foreground" aria-hidden="true">↳</span>
+                          )}
+                          <span className="font-semibold text-foreground">{isAr ? cat.nameAr || cat.name : cat.name}</span>
+                        </div>
+                        {parentName && (
+                          <div className="text-xs text-muted-foreground">
+                            {isAr ? `التصنيف الأب: ${parentName}` : `Parent: ${parentName}`}
+                          </div>
+                        )}
                         <div className="font-mono text-xs text-muted-foreground">
                           <bdi dir="ltr">{cat.slug}</bdi>
                         </div>
                       </div>
-                      <Badge variant={cat.isActive ? 'success' : 'outline'}>
+                      <Badge variant={cat.isActive ? 'success' : 'neutral'}>
                         {cat.isActive
                           ? isAr
                             ? 'نشط'
@@ -434,21 +662,85 @@ export function MerchantCategoriesSection({
                       </Badge>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span>
-                        {isAr ? 'ترتيب العرض:' : 'Sort Order:'}{' '}
-                        <strong className="text-foreground">
-                          {formatNumber(cat.sortOrder, locale)}
-                        </strong>
-                      </span>
-                      <Button size="sm" variant="outline" onClick={() => openEditModal(cat)}>
-                        <Edit3 className="size-3.5" aria-hidden="true" />
-                        <span>{isAr ? 'تعديل' : 'Edit'}</span>
-                      </Button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-3">
+                        <span>
+                          {isAr ? 'ترتيب العرض:' : 'Sort Order:'}{' '}
+                          <strong className="text-foreground">
+                            {formatNumber(cat.sortOrder, locale)}
+                          </strong>
+                        </span>
+                        <button
+                          type="button"
+                          className="underline hover:text-foreground"
+                          onClick={() =>
+                            onNavigate(
+                              `/s/${encodeURIComponent(slug)}/merchant/products?categoryId=${encodeURIComponent(cat.id)}`
+                            )
+                          }
+                        >
+                          {isAr
+                            ? `${formatNumber(cat.productCount ?? 0, locale)} منتج`
+                            : `${formatNumber(cat.productCount ?? 0, locale)} products`}
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          specularProps={{ webgl: false }}
+                          onClick={() => openEditModal(cat)}
+                        >
+                          <Edit3 className="size-3.5" aria-hidden="true" />
+                          <span>{isAr ? 'تعديل' : 'Edit'}</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          specularProps={{ webgl: false }}
+                          aria-label={isAr ? `حذف ${cat.name}` : `Delete ${cat.name}`}
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeleteTarget(cat);
+                          }}
+                        >
+                          <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
+              )}
+
+              {totalPages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 pt-4 text-xs text-muted-foreground sm:px-6">
+                  <span>
+                    {isAr
+                      ? `صفحة ${formatNumber(safePage, locale)} من ${formatNumber(totalPages, locale)}`
+                      : `Page ${formatNumber(safePage, locale)} of ${formatNumber(totalPages, locale)}`}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage(p => Math.max(1, p - 1))}
+                    >
+                      {isAr ? 'السابق' : 'Previous'}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                    >
+                      {isAr ? 'التالي' : 'Next'}
+                    </Button>
+                  </div>
+                </div>
               )}
             </>
           )}
@@ -462,7 +754,7 @@ export function MerchantCategoriesSection({
           if (!open) closeModal();
         }}
       >
-        <DialogContent>
+        <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {modalMode === 'edit'
@@ -621,6 +913,84 @@ export function MerchantCategoriesSection({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Category Confirmation Dialog */}
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={open => {
+          if (!open && !deleting) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'حذف التصنيف' : 'Delete Category'}</DialogTitle>
+            <DialogDescription>
+              {deleteTarget && ((deleteTarget.productCount ?? 0) > 0 || (deleteTarget.childCategoryCount ?? 0) > 0)
+                ? isAr
+                  ? `لا يمكن حذف «${deleteTarget.name}» لأنه مرتبط بمنتجات أو تصنيفات فرعية. يمكنك تعطيله بدلاً من ذلك.`
+                  : `"${deleteTarget.name}" cannot be deleted because it has assigned products or child categories. Reassign them or deactivate this category instead.`
+                : isAr
+                  ? `هل أنت متأكد من حذف التصنيف «${deleteTarget?.name ?? ''}»؟ لا يمكن التراجع عن هذا الإجراء.`
+                  : `Are you sure you want to delete "${deleteTarget?.name ?? ''}"? This action cannot be undone.`}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && <ApiErrorBanner error={deleteError} />}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteError(null);
+              }}
+            >
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={
+                deleting ||
+                !deleteTarget ||
+                (deleteTarget.productCount ?? 0) > 0 ||
+                (deleteTarget.childCategoryCount ?? 0) > 0
+              }
+              onClick={async () => {
+                if (!deleteTarget || deleting) return;
+                setDeleting(true);
+                setDeleteError(null);
+                try {
+                  await merchantApi.deleteCategory(slug, deleteTarget.id, deleteTarget.version);
+                  setCategories(prev => (prev ? prev.filter(c => c.id !== deleteTarget.id) : prev));
+                  setNotice(
+                    isAr
+                      ? `تم حذف التصنيف «${deleteTarget.name}».`
+                      : `Deleted category "${deleteTarget.name}".`
+                  );
+                  setDeleteTarget(null);
+                } catch (err) {
+                  const apiErr = toApiError(err, 'Failed to delete category');
+                  if (isConcurrencyConflictError(apiErr)) {
+                    setConflictError(apiErr);
+                    setDeleteTarget(null);
+                    reloadCategories();
+                  } else {
+                    setDeleteError(apiErr);
+                  }
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+            >
+              {deleting ? (isAr ? 'جارٍ الحذف...' : 'Deleting...') : isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

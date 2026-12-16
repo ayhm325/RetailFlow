@@ -21,6 +21,7 @@ interface ProductDetailsDialogProps {
   onGalleryIndexChange: (updater: (prev: number) => number) => void;
   onClose: () => void;
   onAddToCart: (productId: string) => void;
+  onOpenProduct?: (productId: string) => void;
   isAdding: boolean;
   isAr: boolean;
   locale: string;
@@ -34,6 +35,7 @@ export function ProductDetailsDialog({
   onGalleryIndexChange,
   onClose,
   onAddToCart,
+  onOpenProduct,
   isAdding,
   isAr,
   locale,
@@ -58,6 +60,10 @@ export function ProductDetailsDialog({
     if (!detail) return;
     const id = detail.id;
     onClose();
+    if (detail.hasVariants) {
+      onOpenProduct?.(id);
+      return;
+    }
     onAddToCart(id);
   };
 
@@ -279,7 +285,7 @@ export function ProductDetailsDialog({
                     size="lg"
                     effect="subtle"
                     className="w-full gap-2"
-                    disabled={!detail.isAvailable || isAdding}
+                    disabled={!detail.isAvailable || (!detail.hasVariants && isAdding)}
                     onClick={handleActionClick}
                   >
                     <ShoppingBag className="size-4" aria-hidden="true" />
@@ -288,9 +294,9 @@ export function ProductDetailsDialog({
                         ? isAr
                           ? 'غير متوفر حالياً'
                           : 'Currently Out of Stock'
-                        : isAr
-                          ? 'إضافة إلى السلة'
-                          : 'Add to Cart'}
+                        : detail.hasVariants
+                          ? isAr ? 'اختيار الخيارات' : 'Choose options'
+                          : isAr ? 'إضافة إلى السلة' : 'Add to Cart'}
                     </span>
                   </Button>
                 </div>
@@ -313,7 +319,7 @@ export function ProductDetailsDialog({
                   size="lg"
                   effect="subtle"
                   className="min-h-11 flex-1 gap-2"
-                  disabled={!detail.isAvailable || isAdding}
+                  disabled={!detail.isAvailable || (!detail.hasVariants && isAdding)}
                   onClick={handleActionClick}
                 >
                   <ShoppingBag className="size-4" aria-hidden="true" />
@@ -322,9 +328,9 @@ export function ProductDetailsDialog({
                       ? isAr
                         ? 'غير متوفر حالياً'
                         : 'Out of Stock'
-                      : isAr
-                        ? 'إضافة إلى السلة'
-                        : 'Add to Cart'}
+                      : detail.hasVariants
+                        ? isAr ? 'اختيار الخيارات' : 'Choose options'
+                        : isAr ? 'إضافة إلى السلة' : 'Add to Cart'}
                   </span>
                 </Button>
               </div>

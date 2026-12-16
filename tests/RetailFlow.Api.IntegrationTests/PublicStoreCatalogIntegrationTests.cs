@@ -951,7 +951,7 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
 
         // Simulate CI environment where RETAILFLOW_CONNECTION is set in process environment,
         // and prove the test's IConfiguration override still targets the unreachable DB.
-        const string unreachableConn = "Server=127.0.0.1,14399;Database=RetailFlowUnreachable;User Id=sa;Password=Invalid_123!;Connect Timeout=1;Encrypt=False";
+        const string unreachableConn = "Server=127.0.0.1,14399;Database=RetailFlowUnreachable;User Id=sa;Password=Invalid_123!;Connect Timeout=1;Encrypt=True;TrustServerCertificate=False";
         var originalEnv = Environment.GetEnvironmentVariable("RETAILFLOW_CONNECTION");
         try
         {
@@ -1337,14 +1337,19 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             var storeService = scope.ServiceProvider.GetRequiredService<IMerchantStoreService>();
             var catalogService = scope.ServiceProvider.GetRequiredService<IMerchantCatalogService>();
 
-            Assert.True(await storeService.UpdateBrandingAsync(
+            var settingsBefore = await storeService.GetSettingsAsync(storeA.Id, CancellationToken.None);
+            Assert.NotNull(settingsBefore);
+
+            Assert.NotNull(await storeService.UpdateBrandingAsync(
                 storeA.Id,
                 new UpdateStoreBrandingCommand("Merch A Updated", "https://cdn.example/a.png", "#0F172A", "a@example.com", "+962790000001"),
+                IfMatchPrecondition.FromVersion(settingsBefore!.StoreVersion),
                 CancellationToken.None));
 
-            Assert.True(await storeService.UpdateAddressesAsync(
+            Assert.NotNull(await storeService.UpdateAddressesAsync(
                 storeA.Id,
                 new UpdateStoreAddressesCommand("Al-Weibdeh, Amman", "Warehouse 12"),
+                IfMatchPrecondition.FromVersion(settingsBefore.SettingsVersion),
                 CancellationToken.None));
 
             var zone = await storeService.CreateDeliveryZoneAsync(
@@ -1472,6 +1477,14 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
                 CancellationToken.None);
             Assert.NotNull(img1);
             Assert.NotNull(img2);
+
+            await Assert.ThrowsAsync<StoreOperationException>(() => catalogService.AddProductImageAsync(
+                created.Id,
+                product.Id,
+                new AddProductImageCommand("https://cdn.example/duplicate.png", SortOrder: 2),
+                CancellationToken.None));
+            var unchangedImages = await catalogService.GetProductImagesAsync(created.Id, product.Id, CancellationToken.None);
+            Assert.Equal(2, unchangedImages?.Count);
 
             // Cross-tenant image add/remove is rejected
             Assert.Null(await catalogService.AddProductImageAsync(
@@ -1711,6 +1724,9 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.ProductSpecifications.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.ProductImages.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.InventoryItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.ProductVariantOptionValues.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.ProductVariants.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.ProductOptions.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Products.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Brands.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Categories.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();

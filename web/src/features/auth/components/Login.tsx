@@ -21,6 +21,50 @@ export interface LoginProps {
   onNavigate: (to: string) => void;
 }
 
+function formatAuthError(err: unknown, isAr: boolean): string {
+  if (typeof err === 'string') {
+    return err;
+  }
+
+  if (err instanceof ApiError) {
+    if (err.status === 401) {
+      if (err.code === 'invalid_two_factor') {
+        return isAr
+          ? 'رمز التحقق الثنائي غير صحيح. يرجى المحاولة مرة أخرى.'
+          : 'The verification code is incorrect. Please try again.';
+      }
+      return isAr
+        ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة. يرجى التحقق والمحاولة مرة أخرى.'
+        : 'Incorrect email or password. Please check your credentials and try again.';
+    }
+
+    if (err.status === 429) {
+      return isAr
+        ? 'تم تجاوز عدد المحاولات المسموح بها. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.'
+        : 'Too many attempts. Please wait a moment and try again.';
+    }
+
+    if (err.status === 503) {
+      return isAr
+        ? 'الخدمة غير متاحة مؤقتاً. يرجى المحاولة بعد قليل.'
+        : 'Service is temporarily unavailable. Please try again shortly.';
+    }
+
+    if (err.errors) {
+      const firstMessages = Object.values(err.errors).flat().filter(Boolean);
+      if (firstMessages.length > 0) {
+        return firstMessages[0];
+      }
+    }
+
+    return err.detail || err.message;
+  }
+
+  return isAr
+    ? 'تعذر إتمام العملية حالياً. يرجى المحاولة مرة أخرى.'
+    : 'Unable to complete the request right now. Please try again.';
+}
+
 export function Login({
   slug,
   previousStoreSlug,
@@ -39,6 +83,8 @@ export function Login({
   const [mfaMethod, setMfaMethod] = useState<'totp' | 'recovery'>('totp');
   const [showForgot, setShowForgot] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
+  const [showResendConfirmation, setShowResendConfirmation] = useState(false);
+  const [resendEmail, setResendEmail] = useState('');
 
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -46,7 +92,7 @@ export function Login({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
-  const [feedbackKey, setFeedbackKey] = useState<'register-sent' | 'forgot-sent' | null>(null);
+  const [feedbackKey, setFeedbackKey] = useState<'register-sent' | 'forgot-sent' | 'resend-sent' | null>(null);
   const [recoverySlugInput, setRecoverySlugInput] = useState('');
   const [recoveringSession, setRecoveringSession] = useState(false);
   const [localChallengeType, setLocalChallengeType] = useState<MfaChallengeType | null>(null);
@@ -82,7 +128,11 @@ export function Login({
         ? isAr
           ? 'إذا كان الحساب موجوداً، فسيتم إرسال تعليمات إعادة تعيين كلمة المرور إليه.'
           : 'If the account exists, a password reset instruction has been sent.'
-        : null;
+        : feedbackKey === 'resend-sent'
+          ? isAr
+            ? 'إذا كان الحساب مؤهلاً، فسيتم إرسال رابط تأكيد البريد الإلكتروني إليه.'
+            : 'If the account is eligible, a confirmation email has been sent.'
+          : null;
 
   const switchMode = (next: 'login' | 'register') => {
     setMode(next);
@@ -138,7 +188,7 @@ export function Login({
           : `/s/${encodeURIComponent(slug)}`
       );
     } catch (err) {
-      setError(err as ApiError);
+      setError(formatAuthError(err, isAr));
     } finally {
       setSubmitting(false);
     }
@@ -168,7 +218,7 @@ export function Login({
       setRegPassword('');
       setFeedbackKey('register-sent');
     } catch (err) {
-      setError(err as ApiError);
+      setError(formatAuthError(err, isAr));
     } finally {
       setSubmitting(false);
     }
@@ -190,7 +240,30 @@ export function Login({
       setFeedbackKey('forgot-sent');
       setShowForgot(false);
     } catch (err) {
-      setError(err as ApiError);
+      setError(formatAuthError(err, isAr));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendConfirmation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const targetEmail = (resendEmail || loginEmail).trim();
+    if (!targetEmail) {
+      setError(isAr ? 'أدخل البريد الإلكتروني أولاً.' : 'Enter your email address first.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    setFeedbackKey(null);
+
+    try {
+      await storeAuthApi.resendConfirmation(slug, { email: targetEmail });
+      setFeedbackKey('resend-sent');
+      setShowResendConfirmation(false);
+    } catch (err) {
+      setError(formatAuthError(err, isAr));
     } finally {
       setSubmitting(false);
     }
@@ -421,6 +494,41 @@ export function Login({
                 </Button>
               </div>
             </form>
+          ) : showResendConfirmation ? (
+            <form onSubmit={handleResendConfirmation} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="resendConfirmationEmail">
+                  {isAr ? 'البريد الإلكتروني لتأكيد الحساب' : 'Account Email to Confirm'}
+                </Label>
+                <Input
+                  id="resendConfirmationEmail"
+                  type="email"
+                  dir="ltr"
+                  autoComplete="email"
+                  value={resendEmail}
+                  onChange={e => setResendEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={submitting}>
+                  {submitting
+                    ? isAr
+                      ? 'جارٍ الإرسال...'
+                      : 'Sending...'
+                    : isAr
+                      ? 'إرسال رابط التأكيد'
+                      : 'Send confirmation link'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setShowResendConfirmation(false)}
+                >
+                  {isAr ? 'رجوع' : 'Back'}
+                </Button>
+              </div>
+            </form>
           ) : (
             <form onSubmit={handleLogin} className="space-y-3">
               <div className="space-y-1.5">
@@ -488,16 +596,28 @@ export function Login({
                       ? 'استخدام رمز التحقق الثنائي'
                       : 'Use authenticator code'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForgotEmail(loginEmail);
-                    setShowForgot(true);
-                  }}
-                  className="cursor-pointer font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
-                >
-                  {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResendEmail(loginEmail);
+                      setShowResendConfirmation(true);
+                    }}
+                    className="cursor-pointer font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                  >
+                    {isAr ? 'إعادة إرسال تأكيد البريد' : 'Resend confirmation'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotEmail(loginEmail);
+                      setShowForgot(true);
+                    }}
+                    className="cursor-pointer font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                  >
+                    {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                  </button>
+                </div>
               </div>
 
               <Button

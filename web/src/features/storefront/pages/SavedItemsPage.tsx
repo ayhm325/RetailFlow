@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowLeft, Heart, Trash2 } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type { AuthenticatedUserDto, CatalogProductDetailsDto, PublicStoreIdentityDto } from '@/api/contracts';
@@ -13,6 +13,7 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { useSavedProducts } from '@/features/storefront/state/saved-products';
 import { notifyCartUpdated } from '@/state/store-events';
 import { addGuestCartItem } from '@/features/cart';
+import { completeCartAddOperation, getCartAddOperationId, releaseRejectedCartAddOperation } from '@/features/cart/state/cart-add-operation';
 import { rememberProductImage } from '@/features/catalog';
 
 interface SavedItemsPageProps {
@@ -30,6 +31,7 @@ export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPage
   const [addingId, setAddingId] = useState<string | null>(null);
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const inFlightAddRef = useRef(new Set<string>());
 
   const openDetails = async (productId: string) => {
     try {
@@ -44,25 +46,37 @@ export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPage
   const addToCart = async (productId: string) => {
     const product = saved.products.find(item => item.id === productId);
     if (product) rememberProductImage(slug, product);
+    if (product?.hasVariants) {
+      await openDetails(productId);
+      return;
+    }
+    if (inFlightAddRef.current.has(productId)) return;
+    inFlightAddRef.current.add(productId);
     if (!user) {
-      if (product) {
-        addGuestCartItem(slug, product, 1);
-        setRecentlyAddedId(productId);
-        window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 2200);
-      }
+      try {
+        if (product) {
+          addGuestCartItem(slug, product, 1);
+          setRecentlyAddedId(productId);
+          window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 2200);
+        }
+      } finally { inFlightAddRef.current.delete(productId); }
       return;
     }
     setAddingId(productId);
     setError(null);
+    const operationLineKey = `${slug}:${user.userId}:${productId}:simple`;
     try {
-      await customerApi.upsertCartItem(slug, { productId, quantity: 1 });
+      await customerApi.addCartItem(slug, { productId, quantity: 1 }, getCartAddOperationId(operationLineKey));
+      completeCartAddOperation(operationLineKey);
       notifyCartUpdated(slug);
       setRecentlyAddedId(productId);
       window.setTimeout(() => setRecentlyAddedId(current => current === productId ? null : current), 2200);
     } catch (err) {
+      releaseRejectedCartAddOperation(operationLineKey, err);
       setError(err as ApiError);
     } finally {
       setAddingId(null);
+      inFlightAddRef.current.delete(productId);
     }
   };
 
@@ -122,11 +136,12 @@ export function SavedItemsPage({ slug, store, user, onNavigate }: SavedItemsPage
         onGalleryIndexChange={setGalleryIndex}
         onClose={() => setDetail(null)}
         onAddToCart={addToCart}
+        onOpenProduct={productId => onNavigate(`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`)}
         isAdding={Boolean(detail && addingId === detail.id)}
         isAr={isAr}
         locale={locale}
         isSaved={Boolean(detail && saved.isSaved(detail.id))}
-        onToggleSaved={detail => saved.toggle({ id: detail.id, categoryId: detail.categoryId, categoryName: detail.categoryName, categorySlug: detail.categorySlug, name: detail.name, price: detail.price, currencyCode: detail.currencyCode, primaryImageUrl: [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)[0]?.imageUrl ?? null, isAvailable: detail.isAvailable })}
+        onToggleSaved={detail => saved.toggle({ id: detail.id, categoryId: detail.categoryId, categoryName: detail.categoryName, categorySlug: detail.categorySlug, name: detail.name, price: detail.price, currencyCode: detail.currencyCode, primaryImageUrl: [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)[0]?.imageUrl ?? null, isAvailable: detail.isAvailable, hasVariants: detail.hasVariants })}
       />
       {store?.storeName && <span className="sr-only">{store.storeName}</span>}
     </main>

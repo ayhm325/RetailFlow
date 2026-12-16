@@ -293,6 +293,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<bool>("HasVariants")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsFeatured")
                         .HasColumnType("bit");
 
@@ -356,12 +361,16 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Products", null, t =>
                         {
+                            t.HasTrigger("TR_Products_ProductSkuRegistry");
+
                             t.HasCheckConstraint("CK_Products_CompareAtPrice_GreaterThanPrice", "[CompareAtPrice] IS NULL OR [CompareAtPrice] > [Price]");
 
                             t.HasCheckConstraint("CK_Products_Price_NonNegative", "[Price] >= 0");
 
                             t.HasCheckConstraint("CK_Products_Status", "[Status] IN (1, 2, 3)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductImage", b =>
@@ -390,10 +399,50 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreId", "ProductId", "SortOrder", "Id")
-                        .HasDatabaseName("IX_ProductImages_StoreId_ProductId_SortOrder_Id");
+                    b.HasIndex("StoreId", "ProductId", "SortOrder")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductImages_StoreId_ProductId_SortOrder");
 
                     b.ToTable("ProductImages", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("StoreId", "ProductId", "Id")
+                        .HasName("AK_ProductOptions_StoreId_ProductId_Id");
+
+                    b.HasIndex("StoreId", "ProductId", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductOptions_StoreId_ProductId_NormalizedName");
+
+                    b.ToTable("ProductOptions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductOptions_SortOrder_NonNegative", "[SortOrder] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductSpecification", b =>
@@ -442,6 +491,116 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ProductSpecifications_SortOrder_NonNegative", "[SortOrder] >= 0");
                         });
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductVariant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CombinationKey")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("OptionSummary")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<decimal?>("Price")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Sku")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("StoreId", "Id")
+                        .HasName("AK_ProductVariants_StoreId_Id");
+
+                    b.HasAlternateKey("StoreId", "ProductId", "Id")
+                        .HasName("AK_ProductVariants_StoreId_ProductId_Id");
+
+                    b.HasIndex("StoreId", "Sku")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductVariants_StoreId_Sku")
+                        .HasFilter("[Sku] IS NOT NULL");
+
+                    b.HasIndex("StoreId", "ProductId", "CombinationKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductVariants_StoreId_ProductId_CombinationKey");
+
+                    b.ToTable("ProductVariants", null, t =>
+                        {
+                            t.HasTrigger("TR_ProductVariants_ProductSkuRegistry");
+
+                            t.HasCheckConstraint("CK_ProductVariants_Price_NonNegative", "[Price] IS NULL OR [Price] >= 0");
+
+                            t.HasCheckConstraint("CK_ProductVariants_SortOrder_NonNegative", "[SortOrder] >= 0");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductVariantOptionValue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NormalizedValue")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("OptionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "ProductId", "OptionId");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId");
+
+                    b.HasIndex("StoreId", "VariantId", "OptionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductVariantOptionValues_StoreId_VariantId_OptionId");
+
+                    b.ToTable("ProductVariantOptionValues", (string)null);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Currencies.Currency", b =>
@@ -723,7 +882,7 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("ActorUserId")
+                    b.Property<Guid?>("ActorUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("FulfillmentAttemptItemId")
@@ -742,10 +901,10 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<int>("OperationType")
                         .HasColumnType("int");
 
-                    b.Property<Guid>("OrderId")
+                    b.Property<Guid?>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("OrderItemId")
+                    b.Property<Guid?>("OrderItemId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("ProductId")
@@ -760,24 +919,35 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("StoreId", "FulfillmentAttemptItemId");
 
-                    b.HasIndex("StoreId", "OrderItemId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_InventoryAdjustments_OrderItem_WriteOff")
-                        .HasFilter("[OperationType] IN (1, 2)");
-
-                    b.HasIndex("StoreId", "ProductId");
+                    b.HasIndex("StoreId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_InventoryAdjustments_StoreId_OccurredAtUtc");
 
                     b.HasIndex("StoreId", "OrderId", "OrderItemId");
 
+                    b.HasIndex("StoreId", "ProductId", "VariantId");
+
+                    b.HasIndex(new[] { "StoreId", "OrderItemId" }, "UX_InventoryAdjustments_OrderItem_Commit")
+                        .IsUnique()
+                        .HasFilter("[OperationType] = 6");
+
+                    b.HasIndex(new[] { "StoreId", "OrderItemId" }, "UX_InventoryAdjustments_OrderItem_WriteOff")
+                        .IsUnique()
+                        .HasFilter("[OperationType] IN (1, 2)");
+
                     b.ToTable("InventoryAdjustments", null, t =>
                         {
-                            t.HasCheckConstraint("CK_InventoryAdjustments_Deltas_Negative", "[OnHandDelta] < 0 AND [ReservedDelta] < 0 AND [OnHandDelta] = [ReservedDelta]");
+                            t.HasCheckConstraint("CK_InventoryAdjustments_Deltas_ByOperationType", "([OperationType] IN (1, 2, 6) AND [OnHandDelta] < 0 AND [ReservedDelta] = [OnHandDelta]) OR ([OperationType] IN (3, 4) AND [OnHandDelta] > 0 AND [ReservedDelta] = 0) OR ([OperationType] = 5 AND [OnHandDelta] < 0 AND [ReservedDelta] = 0)");
 
-                            t.HasCheckConstraint("CK_InventoryAdjustments_OperationType", "[OperationType] IN (1, 2)");
+                            t.HasCheckConstraint("CK_InventoryAdjustments_OperationType", "[OperationType] IN (1, 2, 3, 4, 5, 6)");
+
+                            t.HasCheckConstraint("CK_InventoryAdjustments_OrderReference_ByOperationType", "([OperationType] IN (1, 2, 6) AND [OrderId] IS NOT NULL AND [OrderItemId] IS NOT NULL) OR ([OperationType] IN (3, 4, 5) AND [OrderId] IS NULL AND [OrderItemId] IS NULL)");
                         });
                 });
 
@@ -805,11 +975,24 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("StoreId", "ProductId")
                         .IsUnique()
-                        .HasDatabaseName("UX_InventoryItems_StoreId_ProductId");
+                        .HasDatabaseName("UX_InventoryItems_StoreId_ProductId_Simple")
+                        .HasFilter("[VariantId] IS NULL");
+
+                    b.HasIndex("StoreId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_InventoryItems_StoreId_VariantId")
+                        .HasFilter("[VariantId] IS NOT NULL");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId")
+                        .IsUnique()
+                        .HasFilter("[VariantId] IS NOT NULL");
 
                     b.ToTable("InventoryItems", null, t =>
                         {
@@ -877,13 +1060,22 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.HasKey("Id");
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
 
-                    b.HasIndex("StoreId", "ProductId");
+                    b.HasKey("Id");
 
                     b.HasIndex("StoreId", "CartId", "ProductId")
                         .IsUnique()
-                        .HasDatabaseName("UX_CartItems_StoreId_CartId_ProductId");
+                        .HasDatabaseName("UX_CartItems_StoreId_CartId_ProductId_Simple")
+                        .HasFilter("[VariantId] IS NULL");
+
+                    b.HasIndex("StoreId", "CartId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CartItems_StoreId_CartId_VariantId")
+                        .HasFilter("[VariantId] IS NOT NULL");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId");
 
                     b.ToTable("CartItems", null, t =>
                         {
@@ -1275,6 +1467,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");
 
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("VariantSummary")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
                     b.HasKey("Id");
 
                     b.HasAlternateKey("StoreId", "Id")
@@ -1285,6 +1484,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StoreId", "ProductId")
                         .HasDatabaseName("IX_OrderItems_StoreId_ProductId");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId");
 
                     b.ToTable("OrderItems", null, t =>
                         {
@@ -1432,6 +1633,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<string>("FulfillmentAddress")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("LowStockThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5);
 
                     b.Property<int>("MinDiscountBadgePercent")
                         .ValueGeneratedOnAdd()
@@ -1660,6 +1866,35 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.CartAddOperation", b =>
+                {
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("StoreId", "CustomerId", "OperationId")
+                        .HasName("PK_CartAddOperations");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId")
+                        .HasDatabaseName("IX_CartAddOperations_StoreId_ProductId_VariantId");
+
+                    b.ToTable("CartAddOperations", (string)null);
+                });
+
             modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.EmailCooldownReservation", b =>
                 {
                     b.Property<byte>("Scope")
@@ -1759,6 +1994,75 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_EmailOutboxMessages_Status", "[Status] IN (1, 2, 3, 4, 5)");
 
                             t.HasCheckConstraint("CK_EmailOutboxMessages_TerminalAtUtc", "(([Status] IN (1, 2) AND [TerminalAtUtc] IS NULL) OR ([Status] IN (3, 4, 5) AND [TerminalAtUtc] IS NOT NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.EmailSuppression", b =>
+                {
+                    b.Property<byte[]>("RecipientKeyHash")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("MessageId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.HasKey("RecipientKeyHash")
+                        .HasName("PK_EmailSuppressions");
+
+                    b.HasIndex("UpdatedAtUtc")
+                        .HasDatabaseName("IX_EmailSuppressions_UpdatedAtUtc");
+
+                    b.ToTable("EmailSuppressions", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.ProductSkuRegistryEntry", b =>
+                {
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NormalizedSku")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("StoreId", "NormalizedSku")
+                        .HasName("PK_ProductSkuRegistry");
+
+                    b.HasIndex("StoreId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductSkuRegistry_ProductOwner")
+                        .HasFilter("[VariantId] IS NULL");
+
+                    b.HasIndex("StoreId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductSkuRegistry_VariantOwner")
+                        .HasFilter("[VariantId] IS NOT NULL");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId");
+
+                    b.ToTable("ProductSkuRegistry", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductSkuRegistry_Owner", "[ProductId] <> '00000000-0000-0000-0000-000000000000'");
                         });
                 });
 
@@ -1882,6 +2186,17 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_ProductImages_Products_StoreId_ProductId");
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductOption", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Catalog.Product", null)
+                        .WithMany("Options")
+                        .HasForeignKey("StoreId", "ProductId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductOptions_Products_StoreId_ProductId");
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductSpecification", b =>
                 {
                     b.HasOne("RetailFlow.Domain.Catalog.Product", null)
@@ -1891,6 +2206,36 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_ProductSpecifications_Products_StoreId_ProductId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductVariant", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Catalog.Product", null)
+                        .WithMany("Variants")
+                        .HasForeignKey("StoreId", "ProductId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductVariants_Products_StoreId_ProductId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductVariantOptionValue", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductOption", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId", "OptionId")
+                        .HasPrincipalKey("StoreId", "ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductVariantOptionValues_ProductOptions");
+
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
+                        .WithMany("OptionValues")
+                        .HasForeignKey("StoreId", "ProductId", "VariantId")
+                        .HasPrincipalKey("StoreId", "ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductVariantOptionValues_ProductVariants");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Fulfillment.DeliveryZone", b =>
@@ -1941,8 +2286,7 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("StoreId", "OrderId")
                         .HasPrincipalKey("StoreId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("RetailFlow.Domain.Catalog.Product", null)
                         .WithMany()
@@ -1955,19 +2299,32 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("StoreId", "OrderId", "OrderItemId")
                         .HasPrincipalKey("StoreId", "OrderId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId", "VariantId")
+                        .HasPrincipalKey("StoreId", "ProductId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .HasConstraintName("FK_InventoryAdjustments_ProductVariants");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Inventory.InventoryItem", b =>
                 {
                     b.HasOne("RetailFlow.Domain.Catalog.Product", null)
-                        .WithOne("InventoryItem")
-                        .HasForeignKey("RetailFlow.Domain.Inventory.InventoryItem", "StoreId", "ProductId")
-                        .HasPrincipalKey("RetailFlow.Domain.Catalog.Product", "StoreId", "Id")
+                        .WithMany("InventoryItems")
+                        .HasForeignKey("StoreId", "ProductId")
+                        .HasPrincipalKey("StoreId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_InventoryItems_Products_StoreId_ProductId");
+
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
+                        .WithOne("InventoryItem")
+                        .HasForeignKey("RetailFlow.Domain.Inventory.InventoryItem", "StoreId", "ProductId", "VariantId")
+                        .HasPrincipalKey("RetailFlow.Domain.Catalog.ProductVariant", "StoreId", "ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_InventoryItems_ProductVariants_StoreId_ProductId_VariantId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.Cart", b =>
@@ -1995,6 +2352,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_CartItems_Products_StoreId_ProductId");
+
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId", "VariantId")
+                        .HasPrincipalKey("StoreId", "ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CartItems_ProductVariants_StoreId_ProductId_VariantId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.CheckoutRequest", b =>
@@ -2078,6 +2442,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_OrderItems_Products_StoreId_ProductId");
+
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId", "VariantId")
+                        .HasPrincipalKey("StoreId", "ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_OrderItems_ProductVariants_StoreId_ProductId_VariantId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.OrderStatusHistory", b =>
@@ -2135,6 +2506,24 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_AspNetUsers_Stores_StoreId");
                 });
 
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.ProductSkuRegistryEntry", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductSkuRegistry_Products");
+
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId", "VariantId")
+                        .HasPrincipalKey("StoreId", "ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("FK_ProductSkuRegistry_ProductVariants");
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Catalog.Category", b =>
                 {
                     b.Navigation("Children");
@@ -2144,9 +2533,20 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("Images");
 
-                    b.Navigation("InventoryItem");
+                    b.Navigation("InventoryItems");
+
+                    b.Navigation("Options");
 
                     b.Navigation("Specifications");
+
+                    b.Navigation("Variants");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductVariant", b =>
+                {
+                    b.Navigation("InventoryItem");
+
+                    b.Navigation("OptionValues");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Orders.Cart", b =>

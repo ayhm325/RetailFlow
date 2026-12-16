@@ -50,7 +50,25 @@ public static class DependencyInjection
         services.AddSingleton<IValidateOptions<EmailSettings>>(_ =>
             new EmailSettingsValidator(isDevelopment));
         services.AddOptions<EmailSettings>().ValidateOnStart();
-        services.AddScoped<IRetailFlowEmailSender, SmtpEmailSender>();
+        services.AddScoped<IEmailSuppressionStore, SqlEmailSuppressionStore>();
+        services.AddScoped<SmtpEmailSender>();
+        services.AddHttpClient<BrevoEmailSender>((sp, client) =>
+        {
+            var emailOpts = sp.GetRequiredService<IOptions<EmailSettings>>().Value;
+            var baseUrl = string.IsNullOrWhiteSpace(emailOpts.BrevoBaseUrl)
+                ? BrevoEmailSender.ApiBaseAddress
+                : emailOpts.BrevoBaseUrl.TrimEnd('/') + "/";
+            client.BaseAddress = new Uri(baseUrl);
+            // BrevoEmailSender applies the configured timeout with a linked CancellationToken.
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        });
+        services.AddScoped<IRetailFlowEmailSender>(sp =>
+        {
+            var emailOpts = sp.GetRequiredService<IOptions<EmailSettings>>().Value;
+            return string.Equals(emailOpts.Provider?.Trim(), "Brevo", StringComparison.OrdinalIgnoreCase)
+                ? sp.GetRequiredService<BrevoEmailSender>()
+                : sp.GetRequiredService<SmtpEmailSender>();
+        });
 
         services.Configure<EmailCooldownOptions>(configuration.GetSection(EmailCooldownOptions.SectionName));
         services.AddSingleton<IValidateOptions<EmailCooldownOptions>>(_ =>
@@ -161,6 +179,7 @@ public static class DependencyInjection
         services.AddScoped<IStoreDirectoryResolver, StoreDirectoryResolver>();
         services.AddScoped<IPublicCatalogQueryService, PublicCatalogQueryService>();
         services.AddScoped<IMerchantStoreService, MerchantStoreService>();
+        services.AddScoped<IMerchantOverviewService, MerchantOverviewService>();
         services.AddScoped<IMerchantCatalogService, MerchantCatalogService>();
         services.AddScoped<IPlatformStoreService, PlatformStoreService>();
         services.AddScoped<ICartService, CartService>();

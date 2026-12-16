@@ -1,3 +1,26 @@
+import {
+  AlertCircle,
+  AlertTriangle,
+  BadgeCheck,
+  Ban,
+  Banknote,
+  Boxes,
+  Check,
+  CheckCircle2,
+  CircleDashed,
+  Clock,
+  HelpCircle,
+  Lock,
+  Package,
+  PackageCheck,
+  RotateCcw,
+  Store,
+  Trash2,
+  Truck,
+  Unlock,
+  XCircle,
+  type LucideIcon,
+} from 'lucide-react';
 import { ApiError } from '@/api/client';
 import {
   DeliveryFailureCategory,
@@ -11,27 +34,36 @@ import {
   PaymentStatus,
 } from '@/api/contracts';
 
-export type BadgeTone = 'default' | 'secondary' | 'success' | 'warning' | 'destructive' | 'outline';
+export type BadgeTone =
+  | 'default'
+  | 'secondary'
+  | 'success'
+  | 'warning'
+  | 'destructive'
+  | 'outline'
+  | 'info'
+  | 'neutral';
 
 export interface StatusPresentation {
   label: string;
   variant: BadgeTone;
+  icon: LucideIcon;
 }
 
 export function getOrderStatusPresentation(status: OrderStatus, isAr: boolean): StatusPresentation {
   switch (status) {
     case OrderStatus.Pending:
-      return { label: isAr ? 'قيد الانتظار' : 'Pending', variant: 'warning' };
+      return { label: isAr ? 'قيد الانتظار' : 'Pending', variant: 'warning', icon: Clock };
     case OrderStatus.Confirmed:
-      return { label: isAr ? 'مؤكد' : 'Confirmed', variant: 'default' };
+      return { label: isAr ? 'مؤكد' : 'Confirmed', variant: 'info', icon: CheckCircle2 };
     case OrderStatus.Completed:
-      return { label: isAr ? 'مكتمل' : 'Completed', variant: 'success' };
+      return { label: isAr ? 'مكتمل' : 'Completed', variant: 'success', icon: BadgeCheck };
     case OrderStatus.Rejected:
-      return { label: isAr ? 'مرفوض' : 'Rejected', variant: 'destructive' };
+      return { label: isAr ? 'مرفوض' : 'Rejected', variant: 'destructive', icon: XCircle };
     case OrderStatus.Cancelled:
-      return { label: isAr ? 'ملغي' : 'Cancelled', variant: 'outline' };
+      return { label: isAr ? 'ملغي' : 'Cancelled', variant: 'neutral', icon: Ban };
     default:
-      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'outline' };
+      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'neutral', icon: HelpCircle };
   }
 }
 
@@ -41,23 +73,23 @@ export function getFulfillmentStatusPresentation(
 ): StatusPresentation {
   switch (status) {
     case FulfillmentStatus.Unfulfilled:
-      return { label: isAr ? 'غير مُجهز' : 'Unfulfilled', variant: 'outline' };
+      return { label: isAr ? 'غير مُجهز' : 'Unfulfilled', variant: 'neutral', icon: CircleDashed };
     case FulfillmentStatus.Preparing:
-      return { label: isAr ? 'قيد التجهيز' : 'Preparing', variant: 'warning' };
+      return { label: isAr ? 'قيد التجهيز' : 'Preparing', variant: 'info', icon: Package };
     case FulfillmentStatus.OutForDelivery:
-      return { label: isAr ? 'خرج للتوصيل' : 'Out for Delivery', variant: 'secondary' };
+      return { label: isAr ? 'خرج للتوصيل' : 'Out for Delivery', variant: 'info', icon: Truck };
     case FulfillmentStatus.ReadyForPickup:
-      return { label: isAr ? 'جاهز للاستلام' : 'Ready for Pickup', variant: 'secondary' };
+      return { label: isAr ? 'جاهز للاستلام' : 'Ready for Pickup', variant: 'info', icon: Store };
     case FulfillmentStatus.Delivered:
-      return { label: isAr ? 'تم التوصيل' : 'Delivered', variant: 'success' };
+      return { label: isAr ? 'تم التوصيل' : 'Delivered', variant: 'success', icon: PackageCheck };
     case FulfillmentStatus.PickedUp:
-      return { label: isAr ? 'تم الاستلام' : 'Picked Up', variant: 'success' };
+      return { label: isAr ? 'تم الاستلام' : 'Picked Up', variant: 'success', icon: PackageCheck };
     case FulfillmentStatus.Failed:
-      return { label: isAr ? 'فشل التوصيل' : 'Delivery Failed', variant: 'destructive' };
+      return { label: isAr ? 'فشل التوصيل' : 'Delivery Failed', variant: 'destructive', icon: AlertTriangle };
     case FulfillmentStatus.Cancelled:
-      return { label: isAr ? 'تنفيذ ملغي' : 'Cancelled', variant: 'outline' };
+      return { label: isAr ? 'تنفيذ ملغي' : 'Cancelled', variant: 'neutral', icon: Ban };
     default:
-      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'outline' };
+      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'neutral', icon: HelpCircle };
   }
 }
 
@@ -67,13 +99,13 @@ export function getPaymentStatusPresentation(
 ): StatusPresentation {
   switch (status) {
     case PaymentStatus.Pending:
-      return { label: isAr ? 'الدفع عند الاستلام (معلق)' : 'COD Pending', variant: 'warning' };
+      return { label: isAr ? 'الدفع عند الاستلام (معلق)' : 'COD Pending', variant: 'warning', icon: Banknote };
     case PaymentStatus.Collected:
-      return { label: isAr ? 'تم التحصيل' : 'Collected', variant: 'success' };
+      return { label: isAr ? 'تم التحصيل' : 'Collected', variant: 'success', icon: CheckCircle2 };
     case PaymentStatus.Voided:
-      return { label: isAr ? 'ملغي الدفع' : 'Voided', variant: 'outline' };
+      return { label: isAr ? 'ملغي الدفع' : 'Voided', variant: 'neutral', icon: Ban };
     default:
-      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'outline' };
+      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'neutral', icon: HelpCircle };
   }
 }
 
@@ -94,15 +126,35 @@ export function getOrderReservationSummaryPresentation(
 ): StatusPresentation {
   switch (summary) {
     case OrderReservationSummary.Active:
-      return { label: isAr ? 'حجز نشط' : 'Active Reservation', variant: 'secondary' };
+      return { label: isAr ? 'حجز نشط' : 'Active Reservation', variant: 'info', icon: Lock };
     case OrderReservationSummary.ReturnPending:
-      return { label: isAr ? 'بانتظار إرجاع المخزون' : 'Return Pending', variant: 'warning' };
+      return { label: isAr ? 'بانتظار إرجاع المخزون' : 'Return Pending', variant: 'warning', icon: RotateCcw };
     case OrderReservationSummary.PartiallyResolved:
-      return { label: isAr ? 'تسوية جزئية' : 'Partially Resolved', variant: 'warning' };
+      return { label: isAr ? 'تسوية جزئية' : 'Partially Resolved', variant: 'warning', icon: RotateCcw };
     case OrderReservationSummary.Settled:
-      return { label: isAr ? 'مُسوّى' : 'Settled', variant: 'success' };
+      return { label: isAr ? 'مغلق' : 'Settled', variant: 'success', icon: Check };
     default:
-      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'outline' };
+      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'neutral', icon: HelpCircle };
+  }
+}
+
+export function getItemReservationStatusPresentation(
+  status: InventoryReservationStatus,
+  isAr: boolean
+): StatusPresentation {
+  switch (status) {
+    case InventoryReservationStatus.Active:
+      return { label: isAr ? 'محجوز' : 'Reserved', variant: 'info', icon: Lock };
+    case InventoryReservationStatus.ReturnPending:
+      return { label: isAr ? 'مرتجع معلق' : 'Return Pending', variant: 'warning', icon: RotateCcw };
+    case InventoryReservationStatus.Released:
+      return { label: isAr ? 'مُحرر' : 'Released', variant: 'neutral', icon: Unlock };
+    case InventoryReservationStatus.Committed:
+      return { label: isAr ? 'مُثبّت' : 'Committed', variant: 'success', icon: Check };
+    case InventoryReservationStatus.WrittenOff:
+      return { label: isAr ? 'مشطوب' : 'Written Off', variant: 'destructive', icon: Trash2 };
+    default:
+      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'neutral', icon: HelpCircle };
   }
 }
 
@@ -110,20 +162,20 @@ export function getItemReservationStatusLabel(
   status: InventoryReservationStatus,
   isAr: boolean
 ): string {
-  switch (status) {
-    case InventoryReservationStatus.Active:
-      return isAr ? 'محجوز' : 'Reserved';
-    case InventoryReservationStatus.ReturnPending:
-      return isAr ? 'مرتجع معلق' : 'Return Pending';
-    case InventoryReservationStatus.Released:
-      return isAr ? 'مُحرر' : 'Released';
-    case InventoryReservationStatus.Committed:
-      return isAr ? 'مُثبّت' : 'Committed';
-    case InventoryReservationStatus.WrittenOff:
-      return isAr ? 'مشطوب' : 'Written Off';
-    default:
-      return isAr ? 'غير معروف' : 'Unknown';
+  return getItemReservationStatusPresentation(status, isAr).label;
+}
+
+export function getInventoryAvailabilityPresentation(
+  availableQuantity: number,
+  isAr: boolean
+): StatusPresentation {
+  if (!Number.isFinite(availableQuantity)) {
+    return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'neutral', icon: HelpCircle };
   }
+  if (availableQuantity > 0) {
+    return { label: isAr ? 'متوفر' : 'In Stock', variant: 'success', icon: Boxes };
+  }
+  return { label: isAr ? 'نفد المخزون' : 'Out of Stock', variant: 'warning', icon: AlertCircle };
 }
 
 export function getAttemptStatusPresentation(
@@ -132,19 +184,19 @@ export function getAttemptStatusPresentation(
 ): StatusPresentation {
   switch (status) {
     case FulfillmentAttemptStatus.Prepared:
-      return { label: isAr ? 'تم التجهيز' : 'Prepared', variant: 'secondary' };
+      return { label: isAr ? 'تم التجهيز' : 'Prepared', variant: 'info', icon: Package };
     case FulfillmentAttemptStatus.Dispatched:
-      return { label: isAr ? 'أُرسل للتوصيل' : 'Dispatched', variant: 'warning' };
+      return { label: isAr ? 'أُرسل للتوصيل' : 'Dispatched', variant: 'info', icon: Truck };
     case FulfillmentAttemptStatus.Delivered:
-      return { label: isAr ? 'تم التسليم' : 'Delivered', variant: 'success' };
+      return { label: isAr ? 'تم التسليم' : 'Delivered', variant: 'success', icon: PackageCheck };
     case FulfillmentAttemptStatus.Failed:
-      return { label: isAr ? 'فشلت المحاولة' : 'Failed', variant: 'destructive' };
+      return { label: isAr ? 'فشلت المحاولة' : 'Failed', variant: 'destructive', icon: AlertTriangle };
     case FulfillmentAttemptStatus.Abandoned:
-      return { label: isAr ? 'متوقف' : 'Abandoned', variant: 'outline' };
+      return { label: isAr ? 'متوقف' : 'Abandoned', variant: 'neutral', icon: Ban };
     case FulfillmentAttemptStatus.Cancelled:
-      return { label: isAr ? 'ملغاة' : 'Cancelled', variant: 'outline' };
+      return { label: isAr ? 'ملغاة' : 'Cancelled', variant: 'neutral', icon: Ban };
     default:
-      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'outline' };
+      return { label: isAr ? 'غير معروف' : 'Unknown', variant: 'neutral', icon: HelpCircle };
   }
 }
 

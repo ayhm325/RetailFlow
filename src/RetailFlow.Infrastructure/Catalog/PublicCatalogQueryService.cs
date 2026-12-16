@@ -107,9 +107,17 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             products = products.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
-        var min = await products.Select(p => (decimal?)p.Price).MinAsync(cancellationToken) ?? 0m;
-        var max = await products.Select(p => (decimal?)p.Price).MaxAsync(cancellationToken) ?? 0m;
-        var inStock = await products.CountAsync(p => p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved, cancellationToken);
+        var simplePrices = products.Where(p => !p.HasVariants).Select(p => (decimal?)p.Price);
+        var variantPrices = products.Where(p => p.HasVariants)
+            .SelectMany(p => p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)));
+        var allPrices = simplePrices.Concat(variantPrices);
+        var min = await allPrices.MinAsync(cancellationToken) ?? 0m;
+        var max = await allPrices.MaxAsync(cancellationToken) ?? 0m;
+        var inStock = await products.CountAsync(
+            p => p.HasVariants
+                ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
+                : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved),
+            cancellationToken);
         var total = await products.CountAsync(cancellationToken);
 
         var manufacturerRows = await products
@@ -165,14 +173,29 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                     specification.ProductId == p.Id && (specification.Name.Contains(search) || specification.Value.Contains(search))));
         }
 
-        if (query.MinPrice.HasValue) productsQuery = productsQuery.Where(p => p.Price >= query.MinPrice.Value);
-        if (query.MaxPrice.HasValue) productsQuery = productsQuery.Where(p => p.Price <= query.MaxPrice.Value);
+        if (query.MinPrice.HasValue || query.MaxPrice.HasValue)
+        {
+            productsQuery = productsQuery.Where(p => p.HasVariants
+                ? p.Variants.Any(v => v.IsActive &&
+                    (!query.MinPrice.HasValue || (v.Price ?? p.Price) >= query.MinPrice.Value) &&
+                    (!query.MaxPrice.HasValue || (v.Price ?? p.Price) <= query.MaxPrice.Value))
+                : (!query.MinPrice.HasValue || p.Price >= query.MinPrice.Value) &&
+                  (!query.MaxPrice.HasValue || p.Price <= query.MaxPrice.Value));
+        }
         if (query.InStock.HasValue)
             productsQuery = query.InStock.Value
-                ? productsQuery.Where(p => p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved)
-                : productsQuery.Where(p => p.InventoryItem == null || p.InventoryItem.OnHand <= p.InventoryItem.Reserved);
-        if (query.OnSale == true) productsQuery = productsQuery.Where(p => p.CompareAtPrice != null && p.CompareAtPrice > p.Price);
-        if (query.OnSale == false) productsQuery = productsQuery.Where(p => p.CompareAtPrice == null);
+                ? productsQuery.Where(p => p.HasVariants
+                    ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
+                    : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved))
+                : productsQuery.Where(p => p.HasVariants
+                    ? !p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
+                    : !p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved));
+        if (query.OnSale == true) productsQuery = productsQuery.Where(p => p.HasVariants
+            ? p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue) && p.CompareAtPrice > p.Price
+            : p.CompareAtPrice != null && p.CompareAtPrice > p.Price);
+        if (query.OnSale == false) productsQuery = productsQuery.Where(p => p.HasVariants
+            ? !p.Variants.Any(v => v.IsActive) || p.Variants.Any(v => v.IsActive && v.Price.HasValue) || p.CompareAtPrice == null || p.CompareAtPrice <= p.Price
+            : p.CompareAtPrice == null);
         if (query.FeaturedOnly == true) productsQuery = productsQuery.Where(p => p.IsFeatured);
         if (!string.IsNullOrWhiteSpace(query.BrandSlug))
             productsQuery = productsQuery.Where(p => p.Brand != null && p.Brand.IsActive && p.Brand.Slug == query.BrandSlug);
@@ -188,12 +211,18 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         var totalCount = await productsQuery.CountAsync(cancellationToken);
         IOrderedQueryable<Product> orderedQuery = query.Sort switch
         {
-            CatalogSortOption.PriceAsc => productsQuery.OrderBy(p => p.Price).ThenBy(p => p.Id),
-            CatalogSortOption.PriceDesc => productsQuery.OrderByDescending(p => p.Price).ThenBy(p => p.Id),
+            CatalogSortOption.PriceAsc => productsQuery.OrderBy(p => p.HasVariants
+                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
+                : p.Price).ThenBy(p => p.Id),
+            CatalogSortOption.PriceDesc => productsQuery.OrderByDescending(p => p.HasVariants
+                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
+                : p.Price).ThenBy(p => p.Id),
             CatalogSortOption.NameAsc => productsQuery.OrderBy(p => p.Name).ThenBy(p => p.Id),
             CatalogSortOption.NameDesc => productsQuery.OrderByDescending(p => p.Name).ThenBy(p => p.Id),
-            CatalogSortOption.Discount => productsQuery.OrderByDescending(p => p.CompareAtPrice.HasValue
-                ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m).ThenBy(p => p.Id),
+            CatalogSortOption.Discount => productsQuery.OrderByDescending(p => p.HasVariants
+                ? (p.CompareAtPrice.HasValue && p.CompareAtPrice > p.Price && p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue)
+                    ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m)
+                : p.CompareAtPrice.HasValue ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m).ThenBy(p => p.Id),
             CatalogSortOption.Popular => productsQuery.OrderByDescending(p => _dbContext.OrderItems
                 .Where(item => item.StoreId == store.StoreId && item.ProductId == p.Id).Sum(item => (int?)item.Quantity) ?? 0)
                 .ThenByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id),
@@ -205,17 +234,28 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             ? []
             : await orderedQuery.Skip((int)skipLong).Take(query.PageSize)
                 .Select(p => new CatalogProductSummaryDto(
-                    p.Id, p.CategoryId, p.Category!.Name, p.Category.Slug, p.Name, p.Price,
+                    p.Id, p.CategoryId, p.Category!.Name, p.Category.Slug, p.Name,
+                    p.HasVariants
+                        ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
+                        : p.Price,
                     store.CurrencyCode,
                     p.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(i => i.ImageUrl).FirstOrDefault(),
-                    p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved,
+                    p.HasVariants
+                        ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
+                        : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved),
                     p.Brand != null && p.Brand.IsActive ? p.Brand.Name : null,
                     p.Brand != null && p.Brand.IsActive ? p.Brand.Slug : null,
-                    p.CompareAtPrice,
-                    p.CompareAtPrice.HasValue ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m : null,
+                    !p.HasVariants || (p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue))
+                        ? p.CompareAtPrice
+                        : null,
+                    (!p.HasVariants || (p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue))) &&
+                        p.CompareAtPrice.HasValue && p.CompareAtPrice > p.Price
+                        ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m
+                        : null,
                     p.CreatedAtUtc,
                     p.Description,
-                    p.IsFeatured))
+                    p.IsFeatured,
+                    p.HasVariants))
                 .ToListAsync(cancellationToken);
 
         var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)query.PageSize);
@@ -234,16 +274,21 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             .Select(p => new CatalogProductDetailsDto(
                 p.Id, p.CategoryId, p.Category!.Name, p.Category.Slug, p.Name, p.Description, p.Sku,
                 p.Price, store.CurrencyCode,
-                p.InventoryItem != null && p.InventoryItem.OnHand > p.InventoryItem.Reserved,
+                p.HasVariants
+                    ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
+                    : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved),
                 p.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
                     .Select(i => new CatalogProductImageDto(i.ImageUrl, i.AltText, i.SortOrder)).ToList(),
                 p.Brand != null && p.Brand.IsActive ? p.Brand.Name : null,
                 p.Brand != null && p.Brand.IsActive ? p.Brand.Slug : null,
                 p.CompareAtPrice,
-                p.CompareAtPrice.HasValue ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m : null,
+                p.CompareAtPrice.HasValue && p.CompareAtPrice > p.Price
+                    ? ((p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value) * 100m
+                    : null,
                 p.Warranty,
                 null,
-                p.IsFeatured))
+                p.IsFeatured,
+                p.HasVariants))
             .SingleOrDefaultAsync(cancellationToken);
         if (product is null) return null;
 
@@ -255,7 +300,70 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             .Select(group => new CatalogSpecificationGroupDto(group.Key,
                 group.Select(item => new CatalogSpecificationItemDto(item.Name, item.Value)).ToList()))
             .ToList();
-        return product with { SpecificationGroups = groups };
+
+        if (!product.HasVariants)
+        {
+            return product with { SpecificationGroups = groups };
+        }
+
+        var options = await _dbContext.ProductOptions.AsNoTracking()
+            .Where(o => o.StoreId == store.StoreId && o.ProductId == productId)
+            .OrderBy(o => o.SortOrder).ThenBy(o => o.Name)
+            .ToListAsync(cancellationToken);
+
+        var variants = await _dbContext.ProductVariants.AsNoTracking()
+            .Include(v => v.OptionValues)
+            .Include(v => v.InventoryItem)
+            .Where(v => v.StoreId == store.StoreId && v.ProductId == productId && v.IsActive)
+            .OrderBy(v => v.SortOrder).ThenBy(v => v.Id)
+            .ToListAsync(cancellationToken);
+
+        var optionById = options.ToDictionary(o => o.Id);
+        var publicVariants = variants.Select(v =>
+        {
+            var effectivePrice = v.ResolveEffectivePrice(product.Price);
+            var availableQty = v.InventoryItem is null ? 0 : Math.Max(0, v.InventoryItem.OnHand - v.InventoryItem.Reserved);
+            var mappedValues = v.OptionValues
+                .OrderBy(ov => optionById.TryGetValue(ov.OptionId, out var opt) ? opt.SortOrder : int.MaxValue)
+                .Select(ov => new MerchantProductVariantOptionValueDto(
+                    ov.OptionId,
+                    optionById.TryGetValue(ov.OptionId, out var opt) ? opt.Name : string.Empty,
+                    ov.Value))
+                .ToList();
+
+            return new PublicProductVariantDto(
+                v.Id,
+                v.Sku,
+                v.CombinationKey,
+                v.OptionSummary,
+                effectivePrice,
+                v.Price is null && product.RegularPrice.HasValue && product.RegularPrice.Value > effectivePrice
+                    ? product.RegularPrice.Value
+                    : null,
+                v.IsActive,
+                availableQty > 0,
+                availableQty,
+                mappedValues);
+        }).ToList();
+
+        var publicOptions = options.Select(o =>
+        {
+            var values = variants
+                .SelectMany(v => v.OptionValues.Where(ov => ov.OptionId == o.Id).Select(ov => ov.Value))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return new PublicProductOptionDto(o.Id, o.Name, o.SortOrder, values);
+        }).ToList();
+
+        return product with
+        {
+            Price = publicVariants.Count > 0 ? publicVariants.Min(v => v.Price) : product.Price,
+            RegularPrice = null,
+            DiscountPercent = null,
+            SpecificationGroups = groups,
+            Options = publicOptions,
+            Variants = publicVariants
+        };
     }
 
     private async Task<IQueryable<Product>> BuildBaseQueryAsync(StoreRequestContext store, CancellationToken cancellationToken)

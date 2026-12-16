@@ -3,9 +3,9 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
-## Current source archive delta — 2026-12-09
+## Current codebase reconciliation — 2026-12-16
 
-Source changes now protect detailed Health checks with PlatformAdmin MFA, throttle public readiness probes, implement strict RFC 9110 `If-Match` evaluation on mutable resources, and extend SAST/SBOM/dependency audit to `web/`. Existing coverage for BOLA/BFLA/BOPLA and browser session behavior remains partial until every route and nested object is tested. Tests/workflows in this archive have not been run in the review environment. This is not an ASVS verification or certification. See [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+Since the `2026-12-04` snapshot below, the codebase now includes: `MerchantOwner` mandatory TOTP MFA, MFA-protected `/health/ready/details`, strict RFC 9110 `If-Match`, `web/` CodeQL + CycloneDX SBOM + `npm audit`, Login-CSRF `IsSameOriginIfPresent` on all unsafe routes (`AnonymousAuthCsrfAndContentTypeTests`), nested BOLA/BFLA/BOPLA route matrix (`RouteAuthorizationMatrixTests`), distributed `GlobalLimiter` via `RedisHttpPartitionRateLimiter` + HMAC-hashed IP keys, `Clear-Site-Data: "cookies", "storage"` on logout (`CookieSecurityHardeningTests`), and `OpenApiContractInventoryTests`. See [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) and [Security-Test-Matrix.md](./Security-Test-Matrix.md).
 
 ---
 

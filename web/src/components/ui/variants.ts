@@ -44,6 +44,8 @@ export const badgeVariants = cva(
         warning: "bg-warn-bg text-warn-ink border-warn-ink/25",
         destructive: "bg-destructive text-destructive-foreground",
         outline: "border-input bg-card text-foreground",
+        info: "border-[color:color-mix(in_srgb,var(--info-ink,_#234d6e)_22%,transparent)] bg-[var(--info-bg,#e8f0f6)] text-[var(--info-ink,#234d6e)]",
+        neutral: "border-[color:color-mix(in_srgb,var(--neu-ink,_#4c3834)_20%,transparent)] bg-[var(--neu-bg,#eee8df)] text-[var(--neu-ink,#4c3834)]",
       },
     },
     defaultVariants: {

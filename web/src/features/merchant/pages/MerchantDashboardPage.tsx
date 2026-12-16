@@ -1,4 +1,19 @@
-import { BadgeCheck, FolderTree, Home, MapPin, Package, Settings, ShoppingCart, ShieldAlert } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BadgeCheck,
+  ChevronRight,
+  FolderTree,
+  History,
+  Home,
+  MapPin,
+  Package,
+  Settings,
+  ShoppingCart,
+  ShieldAlert,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { Direction } from 'radix-ui';
 import type { StoreAuthStatus } from '@/state/store-session';
 import {
   AppRole,
@@ -8,11 +23,14 @@ import {
 import { MerchantCategoriesSection } from '@/features/merchant/components/MerchantCategoriesSection';
 import { MerchantBrandsSection } from '@/features/merchant/components/MerchantBrandsSection';
 import { MerchantDeliveryZonesSection } from '@/features/merchant/components/MerchantDeliveryZonesSection';
+import { MerchantInventoryMovementsSection } from '@/features/merchant/components/MerchantInventoryMovementsSection';
+import { MerchantCustomersSection } from '@/features/merchant/components/MerchantCustomersSection';
 import { MerchantOrdersSection } from '@/features/merchant/components/MerchantOrdersSection';
 import { MerchantOverviewSection } from '@/features/merchant/components/MerchantOverviewSection';
 import { MerchantProductsSection } from '@/features/merchant/components/MerchantProductsSection';
 import { MerchantSettingsSection } from '@/features/merchant/components/MerchantSettingsSection';
 import { MerchantSidebar, type MerchantNavItem } from '@/features/merchant/components/navigation/MerchantSidebar';
+import { MerchantEmptyState } from '@/features/merchant/components/shared/MerchantEmptyState';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -21,7 +39,9 @@ import { useAppPreferences } from '@/lib/app-preferences';
 export type MerchantSectionId =
   | 'overview'
   | 'orders'
+  | 'customers'
   | 'products'
+  | 'inventory-movements'
   | 'categories'
   | 'brands'
   | 'zones'
@@ -30,16 +50,18 @@ export type MerchantSectionId =
 const VALID_SECTIONS = new Set<MerchantSectionId>([
   'overview',
   'orders',
+  'customers',
   'products',
+  'inventory-movements',
   'categories',
   'brands',
   'zones',
   'settings',
 ]);
 
-function normalizeSection(raw: string): MerchantSectionId {
+function resolveMerchantSection(raw: string): MerchantSectionId | null {
   const clean = raw.trim().toLowerCase() as MerchantSectionId;
-  return VALID_SECTIONS.has(clean) ? clean : 'overview';
+  return VALID_SECTIONS.has(clean) ? clean : null;
 }
 
 export interface MerchantDashboardPageProps {
@@ -200,23 +222,29 @@ export function MerchantDashboardPage({
     );
   }
 
-  const activeSection = normalizeSection(section);
+  const activeSection = resolveMerchantSection(section);
   const base = `/s/${encodeURIComponent(slug)}/merchant`;
+
+  const storeDisplayName = store?.storeName ?? slug;
+
   const navItems: MerchantNavItem[] = [
     {
       id: 'overview',
+      sectionLabel: isAr ? 'مساحة العمل' : 'Workspace',
       label: isAr ? 'نظرة عامة' : 'Overview',
       href: `${base}/overview`,
       icon: Home,
     },
     {
       id: 'orders',
+      sectionLabel: isAr ? 'المبيعات' : 'Sales',
       label: isAr ? 'الطلبات' : 'Orders',
       href: `${base}/orders`,
       icon: ShoppingCart,
     },
     {
       id: 'products',
+      sectionLabel: isAr ? 'الكتالوج' : 'Catalog',
       label: isAr ? 'المنتجات' : 'Products',
       href: `${base}/products`,
       icon: Package,
@@ -234,25 +262,49 @@ export function MerchantDashboardPage({
       icon: BadgeCheck,
     },
     {
+      id: 'inventory-movements',
+      sectionLabel: isAr ? 'المخزون' : 'Inventory',
+      label: isAr ? 'حركات المخزون' : 'Inventory Movements',
+      href: `${base}/inventory-movements`,
+      icon: History,
+    },
+    {
+      id: 'customers',
+      sectionLabel: isAr ? 'العملاء' : 'Customers',
+      label: isAr ? 'العملاء' : 'Customers',
+      href: `${base}/customers`,
+      icon: Users,
+    },
+    {
       id: 'zones',
+      sectionLabel: isAr ? 'التوصيل' : 'Delivery',
       label: isAr ? 'مناطق التوصيل' : 'Delivery Zones',
       href: `${base}/zones`,
       icon: MapPin,
     },
     {
       id: 'settings',
+      sectionLabel: isAr ? 'إدارة المتجر' : 'Store Management',
       label: isAr ? 'إعدادات المتجر' : 'Store Settings',
       href: `${base}/settings`,
       icon: Settings,
     },
   ];
 
+  const activeNavItem = activeSection
+    ? navItems.find(item => item.id === activeSection) ?? null
+    : null;
+
   return (
-    <div className="rf-merchant-shell mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7">
+    <Direction.Provider dir={isAr ? 'rtl' : 'ltr'}>
+      <div
+        data-density="editorial"
+        className="rf-merchant-shell mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7"
+      >
       <MerchantSidebar
-        brandName={store?.storeName ?? slug}
+        brandName={storeDisplayName}
         items={navItems}
-        activePath={`${base}/${activeSection}`}
+        activePath={activeSection ? `${base}/${activeSection}` : ''}
         onNavigate={onNavigate}
         labels={{
           navAriaLabel: isAr ? 'تنقل لوحة التاجر' : 'Merchant Navigation',
@@ -261,9 +313,78 @@ export function MerchantDashboardPage({
           openMobileMenu: isAr ? 'فتح قائمة التاجر' : 'Open merchant menu',
           closeMobileMenu: isAr ? 'إغلاق قائمة التاجر' : 'Close merchant menu',
         }}
+        footerCard={
+          <div className="rf-sidebar-promo space-y-2.5 text-start">
+            <div className="flex items-center gap-2 text-[var(--merchant-warning)]">
+              <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+              <span className="text-xs font-bold tracking-wide">
+                {isAr ? 'واجهة المتجر المباشرة' : 'Live Storefront'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {isAr
+                ? 'عاين متجرك كما يراه العملاء وتأكد من جاهزية الطلبات والتوصيل.'
+                : 'Preview your live storefront and verify catalog & delivery readiness.'}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-full justify-between"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+            >
+              <span>{isAr ? 'فتح المتجر' : 'Open Storefront'}</span>
+              <ArrowUpRight className="size-3.5 rtl:-scale-x-100" aria-hidden="true" />
+            </Button>
+          </div>
+        }
       />
 
-      <main className="rf-merchant-main min-w-0 flex-1 space-y-6">
+      <main className="rf-merchant-main min-w-0 flex-1 space-y-4">
+        <nav
+          aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
+          className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+        >
+          <a
+            href={`/s/${encodeURIComponent(slug)}`}
+            onClick={e => {
+              e.preventDefault();
+              onNavigate(`/s/${encodeURIComponent(slug)}`);
+            }}
+            className="hover:text-foreground transition-colors"
+          >
+            <bdi dir="auto">{storeDisplayName}</bdi>
+          </a>
+          <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
+          <a
+            href={`${base}/overview`}
+            onClick={e => {
+              e.preventDefault();
+              onNavigate(`${base}/overview`);
+            }}
+            className="hover:text-foreground transition-colors"
+          >
+            {isAr ? 'لوحة التاجر' : 'Merchant'}
+          </a>
+          <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
+          <span className="font-semibold text-foreground" aria-current="location">
+            {activeNavItem ? activeNavItem.label : (isAr ? 'قسم غير موجود' : 'Section Not Found')}
+          </span>
+        </nav>
+        {activeSection === null && (
+          <MerchantEmptyState
+            icon={ShieldAlert}
+            title={isAr ? 'الصفحة المطلوبة غير موجودة في لوحة التاجر' : 'Merchant section not found'}
+            description={
+              isAr
+                ? 'تحقق من الرابط أو ارجع إلى نظرة عامة على المتجر.'
+                : 'Check the URL or return to your store overview.'
+            }
+            primaryAction={{
+              label: isAr ? 'العودة إلى نظرة عامة' : 'Back to Overview',
+              onClick: () => onNavigate(`${base}/overview`),
+            }}
+          />
+        )}
         {activeSection === 'overview' && (
           <MerchantOverviewSection
             key={`overview:${slug}`}
@@ -281,11 +402,27 @@ export function MerchantDashboardPage({
           />
         )}
 
+        {activeSection === 'customers' && (
+          <MerchantCustomersSection
+            key={`customers:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
         {activeSection === 'products' && (
           <MerchantProductsSection
             key={`products:${slug}`}
             slug={slug}
             store={store}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'inventory-movements' && (
+          <MerchantInventoryMovementsSection
+            key={`inventory-movements:${slug}`}
+            slug={slug}
             onNavigate={onNavigate}
           />
         )}
@@ -299,7 +436,7 @@ export function MerchantDashboardPage({
         )}
 
         {activeSection === 'brands' && (
-          <MerchantBrandsSection key={`brands:${slug}`} slug={slug} />
+          <MerchantBrandsSection key={`brands:${slug}`} slug={slug} onNavigate={onNavigate} />
         )}
 
         {activeSection === 'zones' && (
@@ -322,5 +459,6 @@ export function MerchantDashboardPage({
         )}
       </main>
     </div>
+    </Direction.Provider>
   );
 }

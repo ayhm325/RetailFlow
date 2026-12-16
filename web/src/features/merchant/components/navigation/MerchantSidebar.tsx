@@ -1,6 +1,6 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Menu, X, type LucideIcon } from 'lucide-react'
-import { Dialog, Tooltip } from 'radix-ui'
+import { Dialog, Direction, Tooltip } from 'radix-ui'
 import './MerchantSidebar.css'
 
 export interface MerchantNavChild {
@@ -14,6 +14,8 @@ export interface MerchantNavItem {
   label: string
   icon: LucideIcon
   href?: string
+  badge?: number
+  sectionLabel?: string
   children?: MerchantNavChild[]
   anchorBottom?: boolean
 }
@@ -34,6 +36,7 @@ export interface MerchantSidebarProps {
   onNavigate?: (href: string) => void
   floating?: boolean
   defaultCollapsed?: boolean
+  footerCard?: ReactNode
 }
 
 interface NavGroupProps {
@@ -57,6 +60,7 @@ function SidebarItem({
   const listRef = useRef<HTMLUListElement | null>(null)
   const [height, setHeight] = useState(0)
   const [tooltipOpen, setTooltipOpen] = useState(false)
+  const dir = Direction.useDirection()
   const Icon = item.icon
 
   const hasChildren = Boolean(item.children && item.children.length > 0)
@@ -104,6 +108,9 @@ function SidebarItem({
     >
       <Icon size={18} aria-hidden="true" />
       <span className="rf-sidebar-label">{item.label}</span>
+      {typeof item.badge === 'number' && item.badge > 0 && (
+        <span className="rf-sidebar-badge">{item.badge > 99 ? '99+' : item.badge}</span>
+      )}
     </a>
   )
 
@@ -116,14 +123,9 @@ function SidebarItem({
         <Tooltip.Trigger asChild>{control}</Tooltip.Trigger>
         <Tooltip.Portal>
           <Tooltip.Content
-            side={
-              typeof document !== 'undefined' &&
-              document.documentElement.dir === 'rtl'
-                ? 'left'
-                : 'right'
-            }
+            side={dir === 'rtl' ? 'left' : 'right'}
             sideOffset={10}
-            className="z-50 rounded-[var(--radius-control)] bg-foreground px-2.5 py-1 text-xs font-medium text-card shadow-md"
+            className="rf-merchant-portal z-50 rounded-[var(--radius-control)] bg-foreground px-2.5 py-1 text-xs font-medium text-card shadow-md"
           >
             {item.label}
           </Tooltip.Content>
@@ -181,6 +183,7 @@ export function MerchantSidebar({
   onNavigate,
   floating = false,
   defaultCollapsed = false,
+  footerCard,
 }: MerchantSidebarProps) {
   const activeGroup = items.find(item =>
     item.children?.some(child => child.href === activePath)
@@ -238,6 +241,7 @@ export function MerchantSidebar({
             type="button"
             className="rf-sidebar-toggle"
             onClick={() => setIsCollapsed(prev => !prev)}
+            aria-expanded={!collapsed}
             aria-label={collapsed ? labels.expandSidebar : labels.collapseSidebar}
             title={collapsed ? labels.expandSidebar : labels.collapseSidebar}
           >
@@ -248,19 +252,33 @@ export function MerchantSidebar({
 
       <nav className="rf-sidebar-nav" aria-label={labels.navAriaLabel}>
         <ul className="rf-sidebar-list">
-          {items.map(item => (
-            <SidebarItem
-              key={item.id}
-              item={item}
-              isOpen={manualOpenId === item.id && !collapsed}
-              isCollapsed={collapsed}
-              activePath={activePath}
-              onToggleGroup={() => handleToggleGroup(item)}
-              onSelectLink={handleSelectLink}
-            />
+          {items.map((item, index) => (
+            <Fragment key={item.id}>
+              {item.sectionLabel && (
+                <li
+                  aria-hidden={collapsed ? true : undefined}
+                  className={
+                    collapsed
+                      ? 'rf-sidebar-divider'
+                      : `rf-sidebar-section-label${index === 0 ? ' is-first' : ''}`
+                  }
+                >
+                  {!collapsed ? item.sectionLabel : null}
+                </li>
+              )}
+              <SidebarItem
+                item={item}
+                isOpen={manualOpenId === item.id && !collapsed}
+                isCollapsed={collapsed}
+                activePath={activePath}
+                onToggleGroup={() => handleToggleGroup(item)}
+                onSelectLink={handleSelectLink}
+              />
+            </Fragment>
           ))}
         </ul>
       </nav>
+      {!collapsed && footerCard}
     </aside>
   )
 
@@ -277,7 +295,7 @@ export function MerchantSidebar({
               id="mobileSidebarTrigger"
               type="button"
               className="rf-sidebar-mobile-trigger"
-              aria-label={labels.openMobileMenu}
+              aria-label={`${labels.navAriaLabel} (${labels.openMobileMenu})`}
             >
               <Menu size={18} aria-hidden="true" />
               <span>{labels.navAriaLabel}</span>
@@ -286,7 +304,7 @@ export function MerchantSidebar({
           <Dialog.Portal>
             <Dialog.Overlay className="rf-drawer-overlay" />
             <Dialog.Content
-              className="rf-drawer-content"
+              className="rf-drawer-content rf-merchant-portal"
               aria-label={labels.navAriaLabel}
             >
               <Dialog.Title className="sr-only">{labels.navAriaLabel}</Dialog.Title>

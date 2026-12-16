@@ -52,16 +52,19 @@ public sealed class CartItem
 
     public Guid ProductId { get; private set; }
 
+    public Guid? VariantId { get; private set; }
+
     public int Quantity { get; private set; }
 
     public byte[] RowVersion { get; private set; } = [];
 
-    public static CartItem Create(Guid id, Guid storeId, Guid cartId, Guid productId, int quantity)
+    public static CartItem Create(Guid id, Guid storeId, Guid cartId, Guid productId, int quantity, Guid? variantId = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("CartItem id cannot be empty.", nameof(id));
         if (storeId == Guid.Empty) throw new ArgumentException("StoreId cannot be empty.", nameof(storeId));
         if (cartId == Guid.Empty) throw new ArgumentException("CartId cannot be empty.", nameof(cartId));
         if (productId == Guid.Empty) throw new ArgumentException("ProductId cannot be empty.", nameof(productId));
+        if (variantId == Guid.Empty) throw new ArgumentException("VariantId cannot be empty Guid.", nameof(variantId));
         if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be positive.");
 
         return new CartItem
@@ -70,6 +73,7 @@ public sealed class CartItem
             StoreId = storeId,
             CartId = cartId,
             ProductId = productId,
+            VariantId = variantId,
             Quantity = quantity
         };
     }

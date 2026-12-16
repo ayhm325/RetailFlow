@@ -78,6 +78,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
   test('persists language preference across reloads and toggles RTL/LTR cleanly', async ({ page }) => {
     // Cold first Storefront load + reload + two #btnLang clicks under CPU SwiftShader WebGL takes ~33s on 2-vCPU CI.
     test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/s/${STORE_SLUG}`);
@@ -110,6 +111,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     page,
   }) => {
     test.setTimeout(150_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const monitors = await attachRuntimeMonitors(page);
     const viewports = [
       { name: 'desktop', width: 1440, height: 900 },
@@ -143,6 +145,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
 
   test('supports keyboard-only dialog open/Escape focus-return and catalog sort on Storefront', async ({ page }) => {
     test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/s/${STORE_SLUG}`);
@@ -174,6 +177,7 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     page,
   }) => {
     test.setTimeout(300_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const monitors = await attachRuntimeMonitors(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -194,7 +198,12 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     const addButton = page.getByRole('button', { name: /أضف للسلة|Add to cart/i }).first();
     await expect(addButton).toBeVisible();
     await Promise.all([
-      page.waitForResponse(r => r.url().includes('/cart/items') && r.request().method() === 'PUT' && r.ok()),
+      page.waitForResponse(
+        r =>
+          ((r.url().includes('/cart/items/add') && r.request().method() === 'POST') ||
+            (r.url().includes('/cart/items') && r.request().method() === 'PUT')) &&
+          r.ok(),
+      ),
       addButton.click(),
     ]);
 

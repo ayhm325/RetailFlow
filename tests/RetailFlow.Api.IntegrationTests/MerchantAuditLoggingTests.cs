@@ -134,15 +134,29 @@ public sealed class MerchantAuditLoggingTests : IClassFixture<CatalogSqlTestFixt
                 new LoginCommand(merchantEmail, merchantPass));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
 
-            using var brandingResp = await merchantClient.PutAsJsonAsync(
-                $"/api/stores/{store.Slug}/merchant/branding",
-                new UpdateStoreBrandingCommand("Audit Shop Updated", null, "#112233", "audit@retailflow.test", null));
-            Assert.Equal(HttpStatusCode.NoContent, brandingResp.StatusCode);
+            var initialSettings = await merchantClient.GetFromJsonAsync<MerchantStoreSettingsDto>(
+                $"/api/stores/{store.Slug}/merchant/settings");
+            Assert.NotNull(initialSettings);
 
-            using var addressesResp = await merchantClient.PutAsJsonAsync(
-                $"/api/stores/{store.Slug}/merchant/addresses",
-                new UpdateStoreAddressesCommand("Amman Street 1", "Amman Warehouse 1"));
-            Assert.Equal(HttpStatusCode.NoContent, addressesResp.StatusCode);
+            using var brandingReq = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{store.Slug}/merchant/branding")
+            {
+                Content = JsonContent.Create(new UpdateStoreBrandingCommand("Audit Shop Updated", null, "#112233", "audit@retailflow.test", null))
+            };
+            brandingReq.Headers.TryAddWithoutValidation("If-Match", $"\"{initialSettings!.StoreVersion}\"");
+            using var brandingResp = await merchantClient.SendAsync(brandingReq);
+            Assert.Equal(HttpStatusCode.OK, brandingResp.StatusCode);
+
+            using var addressesReq = new HttpRequestMessage(
+                HttpMethod.Put,
+                $"/api/stores/{store.Slug}/merchant/addresses")
+            {
+                Content = JsonContent.Create(new UpdateStoreAddressesCommand("Amman Street 1", "Amman Warehouse 1"))
+            };
+            addressesReq.Headers.TryAddWithoutValidation("If-Match", $"\"{initialSettings.SettingsVersion}\"");
+            using var addressesResp = await merchantClient.SendAsync(addressesReq);
+            Assert.Equal(HttpStatusCode.OK, addressesResp.StatusCode);
 
             using var createZoneResp = await merchantClient.PostAsJsonAsync(
                 $"/api/stores/{store.Slug}/merchant/delivery-zones",

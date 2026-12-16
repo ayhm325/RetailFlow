@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   Circle,
   MapPin,
   Palette,
+  RefreshCw,
   RotateCcw,
   Settings,
   Store,
@@ -13,7 +14,9 @@ import {
 import type { ApiError } from '@/api/client';
 import {
   ProductStatus,
+  StoreType,
   type MerchantDeliveryZoneDto,
+  type MerchantStoreSettingsDto,
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
@@ -34,7 +37,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
-import { isAbortError, toApiError } from './merchant-labels';
+import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
+import { ConcurrencyConflictBanner, OperationNoticeBanner, SectionErrorState } from './MerchantFeedbackBanners';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
 interface MerchantSettingsSectionProps {
   slug: string;
@@ -42,8 +47,6 @@ interface MerchantSettingsSectionProps {
   onRefreshStore?: () => void;
   onNavigate: (to: string) => void;
 }
-
-const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function MerchantSettingsSection({
   slug,
@@ -54,20 +57,30 @@ export function MerchantSettingsSection({
   const { isAr, locale } = useAppPreferences();
   const [zones, setZones] = useState<MerchantDeliveryZoneDto[]>([]);
   const [publishedCount, setPublishedCount] = useState<number | null>(null);
+  const [serverSettings, setServerSettings] = useState<MerchantStoreSettingsDto | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [settledKey, setSettledKey] = useState('');
+  const [zonesLoadError, setZonesLoadError] = useState<ApiError | null>(null);
+  const [productsLoadError, setProductsLoadError] = useState<ApiError | null>(null);
+  const [settingsLoadError, setSettingsLoadError] = useState<ApiError | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [conflictError, setConflictError] = useState<ApiError | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const queryKey = `${slug}:${reloadTick}`;
+  const loading = settledKey !== queryKey;
 
   // Branding state
   const [name, setName] = useState(store?.storeName ?? '');
   const [logoUrl, setLogoUrl] = useState(store?.logoUrl ?? '');
   const [logoFailed, setLogoFailed] = useState(false);
-  const [primaryColor, setPrimaryColor] = useState(store?.primaryColor ?? '');
   const [contactEmail, setContactEmail] = useState(store?.contactEmail ?? '');
   const [contactPhone, setContactPhone] = useState(store?.contactPhone ?? '');
   const [brandingValidation, setBrandingValidation] = useState<string | null>(null);
   const [savingBranding, setSavingBranding] = useState(false);
 
   // Addresses state
+  const isOnlineOnly = (serverSettings?.storeType ?? store?.storeType) === StoreType.OnlineOnly;
   const [publicAddress, setPublicAddress] = useState(store?.publicAddress ?? '');
   const [fulfillmentAddress, setFulfillmentAddress] = useState('');
   const [savingAddresses, setSavingAddresses] = useState(false);
@@ -90,42 +103,109 @@ export function MerchantSettingsSection({
   );
   const [savingBadgePolicy, setSavingBadgePolicy] = useState(false);
 
+  // Inventory policy state
+  const [lowStockThreshold, setLowStockThreshold] = useState('5');
+  const [savedLowStockThreshold, setSavedLowStockThreshold] = useState(5);
+  const [savingInventoryPolicy, setSavingInventoryPolicy] = useState(false);
+
+  const reloadSettings = useCallback(() => {
+    setConflictError(null);
+    setReloadTick(t => t + 1);
+  }, []);
+
   useEffect(() => {
+    let ignore = false;
     const controller = new AbortController();
-    Promise.all([
+
+    Promise.allSettled([
       merchantApi.getDeliveryZones(slug, controller.signal),
       merchantApi.getProducts(slug, ProductStatus.Published, 1, 1, controller.signal),
+      typeof merchantApi.getSettings === 'function'
+        ? merchantApi.getSettings(slug, controller.signal)
+        : Promise.resolve(null),
     ])
-      .then(([zoneRes, prodRes]) => {
-        if (controller.signal.aborted) return;
-        setZones(zoneRes);
-        setPublishedCount(prodRes.totalCount);
+      .then(([zoneResult, productsResult, settingsResult]) => {
+        if (ignore || controller.signal.aborted) return;
+        if (zoneResult.status === 'fulfilled') {
+          setZones(zoneResult.value);
+          setZonesLoadError(null);
+        } else {
+          setZonesLoadError(toApiError(zoneResult.reason, isAr ? 'تعذر تحميل مناطق التوصيل.' : 'Failed to load delivery zones.'));
+        }
+        if (productsResult.status === 'fulfilled') {
+          setPublishedCount(productsResult.value.totalCount);
+          setProductsLoadError(null);
+        } else {
+          setProductsLoadError(toApiError(productsResult.reason, isAr ? 'تعذر تحميل عدد المنتجات المنشورة.' : 'Failed to load published product count.'));
+        }
+        if (settingsResult.status === 'fulfilled' && settingsResult.value) {
+          const settingsRes = settingsResult.value;
+          setSettingsLoadError(null);
+          setServerSettings(prev => {
+            const isFirstLoad = prev === null;
+            if (isFirstLoad || name === (prev.storeName ?? '')) setName(settingsRes.storeName);
+            if (isFirstLoad || logoUrl === (prev.logoUrl ?? '')) setLogoUrl(settingsRes.logoUrl ?? '');
+            if (isFirstLoad || contactEmail === (prev.contactEmail ?? '')) setContactEmail(settingsRes.contactEmail ?? '');
+            if (isFirstLoad || contactPhone === (prev.contactPhone ?? '')) setContactPhone(settingsRes.contactPhone ?? '');
+            if (isFirstLoad || publicAddress === (prev.publicAddress ?? '')) setPublicAddress(settingsRes.publicAddress ?? '');
+            if (isFirstLoad || fulfillmentAddress === (prev.fulfillmentAddress ?? '')) setFulfillmentAddress(settingsRes.fulfillmentAddress ?? '');
+            if (isFirstLoad || deliveryEnabled === (prev.deliveryEnabled ? 'true' : 'false')) {
+              setDeliveryEnabled(settingsRes.deliveryEnabled ? 'true' : 'false');
+            }
+            if (isFirstLoad || pickupEnabled === (prev.pickupEnabled ? 'true' : 'false')) {
+              setPickupEnabled(settingsRes.pickupEnabled ? 'true' : 'false');
+            }
+            if (isFirstLoad || newProductBadgeDays === String(prev.newProductBadgeDays)) {
+              setNewProductBadgeDays(String(settingsRes.newProductBadgeDays));
+            }
+            if (isFirstLoad || minDiscountBadgePercent === String(prev.minDiscountBadgePercent)) {
+              setMinDiscountBadgePercent(String(settingsRes.minDiscountBadgePercent));
+            }
+            if (isFirstLoad || lowStockThreshold === String(prev.lowStockThreshold)) {
+              setLowStockThreshold(String(settingsRes.lowStockThreshold));
+            }
+            setSavedLowStockThreshold(settingsRes.lowStockThreshold);
+            return settingsRes;
+          });
+        } else {
+          setServerSettings(null);
+          setSettingsLoadError(settingsResult.status === 'rejected'
+            ? toApiError(settingsResult.reason, isAr ? 'تعذر تحميل إعدادات المتجر.' : 'Failed to load store settings.')
+            : toApiError(new Error('Store settings unavailable.'), isAr ? 'إعدادات المتجر غير متاحة.' : 'Store settings are unavailable.'));
+        }
+        setSettledKey(queryKey);
       })
       .catch(err => {
-        if (!isAbortError(err) && !controller.signal.aborted) {
-          setError(toApiError(err, 'Failed to load store readiness data.'));
-        }
+        if (ignore || controller.signal.aborted || isAbortError(err)) return;
+        setSettingsLoadError(toApiError(err, isAr ? 'تعذر تحميل إعدادات المتجر.' : 'Failed to load store settings.'));
+        setSettledKey(queryKey);
       });
-    return () => controller.abort();
-  }, [slug]);
+    return () => {
+      ignore = true;
+      controller.abort();
+    };
+    // Intentionally sync on slug/queryKey only; dirty checks compare against prev serverSettings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, queryKey]);
 
   const enabledZonesCount = zones.filter(z => z.isEnabled).length;
   const isDeliveryOn = deliveryEnabled === 'true';
   const isPickupOn = pickupEnabled === 'true';
 
+  const baseBranding = serverSettings ?? store;
   const brandingDirty =
-    name !== (store?.storeName ?? '') ||
-    logoUrl !== (store?.logoUrl ?? '') ||
-    primaryColor !== (store?.primaryColor ?? '') ||
-    contactEmail !== (store?.contactEmail ?? '') ||
-    contactPhone !== (store?.contactPhone ?? '');
+    name !== (baseBranding?.storeName ?? '') ||
+    logoUrl !== (baseBranding?.logoUrl ?? '') ||
+    contactEmail !== (baseBranding?.contactEmail ?? '') ||
+    contactPhone !== (baseBranding?.contactPhone ?? '');
 
   const addressesDirty =
-    publicAddress !== (store?.publicAddress ?? '') || fulfillmentAddress.trim().length > 0;
+    publicAddress !== (serverSettings?.publicAddress ?? store?.publicAddress ?? '') ||
+    fulfillmentAddress !== (serverSettings?.fulfillmentAddress ?? '');
 
   const fulfillmentDirty =
-    isDeliveryOn !== Boolean(store?.deliveryEnabled) ||
-    isPickupOn !== Boolean(store?.pickupEnabled);
+    isDeliveryOn !== Boolean(serverSettings?.deliveryEnabled ?? store?.deliveryEnabled) ||
+    isPickupOn !== Boolean(serverSettings?.pickupEnabled ?? store?.pickupEnabled);
 
   const parsedNewDays = Number.parseInt(newProductBadgeDays, 10);
   const parsedMinDiscount = Number.parseInt(minDiscountBadgePercent, 10);
@@ -137,27 +217,33 @@ export function MerchantSettingsSection({
     parsedMinDiscount >= 0 &&
     parsedMinDiscount <= 90;
   const badgePolicyDirty =
-    parsedNewDays !== (store?.newProductBadgeDays ?? 14) ||
-    parsedMinDiscount !== (store?.minDiscountBadgePercent ?? 5);
+    parsedNewDays !== (serverSettings?.newProductBadgeDays ?? store?.newProductBadgeDays ?? 14) ||
+    parsedMinDiscount !== (serverSettings?.minDiscountBadgePercent ?? store?.minDiscountBadgePercent ?? 5);
+
+  const parsedLowStockThreshold = Number.parseInt(lowStockThreshold, 10);
+  const inventoryPolicyValid =
+    Number.isInteger(parsedLowStockThreshold) &&
+    parsedLowStockThreshold >= 0 &&
+    parsedLowStockThreshold <= 1000;
+  const inventoryPolicyDirty = parsedLowStockThreshold !== savedLowStockThreshold;
 
   const resetBranding = () => {
-    setName(store?.storeName ?? '');
-    setLogoUrl(store?.logoUrl ?? '');
+    setName(serverSettings?.storeName ?? store?.storeName ?? '');
+    setLogoUrl(serverSettings?.logoUrl ?? store?.logoUrl ?? '');
     setLogoFailed(false);
-    setPrimaryColor(store?.primaryColor ?? '');
-    setContactEmail(store?.contactEmail ?? '');
-    setContactPhone(store?.contactPhone ?? '');
+    setContactEmail(serverSettings?.contactEmail ?? store?.contactEmail ?? '');
+    setContactPhone(serverSettings?.contactPhone ?? store?.contactPhone ?? '');
     setBrandingValidation(null);
   };
 
   const resetAddresses = () => {
-    setPublicAddress(store?.publicAddress ?? '');
-    setFulfillmentAddress('');
+    setPublicAddress(serverSettings?.publicAddress ?? store?.publicAddress ?? '');
+    setFulfillmentAddress(serverSettings?.fulfillmentAddress ?? '');
   };
 
   const resetFulfillment = () => {
-    setDeliveryEnabled(store?.deliveryEnabled ? 'true' : 'false');
-    setPickupEnabled(store?.pickupEnabled ? 'true' : 'false');
+    setDeliveryEnabled((serverSettings?.deliveryEnabled ?? store?.deliveryEnabled) ? 'true' : 'false');
+    setPickupEnabled((serverSettings?.pickupEnabled ?? store?.pickupEnabled) ? 'true' : 'false');
   };
 
   const checklistItems = [
@@ -245,18 +331,10 @@ export function MerchantSettingsSection({
 
   const handleSaveBranding = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.storeVersion) { setError(toApiError(new Error('Store version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     setBrandingValidation(null);
     if (!name.trim()) {
       setBrandingValidation(isAr ? 'اسم المتجر مطلوب.' : 'Store name is required.');
-      return;
-    }
-    const trimmedColor = primaryColor.trim();
-    if (trimmedColor && !HEX_COLOR_RE.test(trimmedColor)) {
-      setBrandingValidation(
-        isAr
-          ? 'صيغة اللون الأساسي يجب أن تكون #RRGGBB (مثل #5B213A).'
-          : 'Primary color must be a 6-digit hex code like #5B213A.'
-      );
       return;
     }
     const trimmedLogo = logoUrl.trim();
@@ -271,19 +349,29 @@ export function MerchantSettingsSection({
 
     setSavingBranding(true);
     setError(null);
+    setConflictError(null);
     setFeedback(null);
     try {
-      await merchantApi.updateBranding(slug, {
-        name: name.trim(),
-        logoUrl: trimmedLogo || null,
-        primaryColor: trimmedColor || null,
-        contactEmail: contactEmail.trim() || null,
-        contactPhone: contactPhone.trim() || null,
-      });
+      const updated = await merchantApi.updateBranding(
+        slug,
+        {
+          name: name.trim(),
+          logoUrl: trimmedLogo || null,
+          primaryColor: serverSettings?.primaryColor ?? store?.primaryColor ?? null,
+          contactEmail: contactEmail.trim() || null,
+          contactPhone: contactPhone.trim() || null,
+        },
+        serverSettings?.storeVersion
+      );
+      if (updated) {
+        setServerSettings(updated);
+      }
       setFeedback(isAr ? 'تم حفظ الهوية التجارية للمتجر.' : 'Store branding saved.');
       onRefreshStore?.();
     } catch (err) {
-      setError(toApiError(err, isAr ? 'تعذر حفظ الهوية.' : 'Failed to save branding.'));
+      const apiError = toApiError(err, isAr ? 'تعذر حفظ الهوية.' : 'Failed to save branding.');
+      if (isConcurrencyConflictError(apiError)) setConflictError(apiError);
+      else setError(apiError);
     } finally {
       setSavingBranding(false);
     }
@@ -291,18 +379,31 @@ export function MerchantSettingsSection({
 
   const handleSaveAddresses = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.settingsVersion) { setError(toApiError(new Error('Settings version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     setSavingAddresses(true);
     setError(null);
+    setConflictError(null);
     setFeedback(null);
     try {
-      await merchantApi.updateAddresses(slug, {
-        publicAddress: publicAddress.trim() || null,
-        fulfillmentAddress: fulfillmentAddress.trim() || null,
-      });
+      const updated = await merchantApi.updateAddresses(
+        slug,
+        {
+          publicAddress: isOnlineOnly ? null : (publicAddress.trim() || null),
+          fulfillmentAddress: fulfillmentAddress.trim() || null,
+        },
+        serverSettings?.settingsVersion
+      );
+      if (updated) {
+        setServerSettings(updated);
+        setPublicAddress(updated.publicAddress ?? '');
+        setFulfillmentAddress(updated.fulfillmentAddress ?? '');
+      }
       setFeedback(isAr ? 'تم حفظ عناوين المتجر.' : 'Store addresses saved.');
       onRefreshStore?.();
     } catch (err) {
-      setError(toApiError(err, isAr ? 'تعذر حفظ العناوين.' : 'Failed to save addresses.'));
+      const apiError = toApiError(err, isAr ? 'تعذر حفظ العناوين.' : 'Failed to save addresses.');
+      if (isConcurrencyConflictError(apiError)) setConflictError(apiError);
+      else setError(apiError);
     } finally {
       setSavingAddresses(false);
     }
@@ -310,18 +411,29 @@ export function MerchantSettingsSection({
 
   const handleSaveFulfillment = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.settingsVersion) { setError(toApiError(new Error('Settings version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     setSavingFulfillment(true);
     setError(null);
+    setConflictError(null);
     setFeedback(null);
     try {
-      await merchantApi.updateFulfillmentOptions(slug, {
-        deliveryEnabled: isDeliveryOn,
-        pickupEnabled: isPickupOn,
-      });
+      const updated = await merchantApi.updateFulfillmentOptions(
+        slug,
+        {
+          deliveryEnabled: isDeliveryOn,
+          pickupEnabled: isPickupOn,
+        },
+        serverSettings?.settingsVersion
+      );
+      if (updated) {
+        setServerSettings(updated);
+      }
       setFeedback(isAr ? 'تم حفظ خيارات التوصيل والاستلام.' : 'Fulfillment options saved.');
       onRefreshStore?.();
     } catch (err) {
-      setError(toApiError(err, isAr ? 'تعذر حفظ خيارات التنفيذ.' : 'Failed to save fulfillment options.'));
+      const apiError = toApiError(err, isAr ? 'تعذر حفظ خيارات التنفيذ.' : 'Failed to save fulfillment options.');
+      if (isConcurrencyConflictError(apiError)) setConflictError(apiError);
+      else setError(apiError);
     } finally {
       setSavingFulfillment(false);
     }
@@ -329,46 +441,127 @@ export function MerchantSettingsSection({
 
   const handleSaveBadgePolicy = async (e: FormEvent) => {
     e.preventDefault();
+    if (!serverSettings?.settingsVersion) { setError(toApiError(new Error('Settings version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
     if (!badgePolicyValid) return;
     setSavingBadgePolicy(true);
     setError(null);
+    setConflictError(null);
     setFeedback(null);
     try {
-      await merchantApi.updateBadgePolicy(slug, {
-        newProductBadgeDays: parsedNewDays,
-        minDiscountBadgePercent: parsedMinDiscount,
-      });
+      const updated = await merchantApi.updateBadgePolicy(
+        slug,
+        {
+          newProductBadgeDays: parsedNewDays,
+          minDiscountBadgePercent: parsedMinDiscount,
+        },
+        serverSettings?.settingsVersion
+      );
+      if (updated) {
+        setServerSettings(updated);
+      }
       setFeedback(isAr ? 'تم حفظ سياسة شارات المنتجات.' : 'Product badge policy saved.');
       onRefreshStore?.();
     } catch (err) {
-      setError(toApiError(err, isAr ? 'تعذر حفظ سياسة الشارات.' : 'Failed to save badge policy.'));
+      const apiError = toApiError(err, isAr ? 'تعذر حفظ سياسة الشارات.' : 'Failed to save badge policy.');
+      if (isConcurrencyConflictError(apiError)) setConflictError(apiError);
+      else setError(apiError);
     } finally {
       setSavingBadgePolicy(false);
     }
   };
 
-  return (
-    <section className="space-y-6" aria-labelledby="merchant-settings-heading">
-      <div>
-        <h2 id="merchant-settings-heading" className="flex items-center gap-2 text-lg font-bold">
-          <Settings className="size-5 text-primary" aria-hidden="true" />
-          <span>{isAr ? 'إعدادات المتجر والتجهيز' : 'Store Setup & Settings'}</span>
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {isAr
-            ? 'أكمل الهوية التجارية والعناوين وخيارات التوصيل والاستلام.'
-            : 'Configure brand identity, store addresses, and delivery/pickup availability.'}
-        </p>
-      </div>
+  const handleSaveInventoryPolicy = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!serverSettings?.settingsVersion) { setError(toApiError(new Error('Settings version unavailable.'), isAr ? 'أعد تحميل إعدادات المتجر قبل الحفظ.' : 'Reload store settings before saving.')); return; }
+    if (!inventoryPolicyValid) return;
+    setSavingInventoryPolicy(true);
+    setError(null);
+    setConflictError(null);
+    setFeedback(null);
+    try {
+      const updated = await merchantApi.updateInventoryPolicy(
+        slug,
+        {
+          lowStockThreshold: parsedLowStockThreshold,
+        },
+        serverSettings?.settingsVersion
+      );
+      if (updated) {
+        setServerSettings(updated);
+        setSavedLowStockThreshold(updated.lowStockThreshold);
+      } else {
+        setSavedLowStockThreshold(parsedLowStockThreshold);
+      }
+      setFeedback(isAr ? 'تم حفظ حد تنبيه المخزون المنخفض.' : 'Low-stock threshold saved.');
+    } catch (err) {
+      const apiError = toApiError(err, isAr ? 'تعذر حفظ حد المخزون.' : 'Failed to save inventory policy.');
+      if (isConcurrencyConflictError(apiError)) setConflictError(apiError);
+      else setError(apiError);
+    } finally {
+      setSavingInventoryPolicy(false);
+    }
+  };
 
+  return (
+    <section className="space-y-6" aria-label={isAr ? 'إعدادات المتجر والتجهيز' : 'Store Setup & Settings'}>
+      <MerchantPageHeader
+        eyebrow={isAr ? 'إدارة المتجر' : 'Store Management'}
+        title={isAr ? 'إعدادات المتجر والتجهيز' : 'Store Setup & Settings'}
+        description={
+          isAr
+            ? 'أكمل الهوية التجارية والعناوين وخيارات التوصيل والاستلام.'
+            : 'Configure brand identity, store addresses, and delivery/pickup availability.'
+        }
+        leading={
+          <span className="inline-flex size-9 items-center justify-center rounded-[var(--radius-control)] border border-border bg-card text-primary shadow-xs">
+            <Settings className="size-4" aria-hidden="true" />
+          </span>
+        }
+        actions={
+          <Button size="sm" variant="outline" onClick={reloadSettings} disabled={loading}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+          </Button>
+        }
+      />
+
+      {settingsLoadError && (
+        <SectionErrorState
+          error={settingsLoadError}
+          slug={slug}
+          onRetry={reloadSettings}
+          onNavigate={onNavigate}
+        />
+      )}
+      {zonesLoadError && <ApiErrorBanner error={zonesLoadError} />}
+      {productsLoadError && <ApiErrorBanner error={productsLoadError} />}
+      {conflictError && (
+        <ConcurrencyConflictBanner
+          error={conflictError}
+          onDismiss={() => setConflictError(null)}
+          onRetryRefresh={() => {
+            setServerSettings(null);
+            reloadSettings();
+          }}
+        />
+      )}
       <ApiErrorBanner error={error} />
-      {feedback && (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg px-4 py-2.5 text-sm font-semibold text-ok-ink"
-        >
-          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-          <span>{feedback}</span>
+      <OperationNoticeBanner message={feedback} onDismiss={() => setFeedback(null)} />
+
+      {(serverSettings?.currencyCode || serverSettings?.timeZoneId || store?.currencyCode) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-border/70 bg-well/40 px-4 py-2.5 text-xs text-muted-foreground">
+          <span>
+            {isAr ? 'العملة:' : 'Currency:'}{' '}
+            <strong className="font-mono text-foreground">
+              {serverSettings?.currencyCode ?? store?.currencyCode}
+            </strong>
+          </span>
+          {serverSettings?.timeZoneId && (
+            <span>
+              {isAr ? 'المنطقة الزمنية:' : 'Time Zone:'}{' '}
+              <strong className="font-mono text-foreground">{serverSettings.timeZoneId}</strong>
+            </span>
+          )}
         </div>
       )}
 
@@ -496,26 +689,6 @@ export function MerchantSettingsSection({
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="settingsPrimaryColor">{isAr ? 'اللون الأساسي (#Hex)' : 'Primary Color (#Hex)'}</Label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label={isAr ? 'اختيار اللون الأساسي' : 'Pick primary color'}
-                    value={HEX_COLOR_RE.test(primaryColor.trim()) ? primaryColor.trim() : '#5B213A'}
-                    onChange={e => setPrimaryColor(e.target.value)}
-                    className="h-9 w-11 cursor-pointer rounded border border-input bg-card p-1"
-                  />
-                  <Input
-                    id="settingsPrimaryColor"
-                    dir="ltr"
-                    value={primaryColor}
-                    onChange={e => setPrimaryColor(e.target.value)}
-                    placeholder="#5B213A"
-                  />
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="settingsContactEmail">{isAr ? 'بريد التواصل' : 'Contact Email'}</Label>
@@ -558,8 +731,7 @@ export function MerchantSettingsSection({
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
-          <Card>
+        <Card>
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -579,13 +751,28 @@ export function MerchantSettingsSection({
                   </Label>
                   <Textarea
                     id="settingsPublicAddress"
-                    value={publicAddress}
+                    value={isOnlineOnly ? '' : publicAddress}
+                    disabled={isOnlineOnly}
                     onChange={e => setPublicAddress(e.target.value)}
+                    placeholder={
+                      isOnlineOnly
+                        ? (isAr
+                            ? 'المتاجر الإلكترونية فقط لا تدعم عنوان زيارة عام.'
+                            : 'Online-only stores do not support a public visit address.')
+                        : undefined
+                    }
                   />
+                  {isOnlineOnly && (
+                    <p className="text-xs text-muted-foreground">
+                      {isAr
+                        ? 'هذا المتجر من نوع «إلكتروني فقط»؛ لذلك يقتصر الحفظ هنا على عنوان التجهيز / المستودع الداخلي.'
+                        : 'This store is Online-Only, so only the internal fulfillment address can be saved.'}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="settingsFulfillmentAddress">
-                    {isAr ? 'عنوان التجهيز / المستودع (داخلي — للكتابة فقط)' : 'Fulfillment / Dispatch Address (internal — write-only)'}
+                    {isAr ? 'عنوان التجهيز / المستودع (داخلي فقط)' : 'Fulfillment / Dispatch Address (internal only)'}
                   </Label>
                   <Textarea
                     id="settingsFulfillmentAddress"
@@ -725,7 +912,7 @@ export function MerchantSettingsSection({
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="minDiscountBadgePercentInput">
-                      {isAr ? 'الحد الأدنى لشارة الخصم (%， 0–90)' : 'Minimum discount badge (%, 0–90)'}
+                      {isAr ? 'الحد الأدنى لشارة الخصم (%، 0–90)' : 'Minimum discount badge (%, 0–90)'}
                     </Label>
                     <Input
                       id="minDiscountBadgePercentInput"
@@ -751,7 +938,52 @@ export function MerchantSettingsSection({
               </form>
             </CardContent>
           </Card>
-        </div>
+
+          <Card id="settingsInventoryPolicyCard">
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <span>{isAr ? 'سياسة تنبيهات المخزون' : 'Inventory Alert Policy'}</span>
+                </CardTitle>
+                {inventoryPolicyDirty && (
+                  <Badge variant="warning">{isAr ? 'تغييرات غير محفوظة' : 'Unsaved changes'}</Badge>
+                )}
+              </div>
+              <CardDescription>
+                {isAr
+                  ? 'حدد حد المخزون المنخفض المعتمد في لوحة التاجر وفلاتر المنتجات (0–1000 وحدة).'
+                  : 'Configure the low-stock threshold used in Overview alerts and product filters (0–1000 units).'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSaveInventoryPolicy} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="lowStockThresholdInput">
+                    {isAr ? 'حد المخزون المنخفض (بالوحدات، 0–1000)' : 'Low-stock threshold (units, 0–1000)'}
+                  </Label>
+                  <Input
+                    id="lowStockThresholdInput"
+                    type="number"
+                    min={0}
+                    max={1000}
+                    value={lowStockThreshold}
+                    onChange={e => setLowStockThreshold(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={savingInventoryPolicy || !inventoryPolicyValid}>
+                    {savingInventoryPolicy
+                      ? isAr
+                        ? 'جارٍ الحفظ...'
+                        : 'Saving...'
+                      : isAr
+                        ? 'حفظ حد المخزون'
+                        : 'Save Inventory Policy'}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
       </div>
     </section>
   );

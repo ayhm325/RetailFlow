@@ -129,6 +129,44 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
         }
     }
 
+    public bool IsConnected => _multiplexer is not null && _multiplexer.IsConnected;
+
+    /// <summary>
+    /// Evaluates a distributed HTTP/IP rate limit partition using the same atomic Redis Lua sliding window
+    /// and HMAC-SHA256 pseudonymized keys so no raw client IP PII is stored in Redis.
+    /// </summary>
+    public async ValueTask<(bool Allowed, int RetryAfterSeconds)> TryAcquireHttpPartitionAsync(
+        string partitionKey,
+        int permitLimit,
+        int windowSeconds,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (_multiplexer is null || !_multiplexer.IsConnected)
+        {
+            _logger.LogError("Audit: DistributedHttpRateLimiterUnavailable Reason=NotConnected");
+            throw new RateLimitServiceUnavailableException();
+        }
+
+        var safeLimit = Math.Max(1, permitLimit);
+        var windowMs = Math.Max(1, windowSeconds) * 1000L;
+        var nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        var hmacPartition = ComputeHmacTag($"http:{partitionKey}");
+        var key = (RedisKey)$"rl:http:{hmacPartition}";
+
+        try
+        {
+            var db = _multiplexer.GetDatabase();
+            return await EvaluateWindowAsync(db, key, nowMs, windowMs, safeLimit);
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            _logger.LogError(ex, "Audit: DistributedHttpRateLimiterUnavailable");
+            throw new RateLimitServiceUnavailableException(innerException: ex);
+        }
+    }
+
     private static async Task<(bool Allowed, int RetryAfterSeconds)> EvaluateWindowAsync(
         IDatabase db,
         RedisKey key,

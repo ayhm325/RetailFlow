@@ -98,7 +98,7 @@ public sealed class CheckoutService : ICheckoutService
 
         var cartSignature = cart is null || cart.Items.Count == 0
             ? string.Empty
-            : string.Join(",", cart.Items.OrderBy(i => i.ProductId).Select(i => $"{i.ProductId}:{i.Quantity}"));
+            : string.Join(",", cart.Items.OrderBy(i => i.ProductId).ThenBy(i => i.VariantId).Select(i => i.VariantId.HasValue ? $"{i.ProductId}:{i.VariantId.Value}:{i.Quantity}" : $"{i.ProductId}:{i.Quantity}"));
 
         var requestHash = ComputeRequestHash(storeId, customerId, command, cartSignature);
 
@@ -177,10 +177,23 @@ public sealed class CheckoutService : ICheckoutService
 
             var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
             var products = await _dbContext.Products
-                .Include(p => p.InventoryItem)
+                .Include(p => p.InventoryItems)
                 .Include(p => p.Category)
                 .Where(p => p.StoreId == storeId && productIds.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id, cancellationToken);
+
+            var variantIds = cart.Items
+                .Where(i => i.VariantId.HasValue)
+                .Select(i => i.VariantId!.Value)
+                .Distinct()
+                .ToList();
+
+            var variants = variantIds.Count == 0
+                ? new Dictionary<Guid, RetailFlow.Domain.Catalog.ProductVariant>()
+                : await _dbContext.ProductVariants
+                    .Include(v => v.InventoryItem)
+                    .Where(v => v.StoreId == storeId && variantIds.Contains(v.Id))
+                    .ToDictionaryAsync(v => v.Id, cancellationToken);
 
             var orderId = Guid.NewGuid();
             var orderItems = new List<OrderItem>(cart.Items.Count);
@@ -189,8 +202,7 @@ public sealed class CheckoutService : ICheckoutService
                 if (!products.TryGetValue(cartItem.ProductId, out var product) ||
                     product.Status != ProductStatus.Published ||
                     product.Category is null ||
-                    !product.Category.IsActive ||
-                    product.InventoryItem is null)
+                    !product.Category.IsActive)
                 {
                     await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                     return new CheckoutResult(
@@ -199,19 +211,62 @@ public sealed class CheckoutService : ICheckoutService
                         "One or more items in your cart are unavailable. Please review your cart and retry.");
                 }
 
+                RetailFlow.Domain.Inventory.InventoryItem? targetInventory;
+                decimal unitPrice;
+                string? skuSnapshot;
+                string? variantSummary = null;
+
+                if (product.HasVariants)
+                {
+                    if (!cartItem.VariantId.HasValue ||
+                        !variants.TryGetValue(cartItem.VariantId.Value, out var variant) ||
+                        variant.ProductId != product.Id ||
+                        !variant.IsActive ||
+                        variant.InventoryItem is null)
+                    {
+                        await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                        return new CheckoutResult(
+                            CheckoutOutcomeStatus.BusinessRuleFailed,
+                            null,
+                            "One or more selected product variants in your cart are unavailable. Please review your cart and retry.");
+                    }
+
+                    targetInventory = variant.InventoryItem;
+                    unitPrice = variant.ResolveEffectivePrice(product.Price);
+                    skuSnapshot = variant.Sku ?? product.Sku;
+                    variantSummary = variant.OptionSummary;
+                }
+                else
+                {
+                    targetInventory = product.InventoryItems.FirstOrDefault(i => i.VariantId == null);
+                    if (cartItem.VariantId.HasValue || targetInventory is null)
+                    {
+                        await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                        return new CheckoutResult(
+                            CheckoutOutcomeStatus.BusinessRuleFailed,
+                            null,
+                            "One or more items in your cart are unavailable. Please review your cart and retry.");
+                    }
+
+                    unitPrice = product.Price;
+                    skuSnapshot = product.Sku;
+                }
+
                 try
                 {
-                    product.InventoryItem.Reserve(cartItem.Quantity);
+                    targetInventory.Reserve(cartItem.Quantity);
                     orderItems.Add(OrderItem.Create(
                         Guid.NewGuid(),
                         storeId,
                         orderId,
                         product.Id,
                         product.Name,
-                        product.Sku,
-                        product.Price,
+                        skuSnapshot,
+                        unitPrice,
                         cartItem.Quantity,
-                        store.Settings.Currency));
+                        store.Settings.Currency,
+                        cartItem.VariantId,
+                        variantSummary));
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
                 {
@@ -719,7 +774,7 @@ public sealed class CheckoutService : ICheckoutService
             completedOrder = await LoadOrderDtoAsync(_dbContext, storeId, existing.OrderId.Value, cancellationToken);
             if (completedOrder is not null)
             {
-                var orderCartSignature = string.Join(",", completedOrder.Items.OrderBy(i => i.ProductId).Select(i => $"{i.ProductId}:{i.Quantity}"));
+                var orderCartSignature = string.Join(",", completedOrder.Items.OrderBy(i => i.ProductId).ThenBy(i => i.VariantId).Select(i => i.VariantId.HasValue ? $"{i.ProductId}:{i.VariantId.Value}:{i.Quantity}" : $"{i.ProductId}:{i.Quantity}"));
                 effectiveHash = ComputeRequestHash(storeId, customerId, command, orderCartSignature);
             }
         }
@@ -792,7 +847,7 @@ public sealed class CheckoutService : ICheckoutService
             if (winnerOrder is not null)
             {
                 var winnerHash = string.IsNullOrEmpty(cartSignature)
-                    ? ComputeRequestHash(storeId, customerId, command, string.Join(",", winnerOrder.Items.OrderBy(i => i.ProductId).Select(i => $"{i.ProductId}:{i.Quantity}")))
+                    ? ComputeRequestHash(storeId, customerId, command, string.Join(",", winnerOrder.Items.OrderBy(i => i.ProductId).ThenBy(i => i.VariantId).Select(i => i.VariantId.HasValue ? $"{i.ProductId}:{i.VariantId.Value}:{i.Quantity}" : $"{i.ProductId}:{i.Quantity}")))
                     : requestHash;
 
                 if (!string.Equals(afterRace.RequestHash, winnerHash, StringComparison.Ordinal))

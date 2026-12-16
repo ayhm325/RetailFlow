@@ -32,6 +32,16 @@ public sealed class RetailFlowDbContext
 
     public DbSet<Product> Products => Set<Product>();
 
+    public DbSet<ProductOption> ProductOptions => Set<ProductOption>();
+
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+
+    public DbSet<ProductVariantOptionValue> ProductVariantOptionValues => Set<ProductVariantOptionValue>();
+
+    internal DbSet<ProductSkuRegistryEntry> ProductSkuRegistryEntries => Set<ProductSkuRegistryEntry>();
+
+    internal DbSet<CartAddOperation> CartAddOperations => Set<CartAddOperation>();
+
     public DbSet<Brand> Brands => Set<Brand>();
 
     public DbSet<ProductSpecification> ProductSpecifications => Set<ProductSpecification>();
@@ -67,6 +77,8 @@ public sealed class RetailFlowDbContext
     public DbSet<EmailCooldownReservation> EmailCooldownReservations => Set<EmailCooldownReservation>();
 
     public DbSet<EmailOutboxMessage> EmailOutboxMessages => Set<EmailOutboxMessage>();
+
+    public DbSet<EmailSuppression> EmailSuppressions => Set<EmailSuppression>();
 
     public DbSet<MerchantInvitation> MerchantInvitations => Set<MerchantInvitation>();
 

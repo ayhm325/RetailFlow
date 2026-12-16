@@ -103,10 +103,31 @@ public interface IRetailFlowEmailSender
         string resetLink,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Sends an outbox-backed password reset using a stable provider idempotency identifier.
+    /// Existing implementations remain compatible through the default method.
+    /// </summary>
+    Task SendPasswordResetAsync(
+        string toEmail,
+        string resetLink,
+        Guid outboxMessageId,
+        CancellationToken cancellationToken) =>
+        SendPasswordResetAsync(toEmail, resetLink, cancellationToken);
+
     Task SendEmailConfirmationAsync(
         string toEmail,
         string confirmationLink,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sends an outbox-backed confirmation message using a stable provider idempotency identifier.
+    /// </summary>
+    Task SendEmailConfirmationAsync(
+        string toEmail,
+        string confirmationLink,
+        Guid outboxMessageId,
+        CancellationToken cancellationToken) =>
+        SendEmailConfirmationAsync(toEmail, confirmationLink, cancellationToken);
 
     Task SendSecurityNotificationAsync(
         string toEmail,
@@ -119,6 +140,17 @@ public interface IRetailFlowEmailSender
         string storeName,
         string invitationLink,
         CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Sends an outbox-backed merchant invitation using a stable provider idempotency identifier.
+    /// </summary>
+    Task SendMerchantInvitationAsync(
+        string toEmail,
+        string storeName,
+        string invitationLink,
+        Guid outboxMessageId,
+        CancellationToken cancellationToken) =>
+        SendMerchantInvitationAsync(toEmail, storeName, invitationLink, cancellationToken);
 }
 
 public sealed record AcceptMerchantInvitationCommand(

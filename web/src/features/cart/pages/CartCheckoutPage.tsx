@@ -21,7 +21,7 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { readProductImageCache } from '@/features/catalog';
 import { notifyCartUpdated } from '@/state/store-events';
-import { clearGuestCart, readGuestCart, useGuestCart } from '../state/guest-cart';
+import { clearGuestCart, ensureGuestCartMergeOperationIds, readGuestCart, useGuestCart } from '../state/guest-cart';
 import { GuestCartCheckoutPage } from '@/features/cart/pages/GuestCartCheckoutPage';
 
 interface CartCheckoutPageProps {
@@ -61,20 +61,14 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
       .then(async ([initialCart, z]) => {
         if (controller.signal.aborted) return;
         let mergedCart = initialCart;
-        const guestCart = readGuestCart(slug, initialCart.currencyCode);
+        const guestCart = ensureGuestCartMergeOperationIds(slug, readGuestCart(slug, initialCart.currencyCode));
         try {
-          // Use max(quantity) for a retry-safe merge: if an earlier attempt partially
-          // synchronized the guest cart, a refresh will not double the quantities.
           for (const guestItem of guestCart.items) {
-            const existing = mergedCart.items.find(item => item.productId === guestItem.productId);
-            const quantity = Math.max(existing?.quantity ?? 0, guestItem.quantity);
-            if (!existing || existing.quantity !== quantity) {
-              mergedCart = await customerApi.upsertCartItem(
-                slug,
-                { productId: guestItem.productId, quantity },
-                mergedCart.version
-              );
-            }
+            mergedCart = await customerApi.addCartItem(
+              slug,
+              { productId: guestItem.productId, quantity: guestItem.quantity, variantId: guestItem.variantId ?? null },
+              guestItem.mergeOperationId!,
+            );
           }
           if (guestCart.items.length > 0) clearGuestCart(slug);
         } catch (mergeError) {
@@ -106,8 +100,8 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
         cart={guestCartState.cart}
         step={step}
         onNavigate={onNavigate}
-        onUpdateQuantity={guestCartState.update}
-        onRemoveItem={guestCartState.remove}
+        onUpdateQuantity={(productId, quantity, variantId) => guestCartState.update(productId, quantity, variantId)}
+        onRemoveItem={(productId, variantId) => guestCartState.remove(productId, variantId)}
         onClearCart={guestCartState.clear}
         productImages={productImages}
       />
@@ -117,15 +111,16 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   const hasUnavailableItems = Boolean(cart?.items.some(i => !i.isAvailable));
   const deliveryAvailable = (store?.deliveryEnabled ?? true) && zones.length > 0;
 
-  const handleUpdateQuantity = async (productId: string, nextQuantity: number) => {
+  const handleUpdateQuantity = async (productId: string, nextQuantity: number, variantId?: string | null) => {
     if (!cart || nextQuantity < 1 || !Number.isInteger(nextQuantity)) return;
-    setBusyItemId(productId);
+    const itemKey = `${productId}:${variantId ?? 'simple'}`;
+    setBusyItemId(itemKey);
     setError(null);
     setFeedback(null);
     try {
       const updated = await customerApi.upsertCartItem(
         slug,
-        { productId, quantity: nextQuantity },
+        { productId, quantity: nextQuantity, variantId: variantId ?? null },
         cart.version
       );
       setCart(updated);
@@ -139,12 +134,13 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
     }
   };
 
-  const handleRemoveItem = async (productId: string) => {
-    setBusyItemId(productId);
+  const handleRemoveItem = async (productId: string, variantId?: string | null) => {
+    const itemKey = `${productId}:${variantId ?? 'simple'}`;
+    setBusyItemId(itemKey);
     setError(null);
     setFeedback(null);
     try {
-      const updated = await customerApi.removeCartItem(slug, productId);
+      const updated = await customerApi.removeCartItem(slug, productId, variantId ?? null);
       setCart(updated);
       notifyCartUpdated(slug);
       setFeedback(isAr ? 'تم حذف المنتج من السلة.' : 'Item removed from cart.');
@@ -322,9 +318,23 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                 )}
               </CardHeader>
               <CardContent className="divide-y divide-border/70 pt-4">
-                {cart?.items.map(item => (
-                  <CartItemRow key={item.productId} item={item} currencyCode={cart.currencyCode} imageUrl={productImages[item.productId]} isAr={isAr} locale={locale} isBusy={busyItemId === item.productId} disabled={clearing || submitting || step === 'checkout'} onUpdateQuantity={handleUpdateQuantity} onRemove={handleRemoveItem} />
-                ))}
+                {cart?.items.map(item => {
+                  const itemKey = `${item.productId}:${item.variantId ?? 'simple'}`;
+                  return (
+                    <CartItemRow
+                      key={itemKey}
+                      item={item}
+                      currencyCode={cart.currencyCode}
+                      imageUrl={productImages[item.productId]}
+                      isAr={isAr}
+                      locale={locale}
+                      isBusy={busyItemId === itemKey}
+                      disabled={clearing || submitting || step === 'checkout'}
+                      onUpdateQuantity={(pid, qty) => void handleUpdateQuantity(pid, qty, item.variantId)}
+                      onRemove={pid => void handleRemoveItem(pid, item.variantId)}
+                    />
+                  );
+                })}
               </CardContent>
             </Card>
             {step === 'checkout' && (

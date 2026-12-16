@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -38,6 +38,7 @@ import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { useRecentProducts, useSavedProducts } from '@/features/storefront/state/saved-products';
 import { useCompareProducts } from '@/features/storefront/state/compare-products';
 import { addGuestCartItem } from '@/features/cart';
+import { completeCartAddOperation, getCartAddOperationId, releaseRejectedCartAddOperation } from '@/features/cart/state/cart-add-operation';
 import { notifyCartUpdated } from '@/state/store-events';
 
 interface ProductDetailsPageProps {
@@ -86,6 +87,7 @@ export function ProductDetailsPage({
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
   const [addingProductId, setAddingProductId] = useState<string | null>(null);
+  const inFlightAddRef = useRef(new Set<string>());
   const [recentlyAddedProductId, setRecentlyAddedProductId] = useState<string | null>(null);
   const [relatedProductsState, setRelatedProductsState] = useState<{ productId: string; items: CatalogProductSummaryDto[] } | null>(null);
   const [brandProductsState, setBrandProductsState] = useState<{ productId: string; items: CatalogProductSummaryDto[] } | null>(null);
@@ -93,6 +95,49 @@ export function ProductDetailsPage({
   const [error, setError] = useState<ApiError | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
+
+  const hasVariants = Boolean(detail?.hasVariants && detail.options && detail.options.length > 0 && detail.variants);
+
+  const selectedVariant = useMemo(() => {
+    if (!hasVariants || !detail?.options || !detail.variants) return null;
+    if (detail.options.some(opt => !selectedOptions[opt.name])) return null;
+    return (
+      detail.variants.find(v =>
+        detail.options!.every(opt =>
+          v.optionValues.some(
+            ov =>
+              ov.optionName.toLowerCase() === opt.name.toLowerCase() &&
+              ov.value.toLowerCase() === (selectedOptions[opt.name] ?? '').toLowerCase()
+          )
+        )
+      ) ?? null
+    );
+  }, [hasVariants, detail, selectedOptions]);
+
+  const maxSelectableQuantity = hasVariants
+    ? Math.min(99, selectedVariant?.availableQuantity ?? 0)
+    : 99;
+  const selectedQuantity = hasVariants && selectedVariant && maxSelectableQuantity > 0
+    ? Math.min(quantity, maxSelectableQuantity)
+    : quantity;
+
+  const effectivePrice = selectedVariant ? selectedVariant.price : (detail?.price ?? 0);
+  const effectiveRegularPrice = hasVariants
+    ? selectedVariant?.compareAtPrice ?? null
+    : detail?.regularPrice ?? null;
+  const effectiveDiscountPercent = hasVariants
+    ? effectiveRegularPrice && effectiveRegularPrice > effectivePrice
+      ? ((effectiveRegularPrice - effectivePrice) / effectiveRegularPrice) * 100
+      : null
+    : detail?.discountPercent ?? null;
+  const effectiveSku = selectedVariant ? (selectedVariant.sku ?? detail?.sku) : detail?.sku;
+  const effectiveAvailable = hasVariants
+    ? Boolean(selectedVariant && selectedVariant.inStock)
+    : Boolean(detail?.isAvailable);
+  const canAddToCart = hasVariants
+    ? Boolean(selectedVariant && selectedVariant.inStock && selectedQuantity <= maxSelectableQuantity)
+    : Boolean(detail?.isAvailable);
   const images = useMemo(
     () => (detail ? [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder) : []),
     [detail]
@@ -192,23 +237,43 @@ export function ProductDetailsPage({
       ? toProductSummary(detail)
       : relatedProducts.find(item => item.id === productId);
     if (productSummary) addRecentProduct(productSummary);
+    if (productId !== detail?.id && productSummary?.hasVariants) {
+      openRelatedProduct(productId);
+      return;
+    }
     if (addingProductId) return;
+    const selectedVariantId = productId === detail?.id && hasVariants ? selectedVariant?.id ?? null : null;
+    const operationKey = `${productId}:${selectedVariantId ?? 'simple'}`;
+    if (inFlightAddRef.current.has(operationKey)) return;
+    inFlightAddRef.current.add(operationKey);
     const safeGuestQuantity = Math.min(99, Math.max(1, requestedQuantity));
     if (!user) {
-      if (productSummary) {
-        addGuestCartItem(slug, productSummary, productId === detail?.id ? safeGuestQuantity : 1);
-        setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Added to your cart.');
-        setRecentlyAddedProductId(productId);
-        window.setTimeout(() => setRecentlyAddedProductId(current => current === productId ? null : current), 2200);
-      }
+      try {
+        if (productSummary) {
+          addGuestCartItem(
+            slug,
+            productSummary,
+            productId === detail?.id ? safeGuestQuantity : 1,
+            productId === detail?.id && hasVariants && selectedVariant
+              ? { id: selectedVariant.id, sku: selectedVariant.sku, optionSummary: selectedVariant.optionSummary, price: selectedVariant.price, inStock: selectedVariant.inStock }
+              : undefined,
+          );
+          setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Added to your cart.');
+          setRecentlyAddedProductId(productId);
+          window.setTimeout(() => setRecentlyAddedProductId(current => current === productId ? null : current), 2200);
+        }
+      } finally { inFlightAddRef.current.delete(operationKey); }
       return;
     }
     setAddingProductId(productId);
     setFeedback(null);
     setError(null);
+    const operationLineKey = `${slug}:${user.userId}:${productId}:${selectedVariantId ?? 'simple'}`;
     try {
       const safeQuantity = productId === detail?.id ? Math.min(99, Math.max(1, requestedQuantity)) : 1;
-      await customerApi.upsertCartItem(slug, { productId, quantity: safeQuantity });
+      const variantId = selectedVariantId;
+      await customerApi.addCartItem(slug, { productId, quantity: safeQuantity, variantId }, getCartAddOperationId(operationLineKey));
+      completeCartAddOperation(operationLineKey);
       notifyCartUpdated(slug);
       setFeedback(isAr ? 'تمت إضافة المنتج إلى السلة.' : 'Added to your cart.');
       setRecentlyAddedProductId(productId);
@@ -216,9 +281,11 @@ export function ProductDetailsPage({
         setRecentlyAddedProductId(current => current === productId ? null : current);
       }, 2200);
     } catch (err) {
+      releaseRejectedCartAddOperation(operationLineKey, err);
       setError(err as ApiError);
     } finally {
       setAddingProductId(null);
+      inFlightAddRef.current.delete(operationKey);
     }
   };
 
@@ -346,9 +413,9 @@ export function ProductDetailsPage({
                   >
                     {detail.categoryName}
                   </a>
-                  <Badge variant={detail.isAvailable ? 'success' : 'warning'} className="gap-1">
-                    {detail.isAvailable ? <CheckCircle2 className="size-3.5" /> : <XCircle className="size-3.5" />}
-                    {detail.isAvailable ? (isAr ? 'متوفر' : 'In stock') : (isAr ? 'غير متوفر' : 'Out of stock')}
+                  <Badge variant={effectiveAvailable ? 'success' : 'warning'} className="gap-1">
+                    {effectiveAvailable ? <CheckCircle2 className="size-3.5" /> : <XCircle className="size-3.5" />}
+                    {effectiveAvailable ? (isAr ? 'متوفر' : 'In stock') : (isAr ? 'غير متوفر' : 'Out of stock')}
                   </Badge>
                 </div>
                 {detail.brandName && brandSlug && (
@@ -360,26 +427,62 @@ export function ProductDetailsPage({
                 {typeof detail.rating === 'number' && (
                   <div className="rf-product-detail-rating"><Star className="size-4" fill="currentColor" /><strong>{detail.rating.toFixed(1)}</strong><span>{typeof detail.reviewCount === 'number' ? `(${formatNumber(detail.reviewCount, locale)} ${isAr ? 'تقييم' : 'reviews'})` : (isAr ? 'تقييم العملاء' : 'Customer rating')}</span></div>
                 )}
-                {detail.sku && (
+                {effectiveSku && (
                   <p className="rf-product-detail-sku">
-                    SKU: <bdi dir="ltr" className="font-mono">{detail.sku}</bdi>
+                    SKU: <bdi dir="ltr" className="font-mono">{effectiveSku}</bdi>
                   </p>
                 )}
               </div>
 
               <div className="rf-product-detail-price-wrap">
                 <div className="rf-product-detail-price">
-                  <strong>{formatMoneyAmount(detail.price, locale, detail.currencyCode)}</strong>
+                  <strong>{formatMoneyAmount(effectivePrice, locale, detail.currencyCode)}</strong>
                   <bdi dir="ltr">{detail.currencyCode}</bdi>
                 </div>
-                {typeof detail.regularPrice === 'number' && detail.regularPrice > detail.price && (
+                {typeof effectiveRegularPrice === 'number' && effectiveRegularPrice > effectivePrice && (
                   <div className="rf-product-detail-price-meta">
-                    <del>{formatMoneyAmount(detail.regularPrice, locale, detail.currencyCode)}</del>
-                    {typeof detail.discountPercent === 'number' && detail.discountPercent > 0 && <Badge variant="destructive">-{Math.round(detail.discountPercent)}%</Badge>}
-                    <span>{isAr ? 'وفّر' : 'You save'} {formatMoneyAmount(detail.regularPrice - detail.price, locale, detail.currencyCode)}</span>
+                    <del>{formatMoneyAmount(effectiveRegularPrice, locale, detail.currencyCode)}</del>
+                    {typeof effectiveDiscountPercent === 'number' && effectiveDiscountPercent > 0 && <Badge variant="destructive">-{Math.round(effectiveDiscountPercent)}%</Badge>}
+                    <span>{isAr ? 'وفّر' : 'You save'} {formatMoneyAmount(effectiveRegularPrice - effectivePrice, locale, detail.currencyCode)}</span>
                   </div>
                 )}
               </div>
+
+              {hasVariants && detail.options && (
+                <div className="space-y-3 rounded-[var(--radius-control)] border border-border p-3" data-testid="storefront-variant-selector">
+                  {detail.options.map(opt => (
+                    <div key={opt.id} className="space-y-1.5">
+                      <div className="text-xs font-semibold text-foreground">{opt.name}</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {opt.values.map(val => {
+                          const isSelected = selectedOptions[opt.name] === val;
+                          return (
+                            <Button
+                              key={val}
+                              type="button"
+                              size="sm"
+                              variant={isSelected ? 'default' : 'outline'}
+                              aria-pressed={isSelected}
+                              onClick={() =>
+                                setSelectedOptions(prev => ({ ...prev, [opt.name]: val }))
+                              }
+                            >
+                              {val}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  {detail.options.every(opt => Boolean(selectedOptions[opt.name])) && !selectedVariant && (
+                    <p role="alert" className="text-xs font-medium text-destructive">
+                      {isAr
+                        ? 'هذه التركيبة غير متوفرة حالياً.'
+                        : 'This combination is currently unavailable.'}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <section className="rf-product-info-tabs" aria-label={isAr ? 'معلومات المنتج' : 'Product information'}>
                 <div className="rf-product-info-tabs__list" role="tablist" aria-label={isAr ? 'تفاصيل المنتج' : 'Product details'}>
@@ -409,22 +512,22 @@ export function ProductDetailsPage({
                   <button
                     type="button"
                     aria-label={isAr ? 'تقليل الكمية' : 'Decrease quantity'}
-                    disabled={quantity <= 1 || !detail.isAvailable || Boolean(addingProductId)}
-                    onClick={() => setQuantity(current => Math.max(1, current - 1))}
+                    disabled={selectedQuantity <= 1 || !(hasVariants ? selectedVariant?.inStock : detail.isAvailable) || Boolean(addingProductId)}
+                    onClick={() => setQuantity(Math.max(1, selectedQuantity - 1))}
                   >
                     <Minus className="size-4" aria-hidden="true" />
                   </button>
-                  <output aria-live="polite" aria-label={isAr ? 'الكمية المختارة' : 'Selected quantity'}>{formatNumber(quantity, locale)}</output>
+                  <output aria-live="polite" aria-label={isAr ? 'الكمية المختارة' : 'Selected quantity'}>{formatNumber(selectedQuantity, locale)}</output>
                   <button
                     type="button"
                     aria-label={isAr ? 'زيادة الكمية' : 'Increase quantity'}
-                    disabled={quantity >= 99 || !detail.isAvailable || Boolean(addingProductId)}
-                    onClick={() => setQuantity(current => Math.min(99, current + 1))}
+                    disabled={selectedQuantity >= maxSelectableQuantity || !(hasVariants ? selectedVariant?.inStock : detail.isAvailable) || Boolean(addingProductId)}
+                    onClick={() => setQuantity(Math.min(maxSelectableQuantity, selectedQuantity + 1))}
                   >
                     <Plus className="size-4" aria-hidden="true" />
                   </button>
                 </div>
-                <Button className="h-12 flex-1 gap-2 text-sm font-bold" disabled={!detail.isAvailable || Boolean(addingProductId)} onClick={() => void addToCart(detail.id, quantity)}>
+                <Button className="h-12 flex-1 gap-2 text-sm font-bold" disabled={!canAddToCart || Boolean(addingProductId)} onClick={() => void addToCart(detail.id, selectedQuantity)}>
                   <ShoppingBag className="size-4" aria-hidden="true" />
                   {addingProductId === detail.id ? (isAr ? 'جارٍ الإضافة...' : 'Adding...') : (isAr ? 'أضف إلى السلة' : 'Add to cart')}
                 </Button>

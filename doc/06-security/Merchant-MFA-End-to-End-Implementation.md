@@ -1,6 +1,6 @@
 # Merchant MFA End-to-End Implementation
 
-**Status:** Implemented & Verified Locally (SQL Server Integration + Frontend Unit/Build; Live Browser E2E spec authored)
+**Status:** Implemented & Verified Locally (SQL Server Integration + Frontend Unit/Build; Live Browser E2E spec authored; pre-auth `X-CSRF: 1` & `IsSameOriginIfPresent` enforced on `/auth/mfa/enroll/setup` and `/auth/mfa/cancel` as of `2026-12-16`)
 **Scope:** `MerchantOwner` mandatory TOTP MFA enrollment, login verification, recovery codes, pre-authentication challenge isolation, and explicit 401/403 error codes.
 
 ---

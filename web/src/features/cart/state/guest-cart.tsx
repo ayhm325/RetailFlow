@@ -46,41 +46,57 @@ export function readGuestCart(slug: string, currencyCode = 'JOD'): CartDto {
   return normalizeCart(readStoredJson(storageKey(slug)), slug, currencyCode);
 }
 
+export function ensureGuestCartMergeOperationIds(slug: string, cart: CartDto): CartDto {
+  const items = cart.items.map(item => ({
+    ...item,
+    mergeOperationId: item.mergeOperationId || crypto.randomUUID(),
+  }));
+  const prepared = { ...cart, items };
+  if (items.some((item, index) => item.mergeOperationId !== cart.items[index]?.mergeOperationId)) {
+    writeGuestCart(slug, prepared);
+  }
+  return prepared;
+}
+
 function writeGuestCart(slug: string, cart: CartDto) {
   // Guest cart persistence is best-effort when browser storage is restricted.
   writeStoredJson(storageKey(slug), normalizeCart(cart, slug, cart.currencyCode));
   window.dispatchEvent(new CustomEvent(GUEST_CART_UPDATED_EVENT, { detail: { slug } }));
 }
 
-export function addGuestCartItem(slug: string, product: CatalogProductSummaryDto, quantity = 1) {
+export function addGuestCartItem(slug: string, product: CatalogProductSummaryDto, quantity = 1, variant?: { id: string; sku: string | null; optionSummary: string; price: number; inStock: boolean }) {
+  if (product.hasVariants && !variant) return;
   const cart = readGuestCart(slug, product.currencyCode);
-  const existing = cart.items.find(item => item.productId === product.id);
+  const existing = cart.items.find(item => item.productId === product.id && (item.variantId ?? null) === (variant?.id ?? null));
   const nextQuantity = Math.min(99, Math.max(1, (existing?.quantity ?? 0) + quantity));
+  const unitPrice = variant?.price ?? product.price;
   const nextItem: CartItemDto = {
     productId: product.id,
     productName: product.name,
-    sku: null,
-    unitPrice: product.price,
+    sku: variant?.sku ?? null,
+    unitPrice,
     quantity: nextQuantity,
-    lineTotal: product.price * nextQuantity,
-    isAvailable: product.isAvailable,
+    lineTotal: unitPrice * nextQuantity,
+    isAvailable: variant?.inStock ?? product.isAvailable,
+    variantId: variant?.id ?? null,
+    variantSummary: variant?.optionSummary ?? null,
   };
-  const items = [nextItem, ...cart.items.filter(item => item.productId !== product.id)];
+  const items = [nextItem, ...cart.items.filter(item => !(item.productId === product.id && (item.variantId ?? null) === (variant?.id ?? null)))];
   writeGuestCart(slug, { ...cart, currencyCode: product.currencyCode, items, subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0) });
 }
 
-export function updateGuestCartQuantity(slug: string, productId: string, quantity: number) {
+export function updateGuestCartQuantity(slug: string, productId: string, quantity: number, variantId?: string | null) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return;
   const cart = readGuestCart(slug);
-  const items = cart.items.map(item => item.productId === productId
-    ? { ...item, quantity, lineTotal: item.unitPrice * quantity }
+  const items = cart.items.map(item => item.productId === productId && (item.variantId ?? null) === (variantId ?? null)
+    ? { ...item, quantity, lineTotal: item.unitPrice * quantity, mergeOperationId: undefined }
     : item);
   writeGuestCart(slug, { ...cart, items, subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0) });
 }
 
-export function removeGuestCartItem(slug: string, productId: string) {
+export function removeGuestCartItem(slug: string, productId: string, variantId?: string | null) {
   const cart = readGuestCart(slug);
-  const items = cart.items.filter(item => item.productId !== productId);
+  const items = cart.items.filter(item => !(item.productId === productId && (item.variantId ?? null) === (variantId ?? null)));
   writeGuestCart(slug, { ...cart, items, subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0) });
 }
 
@@ -114,8 +130,8 @@ export function useGuestCart(slug: string, currencyCode = 'JOD') {
     };
   }, [slug, currencyCode]);
   const add = useCallback((product: CatalogProductSummaryDto, quantity = 1) => addGuestCartItem(slug, product, quantity), [slug]);
-  const update = useCallback((productId: string, quantity: number) => updateGuestCartQuantity(slug, productId, quantity), [slug]);
-  const remove = useCallback((productId: string) => removeGuestCartItem(slug, productId), [slug]);
+  const update = useCallback((productId: string, quantity: number, variantId?: string | null) => updateGuestCartQuantity(slug, productId, quantity, variantId), [slug]);
+  const remove = useCallback((productId: string, variantId?: string | null) => removeGuestCartItem(slug, productId, variantId), [slug]);
   const clear = useCallback(() => clearGuestCart(slug), [slug]);
   return { cart, add, update, remove, clear };
 }

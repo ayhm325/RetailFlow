@@ -444,7 +444,7 @@ export function AppHeader({
               {showLogo ? <img src={store!.logoUrl!} alt="" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-[18px]" aria-hidden="true" />}
             </span>
             <span className="rf-merchant-topbar__brand-name">{store?.storeName ?? 'RetailFlow'}</span>
-            <span className="rf-merchant-topbar__role">Merchant</span>
+            <span className="rf-merchant-topbar__role">{isAr ? 'التاجر' : 'Merchant'}</span>
             <span className="sr-only">{isAr ? ' — لوحة التاجر' : ' dashboard'}</span>
           </a>
 
@@ -469,6 +469,14 @@ export function AppHeader({
             </nav>
 
             <div className="rf-merchant-topbar__utilities">
+              {user?.email && (
+                <span
+                  className="hidden max-w-[180px] truncate rounded-[var(--radius-control)] border border-[var(--merchant-border)] bg-[var(--merchant-surface-secondary)] px-2.5 py-1 text-xs font-medium text-[var(--merchant-text-secondary)] lg:inline-block"
+                  title={user.email}
+                >
+                  <bdi dir="ltr">{user.email}</bdi>
+                </span>
+              )}
               <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--merchant" />
               {onLogout && (
                 <Button

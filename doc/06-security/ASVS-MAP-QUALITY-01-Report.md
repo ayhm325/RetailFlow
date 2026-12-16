@@ -1,9 +1,6 @@
 # تقرير التدقيق والتصحيح المنهجي لمصفوفة ASVS 5.0.0 (`ASVS-MAP-QUALITY-01`)
 
-> **Snapshot reconciliation 2026-12-09:** هذه الوثيقة تصف baseline/checkout أقدم لم يكن يحتوي React/TypeScript. الأرشيف الحالي يحتوي `web/`؛ لذلك لا تستخدم جمل "no frontend" كحقيقة حالية. يلزم إعادة تنفيذ التقييم/الـ mapping على `web/` قبل اعتماد ASVS أو Frontend security posture.
-
-
-> **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
+> **Snapshot reconciliation 2026-12-16:** هذه الوثيقة لقطة تاريخية من Stage 1 (`2026-12-03`) قبل إضافة `web/` وتحديثات `2026-12-09`..`2026-12-16` (`WP-SEC-A..E`). للاطلاع على الوضع الحالي للثغرات والاختبارات، راجع [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) و[Security-Sign-Off.md](./Security-Sign-Off.md).
 
 > [!NOTE] Implementation & Verification Status (2026-12-04)
 > This historical Stage 1 audit report is preserved as recorded on `2026-12-03` (`966908f0133dde39c9286ebafa858e4a9145420e`).

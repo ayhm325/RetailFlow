@@ -188,7 +188,8 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
     [Fact]
     public async Task TestE_G_H_I_M_UnexpectedDbUpdateAndTimeoutAndException_Return500Or503ProblemDetailsWithoutSqlLeak()
     {
-        var (storeId, slug, _) = await SetupStoreAndProductAsync(CreateFactory());
+        await using var setupFactory = CreateFactory();
+        var (storeId, slug, _) = await SetupStoreAndProductAsync(setupFactory);
 
         try
         {

@@ -47,7 +47,28 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
   it('derives checklist from real zones/products, validates branding, saves & resets unsaved changes', async () => {
     const onNavigate = vi.fn();
     const onRefreshStore = vi.fn();
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const baseSettings = {
+      storeId: 's1',
+      storeName: 'Cedar Craft',
+      storeType: StoreType.Physical,
+      logoUrl: null,
+      primaryColor: '#5B213A',
+      contactEmail: 'hello@cedar.test',
+      contactPhone: '+962790000000',
+      publicAddress: '',
+      fulfillmentAddress: 'Amman Warehouse 7',
+      deliveryEnabled: true,
+      pickupEnabled: true,
+      newProductBadgeDays: 14,
+      minDiscountBadgePercent: 5,
+      lowStockThreshold: 5,
+      currencyCode: 'JOD',
+      timeZoneId: 'Asia/Amman',
+      storeVersion: 'sv-1',
+      settingsVersion: 'stv-1',
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/stores/cedar/merchant/delivery-zones') {
         return jsonRes([]);
@@ -55,14 +76,25 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
       if (url.startsWith('/api/stores/cedar/merchant/products?')) {
         return jsonRes({ items: [], totalCount: 0, page: 1, pageSize: 1 });
       }
+      if (url === '/api/stores/cedar/merchant/settings') {
+        return jsonRes(baseSettings);
+      }
       if (url === '/api/stores/cedar/merchant/branding') {
-        return jsonRes(null, 204);
+        expect(new Headers(init?.headers).get('If-Match')).toBe('"sv-1"');
+        return jsonRes({ ...baseSettings, storeName: 'Cedar Craft Roastery', storeVersion: 'sv-2' });
       }
       if (url === '/api/stores/cedar/merchant/addresses') {
-        return jsonRes(null, 204);
+        expect(new Headers(init?.headers).get('If-Match')).toBe('"stv-1"');
+        return jsonRes({
+          ...baseSettings,
+          publicAddress: 'Amman, 7th Circle',
+          fulfillmentAddress: 'Amman Warehouse 7',
+          settingsVersion: 'stv-2',
+        });
       }
       if (url === '/api/stores/cedar/merchant/fulfillment-options') {
-        return jsonRes(null, 204);
+        expect(new Headers(init?.headers).get('If-Match')).toBe('"stv-2"');
+        return jsonRes({ ...baseSettings, settingsVersion: 'stv-3' });
       }
       throw new Error(`Unexpected URL: ${url}`);
     });
@@ -79,21 +111,33 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
       </AppPreferencesContext.Provider>
     );
 
+    // Persisted FulfillmentAddress & TimeZoneId load from GET /merchant/settings
+    await waitFor(() =>
+      expect(screen.getByLabelText('Fulfillment / Dispatch Address (internal only)')).toHaveValue('Amman Warehouse 7')
+    );
+    expect(screen.getByText('Asia/Amman')).toBeInTheDocument();
+
     // Delivery enabled with 0 active zones triggers warning and checklist attention
     await waitFor(() =>
       expect(screen.getByText(/0 delivery zones are active/)).toBeInTheDocument()
     );
     expect(screen.getByText('At least 1 active delivery zone is required for Delivery')).toBeInTheDocument();
 
-    // Invalid hex color rejected client-side without calling API
-    fireEvent.change(screen.getByLabelText('Primary Color (#Hex)'), { target: { value: 'blue' } });
+    // Primary Color field removed from branding settings
+    expect(screen.queryByLabelText('Primary Color (#Hex)')).not.toBeInTheDocument();
+
+    // Empty store name rejected client-side without calling API
+    fireEvent.change(screen.getByLabelText('Store Name'), { target: { value: '   ' } });
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save Branding' }));
-    expect(screen.getByText(/6-digit hex code/)).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([u]) => String(u) === '/api/stores/cedar/merchant/branding')
+    ).toBe(false);
 
     // Reset restores original value and clears dirty badge
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
-    expect(screen.getByLabelText('Primary Color (#Hex)')).toHaveValue('#5B213A');
+    expect(screen.getByLabelText('Store Name')).toHaveValue('Cedar Craft');
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
 
     // Valid branding save calls PUT /branding and refreshes store
     fireEvent.change(screen.getByLabelText('Store Name'), { target: { value: 'Cedar Craft Roastery' } });
@@ -111,6 +155,98 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
     // Fulfillment options save
     fireEvent.click(screen.getByRole('button', { name: 'Save Fulfillment Options' }));
     await waitFor(() => expect(screen.getByText('Fulfillment options saved.')).toBeInTheDocument());
+  });
+
+  it('shows error state on settings load failure and preserves unsaved edits on 412 concurrency conflict', async () => {
+    let settingsAttempts = 0;
+    const baseSettings = {
+      storeId: 's1',
+      storeName: 'Cedar Craft',
+      storeType: StoreType.Physical,
+      logoUrl: null,
+      primaryColor: '#5B213A',
+      contactEmail: 'hello@cedar.test',
+      contactPhone: '+962790000000',
+      publicAddress: 'Old Public',
+      fulfillmentAddress: 'Persisted Warehouse',
+      deliveryEnabled: true,
+      pickupEnabled: true,
+      newProductBadgeDays: 14,
+      minDiscountBadgePercent: 5,
+      lowStockThreshold: 5,
+      currencyCode: 'JOD',
+      timeZoneId: 'Asia/Amman',
+      storeVersion: 'sv-1',
+      settingsVersion: 'stv-1',
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/merchant/delivery-zones') return jsonRes([]);
+      if (url.startsWith('/api/stores/cedar/merchant/products?')) {
+        return jsonRes({ items: [], totalCount: 0, page: 1, pageSize: 1 });
+      }
+      if (url === '/api/stores/cedar/merchant/settings') {
+        settingsAttempts += 1;
+        if (settingsAttempts === 1) {
+          return jsonRes({ title: 'Service unavailable' }, 503);
+        }
+        return jsonRes(
+          settingsAttempts === 2
+            ? baseSettings
+            : { ...baseSettings, fulfillmentAddress: 'Remote Updated Warehouse', settingsVersion: 'stv-2' }
+        );
+      }
+      if (url === '/api/stores/cedar/merchant/addresses') {
+        return jsonRes({ title: 'Precondition Failed', detail: 'Settings modified concurrently.' }, 412);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantSettingsSection slug="cedar" store={sampleStore} onNavigate={vi.fn()} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Service unavailable')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    const fulfillmentInput = screen.getByLabelText('Fulfillment / Dispatch Address (internal only)');
+    await waitFor(() => expect(fulfillmentInput).toHaveValue('Persisted Warehouse'));
+
+    // Edit and hit 412 conflict -> user input must NOT be wiped
+    fireEvent.change(fulfillmentInput, { target: { value: 'My Unsaved Warehouse Edit' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Addresses' }));
+    await waitFor(() => expect(screen.getByText(/Settings modified concurrently/i)).toBeInTheDocument());
+    expect(fulfillmentInput).toHaveValue('My Unsaved Warehouse Edit');
+  });
+
+  it('loads settings when zones and published product count fail independently', async () => {
+    const settings = {
+      storeId: 's1', storeName: 'Cedar Craft', storeType: StoreType.Physical,
+      logoUrl: null, primaryColor: '#5B213A', contactEmail: null, contactPhone: null,
+      publicAddress: '', fulfillmentAddress: 'Warehouse 12', deliveryEnabled: true, pickupEnabled: true,
+      newProductBadgeDays: 14, minDiscountBadgePercent: 5, lowStockThreshold: 5,
+      currencyCode: 'JOD', timeZoneId: 'UTC', storeVersion: 'sv1', settingsVersion: 'stv1',
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/merchant/delivery-zones') return jsonRes({ title: 'Unavailable' }, 503);
+      if (url.startsWith('/api/stores/cedar/merchant/products?')) return jsonRes({ title: 'Unavailable' }, 503);
+      if (url === '/api/stores/cedar/merchant/settings') return jsonRes(settings);
+      throw new Error(`Unexpected URL: ${url}`);
+    }));
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantSettingsSection slug="cedar" store={sampleStore} onNavigate={vi.fn()} />
+      </AppPreferencesContext.Provider>
+    );
+
+    expect(await screen.findByLabelText('Fulfillment / Dispatch Address (internal only)')).toHaveValue('Warehouse 12');
+    expect(screen.getAllByText('Unavailable')).toHaveLength(2);
   });
 
   it('validates image URL, adds product image via POST /images, and removes via DELETE', async () => {
@@ -233,5 +369,36 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
     await waitFor(() =>
       expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1)
     );
+  });
+
+  it('distinguishes failed media loading from an empty product and retries', async () => {
+    let attempts = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/stores/cedar/merchant/products/p3/images') {
+        attempts += 1;
+        return attempts === 1 ? jsonRes({ title: 'Unavailable' }, 503) : jsonRes([]);
+      }
+      throw new Error(`Unexpected URL: ${String(input)}`);
+    }));
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <ProductMediaDialog
+          slug="cedar"
+          product={{
+            id: 'p3', storeId: 's1', categoryId: 'c1', name: 'Tea', description: null,
+            sku: 'TEA-1', price: 3, currencyCode: 'JOD', status: ProductStatus.Published,
+            onHand: 4, reserved: 0, inventoryVersion: 'iv1', productVersion: 'pv1',
+          }}
+          onClose={() => {}}
+        />
+      </AppPreferencesContext.Provider>
+    );
+
+    expect(await screen.findByText(/Could not load images/)).toBeInTheDocument();
+    expect(screen.queryByText('No images added for this product yet.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('No images added for this product yet.')).toBeInTheDocument());
+    expect(attempts).toBe(2);
   });
 });

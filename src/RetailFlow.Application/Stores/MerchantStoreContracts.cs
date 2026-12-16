@@ -1,4 +1,5 @@
 using RetailFlow.Application.Common;
+using RetailFlow.Domain.Stores;
 
 namespace RetailFlow.Application.Stores;
 
@@ -21,6 +22,32 @@ public sealed record UpdateStoreBadgePolicyCommand(
     int NewProductBadgeDays,
     int MinDiscountBadgePercent);
 
+public sealed record UpdateStoreInventoryPolicyCommand(
+    int LowStockThreshold);
+
+public sealed record MerchantInventoryPolicyDto(
+    int LowStockThreshold);
+
+public sealed record MerchantStoreSettingsDto(
+    Guid StoreId,
+    string StoreName,
+    StoreType StoreType,
+    string? LogoUrl,
+    string? PrimaryColor,
+    string? ContactEmail,
+    string? ContactPhone,
+    string? PublicAddress,
+    string? FulfillmentAddress,
+    bool DeliveryEnabled,
+    bool PickupEnabled,
+    int NewProductBadgeDays,
+    int MinDiscountBadgePercent,
+    int LowStockThreshold,
+    string CurrencyCode,
+    string TimeZoneId,
+    string StoreVersion,
+    string SettingsVersion);
+
 public sealed record CreateDeliveryZoneCommand(
     string Name,
     decimal FlatFee,
@@ -38,28 +65,73 @@ public sealed record MerchantDeliveryZoneDto(
     decimal FlatFee,
     bool IsEnabled,
     DateTimeOffset CreatedAtUtc,
-    string Version = "");
+    string Version = "",
+    int OrderCount = 0);
+
+public sealed record MerchantCustomerFilter(
+    string? Query = null,
+    bool? HasOrders = null,
+    bool? IsActive = null);
+
+public sealed record MerchantCustomerDto(
+    Guid Id,
+    string DisplayName,
+    string? Email,
+    string? PhoneNumber,
+    bool EmailConfirmed,
+    bool IsActive,
+    DateTimeOffset RegisteredAtUtc,
+    int TotalOrders,
+    int ConfirmedOrCompletedOrders,
+    decimal ConfirmedOrderTotal,
+    string CurrencyCode,
+    DateTimeOffset? FirstOrderAtUtc,
+    DateTimeOffset? LastOrderAtUtc);
+
+public sealed record MerchantPagedCustomersDto(
+    IReadOnlyList<MerchantCustomerDto> Items,
+    int TotalCount,
+    int Page,
+    int PageSize);
 
 public interface IMerchantStoreService
 {
-    Task<bool> UpdateBrandingAsync(
+    Task<MerchantStoreSettingsDto?> GetSettingsAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<MerchantStoreSettingsDto?> UpdateBrandingAsync(
         Guid storeId,
         UpdateStoreBrandingCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
-    Task<bool> UpdateAddressesAsync(
+    Task<MerchantStoreSettingsDto?> UpdateAddressesAsync(
         Guid storeId,
         UpdateStoreAddressesCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
-    Task<bool> UpdateFulfillmentOptionsAsync(
+    Task<MerchantStoreSettingsDto?> UpdateFulfillmentOptionsAsync(
         Guid storeId,
         UpdateFulfillmentOptionsCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
-    Task<bool> UpdateBadgePolicyAsync(
+    Task<MerchantStoreSettingsDto?> UpdateBadgePolicyAsync(
         Guid storeId,
         UpdateStoreBadgePolicyCommand command,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken);
+
+    Task<MerchantInventoryPolicyDto?> GetInventoryPolicyAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<MerchantStoreSettingsDto?> UpdateInventoryPolicyAsync(
+        Guid storeId,
+        UpdateStoreInventoryPolicyCommand command,
+        IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<MerchantDeliveryZoneDto>> GetDeliveryZonesAsync(
@@ -83,7 +155,25 @@ public interface IMerchantStoreService
         IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken);
 
+    Task<bool> DeleteDeliveryZoneAsync(
+        Guid storeId,
+        Guid zoneId,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken);
+
     Task<int> GetRegisteredCustomerCountAsync(
         Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<MerchantPagedCustomersDto> GetCustomersAsync(
+        Guid storeId,
+        MerchantCustomerFilter filter,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken);
+
+    Task<MerchantCustomerDto?> GetCustomerByIdAsync(
+        Guid storeId,
+        Guid customerId,
         CancellationToken cancellationToken);
 }

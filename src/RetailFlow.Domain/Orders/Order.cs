@@ -741,8 +741,10 @@ public sealed class OrderItem
     public Guid StoreId { get; private set; }
     public Guid OrderId { get; private set; }
     public Guid ProductId { get; private set; }
+    public Guid? VariantId { get; private set; }
     public string ProductName { get; private set; }
     public string? Sku { get; private set; }
+    public string? VariantSummary { get; private set; }
     public decimal UnitPrice { get; private set; }
     public int Quantity { get; private set; }
     public decimal LineTotal { get; private set; }
@@ -757,12 +759,15 @@ public sealed class OrderItem
         string? sku,
         decimal unitPrice,
         int quantity,
-        Currency currency)
+        Currency currency,
+        Guid? variantId = null,
+        string? variantSummary = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("OrderItem id cannot be empty.", nameof(id));
         if (storeId == Guid.Empty) throw new ArgumentException("StoreId cannot be empty.", nameof(storeId));
         if (orderId == Guid.Empty) throw new ArgumentException("OrderId cannot be empty.", nameof(orderId));
         if (productId == Guid.Empty) throw new ArgumentException("ProductId cannot be empty.", nameof(productId));
+        if (variantId == Guid.Empty) throw new ArgumentException("VariantId cannot be empty Guid.", nameof(variantId));
         if (string.IsNullOrWhiteSpace(productName)) throw new ArgumentException("ProductName is required.", nameof(productName));
         if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be positive.");
         ArgumentNullException.ThrowIfNull(currency);
@@ -774,8 +779,10 @@ public sealed class OrderItem
             StoreId = storeId,
             OrderId = orderId,
             ProductId = productId,
+            VariantId = variantId,
             ProductName = productName.Trim(),
             Sku = string.IsNullOrWhiteSpace(sku) ? null : sku.Trim(),
+            VariantSummary = string.IsNullOrWhiteSpace(variantSummary) ? null : variantSummary.Trim(),
             UnitPrice = unitPrice,
             Quantity = quantity,
             LineTotal = unitPrice * quantity,
