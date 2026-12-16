@@ -214,7 +214,7 @@ public sealed class FailedDeliveryPersistenceAndMigrationTests : IClassFixture<C
                 {
                     await itemConn.OpenAsync();
                     await using var itemCmd = itemConn.CreateCommand();
-                    itemCmd.CommandText = "SELECT ReservationStatus FROM dbo.OrderItems WHERE OrderId = @OrderId;";
+                    itemCmd.CommandText = "SELECT InventoryReservationStatus FROM dbo.OrderItems WHERE OrderId = @OrderId;";
                     itemCmd.Parameters.AddWithValue("@OrderId", failedId);
                     var rawResStatus = await itemCmd.ExecuteScalarAsync();
                     Assert.Equal((int)InventoryReservationStatus.ReturnPending, Convert.ToInt32(rawResStatus));

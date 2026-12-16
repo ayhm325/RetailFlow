@@ -769,7 +769,10 @@ public sealed class WP02IdentityClaimsAndRoleStoreTests : IClassFixture<CatalogS
             brandReq.Headers.TryAddWithoutValidation("If-Match", $"\"{settingsPayload.StoreVersion}\"");
             brandReq.Content = JsonContent.Create(new UpdateStoreBrandingCommand(newName, null, null, null, null));
             var brandResp = await client.SendAsync(brandReq);
-            Assert.Equal(HttpStatusCode.NoContent, brandResp.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, brandResp.StatusCode);
+            var updatedBranding = (await brandResp.Content.ReadFromJsonAsync<MerchantStoreSettingsDto>())!;
+            Assert.Equal(newName, updatedBranding.StoreName);
+            Assert.False(string.IsNullOrWhiteSpace(updatedBranding.StoreVersion));
 
             await using var verifyDb = _fixture.CreateDbContext();
             var persistedStore = await verifyDb.Stores.AsNoTracking().SingleAsync(s => s.Id == storeId);

@@ -114,7 +114,7 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
 
             var varProd = await (await merchantA.PostAsJsonAsync(
                 $"/api/stores/{storeA.Slug}/merchant/products",
-                new CreateProductCommand(cat.Id, "Classic Tee", "Cotton", null, 20.000m, ProductStatus.Published, 0))).Content.ReadFromJsonAsync<MerchantProductDto>();
+                new CreateProductCommand(cat.Id, "Classic Tee", "Cotton", null, 20.000m, ProductStatus.Published, 5))).Content.ReadFromJsonAsync<MerchantProductDto>();
 
             // A stock conversion must reject allocations that do not conserve the source quantity.
             using (var convertToVariants = new HttpRequestMessage(
@@ -223,7 +223,7 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
                 dupSkuReq.Content = JsonContent.Create(new SaveProductVariantsCommand(
                     HasVariants: true,
                     Options: [new ProductOptionInput("Color", 0), new ProductOptionInput("Size", 1)],
-                    Variants: [new SaveProductVariantInput(null, $"CAP-{suffix}", null, true, 0, 1, [new("Color", "Black"), new("Size", "M")])]));
+                    Variants: [new SaveProductVariantInput(null, $"CAP-{suffix}", null, true, 0, 5, [new("Color", "Black"), new("Size", "M")])]));
                 Assert.Equal(HttpStatusCode.Conflict, (await merchantA.SendAsync(dupSkuReq)).StatusCode);
             }
 
