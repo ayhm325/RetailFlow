@@ -22,7 +22,7 @@ body:has(.rf-merchant-shell) :is(
   --merchant-surface-elevated: #293630;
   --merchant-surface-hover: #303d36;
   --merchant-border: #35443b;
-  --merchant-primary: #16a37a;
+  --merchant-primary: #0e7a5a;
   --merchant-primary-hover: #20c997;
   --merchant-primary-active: #118762;
   --merchant-primary-soft: #193d32;
@@ -81,7 +81,7 @@ body:has(.rf-merchant-shell) :is(
   --neu-ink: var(--merchant-neutral);
   --err-bg: var(--merchant-danger-soft);
   --err-ink: var(--merchant-danger);
-  --destructive: var(--merchant-danger);
+  --destructive: #c93434;
   --destructive-foreground: #ffffff;
 
   /* Sidebar Tokens */

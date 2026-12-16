@@ -194,7 +194,12 @@ test.describe('Customer Journey, Language Persistence, Responsive & Accessibilit
     const addButton = page.getByRole('button', { name: /أضف للسلة|Add to cart/i }).first();
     await expect(addButton).toBeVisible();
     await Promise.all([
-      page.waitForResponse(r => r.url().includes('/cart/items') && r.request().method() === 'PUT' && r.ok()),
+      page.waitForResponse(
+        r =>
+          ((r.url().includes('/cart/items/add') && r.request().method() === 'POST') ||
+            (r.url().includes('/cart/items') && r.request().method() === 'PUT')) &&
+          r.ok(),
+      ),
       addButton.click(),
     ]);
 
