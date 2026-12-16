@@ -50,7 +50,22 @@ public static class DependencyInjection
         services.AddSingleton<IValidateOptions<EmailSettings>>(_ =>
             new EmailSettingsValidator(isDevelopment));
         services.AddOptions<EmailSettings>().ValidateOnStart();
-        services.AddScoped<IRetailFlowEmailSender, SmtpEmailSender>();
+
+        services.AddHttpClient<BrevoEmailSender>(client =>
+        {
+            client.BaseAddress = new Uri(BrevoEmailSender.ApiBaseAddress);
+            // BrevoEmailSender applies the configured timeout with a linked CancellationToken.
+            client.Timeout = Timeout.InfiniteTimeSpan;
+        });
+
+        services.AddScoped<SmtpEmailSender>();
+        services.AddScoped<IRetailFlowEmailSender>(sp =>
+        {
+            var settings = sp.GetRequiredService<IOptions<EmailSettings>>().Value;
+            return string.Equals(settings.Provider?.Trim(), "Brevo", StringComparison.OrdinalIgnoreCase)
+                ? sp.GetRequiredService<BrevoEmailSender>()
+                : sp.GetRequiredService<SmtpEmailSender>();
+        });
 
         services.Configure<EmailCooldownOptions>(configuration.GetSection(EmailCooldownOptions.SectionName));
         services.AddSingleton<IValidateOptions<EmailCooldownOptions>>(_ =>
