@@ -82,10 +82,31 @@ export function MerchantActionCenterCard({
   onNavigate,
   onOpenOrderById,
 }: MerchantActionCenterCardProps) {
+  if (!loading && items.length === 0) {
+    return (
+      <div
+        data-testid="action-center-card"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--merchant-primary)]/35 bg-[var(--merchant-primary-soft)]/60 px-4 py-3 text-xs text-[var(--merchant-primary)]"
+      >
+        <div className="flex items-center gap-2.5">
+          <CheckCircle2 className="size-4 shrink-0 text-[var(--merchant-primary)]" aria-hidden="true" />
+          <span className="font-semibold text-foreground">
+            {isAr ? 'مركز الإجراءات التشغيلية' : 'Action Center'}:
+          </span>
+          <span>
+            {isAr
+              ? 'لا توجد مهام تشغيلية معلقة أو تنبيهات مخزون عبر المتجر حالياً.'
+              : 'All caught up — no unresolved operational queues or stock alerts across the store.'}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <Card data-testid="action-center-card">
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-lg">
+        <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
           <ClipboardList className="size-4 text-primary" aria-hidden="true" />
           <span>{isAr ? 'مركز الإجراءات التشغيلية' : 'Action Center'}</span>
         </CardTitle>
@@ -100,17 +121,8 @@ export function MerchantActionCenterCard({
           <p className="text-xs text-muted-foreground">
             {isAr ? 'جارٍ فحص حالة العمليات...' : 'Checking store operational queues...'}
           </p>
-        ) : items.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--merchant-success)] bg-[var(--merchant-success-soft)] p-4 text-xs text-[var(--merchant-success)]">
-            <CheckCircle2 className="size-5 shrink-0 text-[var(--merchant-success)]" aria-hidden="true" />
-            <p>
-              {isAr
-                ? 'لا توجد مهام تشغيلية معلقة أو تنبيهات مخزون عبر المتجر حالياً.'
-                : 'All caught up — no unresolved operational queues or stock alerts across the store.'}
-            </p>
-          </div>
         ) : (
-          <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2">
             {items.map(item => {
               const sev = getSeverityBadge(item.severity, isAr);
               const age = formatAge(item.oldestAgeMinutes, isAr, locale);
@@ -121,10 +133,16 @@ export function MerchantActionCenterCard({
               return (
                 <li
                   key={item.id}
-                  className="flex flex-col justify-between gap-2.5 rounded-[var(--radius-control)] border border-border bg-well/60 p-3 text-xs"
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border border-s-4 bg-[var(--merchant-background)]/75 px-3.5 py-2.5 text-xs transition-all hover:border-[var(--merchant-primary)]/45 hover:bg-[var(--merchant-surface-elevated)]/70 ${
+                    item.severity === 'critical'
+                      ? 'border-s-[var(--merchant-danger)]'
+                      : item.severity === 'high' || item.severity === 'warning'
+                        ? 'border-s-[var(--merchant-warning)]'
+                        : 'border-s-[var(--merchant-info)]'
+                  }`}
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Badge variant={sev.variant}>
                         <sev.Icon className="size-3" aria-hidden="true" />
                         <span>{sev.label}</span>
@@ -162,7 +180,7 @@ export function MerchantActionCenterCard({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {canOpenOrderDirectly ? (
                       <Button
                         type="button"

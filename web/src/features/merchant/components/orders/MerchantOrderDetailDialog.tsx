@@ -8,6 +8,7 @@ import {
   type OrderDto,
   type OrderStatusHistoryDto,
 } from '@/api/contracts';
+import Stepper, { Step } from '@/components/Stepper';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -196,6 +197,64 @@ export function MerchantOrderDetailDialog({
                 {isAr ? 'جارٍ تحديث بيانات الطلب...' : 'Refreshing order details...'}
               </p>
             )}
+
+            {(() => {
+              const isTerminalNegative =
+                detailsOrder.orderStatus === OrderStatus.Rejected ||
+                detailsOrder.orderStatus === OrderStatus.Cancelled ||
+                detailsOrder.fulfillmentStatus === FulfillmentStatus.Failed;
+
+              if (isTerminalNegative) {
+                return (
+                  <div className="rounded-xl border border-[var(--merchant-danger)]/40 bg-[var(--merchant-danger-soft)] px-3.5 py-2.5 text-xs text-[var(--merchant-danger)]">
+                    {detailsOrder.orderStatus === OrderStatus.Rejected
+                      ? (isAr ? 'تم رفض هذا الطلب من قبل التاجر.' : 'This order was rejected by the merchant.')
+                      : detailsOrder.orderStatus === OrderStatus.Cancelled
+                        ? (isAr ? 'تم إلغاء هذا الطلب.' : 'This order was cancelled.')
+                        : (isAr ? 'تعثرت محاولة التوصيل — راجع لوحة الاسترداد أدناه.' : 'Delivery attempt failed — see recovery panel below.')}
+                  </div>
+                );
+              }
+
+              const step =
+                detailsOrder.orderStatus === OrderStatus.Completed
+                  ? 5
+                  : detailsOrder.fulfillmentStatus === FulfillmentStatus.Delivered ||
+                      detailsOrder.fulfillmentStatus === FulfillmentStatus.PickedUp
+                    ? 4
+                    : detailsOrder.fulfillmentStatus === FulfillmentStatus.Preparing ||
+                        detailsOrder.fulfillmentStatus === FulfillmentStatus.OutForDelivery ||
+                        detailsOrder.fulfillmentStatus === FulfillmentStatus.ReadyForPickup
+                      ? 3
+                      : detailsOrder.orderStatus === OrderStatus.Confirmed
+                        ? 2
+                        : 1;
+
+              return (
+                <div className="rounded-xl border border-border bg-background/60 p-3">
+                  <Stepper
+                    step={step}
+                    indicator="numbers"
+                    orientation="horizontal"
+                    transition="fade"
+                    linear={true}
+                    disableStepIndicators={true}
+                    showFooter={false}
+                    theme="dark"
+                    accentColor="#35B985"
+                    frame={false}
+                    radius={10}
+                    width="100%"
+                  >
+                    <Step title={isAr ? 'جديد' : 'Placed'} />
+                    <Step title={isAr ? 'مؤكد' : 'Confirmed'} />
+                    <Step title={isAr ? 'تجهيز' : 'Fulfilling'} />
+                    <Step title={isAr ? 'مسلّم' : 'Delivered'} />
+                    <Step title={isAr ? 'مكتمل' : 'Completed'} />
+                  </Stepper>
+                </div>
+              );
+            })()}
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-[var(--radius-control)] border border-border bg-background p-3">

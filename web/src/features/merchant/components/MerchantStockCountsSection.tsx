@@ -3,21 +3,24 @@ import { ClipboardList, PlusCircle, RefreshCw, ShieldCheck } from 'lucide-react'
 import type { ApiError } from '@/api/client';
 import { StockCountStatus, type StockCountSessionDto } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
+import Stepper, { Step } from '@/components/Stepper';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { isAbortError, toApiError } from './merchant-labels';
+import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
 interface MerchantStockCountsSectionProps {
   slug: string;
 }
 
 export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionProps) {
-  const { isAr } = useAppPreferences();
+  const { isAr, locale } = useAppPreferences();
   const [sessions, setSessions] = useState<StockCountSessionDto[]>([]);
   const [activeSession, setActiveSession] = useState<StockCountSessionDto | null>(null);
   const [countInputs, setCountInputs] = useState<Record<string, string>>({});
@@ -118,22 +121,34 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
     }
   };
 
+  const activeStep = activeSession
+    ? activeSession.status === StockCountStatus.Completed
+      ? 3
+      : activeSession.status === StockCountStatus.PendingReview
+        ? 2
+        : 1
+    : 1;
+  const totalLines = activeSession?.lines.length ?? 0;
+  const totalSystemOnHand = activeSession?.lines.reduce((sum, l) => sum + l.snapshotOnHand, 0) ?? 0;
+  const totalSystemReserved = activeSession?.lines.reduce((sum, l) => sum + l.snapshotReserved, 0) ?? 0;
+
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <ClipboardList className="size-5 text-primary" aria-hidden="true" />
-              <span>{isAr ? 'جرد ومطابقة المخزون' : 'Stock Counting & Reconciliation'}</span>
-            </CardTitle>
-            <CardDescription>
-              {isAr
-                ? 'تسجيل الجرد الفعلي وحساب الفروقات وتطبيق التسويات مع حماية الحجوزات النشطة.'
-                : 'Physical inventory counting, variance review, and concurrency-safe ledger reconciliation.'}
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-5">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'المخزون' : 'Inventory'}
+        title={isAr ? 'جرد ومطابقة المخزون' : 'Stock Counting & Reconciliation'}
+        description={
+          isAr
+            ? 'تسجيل الجرد الفعلي وحساب الفروقات وتطبيق التسويات مع حماية الحجوزات النشطة.'
+            : 'Physical inventory counting, variance review, and concurrency-safe ledger reconciliation.'
+        }
+        leading={
+          <span className="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--merchant-primary)]/30 bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+            <ClipboardList className="size-5" aria-hidden="true" />
+          </span>
+        }
+        actions={
+          <>
             <Button type="button" size="sm" variant="outline" onClick={() => void loadSessions()} disabled={loading}>
               <RefreshCw className="size-4" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -142,9 +157,9 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
               <PlusCircle className="size-4" aria-hidden="true" />
               <span>{isAr ? 'بدء جرد جديد' : 'Start Stock Count'}</span>
             </Button>
-          </div>
-        </CardHeader>
-      </Card>
+          </>
+        }
+      />
 
       {error && (
         <div className="space-y-2">
@@ -213,7 +228,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
 
           <Card className="lg:col-span-2">
             <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-sm">
+              <CardTitle className="text-[15px] font-semibold">
                 {activeSession?.countReference}
               </CardTitle>
               {activeSession && activeSession.status !== StockCountStatus.Completed && (
@@ -230,7 +245,43 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                 </div>
               )}
             </CardHeader>
-            <CardContent className="space-y-2 text-xs">
+            <CardContent className="space-y-4 text-xs">
+              {activeSession && (
+                <div className="space-y-3 rounded-xl border border-border bg-[var(--merchant-background)]/65 p-3">
+                  <Stepper
+                    step={activeStep}
+                    indicator="numbers"
+                    orientation="horizontal"
+                    transition="fade"
+                    linear={true}
+                    disableStepIndicators={true}
+                    showFooter={false}
+                    theme="dark"
+                    accentColor="#35B985"
+                    frame={false}
+                    radius={10}
+                    width="100%"
+                  >
+                    <Step title={isAr ? 'قيد الجرد' : 'Counting'} />
+                    <Step title={isAr ? 'مراجعة الفروقات' : 'Pending Review'} />
+                    <Step title={isAr ? 'معتمد ومسوّى' : 'Reconciled'} />
+                  </Stepper>
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <div className="rounded-lg border border-border bg-card px-2.5 py-2">
+                      <span className="block text-[11px] text-muted-foreground">{isAr ? 'البنود' : 'Lines'}</span>
+                      <MerchantAnimatedCounter value={totalLines} locale={locale} fontSize="1rem" fontWeight={700} />
+                    </div>
+                    <div className="rounded-lg border border-border bg-card px-2.5 py-2">
+                      <span className="block text-[11px] text-muted-foreground">{isAr ? 'الفعلي بالنظام' : 'System On Hand'}</span>
+                      <MerchantAnimatedCounter value={totalSystemOnHand} locale={locale} fontSize="1rem" fontWeight={700} />
+                    </div>
+                    <div className="rounded-lg border border-border bg-card px-2.5 py-2">
+                      <span className="block text-[11px] text-muted-foreground">{isAr ? 'المحجوز' : 'Reserved'}</span>
+                      <MerchantAnimatedCounter value={totalSystemReserved} locale={locale} fontSize="1rem" fontWeight={700} />
+                    </div>
+                  </div>
+                </div>
+              )}
               {activeSession?.lines.map(line => (
                 <div key={line.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 py-2">
                   <div>

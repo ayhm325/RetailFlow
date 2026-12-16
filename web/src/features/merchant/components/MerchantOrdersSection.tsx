@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent } from 'react';
 import { Printer, RefreshCw, Search, ShoppingCart, X } from 'lucide-react';
+import PillNav from '@/components/PillNav';
 import type { ApiError } from '@/api/client';
 import {
   DeliveryFailureReasonCode,
@@ -52,6 +53,7 @@ import {
 } from './merchant-labels';
 import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantKpiCard } from './shared/MerchantKpiCard';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
 import { MerchantPagination } from './shared/MerchantPagination';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
@@ -72,6 +74,14 @@ import {
 
 const ORDERS_PAGE_SIZE = 20;
 const MAX_REASON_LENGTH = 500;
+
+function PillNavOrderButton({
+  href: _href,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { href?: string }) {
+  void _href;
+  return <button type="button" {...props} />;
+}
 
 export function MerchantOrdersSection({
   slug,
@@ -788,6 +798,29 @@ export function MerchantOrdersSection({
         }
       />
 
+      {ordersPage && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <MerchantKpiCard
+            label={isAr ? 'إجمالي الطلبات المطابقة' : 'Matching Orders'}
+            numericValue={ordersPage.totalCount}
+            icon={ShoppingCart}
+            loading={loading && !ordersPage}
+          />
+          <MerchantKpiCard
+            label={isAr ? 'بانتظار التأكيد (الصفحة)' : 'Pending on Page'}
+            numericValue={ordersPage.items.filter(o => o.orderStatus === OrderStatus.Pending).length}
+            icon={ShoppingCart}
+            loading={loading && !ordersPage}
+          />
+          <MerchantKpiCard
+            label={isAr ? 'بانتظار تحصيل COD (الصفحة)' : 'Awaiting COD (Page)'}
+            numericValue={ordersPage.items.filter(o => o.paymentStatus === PaymentStatus.Pending).length}
+            icon={ShoppingCart}
+            loading={loading && !ordersPage}
+          />
+        </div>
+      )}
+
       <Card>
         <CardContent className="space-y-4 pt-6">
           {/* Quick Triage Filter Bar + Server-Side Search & Filter Grid */}
@@ -802,12 +835,8 @@ export function MerchantOrdersSection({
               onConflictError={err => setConflictError(err)}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                role="group"
-                aria-label={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
-                className="inline-flex flex-wrap gap-1 rounded-[var(--radius-control)] border border-border bg-background p-1"
-              >
-                {[
+              {(() => {
+                const quickTabs = [
                   {
                     id: 'all',
                     label: isAr ? 'جميع الطلبات' : 'All Orders',
@@ -879,22 +908,30 @@ export function MerchantOrdersSection({
                         page: 1,
                       })),
                   },
-                ].map(tab => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={tab.active}
-                    onClick={tab.onSelect}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      tab.active
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+                ];
+                const activeTab = quickTabs.find(t => t.active);
+                return (
+                  <PillNav
+                    items={quickTabs.map(t => ({ label: t.label, href: `#${t.id}` }))}
+                    activeHref={activeTab ? `#${activeTab.id}` : undefined}
+                    linkComponent={PillNavOrderButton}
+                    onItemClick={item => {
+                      const targetId = (item.href ?? '').replace('#', '');
+                      quickTabs.find(t => t.id === targetId)?.onSelect();
+                    }}
+                    theme="dark"
+                    size="sm"
+                    surface="solid"
+                    highlightColor="#35B985"
+                    highlightTextColor="#0B120E"
+                    barColor="#101512"
+                    textColor="#A5B2A8"
+                    collapse="never"
+                    intro={false}
+                    ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
+                  />
+                );
+              })()}
 
               {hasActiveFilters && (
                 <Button

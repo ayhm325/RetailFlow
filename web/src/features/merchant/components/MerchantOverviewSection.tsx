@@ -3,15 +3,12 @@ import {
   ArrowRight,
   Banknote,
   Calendar,
-  Info,
   Package,
   RefreshCw,
-  ShoppingBag,
   ShoppingCart,
   TrendingDown,
   TrendingUp,
   Trophy,
-  Wallet,
 } from 'lucide-react';
 import {
   OrderStatus,
@@ -20,6 +17,7 @@ import {
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
+import Silk from '@/components/Silk';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -45,12 +43,9 @@ import { useMerchantOverviewData } from '../hooks/useMerchantOverviewData';
 import { getFulfillmentModeLabel } from './merchant-labels';
 import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
 import { MerchantActionCenterCard } from './overview/MerchantActionCenterCard';
-import { MerchantInventoryAndMovementsCards } from './overview/MerchantInventoryAndMovementsCards';
 import { MerchantOrderPipelineCard } from './overview/MerchantOrderPipelineCard';
-import {
-  MerchantSalesAreaChart,
-  type SalesChartMetric,
-} from './overview/MerchantSalesAreaChart';
+import { MerchantOverviewBento } from './overview/MerchantOverviewBento';
+import { type SalesChartMetric } from './overview/MerchantSalesAreaChart';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
 import { SectionErrorState } from './MerchantFeedbackBanners';
@@ -95,8 +90,6 @@ export function MerchantOverviewSection({
       ? rawSummary
       : null;
   const currencyCode = summary?.currencyCode ?? store?.currencyCode ?? 'JOD';
-  const kpis = summary?.salesKpis ?? null;
-
   const recentOrders = summary?.recentOrders ?? ordersSlice.data?.items ?? [];
 
   const handleOpenOrderDetails = async (order: OrderDto) => {
@@ -186,63 +179,86 @@ export function MerchantOverviewSection({
   return (
     <div className="space-y-4">
       {/* 1. Page Header & Date Controls */}
-      <section data-slot="merchant-page-header" className="rf-merchant-hero p-4 sm:p-5">
-        <div className="relative z-10 flex flex-col gap-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary-hover)]">
-                  <TrendingUp className="size-3" aria-hidden="true" />
-                  {isAr ? 'مركز قيادة التاجر' : 'Merchant Command Center'}
-                </span>
-                {store && (
-                  <>
-                    <Badge variant="outline" className="border-border bg-secondary text-foreground">
-                      {store.storeType === StoreType.Physical
-                        ? isAr
-                          ? 'متجر فعلي وإلكتروني'
-                          : 'Physical & Online'
-                        : isAr
-                          ? 'متجر إلكتروني فقط'
-                          : 'Online-Only'}
-                    </Badge>
-                    <Badge variant={store.deliveryEnabled ? 'success' : 'neutral'}>
-                      {store.deliveryEnabled
-                        ? isAr ? 'التوصيل مفعّل' : 'Delivery On'
-                        : isAr ? 'التوصيل معطّل' : 'Delivery Off'}
-                    </Badge>
-                    <Badge variant={store.pickupEnabled ? 'success' : 'neutral'}>
-                      {store.pickupEnabled
-                        ? isAr ? 'الاستلام مفعّل' : 'Pickup On'
-                        : isAr ? 'الاستلام معطّل' : 'Pickup Off'}
-                    </Badge>
-                  </>
-                )}
-              </div>
-
-              <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground">
-                {isAr ? `مرحباً، ${store?.storeName ?? slug}` : `Welcome, ${store?.storeName ?? slug}`}
-              </h1>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                {periodRangeText && (
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="size-3.5" aria-hidden="true" />
-                    <bdi dir="ltr">{periodRangeText}</bdi>
-                    <span>({summary?.timeZoneId})</span>
-                  </span>
-                )}
-                {summary?.generatedAtUtc && (
-                  <span>
-                    {isAr ? 'آخر تحديث من الخادم:' : 'Last updated:'}{' '}
-                    {formatDateTime(new Date(summary.generatedAtUtc), locale, {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    })}
-                  </span>
-                )}
-              </div>
+      <section data-slot="merchant-page-header" className="rf-merchant-hero p-3.5 sm:px-5 sm:py-4">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+          <Silk
+            color="#183D2E"
+            sheenColor="#35B985"
+            speed={2.4}
+            scale={1.2}
+            rotation={0.12}
+            sheen={0.32}
+            depth={0.5}
+            glow={0.18}
+            noiseIntensity={0.9}
+            mouseInteraction={true}
+            clickRipple={true}
+            intro={false}
+            ripple={1}
+            wave={1}
+            variation={1}
+            interactionStrength={0.8}
+            fade={0}
+            lightMode={false}
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#101512]/70 via-[#101512]/55 to-[#101512]/75" />
+        </div>
+        <div className="relative z-10 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary-hover)]">
+                <TrendingUp className="size-3" aria-hidden="true" />
+                {isAr ? 'مركز قيادة التاجر' : 'Merchant Command Center'}
+              </span>
+              {store && (
+                <>
+                  <Badge variant="outline" className="border-border bg-secondary text-foreground">
+                    {store.storeType === StoreType.Physical
+                      ? isAr
+                        ? 'متجر فعلي وإلكتروني'
+                        : 'Physical & Online'
+                      : isAr
+                        ? 'متجر إلكتروني فقط'
+                        : 'Online-Only'}
+                  </Badge>
+                  <Badge variant={store.deliveryEnabled ? 'success' : 'neutral'}>
+                    {store.deliveryEnabled
+                      ? isAr ? 'التوصيل مفعّل' : 'Delivery On'
+                      : isAr ? 'التوصيل معطّل' : 'Delivery Off'}
+                  </Badge>
+                  <Badge variant={store.pickupEnabled ? 'success' : 'neutral'}>
+                    {store.pickupEnabled
+                      ? isAr ? 'الاستلام مفعّل' : 'Pickup On'
+                      : isAr ? 'الاستلام معطّل' : 'Pickup Off'}
+                  </Badge>
+                </>
+              )}
             </div>
 
+            <h1 className="text-[1.6rem] font-extrabold leading-tight tracking-tight text-foreground sm:text-[1.75rem]">
+              {isAr ? `مرحباً، ${store?.storeName ?? slug}` : `Welcome, ${store?.storeName ?? slug}`}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              {periodRangeText && (
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="size-3.5" aria-hidden="true" />
+                  <bdi dir="ltr">{periodRangeText}</bdi>
+                  <span>({summary?.timeZoneId})</span>
+                </span>
+              )}
+              {summary?.generatedAtUtc && (
+                <span>
+                  {isAr ? 'آخر تحديث من الخادم:' : 'Last updated:'}{' '}
+                  {formatDateTime(new Date(summary.generatedAtUtc), locale, {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 lg:items-end">
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="group"
@@ -280,64 +296,64 @@ export function MerchantOverviewSection({
                 <span>{isAr ? 'تحديث' : 'Refresh'}</span>
               </Button>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label={isAr ? 'الفترة الزمنية' : 'Date range preset'}
-              className="inline-flex flex-wrap rounded-[var(--radius-control)] border border-border bg-background p-1"
-            >
-              {presets.map(item => {
-                const active = preset === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setPreset(item.id)}
-                    aria-pressed={active}
-                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {preset === 'custom' && (
-              <form
-                onSubmit={e => {
-                  e.preventDefault();
-                  if (draftFrom && draftTo) {
-                    setCustomRange(draftFrom, draftTo);
-                  }
-                }}
-                className="flex flex-wrap items-center gap-2"
+            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+              <div
+                role="group"
+                aria-label={isAr ? 'الفترة الزمنية' : 'Date range preset'}
+                className="inline-flex flex-wrap rounded-[var(--radius-control)] border border-border bg-background p-1"
               >
-                <Input
-                  type="date"
-                  aria-label={isAr ? 'من تاريخ' : 'From date'}
-                  value={draftFrom}
-                  onChange={e => setDraftFrom(e.target.value)}
-                  className="h-8 w-auto text-xs"
-                />
-                <span className="text-xs text-muted-foreground">→</span>
-                <Input
-                  type="date"
-                  aria-label={isAr ? 'إلى تاريخ' : 'To date'}
-                  value={draftTo}
-                  onChange={e => setDraftTo(e.target.value)}
-                  className="h-8 w-auto text-xs"
-                />
-                <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs">
-                  {isAr ? 'تطبيق' : 'Apply'}
-                </Button>
-              </form>
-            )}
+                {presets.map(item => {
+                  const active = preset === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setPreset(item.id)}
+                      aria-pressed={active}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {preset === 'custom' && (
+                <form
+                  onSubmit={e => {
+                    e.preventDefault();
+                    if (draftFrom && draftTo) {
+                      setCustomRange(draftFrom, draftTo);
+                    }
+                  }}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <Input
+                    type="date"
+                    aria-label={isAr ? 'من تاريخ' : 'From date'}
+                    value={draftFrom}
+                    onChange={e => setDraftFrom(e.target.value)}
+                    className="h-8 w-auto text-xs"
+                  />
+                  <span className="text-xs text-muted-foreground">→</span>
+                  <Input
+                    type="date"
+                    aria-label={isAr ? 'إلى تاريخ' : 'To date'}
+                    value={draftTo}
+                    onChange={e => setDraftTo(e.target.value)}
+                    className="h-8 w-auto text-xs"
+                  />
+                  <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs">
+                    {isAr ? 'تطبيق' : 'Apply'}
+                  </Button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       </section>
@@ -351,338 +367,130 @@ export function MerchantOverviewSection({
         />
       )}
 
-      {/* 2. Four Primary Sales KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* KPI 1: Confirmed Product Sales */}
-        <Card className="rf-kpi-card rf-kpi-card--featured" data-testid="kpi-sales-card">
-          <CardContent className="flex items-start justify-between gap-3 p-5">
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <p className="text-sm font-medium text-muted-foreground">
-                  {isAr ? 'مبيعات المنتجات المؤكدة' : 'Confirmed Product Sales'}
-                </p>
-                <span
-                  role="img"
-                  title={
-                    isAr
-                      ? 'مجموع (سعر الوحدة × الكمية) للطلبات المؤكدة والمكتملة حالياً، منسوباً إلى تاريخ إنشاء الطلب. يستثني رسوم التوصيل والطلبات المعلقة والملغاة والمرفوضة.'
-                      : 'Sum of (UnitPrice × Quantity) for currently Confirmed and Completed orders, attributed by order creation date. Excludes delivery fees, Pending, Cancelled, and Rejected orders.'
-                  }
-                  aria-label={
-                    isAr
-                      ? 'مجموع قيمة المنتجات للطلبات المؤكدة والمكتملة بدون رسوم التوصيل'
-                      : 'Sum of product line values for Confirmed and Completed orders excluding delivery fees'
-                  }
-                  className="text-muted-foreground/80"
-                >
-                  <Info className="size-3.5" aria-hidden="true" />
-                </span>
-              </div>
-              {summarySlice.loading && !summary ? (
-                <Skeleton className="h-8 w-28" />
-              ) : summarySlice.error && !summary ? (
-                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-muted-foreground tabular-nums">
-                  —
-                </p>
-              ) : (
-                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
-                  <bdi dir="ltr">
-                    {formatMoneyAmount(
-                      kpis?.confirmedProductSales ?? summary?.periodMetrics.periodSalesAmount ?? 0,
-                      locale,
-                      currencyCode
-                    )}{' '}
-                    <span className="text-sm font-semibold text-muted-foreground">{currencyCode}</span>
-                  </bdi>
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                {renderTrendBadge(
-                  kpis?.confirmedProductSalesTrendPercent ?? summary?.periodMetrics.salesTrendPercent,
-                  kpis?.hasProductSalesBaseline ?? ((summary?.periodMetrics.previousPeriodSalesAmount ?? 0) > 0)
-                )}
-              </div>
-            </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary-hover)]">
-              <Wallet className="size-5" aria-hidden="true" />
-            </span>
-          </CardContent>
-        </Card>
-
-        {/* KPI 2: Confirmed Orders */}
-        <Card data-testid="kpi-orders-card" className="rf-kpi-card">
-          <CardContent className="flex items-start justify-between gap-3 p-5">
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <p className="text-sm font-medium text-muted-foreground">
-                  {isAr ? 'الطلبات المؤكدة (الفترة)' : 'Confirmed Orders'}
-                </p>
-                <span
-                  role="img"
-                  title={
-                    isAr
-                      ? 'عدد الطلبات التي حالتها الحالية مؤكد أو مكتمل ضمن الفترة المحددة (حسب تاريخ الإنشاء). يستثني المعلقة والملغاة والمرفوضة.'
-                      : 'Count of orders currently Confirmed or Completed within the selected range (by creation date). Excludes Pending, Cancelled, and Rejected.'
-                  }
-                  aria-label={
-                    isAr
-                      ? 'عدد الطلبات المؤكدة والمكتملة ضمن الفترة'
-                      : 'Count of Confirmed and Completed orders within the period'
-                  }
-                  className="text-muted-foreground/80"
-                >
-                  <Info className="size-3.5" aria-hidden="true" />
-                </span>
-              </div>
-              {summarySlice.loading && !summary ? (
-                <Skeleton className="h-8 w-20" />
-              ) : summarySlice.error && !summary ? (
-                <p data-testid="kpi-orders-value" className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-muted-foreground tabular-nums">
-                  —
-                </p>
-              ) : (
-                <p data-testid="kpi-orders-value" className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
-                  {formatNumber(kpis?.confirmedOrders ?? summary?.periodMetrics.periodOrdersCount ?? 0, locale)}
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                {renderTrendBadge(
-                  kpis?.confirmedOrdersTrendPercent ?? summary?.periodMetrics.ordersTrendPercent,
-                  kpis?.hasOrdersBaseline ?? ((summary?.periodMetrics.previousPeriodOrdersCount ?? 0) > 0)
-                )}
-              </div>
-            </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-secondary text-primary">
-              <ShoppingCart className="size-5" aria-hidden="true" />
-            </span>
-          </CardContent>
-        </Card>
-
-        {/* KPI 3: Average Order Value */}
-        <Card data-testid="kpi-aov-card" className="rf-kpi-card">
-          <CardContent className="flex items-start justify-between gap-3 p-5">
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <p className="text-sm font-medium text-muted-foreground">
-                  {isAr ? 'متوسط قيمة الطلب (AOV)' : 'Average Order Value'}
-                </p>
-                <span
-                  role="img"
-                  title={
-                    isAr
-                      ? 'مبيعات المنتجات المؤكدة ÷ عدد الطلبات المؤكدة في الفترة (بدون رسوم التوصيل). يُعرض كـ "—" عند عدم وجود طلبات مؤكدة.'
-                      : 'Confirmed Product Sales ÷ Confirmed Orders in the selected range (excludes delivery fees). Displays "—" when Confirmed Orders = 0.'
-                  }
-                  aria-label={
-                    isAr
-                      ? 'متوسط قيمة الطلب: مبيعات المنتجات المؤكدة مقسومة على عدد الطلبات المؤكدة'
-                      : 'Average Order Value: Confirmed Product Sales divided by Confirmed Orders'
-                  }
-                  className="text-muted-foreground/80"
-                >
-                  <Info className="size-3.5" aria-hidden="true" />
-                </span>
-              </div>
-              {summarySlice.loading && !summary ? (
-                <Skeleton className="h-8 w-24" />
-              ) : (summarySlice.error && !summary) || (kpis?.confirmedOrders ?? summary?.periodMetrics.periodOrdersCount ?? 0) === 0 ? (
-                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-muted-foreground tabular-nums">
-                  —
-                </p>
-              ) : (
-                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
-                  <bdi dir="ltr">
-                    {formatMoneyAmount(kpis?.averageOrderValue ?? 0, locale, currencyCode)}{' '}
-                    <span className="text-sm font-semibold text-muted-foreground">{currencyCode}</span>
-                  </bdi>
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                {renderTrendBadge(kpis?.averageOrderValueTrendPercent, kpis?.hasAovBaseline)}
-              </div>
-            </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-secondary text-[var(--merchant-accent-gold)]">
-              <ShoppingBag className="size-5" aria-hidden="true" />
-            </span>
-          </CardContent>
-        </Card>
-
-        {/* KPI 4: Units in Confirmed Orders */}
-        <Card data-testid="kpi-units-card" className="rf-kpi-card">
-          <CardContent className="flex items-start justify-between gap-3 p-5">
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <p className="text-sm font-medium text-muted-foreground">
-                  {isAr ? 'الوحدات في الطلبات المؤكدة' : 'Units in Confirmed Orders'}
-                </p>
-                <span
-                  role="img"
-                  title={
-                    isAr
-                      ? 'مجموع كميات البنود في الطلبات المؤكدة والمكتملة خلال الفترة المحددة.'
-                      : 'Total line-item quantities across Confirmed and Completed orders in the selected range.'
-                  }
-                  aria-label={
-                    isAr
-                      ? 'مجموع الوحدات في الطلبات المؤكدة والمكتملة'
-                      : 'Total units across Confirmed and Completed orders'
-                  }
-                  className="text-muted-foreground/80"
-                >
-                  <Info className="size-3.5" aria-hidden="true" />
-                </span>
-              </div>
-              {summarySlice.loading && !summary ? (
-                <Skeleton className="h-8 w-20" />
-              ) : summarySlice.error && !summary ? (
-                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-muted-foreground tabular-nums">
-                  —
-                </p>
-              ) : (
-                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
-                  {formatNumber(kpis?.unitsInConfirmedOrders ?? 0, locale)}
-                </p>
-              )}
-              <div className="flex items-center gap-2">
-                {renderTrendBadge(kpis?.unitsTrendPercent, kpis?.hasUnitsBaseline)}
-              </div>
-            </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-secondary text-[var(--merchant-info)]">
-              <Package className="size-5" aria-hidden="true" />
-            </span>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* 3. Action Center */}
-      <MerchantActionCenterCard
-        items={summary?.actionCenter ?? []}
-        basePath={base}
+      {/* 2. Magic Bento Asymmetric Overview Grid (Sales, KPIs, Activity Ribbon, Inventory, Recent Activity) */}
+      <MerchantOverviewBento
+        summary={summary}
+        recentOrders={recentOrders}
+        loading={summarySlice.loading && !summary}
+        error={summarySlice.error}
         currencyCode={currencyCode}
         locale={locale}
         isAr={isAr}
-        loading={summarySlice.loading && !summary}
+        basePath={base}
+        compareMode={compareMode}
+        chartMetric={chartMetric}
+        onChartMetricChange={setChartMetric}
+        onRetrySummary={retrySummary}
         onNavigate={onNavigate}
-        onOpenOrderById={id => void handleOpenOrderById(id)}
+        onOpenOrder={order => void handleOpenOrderDetails(order)}
+        renderTrendBadge={renderTrendBadge}
       />
 
-      {/* 4. Sales Performance Chart + 5. 3D Order Pipeline */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <TrendingUp className="size-4 text-[var(--merchant-success)]" aria-hidden="true" />
-              <span>{isAr ? 'أداء المبيعات والطلبات' : 'Sales Performance'}</span>
-            </CardTitle>
-            <CardDescription className="text-[13px]">
-              {isAr
-                ? 'مبيعات المنتجات المؤكدة والمكتملة حسب توقيت المتجر (بدون رسوم التوصيل).'
-                : 'Confirmed & completed product sales in store timezone (excludes delivery fees).'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {summarySlice.loading && !summary ? (
-              <Skeleton className="h-56 w-full" />
-            ) : summarySlice.error && !summary ? (
-              <div className="flex flex-col items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs" role="alert">
-                <p className="text-destructive">{summarySlice.error.message}</p>
-                <Button size="sm" variant="outline" onClick={retrySummary}>
-                  {isAr ? 'إعادة المحاولة' : 'Retry'}
-                </Button>
-              </div>
-            ) : (
-              <MerchantSalesAreaChart
-                data={summary?.salesSeries ?? []}
-                previousData={compareMode === 'previous_period' ? summary?.previousSalesSeries : null}
-                currencyCode={currencyCode}
-                locale={locale}
-                isAr={isAr}
-                metric={chartMetric}
-                onMetricChange={setChartMetric}
-                chartInterval={summary?.periodMetadata?.chartInterval ?? 'daily'}
-              />
-            )}
-          </CardContent>
-        </Card>
+      {/* 3. Order Pipeline (7 cols) + Stacked Action Center & COD Snapshot (5 cols) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
+        <div className="lg:col-span-7">
+          {summary?.orderPipeline ? (
+            <MerchantOrderPipelineCard
+              pipeline={summary.orderPipeline}
+              basePath={base}
+              locale={locale}
+              isAr={isAr}
+              onNavigate={onNavigate}
+            />
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-[15px] font-semibold">{isAr ? 'مسار الطلبات' : 'Order Pipeline'}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-48 w-full" />
+              </CardContent>
+            </Card>
+          )}
+        </div>
 
-        {summary?.orderPipeline ? (
-          <MerchantOrderPipelineCard
-            pipeline={summary.orderPipeline}
+        <div className="flex h-full flex-col gap-4 lg:col-span-5">
+          <MerchantActionCenterCard
+            items={summary?.actionCenter ?? []}
             basePath={base}
+            currencyCode={currencyCode}
             locale={locale}
             isAr={isAr}
+            loading={summarySlice.loading && !summary}
             onNavigate={onNavigate}
+            onOpenOrderById={id => void handleOpenOrderById(id)}
           />
-        ) : (
-          <Card className="lg:col-span-5">
-            <CardHeader>
-              <CardTitle className="text-lg">{isAr ? 'مسار الطلبات' : 'Order Pipeline'}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Skeleton className="h-56 w-full" />
-            </CardContent>
-          </Card>
-        )}
+
+          {summary?.codSnapshot && (() => {
+            const collected = summary.codSnapshot.collectedTotal;
+            const awaiting = summary.codSnapshot.awaitingCodOrderTotal;
+            const exposure = summary.codSnapshot.confirmedUnpaidCodExposure;
+            const totalCodVolume = Math.max(0.001, collected + exposure);
+            const collectedPct = Math.min(100, Math.round((collected / totalCodVolume) * 100));
+
+            return (
+              <Card data-testid="cod-snapshot-card" className="flex-1 justify-between">
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
+                      <Banknote className="size-4 text-[var(--merchant-accent-gold)]" aria-hidden="true" />
+                      <span>{isAr ? 'لقطة الدفع عند الاستلام (COD) — تشغيلي' : 'COD Operational Snapshot'}</span>
+                    </CardTitle>
+                    <span className="rounded-full border border-[var(--merchant-primary)]/35 bg-[var(--merchant-primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary)] tabular-nums">
+                      {formatNumber(collectedPct, locale)}% {isAr ? 'محصّل' : 'Collected'}
+                    </span>
+                  </div>
+                  <CardDescription className="text-[12px]">
+                    {isAr
+                      ? 'تتبع تشغيلي للذمم والتحصيل عند التسليم (منفصل عن مبيعات المنتجات).'
+                      : 'Operational cash-on-delivery tracking (separate from Product Sales).'}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {/* Visual Collection Ratio Bar */}
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--merchant-background)] p-0.5" aria-hidden="true">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#2ea374] to-[#49CC98] transition-all duration-500"
+                      style={{ width: `${collectedPct}%` }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-[var(--merchant-background)]/75 px-3.5 py-2.5">
+                    <span className="text-[12px] text-muted-foreground">
+                      {isAr ? 'ذمم COD للطلبات المؤكدة غير المحصلة' : 'Confirmed Unpaid COD Exposure'}
+                    </span>
+                    <span className="text-sm font-bold text-[var(--merchant-accent-gold)] tabular-nums">
+                      <bdi dir="ltr">{formatMoneyAmount(exposure, locale, currencyCode)} {currencyCode}</bdi>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="rounded-xl border border-[var(--merchant-warning)]/30 bg-[var(--merchant-warning-soft)]/40 p-3">
+                      <p className="text-[11px] text-muted-foreground">
+                        {isAr
+                          ? `بانتظار التحصيل (${formatNumber(summary.codSnapshot.awaitingCodOrderCount, locale)})`
+                          : `Awaiting COD (${formatNumber(summary.codSnapshot.awaitingCodOrderCount, locale)})`}
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-[var(--merchant-warning)] tabular-nums">
+                        <bdi dir="ltr">{formatMoneyAmount(awaiting, locale, currencyCode)} {currencyCode}</bdi>
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--merchant-primary)]/30 bg-[var(--merchant-primary-soft)]/50 p-3">
+                      <p className="text-[11px] text-muted-foreground">
+                        {isAr
+                          ? `COD محصّل (${formatNumber(summary.codSnapshot.collectedOrderCount, locale)} طلب)`
+                          : `COD Collected (${formatNumber(summary.codSnapshot.collectedOrderCount, locale)})`}
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-[var(--merchant-success)] tabular-nums">
+                        <bdi dir="ltr">{formatMoneyAmount(collected, locale, currencyCode)} {currencyCode}</bdi>
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })()}
+        </div>
       </div>
-
-      {/* 6. COD Operational Snapshot (clearly separated from Product Sales) */}
-      {summary?.codSnapshot && (
-        <Card data-testid="cod-snapshot-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Banknote className="size-4 text-[var(--merchant-accent-gold)]" aria-hidden="true" />
-              <span>{isAr ? 'لقطة الدفع عند الاستلام (COD) — تشغيلي' : 'COD Operational Snapshot'}</span>
-            </CardTitle>
-            <CardDescription className="text-xs">
-              {isAr
-                ? 'تتبع تشغيلي للذمم والتحصيل عند التسليم (منفصل عن مبيعات المنتجات ولا يمثل تسوية مالية).'
-                : 'Operational cash-on-delivery tracking (separate from Product Sales; not accounting settlement).'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-[var(--radius-control)] border border-border bg-well/50 p-3">
-              <p className="text-[11px] text-muted-foreground">
-                {isAr ? 'ذمم COD للطلبات المؤكدة غير المحصلة' : 'Confirmed Unpaid COD Exposure'}
-              </p>
-              <p className="mt-1 text-base font-bold text-[var(--merchant-accent-gold)] tabular-nums">
-                <bdi dir="ltr">{formatMoneyAmount(summary.codSnapshot.confirmedUnpaidCodExposure, locale, currencyCode)} {currencyCode}</bdi>
-              </p>
-            </div>
-            <div className="rounded-[var(--radius-control)] border border-border bg-well/50 p-3">
-              <p className="text-[11px] text-muted-foreground">
-                {isAr
-                  ? `مسلّم/مستلم بانتظار التحصيل (${formatNumber(summary.codSnapshot.awaitingCodOrderCount, locale)})`
-                  : `Delivered/Picked Up Awaiting COD (${formatNumber(summary.codSnapshot.awaitingCodOrderCount, locale)})`}
-              </p>
-              <p className="mt-1 text-base font-bold text-[var(--merchant-warning)] tabular-nums">
-                <bdi dir="ltr">{formatMoneyAmount(summary.codSnapshot.awaitingCodOrderTotal, locale, currencyCode)} {currencyCode}</bdi>
-              </p>
-            </div>
-            <div className="rounded-[var(--radius-control)] border border-border bg-well/50 p-3">
-              <p className="text-[11px] text-muted-foreground">
-                {isAr
-                  ? `COD محصّل (${formatNumber(summary.codSnapshot.collectedOrderCount, locale)} طلب)`
-                  : `COD Collected (${formatNumber(summary.codSnapshot.collectedOrderCount, locale)} orders)`}
-              </p>
-              <p className="mt-1 text-base font-bold text-[var(--merchant-success)] tabular-nums">
-                <bdi dir="ltr">{formatMoneyAmount(summary.codSnapshot.collectedTotal, locale, currencyCode)} {currencyCode}</bdi>
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* 7. Inventory Snapshot & 10. Recent Stock Movements */}
-      {summary && (
-        <MerchantInventoryAndMovementsCards
-          inventory={summary.inventory}
-          movements={summary.recentStockMovements ?? []}
-          basePath={base}
-          locale={locale}
-          isAr={isAr}
-          onNavigate={onNavigate}
-        />
-      )}
 
       {/* 6. Recent Orders & Top Performing Products */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -837,54 +645,83 @@ export function MerchantOverviewSection({
             {summarySlice.loading && !summary && productsSlice.loading ? (
               <Skeleton className="h-40 w-full" />
             ) : (summary?.topProducts.length ?? 0) > 0 ? (
-              <ul className="divide-y divide-border text-sm">
-                {summary!.topProducts.map(item => (
-                  <li
-                    key={`${item.productId}-${item.sku ?? ''}`}
-                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {item.primaryImageUrl ? (
-                        <img
-                          src={item.primaryImageUrl}
-                          alt={item.productName}
-                          className="size-10 shrink-0 rounded-lg border border-border object-cover"
-                        />
-                      ) : (
-                        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-well text-muted-foreground">
-                          <Package className="size-4" aria-hidden="true" />
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onNavigate(
-                                `${base}/products?q=${encodeURIComponent(item.sku || item.productName)}`
-                              )
-                            }
-                            className="truncate text-start font-semibold text-foreground underline-offset-2 hover:text-[var(--merchant-primary-hover)] hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                          >
-                            <bdi dir="auto">{item.productName}</bdi>
-                          </button>
-                          {item.isArchived && (
-                            <Badge variant="neutral">{isAr ? 'مؤرشف' : 'Archived'}</Badge>
-                          )}
+              <ul className="space-y-2 text-sm">
+                {(() => {
+                  const maxProdVal = Math.max(
+                    1,
+                    ...summary!.topProducts.map(p => (topProductsSort === 'units' ? p.unitsSold : p.revenue))
+                  );
+                  return summary!.topProducts.map((item, idx) => {
+                    const sharePct = Math.max(
+                      8,
+                      Math.round(((topProductsSort === 'units' ? item.unitsSold : item.revenue) / maxProdVal) * 100)
+                    );
+                    return (
+                      <li
+                        key={`${item.productId}-${item.sku ?? ''}`}
+                        className="relative overflow-hidden rounded-xl border border-border/75 bg-[var(--merchant-background)]/65 px-3 py-2.5 transition-all hover:border-[var(--merchant-primary)]/45 hover:bg-[var(--merchant-surface-elevated)]/70"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                                idx === 0
+                                  ? 'bg-[var(--merchant-accent-gold)]/20 text-[var(--merchant-accent-gold)]'
+                                  : 'bg-[var(--merchant-surface)] text-muted-foreground'
+                              }`}
+                            >
+                              #{idx + 1}
+                            </span>
+                            {item.primaryImageUrl ? (
+                              <img
+                                src={item.primaryImageUrl}
+                                alt={item.productName}
+                                className="size-9 shrink-0 rounded-lg border border-border object-cover"
+                              />
+                            ) : (
+                              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-well text-muted-foreground">
+                                <Package className="size-4" aria-hidden="true" />
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onNavigate(
+                                      `${base}/products?q=${encodeURIComponent(item.sku || item.productName)}`
+                                    )
+                                  }
+                                  className="truncate text-start text-[13px] font-semibold text-foreground underline-offset-2 hover:text-[var(--merchant-primary-hover)] hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                                >
+                                  <bdi dir="auto">{item.productName}</bdi>
+                                </button>
+                                {item.isArchived && (
+                                  <Badge variant="neutral">{isAr ? 'مؤرشف' : 'Archived'}</Badge>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-muted-foreground">
+                                {item.sku ? <><bdi dir="ltr" className="font-mono">{item.sku}</bdi> • </> : null}
+                                {formatNumber(item.unitsSold, locale)} {isAr ? 'وحدة مؤكدة' : 'units'}
+                                {' • '}
+                                {isAr ? 'المتاح:' : 'Avail:'} {formatNumber(item.availableStock ?? 0, locale)}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-mono text-xs font-semibold text-[var(--merchant-success)]">
+                            <bdi dir="ltr">{formatMoneyAmount(item.revenue, locale, currencyCode)} {currencyCode}</bdi>
+                          </span>
                         </div>
-                        <p className="text-[11px] text-muted-foreground">
-                          {item.sku ? <><bdi dir="ltr" className="font-mono">{item.sku}</bdi> • </> : null}
-                          {formatNumber(item.unitsSold, locale)} {isAr ? 'وحدة مؤكدة' : 'units in confirmed orders'}
-                          {' • '}
-                          {isAr ? 'المتاح:' : 'Avail:'} {formatNumber(item.availableStock ?? 0, locale)}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="shrink-0 font-mono text-xs font-semibold text-[var(--merchant-success)]">
-                      <bdi dir="ltr">{formatMoneyAmount(item.revenue, locale, currencyCode)} {currencyCode}</bdi>
-                    </span>
-                  </li>
-                ))}
+                        <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--merchant-surface)]" aria-hidden="true">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#2ea374] to-[#72C6B4]"
+                            style={{ width: `${sharePct}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  });
+                })()}
               </ul>
             ) : (
               <MerchantEmptyState

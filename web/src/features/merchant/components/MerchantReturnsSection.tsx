@@ -8,10 +8,11 @@ import {
   type CustomerReturnDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
+import Stepper, { Step } from '@/components/Stepper';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,7 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount } from '@/lib/format';
 import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
 interface MerchantReturnsSectionProps {
   slug: string;
@@ -135,22 +137,41 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
     }
   };
 
+  const getReturnStep = (ret: CustomerReturnDto): number | null => {
+    switch (ret.status) {
+      case ReturnRequestStatus.Requested:
+        return 1;
+      case ReturnRequestStatus.Approved:
+        return 2;
+      case ReturnRequestStatus.Received:
+        return 3;
+      case ReturnRequestStatus.Inspected:
+        return ret.refundStatus === ReturnRefundStatus.Completed ? 5 : 4;
+      case ReturnRequestStatus.Completed:
+        return 5;
+      case ReturnRequestStatus.Rejected:
+      default:
+        return null;
+    }
+  };
+
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <RotateCcw className="size-5 text-primary" aria-hidden="true" />
-              <span>{isAr ? 'المرتجعات والاسترداد' : 'Customer Returns & Refunds'}</span>
-            </CardTitle>
-            <CardDescription>
-              {isAr
-                ? 'إدارة طلبات الإرجاع، وفحص البضاعة المسترجعة، وتوثيق الاسترداد النقدي (COD).'
-                : 'Manage customer return approvals, condition-based inventory restock, and manual COD refunds.'}
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-5">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'ما بعد البيع' : 'After-Sales'}
+        title={isAr ? 'المرتجعات والاسترداد' : 'Customer Returns & Refunds'}
+        description={
+          isAr
+            ? 'إدارة طلبات الإرجاع، وفحص البضاعة المسترجعة، وتوثيق الاسترداد النقدي (COD).'
+            : 'Manage customer return approvals, condition-based inventory restock, and manual COD refunds.'
+        }
+        leading={
+          <span className="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--merchant-primary)]/30 bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+            <RotateCcw className="size-5" aria-hidden="true" />
+          </span>
+        }
+        actions={
+          <>
             <select
               aria-label={isAr ? 'تصفية حسب حالة الإرجاع' : 'Filter by return status'}
               value={String(statusFilter)}
@@ -170,9 +191,9 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
               <RefreshCw className="size-4" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
-          </div>
-        </CardHeader>
-      </Card>
+          </>
+        }
+      />
 
       {error && (
         <div className="space-y-2">
@@ -301,6 +322,41 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                       )}
                     </div>
                   </div>
+
+                  {(() => {
+                    const step = getReturnStep(ret);
+                    if (step === null) {
+                      return (
+                        <div className="rounded-lg border border-[var(--merchant-danger)]/40 bg-[var(--merchant-danger-soft)] px-3 py-2 text-xs text-[var(--merchant-danger)]">
+                          {statusLabel(ret.status)}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="pt-1">
+                        <Stepper
+                          step={step}
+                          indicator="numbers"
+                          orientation="horizontal"
+                          transition="fade"
+                          linear={true}
+                          disableStepIndicators={true}
+                          showFooter={false}
+                          theme="dark"
+                          accentColor="#35B985"
+                          frame={false}
+                          radius={10}
+                          width="100%"
+                        >
+                          <Step title={isAr ? 'طلب' : 'Requested'} />
+                          <Step title={isAr ? 'موافقة' : 'Approved'} />
+                          <Step title={isAr ? 'استلام' : 'Received'} />
+                          <Step title={isAr ? 'فحص' : 'Inspected'} />
+                          <Step title={isAr ? 'استرداد' : 'Refunded'} />
+                        </Stepper>
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>

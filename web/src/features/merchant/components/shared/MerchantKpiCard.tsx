@@ -4,10 +4,14 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { MerchantAnimatedCounter } from './MerchantAnimatedCounter';
 
 export interface MerchantKpiCardProps {
   label: string;
   value?: string | number;
+  numericValue?: number;
+  currencyCode?: string;
+  decimals?: number;
   supportingText?: string;
   icon?: LucideIcon;
   loading?: boolean;
@@ -25,6 +29,9 @@ export interface MerchantKpiCardProps {
 export function MerchantKpiCard({
   label,
   value,
+  numericValue,
+  currencyCode,
+  decimals,
   supportingText,
   icon: Icon,
   loading = false,
@@ -34,17 +41,24 @@ export function MerchantKpiCard({
   testId,
   className,
 }: MerchantKpiCardProps) {
-  const { isAr } = useAppPreferences();
+  const { isAr, locale } = useAppPreferences();
 
   return (
     <Card
       data-slot="merchant-kpi-card"
       data-testid={testId}
-      className={cn('gap-2 p-5 text-start', className)}
+      className={cn(
+        'gap-2.5 border-border bg-card p-5 text-start transition-colors hover:border-[var(--merchant-surface-active)] hover:bg-[var(--merchant-surface-elevated)]/60',
+        className
+      )}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-xs font-semibold text-muted-foreground">{label}</span>
-        {Icon && <Icon className="size-4 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />}
+        <span className="text-[13px] font-semibold text-muted-foreground">{label}</span>
+        {Icon && (
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-[var(--merchant-surface-elevated)] text-[var(--merchant-primary)]">
+            <Icon className="size-3.5" aria-hidden="true" />
+          </span>
+        )}
       </div>
 
       {loading ? (
@@ -54,7 +68,7 @@ export function MerchantKpiCard({
         </div>
       ) : unavailable ? (
         <div role="status" className="space-y-2 py-0.5">
-          <p className="text-sm font-medium text-muted-foreground">
+          <p className="text-[13px] font-medium text-muted-foreground">
             {unavailableMessage ?? (isAr ? 'تعذر تحميل القيمة حالياً' : 'Currently unavailable')}
           </p>
           {onRetry && (
@@ -64,6 +78,17 @@ export function MerchantKpiCard({
             </Button>
           )}
         </div>
+      ) : numericValue !== undefined ? (
+        <div className="text-2xl font-bold text-foreground tabular-nums break-words">
+          <MerchantAnimatedCounter
+            value={numericValue}
+            currencyCode={currencyCode}
+            decimals={decimals}
+            locale={locale}
+            fontSize="1.5rem"
+            fontWeight={700}
+          />
+        </div>
       ) : (
         <div className="text-2xl font-bold text-foreground tabular-nums break-words">
           {value ?? '—'}
@@ -71,7 +96,7 @@ export function MerchantKpiCard({
       )}
 
       {supportingText && !loading && (
-        <p className="text-xs leading-relaxed text-muted-foreground">{supportingText}</p>
+        <p className="text-[12px] leading-relaxed text-[var(--merchant-text-muted)]">{supportingText}</p>
       )}
     </Card>
   );

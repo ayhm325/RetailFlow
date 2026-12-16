@@ -49,6 +49,7 @@ import { SectionErrorState } from './MerchantFeedbackBanners';
 import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
 import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantKpiCard } from './shared/MerchantKpiCard';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
 import { MerchantPagination } from './shared/MerchantPagination';
 import { useCompactViewport } from './use-compact-viewport';
@@ -366,6 +367,29 @@ export function MerchantInventoryMovementsSection({
       />
 
       {orderLookupError && <ApiErrorBanner error={orderLookupError} />}
+
+      {movementsPage && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <MerchantKpiCard
+            label={isAr ? 'إجمالي الحركات المطابقة' : 'Matching Ledger Entries'}
+            numericValue={movementsPage.totalCount}
+            icon={History}
+            loading={loading && !movementsPage}
+          />
+          <MerchantKpiCard
+            label={isAr ? 'إضافات في الصفحة' : 'Increases (Page)'}
+            numericValue={movementsPage.items.filter(m => m.onHandDelta > 0).length}
+            icon={History}
+            loading={loading && !movementsPage}
+          />
+          <MerchantKpiCard
+            label={isAr ? 'خصومات في الصفحة' : 'Decreases (Page)'}
+            numericValue={movementsPage.items.filter(m => m.onHandDelta < 0).length}
+            icon={History}
+            loading={loading && !movementsPage}
+          />
+        </div>
+      )}
 
       <Card>
         <CardContent className="space-y-4 pt-6">

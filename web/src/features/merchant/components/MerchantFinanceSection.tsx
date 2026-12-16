@@ -9,6 +9,7 @@ import {
   type FinancialOverviewDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
+import Stepper, { Step } from '@/components/Stepper';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,9 @@ import { Label } from '@/components/ui/label';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount } from '@/lib/format';
 import { isAbortError, toApiError } from './merchant-labels';
+import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
 interface MerchantFinanceSectionProps {
   slug: string;
@@ -133,23 +136,32 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
   };
 
   const currency = overview?.currencyCode ?? 'JOD';
+  const latestSession = sessions[0] ?? null;
+  const reconciliationStep = latestSession
+    ? latestSession.status === CashSessionStatus.Open
+      ? latestSession.attachedEntriesCount > 0
+        ? 2
+        : 1
+      : 3
+    : 1;
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Banknote className="size-5 text-primary" aria-hidden="true" />
-              <span>{isAr ? 'العمليات المالية ومطابقة الدفع عند الاستلام' : 'Financial Operations & COD Reconciliation'}</span>
-            </CardTitle>
-            <CardDescription>
-              {isAr
-                ? 'سجل تحصيل COD غير قابل للتعديل، وجلسات الإغلاق اليومي والمطابقة.'
-                : 'Immutable COD collection ledger, corrective entries, and day-close cash reconciliation sessions.'}
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-5">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'المالية' : 'Finance'}
+        title={isAr ? 'العمليات المالية ومطابقة الدفع عند الاستلام' : 'Financial Operations & COD Reconciliation'}
+        description={
+          isAr
+            ? 'سجل تحصيل COD غير قابل للتعديل، وجلسات الإغلاق اليومي والمطابقة.'
+            : 'Immutable COD collection ledger, corrective entries, and day-close cash reconciliation sessions.'
+        }
+        leading={
+          <span className="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--merchant-primary)]/30 bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+            <Banknote className="size-5" aria-hidden="true" />
+          </span>
+        }
+        actions={
+          <>
             <Button type="button" size="sm" variant="outline" onClick={() => void loadFinance()} disabled={loading}>
               <RefreshCw className="size-4" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -163,9 +175,9 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
               <PlusCircle className="size-4" aria-hidden="true" />
               <span>{isAr ? 'فتح جلسة مطابقة' : 'Open Reconciliation Session'}</span>
             </Button>
-          </div>
-        </CardHeader>
-      </Card>
+          </>
+        }
+      />
 
       {error && (
         <div className="space-y-2">
@@ -189,7 +201,13 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
               <CardHeader className="pb-1">
                 <CardDescription>{isAr ? 'المتوقع تحصيله (COD غير محصل)' : 'Expected Uncollected COD'}</CardDescription>
                 <CardTitle className="text-xl">
-                  {formatMoneyAmount(overview.expectedCodUncollectedAmount, locale, currency)}
+                  <MerchantAnimatedCounter
+                    value={overview.expectedCodUncollectedAmount}
+                    currencyCode={currency}
+                    locale={locale}
+                    fontSize="1.35rem"
+                    fontWeight={700}
+                  />
                 </CardTitle>
               </CardHeader>
             </Card>
@@ -197,7 +215,13 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
               <CardHeader className="pb-1">
                 <CardDescription>{isAr ? 'إجمالي سجل التحصيل الفعلي' : 'Ledger Collected Total'}</CardDescription>
                 <CardTitle className="text-xl">
-                  {formatMoneyAmount(overview.totalLedgerCollectedAmount, locale, currency)}
+                  <MerchantAnimatedCounter
+                    value={overview.totalLedgerCollectedAmount}
+                    currencyCode={currency}
+                    locale={locale}
+                    fontSize="1.35rem"
+                    fontWeight={700}
+                  />
                 </CardTitle>
               </CardHeader>
             </Card>
@@ -205,19 +229,73 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
               <CardHeader className="pb-1">
                 <CardDescription>{isAr ? 'محصّل بانتظار التسوية' : 'Unsettled Collected'}</CardDescription>
                 <CardTitle className="text-xl">
-                  {formatMoneyAmount(overview.unsettledCollectedAmount, locale, currency)}
+                  <MerchantAnimatedCounter
+                    value={overview.unsettledCollectedAmount}
+                    currencyCode={currency}
+                    locale={locale}
+                    fontSize="1.35rem"
+                    fontWeight={700}
+                  />
                 </CardTitle>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="pb-1">
                 <CardDescription>{isAr ? 'صافي فروقات التسوية' : 'Net Reconciliation Variance'}</CardDescription>
-                <CardTitle className="text-xl">
-                  {formatMoneyAmount(overview.netVarianceAmount, locale, currency)}
+                <CardTitle className="text-xl tabular-nums">
+                  {overview.netVarianceAmount >= 0 ? (
+                    <MerchantAnimatedCounter
+                      value={overview.netVarianceAmount}
+                      currencyCode={currency}
+                      locale={locale}
+                      fontSize="1.35rem"
+                      fontWeight={700}
+                    />
+                  ) : (
+                    formatMoneyAmount(overview.netVarianceAmount, locale, currency)
+                  )}
                 </CardTitle>
               </CardHeader>
             </Card>
           </div>
+
+          {latestSession && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-[15px] font-semibold">
+                  {isAr
+                    ? `مسار تسوية الجلسة (${latestSession.sessionReference})`
+                    : `COD Reconciliation Progression (${latestSession.sessionReference})`}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Stepper
+                  step={reconciliationStep}
+                  indicator="numbers"
+                  orientation="horizontal"
+                  transition="fade"
+                  linear={true}
+                  disableStepIndicators={true}
+                  showFooter={false}
+                  theme="dark"
+                  accentColor="#35B985"
+                  frame={false}
+                  radius={12}
+                  width="100%"
+                >
+                  <Step title={isAr ? 'فتح الجلسة' : 'Session Opened'} />
+                  <Step title={isAr ? 'ربط قيود التحصيل' : 'Ledger Entries Attached'} />
+                  <Step
+                    title={
+                      latestSession.status === CashSessionStatus.ClosedWithVariance
+                        ? (isAr ? 'مغلقة بفرق' : 'Closed with Variance')
+                        : (isAr ? 'مطابقة ومغلقة' : 'Reconciled & Closed')
+                    }
+                  />
+                </Stepper>
+              </CardContent>
+            </Card>
+          )}
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>

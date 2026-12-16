@@ -11,8 +11,10 @@ import {
   ArrowRight,
   ChevronDown,
   CircleUserRound,
+  Globe,
   Heart,
   BadgePercent,
+  LayoutGrid,
   LogOut,
   Menu,
   Search,
@@ -22,7 +24,7 @@ import {
 } from 'lucide-react';
 import { AppRole, type AuthenticatedUserDto, type CatalogCategoryDto, type CatalogProductSummaryDto, type PublicStoreIdentityDto, type StoreBrandDto } from '@/api/contracts';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
-import { Button } from '@/components/ui/button';
+import Silk from '@/components/Silk';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount } from '@/lib/format';
 import { isNexaCoreStore } from '@/lib/store-brand';
@@ -433,30 +435,71 @@ export function AppHeader({
     const merchantIsActive = activePath.startsWith(`${basePath}/merchant`);
 
     return (
-      <header className="rf-app-header rf-app-header--merchant sticky top-0 z-40">
-        <div className="rf-merchant-topbar__inner mx-auto max-w-7xl">
+      <header className="rf-app-header rf-app-header--merchant sticky top-0 z-40 overflow-hidden border-b border-[var(--merchant-border)] bg-[#101512]">
+        {/* Interactive Silk WebGL Backdrop */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+          <Silk
+            color="#183D2E"
+            sheenColor="#49CC98"
+            speed={3.2}
+            scale={1.2}
+            rotation={0.18}
+            sheen={0.42}
+            depth={0.55}
+            glow={0.22}
+            noiseIntensity={1.0}
+            mouseInteraction={true}
+            clickRipple={true}
+            intro={false}
+            ripple={1}
+            wave={1}
+            variation={0}
+            interactionStrength={1}
+            fade={0}
+            lightMode={false}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#101512]/35 via-[#101512]/50 to-[#101512]/70 backdrop-blur-[1px]" />
+        </div>
+
+        <div className="rf-merchant-topbar__inner relative z-10 mx-auto flex max-w-[102rem] items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+          {/* Architectural Store Identity Lockup (no heavy opaque outer pill) */}
           <a
             href={`${basePath}/merchant`}
             onClick={event => followLocalLink(event, `${basePath}/merchant`, onNavigate, closeFloatingUi)}
-            className="rf-merchant-topbar__brand"
+            className="rf-merchant-topbar__brand group flex min-w-0 items-center gap-3 rounded-2xl py-1 pe-2 transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49CC98]/70"
           >
-            <span className="rf-merchant-topbar__store-icon">
-              {showLogo ? <img src={store!.logoUrl!} alt="" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-[18px]" aria-hidden="true" />}
+            <span className="rf-merchant-topbar__store-icon inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl transition-transform duration-200 group-hover:scale-105">
+              {showLogo ? <img src={store!.logoUrl!} alt="" className="size-full object-cover" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-4" aria-hidden="true" />}
             </span>
-            <span className="rf-merchant-topbar__brand-name">{store?.storeName ?? 'RetailFlow'}</span>
-            <span className="rf-merchant-topbar__role">{isAr ? 'التاجر' : 'Merchant'}</span>
+            <span className="flex min-w-0 flex-col text-start leading-tight">
+              <span className="flex items-center gap-2">
+                <span className="rf-merchant-topbar__brand-name truncate text-sm font-bold tracking-tight">{store?.storeName ?? 'RetailFlow'}</span>
+                <span className="rf-merchant-topbar__role hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide sm:inline-flex">
+                  <span className="size-1.5 animate-pulse rounded-full bg-[#49CC98]" aria-hidden="true" />
+                  {isAr ? 'مساحة التاجر' : 'Merchant'}
+                </span>
+              </span>
+              <span className="text-[11px] font-medium text-[#A5B2A8]/85">
+                <bdi dir="ltr">/s/{slug}</bdi>
+              </span>
+            </span>
             <span className="sr-only">{isAr ? ' — لوحة التاجر' : ' dashboard'}</span>
           </a>
 
-          <div className="rf-merchant-topbar__actions">
-            <nav className="rf-merchant-topbar__nav" aria-label={isAr ? 'التنقل بين المتجر ولوحة التاجر' : 'Store and merchant navigation'}>
+          <div className="rf-merchant-topbar__actions flex items-center gap-3">
+            {/* Frosted-Glass Segmented Mode Switcher */}
+            <nav
+              className="rf-merchant-topbar__nav"
+              aria-label={isAr ? 'التنقل بين المتجر ولوحة التاجر' : 'Store and merchant navigation'}
+            >
               <a
                 href={basePath}
                 onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)}
                 className={`rf-merchant-topbar__link${catalogIsActive ? ' is-active' : ''}`}
                 aria-current={catalogIsActive ? 'page' : undefined}
               >
-                {isAr ? 'الكتالوج' : 'Catalog'}
+                <ShoppingBag className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{isAr ? 'الكتالوج' : 'Catalog'}</span>
               </a>
               <a
                 href={`${basePath}/merchant`}
@@ -464,32 +507,46 @@ export function AppHeader({
                 className={`rf-merchant-topbar__link${merchantIsActive ? ' is-active' : ''}`}
                 aria-current={merchantIsActive ? 'page' : undefined}
               >
-                {isAr ? 'لوحة التاجر' : 'Merchant'}
+                <LayoutGrid className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{isAr ? 'لوحة التاجر' : 'Merchant'}</span>
               </a>
             </nav>
 
+            {/* Unified Frosted-Glass Utility Dock */}
             <div className="rf-merchant-topbar__utilities">
               {user?.email && (
-                <span
-                  className="hidden max-w-[180px] truncate rounded-[var(--radius-control)] border border-[var(--merchant-border)] bg-[var(--merchant-surface-secondary)] px-2.5 py-1 text-xs font-medium text-[var(--merchant-text-secondary)] lg:inline-block"
-                  title={user.email}
-                >
-                  <bdi dir="ltr">{user.email}</bdi>
-                </span>
+                <>
+                  <span
+                    className="rf-merchant-topbar__user hidden max-w-[200px] truncate lg:inline-flex"
+                    title={user.email}
+                  >
+                    <span className="size-1.5 shrink-0 rounded-full bg-[#49CC98] shadow-[0_0_8px_#49CC98]" aria-hidden="true" />
+                    <bdi dir="ltr" className="truncate">{user.email}</bdi>
+                  </span>
+                  <span className="hidden h-4 w-px bg-white/12 lg:inline-block" aria-hidden="true" />
+                </>
               )}
-              <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--merchant" />
+              <button
+                id="btnLang"
+                type="button"
+                className="rf-language-toggle rf-language-toggle--merchant"
+                onClick={toggleLang}
+                aria-label={isAr ? 'AR — Switch language to English' : 'EN — Switch language to Arabic'}
+                aria-pressed={isAr}
+                title={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
+              >
+                <Globe className="size-3.5 text-[#49CC98]" aria-hidden="true" />
+                <span>{isAr ? 'AR' : 'EN'}</span>
+              </button>
               {onLogout && (
-                <Button
+                <button
                   type="button"
-                  size="sm"
-                  variant="outline"
-                  effect="subtle"
                   className="rf-merchant-topbar__logout"
                   onClick={onLogout}
                 >
-                  <LogOut className="size-4" aria-hidden="true" />
-                  <span>{isAr ? 'خروج' : 'Sign out'}</span>
-                </Button>
+                  <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">{isAr ? 'خروج' : 'Sign out'}</span>
+                </button>
               )}
             </div>
           </div>

@@ -390,8 +390,8 @@ export function MerchantDashboardPage({
         }
       />
 
-      <main className="rf-merchant-main min-w-0 flex-1 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <main className="rf-merchant-main min-w-0 flex-1 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card/90 px-4 py-2.5">
         <nav
           aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
           className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
@@ -418,11 +418,18 @@ export function MerchantDashboardPage({
             {isAr ? 'لوحة التاجر' : 'Merchant'}
           </a>
           <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
-          <span className="font-semibold text-foreground" aria-current="location">
+          <span className="rounded-md bg-[var(--merchant-surface-elevated)] px-2 py-0.5 font-semibold text-foreground" aria-current="location">
             {activeNavItem ? activeNavItem.label : (isAr ? 'قسم غير موجود' : 'Section Not Found')}
           </span>
         </nav>
-        <MerchantNotificationBell slug={slug} onNavigate={onNavigate} />
+        <div className="flex items-center gap-2.5">
+          {store?.currencyCode && (
+            <span className="hidden rounded-md border border-border bg-[var(--merchant-surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-muted-foreground sm:inline-flex">
+              {store.currencyCode}
+            </span>
+          )}
+          <MerchantNotificationBell slug={slug} onNavigate={onNavigate} />
+        </div>
         </div>
         {activeSection === null && (
           <MerchantEmptyState

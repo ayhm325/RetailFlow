@@ -9,7 +9,7 @@ import { merchantApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { isAbortError, toApiError } from './merchant-labels';
 import {
@@ -17,6 +17,8 @@ import {
   formatRelativeNotificationTime,
 } from './notifications/notification-labels';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantKpiCard } from './shared/MerchantKpiCard';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
 type NotificationReadFilter = 'all' | 'unread' | 'read';
 
@@ -111,68 +113,81 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
   };
 
   return (
-    <Card>
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Bell className="size-5 text-primary" aria-hidden="true" />
-            <span>{isAr ? 'مركز الإشعارات' : 'Notification Center'}</span>
-            {unreadCount > 0 && (
-              <Badge variant="default">
-                {isAr ? `${unreadCount} غير مقروء` : `${unreadCount} unread`}
-              </Badge>
-            )}
-          </CardTitle>
-          <CardDescription>
-            {isAr
-              ? 'تنبيهات الطلبات والتوصيل والتحصيل المسجلة لمتجرك.'
-              : 'Persistent operational alerts for orders, delivery attempts, and COD collection.'}
-          </CardDescription>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-[var(--radius-control)] border border-border bg-well/40 p-0.5">
-            {(['all', 'unread', 'read'] as const).map(tab => (
-              <Button
-                key={tab}
-                type="button"
-                size="sm"
-                variant={filter === tab ? 'default' : 'ghost'}
-                className="h-7 px-2.5 text-xs"
-                onClick={() => {
-                  setFilter(tab);
-                  setPage(1);
-                }}
-              >
-                {tab === 'all'
-                  ? isAr
-                    ? 'الكل'
-                    : 'All'
-                  : tab === 'unread'
+    <div className="space-y-5">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'التنبيهات' : 'Inbox'}
+        title={isAr ? 'مركز الإشعارات' : 'Notification Center'}
+        description={
+          isAr
+            ? 'تنبيهات الطلبات والتوصيل والتحصيل المسجلة لمتجرك.'
+            : 'Persistent operational alerts for orders, delivery attempts, and COD collection.'
+        }
+        leading={
+          <span className="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--merchant-primary)]/30 bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+            <Bell className="size-5" aria-hidden="true" />
+          </span>
+        }
+        actions={
+          <>
+            <div className="inline-flex rounded-[var(--radius-control)] border border-border bg-card p-0.5">
+              {(['all', 'unread', 'read'] as const).map(tab => (
+                <Button
+                  key={tab}
+                  type="button"
+                  size="sm"
+                  variant={filter === tab ? 'default' : 'ghost'}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => {
+                    setFilter(tab);
+                    setPage(1);
+                  }}
+                >
+                  {tab === 'all'
                     ? isAr
-                      ? 'غير مقروء'
-                      : 'Unread'
-                    : isAr
-                      ? 'مقروء'
-                      : 'Read'}
-              </Button>
-            ))}
-          </div>
+                      ? 'الكل'
+                      : 'All'
+                    : tab === 'unread'
+                      ? isAr
+                        ? 'غير مقروء'
+                        : 'Unread'
+                      : isAr
+                        ? 'مقروء'
+                        : 'Read'}
+                </Button>
+              ))}
+            </div>
 
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={markingAll || unreadCount === 0}
-            onClick={() => void handleMarkAllRead()}
-          >
-            <CheckCheck className="size-4" aria-hidden="true" />
-            <span>{isAr ? 'تحديد الكل كمقروء' : 'Mark all as read'}</span>
-          </Button>
-        </div>
-      </CardHeader>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={markingAll || unreadCount === 0}
+              onClick={() => void handleMarkAllRead()}
+            >
+              <CheckCheck className="size-4" aria-hidden="true" />
+              <span>{isAr ? 'تحديد الكل كمقروء' : 'Mark all as read'}</span>
+            </Button>
+          </>
+        }
+      />
 
-      <CardContent className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <MerchantKpiCard
+          label={isAr ? 'إجمالي الإشعارات' : 'Total Alerts'}
+          numericValue={totalCount}
+          icon={Bell}
+          loading={loading && items.length === 0}
+        />
+        <MerchantKpiCard
+          label={isAr ? 'غير مقروءة' : 'Unread Alerts'}
+          numericValue={unreadCount}
+          icon={Inbox}
+          loading={loading && items.length === 0}
+        />
+      </div>
+
+      <Card>
+        <CardContent className="space-y-4 pt-6">
         {error && (
           <div className="space-y-2">
             <ApiErrorBanner error={error} />
@@ -288,5 +303,6 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
         )}
       </CardContent>
     </Card>
+    </div>
   );
 }
