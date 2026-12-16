@@ -43,6 +43,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
                     ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                     ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                     ["Email:RequireConfiguredInProduction"] = "false",
+                    ["BreachedPassword:Enabled"] = "false",
                     ["EmailCooldown:FingerprintKeyBase64"] = Convert.ToBase64String(new byte[64]),
                     ["EmailOutbox:MinimumDispatchDelayMs"] = "100",
                     ["PlatformSecurity:RequireAdminInProduction"] = "false",
@@ -113,8 +114,10 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             DisplayName = "Merchant Owner",
             IsActive = true
         };
-        Assert.True((await userManager.CreateAsync(merchant, password)).Succeeded);
-        Assert.True((await userManager.AddToRoleAsync(merchant, IdentityRoleNames.MerchantOwner)).Succeeded);
+        var createMerchant = await userManager.CreateAsync(merchant, password);
+        Assert.True(createMerchant.Succeeded, string.Join("; ", createMerchant.Errors.Select(e => $"{e.Code}: {e.Description}")));
+        var addMerchantRole = await userManager.AddToRoleAsync(merchant, IdentityRoleNames.MerchantOwner);
+        Assert.True(addMerchantRole.Succeeded, string.Join("; ", addMerchantRole.Errors.Select(e => $"{e.Code}: {e.Description}")));
 
         var customer = new RetailFlowIdentityUser
         {
@@ -126,8 +129,10 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
             DisplayName = "Customer",
             IsActive = true
         };
-        Assert.True((await userManager.CreateAsync(customer, password)).Succeeded);
-        Assert.True((await userManager.AddToRoleAsync(customer, IdentityRoleNames.Customer)).Succeeded);
+        var createCustomer = await userManager.CreateAsync(customer, password);
+        Assert.True(createCustomer.Succeeded, string.Join("; ", createCustomer.Errors.Select(e => $"{e.Code}: {e.Description}")));
+        var addCustomerRole = await userManager.AddToRoleAsync(customer, IdentityRoleNames.Customer);
+        Assert.True(addCustomerRole.Succeeded, string.Join("; ", addCustomerRole.Errors.Select(e => $"{e.Code}: {e.Description}")));
 
         return (storeId, storeSlug, merchantId, merchantEmail, customerId, customerEmail);
     }

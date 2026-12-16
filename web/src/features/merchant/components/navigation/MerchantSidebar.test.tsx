@@ -119,7 +119,7 @@ describe('MerchantSidebar (RetailFlow adapted)', () => {
       />
     )
 
-    const mobileTrigger = screen.getByRole('button', { name: 'فتح قائمة التاجر' })
+    const mobileTrigger = screen.getByRole('button', { name: 'تنقل التاجر (فتح قائمة التاجر)' })
     mobileTrigger.focus()
     fireEvent.click(mobileTrigger)
 

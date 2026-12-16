@@ -295,7 +295,7 @@ export function MerchantSidebar({
               id="mobileSidebarTrigger"
               type="button"
               className="rf-sidebar-mobile-trigger"
-              aria-label={labels.openMobileMenu}
+              aria-label={`${labels.navAriaLabel} (${labels.openMobileMenu})`}
             >
               <Menu size={18} aria-hidden="true" />
               <span>{labels.navAriaLabel}</span>
