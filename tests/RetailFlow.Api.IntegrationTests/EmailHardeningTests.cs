@@ -75,6 +75,45 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
     }
 
     [Fact]
+    public void TestA2_ProductionBrevoWithoutApiKey_FailsStartupSafely()
+    {
+        using var factory = CreateProductionEmailFactory(new Dictionary<string, string?>
+        {
+            ["Email:Provider"] = "Brevo",
+            ["Email:FromAddress"] = "noreply@retail.example.com",
+            ["Email:PublicBaseUrl"] = "https://retail.example.com"
+        });
+
+        var ex = Assert.Throws<OptionsValidationException>(() =>
+        {
+            using var _ = factory.CreateClient();
+        });
+
+        Assert.Contains("Email:BrevoApiKey", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("test-brevo-api-key", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TestA3_ProductionBrevoStartsWithoutSmtpWhenApiKeyAndSenderAreConfigured()
+    {
+        await using var factory = CreateProductionEmailFactory(new Dictionary<string, string?>
+        {
+            ["Email:Provider"] = "Brevo",
+            ["Email:BrevoApiKey"] = "test-brevo-api-key",
+            ["Email:FromAddress"] = "noreply@retail.example.com",
+            ["Email:FromName"] = "RetailFlow",
+            ["Email:PublicBaseUrl"] = "https://retail.example.com"
+        });
+
+        using var client = factory.CreateClient();
+        Assert.NotNull(client);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var sender = scope.ServiceProvider.GetRequiredService<IRetailFlowEmailSender>();
+        Assert.IsType<BrevoEmailSender>(sender);
+    }
+
+    [Fact]
     public async Task TestB_ProductionWithDisabledEmail_StartsAndSenderDoesNotSilentlySucceed()
     {
         await using var factory = CreateProductionEmailFactory(new Dictionary<string, string?>

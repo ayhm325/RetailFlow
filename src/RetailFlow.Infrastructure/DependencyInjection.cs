@@ -56,10 +56,11 @@ public static class DependencyInjection
         {
             var emailOpts = sp.GetRequiredService<IOptions<EmailSettings>>().Value;
             var baseUrl = string.IsNullOrWhiteSpace(emailOpts.BrevoBaseUrl)
-                ? "https://api.brevo.com/v3/"
+                ? BrevoEmailSender.ApiBaseAddress
                 : emailOpts.BrevoBaseUrl.TrimEnd('/') + "/";
             client.BaseAddress = new Uri(baseUrl);
-            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(emailOpts.TimeoutSeconds, 1, 120));
+            // BrevoEmailSender applies the configured timeout with a linked CancellationToken.
+            client.Timeout = Timeout.InfiniteTimeSpan;
         });
         services.AddScoped<IRetailFlowEmailSender>(sp =>
         {

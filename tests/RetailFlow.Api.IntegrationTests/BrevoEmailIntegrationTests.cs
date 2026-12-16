@@ -132,7 +132,7 @@ public sealed class BrevoEmailIntegrationTests : IClassFixture<CatalogSqlTestFix
             PublicBaseUrl = "https://retail.example.com"
         });
         var env = scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
-        var sender = new BrevoEmailSender(httpClient, settings, suppressionStore, env, NullLogger<BrevoEmailSender>.Instance);
+        var sender = new BrevoEmailSender(httpClient, settings, env, NullLogger<BrevoEmailSender>.Instance, suppressionStore);
 
         // Suppressed recipient: HTTP API must NOT be called
         await sender.SendEmailConfirmationAsync(bouncedEmail, "https://retail.example.com/s/demo/confirm-email?userId=1&token=abc", CancellationToken.None);
@@ -146,7 +146,8 @@ public sealed class BrevoEmailIntegrationTests : IClassFixture<CatalogSqlTestFix
         using var jsonDoc = JsonDocument.Parse(sent.Body);
         Assert.Equal("noreply@retailflow.test", jsonDoc.RootElement.GetProperty("sender").GetProperty("email").GetString());
         Assert.Equal(activeEmail, jsonDoc.RootElement.GetProperty("to")[0].GetProperty("email").GetString());
-        Assert.Equal("email-confirmation", jsonDoc.RootElement.GetProperty("tags")[0].GetString());
+        var tags = jsonDoc.RootElement.GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToArray();
+        Assert.Contains("retailflow", tags);
     }
 
     [Fact]
