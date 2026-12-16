@@ -229,7 +229,7 @@ public sealed class EmailOutboxProcessor
         ClaimedEmailOutboxMessage message,
         CancellationToken stoppingToken)
     {
-        var reachedSmtp = false;
+        var reachedEmailProvider = false;
         await using var scope = _scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
 
@@ -312,7 +312,7 @@ public sealed class EmailOutboxProcessor
                 var inviteLink =
                     $"{baseUrl}/s/{UrlEncoder.Default.Encode(storeSlug)}/accept-invitation#token={UrlEncoder.Default.Encode(rawToken)}";
 
-                reachedSmtp = true;
+                reachedEmailProvider = true;
                 await emailSender.SendMerchantInvitationAsync(
                     invitation.IntendedEmail,
                     storeName ?? storeSlug,
@@ -359,7 +359,7 @@ public sealed class EmailOutboxProcessor
                         : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/reset-password";
                     var resetLink = $"{baseUrl}{resetPath}?email={encodedEmail}&token={encodedToken}";
 
-                    reachedSmtp = true;
+                    reachedEmailProvider = true;
                     await emailSender.SendPasswordResetAsync(user.Email, resetLink, stoppingToken);
                 }
                 else if (message.Purpose == EmailCooldownPurpose.EmailConfirmation)
@@ -372,7 +372,7 @@ public sealed class EmailOutboxProcessor
                         : $"/s/{UrlEncoder.Default.Encode(storeSlug)}/confirm-email";
                     var confirmationLink = $"{baseUrl}{confirmPath}?userId={encodedUserId}&token={encodedToken}";
 
-                    reachedSmtp = true;
+                    reachedEmailProvider = true;
                     await emailSender.SendEmailConfirmationAsync(user.Email, confirmationLink, stoppingToken);
                 }
                 else
@@ -408,7 +408,7 @@ public sealed class EmailOutboxProcessor
         }
         catch (Exception ex)
         {
-            var (failureCode, isPermanent) = ClassifyFailure(ex, reachedSmtp);
+            var (failureCode, isPermanent) = ClassifyFailure(ex, reachedEmailProvider);
             try
             {
                 if (isPermanent || message.AttemptCount >= _options.MaxAttempts)
@@ -500,9 +500,9 @@ public sealed class EmailOutboxProcessor
         }
     }
 
-    private static (string FailureCode, bool IsPermanent) ClassifyFailure(Exception ex, bool reachedSmtp)
+    private static (string FailureCode, bool IsPermanent) ClassifyFailure(Exception ex, bool reachedEmailProvider)
     {
-        if (!reachedSmtp)
+        if (!reachedEmailProvider)
         {
             if (ex is TimeoutException)
             {
@@ -529,6 +529,15 @@ public sealed class EmailOutboxProcessor
         if (ex is FormatException or NotSupportedException)
         {
             return (ex.GetType().Name, true);
+        }
+
+        var httpEx = ex as HttpRequestException ?? ex.InnerException as HttpRequestException;
+        if (httpEx?.StatusCode is { } httpStatusCode)
+        {
+            var statusCode = (int)httpStatusCode;
+            var isPermanent = statusCode is >= 400 and < 500 &&
+                              statusCode is not 408 and not 429;
+            return ($"ProviderHttp_{statusCode}", isPermanent);
         }
 
         var smtpEx = ex as SmtpException ?? ex.InnerException as SmtpException;
