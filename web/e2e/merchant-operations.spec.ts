@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { computeTotp, getMerchantE2EConfig } from './e2e-env.ts';
@@ -281,18 +284,35 @@ const MERCHANT_MATRIX_VIEWPORTS = [
   { width: 360, height: 800 },
 ] as const;
 
+const SESSION_CACHE_FILE = path.join(os.tmpdir(), 'rf-e2e-merchant-cookies.json');
 let cachedMerchantCookies: Awaited<ReturnType<BrowserContext['cookies']>> | null = null;
 
 async function ensureMerchantSession(page: Page) {
+  if (!cachedMerchantCookies && fs.existsSync(SESSION_CACHE_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(SESSION_CACHE_FILE, 'utf8'));
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        cachedMerchantCookies = parsed;
+      }
+    } catch {
+      // Ignore stale cache and perform fresh login
+    }
+  }
   if (cachedMerchantCookies) {
     await page.context().addCookies(cachedMerchantCookies);
     return;
   }
   await loginAsMerchant(page);
   cachedMerchantCookies = await page.context().cookies();
+  try {
+    fs.writeFileSync(SESSION_CACHE_FILE, JSON.stringify(cachedMerchantCookies), 'utf8');
+  } catch {
+    // Non-fatal in read-only temp dirs
+  }
 }
 
 test.describe('Merchant Dashboard 9-Route x 2-Locale x 5-Viewport Matrix (90 cases)', () => {
+  test.describe.configure({ mode: 'parallel' });
   for (const route of MERCHANT_MATRIX_ROUTES) {
     for (const locale of MERCHANT_MATRIX_LOCALES) {
       for (const vp of MERCHANT_MATRIX_VIEWPORTS) {
