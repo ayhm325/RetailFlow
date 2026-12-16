@@ -226,7 +226,9 @@ describe('Login component integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'دخول' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Invalid TOTP code.')).toBeTruthy();
+      expect(
+        screen.getByText('رمز التحقق الثنائي غير صحيح. يرجى المحاولة مرة أخرى.')
+      ).toBeTruthy();
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(onAuthenticated).not.toHaveBeenCalled();
@@ -264,8 +266,11 @@ describe('Login component integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'دخول' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Invalid email or password.')).toBeTruthy();
+      expect(
+        screen.getByText('البريد الإلكتروني أو كلمة المرور غير صحيحة. يرجى التحقق والمحاولة مرة أخرى.')
+      ).toBeTruthy();
     });
+    expect(screen.queryByText(/401/)).toBeNull();
     expect(onAuthenticated).not.toHaveBeenCalled();
   });
 
@@ -358,6 +363,45 @@ describe('Login component integration', () => {
       expect(
         screen.getByText('If the account exists, a password reset instruction has been sent.')
       ).toBeTruthy();
+    });
+  });
+
+  it('submits resend confirmation email with X-CSRF and shows localized feedback', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          message: 'If the account is eligible, a confirmation email has been sent.',
+        }),
+        { status: 202, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesProvider>
+        <Login slug="demo" onAuthenticated={vi.fn()} onNavigate={vi.fn()} />
+      </AppPreferencesProvider>
+    );
+
+    fireEvent.change(document.getElementById('loginEmail')!, {
+      target: { value: 'ayhmm@yahoo.com' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'إعادة إرسال تأكيد البريد' }));
+    const resendInput = document.getElementById('resendConfirmationEmail') as HTMLInputElement;
+    expect(resendInput.value).toBe('ayhmm@yahoo.com');
+
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال رابط التأكيد' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('إذا كان الحساب مؤهلاً، فسيتم إرسال رابط تأكيد البريد الإلكتروني إليه.')
+      ).toBeTruthy();
+    });
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/stores/demo/auth/resend-confirmation');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
+      email: 'ayhmm@yahoo.com',
     });
   });
 });
