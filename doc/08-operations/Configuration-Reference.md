@@ -72,13 +72,20 @@
 
 ## 5. Email, EmailOutbox, Platform MFA & Data Protection
 
-### أ. SMTP & Email (`EmailDelivery.cs`)
+### أ. Email Provider & Delivery (`EmailDelivery.cs`, `BrevoEmailSender.cs`)
 
 | المفتاح | الافتراضي / القيد | المعنى |
 |---|---|---|
-| `Email:PublicBaseUrl` | إلزامي في `Production` (`https://`) | الأصل الموثوق لبناء روابط استعادة كلمة المرور وتوثيق البريد (بدون بيانات اعتماد أو query/fragment) |
-| `Email:SmtpHost` / `SmtpPort` / `EnableSsl` / `Username` / `Password` / `FromAddress` / `TimeoutSeconds` | `SmtpPort`: `587` (`1..65535`)، `EnableSsl`: `true`، `TimeoutSeconds`: `15` (`1..120`) | إعدادات SMTP للإرسال الفعلي؛ يجب توفير `Username` و`Password` معاً عند التفعيل، ويجب أن يكون `EnableSsl = true` في `Production` |
-| `Email:RequireConfiguredInProduction` | `true` | يفشل startup (fail-closed) في `Production` إذا غابت إعدادات SMTP أو `PublicBaseUrl` أو كان `EnableSsl = false` |
+| `Email:Provider` | `Smtp` للحفاظ على التوافق؛ القيم المدعومة: `Smtp` أو `Brevo` | يختار محول الإرسال خلف `IRetailFlowEmailSender` دون تغيير `EmailOutbox` |
+| `Email:PublicBaseUrl` | إلزامي في `Production` (`https://`) | الأصل الموثوق لبناء روابط استعادة كلمة المرور وتأكيد البريد ودعوات التاجر (بدون بيانات اعتماد أو query/fragment) |
+| `Email:FromAddress` | عنوان مرسل صالح ومسجل/متحقق لدى Brevo عند استخدامه | عنوان `From` للرسائل |
+| `Email:FromName` | `RetailFlow` | الاسم الظاهر للمرسل |
+| `Email:BrevoApiKey` | اختياري في `Development`؛ إلزامي في `Production` عند `Provider=Brevo` | مفتاح Brevo API؛ سرّ يجب تمريره عبر User Secrets أو متغيرات البيئة/Secret Manager، ويحظر حفظه في Git أو تسجيله في Logs |
+| `Email:TimeoutSeconds` | `15` (النطاق `1..120`) | مهلة طلب HTTPS إلى Brevo أو مهلة إرسال SMTP |
+| `Email:SmtpHost` / `SmtpPort` / `EnableSsl` / `Username` / `Password` | `SmtpPort`: `587` (`1..65535`)، `EnableSsl`: `true` | تستخدم فقط عند `Provider=Smtp`؛ يجب توفير `Username` و`Password` معاً عند استخدام مصادقة SMTP، ويفرض `EnableSsl=true` في `Production` |
+| `Email:RequireConfiguredInProduction` | `true` | يفشل startup (fail-closed) عند غياب إعدادات المزود المختار أو `PublicBaseUrl` أو عنوان المرسل الصالح |
+
+**Brevo transport:** يستخدم `POST https://api.brevo.com/v3/smtp/email` عبر HTTPS، مع مفتاح `api-key` في Header ومحتوى `textContent`. لا يتطلب إضافة SDK أو PackageReference. استجابات `408` و`429` و`5xx` تعامل كأخطاء قابلة لإعادة المحاولة؛ أخطاء `4xx` الأخرى دائمة وتذهب إلى `DeadLetter` بعد تصنيفها. قبول Brevo للطلب لا يثبت وصول الرسالة إلى Inbox؛ Webhooks وBounce/Complaint Suppression تبقى عملاً منفصلاً.
 
 ### ب. Email Outbox (`EmailOutboxOptions.cs`, `EmailOutboxProcessor.cs`)
 
