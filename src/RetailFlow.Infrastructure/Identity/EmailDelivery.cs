@@ -11,6 +11,12 @@ namespace RetailFlow.Infrastructure.Identity;
 
 public sealed class EmailSettings
 {
+    /// <summary>
+    /// Selects the delivery transport. Smtp remains the default for backwards compatibility.
+    /// Use Brevo to send transactional messages through Brevo's HTTPS API.
+    /// </summary>
+    public string Provider { get; set; } = "Smtp";
+
     public string PublicBaseUrl { get; set; } = string.Empty;
 
     public string SmtpHost { get; set; } = string.Empty;
@@ -23,12 +29,16 @@ public sealed class EmailSettings
 
     public string? Password { get; set; }
 
+    public string? BrevoApiKey { get; set; }
+
+    public string FromName { get; set; } = "RetailFlow";
+
     public string FromAddress { get; set; } = string.Empty;
 
     public int TimeoutSeconds { get; set; } = 15;
 
     /// <summary>
-    /// Defaults to true so Production fails closed when SMTP transport or HTTPS PublicBaseUrl is not configured.
+    /// Defaults to true so Production fails closed when the selected email transport or HTTPS PublicBaseUrl is not configured.
     /// </summary>
     public bool RequireConfiguredInProduction { get; set; } = true;
 }
@@ -38,6 +48,14 @@ internal sealed class EmailSettingsValidator(
 {
     public ValidateOptionsResult Validate(string? name, EmailSettings settings)
     {
+        var provider = settings.Provider?.Trim();
+        var useBrevo = string.Equals(provider, "Brevo", StringComparison.OrdinalIgnoreCase);
+        var useSmtp = string.Equals(provider, "Smtp", StringComparison.OrdinalIgnoreCase);
+        if (!useBrevo && !useSmtp)
+        {
+            return ValidateOptionsResult.Fail("Email:Provider must be either 'Smtp' or 'Brevo'.");
+        }
+
         if (settings.SmtpPort is < 1 or > 65535)
         {
             return ValidateOptionsResult.Fail("Email:SmtpPort must be between 1 and 65535.");
@@ -58,12 +76,6 @@ internal sealed class EmailSettingsValidator(
 
         if (!isDevelopment && settings.RequireConfiguredInProduction)
         {
-            if (string.IsNullOrWhiteSpace(settings.SmtpHost))
-            {
-                return ValidateOptionsResult.Fail(
-                    "Email:SmtpHost is required in Production when Email:RequireConfiguredInProduction is enabled.");
-            }
-
             if (string.IsNullOrWhiteSpace(settings.FromAddress) ||
                 !MailAddress.TryCreate(settings.FromAddress.Trim(), out _))
             {
@@ -71,10 +83,32 @@ internal sealed class EmailSettingsValidator(
                     "A valid Email:FromAddress is required in Production when Email:RequireConfiguredInProduction is enabled.");
             }
 
-            if (!settings.EnableSsl)
+            if (useSmtp)
+            {
+                if (string.IsNullOrWhiteSpace(settings.SmtpHost))
+                {
+                    return ValidateOptionsResult.Fail(
+                        "Email:SmtpHost is required in Production when Email:Provider is Smtp.");
+                }
+
+                if (!settings.EnableSsl)
+                {
+                    return ValidateOptionsResult.Fail(
+                        "Email:EnableSsl must be true in Production to enforce verified TLS/STARTTLS.");
+                }
+
+                var hasUser = !string.IsNullOrWhiteSpace(settings.Username);
+                var hasPass = !string.IsNullOrWhiteSpace(settings.Password);
+                if (hasUser != hasPass)
+                {
+                    return ValidateOptionsResult.Fail(
+                        "Email:Username and Email:Password must both be provided when SMTP authentication is configured.");
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(settings.BrevoApiKey))
             {
                 return ValidateOptionsResult.Fail(
-                    "Email:EnableSsl must be true in Production to enforce verified TLS/STARTTLS.");
+                    "Email:BrevoApiKey is required in Production when Email:Provider is Brevo.");
             }
 
             string? prodUrlError = null;
@@ -83,14 +117,6 @@ internal sealed class EmailSettingsValidator(
             {
                 return ValidateOptionsResult.Fail(
                     prodUrlError ?? "Email:PublicBaseUrl must be a valid HTTPS URL in Production.");
-            }
-
-            var hasUser = !string.IsNullOrWhiteSpace(settings.Username);
-            var hasPass = !string.IsNullOrWhiteSpace(settings.Password);
-            if (hasUser != hasPass)
-            {
-                return ValidateOptionsResult.Fail(
-                    "Email:Username and Email:Password must both be provided when SMTP authentication is configured.");
             }
         }
 
@@ -153,7 +179,7 @@ internal sealed class SmtpEmailSender : IRetailFlowEmailSender
         SendAsync(
             toEmail,
             "RetailFlow Password Reset",
-            $"A password reset was requested for your account. Open the following link to reset your password:\n\n{resetLink}\n\nIf you did not request this, you can safely ignore this email.",
+            $"A password reset was requested for your account:\n\n{resetLink}\n\nIf you did not request this, you can safely ignore this email.",
             "PasswordReset",
             cancellationToken);
 
