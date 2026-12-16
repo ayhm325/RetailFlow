@@ -85,7 +85,7 @@
 | `Email:SmtpHost` / `SmtpPort` / `EnableSsl` / `Username` / `Password` | `SmtpPort`: `587` (`1..65535`)، `EnableSsl`: `true` | تستخدم فقط عند `Provider=Smtp`؛ يجب توفير `Username` و`Password` معاً عند استخدام مصادقة SMTP، ويفرض `EnableSsl=true` في `Production` |
 | `Email:RequireConfiguredInProduction` | `true` | يفشل startup (fail-closed) عند غياب إعدادات المزود المختار أو `PublicBaseUrl` أو عنوان المرسل الصالح |
 
-**Brevo transport:** يستخدم `POST https://api.brevo.com/v3/smtp/email` عبر HTTPS، مع مفتاح `api-key` في Header ومحتوى `textContent`. لا يتطلب إضافة SDK أو PackageReference. استجابات `408` و`429` و`5xx` تعامل كأخطاء قابلة لإعادة المحاولة؛ أخطاء `4xx` الأخرى دائمة وتذهب إلى `DeadLetter` بعد تصنيفها. قبول Brevo للطلب لا يثبت وصول الرسالة إلى Inbox؛ Webhooks وBounce/Complaint Suppression تبقى عملاً منفصلاً.
+**Brevo transport:** يستخدم `POST https://api.brevo.com/v3/smtp/email` عبر HTTPS، مع مفتاح `api-key` في Header ومحتوى `textContent`. لا يتطلب إضافة SDK أو PackageReference. يرسل النظام مع كل طلب Outbox قيمة `EmailOutboxMessages.Id` نفسها كـ `headers.idempotencyKey` عبر جميع المحاولات؛ ويُعامل رد `duplicate_parameter` على أنه قبول سابق للطلب. توثّق Brevo مهلة idempotency مقدارها 30 دقيقة، لذلك هذا يقلل التكرار ولا يحقق ضمان `exactly-once` شاملاً. استجابات `408` و`429` و`5xx` تعامل كأخطاء قابلة لإعادة المحاولة؛ أخطاء `4xx` الأخرى دائمة وتذهب إلى `DeadLetter` بعد تصنيفها. قبول Brevo للطلب لا يثبت وصول الرسالة إلى Inbox؛ Webhooks وBounce/Complaint Suppression تبقى عملاً منفصلاً.
 
 ### ب. Email Outbox (`EmailOutboxOptions.cs`, `EmailOutboxProcessor.cs`)
 
