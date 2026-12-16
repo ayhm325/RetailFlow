@@ -264,12 +264,20 @@ public static class ProductHostExtensions
                     var windowSeconds = Math.Max(1, settings.WindowSeconds);
                     var window = TimeSpan.FromSeconds(windowSeconds);
 
-                    if (httpContext.RequestServices.GetService<IAccountRateLimiter>() is RedisAccountRateLimiter redisLimiter &&
-                        redisLimiter.IsConnected)
+                    var limiterService = httpContext.RequestServices.GetService<IAccountRateLimiter>();
+                    if (limiterService is RedisAccountRateLimiter redisLimiter &&
+                        (!environment.IsDevelopment() || redisLimiter.IsConnected))
                     {
                         return RateLimitPartition.Get(
                             partitionKey,
                             key => new RedisHttpPartitionRateLimiter(redisLimiter, key, limit, windowSeconds));
+                    }
+
+                    if (!environment.IsDevelopment() && limiterService is not InMemoryAccountRateLimiter)
+                    {
+                        return RateLimitPartition.Get(
+                            partitionKey,
+                            _ => new FailClosedRateLimiter());
                     }
 
                     if (isSensitiveAuth)
@@ -813,16 +821,8 @@ public static class ProductHostExtensions
 
     private static string BuildRateLimitPartitionKey(PathString path, string ip)
     {
-        if (path.StartsWithSegments("/api/stores", StringComparison.OrdinalIgnoreCase))
-        {
-            var segments = path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments is { Length: >= 3 })
-            {
-                var normalizedSlug = segments[2].Trim().ToLowerInvariant();
-                return $"store:{normalizedSlug}:ip:{ip}";
-            }
-        }
-
+        // SEC-002: GlobalLimiter executes before store resolution; never partition by raw untrusted URL slugs
+        // to prevent high-cardinality Redis key exhaustion and per-IP rate-limit bypasses.
         return $"global:ip:{ip}";
     }
 
@@ -1048,5 +1048,17 @@ public static class ProductHostExtensions
                 return false;
             }
         }
+    }
+
+    private sealed class FailClosedRateLimiter : RateLimiter
+    {
+        public override TimeSpan? IdleDuration => null;
+        public override RateLimiterStatistics? GetStatistics() => null;
+
+        protected override RateLimitLease AttemptAcquireCore(int permitCount) =>
+            throw new RateLimitServiceUnavailableException();
+
+        protected override ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken) =>
+            throw new RateLimitServiceUnavailableException();
     }
 }

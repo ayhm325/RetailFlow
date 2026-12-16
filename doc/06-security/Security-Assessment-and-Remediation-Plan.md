@@ -1,9 +1,9 @@
 # خطة التقييم الأمني والمعالجة — RetailFlow
 
 **Document ID:** SEC-BASELINE-2026-12  
-**Version:** 1.1 (Reconciled 2026-12-16)  
-**Assessment date:** 2026-12-09 (updated 2026-12-16 for `WP-SEC-A..E`, `MerchantOwner` MFA, and `web/` supply-chain updates)  
-**Repository baseline:** `main` @ `7c6ebd4ed24c3358083140a1adc85f615a93e960` + updates through `feature/merchant-dashboard-completeness` (`2026-12-16`)  
+**Version:** 1.2 (Reconciled 2026-12-16 — Stage 1 Remediation)  
+**Assessment date:** 2026-12-09 (updated 2026-12-16 for `WP-SEC-01..03` on `feature/security-stage-1`)  
+**Repository baseline:** `main` @ `ef9e744603e8e39039f4e843d1f82bc40937adf8` + `feature/security-stage-1` (`2026-12-16`)  
 **Runtime:** .NET 10 / ASP.NET Core 10 / EF Core 10 / SQL Server 2022 / React + TypeScript  
 **Approved security objective:** OWASP ASVS 5.0.0 Level 2، مع ضوابط Level 3 مختارة ومبررة بنموذج التهديد.  
 **Status:** Engineering assessment and remediation plan — not a penetration-test certificate, legal opinion, or ASVS compliance declaration.

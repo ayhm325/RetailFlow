@@ -140,9 +140,9 @@ public sealed class OwaspApiSecurityIntegrationTests : IClassFixture<CatalogSqlT
         Assert.Equal("application/problem+json", r3.Content.Headers.ContentType?.MediaType);
         Assert.True(r3.Headers.TryGetValues("Retry-After", out _));
 
-        // Separate store-b from the same IP does NOT share store-a's quota (RF-REV-005)
+        // Unvalidated store-b from the same IP shares the bounded global IP quota (SEC-002)
         using var rOtherStore = await client.GetAsync("/api/stores/store-rate-b");
-        Assert.Equal(HttpStatusCode.NotFound, rOtherStore.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rOtherStore.StatusCode);
 
         // Health probes remain exempt from rate limiting
         using var health = await client.GetAsync("/health/live");
