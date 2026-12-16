@@ -15,10 +15,11 @@
    - **`retailflow_app` (`SQL_RUNTIME_USER` / `SQL_RUNTIME_PASSWORD`)**: Runtime identity used by `retailflow-api` (`SELECT, INSERT, UPDATE, DELETE` on `dbo` only; DDL explicitly denied). Never use `sa` in `RETAILFLOW_CONNECTION`.
    - **`retailflow_migrator`**: Out-of-band migration identity (`db_ddladmin` + `db_datareader` + `db_datawriter`), used only during deployment and never passed to `retailflow-api`.
    - **`retailflow_backup`**: Backup operator identity (`db_backupoperator`).
-3. Place `tls.pfx` and `dataprotection.pfx` in `deploy/certs/` with restricted host permissions (`0400`).
-4. Apply EF Core migrations using **`retailflow_migrator`** before starting traffic:
+3. Place `tls.pfx` and `dataprotection.pfx` in `deploy/certs/` with restricted host permissions (`0400`). If SQL Server uses a private/internal CA certificate (`TrustServerCertificate=False`), also mount the CA certificate and set `SSL_CERT_FILE` on `retailflow-api` so `.NET`/OpenSSL trusts the SQL TLS chain.
+4. On a fresh empty database with no `PlatformAdmin`, provide `PlatformAdmin__SeedEmail` and `PlatformAdmin__SeedPassword` out-of-band for initial bootstrap, then remove them after enrollment.
+5. Apply EF Core migrations using **`retailflow_migrator`** before starting traffic:
    `dotnet ef database update --project src/RetailFlow.Infrastructure --startup-project src/RetailFlow.Api --connection "Server=...;Database=RetailFlowProduct;User Id=retailflow_migrator;Password=...;Encrypt=True;TrustServerCertificate=False"`
-5. Verify `/health/live` and `/health/ready` return `200 OK`.
+6. Verify `/health/live` and `/health/ready` return `200 OK`.
 
 ## 3. Backup & Restore Drill Procedure
 

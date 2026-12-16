@@ -401,3 +401,4 @@
 | Version | Date | Baseline | Change |
 |---|---|---|---|
 | 1.1 | 2026-12-16 | feature/merchant-dashboard-completeness | Reconciled R-03 (distributed GlobalLimiter + HMAC IP), R-05 (Login-CSRF verified), R-06 (MerchantOwner MFA), R-08 (web supply chain), R-09 (Incident Response Runbook & telemetry), R-15 (RouteAuthorizationMatrixTests). |
+| 1.2 | 2026-12-16 | feature/security-stage-1 | Stage 1 remediation & closure (`WP-SEC-01..03` / `WP-CLOSE-01..05`): verified non-root `Dockerfile` + Production Compose startup (`DEP-001`, `DEP-002`), SQL runtime least privilege (`SEC-001`, `11/11` permission matrix), and bounded partition / Redis fail-closed `GlobalLimiter` (`SEC-002`, `SEC-003`, `14/14` live Redis + `TrustServerCertificate=False` SQL tests). |
