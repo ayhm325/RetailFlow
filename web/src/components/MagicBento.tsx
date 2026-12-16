@@ -1,5 +1,7 @@
 'use client';
 
+import { getNonce } from 'get-nonce';
+
 import {
   useEffect,
   useLayoutEffect,
@@ -1326,7 +1328,7 @@ const MagicBento = ({
         ...style
       }}
     >
-      <style>{STYLE}</style>
+      <style nonce={getNonce()}>{STYLE}</style>
       {items.map((item, index) => {
         const entry: MagicBentoItem = item ?? {};
         const Visual = typeof entry.visual === 'string' ? VISUALS[entry.visual] : null;

@@ -545,7 +545,7 @@ export function AppHeader({
                   onClick={onLogout}
                 >
                   <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="hidden sm:inline">{isAr ? 'خروج' : 'Sign out'}</span>
+                  <span className="sr-only sm:not-sr-only">{isAr ? 'خروج' : 'Sign out'}</span>
                 </button>
               )}
             </div>

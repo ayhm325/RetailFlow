@@ -259,6 +259,124 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
   });
 });
 
+test.describe('WP-MD-CI-01 CSP Nonce & Header Accessible Name Regression', () => {
+  test('matches CSP header nonce with meta tag, stamps runtime style elements, and restores scroll on Escape', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ensureMerchantSession(page);
+
+    const response = await page.goto(`/s/${STORE_SLUG}/merchant/overview`, {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(response).not.toBeNull();
+
+    const cspHeader = response!.headers()['content-security-policy'] ?? '';
+    const headerNonceMatch = cspHeader.match(/'nonce-([^']+)'/);
+    expect(headerNonceMatch, `Expected style-src nonce in CSP header: ${cspHeader}`).not.toBeNull();
+    const headerNonce = headerNonceMatch![1];
+
+    const metaNonce = await page.locator('meta[name="csp-nonce"]').getAttribute('content');
+    expect(metaNonce).toBe(headerNonce);
+
+    // Observe newly inserted runtime <style> elements before opening mobile drawer.
+    await page.evaluate(() => {
+      const inserted: Array<{ nonce: string | null; text: string }> = [];
+      (window as unknown as { __rfInsertedStyles: typeof inserted }).__rfInsertedStyles = inserted;
+      const observer = new MutationObserver(mutations => {
+        for (const m of mutations) {
+          for (const node of Array.from(m.addedNodes)) {
+            if (node instanceof HTMLStyleElement) {
+              inserted.push({
+                nonce: node.getAttribute('nonce') || node.nonce || null,
+                text: (node.textContent ?? '').slice(0, 80),
+              });
+            }
+          }
+        }
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      (window as unknown as { __rfStyleObserver: MutationObserver }).__rfStyleObserver = observer;
+    });
+
+    const trigger = page.locator('#mobileSidebarTrigger');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+
+    const insertedStyles = await page.evaluate(() => {
+      const w = window as unknown as {
+        __rfInsertedStyles: Array<{ nonce: string | null; text: string }>;
+        __rfStyleObserver?: MutationObserver;
+      };
+      w.__rfStyleObserver?.disconnect();
+      return w.__rfInsertedStyles;
+    });
+
+    for (const styleEl of insertedStyles) {
+      expect(
+        styleEl.nonce,
+        `Runtime <style> element missing matching CSP nonce: ${styleEl.text}`
+      ).toBe(headerNonce);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
+
+    await monitors.assertClean();
+  });
+
+  test('verifies logout and notification bell accessible names across locales and viewports', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await ensureMerchantSession(page);
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto(`/s/${STORE_SLUG}/merchant/overview`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+
+      for (const locale of ['ar', 'en'] as const) {
+        const currentDir = await page.locator('html').getAttribute('dir');
+        const expectedDir = locale === 'ar' ? 'rtl' : 'ltr';
+        if (currentDir !== expectedDir) {
+          await page.locator('#btnLang').click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('dir', expectedDir);
+
+        const logoutBtn = page.locator('.rf-merchant-topbar__logout');
+        await expect(logoutBtn).toBeVisible();
+        await expect(logoutBtn).toHaveAccessibleName(locale === 'ar' ? /خروج/ : /Sign out/);
+
+        const bellBtn = page.locator('button[aria-expanded]').filter({
+          hasText: locale === 'ar' ? /الإشعارات/ : /Notifications/,
+        });
+        await expect(bellBtn).toBeVisible();
+        const badge = bellBtn.getByTestId('notification-unread-badge');
+        if ((await badge.count()) > 0) {
+          const badgeText = (await badge.innerText()).trim();
+          await expect(bellBtn).toHaveAccessibleName(new RegExp(badgeText.replace('+', '\\+')));
+        } else {
+          await expect(bellBtn).toHaveAccessibleName(
+            locale === 'ar' ? /الإشعارات/ : /Notifications/
+          );
+        }
+      }
+    }
+
+    await monitors.assertClean();
+  });
+});
+
 
 const MERCHANT_MATRIX_ROUTES = [
   { section: 'overview', headingAr: /مرحباً/, headingEn: /Welcome/ },
@@ -338,12 +456,44 @@ test.describe('Merchant Dashboard 9-Route x 2-Locale x 5-Viewport Matrix (90 cas
           const expectedHeading = locale.code === 'ar' ? route.headingAr : route.headingEn;
           await expect(page.locator('h1').first()).toContainText(expectedHeading, { timeout: 20_000 });
 
-          const overflow = await page.evaluate(
-            () => document.documentElement.scrollWidth - window.innerWidth
-          );
+          const overflowReport = await page.evaluate(() => {
+            const vw = window.innerWidth;
+            const diff = document.documentElement.scrollWidth - vw;
+            if (diff <= 0) {
+              return { diff, offenders: [] as unknown[] };
+            }
+            const offenders: unknown[] = [];
+            for (const el of Array.from(document.querySelectorAll('*'))) {
+              const rect = el.getBoundingClientRect();
+              if (rect.width === 0 && rect.height === 0) continue;
+              if (rect.right > vw + 0.5 || rect.left < -0.5) {
+                const cs = getComputedStyle(el);
+                const parentRect = el.parentElement?.getBoundingClientRect() ?? null;
+                offenders.push({
+                  tag: el.tagName,
+                  className: typeof el.className === 'string' ? el.className.slice(0, 120) : '',
+                  rect: { left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) },
+                  parentRect: parentRect
+                    ? { left: Math.round(parentRect.left), right: Math.round(parentRect.right), width: Math.round(parentRect.width) }
+                    : null,
+                  scrollWidth: el.scrollWidth,
+                  clientWidth: el.clientWidth,
+                  width: cs.width,
+                  minWidth: cs.minWidth,
+                  display: cs.display,
+                  position: cs.position,
+                  transform: cs.transform,
+                  hidden: cs.display === 'none' || cs.visibility === 'hidden',
+                  text: (el.textContent ?? '').trim().slice(0, 80),
+                });
+                if (offenders.length >= 15) break;
+              }
+            }
+            return { diff, offenders };
+          });
           expect(
-            overflow,
-            `Horizontal overflow on ${route.section} (${locale.code}/${locale.dir}) at ${vp.width}x${vp.height}`
+            overflowReport.diff,
+            `Horizontal overflow on ${route.section} (${locale.code}/${locale.dir}) at ${vp.width}x${vp.height}: ${JSON.stringify(overflowReport.offenders)}`
           ).toBeLessThanOrEqual(0);
 
           const axeResult = await new AxeBuilder({ page })
@@ -422,6 +572,124 @@ test.describe('WP-MD-09 Workspace UX, Mobile Drawer, Unknown-Route & Filter Chip
   });
 });
 
+test.describe('WP-MD-CI-01 CSP Nonce & Header Accessible Name Regression', () => {
+  test('matches CSP header nonce with meta tag, stamps runtime style elements, and restores scroll on Escape', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ensureMerchantSession(page);
+
+    const response = await page.goto(`/s/${STORE_SLUG}/merchant/overview`, {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(response).not.toBeNull();
+
+    const cspHeader = response!.headers()['content-security-policy'] ?? '';
+    const headerNonceMatch = cspHeader.match(/'nonce-([^']+)'/);
+    expect(headerNonceMatch, `Expected style-src nonce in CSP header: ${cspHeader}`).not.toBeNull();
+    const headerNonce = headerNonceMatch![1];
+
+    const metaNonce = await page.locator('meta[name="csp-nonce"]').getAttribute('content');
+    expect(metaNonce).toBe(headerNonce);
+
+    // Observe newly inserted runtime <style> elements before opening mobile drawer.
+    await page.evaluate(() => {
+      const inserted: Array<{ nonce: string | null; text: string }> = [];
+      (window as unknown as { __rfInsertedStyles: typeof inserted }).__rfInsertedStyles = inserted;
+      const observer = new MutationObserver(mutations => {
+        for (const m of mutations) {
+          for (const node of Array.from(m.addedNodes)) {
+            if (node instanceof HTMLStyleElement) {
+              inserted.push({
+                nonce: node.getAttribute('nonce') || node.nonce || null,
+                text: (node.textContent ?? '').slice(0, 80),
+              });
+            }
+          }
+        }
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      (window as unknown as { __rfStyleObserver: MutationObserver }).__rfStyleObserver = observer;
+    });
+
+    const trigger = page.locator('#mobileSidebarTrigger');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+
+    const insertedStyles = await page.evaluate(() => {
+      const w = window as unknown as {
+        __rfInsertedStyles: Array<{ nonce: string | null; text: string }>;
+        __rfStyleObserver?: MutationObserver;
+      };
+      w.__rfStyleObserver?.disconnect();
+      return w.__rfInsertedStyles;
+    });
+
+    for (const styleEl of insertedStyles) {
+      expect(
+        styleEl.nonce,
+        `Runtime <style> element missing matching CSP nonce: ${styleEl.text}`
+      ).toBe(headerNonce);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
+
+    await monitors.assertClean();
+  });
+
+  test('verifies logout and notification bell accessible names across locales and viewports', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await ensureMerchantSession(page);
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto(`/s/${STORE_SLUG}/merchant/overview`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+
+      for (const locale of ['ar', 'en'] as const) {
+        const currentDir = await page.locator('html').getAttribute('dir');
+        const expectedDir = locale === 'ar' ? 'rtl' : 'ltr';
+        if (currentDir !== expectedDir) {
+          await page.locator('#btnLang').click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('dir', expectedDir);
+
+        const logoutBtn = page.locator('.rf-merchant-topbar__logout');
+        await expect(logoutBtn).toBeVisible();
+        await expect(logoutBtn).toHaveAccessibleName(locale === 'ar' ? /خروج/ : /Sign out/);
+
+        const bellBtn = page.locator('button[aria-expanded]').filter({
+          hasText: locale === 'ar' ? /الإشعارات/ : /Notifications/,
+        });
+        await expect(bellBtn).toBeVisible();
+        const badge = bellBtn.getByTestId('notification-unread-badge');
+        if ((await badge.count()) > 0) {
+          const badgeText = (await badge.innerText()).trim();
+          await expect(bellBtn).toHaveAccessibleName(new RegExp(badgeText.replace('+', '\\+')));
+        } else {
+          await expect(bellBtn).toHaveAccessibleName(
+            locale === 'ar' ? /الإشعارات/ : /Notifications/
+          );
+        }
+      }
+    }
+
+    await monitors.assertClean();
+  });
+});
+
 
 test.describe('WP-MD-10 ORD-014 Server-Side Sorting Runtime Verification', () => {
   test('verifies all 6 sort fields, asc/desc, URL sync, filter combination, Arabic/English labels, and backend 400 validation', async ({
@@ -486,6 +754,124 @@ test.describe('WP-MD-10 ORD-014 Server-Side Sorting Runtime Verification', () =>
       `/api/stores/${STORE_SLUG}/merchant/orders?sortBy=total&sortDir=sideways`
     );
     expect(invalidDirRes.status()).toBe(400);
+
+    await monitors.assertClean();
+  });
+});
+
+test.describe('WP-MD-CI-01 CSP Nonce & Header Accessible Name Regression', () => {
+  test('matches CSP header nonce with meta tag, stamps runtime style elements, and restores scroll on Escape', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ensureMerchantSession(page);
+
+    const response = await page.goto(`/s/${STORE_SLUG}/merchant/overview`, {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(response).not.toBeNull();
+
+    const cspHeader = response!.headers()['content-security-policy'] ?? '';
+    const headerNonceMatch = cspHeader.match(/'nonce-([^']+)'/);
+    expect(headerNonceMatch, `Expected style-src nonce in CSP header: ${cspHeader}`).not.toBeNull();
+    const headerNonce = headerNonceMatch![1];
+
+    const metaNonce = await page.locator('meta[name="csp-nonce"]').getAttribute('content');
+    expect(metaNonce).toBe(headerNonce);
+
+    // Observe newly inserted runtime <style> elements before opening mobile drawer.
+    await page.evaluate(() => {
+      const inserted: Array<{ nonce: string | null; text: string }> = [];
+      (window as unknown as { __rfInsertedStyles: typeof inserted }).__rfInsertedStyles = inserted;
+      const observer = new MutationObserver(mutations => {
+        for (const m of mutations) {
+          for (const node of Array.from(m.addedNodes)) {
+            if (node instanceof HTMLStyleElement) {
+              inserted.push({
+                nonce: node.getAttribute('nonce') || node.nonce || null,
+                text: (node.textContent ?? '').slice(0, 80),
+              });
+            }
+          }
+        }
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      (window as unknown as { __rfStyleObserver: MutationObserver }).__rfStyleObserver = observer;
+    });
+
+    const trigger = page.locator('#mobileSidebarTrigger');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+
+    const insertedStyles = await page.evaluate(() => {
+      const w = window as unknown as {
+        __rfInsertedStyles: Array<{ nonce: string | null; text: string }>;
+        __rfStyleObserver?: MutationObserver;
+      };
+      w.__rfStyleObserver?.disconnect();
+      return w.__rfInsertedStyles;
+    });
+
+    for (const styleEl of insertedStyles) {
+      expect(
+        styleEl.nonce,
+        `Runtime <style> element missing matching CSP nonce: ${styleEl.text}`
+      ).toBe(headerNonce);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
+
+    await monitors.assertClean();
+  });
+
+  test('verifies logout and notification bell accessible names across locales and viewports', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await ensureMerchantSession(page);
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto(`/s/${STORE_SLUG}/merchant/overview`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+
+      for (const locale of ['ar', 'en'] as const) {
+        const currentDir = await page.locator('html').getAttribute('dir');
+        const expectedDir = locale === 'ar' ? 'rtl' : 'ltr';
+        if (currentDir !== expectedDir) {
+          await page.locator('#btnLang').click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('dir', expectedDir);
+
+        const logoutBtn = page.locator('.rf-merchant-topbar__logout');
+        await expect(logoutBtn).toBeVisible();
+        await expect(logoutBtn).toHaveAccessibleName(locale === 'ar' ? /خروج/ : /Sign out/);
+
+        const bellBtn = page.locator('button[aria-expanded]').filter({
+          hasText: locale === 'ar' ? /الإشعارات/ : /Notifications/,
+        });
+        await expect(bellBtn).toBeVisible();
+        const badge = bellBtn.getByTestId('notification-unread-badge');
+        if ((await badge.count()) > 0) {
+          const badgeText = (await badge.innerText()).trim();
+          await expect(bellBtn).toHaveAccessibleName(new RegExp(badgeText.replace('+', '\\+')));
+        } else {
+          await expect(bellBtn).toHaveAccessibleName(
+            locale === 'ar' ? /الإشعارات/ : /Notifications/
+          );
+        }
+      }
+    }
 
     await monitors.assertClean();
   });
@@ -644,6 +1030,124 @@ test.describe('WP-MD-10 ORD-016 Non-Mutating Bulk Selection & Batch Printing Run
   });
 });
 
+test.describe('WP-MD-CI-01 CSP Nonce & Header Accessible Name Regression', () => {
+  test('matches CSP header nonce with meta tag, stamps runtime style elements, and restores scroll on Escape', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ensureMerchantSession(page);
+
+    const response = await page.goto(`/s/${STORE_SLUG}/merchant/overview`, {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(response).not.toBeNull();
+
+    const cspHeader = response!.headers()['content-security-policy'] ?? '';
+    const headerNonceMatch = cspHeader.match(/'nonce-([^']+)'/);
+    expect(headerNonceMatch, `Expected style-src nonce in CSP header: ${cspHeader}`).not.toBeNull();
+    const headerNonce = headerNonceMatch![1];
+
+    const metaNonce = await page.locator('meta[name="csp-nonce"]').getAttribute('content');
+    expect(metaNonce).toBe(headerNonce);
+
+    // Observe newly inserted runtime <style> elements before opening mobile drawer.
+    await page.evaluate(() => {
+      const inserted: Array<{ nonce: string | null; text: string }> = [];
+      (window as unknown as { __rfInsertedStyles: typeof inserted }).__rfInsertedStyles = inserted;
+      const observer = new MutationObserver(mutations => {
+        for (const m of mutations) {
+          for (const node of Array.from(m.addedNodes)) {
+            if (node instanceof HTMLStyleElement) {
+              inserted.push({
+                nonce: node.getAttribute('nonce') || node.nonce || null,
+                text: (node.textContent ?? '').slice(0, 80),
+              });
+            }
+          }
+        }
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      (window as unknown as { __rfStyleObserver: MutationObserver }).__rfStyleObserver = observer;
+    });
+
+    const trigger = page.locator('#mobileSidebarTrigger');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+
+    const insertedStyles = await page.evaluate(() => {
+      const w = window as unknown as {
+        __rfInsertedStyles: Array<{ nonce: string | null; text: string }>;
+        __rfStyleObserver?: MutationObserver;
+      };
+      w.__rfStyleObserver?.disconnect();
+      return w.__rfInsertedStyles;
+    });
+
+    for (const styleEl of insertedStyles) {
+      expect(
+        styleEl.nonce,
+        `Runtime <style> element missing matching CSP nonce: ${styleEl.text}`
+      ).toBe(headerNonce);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
+
+    await monitors.assertClean();
+  });
+
+  test('verifies logout and notification bell accessible names across locales and viewports', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await ensureMerchantSession(page);
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto(`/s/${STORE_SLUG}/merchant/overview`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+
+      for (const locale of ['ar', 'en'] as const) {
+        const currentDir = await page.locator('html').getAttribute('dir');
+        const expectedDir = locale === 'ar' ? 'rtl' : 'ltr';
+        if (currentDir !== expectedDir) {
+          await page.locator('#btnLang').click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('dir', expectedDir);
+
+        const logoutBtn = page.locator('.rf-merchant-topbar__logout');
+        await expect(logoutBtn).toBeVisible();
+        await expect(logoutBtn).toHaveAccessibleName(locale === 'ar' ? /خروج/ : /Sign out/);
+
+        const bellBtn = page.locator('button[aria-expanded]').filter({
+          hasText: locale === 'ar' ? /الإشعارات/ : /Notifications/,
+        });
+        await expect(bellBtn).toBeVisible();
+        const badge = bellBtn.getByTestId('notification-unread-badge');
+        if ((await badge.count()) > 0) {
+          const badgeText = (await badge.innerText()).trim();
+          await expect(bellBtn).toHaveAccessibleName(new RegExp(badgeText.replace('+', '\\+')));
+        } else {
+          await expect(bellBtn).toHaveAccessibleName(
+            locale === 'ar' ? /الإشعارات/ : /Notifications/
+          );
+        }
+      }
+    }
+
+    await monitors.assertClean();
+  });
+});
+
 
 async function ensureEnglish(page: Page) {
   await expect(page.locator('#btnLang')).toBeVisible({ timeout: 10_000 });
@@ -757,6 +1261,124 @@ test.describe('WP-MD-10 ORD-015 Saved Order Views Full Lifecycle', () => {
   });
 });
 
+test.describe('WP-MD-CI-01 CSP Nonce & Header Accessible Name Regression', () => {
+  test('matches CSP header nonce with meta tag, stamps runtime style elements, and restores scroll on Escape', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ensureMerchantSession(page);
+
+    const response = await page.goto(`/s/${STORE_SLUG}/merchant/overview`, {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(response).not.toBeNull();
+
+    const cspHeader = response!.headers()['content-security-policy'] ?? '';
+    const headerNonceMatch = cspHeader.match(/'nonce-([^']+)'/);
+    expect(headerNonceMatch, `Expected style-src nonce in CSP header: ${cspHeader}`).not.toBeNull();
+    const headerNonce = headerNonceMatch![1];
+
+    const metaNonce = await page.locator('meta[name="csp-nonce"]').getAttribute('content');
+    expect(metaNonce).toBe(headerNonce);
+
+    // Observe newly inserted runtime <style> elements before opening mobile drawer.
+    await page.evaluate(() => {
+      const inserted: Array<{ nonce: string | null; text: string }> = [];
+      (window as unknown as { __rfInsertedStyles: typeof inserted }).__rfInsertedStyles = inserted;
+      const observer = new MutationObserver(mutations => {
+        for (const m of mutations) {
+          for (const node of Array.from(m.addedNodes)) {
+            if (node instanceof HTMLStyleElement) {
+              inserted.push({
+                nonce: node.getAttribute('nonce') || node.nonce || null,
+                text: (node.textContent ?? '').slice(0, 80),
+              });
+            }
+          }
+        }
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      (window as unknown as { __rfStyleObserver: MutationObserver }).__rfStyleObserver = observer;
+    });
+
+    const trigger = page.locator('#mobileSidebarTrigger');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+
+    const insertedStyles = await page.evaluate(() => {
+      const w = window as unknown as {
+        __rfInsertedStyles: Array<{ nonce: string | null; text: string }>;
+        __rfStyleObserver?: MutationObserver;
+      };
+      w.__rfStyleObserver?.disconnect();
+      return w.__rfInsertedStyles;
+    });
+
+    for (const styleEl of insertedStyles) {
+      expect(
+        styleEl.nonce,
+        `Runtime <style> element missing matching CSP nonce: ${styleEl.text}`
+      ).toBe(headerNonce);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
+
+    await monitors.assertClean();
+  });
+
+  test('verifies logout and notification bell accessible names across locales and viewports', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await ensureMerchantSession(page);
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto(`/s/${STORE_SLUG}/merchant/overview`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+
+      for (const locale of ['ar', 'en'] as const) {
+        const currentDir = await page.locator('html').getAttribute('dir');
+        const expectedDir = locale === 'ar' ? 'rtl' : 'ltr';
+        if (currentDir !== expectedDir) {
+          await page.locator('#btnLang').click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('dir', expectedDir);
+
+        const logoutBtn = page.locator('.rf-merchant-topbar__logout');
+        await expect(logoutBtn).toBeVisible();
+        await expect(logoutBtn).toHaveAccessibleName(locale === 'ar' ? /خروج/ : /Sign out/);
+
+        const bellBtn = page.locator('button[aria-expanded]').filter({
+          hasText: locale === 'ar' ? /الإشعارات/ : /Notifications/,
+        });
+        await expect(bellBtn).toBeVisible();
+        const badge = bellBtn.getByTestId('notification-unread-badge');
+        if ((await badge.count()) > 0) {
+          const badgeText = (await badge.innerText()).trim();
+          await expect(bellBtn).toHaveAccessibleName(new RegExp(badgeText.replace('+', '\\+')));
+        } else {
+          await expect(bellBtn).toHaveAccessibleName(
+            locale === 'ar' ? /الإشعارات/ : /Notifications/
+          );
+        }
+      }
+    }
+
+    await monitors.assertClean();
+  });
+});
+
 test.describe('WP-MD-11..WP-INV-01 Full Merchant Operations Runtime Gate', () => {
   test('verifies Notifications bell & inbox, Reports tabs, Product bulk/CSV, Finance, Returns, and Stock Counts', async ({
     page,
@@ -780,7 +1402,10 @@ test.describe('WP-MD-11..WP-INV-01 Full Merchant Operations Runtime Gate', () =>
     // 2. Operational Reports Center (WP-MD-12)
     await page.goto(`/s/${STORE_SLUG}/merchant/reports`, { waitUntil: 'domcontentloaded' });
     await ensureEnglish(page);
-    await expect(page.getByText('Confirmed Product Sales')).toBeVisible();
+    await expect(
+      page.locator('[data-slot="card-description"]', { hasText: /^Confirmed Product Sales$/ })
+    ).toBeVisible();
+    await expect(page.getByText('Daily Confirmed Product Sales', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Orders' }).click();
     await expect(page.getByText('Confirmed Unpaid COD Exposure')).toBeVisible();
     await page.getByRole('button', { name: 'Inventory' }).click();
@@ -823,6 +1448,124 @@ test.describe('WP-MD-11..WP-INV-01 Full Merchant Operations Runtime Gate', () =>
     await expect(page.getByRole('button', { name: 'Approve & Reconcile' })).toBeVisible();
     await page.getByRole('button', { name: 'Approve & Reconcile' }).click();
     await expect(page.getByText('Completed').first()).toBeVisible();
+
+    await monitors.assertClean();
+  });
+});
+
+test.describe('WP-MD-CI-01 CSP Nonce & Header Accessible Name Regression', () => {
+  test('matches CSP header nonce with meta tag, stamps runtime style elements, and restores scroll on Escape', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ensureMerchantSession(page);
+
+    const response = await page.goto(`/s/${STORE_SLUG}/merchant/overview`, {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(response).not.toBeNull();
+
+    const cspHeader = response!.headers()['content-security-policy'] ?? '';
+    const headerNonceMatch = cspHeader.match(/'nonce-([^']+)'/);
+    expect(headerNonceMatch, `Expected style-src nonce in CSP header: ${cspHeader}`).not.toBeNull();
+    const headerNonce = headerNonceMatch![1];
+
+    const metaNonce = await page.locator('meta[name="csp-nonce"]').getAttribute('content');
+    expect(metaNonce).toBe(headerNonce);
+
+    // Observe newly inserted runtime <style> elements before opening mobile drawer.
+    await page.evaluate(() => {
+      const inserted: Array<{ nonce: string | null; text: string }> = [];
+      (window as unknown as { __rfInsertedStyles: typeof inserted }).__rfInsertedStyles = inserted;
+      const observer = new MutationObserver(mutations => {
+        for (const m of mutations) {
+          for (const node of Array.from(m.addedNodes)) {
+            if (node instanceof HTMLStyleElement) {
+              inserted.push({
+                nonce: node.getAttribute('nonce') || node.nonce || null,
+                text: (node.textContent ?? '').slice(0, 80),
+              });
+            }
+          }
+        }
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      (window as unknown as { __rfStyleObserver: MutationObserver }).__rfStyleObserver = observer;
+    });
+
+    const trigger = page.locator('#mobileSidebarTrigger');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+
+    const insertedStyles = await page.evaluate(() => {
+      const w = window as unknown as {
+        __rfInsertedStyles: Array<{ nonce: string | null; text: string }>;
+        __rfStyleObserver?: MutationObserver;
+      };
+      w.__rfStyleObserver?.disconnect();
+      return w.__rfInsertedStyles;
+    });
+
+    for (const styleEl of insertedStyles) {
+      expect(
+        styleEl.nonce,
+        `Runtime <style> element missing matching CSP nonce: ${styleEl.text}`
+      ).toBe(headerNonce);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page.locator('body')).not.toHaveAttribute('data-scroll-locked', /.+/);
+
+    await monitors.assertClean();
+  });
+
+  test('verifies logout and notification bell accessible names across locales and viewports', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await ensureMerchantSession(page);
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto(`/s/${STORE_SLUG}/merchant/overview`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+
+      for (const locale of ['ar', 'en'] as const) {
+        const currentDir = await page.locator('html').getAttribute('dir');
+        const expectedDir = locale === 'ar' ? 'rtl' : 'ltr';
+        if (currentDir !== expectedDir) {
+          await page.locator('#btnLang').click();
+        }
+        await expect(page.locator('html')).toHaveAttribute('dir', expectedDir);
+
+        const logoutBtn = page.locator('.rf-merchant-topbar__logout');
+        await expect(logoutBtn).toBeVisible();
+        await expect(logoutBtn).toHaveAccessibleName(locale === 'ar' ? /خروج/ : /Sign out/);
+
+        const bellBtn = page.locator('button[aria-expanded]').filter({
+          hasText: locale === 'ar' ? /الإشعارات/ : /Notifications/,
+        });
+        await expect(bellBtn).toBeVisible();
+        const badge = bellBtn.getByTestId('notification-unread-badge');
+        if ((await badge.count()) > 0) {
+          const badgeText = (await badge.innerText()).trim();
+          await expect(bellBtn).toHaveAccessibleName(new RegExp(badgeText.replace('+', '\\+')));
+        } else {
+          await expect(bellBtn).toHaveAccessibleName(
+            locale === 'ar' ? /الإشعارات/ : /Notifications/
+          );
+        }
+      }
+    }
 
     await monitors.assertClean();
   });

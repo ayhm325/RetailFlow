@@ -86,7 +86,7 @@ export function MerchantAnimatedBarChart({
   }
 
   return (
-    <div className="flex h-full flex-col justify-between gap-3 rounded-xl border border-border/80 bg-[var(--merchant-background)]/75 p-4">
+    <div className="flex h-full min-w-0 flex-col justify-between gap-3 rounded-xl border border-border/80 bg-[var(--merchant-background)]/75 p-4">
       {/* Animated Live Readout + Comparison + Peak Pill */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2">
@@ -126,7 +126,7 @@ export function MerchantAnimatedBarChart({
       </div>
 
       {/* Plot Area with Subtle Horizontal Grid Lines */}
-      <div className="relative flex min-h-[156px] flex-1 flex-col justify-end">
+      <div className="relative flex min-h-[156px] min-w-0 flex-1 flex-col justify-end">
         {/* Horizontal reference grid lines */}
         <div
           aria-hidden="true"
@@ -154,7 +154,7 @@ export function MerchantAnimatedBarChart({
               ? (isAr ? 'مخطط أعمدة الطلبات اليومية' : 'Daily orders column chart')
               : (isAr ? 'مخطط أعمدة المبيعات اليومية' : 'Daily sales column chart')
           }
-          className="relative z-10 flex h-36 items-end gap-1 overflow-x-auto ps-12 pe-1 pb-1 sm:gap-1.5"
+          className="relative z-10 flex h-36 w-full min-w-0 items-end gap-1 overflow-x-auto ps-12 pe-1 pb-1 sm:gap-1.5"
         >
           {points.map((pt, idx) => {
             const pct = pt.value > 0 ? Math.max(10, Math.round((pt.value / maxVal) * 100)) : 4;
@@ -182,7 +182,7 @@ export function MerchantAnimatedBarChart({
                 }}
                 onBlur={() => setHoveredIdx(null)}
                 onClick={() => setSelectedIdx(idx)}
-                className="group relative flex h-full min-w-[8px] max-w-[36px] flex-1 items-end justify-center overflow-visible rounded-lg border-0 bg-[#141B17]/90 p-0 shadow-[inset_0_0_0_1px_rgba(48,62,53,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--merchant-primary)]"
+                className="group relative flex h-full min-w-6 max-w-[36px] flex-1 shrink-0 items-end justify-center overflow-visible rounded-lg border-0 bg-[#141B17]/90 p-0 shadow-[inset_0_0_0_1px_rgba(48,62,53,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--merchant-primary)]"
               >
                 {isHovered && (
                   <span

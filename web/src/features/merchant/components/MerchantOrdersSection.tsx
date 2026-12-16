@@ -824,9 +824,9 @@ export function MerchantOrdersSection({
       )}
 
       <Card>
-        <CardContent className="space-y-4 pt-6">
+        <CardContent className="min-w-0 space-y-4 pt-6">
           {/* Quick Triage Filter Bar + Server-Side Search & Filter Grid */}
-          <div className="space-y-3 px-4 sm:px-6">
+          <div className="min-w-0 space-y-3 px-4 sm:px-6">
             <MerchantSavedOrderViewsBar
               slug={slug}
               isAr={isAr}
@@ -836,7 +836,7 @@ export function MerchantOrdersSection({
               onResetToAllOrders={resetAllFilters}
               onConflictError={err => setConflictError(err)}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               {(() => {
                 const quickTabs = [
                   {
@@ -913,25 +913,32 @@ export function MerchantOrdersSection({
                 ];
                 const activeTab = quickTabs.find(t => t.active);
                 return (
-                  <PillNav
-                    items={quickTabs.map(t => ({ label: t.label, href: `#${t.id}` }))}
-                    activeHref={activeTab ? `#${activeTab.id}` : undefined}
-                    linkComponent={PillNavOrderButton}
-                    onItemClick={item => {
-                      const targetId = (item.href ?? '').replace('#', '');
-                      quickTabs.find(t => t.id === targetId)?.onSelect();
-                    }}
-                    theme="dark"
-                    size="sm"
-                    surface="solid"
-                    highlightColor="#35B985"
-                    highlightTextColor="#0B120E"
-                    barColor="#101512"
-                    textColor="#A5B2A8"
-                    collapse="never"
-                    intro={false}
-                    ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
-                  />
+                  <div
+                    role="region"
+                    tabIndex={0}
+                    aria-label={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
+                    className="w-full min-w-0 max-w-full overflow-x-auto pb-1"
+                  >
+                    <PillNav
+                      items={quickTabs.map(t => ({ label: t.label, href: `#${t.id}` }))}
+                      activeHref={activeTab ? `#${activeTab.id}` : undefined}
+                      linkComponent={PillNavOrderButton}
+                      onItemClick={item => {
+                        const targetId = (item.href ?? '').replace('#', '');
+                        quickTabs.find(t => t.id === targetId)?.onSelect();
+                      }}
+                      theme="dark"
+                      size="sm"
+                      surface="solid"
+                      highlightColor="#35B985"
+                      highlightTextColor="#0B120E"
+                      barColor="#101512"
+                      textColor="#A5B2A8"
+                      collapse="never"
+                      intro={false}
+                      ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
+                    />
+                  </div>
                 );
               })()}
 

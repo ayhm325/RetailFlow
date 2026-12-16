@@ -299,15 +299,15 @@ export function MerchantSavedOrderViewsBar({
       aria-label={isAr ? 'العروض المحفوظة للطلبات' : 'Saved order views'}
       className="space-y-2 rounded-[var(--radius-control)] border border-border bg-well/40 px-3 py-2.5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Bookmark className="size-4 text-primary" aria-hidden="true" />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Bookmark className="size-4 shrink-0 text-primary" aria-hidden="true" />
           <select
             aria-label={isAr ? 'اختيار عرض محفوظ' : 'Select saved order view'}
             value={activeViewId}
             disabled={loading || busy}
             onChange={e => handleSelectView(e.target.value)}
-            className="h-8 rounded-[var(--radius-control)] border border-input bg-card px-2.5 text-xs"
+            className="h-8 min-w-0 max-w-full rounded-[var(--radius-control)] border border-input bg-card px-2.5 text-xs"
           >
             <option value="__all__">
               {isAr ? 'العرض الافتراضي: جميع الطلبات' : 'Built-in: All Orders'}

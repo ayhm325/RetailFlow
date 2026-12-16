@@ -62,13 +62,6 @@ export function MerchantNotificationBell({ slug, onNavigate }: MerchantNotificat
   };
 
   const badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
-  const bellLabel = isAr
-    ? unreadCount > 0
-      ? `الإشعارات (${unreadCount} غير مقروءة)`
-      : 'الإشعارات (لا توجد إشعارات غير مقروءة)'
-    : unreadCount > 0
-      ? `Notifications (${unreadCount} unread)`
-      : 'Notifications (no unread notifications)';
 
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
@@ -78,19 +71,33 @@ export function MerchantNotificationBell({ slug, onNavigate }: MerchantNotificat
         variant="outline"
         size="sm"
         className="relative h-9 w-9 p-0"
-        aria-label={bellLabel}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={toggleOpen}
       >
         <Bell className="size-4" aria-hidden="true" />
+        <span className="sr-only">
+          {isAr
+            ? unreadCount > 0
+              ? 'الإشعارات ('
+              : 'الإشعارات (لا توجد إشعارات غير مقروءة)'
+            : unreadCount > 0
+              ? 'Notifications ('
+              : 'Notifications (no unread notifications)'}
+        </span>
         {unreadCount > 0 && (
-          <span
-            data-testid="notification-unread-badge"
-            className="absolute -end-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground"
-          >
-            {badgeText}
-          </span>
+          <>
+            <span
+              data-testid="notification-unread-badge"
+              className="absolute -end-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground"
+            >
+              {badgeText}
+            </span>
+            {' '}
+            <span className="sr-only">
+              {isAr ? 'غير مقروءة)' : 'unread)'}
+            </span>
+          </>
         )}
       </Button>
 
