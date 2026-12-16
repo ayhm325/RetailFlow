@@ -26,6 +26,7 @@ services:
       ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD},abortConnect=true
       RateLimiting__PartitionKeyBase64: ${RATE_LIMIT_PARTITION_KEY_BASE64}
       Email__Provider: Brevo
+      Email__PublicBaseUrl: ${EMAIL_PUBLIC_BASE_URL}
       Email__BrevoApiKey: ${BREVO_API_KEY}
       Email__BrevoWebhookSecret: ${BREVO_WEBHOOK_SECRET}
       Email__FromAddress: ${EMAIL_FROM_ADDRESS}
