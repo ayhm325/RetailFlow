@@ -241,6 +241,8 @@ public sealed class CookieSecurityHardeningTests : IClassFixture<CatalogSqlTestF
             logoutReq.Headers.Add("X-CSRF", "1");
             using var logoutResp = await client.SendAsync(logoutReq);
             Assert.Equal(HttpStatusCode.NoContent, logoutResp.StatusCode);
+            Assert.True(logoutResp.Headers.TryGetValues("Clear-Site-Data", out var clearSiteDataValues));
+            Assert.Contains("\"cookies\", \"storage\"", clearSiteDataValues);
 
             var logoutSetCookie = GetSessionSetCookieHeader(logoutResp);
             var segments = logoutSetCookie.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

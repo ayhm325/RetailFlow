@@ -8,8 +8,8 @@
 **المستودع / الفرع:** `ayhm325/RetailFlow` — `feature/redis-wp-01-distributed-rate-limiting`\
 **Base SHA (`origin/main`):** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9`\
 **Current HEAD SHA:** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9` *(يضم تعديلات `REDIS-WP-01` غير الملتزم بها في شجرة العمل)*\
-**تاريخ التحديث:** `2026-12-14` (`REDIS-WP-01`)\
-**الحالة:** **`REDIS-WP-01: CLOSED — APPROVED` | `WP-02: CLOSED — CI VERIFIED`** *(تم التحقق من Redis حي ومشاركة الحصة بين مضيفي اختبار مستقلين داخل العملية نفسها، واختبار outage/recovery، وإضافة LiveRedis إلى CI. لم يُثبت ذلك نشرًا متعدد العمليات/العُقد أو توزيع `GlobalLimiter`؛ وتبقى `KnownProxies` وEdge/WAF واختبارات الحمل أعمالًا تشغيلية منفصلة).*
+**تاريخ التحديث:** `2026-12-16` (`REDIS-WP-01` + `WP-SEC-C`)\
+**الحالة:** **`REDIS-WP-01: CLOSED — APPROVED` | `WP-02: CLOSED — CI VERIFIED` | `WP-SEC-C: IMPLEMENTED & TESTED LOCALLY`** *(تم تحديث `RedisAccountRateLimiter` لإخفاء IP ببصمة `HMAC-SHA256` في `rl:acct_ip` وإضافة `TryAcquireHttpPartitionAsync` + `RedisHttpPartitionRateLimiter` في `ProductHostExtensions.cs` لتوزيع `GlobalLimiter` على Redis عند تفعيله، مع إبقاء `/health/live` معفى و`/health/ready` محلياً لضمان إرجاع `503` من `RedisRateLimiterHealthCheck`. وتبقى `KnownProxies` وEdge/WAF واختبارات الحمل والتحقق من نشر متعدد العمليات/العُقد أعمالًا تشغيلية منفصلة).*
 
 ---
 
@@ -18,7 +18,7 @@
 يعتمد النظام حالياً على أربع آليات منفصلة في `src/`، لكل منها وظيفة محددة ولا تغني إحداها عن الأخرى:
 
 1. **Distributed Per-Account & Account+IP Rate Limiter (`D-01`)** ([RedisAccountRateLimiter.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/RedisAccountRateLimiter.cs), [DependencyInjection.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/DependencyInjection.cs#L103-L141), [RetailFlowExceptionHandler.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/RetailFlowExceptionHandler.cs#L157-L188)):
-   - يستخدم `StackExchange.Redis` `3.5.0` لتنفيذ سكربت Lua ذري لنافذة منزلقة (`SlidingWindowLuaScript`) مع مهلة انتهاء صريحة (`PEXPIRE`) ومفاتيح مستعارة بـ `HMAC-SHA256` (`rl:acct_ip:{op}:{scope}:{hmac}:{ip}` و`rl:acct:{op}:{scope}:{hmac}`), وإرجاع `Retry-After` عند التجاوز (`RateLimitExceededException` -> `429`).
+   - يستخدم `StackExchange.Redis` `3.5.0` لتنفيذ سكربت Lua ذري لنافذة منزلقة (`SlidingWindowLuaScript`) مع مهلة انتهاء صريحة (`PEXPIRE`) ومفاتيح مستعارة بـ `HMAC-SHA256` (`rl:acct_ip:{op}:{scope}:{hmacAccount}:{hmacIp}` و`rl:acct:{op}:{scope}:{hmacAccount}` و`rl:http:{hmacPartition}`), وإرجاع `Retry-After` عند التجاوز (`RateLimitExceededException` -> `429`).
    - يفشل مغلقاً (`RateLimitServiceUnavailableException` -> `503 Service Unavailable` (`rate_limit_unavailable`) مع `Retry-After: 5`) في كل بيئة خارج `Development` عند تعذر الاتصال بـ Redis أو أخطاء Redis/Timeout، **دون أي Runtime fallback إلى InMemory**.
    - **سياسة البيئات (`REDIS-WP-01`):**
      - `Development`: يُسمح باستخدام `InMemoryAccountRateLimiter` وفق الإعدادات المعتمدة، ويمكن تفعيل Redis صراحةً عبر `RateLimiting:UseRedis=true` أو تزويد سلسلة اتصال.

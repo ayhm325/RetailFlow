@@ -367,10 +367,12 @@ public static class AuthEndpoints
     }
 
     private static async Task<IResult> LogoutAsync(
+        HttpContext httpContext,
         IAuthService authService,
         CancellationToken cancellationToken)
     {
         await authService.SignOutAsync(cancellationToken);
+        httpContext.Response.Headers["Clear-Site-Data"] = "\"cookies\", \"storage\"";
         return TypedResults.NoContent();
     }
 

@@ -84,22 +84,23 @@ Verified in `ProductHostExtensions.UseProductHostPipeline` ([ProductHostExtensio
 | `POST` / `PUT` / `PATCH` / `DELETE` | **Yes** | Present (`"1"`) | Valid (`same-origin` / `none`, matching `Origin`/`Referer` or absent) | Proceeds to authorization / endpoint |
 | `POST` / `PUT` / `PATCH` / `DELETE` | **Yes** | Missing or `!= "1"` | Any | **`403 Forbidden`** (`CSRF Validation Failed`) |
 | `POST` / `PUT` / `PATCH` / `DELETE` | **Yes** | Present (`"1"`) | `Sec-Fetch-Site` not `same-origin`/`none`, or mismatched `Origin`/`Referer` | **`403 Forbidden`** (`CSRF Validation Failed`) |
-| `POST` / `PUT` / `PATCH` / `DELETE` | **No** (Anonymous) | Not required by middleware | Not required by middleware | Proceeds to endpoint (e.g., `/auth/login`, `/auth/register`, or `401` if endpoint requires auth) |
+| `POST` / `PUT` / `PATCH` / `DELETE` | **No** (Anonymous) | Required (`"1"`) on `/auth/mfa/enroll/setup` & `/auth/mfa/cancel`; optional on JSON-only endpoints | Valid (`same-origin`/`none`, matching `Origin`/`Referer` or absent) | Proceeds to endpoint (non-JSON `form-urlencoded`/`text/plain`/`multipart` rejected with `415`/`404`) |
+| `POST` / `PUT` / `PATCH` / `DELETE` | **No** (Anonymous) | Any | `Sec-Fetch-Site` not `same-origin`/`none`, or mismatched `Origin`/`Referer` | **`403 Forbidden`** (`CSRF Validation Failed` — Login-CSRF blocked) |
 
 ---
 
 ## 5. Anonymous versus Authenticated Request Behavior
 
-- **Anonymous public auth mutations** (`/api/stores/{slug}/auth/register`, `/login`, `/forgot-password`, `/reset-password`, `/confirm-email`, `/resend-confirmation`, and `/api/platform/auth/*` equivalents) are not blocked by the CSRF middleware when the caller has no authenticated session.
+- **All unsafe requests (`POST`, `PUT`, `PATCH`, `DELETE`) — including anonymous routes —** are validated by `IsSameOriginIfPresent` in [ProductHostExtensions.cs](../../src/RetailFlow.Api/Hosting/ProductHostExtensions.cs). Cross-origin requests carrying `Sec-Fetch-Site: cross-site` or a mismatched `Origin`/`Referer` are rejected with `403 ProblemDetails`.
+- **Pre-auth cookie-bearing MFA challenge endpoints** (`/api/stores/{slug}/auth/mfa/enroll/setup` and `/auth/mfa/cancel`, which take no JSON body) additionally require `X-CSRF: 1` even when unauthenticated.
 - **Authenticated mutations** (including `/auth/logout`, `/auth/change-password`, `/auth/sessions/revoke-all`, `/auth/2fa/*`, `/cart/*`, `/checkout`, `/orders/*`, `/merchant/*`, `/api/platform/stores/*`, `/api/platform/users/*`) require **both** a valid `__Host-RetailFlow.Session` cookie **and** `X-CSRF: 1` + valid same-origin context.
-- **Note for React SPA:** Sending `X-CSRF: 1` uniformly on all same-origin unsafe API requests (`POST`, `PUT`, `PATCH`, `DELETE`) — even anonymous ones — is safe and avoids edge cases where a browser still holds an active session cookie during a login/auth transition.
+- **Logout Hygiene (`SEC-CODE-07`):** `POST /api/*/auth/logout` emits `Clear-Site-Data: "cookies", "storage"` alongside `__Host-RetailFlow.Session` cookie expiration.
+- **Note for React SPA:** `web/src/api/client.ts` sends `X-CSRF: 1` uniformly on all same-origin unsafe API requests (`POST`, `PUT`, `PATCH`, `DELETE`).
 
-### Anonymous Authentication Mutations & Residual Login-CSRF Risk
-Verified in [AuthEndpoints.cs](../../src/RetailFlow.Api/Auth/AuthEndpoints.cs):
-- **Endpoint routes & parameter binding (`Code Inspected`):** All six anonymous auth mutation endpoints (`POST /api/stores/{slug}/auth/login` -> `LoginCommand`, `/register` -> `RegisterCustomerCommand`, `/forgot-password` -> `ForgotPasswordCommand`, `/reset-password` -> `ResetPasswordCommand`, `/confirm-email` -> `ConfirmEmailCommand`, `/resend-confirmation` -> `ResendConfirmationCommand`, plus `/api/platform/auth/*` equivalents) bind complex DTO records from the JSON request body by ASP.NET Core Minimal API convention.
-- **Runtime `415` Verification Status (`Code Inspected / Runtime Verification Pending`):** In `tests/RetailFlow.Api.IntegrationTests/`, `RequestLimitsAndValidationTests.CustomerCancelOrder_NonEmptyTextPlainBody_Returns415UnsupportedMediaType` verifies `415 Unsupported Media Type` on `CustomerOrderEndpoints` (`CancelOrder`), **not** on these six anonymous auth endpoints. Therefore, rejection of `application/x-www-form-urlencoded` or `multipart/form-data` simple HTML `<form>` submissions on anonymous auth endpoints is classified as **`Code Inspected / Runtime Verification Pending`** until dedicated integration tests exercise each auth route.
-- **Middleware & rate-limiting posture:** When unauthenticated (`context.User.Identity?.IsAuthenticated != true`), these routes bypass the authenticated-session CSRF middleware and rely on `AccountRateLimiter` (`RedisAccountRateLimiter` / `InMemoryAccountRateLimiter`), ASP.NET Core `UseRateLimiter()`, strict input validation, non-enumerating responses, and the absence of credentialed CORS.
-- **Residual Login-CSRF Risk (Owner Review Required):** Because an anonymous caller does not yet hold `__Host-RetailFlow.Session` and no pre-auth synchronizer token exists, Login-CSRF and unauthenticated edge cases are not blocked by the authenticated-session CSRF middleware. This residual Login-CSRF risk remains explicitly documented for owner review (`FE-REQ-05` in [Frontend-Standards-Traceability-Matrix.md](../09-traceability/Frontend-Standards-Traceability-Matrix.md)); `ADR-010` remains `Proposed`.
+### Anonymous Authentication Mutations & Login-CSRF Verification (`WP-SEC-A` / `R-05`)
+Verified in [AuthEndpoints.cs](../../src/RetailFlow.Api/Auth/AuthEndpoints.cs) and [AnonymousAuthCsrfAndContentTypeTests.cs](../../tests/RetailFlow.Api.IntegrationTests/AnonymousAuthCsrfAndContentTypeTests.cs):
+- **JSON-only binding & Content-Type rejection (`Verified`):** All anonymous JSON-body auth mutation routes (`/api/stores/{slug}/auth/login`, `/register`, `/forgot-password`, `/reset-password`, `/confirm-email`, `/resend-confirmation`, `/accept-invitation`, `/mfa/enroll/verify`, `/mfa/verify`, plus `/api/platform/auth/*` equivalents) reject `application/x-www-form-urlencoded`, `text/plain`, and `multipart/form-data` with `415`/`404` without executing the handler.
+- **Cross-origin Login-CSRF protection (`Verified`):** Cross-origin `Origin` and `Sec-Fetch-Site: cross-site` requests on anonymous auth routes are blocked with `403 ProblemDetails` (`Audit: CsrfValidationFailed`). Browser E2E cross-origin verification in CI (`frontend-e2e`) remains pending PR execution.
 
 ---
 

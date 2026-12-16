@@ -1,6 +1,7 @@
 # سجل قرارات مالك المنتج للمرحلة الثانية (`Stage-2-Owner-Decisions`)
 
-> [!NOTE] Implementation & Verification Status (2026-12-04)
+> [!NOTE] Implementation & Verification Status (Historical 2026-12-04; Reconciled 2026-12-16)
+> For the current implementation status of `D-01`–`D-08` (including `MerchantOwner` TOTP MFA, distributed `GlobalLimiter` via Redis + HMAC-hashed IP keys, Login-CSRF protection, `Clear-Site-Data`, and `web/` supply chain), see [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) and [Production-Gaps-and-Decision-Backlog.md](../10-open-items/Production-Gaps-and-Decision-Backlog.md). `D-05` (Passkeys) and `D-06` (Managed Email Provider) remain open owner-gated items.
 > On branch `feature/wp-b-supply-chain` (HEAD `1a20b7a6d95e46837a7afdd270742c3213be1dcd`), the following Stage 2 decisions have been implemented in Product Host and verified locally:
 > - **D-01 (Rate Limiting):** `RedisAccountRateLimiter` (`StackExchange.Redis` 3.5.0, atomic Lua sliding window with TTL, HMAC-SHA256 keys, `Retry-After`, fail-closed `503` in Production; `InMemoryAccountRateLimiter` when `RateLimiting:UseRedis=false` or non-Production without Redis). Live Redis server execution has not been tested locally (only disconnected `503` and Lua script structure).
 > - **D-02 (Password Policy & HIBP):** `15..128` Unicode code points (`Rune`), NFC normalization, legacy un-normalized verification returning `SuccessRehashNeeded`, and `HibpCompromisedPasswordChecker` (`Add-Padding: true`, 5s default timeout, fail-closed).

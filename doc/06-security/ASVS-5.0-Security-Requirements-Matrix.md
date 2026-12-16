@@ -3,9 +3,9 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
-## Source archive delta — 2026-12-09 (not a full ASVS reconciliation)
+## Current codebase delta — 2026-12-16 (not a full ASVS re-certification)
 
-Current source includes hardening for Health diagnostic authorization, per-IP readiness throttling, strict `If-Match` conditional requests, and JavaScript/TypeScript supply-chain scanning. These changes have not been verified by executing the test suite or the GitHub workflow on this ZIP. **Do not change ASVS requirement statuses or counts based only on this delta.** The complete 345-requirement applicability/evidence matrix still requires a formal, requirement-by-requirement review against the exact commit and execution artifacts. See [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+Since the historical `2026-12-04` snapshot below, the codebase now includes: React/TypeScript SPA in `web/` (`WP-HOST-01`/`WP-QA-01`), `MerchantOwner` mandatory TOTP MFA, MFA-protected `/health/ready/details`, strict RFC 9110 `If-Match`, `web/` CodeQL + CycloneDX SBOM + `npm audit`, and `WP-SEC-A..E` (`2026-12-16`: Login-CSRF `IsSameOriginIfPresent` on all unsafe routes, `RouteAuthorizationMatrixTests`, distributed `GlobalLimiter` via `RedisHttpPartitionRateLimiter` + HMAC-hashed IP keys, `Clear-Site-Data: "cookies", "storage"` on logout [`V14.3.1`], `retailflow.csrf.rejections`, `OpenApiContractInventoryTests`, and `Incident-Response-Runbook.md`). **Do not alter formal ASVS requirement counts below until a full Stage-5 row-by-row audit is executed.** See [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) and [Security-Sign-Off.md](./Security-Sign-Off.md).
 
 ---
 

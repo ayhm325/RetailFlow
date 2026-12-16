@@ -17,6 +17,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using RetailFlow.Api.Auth;
+using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Persistence;
@@ -259,7 +260,15 @@ public static class ProductHostExtensions
                     var limit = isSensitiveAuth
                         ? Math.Min(Math.Max(1, settings.AuthPermitLimit), Math.Max(1, settings.PermitLimit))
                         : Math.Max(1, settings.PermitLimit);
-                    var window = TimeSpan.FromSeconds(Math.Max(1, settings.WindowSeconds));
+                    var windowSeconds = Math.Max(1, settings.WindowSeconds);
+                    var window = TimeSpan.FromSeconds(windowSeconds);
+
+                    if (httpContext.RequestServices.GetService<IAccountRateLimiter>() is RedisAccountRateLimiter redisLimiter)
+                    {
+                        return RateLimitPartition.Get(
+                            partitionKey,
+                            key => new RedisHttpPartitionRateLimiter(redisLimiter, key, limit, windowSeconds));
+                    }
 
                     if (isSensitiveAuth)
                     {
@@ -457,8 +466,10 @@ public static class ProductHostExtensions
                 !HttpMethods.IsHead(context.Request.Method) &&
                 !HttpMethods.IsOptions(context.Request.Method);
 
-            if (isUnsafeMethod && context.User.Identity?.IsAuthenticated == true)
+            if (isUnsafeMethod)
             {
+                var isAuthenticated = context.User.Identity?.IsAuthenticated == true;
+                var requiresCsrfMarker = isAuthenticated || RequiresPreAuthCsrfMarker(context.Request.Path);
                 var hasCsrfMarker = string.Equals(
                     context.Request.Headers["X-CSRF"].FirstOrDefault(),
                     "1",
@@ -466,14 +477,15 @@ public static class ProductHostExtensions
 
                 var originValid = IsSameOriginIfPresent(context.Request);
 
-                if (!hasCsrfMarker || !originValid)
+                if ((requiresCsrfMarker && !hasCsrfMarker) || !originValid)
                 {
+                    RetailFlowTelemetry.CsrfRejections.Add(1);
                     var loggerFactory = context.RequestServices.GetService<ILoggerFactory>();
                     loggerFactory?.CreateLogger("RetailFlow.Audit.Security")
                         .LogWarning(
                             "Audit: CsrfValidationFailed Path={Path} Reason={Reason}",
                             context.Request.Path.Value,
-                            !hasCsrfMarker ? "MissingOrInvalidHeader" : "OriginMismatch");
+                            !originValid ? "OriginMismatch" : "MissingOrInvalidHeader");
 
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     var problemDetailsService = context.RequestServices.GetService<IProblemDetailsService>();
@@ -486,9 +498,9 @@ public static class ProductHostExtensions
                             {
                                 Status = StatusCodes.Status403Forbidden,
                                 Title = "CSRF Validation Failed",
-                                Detail = !hasCsrfMarker
-                                    ? "Missing or invalid X-CSRF header for authenticated state-changing request."
-                                    : "Origin/Referer header does not match request host."
+                                Detail = !originValid
+                                    ? "Origin/Referer or Fetch Metadata header does not match request host."
+                                    : "Missing or invalid X-CSRF header for state-changing request."
                             }
                         });
                     }
@@ -758,6 +770,13 @@ public static class ProductHostExtensions
         }
     }
 
+    private static bool RequiresPreAuthCsrfMarker(PathString path)
+    {
+        var value = path.Value ?? string.Empty;
+        return value.EndsWith("/auth/mfa/enroll/setup", StringComparison.OrdinalIgnoreCase) ||
+               value.EndsWith("/auth/mfa/cancel", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool IsSameOriginIfPresent(HttpRequest request)
     {
         var secFetchSite = request.Headers["Sec-Fetch-Site"].FirstOrDefault();
@@ -976,6 +995,56 @@ public static class ProductHostExtensions
             }
 
             return ValidateOptionsResult.Success;
+        }
+    }
+
+    private sealed class RedisHttpPartitionRateLimiter(
+        RedisAccountRateLimiter redisLimiter,
+        string partitionKey,
+        int permitLimit,
+        int windowSeconds) : RateLimiter
+    {
+        public override TimeSpan? IdleDuration => null;
+
+        public override RateLimiterStatistics? GetStatistics() => null;
+
+        protected override RateLimitLease AttemptAcquireCore(int permitCount) =>
+            new SimpleRateLimitLease(isAcquired: false, retryAfterSeconds: null);
+
+        protected override async ValueTask<RateLimitLease> AcquireAsyncCore(
+            int permitCount,
+            CancellationToken cancellationToken)
+        {
+            var (allowed, retryAfterSeconds) = await redisLimiter.TryAcquireHttpPartitionAsync(
+                partitionKey,
+                permitLimit,
+                windowSeconds,
+                cancellationToken);
+
+            return allowed
+                ? new SimpleRateLimitLease(isAcquired: true, retryAfterSeconds: null)
+                : new SimpleRateLimitLease(isAcquired: false, retryAfterSeconds: retryAfterSeconds);
+        }
+
+        private sealed class SimpleRateLimitLease(bool isAcquired, int? retryAfterSeconds) : RateLimitLease
+        {
+            public override bool IsAcquired => isAcquired;
+
+            public override IEnumerable<string> MetadataNames =>
+                retryAfterSeconds.HasValue ? [MetadataName.RetryAfter.Name] : [];
+
+            public override bool TryGetMetadata(string metadataName, out object? metadata)
+            {
+                if (retryAfterSeconds.HasValue &&
+                    string.Equals(metadataName, MetadataName.RetryAfter.Name, StringComparison.Ordinal))
+                {
+                    metadata = TimeSpan.FromSeconds(retryAfterSeconds.Value);
+                    return true;
+                }
+
+                metadata = null;
+                return false;
+            }
         }
     }
 }

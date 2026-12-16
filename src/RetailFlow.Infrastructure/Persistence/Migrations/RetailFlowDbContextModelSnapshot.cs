@@ -362,13 +362,15 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.ToTable("Products", null, t =>
                         {
                             t.HasTrigger("TR_Products_ProductSkuRegistry");
-                            t.UseSqlOutputClause(false);
+
                             t.HasCheckConstraint("CK_Products_CompareAtPrice_GreaterThanPrice", "[CompareAtPrice] IS NULL OR [CompareAtPrice] > [Price]");
 
                             t.HasCheckConstraint("CK_Products_Price_NonNegative", "[Price] >= 0");
 
                             t.HasCheckConstraint("CK_Products_Status", "[Status] IN (1, 2, 3)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductImage", b =>
@@ -552,11 +554,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.ToTable("ProductVariants", null, t =>
                         {
                             t.HasTrigger("TR_ProductVariants_ProductSkuRegistry");
-                            t.UseSqlOutputClause(false);
+
                             t.HasCheckConstraint("CK_ProductVariants_Price_NonNegative", "[Price] IS NULL OR [Price] >= 0");
 
                             t.HasCheckConstraint("CK_ProductVariants_SortOrder_NonNegative", "[SortOrder] >= 0");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Catalog.ProductVariantOptionValue", b =>
@@ -1991,6 +1995,39 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_EmailOutboxMessages_TerminalAtUtc", "(([Status] IN (1, 2) AND [TerminalAtUtc] IS NULL) OR ([Status] IN (3, 4, 5) AND [TerminalAtUtc] IS NOT NULL))");
                         });
+                });
+
+            modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.EmailSuppression", b =>
+                {
+                    b.Property<byte[]>("RecipientKeyHash")
+                        .HasColumnType("binary(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("MessageId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.HasKey("RecipientKeyHash")
+                        .HasName("PK_EmailSuppressions");
+
+                    b.HasIndex("UpdatedAtUtc")
+                        .HasDatabaseName("IX_EmailSuppressions_UpdatedAtUtc");
+
+                    b.ToTable("EmailSuppressions", (string)null);
                 });
 
             modelBuilder.Entity("RetailFlow.Infrastructure.Persistence.ProductSkuRegistryEntry", b =>

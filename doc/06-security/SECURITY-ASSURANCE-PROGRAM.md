@@ -3,9 +3,9 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
-## 2026-12-09 source archive evidence addendum
+## 2026-12-16 current codebase reconciliation
 
-The current source hardening is recorded in [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). It covers protected detailed Health diagnostics, readiness rate limiting, strict If-Match semantics across mutable HTTP resources, and web npm audit/SBOM/CodeQL JS/TS. Tests are present but awaiting execution on the pinned SDK/toolchain. This program's target remains a goal, not a certification: **Production sign-off remains withheld** until the listed live operational, browser, authorization, load, and privacy evidence is supplied. Historical branch and run identifiers in this program do not prove the current ZIP was built or tested.
+Since the historical `2026-12-04` and `2026-12-09` snapshots, the codebase now implements and verifies: protected Health diagnostics (`/health/ready/details` MFA-gated), strict RFC 9110 `If-Match`, `web/` npm audit/SBOM/CodeQL JS/TS, `MerchantOwner` mandatory TOTP MFA, and `WP-SEC-A..E` (`2026-12-16`: Login-CSRF `IsSameOriginIfPresent` on all unsafe routes, `RouteAuthorizationMatrixTests`, distributed `GlobalLimiter` via `RedisHttpPartitionRateLimiter` + HMAC-hashed IP keys, `Clear-Site-Data: "cookies", "storage"` on logout, `retailflow.csrf.rejections`, `OpenApiContractInventoryTests`, and [Incident-Response-Runbook.md](../08-operations/Incident-Response-Runbook.md)). **Production sign-off remains withheld** until live operational, multi-instance Redis, OTLP/SIEM, load, CI `frontend-e2e`, and legal PDPL gates are satisfied. See [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) and [Security-Sign-Off.md](./Security-Sign-Off.md).
 
 ---
 

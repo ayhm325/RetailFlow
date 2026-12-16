@@ -3,11 +3,15 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
-## Current source-archive status — 2026-12-09 (supersedes the historical status below)
+## Current codebase status — 2026-12-16 (supersedes the historical status below)
 
-- **Source hardening:** health diagnostic disclosure is restricted to an MFA-protected PlatformAdmin endpoint; readiness is rate-limited per IP per process while liveness remains exempt; `If-Match` parsing/evaluation is unified and strict across Cart, Orders, Categories, Products, Inventory, and Delivery Zones; supply-chain workflow now includes web npm audit, web CycloneDX SBOM, and JavaScript/TypeScript CodeQL. Details: [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
-- **Verification state:** regression tests have been added/updated but have **not been executed against this archive** in the review environment. The archive contains no `.git`; no current branch/commit or CI run can be attributed to it. Historical counts and successful runs shown below are retained only as historical evidence.
-- **Decision:** **Not Ready for Production Security Sign-off** and **not an ASVS Level 2 attestation**. Live SQL/Redis/proxy/TLS/key recovery/email/telemetry configuration, complete endpoint authorization verification, load testing, browser E2E and legal privacy review remain open.
+- **Codebase & CI hardening (`2026-12-09`..`2026-12-16`):**
+  - Health diagnostic disclosure restricted to MFA-protected `PlatformAdmin` (`/health/ready/details`); `/health/ready` rate-limited per IP; `/health/live` exempt.
+  - Strict RFC 9110 `If-Match` parsing/evaluation unified across Cart, Orders, Categories, Products, Inventory, and Delivery Zones.
+  - Supply-chain workflow (`.github/workflows/security-supply-chain.yml`) includes `npm audit`, web CycloneDX SBOM, and CodeQL `javascript-typescript` + `csharp` on SHA-pinned Node 24 actions.
+  - `MerchantOwner` mandatory TOTP MFA (`MfaChallenges`, `PlatformSecurity:RequireMerchantMfa = true`) implemented and verified.
+  - `WP-SEC-A..E` (`2026-12-16` on `feature/merchant-dashboard-completeness`): Login-CSRF `IsSameOriginIfPresent` enforced on all unsafe routes + `X-CSRF: 1` on `/auth/mfa/enroll/setup` & `/auth/mfa/cancel` (`AnonymousAuthCsrfAndContentTypeTests` `1/1`); nested BOLA/BFLA/BOPLA route matrix verified (`RouteAuthorizationMatrixTests` `1/1`); `GlobalLimiter` distributed via `RedisHttpPartitionRateLimiter` with HMAC-SHA256 IP keys (`RedisHttpPartitionRateLimit_*` + `OwaspApiSecurityIntegrationTests` `14/14`); `Clear-Site-Data: "cookies", "storage"` on logout (`CookieSecurityHardeningTests` + `ResponseCachingSecurityTests` `10/10`); OpenAPI core route inventory verified (`OpenApiContractInventoryTests` `1/1`); `Incident-Response-Runbook.md` added; `RetailFlow.Domain.UnitTests` `72/72` passed.
+- **Decision:** **Not Ready for Production Security Sign-off** and **not an ASVS Level 2 attestation**. Production provisioning (Data Protection X.509 certificate & Restore Drill, SQL Server TLS/TDE/Audit/Least Privilege/`Gate E`, live multi-instance Redis, SMTP/DNS `SPF/DKIM/DMARC`, OTLP/SIEM exporter wiring, `D-05` Passkeys, `D-06` managed email provider, load testing, CI `frontend-e2e` PR run, and Jordan PDPL legal review) remain open.
 
 ---
 

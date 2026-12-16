@@ -1,5 +1,7 @@
 # تحديث التنفيذ الأمني للمصدر — 2026-12-09
 
+> **Historical record (superseded by `2026-12-16` updates):** هذه الوثيقة توثق حزمة `2026-12-09` التاريخية. للاطلاع على الوضع الحالي بعد تنفيذ `MerchantOwner` MFA و`WP-SEC-A..E` ونتائج الاختبارات الفعلية على `.NET 10.0.404` وSQL Server، راجع [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) و[Security-Sign-Off.md](./Security-Sign-Off.md) و[Security-Test-Matrix.md](./Security-Test-Matrix.md).
+
 **الحالة:** Source hardening applied; automated execution is pending a compatible .NET/Node toolchain.  
 **المصدر:** أرشيف `RetailFlow-Audit.zip` المرفوع في هذه المحادثة؛ لا يحتوي الأرشيف على `.git`، لذلك لا يمكن إثبات الفرع أو commit SHA.  
 **النطاق:** `src/`, `tests/`, `web/`, `.github/workflows/`، والوثائق المرتبطة مباشرةً بالأمن والجودة والتشغيل.

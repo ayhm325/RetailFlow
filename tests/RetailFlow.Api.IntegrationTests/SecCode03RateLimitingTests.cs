@@ -634,6 +634,40 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
         Assert.False(redisOnly.ContainsKey("DataProtection:CertificatePath"));
     }
 
+    [Fact]
+    public async Task RedisHttpPartitionRateLimit_FailsClosedWhenDisconnected_AndEvaluatesSlidingWindowWhenConnected()
+    {
+        var opts = new FakeOptionsMonitor<AccountRateLimitingOptions>(new AccountRateLimitingOptions
+        {
+            AccountAuthPermitLimit = 5,
+            AccountGlobalPermitLimit = 10,
+            WindowSeconds = 60,
+            HmacKeyBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64))
+        });
+
+        var isConnected = false;
+        var allowNext = true;
+        var dbProxy = FakeRedisDbProxy.Create(
+            () => Task.FromResult(TimeSpan.FromMilliseconds(1)),
+            () => Task.FromResult(RedisResult.Create(
+                allowNext ? new RedisValue[] { 1, 0 } : new RedisValue[] { 0, 42 })));
+        var muxProxy = FakeMuxProxy.Create(() => isConnected, dbProxy);
+
+        using var limiter = new RedisAccountRateLimiter(muxProxy, opts, NullLogger<RedisAccountRateLimiter>.Instance);
+
+        await Assert.ThrowsAsync<RateLimitServiceUnavailableException>(async () =>
+            await limiter.TryAcquireHttpPartitionAsync("auth:ip:198.51.100.77", 10, 60));
+
+        isConnected = true;
+        var allowed = await limiter.TryAcquireHttpPartitionAsync("auth:ip:198.51.100.77", 10, 60);
+        Assert.True(allowed.Allowed);
+
+        allowNext = false;
+        var rejected = await limiter.TryAcquireHttpPartitionAsync("auth:ip:198.51.100.77", 10, 60);
+        Assert.False(rejected.Allowed);
+        Assert.Equal(42, rejected.RetryAfterSeconds);
+    }
+
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = environmentName;

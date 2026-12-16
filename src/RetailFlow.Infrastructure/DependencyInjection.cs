@@ -50,7 +50,24 @@ public static class DependencyInjection
         services.AddSingleton<IValidateOptions<EmailSettings>>(_ =>
             new EmailSettingsValidator(isDevelopment));
         services.AddOptions<EmailSettings>().ValidateOnStart();
-        services.AddScoped<IRetailFlowEmailSender, SmtpEmailSender>();
+        services.AddScoped<IEmailSuppressionStore, SqlEmailSuppressionStore>();
+        services.AddScoped<SmtpEmailSender>();
+        services.AddHttpClient<BrevoEmailSender>((sp, client) =>
+        {
+            var emailOpts = sp.GetRequiredService<IOptions<EmailSettings>>().Value;
+            var baseUrl = string.IsNullOrWhiteSpace(emailOpts.BrevoBaseUrl)
+                ? "https://api.brevo.com/v3/"
+                : emailOpts.BrevoBaseUrl.TrimEnd('/') + "/";
+            client.BaseAddress = new Uri(baseUrl);
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(emailOpts.TimeoutSeconds, 1, 120));
+        });
+        services.AddScoped<IRetailFlowEmailSender>(sp =>
+        {
+            var emailOpts = sp.GetRequiredService<IOptions<EmailSettings>>().Value;
+            return string.Equals(emailOpts.Provider?.Trim(), "Brevo", StringComparison.OrdinalIgnoreCase)
+                ? sp.GetRequiredService<BrevoEmailSender>()
+                : sp.GetRequiredService<SmtpEmailSender>();
+        });
 
         services.Configure<EmailCooldownOptions>(configuration.GetSection(EmailCooldownOptions.SectionName));
         services.AddSingleton<IValidateOptions<EmailCooldownOptions>>(_ =>

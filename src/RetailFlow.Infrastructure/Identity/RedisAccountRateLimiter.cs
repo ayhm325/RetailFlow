@@ -96,8 +96,9 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
         var normalizedAccount = accountIdentifier.Trim().ToLowerInvariant();
         var hmacAccount = ComputeHmacTag($"{operation}:{scopeKey}:{normalizedAccount}");
         var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? "unknown" : clientIp.Trim();
+        var hmacIp = ComputeHmacTag($"ip:{normalizedIp}");
 
-        var ipKey = (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{normalizedIp}";
+        var ipKey = (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{hmacIp}";
         var globalKey = (RedisKey)$"rl:acct:{operation}:{scopeKey}:{hmacAccount}";
 
         try
@@ -125,6 +126,42 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
         catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
             _logger.LogError(ex, "Audit: DistributedRateLimiterUnavailable Operation={Operation} Scope={Scope}", operation, scopeKey);
+            throw new RateLimitServiceUnavailableException(innerException: ex);
+        }
+    }
+
+    /// <summary>
+    /// Evaluates a distributed HTTP/IP rate limit partition using the same atomic Redis Lua sliding window
+    /// and HMAC-SHA256 pseudonymized keys so no raw client IP PII is stored in Redis.
+    /// </summary>
+    public async ValueTask<(bool Allowed, int RetryAfterSeconds)> TryAcquireHttpPartitionAsync(
+        string partitionKey,
+        int permitLimit,
+        int windowSeconds,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (_multiplexer is null || !_multiplexer.IsConnected)
+        {
+            _logger.LogError("Audit: DistributedHttpRateLimiterUnavailable Reason=NotConnected");
+            throw new RateLimitServiceUnavailableException();
+        }
+
+        var safeLimit = Math.Max(1, permitLimit);
+        var windowMs = Math.Max(1, windowSeconds) * 1000L;
+        var nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        var hmacPartition = ComputeHmacTag($"http:{partitionKey}");
+        var key = (RedisKey)$"rl:http:{hmacPartition}";
+
+        try
+        {
+            var db = _multiplexer.GetDatabase();
+            return await EvaluateWindowAsync(db, key, nowMs, windowMs, safeLimit);
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            _logger.LogError(ex, "Audit: DistributedHttpRateLimiterUnavailable");
             throw new RateLimitServiceUnavailableException(innerException: ex);
         }
     }

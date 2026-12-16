@@ -1,6 +1,6 @@
 # Stage 2 — تقييم المخاطر والقرارات المعمارية الأمنية (Risk Assessment & Architecture Decisions)
 
-> **Historical snapshot — 2026-12-04:** This Stage 2 assessment refers to branch `feature/wp-b-supply-chain` and commit `1a20b7a6d95e46837a7afdd270742c3213be1dcd`. It is retained as a decision/evidence history, not as the current source or CI status. The 2026-12-09 source archive supersedes implementation status for Health diagnostics, `If-Match`, and web supply-chain controls; regression tests for those changes are pending execution. Read [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md) and [Security-Sign-Off.md](./Security-Sign-Off.md) for the current package status.
+> **Historical snapshot — 2026-12-04 (reconciled 2026-12-16):** This Stage 2 assessment refers to branch `feature/wp-b-supply-chain` and commit `1a20b7a6d95e46837a7afdd270742c3213be1dcd`. It is retained as a decision/evidence history, not as the current source or CI status. Subsequent work through `2026-12-16` closed `SEC-CODE-07` (`Cache-Control: no-store` + `Clear-Site-Data`), `SEC-SUPPLY-02` (`web/` CodeQL/SBOM/npm audit), `MerchantOwner` MFA, Login-CSRF protection, and distributed `GlobalLimiter`. Read [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) and [Security-Sign-Off.md](./Security-Sign-Off.md) for current status.
 
 
 **البرنامج:** RetailFlow Security Assurance Program — Stage 2  
