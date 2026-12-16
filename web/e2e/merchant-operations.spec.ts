@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { computeTotp, getMerchantE2EConfig } from './e2e-env.ts';
 
 const MERCHANT_CONFIG = getMerchantE2EConfig();
@@ -124,9 +124,12 @@ async function loginAsMerchant(page: Page) {
         'Merchant MFA challenge appeared, but no TOTP secret is available.',
       );
     }
+    await expect(verifyInput).toBeEditable({ timeout: 10_000 });
     await verifyInput.fill(await nextFreshTotp(secret));
-    await page.locator('form button[type="submit"]').first().click();
-    await page.waitForURL(dashboardOrStoreUrl, { timeout: 15_000 });
+    await Promise.all([
+      page.waitForURL(dashboardOrStoreUrl, { timeout: 25_000 }),
+      page.locator('form button[type="submit"]').first().click(),
+    ]);
   }
 }
 
@@ -181,69 +184,94 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
     await monitors.assertClean();
   });
 
-  test('audits all 5 Merchant Operations sections with axe-core in Arabic RTL and English LTR across viewports', async ({
-    page,
-  }) => {
-    test.setTimeout(60_000);
-    const monitors = await attachRuntimeMonitors(page);
-    await loginAsMerchant(page);
+const MERCHANT_MATRIX_ROUTES = [
+  { section: 'overview', headingAr: /مرحباً/, headingEn: /Welcome/ },
+  { section: 'orders', headingAr: /إدارة الطلبات/, headingEn: /Order Management/ },
+  { section: 'products', headingAr: /المنتجات والمخزون/, headingEn: /Products & Inventory/ },
+  { section: 'categories', headingAr: /التصنيفات/, headingEn: /Categories/ },
+  { section: 'brands', headingAr: /العلامات التجارية/, headingEn: /Brands/ },
+  { section: 'inventory-movements', headingAr: /سجل حركات المخزون/, headingEn: /Inventory Movement History/ },
+  { section: 'customers', headingAr: /العملاء المسجلون/, headingEn: /Registered Customers/ },
+  { section: 'zones', headingAr: /مناطق التوصيل/, headingEn: /Delivery Zones/ },
+  { section: 'settings', headingAr: /إعدادات المتجر والتجهيز/, headingEn: /Store Setup & Settings/ },
+] as const;
 
-    const sections = ['overview', 'orders', 'products', 'categories', 'zones', 'settings'] as const;
-    const viewports = [
-      { width: 1440, height: 900 },
-      { width: 1024, height: 768 },
-      { width: 768, height: 1024 },
-      { width: 390, height: 844 },
-      { width: 360, height: 800 },
-    ];
+const MERCHANT_MATRIX_LOCALES = [
+  { code: 'ar', dir: 'rtl' as const },
+  { code: 'en', dir: 'ltr' as const },
+] as const;
 
-    for (const section of sections) {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`/s/${STORE_SLUG}/merchant/${section}`, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator('h1, h2').first()).toBeVisible({ timeout: 20_000 });
+const MERCHANT_MATRIX_VIEWPORTS = [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+  { width: 390, height: 844 },
+  { width: 360, height: 800 },
+] as const;
 
-      // Arabic RTL axe-core audit
-      await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-      const rtlAxe = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      expect(
-        rtlAxe.violations,
-        `RTL axe violations on ${section}: ${JSON.stringify(rtlAxe.violations, null, 2)}`
-      ).toEqual([]);
+let cachedMerchantCookies: Awaited<ReturnType<BrowserContext['cookies']>> | null = null;
 
-      // Toggle to English LTR and audit again
-      await page.locator('#btnLang').click();
-      await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
-      const ltrAxe = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze();
-      expect(
-        ltrAxe.violations,
-        `LTR axe violations on ${section}: ${JSON.stringify(ltrAxe.violations, null, 2)}`
-      ).toEqual([]);
+async function ensureMerchantSession(page: Page) {
+  if (cachedMerchantCookies) {
+    await page.context().addCookies(cachedMerchantCookies);
+    return;
+  }
+  await loginAsMerchant(page);
+  cachedMerchantCookies = await page.context().cookies();
+}
 
-      // Switch back to Arabic RTL for next section
-      await page.locator('#btnLang').click();
+test.describe('Merchant Dashboard 9-Route x 2-Locale x 5-Viewport Matrix (90 cases)', () => {
+  for (const route of MERCHANT_MATRIX_ROUTES) {
+    for (const locale of MERCHANT_MATRIX_LOCALES) {
+      for (const vp of MERCHANT_MATRIX_VIEWPORTS) {
+        test(`route=${route.section} | locale=${locale.code} | dir=${locale.dir} | viewport=${vp.width}x${vp.height}`, async ({
+          page,
+        }) => {
+          const monitors = await attachRuntimeMonitors(page);
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await ensureMerchantSession(page);
 
-      // Check zero horizontal overflow across all 5 viewports
-      for (const vp of viewports) {
-        await page.setViewportSize(vp);
-        const overflow = await page.evaluate(
-          () => document.documentElement.scrollWidth - window.innerWidth
-        );
-        expect(overflow, `Horizontal overflow on ${section} at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(0);
+          await page.goto(`/s/${STORE_SLUG}/merchant/${route.section}`, { waitUntil: 'domcontentloaded' });
+          await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/merchant/${route.section}(?:\\?.*)?$`));
+          await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
+
+          const currentDir = await page.locator('html').getAttribute('dir');
+          if (currentDir !== locale.dir) {
+            await page.locator('#btnLang').click();
+          }
+          await expect(page.locator('html')).toHaveAttribute('dir', locale.dir);
+
+          const expectedHeading = locale.code === 'ar' ? route.headingAr : route.headingEn;
+          await expect(page.locator('h1').first()).toContainText(expectedHeading, { timeout: 20_000 });
+
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth
+          );
+          expect(
+            overflow,
+            `Horizontal overflow on ${route.section} (${locale.code}/${locale.dir}) at ${vp.width}x${vp.height}`
+          ).toBeLessThanOrEqual(0);
+
+          const axeResult = await new AxeBuilder({ page })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+            .analyze();
+          expect(
+            axeResult.violations,
+            `Axe violations on ${route.section} (${locale.code}/${locale.dir}) at ${vp.width}x${vp.height}: ${JSON.stringify(axeResult.violations, null, 2)}`
+          ).toEqual([]);
+
+          await page.keyboard.press('Tab');
+          const afterTabTag = await page.evaluate(() => document.activeElement?.tagName ?? 'NONE');
+          expect(afterTabTag).not.toBe('BODY');
+          await page.keyboard.press('Shift+Tab');
+
+          await monitors.assertClean();
+        });
       }
     }
-
-    // Reduced motion emulation check
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto(`/s/${STORE_SLUG}/merchant/overview`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
-
-    await monitors.assertClean();
-  });
+  }
+});
 
   test('displays tenant-mismatch recovery banner when navigating from Store A to Store B', async ({
     page,

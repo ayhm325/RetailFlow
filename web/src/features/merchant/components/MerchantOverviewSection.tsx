@@ -780,7 +780,7 @@ export function MerchantOverviewSection({
             <Button
               size="sm"
               variant="ghost"
-              className="w-full justify-between text-xs text-primary hover:bg-[var(--merchant-primary-soft)] hover:text-[var(--merchant-primary-hover)]"
+              className="w-full justify-between text-xs text-[var(--merchant-primary-hover)] hover:bg-[var(--merchant-primary-soft)] hover:text-[var(--merchant-primary-hover)]"
               onClick={() => onNavigate(`${base}/orders`)}
             >
               <span>{isAr ? 'عرض جميع الطلبات' : 'View all orders'}</span>
@@ -864,7 +864,7 @@ export function MerchantOverviewSection({
                                 `${base}/products?q=${encodeURIComponent(item.sku || item.productName)}`
                               )
                             }
-                            className="truncate text-start font-semibold text-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                            className="truncate text-start font-semibold text-foreground underline-offset-2 hover:text-[var(--merchant-primary-hover)] hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                           >
                             <bdi dir="auto">{item.productName}</bdi>
                           </button>
@@ -900,7 +900,7 @@ export function MerchantOverviewSection({
             <Button
               size="sm"
               variant="ghost"
-              className="w-full justify-between text-xs text-primary hover:bg-[var(--merchant-primary-soft)] hover:text-[var(--merchant-primary-hover)]"
+              className="w-full justify-between text-xs text-[var(--merchant-primary-hover)] hover:bg-[var(--merchant-primary-soft)] hover:text-[var(--merchant-primary-hover)]"
               onClick={() => onNavigate(`${base}/products`)}
             >
               <span>{isAr ? 'عرض جميع المنتجات' : 'View all products'}</span>
