@@ -575,7 +575,7 @@ export function MerchantOverviewBento({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-y-auto">
             {loading && !summary ? (
               <Skeleton className="h-52 w-full" />
             ) : error && !summary ? (
@@ -606,7 +606,6 @@ export function MerchantOverviewBento({
                 locale={locale}
                 isAr={isAr}
                 metric={chartMetric}
-                onMetricChange={onChartMetricChange}
                 chartInterval={chartInterval}
               />
             )}

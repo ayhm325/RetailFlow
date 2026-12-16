@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { DailySalesPointDto } from '@/api/contracts';
-import { formatMoneyAmount, formatNumber } from '@/lib/format';
+import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import type { SalesChartMetric } from './MerchantSalesAreaChart';
 
 export interface MerchantAnimatedBarChartProps {
@@ -24,8 +24,11 @@ export function MerchantAnimatedBarChart({
   chartInterval = 'daily',
 }: MerchantAnimatedBarChartProps) {
   const prefersReduced = useReducedMotion();
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{ key: string; idx: number | null }>({ key: '', idx: null });
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const dataKey = `${data.length}:${data[0]?.date ?? ''}:${data[data.length - 1]?.date ?? ''}:${metric}`;
+  const selectedIdx = selection.key === dataKey ? selection.idx : null;
+  const setSelectedIdx = (idx: number) => setSelection({ key: dataKey, idx });
 
   const points = useMemo(() => {
     return data.map((pt, idx) => {
@@ -59,17 +62,17 @@ export function MerchantAnimatedBarChart({
     const d = new Date(`${isoDate}T00:00:00Z`);
     if (Number.isNaN(d.getTime())) return isoDate;
     if (chartInterval === 'monthly') {
-      return new Intl.DateTimeFormat(locale, {
+      return formatDateTime(d, locale, {
         year: 'numeric',
         month: 'short',
         timeZone: 'UTC',
-      }).format(d);
+      });
     }
-    return new Intl.DateTimeFormat(locale, {
+    return formatDateTime(d, locale, {
       month: 'short',
       day: 'numeric',
       timeZone: 'UTC',
-    }).format(d);
+    });
   };
 
   const formatVal = (val: number) =>
@@ -154,7 +157,9 @@ export function MerchantAnimatedBarChart({
               ? (isAr ? 'مخطط أعمدة الطلبات اليومية' : 'Daily orders column chart')
               : (isAr ? 'مخطط أعمدة المبيعات اليومية' : 'Daily sales column chart')
           }
-          className="relative z-10 flex h-36 w-full min-w-0 items-end gap-1 overflow-x-auto ps-12 pe-1 pb-1 sm:gap-1.5"
+          className={`relative z-10 flex h-36 w-full min-w-0 items-end ps-12 pe-1 pb-1 ${
+            points.length > 45 ? 'gap-[2px] overflow-x-auto pb-2' : 'gap-[3px] sm:gap-1'
+          }`}
         >
           {points.map((pt, idx) => {
             const pct = pt.value > 0 ? Math.max(10, Math.round((pt.value / maxVal) * 100)) : 4;
@@ -182,7 +187,9 @@ export function MerchantAnimatedBarChart({
                 }}
                 onBlur={() => setHoveredIdx(null)}
                 onClick={() => setSelectedIdx(idx)}
-                className="group relative flex h-full min-w-6 max-w-[36px] flex-1 shrink-0 items-end justify-center overflow-visible rounded-lg border-0 bg-[#141B17]/90 p-0 shadow-[inset_0_0_0_1px_rgba(48,62,53,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--merchant-primary)]"
+                className={`group relative flex h-full ${
+                  points.length > 45 ? 'min-w-[5px] shrink-0' : 'min-w-[3px]'
+                } max-w-[36px] flex-1 items-end justify-center overflow-visible rounded-lg border-0 bg-[#141B17]/90 p-0 shadow-[inset_0_0_0_1px_rgba(48,62,53,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--merchant-primary)]`}
               >
                 {isHovered && (
                   <span

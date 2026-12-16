@@ -749,7 +749,7 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][d
 
 /* Magic Bento Merchant Override — Unified with all Merchant Cards */
 .rf-merchant-bento > div {
-  --mb-surface: linear-gradient(180deg, #1b231e 0%, #141a16 100%);
+  --mb-surface: linear-gradient(180deg, #1b231e 0%, #141a16 100%) !important;
   --mb-edge: var(--merchant-border);
   --mb-highlight: rgba(240, 244, 239, 0.05);
   --mb-shadow: var(--shadow-ambient);
@@ -760,7 +760,17 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][d
   --mb-faint: var(--merchant-text-muted);
   --mb-line: var(--merchant-border);
   --mb-glow-alpha: 0.65;
-  --mb-spot-alpha: 0.08;
+  --mb-spot-alpha: 0.08 !important;
+}
+
+.rf-merchant-bento .magic-bento__card {
+  background: linear-gradient(180deg, #1b231e 0%, #141a16 100%) !important;
+  border-color: var(--merchant-border) !important;
+}
+
+.rf-merchant-bento [role="listbox"] [role="option"] {
+  background: var(--merchant-surface-elevated) !important;
+  border-color: var(--merchant-border) !important;
 }
 
 .rf-merchant-bento > div > * {

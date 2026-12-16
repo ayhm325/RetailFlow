@@ -110,5 +110,6 @@ export function formatRelativeNotificationTime(isoUtc: string, isAr: boolean): s
   return new Intl.DateTimeFormat(isAr ? 'ar-JO' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
+    numberingSystem: 'latn',
   }).format(date);
 }

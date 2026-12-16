@@ -19,6 +19,8 @@ import {
   Users,
 } from 'lucide-react';
 import { Direction } from 'radix-ui';
+import Dither from '@/components/Dither';
+import Silk from '@/components/Silk';
 import type { StoreAuthStatus } from '@/state/store-session';
 import {
   AppRole,
@@ -350,8 +352,35 @@ export function MerchantDashboardPage({
     <Direction.Provider dir={isAr ? 'rtl' : 'ltr'}>
       <div
         data-density="editorial"
-        className="rf-merchant-shell mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7"
+        className="rf-merchant-shell relative mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7"
       >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 opacity-30"
+      >
+        <Dither
+          waveColor="#35b985"
+          backgroundColor="transparent"
+          ditherMode="bayer"
+          colorNum={5}
+          pixelSize={2}
+          waveSpeed={0.05}
+          waveFrequency={3}
+          waveAmplitude={0.3}
+          mouseEffect="erase"
+          mouseRadius={0.3}
+          palette={[]}
+          scale={1}
+          contrast={1.15}
+          brightness={0.05}
+          mouseStrength={1}
+          trail={0.5}
+          enableMouseInteraction={true}
+          clickRipple={true}
+          intro={false}
+          disableAnimation={false}
+        />
+      </div>
       <MerchantSidebar
         brandName={storeDisplayName}
         items={navItems}
@@ -390,11 +419,34 @@ export function MerchantDashboardPage({
         }
       />
 
-      <main className="rf-merchant-main min-w-0 flex-1 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card/90 px-4 py-2.5">
+      <main className="rf-merchant-main relative z-10 min-w-0 flex-1 space-y-5">
+        <div className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-[var(--radius-card)] border border-border bg-card/90 px-4 py-2.5">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+          <Silk
+            color="#183D2E"
+            sheenColor="#35B985"
+            speed={2.4}
+            scale={1.2}
+            rotation={0.12}
+            sheen={0.32}
+            depth={0.5}
+            glow={0.18}
+            noiseIntensity={0.9}
+            mouseInteraction={true}
+            clickRipple={true}
+            intro={false}
+            ripple={1}
+            wave={1}
+            variation={1}
+            interactionStrength={0.8}
+            fade={0}
+            lightMode={false}
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#101512]/70 via-[#101512]/55 to-[#101512]/75" />
+        </div>
         <nav
           aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
-          className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+          className="relative z-10 flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
         >
           <a
             href={`/s/${encodeURIComponent(slug)}`}
@@ -422,7 +474,7 @@ export function MerchantDashboardPage({
             {activeNavItem ? activeNavItem.label : (isAr ? 'قسم غير موجود' : 'Section Not Found')}
           </span>
         </nav>
-        <div className="flex items-center gap-2.5">
+        <div className="relative z-10 flex items-center gap-2.5">
           {store?.currencyCode && (
             <span className="hidden rounded-md border border-border bg-[var(--merchant-surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-muted-foreground sm:inline-flex">
               {store.currencyCode}

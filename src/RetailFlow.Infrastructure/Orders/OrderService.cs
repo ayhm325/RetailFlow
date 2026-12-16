@@ -934,7 +934,7 @@ public sealed class OrderService : IOrderService
                 }
 
                 storeId = order.StoreId;
-                order.CancelByMerchantOrTimeout(null, "System", "Reservation expired (15-minute timeout)", utcNow);
+                order.CancelByMerchantOrTimeout(null, "System", "Reservation expired (24-hour timeout)", utcNow);
                 await ReleaseOrderReservationsAsync(unitDb, order, cancellationToken);
 
                 if (_releaseHook is not null)
