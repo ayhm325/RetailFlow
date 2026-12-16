@@ -54,6 +54,7 @@ public static class ProductHostExtensions
         services.AddSingleton<IValidateOptions<PlatformSecurityOptions>>(
             _ => new PlatformSecurityOptionsValidator(environment));
         services.AddOptions<PlatformSecurityOptions>().ValidateOnStart();
+        services.AddRetailFlowObservability(configuration, environment);
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ITicketStore, SqlSessionTicketStore>();
