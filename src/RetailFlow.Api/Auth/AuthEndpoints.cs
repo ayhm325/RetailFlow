@@ -11,6 +11,8 @@ using RetailFlow.Infrastructure.Identity;
 
 namespace RetailFlow.Api.Auth;
 
+public sealed class PreAuthMfaCsrfMetadata;
+
 public static class AuthEndpoints
 {
     public static WebApplication MapAuthEndpoints(this WebApplication app)
@@ -103,15 +105,19 @@ public static class AuthEndpoints
             .WithName("GetMerchantMfaChallenge");
 
         storeAuth.MapPost("/mfa/enroll/setup", BeginMerchantMfaSetupFromChallengeAsync)
+            .WithMetadata(new PreAuthMfaCsrfMetadata())
             .WithName("BeginMerchantMfaSetupFromChallenge");
 
         storeAuth.MapPost("/mfa/enroll/verify", CompleteMerchantMfaEnrollmentFromChallengeAsync)
+            .WithMetadata(new PreAuthMfaCsrfMetadata())
             .WithName("CompleteMerchantMfaEnrollmentFromChallenge");
 
         storeAuth.MapPost("/mfa/verify", VerifyMerchantMfaChallengeAsync)
+            .WithMetadata(new PreAuthMfaCsrfMetadata())
             .WithName("VerifyMerchantMfaChallenge");
 
         storeAuth.MapPost("/mfa/cancel", CancelMerchantMfaChallengeAsync)
+            .WithMetadata(new PreAuthMfaCsrfMetadata())
             .WithName("CancelMerchantMfaChallenge");
 
         var platformAuth = app.MapGroup("/api/platform/auth")

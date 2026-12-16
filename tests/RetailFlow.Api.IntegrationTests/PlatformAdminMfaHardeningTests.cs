@@ -193,6 +193,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
                 HandleCookies = true
             });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
+            client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
 
             using var loginResp = await client.PostAsJsonAsync(
                 "/api/platform/auth/login",
@@ -262,6 +263,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
                 HandleCookies = true
             });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
+            client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
 
             // 1. Enrollment flow
             using var initialLogin = await client.PostAsJsonAsync("/api/platform/auth/login", new LoginCommand(email, password));
@@ -561,6 +563,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
         {
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://retail.example.com"), HandleCookies = true });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
+            client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
 
             using var loginResp = await client.PostAsJsonAsync("/api/platform/auth/login", new LoginCommand(email, password));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
@@ -695,6 +698,7 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
         {
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://retail.example.com"), HandleCookies = true });
             client.DefaultRequestHeaders.Add("X-CSRF", "1");
+            client.DefaultRequestHeaders.Add("Origin", "https://retail.example.com");
 
             using var loginResp = await client.PostAsJsonAsync($"/api/stores/{storeSlug}/auth/login", new LoginCommand(merchantEmail, password));
             Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);

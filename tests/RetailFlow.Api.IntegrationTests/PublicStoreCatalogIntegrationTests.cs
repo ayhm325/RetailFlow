@@ -1682,6 +1682,7 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
             });
     }
 

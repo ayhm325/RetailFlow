@@ -220,6 +220,7 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
                 builder.ConfigureServices(services =>
                 {
                     services.AddSingleton<IStartupFilter>(
@@ -426,6 +427,7 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                     }
                     config.AddInMemoryCollection(values);
                 });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
             });
     }
 

@@ -264,12 +264,20 @@ public static class ProductHostExtensions
                     var windowSeconds = Math.Max(1, settings.WindowSeconds);
                     var window = TimeSpan.FromSeconds(windowSeconds);
 
-                    if (httpContext.RequestServices.GetService<IAccountRateLimiter>() is RedisAccountRateLimiter redisLimiter &&
-                        redisLimiter.IsConnected)
+                    var limiterService = httpContext.RequestServices.GetService<IAccountRateLimiter>();
+                    if (limiterService is RedisAccountRateLimiter redisLimiter &&
+                        (!environment.IsDevelopment() || redisLimiter.IsConnected))
                     {
                         return RateLimitPartition.Get(
                             partitionKey,
                             key => new RedisHttpPartitionRateLimiter(redisLimiter, key, limit, windowSeconds));
+                    }
+
+                    if (!environment.IsDevelopment() && limiterService is not InMemoryAccountRateLimiter)
+                    {
+                        return RateLimitPartition.Get(
+                            partitionKey,
+                            _ => new FailClosedRateLimiter());
                     }
 
                     if (isSensitiveAuth)
@@ -468,16 +476,19 @@ public static class ProductHostExtensions
                 !HttpMethods.IsHead(context.Request.Method) &&
                 !HttpMethods.IsOptions(context.Request.Method);
 
+            var isPreAuthMfaTarget = isUnsafeMethod && IsPreAuthMfaCsrfTarget(context);
             if (isUnsafeMethod)
             {
                 var isAuthenticated = context.User.Identity?.IsAuthenticated == true;
-                var requiresCsrfMarker = isAuthenticated || RequiresPreAuthCsrfMarker(context.Request.Path);
+                var requiresCsrfMarker = isAuthenticated || isPreAuthMfaTarget || RequiresPreAuthCsrfMarker(context.Request.Path);
                 var hasCsrfMarker = string.Equals(
                     context.Request.Headers["X-CSRF"].FirstOrDefault(),
                     "1",
                     StringComparison.Ordinal);
 
-                var originValid = IsSameOriginIfPresent(context.Request);
+                var originValid = isPreAuthMfaTarget
+                    ? IsStrictSameOriginRequest(context.Request)
+                    : IsSameOriginIfPresent(context.Request);
 
                 if ((requiresCsrfMarker && !hasCsrfMarker) || !originValid)
                 {
@@ -779,27 +790,39 @@ public static class ProductHostExtensions
                value.EndsWith("/auth/mfa/cancel", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsSameOriginIfPresent(HttpRequest request)
+    private static bool IsPreAuthMfaCsrfTarget(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetMetadata<PreAuthMfaCsrfMetadata>() is not null;
+
+    private static bool IsStrictSameOriginRequest(HttpRequest request)
     {
         var secFetchSite = request.Headers["Sec-Fetch-Site"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(secFetchSite) &&
-            !string.Equals(secFetchSite, "same-origin", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(secFetchSite, "none", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(secFetchSite))
         {
-            return false;
+            if (!string.Equals(secFetchSite, "same-origin", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            // When Fetch Metadata confirms same-origin, still verify Origin/Referer if supplied.
+            var presentOriginOrReferer = GetOriginOrReferer(request);
+            return string.IsNullOrWhiteSpace(presentOriginOrReferer) || MatchesRequestOrigin(request, presentOriginOrReferer);
         }
 
-        var headerValue = request.Headers.Origin.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(headerValue))
-        {
-            headerValue = request.Headers.Referer.FirstOrDefault();
-        }
+        // Fallback when Sec-Fetch-Site is absent: require an explicit Origin or Referer matching request origin.
+        var sourceHeader = GetOriginOrReferer(request);
+        return !string.IsNullOrWhiteSpace(sourceHeader) && MatchesRequestOrigin(request, sourceHeader);
+    }
 
-        if (string.IsNullOrWhiteSpace(headerValue))
-        {
-            return true;
-        }
+    private static string? GetOriginOrReferer(HttpRequest request)
+    {
+        var origin = request.Headers.Origin.FirstOrDefault();
+        return !string.IsNullOrWhiteSpace(origin)
+            ? origin
+            : request.Headers.Referer.FirstOrDefault();
+    }
 
+    private static bool MatchesRequestOrigin(HttpRequest request, string headerValue)
+    {
         if (!Uri.TryCreate(headerValue, UriKind.Absolute, out var sourceUri))
         {
             return false;
@@ -811,18 +834,29 @@ public static class ProductHostExtensions
                sourceUri.Port == expectedPort;
     }
 
-    private static string BuildRateLimitPartitionKey(PathString path, string ip)
+    private static bool IsSameOriginIfPresent(HttpRequest request)
     {
-        if (path.StartsWithSegments("/api/stores", StringComparison.OrdinalIgnoreCase))
+        var secFetchSite = request.Headers["Sec-Fetch-Site"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(secFetchSite) &&
+            !string.Equals(secFetchSite, "same-origin", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(secFetchSite, "none", StringComparison.OrdinalIgnoreCase))
         {
-            var segments = path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (segments is { Length: >= 3 })
-            {
-                var normalizedSlug = segments[2].Trim().ToLowerInvariant();
-                return $"store:{normalizedSlug}:ip:{ip}";
-            }
+            return false;
         }
 
+        var headerValue = GetOriginOrReferer(request);
+        if (string.IsNullOrWhiteSpace(headerValue))
+        {
+            return true;
+        }
+
+        return MatchesRequestOrigin(request, headerValue);
+    }
+
+    private static string BuildRateLimitPartitionKey(PathString path, string ip)
+    {
+        // SEC-002: GlobalLimiter executes before store resolution; never partition by raw untrusted URL slugs
+        // to prevent high-cardinality Redis key exhaustion and per-IP rate-limit bypasses.
         return $"global:ip:{ip}";
     }
 
@@ -1048,5 +1082,17 @@ public static class ProductHostExtensions
                 return false;
             }
         }
+    }
+
+    private sealed class FailClosedRateLimiter : RateLimiter
+    {
+        public override TimeSpan? IdleDuration => null;
+        public override RateLimiterStatistics? GetStatistics() => null;
+
+        protected override RateLimitLease AttemptAcquireCore(int permitCount) =>
+            throw new RateLimitServiceUnavailableException();
+
+        protected override ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken) =>
+            throw new RateLimitServiceUnavailableException();
     }
 }
