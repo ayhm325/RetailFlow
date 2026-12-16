@@ -238,14 +238,19 @@ body:has(.rf-app-shell--merchant) {
   color: #e4ede6;
 }
 
-.rf-app-header--merchant .rf-language-toggle--merchant {
+.rf-app-header--merchant .rf-language-toggle.rf-language-toggle--merchant {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
   height: 2rem;
-  min-width: 2.6rem;
-  padding-inline: 0.65rem;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  min-height: 2rem;
+  max-height: none;
+  flex: 0 0 auto;
+  padding: 0 0.75rem;
   border-radius: 9999px;
   border: 1px solid transparent;
   background: rgba(255, 255, 255, 0.05);
@@ -256,7 +261,9 @@ body:has(.rf-app-shell--merchant) {
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
 }
 
-.rf-app-header--merchant .rf-language-toggle--merchant:hover {
+.rf-app-header--merchant .rf-language-toggle.rf-language-toggle--merchant:hover {
+  transform: none;
+  box-shadow: none;
   background: rgba(73, 204, 152, 0.16);
   border-color: rgba(73, 204, 152, 0.32);
   color: #ffffff;
