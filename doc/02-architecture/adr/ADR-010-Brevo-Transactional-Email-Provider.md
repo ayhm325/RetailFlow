@@ -18,11 +18,13 @@ RetailFlow already persists password-reset, email-confirmation, security-notific
 4. Keep `EmailOutbox`, cooldown reservations, worker-time token generation, retry scheduling, claim fencing, and Dead Letter behavior unchanged.
 5. Retain SMTP as an explicitly selectable transport for local Mailpit/SMTP development and compatibility. The `Email:Provider` setting selects `Brevo` or `Smtp`; its default remains `Smtp` so existing environments do not silently change provider.
 6. Use `Email:BrevoApiKey` as a secret configuration value. Never commit it, include it in exceptions, or write it to logs. The sender address must be registered and verified with Brevo.
-7. Classify provider HTTP failures for outbox handling:
+7. Pass the stable `EmailOutboxMessages.Id` as Brevo's `headers.idempotencyKey` on outbox-backed sends. This value is a UUID and remains unchanged across retries of the same outbox message.
+8. Treat Brevo's documented `duplicate_parameter` response for a reused idempotency key as evidence that the original request was already accepted; complete the outbox message rather than sending a second copy.
+9. Classify provider HTTP failures for outbox handling:
    - `408`, `429`, and `5xx`: transient; retry using the existing outbox schedule.
    - Other `4xx`: permanent configuration/request rejection; dead-letter rather than repeatedly retrying an unchanged request.
    - Network failures without an HTTP response: transient under the existing retry policy.
-8. A successful provider API response means **accepted by Brevo**, not confirmed delivered to the recipient's Inbox.
+10. A successful provider API response means **accepted by Brevo**, not confirmed delivered to the recipient's Inbox. Brevo idempotency is provider-scoped and has a finite 30-minute TTL; it reduces duplicate sends but does not create an end-to-end exactly-once guarantee.
 
 ## Consequences
 
