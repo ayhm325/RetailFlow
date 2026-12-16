@@ -35,17 +35,66 @@ function Invoke-NativeCommand {
     )
 
     Write-Host "==> $DisplayName"
+
+    $resolvedCommand = Get-Command -Name $FilePath -ErrorAction Stop | Select-Object -First 1
+    if ($null -eq $resolvedCommand) {
+        throw "Native command could not be resolved: $FilePath"
+    }
+
+    $previousErrorActionPreference = $ErrorActionPreference
+    $hasNativePref = $null -ne (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue)
+    if ($hasNativePref) {
+        $previousNativePref = $PSNativeCommandUseErrorActionPreference
+    }
+
+    $launchFailure = $null
+    $commandExitCode = $null
+
     Push-Location -LiteralPath $WorkingDirectory
     try {
-        $global:LASTEXITCODE = 0
-        & $FilePath @Arguments 2>&1 | ForEach-Object { Write-Host "$_" }
+        # Native commands (such as Vite / npm) legitimately write warnings or progress
+        # to stderr while exiting 0. Temporarily use Continue so stderr ErrorRecords
+        # do not abort under $ErrorActionPreference = "Stop", while keeping
+        # $LASTEXITCODE authoritative.
+        $ErrorActionPreference = "Continue"
+        if ($hasNativePref) {
+            $PSNativeCommandUseErrorActionPreference = $false
+        }
+
+        $global:LASTEXITCODE = $null
+        & $FilePath @Arguments 2>&1 | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                if ($_.FullyQualifiedErrorId -eq "NativeCommandError" -or
+                    $_.FullyQualifiedErrorId -eq "NativeCommandErrorMessage" -or
+                    $_.Exception -is [System.Management.Automation.RemoteException]) {
+                    Write-Host $_.Exception.Message
+                }
+                else {
+                    if ($null -eq $launchFailure) {
+                        $launchFailure = $_
+                    }
+                    Write-Host $_.Exception.Message
+                }
+            }
+            else {
+                Write-Host "$_"
+            }
+        }
         $commandExitCode = $LASTEXITCODE
     }
     finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+        if ($hasNativePref) {
+            $PSNativeCommandUseErrorActionPreference = $previousNativePref
+        }
         Pop-Location
     }
 
-    if ($commandExitCode -ne 0) {
+    if ($null -ne $launchFailure) {
+        throw "Failed to execute $DisplayName ('$FilePath'): $($launchFailure.Exception.Message)"
+    }
+
+    if ($null -eq $commandExitCode -or $commandExitCode -ne 0) {
         throw "$DisplayName failed with exit code $commandExitCode."
     }
 }
@@ -93,6 +142,10 @@ function Assert-SafePublishOutputPath {
     }
 
     return $expectedPath
+}
+
+if ($MyInvocation.InvocationName -eq ".") {
+    return
 }
 
 $repositoryRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))

@@ -323,26 +323,13 @@ jobs:
 
       - name: Start ephemeral Redis 8 container (pinned by digest)
         run: |
-          # redis:8 (8.12.2, linux/amd64 manifest sha256:4c66dca3c1a2ef28c0f5967e7a12302740a331785af5d39450e02d024b234177)
-          REDIS_IMAGE="redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
-          docker run -d \
-            --name retailflow-redis \
-            -p 127.0.0.1:6379:6379 \
-            "$REDIS_IMAGE"
-
-          for i in $(seq 1 15); do
-            PING_OUT="$(docker exec retailflow-redis redis-cli ping 2>/dev/null || true)"
-            if [ "$PING_OUT" = "PONG" ]; then
-              echo "Redis 8 is ready (PONG)."
-              echo "RETAILFLOW_TEST_REDIS_CONNECTION=127.0.0.1:6379" >> "$GITHUB_ENV"
-              echo "RETAILFLOW_TEST_REDIS_CONTAINER=retailflow-redis" >> "$GITHUB_ENV"
-              echo "RETAILFLOW_TEST_DOCKER_PATH=/usr/bin/docker" >> "$GITHUB_ENV"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "Redis 8 failed to become ready."
-          exit 1
+          # Mirrored from docker.io/library/redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+          # (Redis 8.12.2, linux/amd64 manifest sha256:4c66dca3c1a2ef28c0f5967e7a12302740a331785af5d39450e02d024b234177)
+          REDIS_IMAGE="ghcr.io/ayhm325/retailflow-ci-redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
+          bash scripts/ci-pull-redis-image.sh retailflow-redis "$REDIS_IMAGE"
+          echo "RETAILFLOW_TEST_REDIS_CONNECTION=127.0.0.1:6379" >> "$GITHUB_ENV"
+          echo "RETAILFLOW_TEST_REDIS_CONTAINER=retailflow-redis" >> "$GITHUB_ENV"
+          echo "RETAILFLOW_TEST_DOCKER_PATH=/usr/bin/docker" >> "$GITHUB_ENV"
 
       - name: Setup .NET SDK from global.json
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -480,22 +467,10 @@ jobs:
 
       - name: Start ephemeral Redis 8 container (pinned by digest)
         run: |
-          REDIS_IMAGE="redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
-          docker run -d \
-            --name retailflow-e2e-redis \
-            -p 127.0.0.1:6379:6379 \
-            "$REDIS_IMAGE"
-
-          for i in $(seq 1 15); do
-            PING_OUT="$(docker exec retailflow-e2e-redis redis-cli ping 2>/dev/null || true)"
-            if [ "$PING_OUT" = "PONG" ]; then
-              echo "Redis 8 is ready (PONG)."
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "Redis 8 failed to become ready."
-          exit 1
+          # Mirrored from docker.io/library/redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
+          # (Redis 8.12.2, linux/amd64 manifest sha256:4c66dca3c1a2ef28c0f5967e7a12302740a331785af5d39450e02d024b234177)
+          REDIS_IMAGE="ghcr.io/ayhm325/retailflow-ci-redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
+          bash scripts/ci-pull-redis-image.sh retailflow-e2e-redis "$REDIS_IMAGE"
 
       - name: Setup .NET SDK from global.json
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
