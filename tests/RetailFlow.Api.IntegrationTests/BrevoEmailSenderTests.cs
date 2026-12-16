@@ -52,7 +52,7 @@ public sealed class BrevoEmailSenderTests
     private static (BrevoEmailSender Sender, HttpClient Client) CreateSender(
         RecordingHandler handler,
         EmailSettings? settings = null,
-        string environmentName = Environments.Production)
+        string environmentName = "Production")
     {
         var client = new HttpClient(handler)
         {
