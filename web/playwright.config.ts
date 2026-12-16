@@ -11,6 +11,10 @@ export default defineConfig({
   globalTimeout: isCi ? 20 * 60 * 1000 : undefined,
   retries: isCi ? 1 : 0,
   workers: isCi ? 1 : undefined,
+  // CI shards use isolated SQL Server/Redis instances. Test-level sharding balances
+  // large spec files across the three jobs; one worker keeps each shard's data flow
+  // sequential. Suites that require ordering can retain an explicit serial mode.
+  fullyParallel: true,
   use: {
     baseURL,
     ignoreHTTPSErrors: true,
