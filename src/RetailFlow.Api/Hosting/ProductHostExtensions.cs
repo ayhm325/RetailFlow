@@ -263,7 +263,8 @@ public static class ProductHostExtensions
                     var windowSeconds = Math.Max(1, settings.WindowSeconds);
                     var window = TimeSpan.FromSeconds(windowSeconds);
 
-                    if (httpContext.RequestServices.GetService<IAccountRateLimiter>() is RedisAccountRateLimiter redisLimiter)
+                    if (httpContext.RequestServices.GetService<IAccountRateLimiter>() is RedisAccountRateLimiter redisLimiter &&
+                        redisLimiter.IsConnected)
                     {
                         return RateLimitPartition.Get(
                             partitionKey,

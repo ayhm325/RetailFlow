@@ -96,9 +96,8 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
         var normalizedAccount = accountIdentifier.Trim().ToLowerInvariant();
         var hmacAccount = ComputeHmacTag($"{operation}:{scopeKey}:{normalizedAccount}");
         var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? "unknown" : clientIp.Trim();
-        var hmacIp = ComputeHmacTag($"ip:{normalizedIp}");
 
-        var ipKey = (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{hmacIp}";
+        var ipKey = (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{normalizedIp}";
         var globalKey = (RedisKey)$"rl:acct:{operation}:{scopeKey}:{hmacAccount}";
 
         try
@@ -129,6 +128,8 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
             throw new RateLimitServiceUnavailableException(innerException: ex);
         }
     }
+
+    public bool IsConnected => _multiplexer is not null && _multiplexer.IsConnected;
 
     /// <summary>
     /// Evaluates a distributed HTTP/IP rate limit partition using the same atomic Redis Lua sliding window
