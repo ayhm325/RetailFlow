@@ -15,6 +15,7 @@ export interface MerchantNavItem {
   icon: LucideIcon
   href?: string
   badge?: number
+  sectionLabel?: string
   children?: MerchantNavChild[]
   anchorBottom?: boolean
 }
@@ -251,16 +252,29 @@ export function MerchantSidebar({
 
       <nav className="rf-sidebar-nav" aria-label={labels.navAriaLabel}>
         <ul className="rf-sidebar-list">
-          {items.map(item => (
-            <SidebarItem
-              key={item.id}
-              item={item}
-              isOpen={manualOpenId === item.id && !collapsed}
-              isCollapsed={collapsed}
-              activePath={activePath}
-              onToggleGroup={() => handleToggleGroup(item)}
-              onSelectLink={handleSelectLink}
-            />
+          {items.map((item, index) => (
+            <div key={item.id} className={item.anchorBottom ? 'rf-sidebar-item--bottom' : undefined}>
+              {item.sectionLabel && (
+                <li
+                  role="presentation"
+                  className={
+                    collapsed
+                      ? 'rf-sidebar-divider'
+                      : `rf-sidebar-section-label${index === 0 ? ' is-first' : ''}`
+                  }
+                >
+                  {!collapsed ? item.sectionLabel : null}
+                </li>
+              )}
+              <SidebarItem
+                item={item}
+                isOpen={manualOpenId === item.id && !collapsed}
+                isCollapsed={collapsed}
+                activePath={activePath}
+                onToggleGroup={() => handleToggleGroup(item)}
+                onSelectLink={handleSelectLink}
+              />
+            </div>
           ))}
         </ul>
       </nav>

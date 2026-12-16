@@ -44,7 +44,7 @@ export function MerchantKpiCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-xs font-semibold text-muted-foreground">{label}</span>
-        {Icon && <Icon className="size-4 shrink-0 text-[var(--accent-ink,#8f5936)]" aria-hidden="true" />}
+        {Icon && <Icon className="size-4 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />}
       </div>
 
       {loading ? (

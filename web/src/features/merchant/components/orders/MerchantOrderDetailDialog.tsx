@@ -108,7 +108,7 @@ export function MerchantOrderDetailDialog({
               <DialogTitle className="flex flex-wrap items-center gap-2">
                 <span>{isAr ? 'تفاصيل الطلب' : 'Order Details'}</span>
                 {detailsOrder && (
-                  <bdi dir="ltr" className="rounded-md border border-[#383039] bg-[#151317] px-2 py-0.5 font-mono text-sm text-[#f2b3c1]">
+                  <bdi dir="ltr" className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-sm text-primary">
                     {detailsOrder.orderNumber}
                   </bdi>
                 )}
@@ -198,7 +198,7 @@ export function MerchantOrderDetailDialog({
             )}
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-3">
+              <div className="rounded-[var(--radius-control)] border border-border bg-background p-3">
                 <div className="text-[11px] font-medium text-muted-foreground">
                   {isAr ? 'حالة الطلب' : 'Order Status'}
                 </div>
@@ -206,7 +206,7 @@ export function MerchantOrderDetailDialog({
                   <MerchantStatusBadge domain="order" state={detailsOrder.orderStatus} />
                 </div>
               </div>
-              <div className="rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-3">
+              <div className="rounded-[var(--radius-control)] border border-border bg-background p-3">
                 <div className="text-[11px] font-medium text-muted-foreground">
                   {isAr ? 'التنفيذ' : 'Fulfillment'}
                 </div>
@@ -214,7 +214,7 @@ export function MerchantOrderDetailDialog({
                   <MerchantStatusBadge domain="fulfillment" state={detailsOrder.fulfillmentStatus} />
                 </div>
               </div>
-              <div className="rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-3">
+              <div className="rounded-[var(--radius-control)] border border-border bg-background p-3">
                 <div className="text-[11px] font-medium text-muted-foreground">
                   {isAr ? 'الدفع' : 'Payment'}
                 </div>
@@ -222,7 +222,7 @@ export function MerchantOrderDetailDialog({
                   <MerchantStatusBadge domain="payment" state={detailsOrder.paymentStatus} />
                 </div>
               </div>
-              <div className="rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-3">
+              <div className="rounded-[var(--radius-control)] border border-border bg-background p-3">
                 <div className="text-[11px] font-medium text-muted-foreground">
                   {isAr ? 'حالة الحجز' : 'Reservation'}
                 </div>

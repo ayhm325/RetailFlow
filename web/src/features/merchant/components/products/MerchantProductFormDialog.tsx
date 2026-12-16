@@ -160,7 +160,7 @@ export function MerchantProductFormDialog({
               {formApiError && <ApiErrorBanner error={formApiError} />}
 
               {/* Section 1: Basic Info */}
-              <div className="space-y-3 rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-4">
+              <div className="space-y-3 rounded-[var(--radius-control)] border border-border bg-background p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   {isAr ? 'البيانات الأساسية' : 'Basic Information'}
                 </p>
@@ -208,7 +208,7 @@ export function MerchantProductFormDialog({
                       <Label htmlFor="mProdBrand">{isAr ? 'العلامة التجارية' : 'Brand'}</Label>
                       <button
                         type="button"
-                        className="text-xs font-semibold text-[#e58399] hover:underline"
+                        className="text-xs font-semibold text-primary hover:underline"
                         onClick={onOpenBrandCreate}
                         disabled={formSubmitting}
                       >
@@ -259,7 +259,7 @@ export function MerchantProductFormDialog({
               </div>
 
               {/* Section 2: Pricing & Inventory */}
-              <div className="space-y-3 rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-4">
+              <div className="space-y-3 rounded-[var(--radius-control)] border border-border bg-background p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   {isAr ? 'التسعير والمخزون' : 'Pricing & Inventory'}
                 </p>
@@ -325,7 +325,7 @@ export function MerchantProductFormDialog({
               </div>
 
               {/* Section 3: Specifications & Merchandising */}
-              <div className="space-y-3 rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-4">
+              <div className="space-y-3 rounded-[var(--radius-control)] border border-border bg-background p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   {isAr ? 'المواصفات والضمان' : 'Specifications & Merchandising'}
                 </p>
@@ -343,13 +343,13 @@ export function MerchantProductFormDialog({
                     />
                   </div>
 
-                  <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border border-[#383039] bg-[#1d1a20] px-3 text-sm font-medium text-foreground">
+                  <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border border-border bg-card px-3 text-sm font-medium text-foreground">
                     <input
                       type="checkbox"
                       checked={formIsFeatured}
                       onChange={event => onFormIsFeaturedChange(event.target.checked)}
                       disabled={formSubmitting}
-                      className="size-4 accent-[#a92f4b]"
+                      className="size-4 accent-primary"
                     />
                     <span>
                       {isAr ? 'منتج مميز للصفحة الرئيسية' : 'Feature on storefront'}
@@ -383,7 +383,7 @@ export function MerchantProductFormDialog({
               )}
             </div>
 
-            <DialogFooter className="shrink-0 bg-[#18151b] px-6 py-4">
+            <DialogFooter className="shrink-0 border-t border-border bg-card px-6 py-4">
               <Button
                 type="button"
                 variant="outline"

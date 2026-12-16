@@ -57,7 +57,7 @@ export function MerchantEmptyState({
       )}
     >
       {Icon && (
-        <div className="mb-3 flex size-11 items-center justify-center rounded-full border border-border bg-card text-[var(--accent-ink,#8f5936)] shadow-[var(--shadow-ambient)]">
+        <div className="mb-3 flex size-11 items-center justify-center rounded-full border border-border bg-card text-[var(--accent-ink)] shadow-[var(--shadow-ambient)]">
           <Icon className="size-5" aria-hidden="true" />
         </div>
       )}

@@ -57,7 +57,7 @@ export function MerchantInventoryAndMovementsCards({
       <Card className="lg:col-span-5" data-testid="inventory-snapshot-card">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-lg">
-            <Boxes className="size-4 text-[#f0be63]" aria-hidden="true" />
+            <Boxes className="size-4 text-[var(--merchant-accent-gold)]" aria-hidden="true" />
             <span>{isAr ? 'ملخص المخزون الفعلي' : 'Inventory Snapshot'}</span>
           </CardTitle>
           <CardDescription className="text-[13px]">
@@ -76,13 +76,13 @@ export function MerchantInventoryAndMovementsCards({
             </div>
             <div className="rounded-[var(--radius-control)] border border-border bg-well/50 p-3">
               <p className="text-[11px] text-muted-foreground">{isAr ? 'المحجوز' : 'Reserved'}</p>
-              <p className="mt-1 text-lg font-extrabold tabular-nums text-amber-300">
+              <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--merchant-warning)]">
                 {formatNumber(reserved, locale)}
               </p>
             </div>
             <div className="rounded-[var(--radius-control)] border border-border bg-well/50 p-3">
               <p className="text-[11px] text-muted-foreground">{isAr ? 'المتاح' : 'Available'}</p>
-              <p className="mt-1 text-lg font-extrabold tabular-nums text-emerald-300">
+              <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--merchant-success)]">
                 {formatNumber(available, locale)}
               </p>
             </div>
@@ -92,36 +92,36 @@ export function MerchantInventoryAndMovementsCards({
             <button
               type="button"
               onClick={() => onNavigate(`${basePath}/products?status=2&availabilityStatus=2`)}
-              className="flex w-full items-center justify-between rounded-[var(--radius-control)] border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-start transition-colors hover:brightness-110"
+              className="flex w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--merchant-danger)] bg-[var(--merchant-danger-soft)] px-3 py-2 text-start transition-colors hover:brightness-110"
             >
-              <span className="font-medium text-rose-200">
+              <span className="font-medium text-[var(--merchant-danger)]">
                 {isAr ? 'منشور — نافد المخزون (≤ 0)' : 'Published — Out of Stock (≤ 0)'}
               </span>
-              <span className="font-mono font-bold text-rose-200">{formatNumber(pubOos, locale)}</span>
+              <span className="font-mono font-bold text-[var(--merchant-danger)]">{formatNumber(pubOos, locale)}</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate(`${basePath}/products?status=2&availabilityStatus=3`)}
-              className="flex w-full items-center justify-between rounded-[var(--radius-control)] border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-start transition-colors hover:brightness-110"
+              className="flex w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--merchant-warning)] bg-[var(--merchant-warning-soft)] px-3 py-2 text-start transition-colors hover:brightness-110"
             >
-              <span className="font-medium text-amber-200">
+              <span className="font-medium text-[var(--merchant-warning)]">
                 {isAr
                   ? `منشور — مخزون منخفض (1–${formatNumber(threshold, locale)})`
                   : `Published — Low Stock (1–${formatNumber(threshold, locale)})`}
               </span>
-              <span className="font-mono font-bold text-amber-200">{formatNumber(pubLow, locale)}</span>
+              <span className="font-mono font-bold text-[var(--merchant-warning)]">{formatNumber(pubLow, locale)}</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate(`${basePath}/products?status=2&availabilityStatus=1`)}
-              className="flex w-full items-center justify-between rounded-[var(--radius-control)] border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-start transition-colors hover:brightness-110"
+              className="flex w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--merchant-success)] bg-[var(--merchant-success-soft)] px-3 py-2 text-start transition-colors hover:brightness-110"
             >
-              <span className="font-medium text-emerald-200">
+              <span className="font-medium text-[var(--merchant-success)]">
                 {isAr
                   ? `منشور — متوفر (> ${formatNumber(threshold, locale)})`
                   : `Published — Healthy (> ${formatNumber(threshold, locale)})`}
               </span>
-              <span className="font-mono font-bold text-emerald-200">{formatNumber(pubHealthy, locale)}</span>
+              <span className="font-mono font-bold text-[var(--merchant-success)]">{formatNumber(pubHealthy, locale)}</span>
             </button>
           </div>
         </CardContent>
@@ -130,7 +130,7 @@ export function MerchantInventoryAndMovementsCards({
       <Card className="lg:col-span-7" data-testid="recent-stock-movements-card">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-lg">
-            <History className="size-4 text-[#82bff0]" aria-hidden="true" />
+            <History className="size-4 text-[var(--merchant-info)]" aria-hidden="true" />
             <span>{isAr ? 'أحدث حركات المخزون الفعلي' : 'Recent Stock Movements'}</span>
           </CardTitle>
           <CardDescription className="text-[13px]">
@@ -159,7 +159,7 @@ export function MerchantInventoryAndMovementsCards({
                     <button
                       type="button"
                       onClick={() => onNavigate(`${basePath}/products?q=${encodeURIComponent(mov.variantSku || mov.sku || mov.productName)}`)}
-                      className="flex w-full items-center justify-between gap-3 rounded-md px-1 py-1 text-start transition-colors hover:bg-white/5"
+                      className="flex w-full items-center justify-between gap-3 rounded-md px-1 py-1 text-start transition-colors hover:bg-secondary"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -188,7 +188,7 @@ export function MerchantInventoryAndMovementsCards({
                       </div>
                       <span
                         className={`shrink-0 font-mono text-sm font-bold tabular-nums ${
-                          mov.onHandDelta > 0 ? 'text-emerald-300' : 'text-rose-300'
+                          mov.onHandDelta > 0 ? 'text-[var(--merchant-success)]' : 'text-[var(--merchant-danger)]'
                         }`}
                       >
                         <bdi dir="ltr">
@@ -206,7 +206,7 @@ export function MerchantInventoryAndMovementsCards({
           <Button
             size="sm"
             variant="ghost"
-            className="w-full justify-between text-xs text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
+            className="w-full justify-between text-xs text-[var(--merchant-danger)] hover:bg-[var(--merchant-danger-soft)] hover:text-[var(--merchant-danger)]"
             onClick={() => onNavigate(`${basePath}/products`)}
           >
             <span>{isAr ? 'إدارة المنتجات والمخزون' : 'Manage Products & Inventory'}</span>

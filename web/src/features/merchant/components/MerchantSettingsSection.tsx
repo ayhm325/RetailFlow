@@ -731,8 +731,7 @@ export function MerchantSettingsSection({
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
-          <Card>
+        <Card>
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -913,7 +912,7 @@ export function MerchantSettingsSection({
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="minDiscountBadgePercentInput">
-                      {isAr ? 'الحد الأدنى لشارة الخصم (%， 0–90)' : 'Minimum discount badge (%, 0–90)'}
+                      {isAr ? 'الحد الأدنى لشارة الخصم (%، 0–90)' : 'Minimum discount badge (%, 0–90)'}
                     </Label>
                     <Input
                       id="minDiscountBadgePercentInput"
@@ -985,7 +984,6 @@ export function MerchantSettingsSection({
               </form>
             </CardContent>
           </Card>
-        </div>
       </div>
     </section>
   );

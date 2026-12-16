@@ -304,146 +304,142 @@ export function MerchantInventoryMovementsSection({
         }
       />
 
-      <div className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-border/70 bg-well/40 px-4 py-3 text-xs text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-        <p>
-          {isAr
-            ? 'يسجل هذا الدفتر التغييرات الفعلية في المخزون (On-Hand). حجوزات الطلبات المؤقتة لا تعدل المخزون الفعلي حتى يتم التحصيل أو الشطب، ولا يمثل هذا السجل فواتير مالية أو أرباحاً.'
-            : 'This ledger records physical On-Hand stock changes only. Temporary order reservations do not alter physical stock until committed on delivery/COD collection or written off.'}
-        </p>
-      </div>
-
       {orderLookupError && <ApiErrorBanner error={orderLookupError} />}
 
       <Card>
         <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-wrap items-center gap-2.5 px-4 sm:px-6">
-            <form
-              onSubmit={e => {
-                e.preventDefault();
-                updateFilterState(prev => ({ ...prev, q: searchInput, page: 1 }));
-              }}
-              className="relative min-w-[200px] flex-1"
-            >
-              <Search
-                className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                data-slot="input"
-                value={searchInput}
-                onChange={e => setSearchInput(e.target.value)}
-                placeholder={
-                  isAr
-                    ? 'بحث باسم المنتج أو SKU أو رقم الطلب...'
-                    : 'Search by product name, SKU, or order #...'
-                }
-                aria-label={isAr ? 'بحث في حركات المخزون' : 'Search inventory movements'}
-                className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
-              />
-            </form>
+          <div className="space-y-2.5 px-4 sm:px-6">
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+              <form
+                onSubmit={e => {
+                  e.preventDefault();
+                  updateFilterState(prev => ({ ...prev, q: searchInput, page: 1 }));
+                }}
+                className="relative min-w-0 flex-1"
+              >
+                <Search
+                  className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  data-slot="input"
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
+                  placeholder={
+                    isAr
+                      ? 'بحث باسم المنتج أو SKU أو رقم الطلب...'
+                      : 'Search by product name, SKU, or order #...'
+                  }
+                  aria-label={isAr ? 'بحث في حركات المخزون' : 'Search inventory movements'}
+                  className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
+                />
+              </form>
 
-            <select
-              aria-label={isAr ? 'تصفية حسب المنتج' : 'Filter by product'}
-              value={productFilter}
-              onChange={e =>
-                updateFilterState(prev => ({ ...prev, productId: e.target.value, page: 1 }))
-              }
-              className="h-9 max-w-[210px] rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
-            >
-              <option value="all">{isAr ? 'كل المنتجات' : 'All Products'}</option>
-              {products.map(prod => (
-                <option key={prod.id} value={prod.id}>
-                  {prod.name}
-                  {prod.sku ? ` (${prod.sku})` : ''}
-                </option>
-              ))}
-              {productFilter !== 'all' && !products.some(p => p.id === productFilter) && (
-                <option value={productFilter}>
-                  {isAr ? 'منتج محدد' : 'Selected product'}
-                </option>
-              )}
-            </select>
-            {productsHaveMore && (
-              <Button type="button" size="sm" variant="outline" disabled={loadingMoreProducts} onClick={() => void loadMoreProducts()}>
-                {loadingMoreProducts ? (isAr ? 'جارٍ التحميل...' : 'Loading...') : (isAr ? 'تحميل منتجات إضافية' : 'Load more products')}
-              </Button>
-            )}
-            {productsLoadError && <span role="status" className="text-xs text-muted-foreground">{isAr ? 'تعذر تحميل المنتجات الإضافية؛ سجل الحركات ما زال متاحًا.' : 'Could not load products; inventory movements remain available.'}</span>}
-
-            <select
-              aria-label={isAr ? 'تصفية حسب نوع العملية' : 'Filter by operation type'}
-              value={operationFilter}
-              onChange={e =>
-                updateFilterState(prev => ({ ...prev, operationType: e.target.value, page: 1 }))
-              }
-              className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
-            >
-              <option value="all">{isAr ? 'كل العمليات' : 'All Operations'}</option>
-              <option value={String(InventoryAdjustmentOperationType.InitialStock)}>
-                {isAr ? 'مخزون ابتدائي' : 'Initial Stock'}
-              </option>
-              <option value={String(InventoryAdjustmentOperationType.ManualIncrease)}>
-                {isAr ? 'زيادة يدوية' : 'Manual Increase'}
-              </option>
-              <option value={String(InventoryAdjustmentOperationType.ManualDecrease)}>
-                {isAr ? 'تخفيض يدوي' : 'Manual Decrease'}
-              </option>
-              <option value={String(InventoryAdjustmentOperationType.OrderCommitted)}>
-                {isAr ? 'خصم تحصيل طلب' : 'Order Committed (COD)'}
-              </option>
-              <option value={String(InventoryAdjustmentOperationType.WriteOffDamaged)}>
-                {isAr ? 'شطب تالف' : 'Damaged Write-Off'}
-              </option>
-              <option value={String(InventoryAdjustmentOperationType.WriteOffLost)}>
-                {isAr ? 'شطب مفقود' : 'Lost Write-Off'}
-              </option>
-            </select>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <input
-                type="date"
-                aria-label={isAr ? 'من تاريخ' : 'From date'}
-                value={fromDate}
-                onChange={e =>
-                  updateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
-                }
-                className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
-              />
-              <span className="text-xs text-muted-foreground">–</span>
-              <input
-                type="date"
-                aria-label={isAr ? 'إلى تاريخ' : 'To date'}
-                value={toDate}
-                onChange={e =>
-                  updateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
-                }
-                className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
-              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  type="date"
+                  aria-label={isAr ? 'من تاريخ' : 'From date'}
+                  value={fromDate}
+                  onChange={e =>
+                    updateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
+                  }
+                  className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+                />
+                <span className="text-xs text-muted-foreground">–</span>
+                <input
+                  type="date"
+                  aria-label={isAr ? 'إلى تاريخ' : 'To date'}
+                  value={toDate}
+                  onChange={e =>
+                    updateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
+                  }
+                  className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+                />
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setSearchInput('');
+                      updateFilterState(() => ({
+                        q: '',
+                        productId: 'all',
+                        operationType: 'all',
+                        fromDate: '',
+                        toDate: '',
+                        page: 1,
+                      }));
+                    }}
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                    <span>{isAr ? 'مسح' : 'Clear'}</span>
+                  </Button>
+                )}
+              </div>
             </div>
 
-            {hasActiveFilters && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setSearchInput('');
-                  updateFilterState(() => ({
-                    q: '',
-                    productId: 'all',
-                    operationType: 'all',
-                    fromDate: '',
-                    toDate: '',
-                    page: 1,
-                  }));
-                }}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={isAr ? 'تصفية حسب المنتج' : 'Filter by product'}
+                  value={productFilter}
+                  onChange={e =>
+                    updateFilterState(prev => ({ ...prev, productId: e.target.value, page: 1 }))
+                  }
+                  className="h-9 min-w-0 flex-1 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+                >
+                  <option value="all">{isAr ? 'كل المنتجات' : 'All Products'}</option>
+                  {products.map(prod => (
+                    <option key={prod.id} value={prod.id}>
+                      {prod.name}
+                      {prod.sku ? ` (${prod.sku})` : ''}
+                    </option>
+                  ))}
+                  {productFilter !== 'all' && !products.some(p => p.id === productFilter) && (
+                    <option value={productFilter}>
+                      {isAr ? 'منتج محدد' : 'Selected product'}
+                    </option>
+                  )}
+                </select>
+                {productsHaveMore && (
+                  <Button type="button" size="sm" variant="outline" disabled={loadingMoreProducts} onClick={() => void loadMoreProducts()}>
+                    {loadingMoreProducts ? (isAr ? 'جارٍ التحميل...' : 'Loading...') : (isAr ? 'تحميل منتجات إضافية' : 'Load more products')}
+                  </Button>
+                )}
+                {productsLoadError && <span role="status" className="text-xs text-muted-foreground">{isAr ? 'تعذر تحميل المنتجات الإضافية؛ سجل الحركات ما زال متاحًا.' : 'Could not load products; inventory movements remain available.'}</span>}
+              </div>
+
+              <select
+                aria-label={isAr ? 'تصفية حسب نوع العملية' : 'Filter by operation type'}
+                value={operationFilter}
+                onChange={e =>
+                  updateFilterState(prev => ({ ...prev, operationType: e.target.value, page: 1 }))
+                }
+                className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
               >
-                <X className="size-3.5" aria-hidden="true" />
-                <span>{isAr ? 'مسح' : 'Clear'}</span>
-              </Button>
-            )}
+                <option value="all">{isAr ? 'كل العمليات' : 'All Operations'}</option>
+                <option value={String(InventoryAdjustmentOperationType.InitialStock)}>
+                  {isAr ? 'مخزون ابتدائي' : 'Initial Stock'}
+                </option>
+                <option value={String(InventoryAdjustmentOperationType.ManualIncrease)}>
+                  {isAr ? 'زيادة يدوية' : 'Manual Increase'}
+                </option>
+                <option value={String(InventoryAdjustmentOperationType.ManualDecrease)}>
+                  {isAr ? 'تخفيض يدوي' : 'Manual Decrease'}
+                </option>
+                <option value={String(InventoryAdjustmentOperationType.OrderCommitted)}>
+                  {isAr ? 'خصم تحصيل طلب' : 'Order Committed (COD)'}
+                </option>
+                <option value={String(InventoryAdjustmentOperationType.WriteOffDamaged)}>
+                  {isAr ? 'شطب تالف' : 'Damaged Write-Off'}
+                </option>
+                <option value={String(InventoryAdjustmentOperationType.WriteOffLost)}>
+                  {isAr ? 'شطب مفقود' : 'Lost Write-Off'}
+                </option>
+              </select>
+            </div>
           </div>
 
           {dateRangeInvalid && (
@@ -722,6 +718,15 @@ export function MerchantInventoryMovementsSection({
           )}
         </CardContent>
       </Card>
+
+      <div className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-border/70 bg-well/40 px-4 py-3 text-xs text-muted-foreground">
+        <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+        <p>
+          {isAr
+            ? 'يسجل هذا الدفتر التغييرات الفعلية في المخزون (On-Hand). حجوزات الطلبات المؤقتة لا تعدل المخزون الفعلي حتى يتم التحصيل أو الشطب، ولا يمثل هذا السجل فواتير مالية أو أرباحاً.'
+            : 'This ledger records physical On-Hand stock changes only. Temporary order reservations do not alter physical stock until committed on delivery/COD collection or written off.'}
+        </p>
+      </div>
 
       <Dialog
         open={Boolean(selectedMovement)}

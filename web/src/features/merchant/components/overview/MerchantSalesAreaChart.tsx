@@ -157,14 +157,14 @@ export function MerchantSalesAreaChart({
           <div
             role="group"
             aria-label={isAr ? 'مقياس المخطط' : 'Chart metric'}
-            className="inline-flex rounded-[var(--radius-control)] border border-[#383039] bg-[#151317] p-0.5 text-xs"
+            className="inline-flex rounded-[var(--radius-control)] border border-border bg-background p-0.5 text-xs"
           >
             <button
               type="button"
               onClick={() => onMetricChange('sales')}
               aria-pressed={metric === 'sales'}
               className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
-                metric === 'sales' ? 'bg-[#a92f4b] text-white' : 'text-muted-foreground hover:text-foreground'
+                metric === 'sales' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {isAr ? `المبيعات (${currencyCode})` : `Product Sales (${currencyCode})`}
@@ -174,7 +174,7 @@ export function MerchantSalesAreaChart({
               onClick={() => onMetricChange('orders')}
               aria-pressed={metric === 'orders'}
               className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
-                metric === 'orders' ? 'bg-[#a92f4b] text-white' : 'text-muted-foreground hover:text-foreground'
+                metric === 'orders' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {isAr ? 'الطلبات المؤكدة' : 'Confirmed Orders'}
@@ -184,12 +184,12 @@ export function MerchantSalesAreaChart({
 
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-3 bg-[#3bb77e]" aria-hidden="true" />
+            <span className="inline-block h-0.5 w-3 bg-[var(--merchant-success)]" aria-hidden="true" />
             <span>{isAr ? 'الفترة الحالية' : 'Current period'}</span>
           </span>
           {hasPreviousSeries && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-0.5 w-3 border-t-2 border-dashed border-[#b8adb3]" aria-hidden="true" />
+              <span className="inline-block h-0.5 w-3 border-t-2 border-dashed border-[var(--merchant-text-secondary)]" aria-hidden="true" />
               <span>{isAr ? 'الفترة السابقة' : 'Previous period'}</span>
             </span>
           )}
@@ -216,7 +216,7 @@ export function MerchantSalesAreaChart({
     return (
       <div className="w-full">
         {controlsBar}
-        <div className="flex h-56 items-center justify-center rounded-[var(--radius-control)] border border-[#2e2730] bg-[#151317] p-6 text-center text-sm text-muted-foreground">
+        <div className="flex h-56 items-center justify-center rounded-[var(--radius-control)] border border-border bg-background p-6 text-center text-sm text-muted-foreground">
           {isAr
             ? 'لا توجد بيانات مبيعات أو طلبات مؤكدة خلال هذه الفترة.'
             : 'No confirmed product sales or order activity recorded in this period.'}
@@ -243,7 +243,7 @@ export function MerchantSalesAreaChart({
               </span>
             )}
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2e6b50] bg-[#162d24] px-3 py-1 text-sm font-bold text-[#5fd19a]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--merchant-border)] bg-[var(--merchant-success-soft)] px-3 py-1 text-sm font-bold text-[var(--merchant-success)]">
             <bdi dir="ltr">{formatMetricValue(activeCoord.point)}</bdi>
           </span>
         </div>
@@ -261,9 +261,9 @@ export function MerchantSalesAreaChart({
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2e9e6b" stopOpacity="0.28" />
-            <stop offset="80%" stopColor="#2e9e6b" stopOpacity="0.05" />
-            <stop offset="100%" stopColor="#2e9e6b" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--merchant-success)" stopOpacity="0.28" />
+            <stop offset="80%" stopColor="var(--merchant-success)" stopOpacity="0.05" />
+            <stop offset="100%" stopColor="var(--merchant-success)" stopOpacity="0" />
           </linearGradient>
         </defs>
 
@@ -274,14 +274,14 @@ export function MerchantSalesAreaChart({
               y1={tick.y}
               x2={SVG_W - PAD_R}
               y2={tick.y}
-              stroke="#2e2730"
+              stroke="var(--merchant-border)"
               strokeDasharray="4 4"
             />
             <text
               x={PAD_L - 10}
               y={tick.y + 4}
               textAnchor="end"
-              fill="#b8adb3"
+              fill="var(--merchant-text-secondary)"
               fontSize="12"
             >
               {formatNumber(tick.value, locale)}
@@ -295,7 +295,7 @@ export function MerchantSalesAreaChart({
           <path
             d={chart.prevLinePath}
             fill="none"
-            stroke="#b8adb3"
+            stroke="var(--merchant-text-secondary)"
             strokeOpacity="0.6"
             strokeWidth="1.75"
             strokeDasharray="5 4"
@@ -307,7 +307,7 @@ export function MerchantSalesAreaChart({
           <path
             d={chart.linePath}
             fill="none"
-            stroke="#3bb77e"
+            stroke="var(--merchant-success)"
             strokeWidth="2.25"
             strokeLinecap="round"
           />
@@ -319,7 +319,8 @@ export function MerchantSalesAreaChart({
             y1={PAD_T}
             x2={activeCoord.x}
             y2={chart.bottomY}
-            stroke="rgba(95, 209, 154, 0.35)"
+            stroke="var(--merchant-primary-hover)"
+            strokeOpacity="0.35"
             strokeDasharray="3 3"
           />
         )}
@@ -333,8 +334,8 @@ export function MerchantSalesAreaChart({
                 cx={c.x}
                 cy={c.y}
                 r={isActive ? 4.5 : 2.25}
-                fill={isActive ? '#5fd19a' : '#3bb77e'}
-                stroke={isActive ? '#1d1a20' : 'none'}
+                fill="var(--merchant-success)"
+                stroke={isActive ? 'var(--merchant-surface)' : 'none'}
                 strokeWidth={isActive ? 2 : 0}
               />
               <circle
@@ -345,7 +346,7 @@ export function MerchantSalesAreaChart({
                 tabIndex={0}
                 role="button"
                 aria-label={label}
-                className="cursor-pointer outline-none focus-visible:stroke-[#5fd19a] focus-visible:stroke-2"
+                className="cursor-pointer outline-none focus-visible:stroke-[var(--merchant-primary-hover)] focus-visible:stroke-2"
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onMouseLeave={() => setHoveredIdx(null)}
                 onFocus={() => setHoveredIdx(idx)}
@@ -361,7 +362,7 @@ export function MerchantSalesAreaChart({
             x={tick.x}
             y={SVG_H - 8}
             textAnchor="middle"
-            fill="#b8adb3"
+            fill="var(--merchant-text-secondary)"
             fontSize="12"
           >
             {formatBucketDate(tick.point.date)}

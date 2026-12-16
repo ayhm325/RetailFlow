@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { BadgeCheck, Edit3, Plus, RefreshCw, Search, SearchX, Trash2, X } from 'lucide-react';
+import { BadgeCheck, Edit3, Package, Plus, RefreshCw, Search, SearchX, Trash2, X } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import type { MerchantBrandDto } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
@@ -270,46 +270,109 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {pagedBrands.map(brand => (
-                  <article key={brand.id} className="flex min-w-0 items-center gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 shadow-[var(--shadow-ambient)]">
-                    <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-border/60 bg-well">{brand.logoUrl ? <img src={brand.logoUrl} alt="" className="size-full object-contain p-2" /> : <BadgeCheck className="size-6 text-[var(--accent-ink)]" aria-hidden="true" />}</div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2"><strong className="truncate text-sm">{brand.name}</strong><Badge variant={brand.isActive ? 'success' : 'neutral'}>{brand.isActive ? (isAr ? 'نشطة' : 'Active') : (isAr ? 'معطلة' : 'Inactive')}</Badge></div>
-                      <p className="truncate font-mono text-xs text-muted-foreground"><bdi dir="ltr">/{brand.slug}</bdi></p>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
-                        <span>{formatNumber(brand.sortOrder, locale)} · {brand.description || (isAr ? 'لا يوجد وصف' : 'No description')}</span>
+                {pagedBrands.map(brand => {
+                  const productCount = brand.productCount ?? 0;
+                  const productCountLabel = isAr
+                    ? `${formatNumber(productCount, locale)} منتج`
+                    : `${formatNumber(productCount, locale)} products`;
+
+                  return (
+                    <article
+                      key={brand.id}
+                      className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 shadow-[var(--shadow-ambient)]"
+                    >
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-border/60 bg-well">
+                            {brand.logoUrl ? (
+                              <img src={brand.logoUrl} alt="" className="size-full object-contain p-1.5" />
+                            ) : (
+                              <BadgeCheck className="size-5 text-[var(--accent-ink)]" aria-hidden="true" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <strong className="truncate text-sm font-semibold text-foreground">
+                                {brand.name}
+                              </strong>
+                              <Badge variant={brand.isActive ? 'success' : 'neutral'}>
+                                {brand.isActive ? (isAr ? 'نشطة' : 'Active') : isAr ? 'معطلة' : 'Inactive'}
+                              </Badge>
+                            </div>
+                            <p className="truncate font-mono text-xs text-muted-foreground">
+                              <bdi dir="ltr">/{brand.slug}</bdi>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            specularProps={{ webgl: false }}
+                            aria-label={isAr ? `تعديل ${brand.name}` : `Edit ${brand.name}`}
+                            onClick={() => beginEdit(brand)}
+                          >
+                            <Edit3 className="size-4" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            specularProps={{ webgl: false }}
+                            aria-label={isAr ? `حذف ${brand.name}` : `Delete ${brand.name}`}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteTarget(brand);
+                            }}
+                          >
+                            <Trash2 className="size-4 text-destructive" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </div>
+
+                      <p className="line-clamp-1 text-xs text-muted-foreground">
+                        {brand.description || (isAr ? 'لا يوجد وصف' : 'No description')}
+                      </p>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs tabular-nums">
+                        <span className="text-muted-foreground">
+                          {isAr ? 'الترتيب:' : 'Order:'}{' '}
+                          <strong className="font-medium text-foreground">
+                            {formatNumber(brand.sortOrder, locale)}
+                          </strong>
+                        </span>
+
                         {onNavigate ? (
                           <button
                             type="button"
-                            className="underline hover:text-foreground"
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                              productCount > 0
+                                ? 'border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary-hover)] hover:border-[var(--merchant-primary)]'
+                                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
+                            }`}
                             onClick={() =>
                               onNavigate(`/s/${encodeURIComponent(slug)}/merchant/products?brandId=${encodeURIComponent(brand.id)}`)
                             }
                           >
-                            {isAr ? `${formatNumber(brand.productCount ?? 0, locale)} منتج` : `${formatNumber(brand.productCount ?? 0, locale)} products`}
+                            <Package className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>{productCountLabel}</span>
                           </button>
                         ) : (
-                          <span>{isAr ? `${formatNumber(brand.productCount ?? 0, locale)} منتج` : `${formatNumber(brand.productCount ?? 0, locale)} products`}</span>
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                              productCount > 0
+                                ? 'border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary-hover)]'
+                                : 'border-border bg-secondary text-muted-foreground'
+                            }`}
+                          >
+                            <Package className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>{productCountLabel}</span>
+                          </span>
                         )}
                       </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button variant="ghost" size="icon" specularProps={{ webgl: false }} aria-label={isAr ? `تعديل ${brand.name}` : `Edit ${brand.name}`} onClick={() => beginEdit(brand)}><Edit3 className="size-4" aria-hidden="true" /></Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        specularProps={{ webgl: false }}
-                        aria-label={isAr ? `حذف ${brand.name}` : `Delete ${brand.name}`}
-                        onClick={() => {
-                          setDeleteError(null);
-                          setDeleteTarget(brand);
-                        }}
-                      >
-                        <Trash2 className="size-4 text-destructive" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
 
               {totalPages > 1 && (

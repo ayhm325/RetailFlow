@@ -135,14 +135,14 @@ export function MerchantOverviewSection({
   ) => {
     if (compareMode === 'none') {
       return (
-        <span className="inline-flex items-center rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
           {isAr ? 'بدون مقارنة' : 'No comparison'}
         </span>
       );
     }
     if (!hasBaseline || trendPercent === null || trendPercent === undefined) {
       return (
-        <span className="inline-flex items-center rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
           {isAr ? 'لا يوجد أساس سابق' : 'No prior baseline'}
         </span>
       );
@@ -190,13 +190,13 @@ export function MerchantOverviewSection({
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#5b2839] bg-[#351923] px-2.5 py-0.5 text-[11px] font-semibold text-[#f2b3c1]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary-hover)]">
                   <TrendingUp className="size-3" aria-hidden="true" />
                   {isAr ? 'مركز قيادة التاجر' : 'Merchant Command Center'}
                 </span>
                 {store && (
                   <>
-                    <Badge variant="outline" className="border-[#383039] bg-[#242027] text-foreground">
+                    <Badge variant="outline" className="border-border bg-secondary text-foreground">
                       {store.storeType === StoreType.Physical
                         ? isAr
                           ? 'متجر فعلي وإلكتروني'
@@ -219,7 +219,7 @@ export function MerchantOverviewSection({
                 )}
               </div>
 
-              <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-white">
+              <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground">
                 {isAr ? `مرحباً، ${store?.storeName ?? slug}` : `Welcome, ${store?.storeName ?? slug}`}
               </h1>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -246,7 +246,7 @@ export function MerchantOverviewSection({
               <div
                 role="group"
                 aria-label={isAr ? 'المقارنة' : 'Comparison'}
-                className="inline-flex rounded-[var(--radius-control)] border border-[#383039] bg-[#151317] p-1"
+                className="inline-flex rounded-[var(--radius-control)] border border-border bg-background p-1"
               >
                 <button
                   type="button"
@@ -254,7 +254,7 @@ export function MerchantOverviewSection({
                   aria-pressed={compareMode === 'previous_period'}
                   className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                     compareMode === 'previous_period'
-                      ? 'bg-[#242027] text-white'
+                      ? 'bg-secondary text-secondary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -266,7 +266,7 @@ export function MerchantOverviewSection({
                   aria-pressed={compareMode === 'none'}
                   className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                     compareMode === 'none'
-                      ? 'bg-[#242027] text-white'
+                      ? 'bg-secondary text-secondary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -285,7 +285,7 @@ export function MerchantOverviewSection({
             <div
               role="group"
               aria-label={isAr ? 'الفترة الزمنية' : 'Date range preset'}
-              className="inline-flex flex-wrap rounded-[var(--radius-control)] border border-[#383039] bg-[#151317] p-1"
+              className="inline-flex flex-wrap rounded-[var(--radius-control)] border border-border bg-background p-1"
             >
               {presets.map(item => {
                 const active = preset === item.id;
@@ -297,7 +297,7 @@ export function MerchantOverviewSection({
                     aria-pressed={active}
                     className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                       active
-                        ? 'bg-[#a92f4b] text-white'
+                        ? 'bg-primary text-primary-foreground'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -344,7 +344,7 @@ export function MerchantOverviewSection({
       {/* 2. Four Primary Sales KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* KPI 1: Confirmed Product Sales */}
-        <Card className="rf-kpi-card rf-kpi-card--crimson" data-testid="kpi-sales-card">
+        <Card className="rf-kpi-card rf-kpi-card--featured" data-testid="kpi-sales-card">
           <CardContent className="flex items-start justify-between gap-3 p-5">
             <div className="space-y-2">
               <div className="flex items-center gap-1.5">
@@ -388,7 +388,7 @@ export function MerchantOverviewSection({
                 )}
               </div>
             </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[#5b2839] bg-[#351923] text-[#e58399]">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary-hover)]">
               <Wallet className="size-5" aria-hidden="true" />
             </span>
           </CardContent>
@@ -404,7 +404,7 @@ export function MerchantOverviewSection({
               {summarySlice.loading && !summary ? (
                 <Skeleton className="h-8 w-20" />
               ) : (
-                <p data-testid="kpi-orders-value" className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-white tabular-nums">
+                <p data-testid="kpi-orders-value" className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
                   {formatNumber(kpis?.confirmedOrders ?? summary?.periodMetrics.periodOrdersCount ?? 0, locale)}
                 </p>
               )}
@@ -415,7 +415,7 @@ export function MerchantOverviewSection({
                 )}
               </div>
             </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[#383039] bg-[#242027] text-[#e58399]">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-secondary text-primary">
               <ShoppingCart className="size-5" aria-hidden="true" />
             </span>
           </CardContent>
@@ -431,7 +431,7 @@ export function MerchantOverviewSection({
               {summarySlice.loading && !summary ? (
                 <Skeleton className="h-8 w-24" />
               ) : (
-                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-white tabular-nums">
+                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
                   <bdi dir="ltr">
                     {formatMoneyAmount(kpis?.averageOrderValue ?? 0, locale, currencyCode)}{' '}
                     <span className="text-sm font-semibold text-muted-foreground">{currencyCode}</span>
@@ -442,7 +442,7 @@ export function MerchantOverviewSection({
                 {renderTrendBadge(kpis?.averageOrderValueTrendPercent, kpis?.hasAovBaseline)}
               </div>
             </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[#383039] bg-[#242027] text-[#f0be63]">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-secondary text-[var(--merchant-accent-gold)]">
               <ShoppingBag className="size-5" aria-hidden="true" />
             </span>
           </CardContent>
@@ -458,7 +458,7 @@ export function MerchantOverviewSection({
               {summarySlice.loading && !summary ? (
                 <Skeleton className="h-8 w-20" />
               ) : (
-                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-white tabular-nums">
+                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
                   {formatNumber(kpis?.unitsInConfirmedOrders ?? 0, locale)}
                 </p>
               )}
@@ -466,7 +466,7 @@ export function MerchantOverviewSection({
                 {renderTrendBadge(kpis?.unitsTrendPercent, kpis?.hasUnitsBaseline)}
               </div>
             </div>
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[#383039] bg-[#242027] text-[#82bff0]">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border bg-secondary text-[var(--merchant-info)]">
               <Package className="size-5" aria-hidden="true" />
             </span>
           </CardContent>
@@ -490,7 +490,7 @@ export function MerchantOverviewSection({
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-lg">
-              <TrendingUp className="size-4 text-[#5fd19a]" aria-hidden="true" />
+              <TrendingUp className="size-4 text-[var(--merchant-success)]" aria-hidden="true" />
               <span>{isAr ? 'أداء المبيعات والطلبات' : 'Sales Performance'}</span>
             </CardTitle>
             <CardDescription className="text-[13px]">
@@ -549,7 +549,7 @@ export function MerchantOverviewSection({
         <Card data-testid="cod-snapshot-card">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Banknote className="size-4 text-[#f0be63]" aria-hidden="true" />
+              <Banknote className="size-4 text-[var(--merchant-accent-gold)]" aria-hidden="true" />
               <span>{isAr ? 'لقطة الدفع عند الاستلام (COD) — تشغيلي' : 'COD Operational Snapshot'}</span>
             </CardTitle>
             <CardDescription className="text-xs">
@@ -563,7 +563,7 @@ export function MerchantOverviewSection({
               <p className="text-[11px] text-muted-foreground">
                 {isAr ? 'ذمم COD للطلبات المؤكدة غير المحصلة' : 'Confirmed Unpaid COD Exposure'}
               </p>
-              <p className="mt-1 text-base font-bold text-[#f0be63] tabular-nums">
+              <p className="mt-1 text-base font-bold text-[var(--merchant-accent-gold)] tabular-nums">
                 <bdi dir="ltr">{formatMoneyAmount(summary.codSnapshot.confirmedUnpaidCodExposure, locale, currencyCode)} {currencyCode}</bdi>
               </p>
             </div>
@@ -573,7 +573,7 @@ export function MerchantOverviewSection({
                   ? `مسلّم/مستلم بانتظار التحصيل (${formatNumber(summary.codSnapshot.awaitingCodOrderCount, locale)})`
                   : `Delivered/Picked Up Awaiting COD (${formatNumber(summary.codSnapshot.awaitingCodOrderCount, locale)})`}
               </p>
-              <p className="mt-1 text-base font-bold text-amber-300 tabular-nums">
+              <p className="mt-1 text-base font-bold text-[var(--merchant-warning)] tabular-nums">
                 <bdi dir="ltr">{formatMoneyAmount(summary.codSnapshot.awaitingCodOrderTotal, locale, currencyCode)} {currencyCode}</bdi>
               </p>
             </div>
@@ -583,7 +583,7 @@ export function MerchantOverviewSection({
                   ? `COD محصّل (${formatNumber(summary.codSnapshot.collectedOrderCount, locale)} طلب)`
                   : `COD Collected (${formatNumber(summary.codSnapshot.collectedOrderCount, locale)} orders)`}
               </p>
-              <p className="mt-1 text-base font-bold text-emerald-300 tabular-nums">
+              <p className="mt-1 text-base font-bold text-[var(--merchant-success)] tabular-nums">
                 <bdi dir="ltr">{formatMoneyAmount(summary.codSnapshot.collectedTotal, locale, currencyCode)} {currencyCode}</bdi>
               </p>
             </div>
@@ -603,120 +603,12 @@ export function MerchantOverviewSection({
         />
       )}
 
-      {/* 8. Top Performing Products & 9. Recent Orders */}
+      {/* 6. Recent Orders & Top Performing Products */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-5" data-testid="top-products-card">
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Trophy className="size-4 text-[#f0be63]" aria-hidden="true" />
-                <span>{isAr ? 'المنتجات الأفضل أداءً' : 'Top Performing Products'}</span>
-              </CardTitle>
-              <div
-                role="group"
-                aria-label={isAr ? 'ترتيب المنتجات' : 'Rank products by'}
-                className="inline-flex rounded-[var(--radius-control)] border border-[#383039] bg-[#151317] p-0.5 text-[11px]"
-              >
-                <button
-                  type="button"
-                  onClick={() => setTopProductsSort('units')}
-                  aria-pressed={topProductsSort === 'units'}
-                  className={`rounded px-2 py-1 font-semibold ${
-                    topProductsSort === 'units' ? 'bg-[#a92f4b] text-white' : 'text-muted-foreground'
-                  }`}
-                >
-                  {isAr ? 'حسب الوحدات' : 'By Units'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTopProductsSort('value')}
-                  aria-pressed={topProductsSort === 'value'}
-                  className={`rounded px-2 py-1 font-semibold ${
-                    topProductsSort === 'value' ? 'bg-[#a92f4b] text-white' : 'text-muted-foreground'
-                  }`}
-                >
-                  {isAr ? 'حسب القيمة' : 'By Value'}
-                </button>
-              </div>
-            </div>
-            <CardDescription className="text-xs">
-              {isAr
-                ? 'ضمن الطلبات المؤكدة والمكتملة خلال الفترة المحددة.'
-                : 'Within Confirmed & Completed orders for the selected date range.'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {summarySlice.loading && !summary && productsSlice.loading ? (
-              <Skeleton className="h-40 w-full" />
-            ) : (summary?.topProducts.length ?? 0) > 0 ? (
-              <ul className="divide-y divide-white/5 text-sm">
-                {summary!.topProducts.map(item => (
-                  <li
-                    key={`${item.productId}-${item.sku ?? ''}`}
-                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {item.primaryImageUrl ? (
-                        <img
-                          src={item.primaryImageUrl}
-                          alt={item.productName}
-                          className="size-10 shrink-0 rounded-lg border border-white/10 object-cover"
-                        />
-                      ) : (
-                        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-well text-muted-foreground">
-                          <Package className="size-4" aria-hidden="true" />
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate font-semibold text-foreground">
-                            <bdi dir="auto">{item.productName}</bdi>
-                          </p>
-                          {item.isArchived && (
-                            <Badge variant="neutral">{isAr ? 'مؤرشف' : 'Archived'}</Badge>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                          {item.sku ? <><bdi dir="ltr" className="font-mono">{item.sku}</bdi> • </> : null}
-                          {formatNumber(item.unitsSold, locale)} {isAr ? 'وحدة مؤكدة' : 'units in confirmed orders'}
-                          {' • '}
-                          {isAr ? 'المتاح:' : 'Avail:'} {formatNumber(item.availableStock ?? 0, locale)}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="shrink-0 font-mono text-xs font-semibold text-emerald-300">
-                      <bdi dir="ltr">{formatMoneyAmount(item.revenue, locale, currencyCode)} {currencyCode}</bdi>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <MerchantEmptyState
-                icon={Package}
-                title={isAr ? 'لا توجد مبيعات مؤكدة في هذه الفترة.' : 'No confirmed product orders in this period.'}
-                description={
-                  isAr
-                    ? 'ستظهر المنتجات الأعلى أداءً عند تأكيد الطلبات ضمن النطاق الزمني.'
-                    : 'Top performing products will appear once orders are confirmed in this range.'
-                }
-              />
-            )}
-            <Button
-              size="sm"
-              variant="ghost"
-              className="w-full justify-between text-xs text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
-              onClick={() => onNavigate(`${base}/products`)}
-            >
-              <span>{isAr ? 'عرض جميع المنتجات' : 'View all products'}</span>
-              <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
-            </Button>
-          </CardContent>
-        </Card>
-
         <Card className="lg:col-span-7" data-testid="recent-orders-card">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-lg">
-              <ShoppingCart className="size-4 text-[#e58399]" aria-hidden="true" />
+              <ShoppingCart className="size-4 text-primary" aria-hidden="true" />
               <span>{isAr ? 'أحدث الطلبات' : 'Recent Orders'}</span>
             </CardTitle>
             <CardDescription className="text-xs">
@@ -807,10 +699,118 @@ export function MerchantOverviewSection({
             <Button
               size="sm"
               variant="ghost"
-              className="w-full justify-between text-xs text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
+              className="w-full justify-between text-xs text-primary hover:bg-[var(--merchant-primary-soft)] hover:text-[var(--merchant-primary-hover)]"
               onClick={() => onNavigate(`${base}/orders`)}
             >
               <span>{isAr ? 'عرض جميع الطلبات' : 'View all orders'}</span>
+              <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-5" data-testid="top-products-card">
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Trophy className="size-4 text-[var(--merchant-accent-gold)]" aria-hidden="true" />
+                <span>{isAr ? 'المنتجات الأفضل أداءً' : 'Top Performing Products'}</span>
+              </CardTitle>
+              <div
+                role="group"
+                aria-label={isAr ? 'ترتيب المنتجات' : 'Rank products by'}
+                className="inline-flex rounded-[var(--radius-control)] border border-border bg-background p-0.5 text-[11px]"
+              >
+                <button
+                  type="button"
+                  onClick={() => setTopProductsSort('units')}
+                  aria-pressed={topProductsSort === 'units'}
+                  className={`rounded px-2 py-1 font-semibold ${
+                    topProductsSort === 'units' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                  }`}
+                >
+                  {isAr ? 'حسب الوحدات' : 'By Units'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTopProductsSort('value')}
+                  aria-pressed={topProductsSort === 'value'}
+                  className={`rounded px-2 py-1 font-semibold ${
+                    topProductsSort === 'value' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                  }`}
+                >
+                  {isAr ? 'حسب القيمة' : 'By Value'}
+                </button>
+              </div>
+            </div>
+            <CardDescription className="text-xs">
+              {isAr
+                ? 'ضمن الطلبات المؤكدة والمكتملة خلال الفترة المحددة.'
+                : 'Within Confirmed & Completed orders for the selected date range.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {summarySlice.loading && !summary && productsSlice.loading ? (
+              <Skeleton className="h-40 w-full" />
+            ) : (summary?.topProducts.length ?? 0) > 0 ? (
+              <ul className="divide-y divide-border text-sm">
+                {summary!.topProducts.map(item => (
+                  <li
+                    key={`${item.productId}-${item.sku ?? ''}`}
+                    className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {item.primaryImageUrl ? (
+                        <img
+                          src={item.primaryImageUrl}
+                          alt={item.productName}
+                          className="size-10 shrink-0 rounded-lg border border-border object-cover"
+                        />
+                      ) : (
+                        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-well text-muted-foreground">
+                          <Package className="size-4" aria-hidden="true" />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-semibold text-foreground">
+                            <bdi dir="auto">{item.productName}</bdi>
+                          </p>
+                          {item.isArchived && (
+                            <Badge variant="neutral">{isAr ? 'مؤرشف' : 'Archived'}</Badge>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          {item.sku ? <><bdi dir="ltr" className="font-mono">{item.sku}</bdi> • </> : null}
+                          {formatNumber(item.unitsSold, locale)} {isAr ? 'وحدة مؤكدة' : 'units in confirmed orders'}
+                          {' • '}
+                          {isAr ? 'المتاح:' : 'Avail:'} {formatNumber(item.availableStock ?? 0, locale)}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono text-xs font-semibold text-[var(--merchant-success)]">
+                      <bdi dir="ltr">{formatMoneyAmount(item.revenue, locale, currencyCode)} {currencyCode}</bdi>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <MerchantEmptyState
+                icon={Package}
+                title={isAr ? 'لا توجد مبيعات مؤكدة في هذه الفترة.' : 'No confirmed product orders in this period.'}
+                description={
+                  isAr
+                    ? 'ستظهر المنتجات الأعلى أداءً عند تأكيد الطلبات ضمن النطاق الزمني.'
+                    : 'Top performing products will appear once orders are confirmed in this range.'
+                }
+              />
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="w-full justify-between text-xs text-primary hover:bg-[var(--merchant-primary-soft)] hover:text-[var(--merchant-primary-hover)]"
+              onClick={() => onNavigate(`${base}/products`)}
+            >
+              <span>{isAr ? 'عرض جميع المنتجات' : 'View all products'}</span>
               <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
             </Button>
           </CardContent>

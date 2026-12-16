@@ -43,7 +43,7 @@ export function MerchantPageHeader({
             {eyebrow && (
               <p
                 className={cn(
-                  'text-xs font-semibold text-[var(--accent-ink,#8f5936)]',
+                  'text-xs font-semibold text-[var(--accent-ink)]',
                   !isAr && 'tracking-wider uppercase'
                 )}
               >

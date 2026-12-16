@@ -86,7 +86,7 @@ export function MerchantActionCenterCard({
     <Card data-testid="action-center-card">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-lg">
-          <ClipboardList className="size-4 text-[#e58399]" aria-hidden="true" />
+          <ClipboardList className="size-4 text-primary" aria-hidden="true" />
           <span>{isAr ? 'مركز الإجراءات التشغيلية' : 'Action Center'}</span>
         </CardTitle>
         <CardDescription className="text-[13px]">
@@ -101,8 +101,8 @@ export function MerchantActionCenterCard({
             {isAr ? 'جارٍ فحص حالة العمليات...' : 'Checking store operational queues...'}
           </p>
         ) : items.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-emerald-500/20 bg-emerald-500/5 p-4 text-xs text-emerald-300">
-            <CheckCircle2 className="size-5 shrink-0 text-emerald-400" aria-hidden="true" />
+          <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--merchant-success)] bg-[var(--merchant-success-soft)] p-4 text-xs text-[var(--merchant-success)]">
+            <CheckCircle2 className="size-5 shrink-0 text-[var(--merchant-success)]" aria-hidden="true" />
             <p>
               {isAr
                 ? 'لا توجد مهام تشغيلية معلقة أو تنبيهات مخزون عبر المتجر حالياً.'
@@ -121,7 +121,7 @@ export function MerchantActionCenterCard({
               return (
                 <li
                   key={item.id}
-                  className="flex flex-col justify-between gap-2.5 rounded-[var(--radius-control)] border border-white/10 bg-well/60 p-3 text-xs"
+                  className="flex flex-col justify-between gap-2.5 rounded-[var(--radius-control)] border border-border bg-well/60 p-3 text-xs"
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -144,7 +144,7 @@ export function MerchantActionCenterCard({
                       {item.outstandingAmount !== null && item.outstandingAmount > 0 && (
                         <span>
                           {isAr ? 'المبلغ المستحق:' : 'Outstanding:'}{' '}
-                          <bdi dir="ltr" className="font-mono text-[#f0be63]">
+                          <bdi dir="ltr" className="font-mono text-[var(--merchant-accent-gold)]">
                             {formatMoneyAmount(item.outstandingAmount, locale, currencyCode)} {currencyCode}
                           </bdi>
                         </span>
@@ -155,7 +155,7 @@ export function MerchantActionCenterCard({
                         </span>
                       )}
                       {item.requiresAddressCorrection && (
-                        <span className="text-rose-300">
+                        <span className="text-[var(--merchant-danger)]">
                           {isAr ? 'يتطلب تصحيح العنوان' : 'Address correction required'}
                         </span>
                       )}

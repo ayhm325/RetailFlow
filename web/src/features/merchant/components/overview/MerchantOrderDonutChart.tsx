@@ -49,7 +49,8 @@ export function MerchantOrderDonutChart({
             cy={SIZE / 2}
             r={RADIUS}
             fill="transparent"
-            stroke="rgba(255,255,255,0.07)"
+            stroke="var(--merchant-border)"
+            strokeOpacity="0.55"
             strokeWidth={STROKE}
           />
           {denom > 0 &&
@@ -95,7 +96,7 @@ export function MerchantOrderDonutChart({
               <button
                 type="button"
                 onClick={() => onSelectSegment?.(seg)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-start transition-colors hover:bg-white/5"
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-start transition-colors hover:bg-accent/10"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span

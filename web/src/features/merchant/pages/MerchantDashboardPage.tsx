@@ -1,6 +1,7 @@
 import {
   ArrowUpRight,
   BadgeCheck,
+  ChevronRight,
   FolderTree,
   History,
   Home,
@@ -228,12 +229,14 @@ export function MerchantDashboardPage({
   const navItems: MerchantNavItem[] = [
     {
       id: 'overview',
+      sectionLabel: isAr ? 'مساحة العمل' : 'Workspace',
       label: isAr ? 'نظرة عامة' : 'Overview',
       href: `${base}/overview`,
       icon: Home,
     },
     {
       id: 'orders',
+      sectionLabel: isAr ? 'العمليات' : 'Operations',
       label: isAr ? 'الطلبات' : 'Orders',
       href: `${base}/orders`,
       icon: ShoppingCart,
@@ -246,6 +249,7 @@ export function MerchantDashboardPage({
     },
     {
       id: 'products',
+      sectionLabel: isAr ? 'الكتالوج والمخزون' : 'Catalog & Stock',
       label: isAr ? 'المنتجات' : 'Products',
       href: `${base}/products`,
       icon: Package,
@@ -270,6 +274,7 @@ export function MerchantDashboardPage({
     },
     {
       id: 'zones',
+      sectionLabel: isAr ? 'التوصيل والإعدادات' : 'Fulfillment & Store',
       label: isAr ? 'مناطق التوصيل' : 'Delivery Zones',
       href: `${base}/zones`,
       icon: MapPin,
@@ -281,6 +286,8 @@ export function MerchantDashboardPage({
       icon: Settings,
     },
   ];
+
+  const activeNavItem = navItems.find(item => item.id === activeSection) ?? navItems[0];
 
   return (
     <Direction.Provider dir={isAr ? 'rtl' : 'ltr'}>
@@ -302,7 +309,7 @@ export function MerchantDashboardPage({
         }}
         footerCard={
           <div className="rf-sidebar-promo space-y-2.5 text-start">
-            <div className="flex items-center gap-2 text-amber-300">
+            <div className="flex items-center gap-2 text-[var(--merchant-warning)]">
               <Sparkles className="size-4 shrink-0" aria-hidden="true" />
               <span className="text-xs font-bold tracking-wide">
                 {isAr ? 'واجهة المتجر المباشرة' : 'Live Storefront'}
@@ -327,6 +334,36 @@ export function MerchantDashboardPage({
       />
 
       <main className="rf-merchant-main min-w-0 flex-1 space-y-4">
+        <nav
+          aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
+          className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+        >
+          <a
+            href={`/s/${encodeURIComponent(slug)}`}
+            onClick={e => {
+              e.preventDefault();
+              onNavigate(`/s/${encodeURIComponent(slug)}`);
+            }}
+            className="hover:text-foreground transition-colors"
+          >
+            <bdi dir="auto">{storeDisplayName}</bdi>
+          </a>
+          <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
+          <a
+            href={`${base}/overview`}
+            onClick={e => {
+              e.preventDefault();
+              onNavigate(`${base}/overview`);
+            }}
+            className="hover:text-foreground transition-colors"
+          >
+            {isAr ? 'لوحة التاجر' : 'Merchant'}
+          </a>
+          <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
+          <span className="font-semibold text-foreground" aria-current="location">
+            {activeNavItem.label}
+          </span>
+        </nav>
         {activeSection === 'overview' && (
           <MerchantOverviewSection
             key={`overview:${slug}`}
