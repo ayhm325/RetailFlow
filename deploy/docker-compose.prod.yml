@@ -16,8 +16,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: https://+:8443
       AllowedHosts: ${RETAILFLOW_ALLOWED_HOSTS}
-      RETAILFLOW_CONNECTION: Server=sqlserver,1433;Database=RetailFlowProduct;User Id=sa;Password=${SQL_SA_PASSWORD};Encrypt=True;TrustServerCertificate=False
-      ConnectionStrings__RetailFlow: Server=sqlserver,1433;Database=RetailFlowProduct;User Id=sa;Password=${SQL_SA_PASSWORD};Encrypt=True;TrustServerCertificate=False
+      RETAILFLOW_CONNECTION: Server=sqlserver,1433;Database=RetailFlowProduct;User Id=${SQL_RUNTIME_USER:-retailflow_app};Password=${SQL_RUNTIME_PASSWORD};Encrypt=True;TrustServerCertificate=False
+      ConnectionStrings__RetailFlow: Server=sqlserver,1433;Database=RetailFlowProduct;User Id=${SQL_RUNTIME_USER:-retailflow_app};Password=${SQL_RUNTIME_PASSWORD};Encrypt=True;TrustServerCertificate=False
       ASPNETCORE_Kestrel__Certificates__Default__Path: /certs/tls.pfx
       ASPNETCORE_Kestrel__Certificates__Default__Password: ${TLS_CERT_PASSWORD}
       DataProtection__CertificatePath: /certs/dataprotection.pfx
