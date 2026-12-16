@@ -42,14 +42,16 @@ while [ "$attempt" -le "$MAX_PULL_ATTEMPTS" ]; do
   echo "Pulling Redis image (attempt ${attempt}/${MAX_PULL_ATTEMPTS}): $REDIS_IMAGE"
   pull_log="$(mktemp)"
 
-  if docker pull "$REDIS_IMAGE" >"$pull_log" 2>&1; then
+  pull_exit=0
+  docker pull "$REDIS_IMAGE" >"$pull_log" 2>&1 || pull_exit=$?
+
+  if [ "$pull_exit" -eq 0 ]; then
     cat "$pull_log"
     rm -f "$pull_log"
     pull_succeeded=true
     break
   fi
 
-  pull_exit=$?
   err_output="$(cat "$pull_log")"
   rm -f "$pull_log"
 
