@@ -1,0 +1,86 @@
+using System.Diagnostics.Metrics;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using RetailFlow.Api.Hosting;
+
+namespace RetailFlow.Api.IntegrationTests;
+
+public sealed class ObservabilityHardeningTests
+{
+    private sealed class FakeHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "RetailFlow.Api";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    [Fact]
+    public void ObservabilityValidator_RejectsHttpOtlpEndpoint_InProduction_WithoutExplicitOptIn()
+    {
+        var validator = new ObservabilityOptionsValidator(new FakeHostEnvironment(Environments.Production));
+        var result = validator.Validate(Options.DefaultName, new ObservabilityOptions
+        {
+            OtlpEndpoint = "http://collector.internal:4317",
+            AllowInsecureCollector = false
+        });
+
+        Assert.True(result.Failed);
+        Assert.Contains("HTTPS", result.FailureMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ObservabilityValidator_AllowsHttpsOtlpEndpoint_AndSidecarOptIn_InProduction()
+    {
+        var validator = new ObservabilityOptionsValidator(new FakeHostEnvironment(Environments.Production));
+
+        var httpsResult = validator.Validate(Options.DefaultName, new ObservabilityOptions
+        {
+            OtlpEndpoint = "https://otel.example.com:4317"
+        });
+        Assert.True(httpsResult.Succeeded);
+
+        var sidecarResult = validator.Validate(Options.DefaultName, new ObservabilityOptions
+        {
+            OtlpEndpoint = "http://otel-collector:4317",
+            AllowInsecureCollector = true
+        });
+        Assert.True(sidecarResult.Succeeded);
+    }
+
+    [Fact]
+    public void RetailFlowTelemetry_RecordsSecurityCountersAndRedactsSensitiveKeys()
+    {
+        var recorded = new List<string>();
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, meterListener) =>
+            {
+                if (instrument.Meter.Name == RetailFlowTelemetry.SecurityMeter.Name)
+                {
+                    meterListener.EnableMeasurementEvents(instrument);
+                }
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
+        {
+            recorded.Add($"{instrument.Name}:{value}");
+        });
+        listener.Start();
+
+        RetailFlowTelemetry.AuthFailures.Add(1);
+        RetailFlowTelemetry.CsrfRejections.Add(1);
+        RetailFlowTelemetry.RateLimitRejections.Add(1);
+        RetailFlowTelemetry.EmailDeliveryFailures.Add(1);
+
+        Assert.Contains("retailflow.auth.failures:1", recorded);
+        Assert.Contains("retailflow.csrf.rejections:1", recorded);
+        Assert.Contains("retailflow.ratelimit.rejections:1", recorded);
+        Assert.Contains("retailflow.email.delivery_failures:1", recorded);
+
+        Assert.Equal("[REDACTED]", RetailFlowTelemetry.RedactValue("password", "secret123"));
+        Assert.Equal("[REDACTED]", RetailFlowTelemetry.RedactValue("token", "abc"));
+        Assert.Equal("msg-42", RetailFlowTelemetry.RedactValue("messageId", "msg-42"));
+    }
+}
