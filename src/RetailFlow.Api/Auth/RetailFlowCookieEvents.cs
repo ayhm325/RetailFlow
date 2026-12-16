@@ -125,8 +125,7 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
         }
 
         var originalPrincipalHadMfa =
-            string.Equals(context.Principal!.FindFirstValue("amr"), "mfa", StringComparison.Ordinal) ||
-            string.Equals(context.Principal!.FindFirstValue("mfa_enrolled"), "true", StringComparison.Ordinal);
+            string.Equals(context.Principal!.FindFirstValue("amr"), "mfa", StringComparison.Ordinal);
 
         await SecurityStampValidator.ValidatePrincipalAsync(context);
         if (context.Principal is null)
