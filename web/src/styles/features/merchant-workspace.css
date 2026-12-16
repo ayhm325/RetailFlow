@@ -35,7 +35,7 @@ body:has(.rf-merchant-shell) :is(
   --merchant-success-soft: #193b2e;
   --merchant-warning: #d5a441;
   --merchant-warning-soft: #40351f;
-  --merchant-danger: #e16c6c;
+  --merchant-danger: #e87676;
   --merchant-danger-soft: #2b1717;
   --merchant-info: #82b3cf;
   --merchant-info-soft: #243743;
@@ -398,6 +398,12 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] select {
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] select option {
   background-color: var(--merchant-surface);
   color: var(--merchant-text-primary);
+}
+
+.rf-merchant-shell .text-destructive,
+.rf-merchant-portal .text-destructive,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] .text-destructive {
+  color: var(--merchant-danger);
 }
 
 /* Outline & Secondary Buttons inside Dark Merchant Shell */
