@@ -47,6 +47,7 @@ dotnet user-secrets set "Email:Provider" "Smtp" --project .\src\RetailFlow.Api\R
 | `Email__FromAddress` | عنوان المرسل الذي وثقته في Brevo |
 | `Email__FromName` | `RetailFlow` |
 | `Email__PublicBaseUrl` | عنوان HTTPS العام الذي يخدم واجهة RetailFlow |
+| `Email__BrevoWebhookSecret` | سر التحقق (`Bearer Token`) لنقطة `POST /api/webhooks/email/brevo` |
 | `Email__TimeoutSeconds` | `15` (اختياري؛ الافتراضي `15`) |
 
 عند `Email:Provider=Brevo` لا تحتاج إلى `SmtpHost` أو `SmtpUsername` أو `SmtpPassword`. سيفشل التطبيق عند Startup خارج Development إذا غاب API Key أو عنوان المرسل أو رابط HTTPS العام، ما دام `Email:RequireConfiguredInProduction=true`.
@@ -62,11 +63,13 @@ dotnet user-secrets set "Email:Provider" "Smtp" --project .\src\RetailFlow.Api\R
 
 حالة `Completed` في `EmailOutbox` تعني أن Brevo قبل طلب الإرسال بنجاح، ولا تعني وحدها أن الرسالة وصلت إلى Inbox. افحص سجلات Brevo وصندوق Spam عند اختبار التسليم.
 
-## 5. ما الذي لا يشمله هذا التكامل بعد؟
+## 5. معالجة الارتداد والشكاوى (`Webhook & Suppression`) وما بقي تشغيلياً
 
-- Webhook موثّق لأحداث `Delivered` و`Bounced` و`Complained`.
-- مزامنة Suppression List ومنع الإرسال لعناوين الارتداد الصلب أو الشكاوى.
-- لوحات مراقبة مستقلة لحصة Brevo وسمعة النطاق.
+- **منفذ في الكود:** نقطة `POST /api/webhooks/email/brevo` (محمية بـ `Authorization: Bearer <Email:BrevoWebhookSecret>` ومقارنة ثابتة الزمن)، وجدول `dbo.EmailSuppressions` (بصمات `HMAC-SHA256` بلا PII خام)، وفحص `IEmailSuppressionStore` قبل الإرسال في `BrevoEmailSender` لأحداث `hard_bounce` و`spam` و`blocked` و`unsubscribed`.
+- **متبقي تشغيلياً عند التفعيل الإنتاجي:**
+  - تسجيل رابط الـ Webhook في لوحة Brevo مع تفعيل `Bearer Token` وحصر نطاقات IP (`1.179.112.0/20` و`172.246.240.0/20`) في WAF/Reverse Proxy.
+  - لوحات مراقبة مستقلة لحصة Brevo وسمعة النطاق (`retailflow.email.delivery_failures`).
+  - إعداد سجلات DNS (`SPF`, `DKIM`, `DMARC`) على النطاق الإنتاجي.
 
 يبقى `EmailOutbox` هو المسؤول عن الجدولة وإعادة المحاولة وDead Letter. لا تضف إرسالاً مباشراً من Controllers أو Endpoints.
 

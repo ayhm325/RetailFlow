@@ -38,9 +38,7 @@ RetailFlow already persists password-reset, email-confirmation, security-notific
 
 This decision does **not** mark the entire email-delivery lifecycle as production-complete. The following remain separate work:
 
-- Authenticated Brevo event webhooks for delivered, hard/soft bounce, complaint, blocked, and deferred events.
-- Idempotent webhook processing and mapping provider events to outbox/provider delivery state.
-- Suppression-list synchronization and prevention of sends to hard-bounced or complaining recipients.
+- Authenticated Brevo event webhooks for `hard_bounce`, `spam`, `blocked`, and `unsubscribed` + durable `dbo.EmailSuppressions` (`HMAC-SHA256`) are implemented in the follow-up addendum [ADR-011-Brevo-Transactional-Email-and-Suppression-Webhook.md](./ADR-011-Brevo-Transactional-Email-and-Suppression-Webhook.md) (`Proposed`); production webhook URL registration, WAF IP allowlist (`1.179.112.0/20`, `172.246.240.0/20`), and secret provisioning remain operational activation steps.
 - Operational dashboards/alerts for quota consumption, provider health, sender reputation, and dead-letter growth.
 - Final legal/privacy review of the provider's data-processing terms, sub-processors, processing locations, international transfers, retention, and Jordanian PDPL obligations.
 - Production DNS work: SPF, DKIM, and DMARC using the exact records generated for the verified sending domain.

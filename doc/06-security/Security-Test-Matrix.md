@@ -12,6 +12,7 @@
   - `CookieSecurityHardeningTests` + `ResponseCachingSecurityTests`: `10/10` Passed (includes `Clear-Site-Data: "cookies", "storage"` on logout).
   - `OwaspApiSecurityIntegrationTests` + `RedisHttpPartitionRateLimit_FailsClosedWhenDisconnected`: `14/14` Passed.
   - `BrevoEmailIntegrationTests` + `F06EmailOutboxTests` + `D03D04EmailConfirmationAndEnumerationTests`: `27/27` Passed (Brevo API v3 payload, Bearer webhook `503`/`401`/`200` idempotent suppression, `dbo.EmailSuppressions`, and `EmailSettingsValidator`).
+  - Frontend Auth UI (`web/src/features/auth/components/Login.test.tsx`): `9/9` Passed + `npm run typecheck` + `npm run lint` (resend email confirmation UI and localized non-enumerating auth errors).
   - *Note:* `AuthorizationAndTenantIsolationTests` (`4` tests) and `MerchantMfaEndToEndTests` (`1` test) require a SQL Server TLS certificate (`TrustServerCertificate=False` in `Production`) and were not runnable against local SQL Server without a trusted TLS cert; they run in CI SQL Server 2022.
 
 ---
