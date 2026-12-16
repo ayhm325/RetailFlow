@@ -71,7 +71,7 @@ public static class PublicCatalogEndpoints
         int? page, int? pageSize, string? search, Guid? categoryId, string? categorySlug, string? sort,
         decimal? minPrice, decimal? maxPrice, bool? inStock, string[]? manufacturer, string[]? cpuBrand,
         string[]? gpuBrand, string[]? ramCapacity, string[]? ramType, string[]? ssdCapacity,
-        string? brandSlug, bool? onSale, bool? featuredOnly,
+        string? brandSlug, bool? onSale, bool? featuredOnly, int? seed,
         IStoreRequestContextAccessor accessor, IPublicCatalogQueryService service, CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
@@ -84,7 +84,7 @@ public static class PublicCatalogEndpoints
         if (normalizedSearch is { Length: > CatalogProductsQuery.MaxSearchLength })
             errors["search"] = [$"Search must not exceed {CatalogProductsQuery.MaxSearchLength} characters."];
         if (!CatalogProductsQuery.TryParseSort(sort, out var resolvedSort))
-            errors["sort"] = ["Sort must be one of: newest, price_asc, price_desc, name_asc, name_desc, popular, discount."];
+            errors["sort"] = ["Sort must be one of: newest, price_asc, price_desc, name_asc, name_desc, popular, discount, random."];
         if (minPrice < 0 || maxPrice < 0 || (minPrice.HasValue && maxPrice.HasValue && minPrice > maxPrice))
             errors["price"] = ["Price range must be non-negative and minimum cannot exceed maximum."];
 
@@ -101,7 +101,7 @@ public static class PublicCatalogEndpoints
             Normalize(categorySlug), resolvedSort, minPrice, maxPrice, inStock,
             NormalizeValues(manufacturer), NormalizeValues(cpuBrand), NormalizeValues(gpuBrand),
             NormalizeValues(ramCapacity), NormalizeValues(ramType), NormalizeValues(ssdCapacity),
-            Normalize(brandSlug), onSale, featuredOnly);
+            Normalize(brandSlug), onSale, featuredOnly, seed);
         return TypedResults.Ok(await service.GetProductsAsync(store, query, cancellationToken));
     }
 

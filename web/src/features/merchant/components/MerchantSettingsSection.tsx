@@ -870,6 +870,7 @@ export function MerchantSettingsSection({
                     <Select
                       value={pickupEnabled}
                       onValueChange={v => setPickupEnabled(v as 'true' | 'false')}
+                      disabled={isOnlineOnly}
                     >
                       <SelectTrigger aria-label={isAr ? 'حالة الاستلام' : 'Pickup status'}>
                         <SelectValue />

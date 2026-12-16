@@ -141,8 +141,10 @@ function ProductArchive({
   const [facets, setFacets] = useState<CatalogFilterFacetsDto | null>(null);
   const [products, setProducts] = useState<{ items: CatalogProductSummaryDto[]; totalCount: number; totalPages: number } | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(24);
-  const [sort, setSort] = useState<CatalogSort>(view === 'deals' ? 'discount' : view === 'new-arrivals' ? 'newest' : 'popular');
+  const [pageSize, setPageSize] = useState(15);
+  const [sort, setSort] = useState<CatalogSort>(view === 'deals' ? 'discount' : view === 'new-arrivals' ? 'newest' : 'random');
+  const [randomSeed, setRandomSeed] = useState<number>(() => Math.floor(Math.random() * 1_000_000_000) + 1);
+  const nextRandomSeed = () => Math.floor(Math.random() * 1_000_000_000) + 1;
   const [search, setSearch] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -204,12 +206,13 @@ function ProductArchive({
       brandSlug: view === 'brand' ? entitySlug : undefined,
       onSale: view === 'deals' || saleOnly ? true : undefined,
       sort,
+      seed: sort === 'random' ? randomSeed : undefined,
       minPrice: safeMin,
       maxPrice: safeMax,
       inStock: availability === 'all' ? undefined : availability === 'in-stock',
       ...filters,
     };
-  }, [page, pageSize, debouncedSearch, view, entitySlug, sort, debouncedMinPrice, debouncedMaxPrice, availability, filters, saleOnly]);
+  }, [page, pageSize, debouncedSearch, view, entitySlug, sort, randomSeed, debouncedMinPrice, debouncedMaxPrice, availability, filters, saleOnly]);
   const queryKey = JSON.stringify(query);
   const loadKey = `${slug}:${queryKey}`;
   const loading = completedLoadKey !== loadKey;
@@ -449,7 +452,7 @@ function ProductArchive({
         <div className="rf-commerce-results">
           <div className="rf-commerce-toolbar">
             <div className="rf-commerce-toolbar__left"><Button variant="outline" size="sm" className="rf-commerce-filter-toggle lg:hidden" onClick={() => setFiltersOpen(value => !value)}><Filter className="size-4" />{isAr ? 'الفلاتر' : 'Filters'}</Button><span className="rf-commerce-results-count">{products ? (isAr ? `${formatNumber(products.totalCount, locale)} منتج` : `${formatNumber(products.totalCount, locale)} products`) : (isAr ? 'تحميل المنتجات…' : 'Loading products…')}</span></div>
-            <div className="rf-commerce-toolbar__controls"><label className="rf-commerce-sort"><span>{isAr ? 'عرض' : 'Show'}</span><select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[9, 12, 18, 24].map(size => <option key={size} value={size}>{size}</option>)}</select><ChevronDown className="size-3.5" /></label><label className="rf-commerce-sort"><span>{isAr ? 'ترتيب حسب' : 'Sort by'}</span><select value={sort} onChange={event => { setSort(event.target.value as CatalogSort); setPage(1); }}><option value="popular">{isAr ? 'الأكثر شعبية' : 'Popularity'}</option><option value="newest">{isAr ? 'الأحدث' : 'Newest'}</option><option value="discount">{isAr ? 'أعلى خصم' : 'Biggest discount'}</option><option value="price_asc">{isAr ? 'السعر: الأقل أولاً' : 'Price: Low to High'}</option><option value="price_desc">{isAr ? 'السعر: الأعلى أولاً' : 'Price: High to Low'}</option><option value="name_asc">A–Z</option><option value="name_desc">Z–A</option></select><ChevronDown className="size-3.5" /></label></div>
+            <div className="rf-commerce-toolbar__controls"><label className="rf-commerce-sort"><span>{isAr ? 'عرض' : 'Show'}</span><select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[10, 15, 20, 25].map(size => <option key={size} value={size}>{size}</option>)}</select><ChevronDown className="size-3.5" /></label><label className="rf-commerce-sort"><span>{isAr ? 'ترتيب حسب' : 'Sort by'}</span><select value={sort} onChange={event => { const next = event.target.value as CatalogSort; setSort(next); if (next === 'random') setRandomSeed(nextRandomSeed()); setPage(1); }}><option value="random">{isAr ? 'عشوائي' : 'Random'}</option><option value="popular">{isAr ? 'الأكثر شعبية' : 'Popularity'}</option><option value="newest">{isAr ? 'الأحدث' : 'Newest'}</option><option value="discount">{isAr ? 'أعلى خصم' : 'Biggest discount'}</option><option value="price_asc">{isAr ? 'السعر: الأقل أولاً' : 'Price: Low to High'}</option><option value="price_desc">{isAr ? 'السعر: الأعلى أولاً' : 'Price: High to Low'}</option><option value="name_asc">A–Z</option><option value="name_desc">Z–A</option></select><ChevronDown className="size-3.5" /></label></div>
           </div>
           <div className="rf-commerce-search-row"><div className="rf-commerce-search-box"><Search className="size-4" /><Input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder={isAr ? 'ابحث في هذه النتائج…' : 'Search in these results…'} aria-label={isAr ? 'بحث ضمن النتائج' : 'Search within results'} /></div>{hasFilters && <Button size="sm" variant="ghost" onClick={clearFilters}><X className="size-3.5" />{isAr ? 'مسح الفلاتر' : 'Clear filters'}</Button>}</div>
           {loading ? <div className="rf-product-grid">{Array.from({ length: 8 }, (_, index) => <div key={index} className="rf-commerce-product-skeleton"><Skeleton className="aspect-square w-full" /><div className="space-y-2 p-3"><Skeleton className="h-3 w-1/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-5 w-1/2" /><Skeleton className="h-9 w-full" /></div></div>)}</div> : !products || products.items.length === 0 ? (

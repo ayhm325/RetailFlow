@@ -47,9 +47,9 @@ export function MerchantAnimatedCounter({
           maximumFractionDigits: resolvedDecimals,
           numberingSystem: 'latn',
         }}
-        duration={0.55}
+        duration={0.35}
         bounce={0}
-        stagger={12}
+        stagger={0.015}
         motionBlur={false}
         intro={animateOnMount}
         fade={0}

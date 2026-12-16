@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   ArrowRight,
   Banknote,
-  Calendar,
   Package,
   RefreshCw,
   ShoppingCart,
@@ -27,7 +26,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -77,8 +75,6 @@ export function MerchantOverviewSection({
     retrySummary,
   } = useMerchantOverviewData(slug);
 
-  const [draftFrom, setDraftFrom] = useState(customFromDate);
-  const [draftTo, setDraftTo] = useState(customToDate);
   const [chartMetric, setChartMetric] = useState<SalesChartMetric>('sales');
   const [detailsOrder, setDetailsOrder] = useState<OrderDto | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -163,23 +159,10 @@ export function MerchantOverviewSection({
     );
   };
 
-  const presets: Array<{ id: typeof preset; label: string }> = [
-    { id: 'today', label: isAr ? 'اليوم' : 'Today' },
-    { id: 'yesterday', label: isAr ? 'أمس' : 'Yesterday' },
-    { id: 'last7', label: isAr ? '7 أيام' : '7d' },
-    { id: 'last30', label: isAr ? '30 يوماً' : '30d' },
-    { id: 'last90', label: isAr ? '90 يوماً' : '90d' },
-    { id: 'custom', label: isAr ? 'مخصص' : 'Custom' },
-  ];
-
-  const periodRangeText = summary?.periodMetadata
-    ? `${summary.periodMetadata.fromDate} → ${summary.periodMetadata.toDate}`
-    : null;
-
   return (
     <div className="space-y-4">
-      {/* 1. Page Header & Date Controls */}
-      <section data-slot="merchant-page-header" className="rf-merchant-hero p-3.5 sm:px-5 sm:py-4">
+      {/* 1. Compact Overview Hero Header */}
+      <section data-slot="merchant-page-header" className="rf-merchant-hero p-3.5 sm:px-5 sm:py-3.5">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
           <Silk
             color="#183D2E"
@@ -203,8 +186,8 @@ export function MerchantOverviewSection({
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#101512]/70 via-[#101512]/55 to-[#101512]/75" />
         </div>
-        <div className="relative z-10 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1.5">
+        <div className="relative z-10 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary-hover)]">
                 <TrendingUp className="size-3" aria-hidden="true" />
@@ -235,125 +218,25 @@ export function MerchantOverviewSection({
               )}
             </div>
 
-            <h1 className="text-[1.6rem] font-extrabold leading-tight tracking-tight text-foreground sm:text-[1.75rem]">
+            <h1 className="text-[1.5rem] font-extrabold leading-tight tracking-tight text-foreground sm:text-[1.65rem]">
               {isAr ? `مرحباً، ${store?.storeName ?? slug}` : `Welcome, ${store?.storeName ?? slug}`}
             </h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              {periodRangeText && (
-                <span className="inline-flex items-center gap-1">
-                  <Calendar className="size-3.5" aria-hidden="true" />
-                  <bdi dir="ltr">{periodRangeText}</bdi>
-                  <span>({summary?.timeZoneId})</span>
-                </span>
-              )}
-              {summary?.generatedAtUtc && (
-                <span>
-                  {isAr ? 'آخر تحديث من الخادم:' : 'Last updated:'}{' '}
-                  {formatDateTime(new Date(summary.generatedAtUtc), locale, {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  })}
-                </span>
-              )}
-            </div>
           </div>
 
-          <div className="flex flex-col gap-2 lg:items-end">
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label={isAr ? 'المقارنة' : 'Comparison'}
-                className="inline-flex rounded-[var(--radius-control)] border border-border bg-background p-1"
-              >
-                <button
-                  type="button"
-                  onClick={() => setCompareMode('previous_period')}
-                  aria-pressed={compareMode === 'previous_period'}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    compareMode === 'previous_period'
-                      ? 'bg-secondary text-secondary-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {isAr ? 'مقارنة بالفترة السابقة' : 'Compare Previous'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCompareMode('none')}
-                  aria-pressed={compareMode === 'none'}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    compareMode === 'none'
-                      ? 'bg-secondary text-secondary-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {isAr ? 'بدون مقارنة' : 'No Comparison'}
-                </button>
-              </div>
-
-              <Button size="sm" variant="outline" onClick={refreshAll}>
-                <RefreshCw className="size-3.5" aria-hidden="true" />
-                <span>{isAr ? 'تحديث' : 'Refresh'}</span>
-              </Button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-              <div
-                role="group"
-                aria-label={isAr ? 'الفترة الزمنية' : 'Date range preset'}
-                className="inline-flex flex-wrap rounded-[var(--radius-control)] border border-border bg-background p-1"
-              >
-                {presets.map(item => {
-                  const active = preset === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setPreset(item.id)}
-                      aria-pressed={active}
-                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
+          <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+            {summary?.generatedAtUtc && (
+              <span className="text-xs text-muted-foreground">
+                {isAr ? 'آخر تحديث:' : 'Last updated:'}{' '}
+                {formatDateTime(new Date(summary.generatedAtUtc), locale, {
+                  dateStyle: 'short',
+                  timeStyle: 'short',
                 })}
-              </div>
-
-              {preset === 'custom' && (
-                <form
-                  onSubmit={e => {
-                    e.preventDefault();
-                    if (draftFrom && draftTo) {
-                      setCustomRange(draftFrom, draftTo);
-                    }
-                  }}
-                  className="flex flex-wrap items-center gap-2"
-                >
-                  <Input
-                    type="date"
-                    aria-label={isAr ? 'من تاريخ' : 'From date'}
-                    value={draftFrom}
-                    onChange={e => setDraftFrom(e.target.value)}
-                    className="h-8 w-auto text-xs"
-                  />
-                  <span className="text-xs text-muted-foreground">→</span>
-                  <Input
-                    type="date"
-                    aria-label={isAr ? 'إلى تاريخ' : 'To date'}
-                    value={draftTo}
-                    onChange={e => setDraftTo(e.target.value)}
-                    className="h-8 w-auto text-xs"
-                  />
-                  <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs">
-                    {isAr ? 'تطبيق' : 'Apply'}
-                  </Button>
-                </form>
-              )}
-            </div>
+              </span>
+            )}
+            <Button size="sm" variant="outline" onClick={refreshAll}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+            </Button>
           </div>
         </div>
       </section>
@@ -367,7 +250,7 @@ export function MerchantOverviewSection({
         />
       )}
 
-      {/* 2. Magic Bento Asymmetric Overview Grid (Sales, KPIs, Activity Ribbon, Inventory, Recent Activity) */}
+      {/* 2. Magic Bento Asymmetric Overview Grid (Sales Snapshot + Period Controls, KPIs, Performance Chart, Inventory, Recent Activity) */}
       <MerchantOverviewBento
         summary={summary}
         recentOrders={recentOrders}
@@ -377,7 +260,13 @@ export function MerchantOverviewSection({
         locale={locale}
         isAr={isAr}
         basePath={base}
+        preset={preset}
+        onPresetChange={setPreset}
+        customFromDate={customFromDate}
+        customToDate={customToDate}
+        onCustomRangeApply={setCustomRange}
         compareMode={compareMode}
+        onCompareModeChange={setCompareMode}
         chartMetric={chartMetric}
         onChartMetricChange={setChartMetric}
         onRetrySummary={retrySummary}

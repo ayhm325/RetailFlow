@@ -15,12 +15,14 @@ import { isAbortError, toApiError } from '../components/merchant-labels';
 
 interface SettledSlice<T> {
   settledKey: string;
+  settledContextKey?: string;
   data: T | null;
   error: ApiError | null;
 }
 
 const INITIAL_SETTLED: SettledSlice<never> = {
   settledKey: '',
+  settledContextKey: '',
   data: null,
   error: null,
 };
@@ -102,16 +104,18 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
   const [zonesTick, setZonesTick] = useState(0);
   const [customersTick, setCustomersTick] = useState(0);
 
-  const summaryKey = `${slug}:summary:${preset}:${preset === 'custom' ? `${customFromDate}:${customToDate}` : ''}:${compareMode}:${topProductsSort}:${summaryTick}`;
+  const summaryContextKey = `${slug}:summary:${preset}:${preset === 'custom' ? `${customFromDate}:${customToDate}` : ''}:${compareMode}:${topProductsSort}`;
+  const summaryKey = `${summaryContextKey}:${summaryTick}`;
   const productsKey = `${slug}:products:${productsTick}`;
   const ordersKey = `${slug}:orders:${ordersTick}`;
   const categoriesKey = `${slug}:categories:${categoriesTick}`;
   const zonesKey = `${slug}:zones:${zonesTick}`;
   const customersKey = `${slug}:customers:${customersTick}`;
 
+  const summaryMatchesContext = summaryState.settledContextKey === summaryContextKey;
   const summarySlice = {
     loading: summaryState.settledKey !== summaryKey,
-    data: summaryState.data,
+    data: summaryMatchesContext ? summaryState.data : null,
     error: summaryState.settledKey === summaryKey ? summaryState.error : null,
   };
 
@@ -179,13 +183,19 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
       )
       .then(data => {
         if (ignore || controller.signal.aborted) return;
-        setSummaryState({ settledKey: summaryKey, data, error: null });
+        setSummaryState({
+          settledKey: summaryKey,
+          settledContextKey: summaryContextKey,
+          data,
+          error: null,
+        });
       })
       .catch(err => {
         if (ignore || controller.signal.aborted || isAbortError(err)) return;
         setSummaryState(prev => ({
           settledKey: summaryKey,
-          data: prev.data,
+          settledContextKey: summaryContextKey,
+          data: prev.settledContextKey === summaryContextKey ? prev.data : null,
           error: toApiError(err, 'Failed to load overview analytics'),
         }));
       });
@@ -194,7 +204,7 @@ export function useMerchantOverviewData(slug: string): MerchantOverviewData {
       ignore = true;
       controller.abort();
     };
-  }, [slug, preset, customFromDate, customToDate, compareMode, topProductsSort, summaryKey]);
+  }, [slug, preset, customFromDate, customToDate, compareMode, topProductsSort, summaryContextKey, summaryKey]);
 
   useEffect(() => {
     let ignore = false;

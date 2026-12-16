@@ -154,8 +154,12 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
       setOpen(false);
     } catch (error) {
       const apiError = toApiError(error, 'Failed to save brand');
-      if (isConcurrencyConflictError(apiError)) setConflictError(apiError);
-      else setSaveError(apiError);
+      if (isConcurrencyConflictError(apiError)) {
+        setConflictError(apiError);
+        setOpen(false);
+      } else {
+        setSaveError(apiError);
+      }
     } finally { setSubmitting(false); }
   };
 
@@ -296,6 +300,7 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
                 label: isAr ? 'مسح البحث' : 'Clear search',
                 onClick: () => {
                   setSearchQuery('');
+                  setStatusFilter('all');
                   setPage(1);
                 },
               }}

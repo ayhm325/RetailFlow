@@ -13,7 +13,12 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { ApiError } from '@/api/client';
-import type { MerchantOverviewSummaryDto, OrderDto } from '@/api/contracts';
+import type {
+  MerchantOverviewSummaryDto,
+  OrderDto,
+  OverviewCompareMode,
+  OverviewDatePreset,
+} from '@/api/contracts';
 import AnimatedList, { type AnimatedListEntry } from '@/components/AnimatedList';
 import MagicBento, { type MagicBentoItem } from '@/components/MagicBento';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import { MerchantAnimatedCounter } from '../shared/MerchantAnimatedCounter';
 import { MerchantAnimatedBarChart } from './MerchantAnimatedBarChart';
+import { MerchantOverviewPeriodControls } from './MerchantOverviewPeriodControls';
 import { MerchantSalesAreaChart, type SalesChartMetric } from './MerchantSalesAreaChart';
 
 export interface MerchantOverviewBentoProps {
@@ -33,7 +39,13 @@ export interface MerchantOverviewBentoProps {
   locale: string;
   isAr: boolean;
   basePath: string;
-  compareMode: 'previous_period' | 'none';
+  preset: OverviewDatePreset;
+  onPresetChange: (preset: OverviewDatePreset) => void;
+  customFromDate: string;
+  customToDate: string;
+  onCustomRangeApply: (fromDate: string, toDate: string) => void;
+  compareMode: OverviewCompareMode;
+  onCompareModeChange: (mode: OverviewCompareMode) => void;
   chartMetric: SalesChartMetric;
   onChartMetricChange: (metric: SalesChartMetric) => void;
   onRetrySummary: () => void;
@@ -60,7 +72,13 @@ export function MerchantOverviewBento({
   locale,
   isAr,
   basePath,
+  preset,
+  onPresetChange,
+  customFromDate,
+  customToDate,
+  onCustomRangeApply,
   compareMode,
+  onCompareModeChange,
   chartMetric,
   onChartMetricChange,
   onRetrySummary,
@@ -73,6 +91,18 @@ export function MerchantOverviewBento({
   const kpis = summary?.salesKpis ?? null;
   const confirmedSales =
     kpis?.confirmedProductSales ?? summary?.periodMetrics.periodSalesAmount ?? 0;
+  const hasValidSalesBaseline = Boolean(
+    kpis?.hasProductSalesBaseline ??
+      (summary?.periodMetrics.previousPeriodSalesAmount ?? 0) > 0
+  );
+  const previousSalesAmount =
+    compareMode === 'previous_period' && hasValidSalesBaseline
+      ? (kpis?.previousConfirmedProductSales ??
+          summary?.periodMetrics.previousPeriodSalesAmount ??
+          null)
+      : null;
+  const salesDelta =
+    previousSalesAmount !== null ? confirmedSales - previousSalesAmount : null;
   const confirmedOrders =
     kpis?.confirmedOrders ?? summary?.periodMetrics.periodOrdersCount ?? 0;
   const aov = kpis?.averageOrderValue ?? 0;
@@ -186,15 +216,28 @@ export function MerchantOverviewBento({
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 {renderTrendBadge(
                   kpis?.confirmedProductSalesTrendPercent ?? summary?.periodMetrics.salesTrendPercent,
-                  kpis?.hasProductSalesBaseline ??
-                    (summary?.periodMetrics.previousPeriodSalesAmount ?? 0) > 0
+                  hasValidSalesBaseline
                 )}
-                {summary?.periodMetadata && (
-                  <span className="text-[12px] text-[var(--merchant-text-muted)]">
-                    <bdi dir="ltr">
-                      {summary.periodMetadata.fromDate} → {summary.periodMetadata.toDate}
-                    </bdi>
-                  </span>
+                {!loading && summary && previousSalesAmount !== null && salesDelta !== null && (
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[var(--merchant-text-secondary)]">
+                    <span>
+                      {isAr ? 'السابق:' : 'Prev:'}{' '}
+                      <bdi dir="ltr" className="font-mono font-medium text-foreground">
+                        {formatMoneyAmount(previousSalesAmount, locale, currencyCode)} {currencyCode}
+                      </bdi>
+                    </span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        salesDelta >= 0 ? 'text-[var(--ok-ink)]' : 'text-[var(--err-ink)]'
+                      }`}
+                    >
+                      {isAr ? 'الفرق: ' : 'Diff: '}
+                      <bdi dir="ltr">
+                        {salesDelta >= 0 ? '+' : ''}
+                        {formatMoneyAmount(salesDelta, locale, currencyCode)} {currencyCode}
+                      </bdi>
+                    </span>
+                  </div>
                 )}
               </div>
             </div>
@@ -203,14 +246,20 @@ export function MerchantOverviewBento({
             </span>
           </div>
 
-          <MerchantAnimatedBarChart
-            data={salesSeries}
-            currencyCode={currencyCode}
-            locale={locale}
+          <MerchantOverviewPeriodControls
+            preset={preset}
+            onPresetChange={onPresetChange}
+            customFromDate={customFromDate}
+            customToDate={customToDate}
+            onCustomRangeApply={onCustomRangeApply}
+            compareMode={compareMode}
+            onCompareModeChange={onCompareModeChange}
+            fromDate={summary?.periodMetadata?.fromDate}
+            toDate={summary?.periodMetadata?.toDate}
+            timeZoneId={summary?.timeZoneId}
+            generatedAtUtc={summary?.generatedAtUtc}
             isAr={isAr}
-            metric={chartMetric}
-            chartInterval={chartInterval}
-            compact={true}
+            locale={locale}
           />
         </div>
       ),
@@ -542,12 +591,12 @@ export function MerchantOverviewBento({
             ) : chartView === 'ribbon' ? (
               <MerchantAnimatedBarChart
                 data={salesSeries}
+                previousData={compareMode === 'previous_period' ? summary?.previousSalesSeries : null}
                 currencyCode={currencyCode}
                 locale={locale}
                 isAr={isAr}
                 metric={chartMetric}
                 chartInterval={chartInterval}
-                compact={false}
               />
             ) : (
               <MerchantSalesAreaChart
@@ -635,7 +684,7 @@ export function MerchantOverviewBento({
       colSpan: 2,
       rowSpan: 1,
       content: (
-        <div className="flex h-full flex-col justify-between gap-2 text-start">
+        <div className="flex h-full flex-col justify-start gap-3 text-start">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
               <Activity className="size-4 text-[var(--merchant-info)]" aria-hidden="true" />
@@ -660,8 +709,8 @@ export function MerchantOverviewBento({
               frame={false}
               theme="dark"
               accentColor="#35B985"
-              maxHeight={100}
-              gap={6}
+              maxHeight={88}
+              gap={26}
               ariaLabel={isAr ? 'النشاط التشغيلي الأخير' : 'Recent operational activity'}
               className="w-full max-w-full"
               itemClassName="border border-border bg-[var(--merchant-surface-elevated)] text-foreground rounded-lg"

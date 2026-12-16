@@ -56,7 +56,9 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const savedProducts = useSavedProducts(slug, user);
   const recentProducts = useRecentProducts(slug);
   const [categorySlug, setCategorySlug] = useState<string>(() => initialParams.get('category') ?? 'all');
-  const [sort, setSort] = useState<CatalogSort>('newest');
+  const [sort, setSort] = useState<CatalogSort>('random');
+  const [randomSeed, setRandomSeed] = useState<number>(() => Math.floor(Math.random() * 1_000_000_000) + 1);
+  const nextRandomSeed = () => Math.floor(Math.random() * 1_000_000_000) + 1;
   const [page, setPage] = useState(1);
   const [settledKey, setSettledKey] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
@@ -79,7 +81,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
     behavior: getMotionSafeScrollBehavior(),
   });
 
-  const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${reloadTick}`;
+  const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${sort === 'random' ? randomSeed : 0}|${reloadTick}`;
   const loading = settledKey !== queryKey;
   const catalogStatus = loading
     ? 'loading'
@@ -133,10 +135,11 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         slug,
         {
           page,
-          pageSize: 12,
+          pageSize: 15,
           search: search || undefined,
           categorySlug: categorySlug === 'all' ? undefined : categorySlug,
           sort,
+          seed: sort === 'random' ? randomSeed : undefined,
         },
         controller.signal
       )
@@ -158,7 +161,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         if (!controller.signal.aborted) setSettledKey(queryKey);
       });
     return () => controller.abort();
-  }, [slug, page, search, categorySlug, sort, reloadTick, queryKey]);
+  }, [slug, page, search, categorySlug, sort, randomSeed, reloadTick, queryKey]);
 
   const handleAddToCart = async (productId: string) => {
     const productSummary = products?.items.find(item => item.id === productId) ?? dealProducts.find(item => item.id === productId);
@@ -226,7 +229,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const clearFilters = () => {
     setSearch('');
     setCategorySlug('all');
-    setSort('newest');
+    setSort('random');
+    setRandomSeed(nextRandomSeed());
     setPage(1);
     if (locationSearch) {
       onNavigate(`/s/${encodeURIComponent(slug)}`);
@@ -314,6 +318,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           isNexaCore={isNexaCore}
           onSelect={nextSlug => {
             setCategorySlug(nextSlug);
+            setRandomSeed(nextRandomSeed());
             setPage(1);
             onNavigate(`/s/${encodeURIComponent(slug)}?category=${encodeURIComponent(nextSlug)}`);
             window.requestAnimationFrame(() => {
@@ -399,6 +404,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           categorySlug={categorySlug}
           onCategoryChange={nextSlug => {
             setCategorySlug(nextSlug);
+            setRandomSeed(nextRandomSeed());
             setPage(1);
             const params = new URLSearchParams();
             if (nextSlug !== 'all') params.set('category', nextSlug);
@@ -414,6 +420,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           sort={sort}
           onSortChange={val => {
             setSort(val);
+            if (val === 'random') setRandomSeed(nextRandomSeed());
             setPage(1);
           }}
           totalCount={products?.totalCount}

@@ -809,7 +809,7 @@ export function MerchantInventoryMovementsSection({
               </div>
               <div>
                 <dt className="text-muted-foreground">SKU</dt>
-                <dd className="mt-0.5 font-mono text-foreground">{selectedMovement.sku ?? '—'}</dd>
+                <dd className="mt-0.5 font-mono text-foreground">{selectedMovement.variantSku ?? selectedMovement.sku ?? '—'}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">{isAr ? 'العملية' : 'Operation'}</dt>

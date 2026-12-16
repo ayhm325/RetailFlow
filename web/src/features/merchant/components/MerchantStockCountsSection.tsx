@@ -80,16 +80,32 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
 
   const handleSubmitCounts = async () => {
     if (!activeSession) return;
+    const parsedLines: Array<{ lineId: string; countedOnHand: number }> = [];
+    for (const l of activeSession.lines) {
+      const raw = countInputs[l.id] ?? String(l.snapshotOnHand);
+      const num = Number(raw);
+      if (raw.trim() === '' || !Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
+        setError(
+          toApiError(
+            new Error(
+              isAr
+                ? `كمية غير صالحة للمنتج "${l.productName}". أدخل عدداً صحيحاً غير سالب.`
+                : `Invalid count for "${l.productName}". Enter a non-negative integer.`
+            ),
+            'Invalid physical count'
+          )
+        );
+        return;
+      }
+      parsedLines.push({ lineId: l.id, countedOnHand: num });
+    }
     setBusy(true);
     setError(null);
     try {
       const updated = await merchantApi.submitStockCounts(
         slug,
         activeSession.id,
-        activeSession.lines.map(l => ({
-          lineId: l.id,
-          countedOnHand: Math.max(0, Number(countInputs[l.id] ?? l.snapshotOnHand) || 0),
-        })),
+        parsedLines,
         activeSession.version
       );
       setActiveSession(updated);
@@ -219,7 +235,11 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                       ? isAr ? 'مكتمل' : 'Completed'
                       : s.status === StockCountStatus.PendingReview
                         ? isAr ? 'قيد المراجعة' : 'Pending Review'
-                        : isAr ? 'قيد الجرد' : 'Counting'}
+                        : s.status === StockCountStatus.Draft
+                          ? isAr ? 'مسودة' : 'Draft'
+                          : s.status === StockCountStatus.Cancelled
+                            ? isAr ? 'ملغي' : 'Cancelled'
+                            : isAr ? 'قيد الجرد' : 'Counting'}
                   </Badge>
                 </button>
               ))}

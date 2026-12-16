@@ -90,26 +90,34 @@ export function useMerchantNotifications({
   const markAsRead = useCallback(
     async (notificationId: string) => {
       if (typeof merchantApi.markNotificationRead !== 'function') return;
-      const updated = await merchantApi.markNotificationRead(slug, notificationId);
-      setPreviewItems(prev => {
-        const wasUnread = prev.some(item => item.id === notificationId && !item.isRead);
-        if (wasUnread) {
-          setUnreadCount(c => Math.max(0, c - 1));
-        }
-        return prev.map(item => (item.id === notificationId ? updated : item));
-      });
+      try {
+        const updated = await merchantApi.markNotificationRead(slug, notificationId);
+        setPreviewItems(prev => {
+          const wasUnread = prev.some(item => item.id === notificationId && !item.isRead);
+          if (wasUnread) {
+            setUnreadCount(c => Math.max(0, c - 1));
+          }
+          return prev.map(item => (item.id === notificationId ? updated : item));
+        });
+      } catch {
+        // Non-fatal: next poll reconciles unread count
+      }
     },
     [slug]
   );
 
   const markAllAsRead = useCallback(async () => {
     if (typeof merchantApi.markAllNotificationsRead !== 'function') return;
-    await merchantApi.markAllNotificationsRead(slug);
-    const nowIso = new Date().toISOString();
-    setUnreadCount(0);
-    setPreviewItems(prev =>
-      prev.map(item => (item.isRead ? item : { ...item, isRead: true, readAtUtc: nowIso }))
-    );
+    try {
+      await merchantApi.markAllNotificationsRead(slug);
+      const nowIso = new Date().toISOString();
+      setUnreadCount(0);
+      setPreviewItems(prev =>
+        prev.map(item => (item.isRead ? item : { ...item, isRead: true, readAtUtc: nowIso }))
+      );
+    } catch {
+      // Non-fatal: next poll reconciles unread count
+    }
   }, [slug]);
 
   useEffect(() => {
@@ -134,14 +142,22 @@ export function useMerchantNotifications({
         void refreshUnreadCount(controller.signal);
       }
     };
+    const handleSyncEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ slug?: string }>).detail;
+      if (!detail?.slug || detail.slug === slug) {
+        void refreshUnreadCount(controller.signal);
+      }
+    };
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('rf:merchant-notifications-updated', handleSyncEvent);
 
     return () => {
       controller.abort();
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('rf:merchant-notifications-updated', handleSyncEvent);
     };
-  }, [enabled, authStopped, pollIntervalMs, refreshUnreadCount]);
+  }, [enabled, authStopped, pollIntervalMs, refreshUnreadCount, slug]);
 
   return {
     unreadCount,

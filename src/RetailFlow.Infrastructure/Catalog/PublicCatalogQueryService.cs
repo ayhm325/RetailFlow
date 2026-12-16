@@ -209,32 +209,62 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         productsQuery = ApplySpecificationFilter(productsQuery, query.SsdCapacity, "ssd-capacity");
 
         var totalCount = await productsQuery.CountAsync(cancellationToken);
-        IOrderedQueryable<Product> orderedQuery = query.Sort switch
-        {
-            CatalogSortOption.PriceAsc => productsQuery.OrderBy(p => p.HasVariants
-                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
-                : p.Price).ThenBy(p => p.Id),
-            CatalogSortOption.PriceDesc => productsQuery.OrderByDescending(p => p.HasVariants
-                ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
-                : p.Price).ThenBy(p => p.Id),
-            CatalogSortOption.NameAsc => productsQuery.OrderBy(p => p.Name).ThenBy(p => p.Id),
-            CatalogSortOption.NameDesc => productsQuery.OrderByDescending(p => p.Name).ThenBy(p => p.Id),
-            CatalogSortOption.Discount => productsQuery.OrderByDescending(p => p.HasVariants
-                ? (p.CompareAtPrice.HasValue && p.CompareAtPrice > p.Price && p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue)
-                    ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m)
-                : p.CompareAtPrice.HasValue ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m).ThenBy(p => p.Id),
-            CatalogSortOption.Popular => productsQuery.OrderByDescending(p => _dbContext.OrderItems
-                .Where(item => item.StoreId == store.StoreId && item.ProductId == p.Id).Sum(item => (int?)item.Quantity) ?? 0)
-                .ThenByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id),
-            _ => productsQuery.OrderByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id)
-        };
-
         var skipLong = (long)(query.Page - 1) * query.PageSize;
-        IReadOnlyList<CatalogProductSummaryDto> items = totalCount == 0 || skipLong >= totalCount
-            ? []
-            : await orderedQuery.Skip((int)skipLong).Take(query.PageSize)
+
+        IReadOnlyList<CatalogProductSummaryDto> items;
+        if (totalCount == 0 || skipLong >= totalCount)
+        {
+            items = [];
+        }
+        else if (query.Sort == CatalogSortOption.Random)
+        {
+            var allIds = await productsQuery
+                .OrderBy(p => p.Id)
+                .Select(p => p.Id)
+                .ToListAsync(cancellationToken);
+
+            var rng = new Random(query.Seed ?? Random.Shared.Next());
+            for (var i = allIds.Count - 1; i > 0; i--)
+            {
+                var j = rng.Next(i + 1);
+                (allIds[i], allIds[j]) = (allIds[j], allIds[i]);
+            }
+
+            var pageIds = allIds.Skip((int)skipLong).Take(query.PageSize).ToList();
+            var fetched = await productsQuery
+                .Where(p => pageIds.Contains(p.Id))
                 .SelectSummary(store.CurrencyCode)
                 .ToListAsync(cancellationToken);
+
+            var orderById = pageIds.Select((id, idx) => (id, idx)).ToDictionary(x => x.id, x => x.idx);
+            items = fetched.OrderBy(item => orderById[item.Id]).ToList();
+        }
+        else
+        {
+            IOrderedQueryable<Product> orderedQuery = query.Sort switch
+            {
+                CatalogSortOption.PriceAsc => productsQuery.OrderBy(p => p.HasVariants
+                    ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
+                    : p.Price).ThenBy(p => p.Id),
+                CatalogSortOption.PriceDesc => productsQuery.OrderByDescending(p => p.HasVariants
+                    ? p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)).OrderBy(price => price).FirstOrDefault() ?? p.Price
+                    : p.Price).ThenBy(p => p.Id),
+                CatalogSortOption.NameAsc => productsQuery.OrderBy(p => p.Name).ThenBy(p => p.Id),
+                CatalogSortOption.NameDesc => productsQuery.OrderByDescending(p => p.Name).ThenBy(p => p.Id),
+                CatalogSortOption.Discount => productsQuery.OrderByDescending(p => p.HasVariants
+                    ? (p.CompareAtPrice.HasValue && p.CompareAtPrice > p.Price && p.Variants.Any(v => v.IsActive) && !p.Variants.Any(v => v.IsActive && v.Price.HasValue)
+                        ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m)
+                    : p.CompareAtPrice.HasValue ? (p.CompareAtPrice.Value - p.Price) / p.CompareAtPrice.Value : 0m).ThenBy(p => p.Id),
+                CatalogSortOption.Popular => productsQuery.OrderByDescending(p => _dbContext.OrderItems
+                    .Where(item => item.StoreId == store.StoreId && item.ProductId == p.Id).Sum(item => (int?)item.Quantity) ?? 0)
+                    .ThenByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id),
+                _ => productsQuery.OrderByDescending(p => p.CreatedAtUtc).ThenBy(p => p.Id)
+            };
+
+            items = await orderedQuery.Skip((int)skipLong).Take(query.PageSize)
+                .SelectSummary(store.CurrencyCode)
+                .ToListAsync(cancellationToken);
+        }
 
         var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)query.PageSize);
         return new CatalogProductsResponse(query.Page, query.PageSize, totalCount, totalPages, items);

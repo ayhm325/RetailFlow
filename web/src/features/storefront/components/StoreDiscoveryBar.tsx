@@ -248,6 +248,7 @@ export function StoreDiscoveryBar({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="random">{isAr ? 'عشوائي' : 'Random'}</SelectItem>
               <SelectItem value="newest">{isAr ? 'الأحدث' : 'Newest'}</SelectItem>
               <SelectItem value="price_asc">{isAr ? 'السعر: الأقل أولاً' : 'Price: Low to High'}</SelectItem>
               <SelectItem value="price_desc">{isAr ? 'السعر: الأعلى أولاً' : 'Price: High to Low'}</SelectItem>

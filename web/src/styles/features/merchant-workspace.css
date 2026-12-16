@@ -453,7 +453,7 @@ body:has(.rf-merchant-shell) [data-slot="select-item"][data-state="checked"] {
 
 /* Flush Editorial Tables inside Merchant Cards */
 .rf-merchant-main [data-slot="card"]:has([data-slot="table-container"]) {
-  padding-block: 0 1rem;
+  padding-block: 1.25rem 1rem;
   overflow: hidden;
 }
 

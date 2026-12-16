@@ -138,4 +138,58 @@ public sealed class MerchantOverviewCalculationTests
         Assert.Equal(4, cod.CollectedOrderCount);
         Assert.Equal(200m, cod.CollectedTotal);
     }
+
+    [Fact]
+    public void BuildSalesAnalytics_7Day_Is_Subset_Of_30Day_And_Reconciles_DailySeries_In_AsiaAmman()
+    {
+        var amman = MerchantOverviewService.ResolveTimeZone("Asia/Amman");
+        var today = new DateOnly(2026, 12, 17);
+
+        var range7 = MerchantOverviewService.ResolveDateRange(new MerchantOverviewQuery("last7"), today, amman);
+        var range30 = MerchantOverviewService.ResolveDateRange(new MerchantOverviewQuery("last30"), today, amman);
+
+        Assert.Equal(new DateOnly(2026, 12, 11), range7.FromDate);
+        Assert.Equal(new DateOnly(2026, 12, 17), range7.ToDate);
+        Assert.Equal(new DateOnly(2026, 12, 4), range7.PreviousFromDate);
+        Assert.Equal(new DateOnly(2026, 12, 10), range7.PreviousToDate);
+        Assert.Equal(new DateOnly(2026, 11, 18), range30.FromDate);
+        Assert.Equal(new DateOnly(2026, 12, 17), range30.ToDate);
+
+        // Asia/Amman is UTC+3: 2026-12-10T21:00:00Z == 2026-12-11 00:00:00 Amman (inside 7d & 30d)
+        // 2026-12-10T20:59:59Z == 2026-12-10 23:59:59 Amman (previous period of 7d, inside 30d)
+        var rows = new List<(DateTimeOffset, decimal, int)>
+        {
+            (new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero), 128.000m, 1), // 30d only
+            (new DateTimeOffset(2026, 12, 10, 20, 59, 59, TimeSpan.Zero), 158.000m, 2), // 7d prev, 30d current
+            (new DateTimeOffset(2026, 12, 10, 21, 0, 0, TimeSpan.Zero), 808.000m, 3), // 7d current (boundary), 30d current
+            (new DateTimeOffset(2026, 12, 16, 14, 0, 0, TimeSpan.Zero), 1199.000m, 4), // 7d current, 30d current
+        };
+
+        var (kpis7, _, series7, prevSeries7) = MerchantOverviewService.BuildSalesAnalytics(
+            rows.Where(r => r.Item1 >= range7.PreviousStartUtc && r.Item1 < range7.EndUtcExclusive),
+            range7,
+            comparePrevious: true,
+            amman,
+            minorUnit: 3,
+            confirmedUnpaidCodExposure: 0m);
+
+        var (kpis30, _, series30, _) = MerchantOverviewService.BuildSalesAnalytics(
+            rows.Where(r => r.Item1 >= range30.PreviousStartUtc && r.Item1 < range30.EndUtcExclusive),
+            range30,
+            comparePrevious: true,
+            amman,
+            minorUnit: 3,
+            confirmedUnpaidCodExposure: 0m);
+
+        Assert.Equal(2007.000m, kpis7.ConfirmedProductSales);
+        Assert.Equal(158.000m, kpis7.PreviousConfirmedProductSales);
+        Assert.Equal(1170.3m, kpis7.ConfirmedProductSalesTrendPercent);
+        Assert.True(kpis7.HasProductSalesBaseline);
+        Assert.Equal(kpis7.ConfirmedProductSales, series7.Sum(x => x.SalesAmount));
+        Assert.Equal(kpis7.PreviousConfirmedProductSales, prevSeries7.Sum(x => x.SalesAmount));
+
+        Assert.Equal(2293.000m, kpis30.ConfirmedProductSales);
+        Assert.Equal(kpis30.ConfirmedProductSales, series30.Sum(x => x.SalesAmount));
+        Assert.True(kpis7.ConfirmedProductSales <= kpis30.ConfirmedProductSales);
+    }
 }

@@ -116,7 +116,7 @@ export const DeliveryFailureReasonCode = {
 export type DeliveryFailureReasonCode =
   (typeof DeliveryFailureReasonCode)[keyof typeof DeliveryFailureReasonCode];
 
-export type CatalogSort = 'newest' | 'popular' | 'discount' | 'price_asc' | 'price_desc' | 'name_asc' | 'name_desc';
+export type CatalogSort = 'newest' | 'popular' | 'discount' | 'price_asc' | 'price_desc' | 'name_asc' | 'name_desc' | 'random';
 
 export interface ProblemDetails {
   type?: string;

@@ -79,14 +79,16 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
     return () => controller.abort();
   }, [loadReturns]);
 
-  const runAction = async (id: string, fn: () => Promise<unknown>) => {
+  const runAction = async (id: string, fn: () => Promise<unknown>): Promise<boolean> => {
     setBusyId(id);
     setError(null);
     try {
       await fn();
       await loadReturns();
+      return true;
     } catch (err) {
       setError(toApiError(err, 'Return action failed'));
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -95,7 +97,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
   const handleInspectSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!inspectTarget) return;
-    await runAction(inspectTarget.id, () =>
+    const ok = await runAction(inspectTarget.id, () =>
       merchantApi.inspectReturn(
         slug,
         inspectTarget.id,
@@ -106,13 +108,15 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
         inspectTarget.version
       )
     );
-    setInspectTarget(null);
+    if (ok) {
+      setInspectTarget(null);
+    }
   };
 
   const handleRefundSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!refundTarget || !refundRef.trim()) return;
-    await runAction(refundTarget.id, () =>
+    const ok = await runAction(refundTarget.id, () =>
       merchantApi.recordManualCodRefund(
         slug,
         refundTarget.id,
@@ -123,7 +127,9 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
         refundTarget.version
       )
     );
-    setRefundTarget(null);
+    if (ok) {
+      setRefundTarget(null);
+    }
   };
 
   const statusLabel = (s: ReturnRequestStatus) => {
@@ -183,6 +189,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
               <option value="all">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
               <option value={ReturnRequestStatus.Requested}>{statusLabel(ReturnRequestStatus.Requested)}</option>
               <option value={ReturnRequestStatus.Approved}>{statusLabel(ReturnRequestStatus.Approved)}</option>
+              <option value={ReturnRequestStatus.Rejected}>{statusLabel(ReturnRequestStatus.Rejected)}</option>
               <option value={ReturnRequestStatus.Received}>{statusLabel(ReturnRequestStatus.Received)}</option>
               <option value={ReturnRequestStatus.Inspected}>{statusLabel(ReturnRequestStatus.Inspected)}</option>
               <option value={ReturnRequestStatus.Completed}>{statusLabel(ReturnRequestStatus.Completed)}</option>

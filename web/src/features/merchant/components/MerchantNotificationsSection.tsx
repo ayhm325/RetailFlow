@@ -82,6 +82,7 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
         const updated = await merchantApi.markNotificationRead(slug, notification.id);
         setItems(prev => prev.map(n => (n.id === notification.id ? updated : n)));
         setUnreadCount(prev => Math.max(0, prev - 1));
+        window.dispatchEvent(new CustomEvent('rf:merchant-notifications-updated', { detail: { slug } }));
       } catch {
         // Still allow navigation even if background mark-read fails transiently.
       }
@@ -96,6 +97,7 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
       await merchantApi.markAllNotificationsRead(slug);
       const nowIso = new Date().toISOString();
       setUnreadCount(0);
+      window.dispatchEvent(new CustomEvent('rf:merchant-notifications-updated', { detail: { slug } }));
       if (filter === 'unread') {
         setItems([]);
         setTotalCount(0);

@@ -84,3 +84,10 @@ Two documented limitations prevent an unconditional release sign-off:
 1. **Owner Decisions (`DEC-008` through `DEC-014`):** Remain `PENDING OWNER APPROVAL` and must not be marked approved without explicit Product Owner authorization.
 2. **Storefront `tsc -b` Errors:** Resolve the 5 TypeScript errors in `useHeaderCommerceSummary.ts`, `StoreCommercePages.tsx`, and `saved-products.tsx` before CI full-repo `npm run build` / `npm run typecheck` gates.
 3. **Manual Accessibility Audit:** Execute manual NVDA / Windows Narrator screen-reader walkthroughs across Merchant Dashboard workflows.
+
+---
+
+## 7. Addendum (2026-12-17) — Data Integrity, Analytics Accuracy & Functional Completeness Audit
+
+See [Merchant-Dashboard-Data-Integrity-and-Functional-Audit.md](./Merchant-Dashboard-Data-Integrity-and-Functional-Audit.md) for the full 14-route lineage, disconnected-endpoint register, and `DEF-01`..`DEF-10` remediations (`MerchantAnimatedCounter` stagger fix, `useMerchantOverviewData` `settledContextKey` isolation, `ExportProductsCsvAsync` 50-row cap fix, `MerchantReportsService` archived-product alignment, `OnlineOnly` pickup guard, Returns/Stock Counts/Brands/Notifications/Orders/Customers/Inventory Movements fixes).  
+Post-remediation sandbox checks: `npm --prefix web run typecheck` (`0` errors), `npm --prefix web run lint` (`0` errors), and `RetailFlow.Domain.UnitTests` (`72/72` passed). Full SQL integration, Vitest, Vite build, and Playwright E2E require execution outside the Windows sandbox.

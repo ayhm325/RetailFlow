@@ -284,8 +284,11 @@ public sealed class MerchantReportsService : IMerchantReportsService
 
             var isOut = avail <= 0;
             var isLow = !isOut && avail <= lowStockThreshold;
-            if (isOut) outOfStock++;
-            else if (isLow) lowStock++;
+            if (p.Status != ProductStatus.Archived)
+            {
+                if (isOut) outOfStock++;
+                else if (isLow) lowStock++;
+            }
 
             switch (p.Status)
             {

@@ -294,17 +294,26 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         CancellationToken cancellationToken)
         => await GetProductsAsync(storeId, new MerchantProductFilter(Status: status), page, pageSize, cancellationToken);
 
-    public async Task<MerchantPagedProductsDto> GetProductsAsync(
+    public Task<MerchantPagedProductsDto> GetProductsAsync(
         Guid storeId,
         MerchantProductFilter filter,
         int page,
         int pageSize,
         CancellationToken cancellationToken)
+        => GetProductsCoreAsync(storeId, filter, page, pageSize, maxPageSize: 50, cancellationToken);
+
+    private async Task<MerchantPagedProductsDto> GetProductsCoreAsync(
+        Guid storeId,
+        MerchantProductFilter filter,
+        int page,
+        int pageSize,
+        int maxPageSize,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
 
         var safePage = Math.Max(1, page);
-        var safePageSize = Math.Clamp(pageSize, 1, 50);
+        var safePageSize = Math.Clamp(pageSize, 1, maxPageSize);
 
         var settings = await _dbContext.StoreSettings
             .AsNoTracking()
@@ -715,7 +724,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         CancellationToken cancellationToken)
     {
         const int maxExportRows = 1000;
-        var page = await GetProductsAsync(storeId, filter, page: 1, pageSize: maxExportRows, cancellationToken);
+        var page = await GetProductsCoreAsync(storeId, filter, page: 1, pageSize: maxExportRows, maxPageSize: maxExportRows, cancellationToken);
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("Name,SKU,Status,Price,Currency,OnHand,Reserved,Available,HasVariants");

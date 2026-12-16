@@ -380,7 +380,7 @@ export function MerchantOrdersSection({
   const refreshOrdersAfterConflict = useCallback(async () => {
     try {
       const { fromUtc, toUtc } = localDateRangeToUtcParams(fromDate, toDate, storeTimeZoneId);
-      const filters: MerchantOrdersFilterParams | undefined = hasActiveFilters
+      const filters: MerchantOrdersFilterParams | undefined = (hasActiveFilters || hasCustomSort)
         ? {
             orderStatus: orderStatusFilter !== 'all' ? (Number(orderStatusFilter) as OrderStatus) : undefined,
             fulfillmentStatus: fulfillmentStatusFilter !== 'all' ? (Number(fulfillmentStatusFilter) as FulfillmentStatus) : undefined,
@@ -390,6 +390,8 @@ export function MerchantOrdersSection({
             fromUtc,
             toUtc,
             q: appliedQuery.trim() || undefined,
+            sortBy: hasCustomSort ? sortBy : undefined,
+            sortDir: hasCustomSort ? sortDir : undefined,
           }
         : undefined;
       const fresh = filters?.q && typeof merchantApi.searchOrders === 'function'
@@ -400,7 +402,7 @@ export function MerchantOrdersSection({
     } catch {
       setRefreshFailedAfterConflict(true);
     }
-  }, [slug, page, hasActiveFilters, appliedQuery, orderStatusFilter, fulfillmentStatusFilter, fulfillmentModeFilter, paymentStatusFilter, pendingDispositionFilter, fromDate, toDate, storeTimeZoneId]);
+  }, [slug, page, hasActiveFilters, hasCustomSort, sortBy, sortDir, appliedQuery, orderStatusFilter, fulfillmentStatusFilter, fulfillmentModeFilter, paymentStatusFilter, pendingDispositionFilter, fromDate, toDate, storeTimeZoneId]);
 
   const setOrderBusy = (orderId: string, busy: boolean) => {
     setBusyOrderIds(prev => {
