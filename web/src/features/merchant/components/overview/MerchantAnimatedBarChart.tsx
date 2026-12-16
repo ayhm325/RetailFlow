@@ -157,9 +157,7 @@ export function MerchantAnimatedBarChart({
               ? (isAr ? 'مخطط أعمدة الطلبات اليومية' : 'Daily orders column chart')
               : (isAr ? 'مخطط أعمدة المبيعات اليومية' : 'Daily sales column chart')
           }
-          className={`relative z-10 flex h-36 w-full min-w-0 items-end ps-12 pe-1 pb-1 ${
-            points.length > 45 ? 'gap-[2px] overflow-x-auto pb-2' : 'gap-[3px] sm:gap-1'
-          }`}
+          className="relative z-10 flex h-36 w-full min-w-0 items-end gap-1 overflow-x-auto ps-12 pe-1 pb-2 sm:gap-1.5"
         >
           {points.map((pt, idx) => {
             const pct = pt.value > 0 ? Math.max(10, Math.round((pt.value / maxVal) * 100)) : 4;
@@ -187,9 +185,7 @@ export function MerchantAnimatedBarChart({
                 }}
                 onBlur={() => setHoveredIdx(null)}
                 onClick={() => setSelectedIdx(idx)}
-                className={`group relative flex h-full ${
-                  points.length > 45 ? 'min-w-[5px] shrink-0' : 'min-w-[3px]'
-                } max-w-[36px] flex-1 items-end justify-center overflow-visible rounded-lg border-0 bg-[#141B17]/90 p-0 shadow-[inset_0_0_0_1px_rgba(48,62,53,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--merchant-primary)]`}
+                className="group relative flex h-full min-w-[24px] max-w-[36px] flex-1 shrink-0 items-end justify-center overflow-visible rounded-lg border-0 bg-[#141B17]/90 p-0 shadow-[inset_0_0_0_1px_rgba(48,62,53,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--merchant-primary)]"
               >
                 {isHovered && (
                   <span
