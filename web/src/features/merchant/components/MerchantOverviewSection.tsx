@@ -729,7 +729,7 @@ export function MerchantOverviewSection({
                         <button
                           type="button"
                           onClick={() => void handleOpenOrderDetails(order)}
-                          className="text-start text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                          className="text-start text-[var(--merchant-primary-hover)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           <bdi dir="ltr">{order.orderNumber}</bdi>
                         </button>
