@@ -141,7 +141,8 @@ internal sealed class BrevoEmailSender : IRetailFlowEmailSender
             throw new FormatException("The transactional email recipient address is invalid.");
         }
 
-        if (!MailAddress.TryCreate(_settings.FromAddress.Trim(), out var senderAddress))
+        if (!MailAddress.TryCreate(_settings.FromAddress.Trim(), out var senderAddress) ||
+            senderAddress is null)
         {
             throw new FormatException("The configured transactional email sender address is invalid.");
         }
