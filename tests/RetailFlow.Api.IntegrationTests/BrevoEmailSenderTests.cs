@@ -41,6 +41,34 @@ public sealed class BrevoEmailSenderTests
         }
     }
 
+    private sealed class DuplicateIdempotencyHandler : HttpMessageHandler
+    {
+        public List<string?> IdempotencyKeys { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var json = await request.Content!.ReadAsStringAsync(cancellationToken);
+            using var document = JsonDocument.Parse(json);
+            var idempotencyKey = document.RootElement
+                .GetProperty("headers")
+                .GetProperty("idempotencyKey")
+                .GetString();
+            IdempotencyKeys.Add(idempotencyKey);
+
+            return IdempotencyKeys.Count == 1
+                ? new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = new StringContent("{\"messageId\":\"first-accepted-message\"}")
+                }
+                : new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("{\"code\":\"duplicate_parameter\",\"message\":\"The idempotency key was already used.\"}")
+                };
+        }
+    }
+
     private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = environmentName;
@@ -50,7 +78,7 @@ public sealed class BrevoEmailSenderTests
     }
 
     private static (BrevoEmailSender Sender, HttpClient Client) CreateSender(
-        RecordingHandler handler,
+        HttpMessageHandler handler,
         EmailSettings? settings = null,
         string environmentName = "Production")
     {
@@ -79,15 +107,17 @@ public sealed class BrevoEmailSenderTests
     }
 
     [Fact]
-    public async Task SendEmailConfirmationAsync_PostsTransactionalMessageToBrevo()
+    public async Task SendEmailConfirmationAsync_PostsTransactionalMessageAndStableIdempotencyKey()
     {
         var handler = new RecordingHandler(HttpStatusCode.Created);
         var (sender, client) = CreateSender(handler);
+        var outboxMessageId = Guid.NewGuid();
         using (client)
         {
             await sender.SendEmailConfirmationAsync(
                 "customer@example.com",
                 "https://shop.example.com/confirm-email?token=test",
+                outboxMessageId,
                 CancellationToken.None);
         }
 
@@ -103,6 +133,9 @@ public sealed class BrevoEmailSenderTests
         Assert.Equal("noreply@example.com", root.GetProperty("sender").GetProperty("email").GetString());
         Assert.Equal("customer@example.com", root.GetProperty("to")[0].GetProperty("email").GetString());
         Assert.Equal("RetailFlow Email Confirmation", root.GetProperty("subject").GetString());
+        Assert.Equal(
+            outboxMessageId.ToString("D"),
+            root.GetProperty("headers").GetProperty("idempotencyKey").GetString());
         Assert.Contains(
             "https://shop.example.com/confirm-email?token=test",
             root.GetProperty("textContent").GetString(),
@@ -110,6 +143,33 @@ public sealed class BrevoEmailSenderTests
         Assert.Contains(
             "EmailConfirmation",
             root.GetProperty("tags").EnumerateArray().Select(value => value.GetString()));
+    }
+
+    [Fact]
+    public async Task DuplicateIdempotencyResponse_IsTreatedAsPreviouslyAccepted()
+    {
+        var handler = new DuplicateIdempotencyHandler();
+        var (sender, client) = CreateSender(handler);
+        var outboxMessageId = Guid.NewGuid();
+        using (client)
+        {
+            await sender.SendEmailConfirmationAsync(
+                "customer@example.com",
+                "https://shop.example.com/confirm-email?token=first",
+                outboxMessageId,
+                CancellationToken.None);
+
+            // Simulates the same outbox item being retried after the provider accepted the first request
+            // but the original HTTP response was lost by the caller.
+            await sender.SendEmailConfirmationAsync(
+                "customer@example.com",
+                "https://shop.example.com/confirm-email?token=retry",
+                outboxMessageId,
+                CancellationToken.None);
+        }
+
+        Assert.Equal(2, handler.IdempotencyKeys.Count);
+        Assert.All(handler.IdempotencyKeys, key => Assert.Equal(outboxMessageId.ToString("D"), key));
     }
 
     [Theory]
