@@ -317,6 +317,7 @@ public sealed class EmailOutboxProcessor
                     invitation.IntendedEmail,
                     storeName ?? storeSlug,
                     inviteLink,
+                    message.Id,
                     stoppingToken);
 
                 invitation.ClearDeliveryToken();
@@ -360,7 +361,7 @@ public sealed class EmailOutboxProcessor
                     var resetLink = $"{baseUrl}{resetPath}?email={encodedEmail}&token={encodedToken}";
 
                     reachedEmailProvider = true;
-                    await emailSender.SendPasswordResetAsync(user.Email, resetLink, stoppingToken);
+                    await emailSender.SendPasswordResetAsync(user.Email, resetLink, message.Id, stoppingToken);
                 }
                 else if (message.Purpose == EmailCooldownPurpose.EmailConfirmation)
                 {
@@ -373,7 +374,7 @@ public sealed class EmailOutboxProcessor
                     var confirmationLink = $"{baseUrl}{confirmPath}?userId={encodedUserId}&token={encodedToken}";
 
                     reachedEmailProvider = true;
-                    await emailSender.SendEmailConfirmationAsync(user.Email, confirmationLink, stoppingToken);
+                    await emailSender.SendEmailConfirmationAsync(user.Email, confirmationLink, message.Id, stoppingToken);
                 }
                 else
                 {
