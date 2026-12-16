@@ -252,7 +252,7 @@ export function MerchantSalesAreaChart({
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
         className="h-56 w-full overflow-visible select-none"
-        role="img"
+        role="group"
         aria-label={
           metric === 'orders'
             ? (isAr ? 'مخطط الطلبات المؤكدة' : 'Confirmed orders trend chart')

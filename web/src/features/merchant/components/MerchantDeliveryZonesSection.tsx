@@ -53,8 +53,10 @@ import {
 } from './MerchantFeedbackBanners';
 import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
 import { useCompactViewport } from './use-compact-viewport';
+import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MerchantPagination } from './shared/MerchantPagination';
 
 export function MerchantDeliveryZonesSection({
   slug,
@@ -449,7 +451,8 @@ export function MerchantDeliveryZonesSection({
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
+              <div className="space-y-2.5 px-4 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 flex-1">
                   <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
                     <Search
@@ -511,6 +514,50 @@ export function MerchantDeliveryZonesSection({
                     </Button>
                   )}
                 </div>
+              </div>
+
+              <MerchantActiveFilterChips
+                chips={[
+                  ...(searchQuery.trim()
+                    ? [
+                        {
+                          key: 'q',
+                          label: isAr ? 'بحث' : 'Search',
+                          value: searchQuery.trim(),
+                          onRemove: () => {
+                            setSearchQuery('');
+                            setPage(1);
+                          },
+                        } satisfies ActiveFilterChip,
+                      ]
+                    : []),
+                  ...(statusFilter !== 'all'
+                    ? [
+                        {
+                          key: 'status',
+                          label: isAr ? 'الحالة' : 'Status',
+                          value:
+                            statusFilter === 'enabled'
+                              ? isAr
+                                ? 'مفعّلة'
+                                : 'Enabled'
+                              : isAr
+                                ? 'معطّلة'
+                                : 'Disabled',
+                          onRemove: () => {
+                            setStatusFilter('all');
+                            setPage(1);
+                          },
+                        } satisfies ActiveFilterChip,
+                      ]
+                    : []),
+                ]}
+                onClearAll={() => {
+                  setSearchQuery('');
+                  setStatusFilter('all');
+                  setPage(1);
+                }}
+              />
               </div>
 
               {filteredZones.length === 0 ? (
@@ -637,35 +684,14 @@ export function MerchantDeliveryZonesSection({
               </div>
               )}
 
-              {totalPages > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 pt-4 text-xs text-muted-foreground sm:px-6">
-                  <span>
-                    {isAr
-                      ? `صفحة ${formatNumber(safePage, locale)} من ${formatNumber(totalPages, locale)}`
-                      : `Page ${formatNumber(safePage, locale)} of ${formatNumber(totalPages, locale)}`}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={safePage <= 1}
-                      onClick={() => setPage(p => Math.max(1, p - 1))}
-                    >
-                      {isAr ? 'السابق' : 'Previous'}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={safePage >= totalPages}
-                      onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                    >
-                      {isAr ? 'التالي' : 'Next'}
-                    </Button>
-                  </div>
-                </div>
-              )}
+              <div className="px-4 sm:px-6">
+                <MerchantPagination
+                  page={safePage}
+                  totalPages={totalPages}
+                  totalCount={filteredZones.length}
+                  onPageChange={nextPage => setPage(Math.min(totalPages, Math.max(1, nextPage)))}
+                />
+              </div>
             </>
           )}
         </CardContent>
@@ -758,6 +784,12 @@ export function MerchantDeliveryZonesSection({
                 {validationError}
               </p>
             )}
+
+            <p className="rounded-[var(--radius-control)] border border-border bg-well/50 px-3 py-2 text-xs text-muted-foreground">
+              {isAr
+                ? 'ملاحظة: تسري التغييرات على رسوم التوصيل أو حالة المنطقة على طلبات إتمام الشراء (Checkout) القادمة فقط.'
+                : 'Note: Changes to delivery fees or zone status apply to upcoming checkouts only.'}
+            </p>
 
             <DialogFooter>
               <Button

@@ -39,12 +39,16 @@ import {
   getFulfillmentModeLabel,
   getFulfillmentStatusPresentation,
   getOrderReservationSummaryPresentation,
+  getOrderStatusPresentation,
+  getPaymentStatusPresentation,
   isAbortError,
   isConcurrencyConflictError,
   toApiError,
 } from './merchant-labels';
+import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MerchantPagination } from './shared/MerchantPagination';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
 import { useCompactViewport } from './use-compact-viewport';
 import { MerchantOrderActions } from './orders/MerchantOrderActions';
@@ -558,6 +562,84 @@ export function MerchantOrdersSection({
     />
   );
 
+  const resetAllFilters = useCallback(() => {
+    setSearchInput('');
+    updateFilterState(() => ({
+      q: '',
+      orderStatus: 'all',
+      fulfillmentStatus: 'all',
+      fulfillmentMode: 'all',
+      paymentStatus: 'all',
+      hasPendingDisposition: 'all',
+      fromDate: '',
+      toDate: '',
+      page: 1,
+    }));
+  }, [updateFilterState]);
+
+  const activeFilterChips: ActiveFilterChip[] = [];
+  if (appliedQuery.trim()) {
+    activeFilterChips.push({
+      key: 'q',
+      label: isAr ? 'بحث' : 'Search',
+      value: appliedQuery.trim(),
+      onRemove: () => {
+        setSearchInput('');
+        updateFilterState(prev => ({ ...prev, q: '', page: 1 }));
+      },
+    });
+  }
+  if (orderStatusFilter !== 'all') {
+    activeFilterChips.push({
+      key: 'orderStatus',
+      label: isAr ? 'حالة الطلب' : 'Order',
+      value: getOrderStatusPresentation(Number(orderStatusFilter) as OrderStatus, isAr).label,
+      onRemove: () => updateFilterState(prev => ({ ...prev, orderStatus: 'all', page: 1 })),
+    });
+  }
+  if (fulfillmentStatusFilter !== 'all') {
+    activeFilterChips.push({
+      key: 'fulfillmentStatus',
+      label: isAr ? 'التجهيز' : 'Fulfillment',
+      value: getFulfillmentStatusPresentation(Number(fulfillmentStatusFilter) as FulfillmentStatus, isAr).label,
+      onRemove: () => updateFilterState(prev => ({ ...prev, fulfillmentStatus: 'all', page: 1 })),
+    });
+  }
+  if (fulfillmentModeFilter !== 'all') {
+    activeFilterChips.push({
+      key: 'fulfillmentMode',
+      label: isAr ? 'الاستلام' : 'Mode',
+      value: getFulfillmentModeLabel(Number(fulfillmentModeFilter) as FulfillmentMode, isAr),
+      onRemove: () => updateFilterState(prev => ({ ...prev, fulfillmentMode: 'all', page: 1 })),
+    });
+  }
+  if (paymentStatusFilter !== 'all') {
+    activeFilterChips.push({
+      key: 'paymentStatus',
+      label: isAr ? 'الدفع' : 'Payment',
+      value: getPaymentStatusPresentation(Number(paymentStatusFilter) as PaymentStatus, isAr).label,
+      onRemove: () => updateFilterState(prev => ({ ...prev, paymentStatus: 'all', page: 1 })),
+    });
+  }
+  if (pendingDispositionFilter !== 'all') {
+    activeFilterChips.push({
+      key: 'hasPendingDisposition',
+      label: isAr ? 'تسوية المخزون' : 'Disposition',
+      value: pendingDispositionFilter === 'true'
+        ? (isAr ? 'معلقة' : 'Pending')
+        : (isAr ? 'لا توجد' : 'None'),
+      onRemove: () => updateFilterState(prev => ({ ...prev, hasPendingDisposition: 'all', page: 1 })),
+    });
+  }
+  if (fromDate || toDate) {
+    activeFilterChips.push({
+      key: 'dateRange',
+      label: isAr ? 'تاريخ إنشاء الطلب' : 'Order created',
+      value: `${fromDate || '…'} → ${toDate || '…'}`,
+      onRemove: () => updateFilterState(prev => ({ ...prev, fromDate: '', toDate: '', page: 1 })),
+    });
+  }
+
   return (
     <div className="space-y-4">
       <ConcurrencyConflictBanner
@@ -746,13 +828,16 @@ export function MerchantOrdersSection({
               </form>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {isAr ? 'تاريخ الإنشاء:' : 'Created:'}
+                </span>
                 <label className="sr-only" htmlFor="ordersFromDate">
-                  {isAr ? 'من تاريخ' : 'From date'}
+                  {isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
                 </label>
                 <input
                   id="ordersFromDate"
                   type="date"
-                  aria-label={isAr ? 'من تاريخ' : 'From date'}
+                  aria-label={isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
                   value={fromDate}
                   onChange={e =>
                     updateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
@@ -761,12 +846,12 @@ export function MerchantOrdersSection({
                 />
                 <span className="text-xs text-muted-foreground">–</span>
                 <label className="sr-only" htmlFor="ordersToDate">
-                  {isAr ? 'إلى تاريخ' : 'To date'}
+                  {isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
                 </label>
                 <input
                   id="ordersToDate"
                   type="date"
-                  aria-label={isAr ? 'إلى تاريخ' : 'To date'}
+                  aria-label={isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
                   value={toDate}
                   onChange={e =>
                     updateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
@@ -856,6 +941,11 @@ export function MerchantOrdersSection({
                 <option value="false">{isAr ? 'بدون تسوية معلقة' : 'No Pending Disposition'}</option>
               </select>
             </div>
+
+            <MerchantActiveFilterChips
+              chips={activeFilterChips}
+              onClearAll={resetAllFilters}
+            />
           </div>
 
           {dateRangeInvalid && (
@@ -884,17 +974,35 @@ export function MerchantOrdersSection({
               <Skeleton className="h-14 w-full" />
             </div>
           ) : !ordersPage || ordersPage.items.length === 0 ? (
-            <MerchantEmptyState
-              variant="no-data"
-              headingLevel="h2"
-              icon={ShoppingCart}
-              title={isAr ? 'لا توجد طلبات حتى الآن.' : 'No orders yet.'}
-              description={
-                isAr
-                  ? 'ستظهر طلبات العملاء هنا فور إتمام الشراء من واجهة المتجر.'
-                  : 'Customer orders will appear here as soon as checkouts complete on your storefront.'
-              }
-            />
+            hasActiveFilters ? (
+              <MerchantEmptyState
+                variant="no-results"
+                headingLevel="h2"
+                icon={Search}
+                title={isAr ? 'لا توجد طلبات تطابق الفلاتر الحالية.' : 'No orders match the current filters.'}
+                description={
+                  isAr
+                    ? 'جرّب تعديل معايير البحث أو مسح الفلاتر لعرض جميع الطلبات.'
+                    : 'Try adjusting your search or clear active filters to view all orders.'
+                }
+                primaryAction={{
+                  label: isAr ? 'مسح الفلاتر' : 'Clear filters',
+                  onClick: resetAllFilters,
+                }}
+              />
+            ) : (
+              <MerchantEmptyState
+                variant="no-data"
+                headingLevel="h2"
+                icon={ShoppingCart}
+                title={isAr ? 'لا توجد طلبات حتى الآن.' : 'No orders yet.'}
+                description={
+                  isAr
+                    ? 'ستظهر طلبات العملاء هنا فور إتمام الشراء من واجهة المتجر.'
+                    : 'Customer orders will appear here as soon as checkouts complete on your storefront.'
+                }
+              />
+            )
           ) : (
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
@@ -1032,43 +1140,17 @@ export function MerchantOrdersSection({
               )}
 
               {/* Server Pagination Controls */}
-              {ordersPage.totalPages > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 pt-3 sm:px-6">
-                  <span className="text-xs text-muted-foreground">
-                    {isAr ? 'صفحة' : 'Page'}{' '}
-                    <span className="font-semibold text-foreground">
-                      {formatNumber(ordersPage.page, locale)}
-                    </span>{' '}
-                    {isAr ? 'من' : 'of'}{' '}
-                    <span className="font-semibold text-foreground">
-                      {formatNumber(ordersPage.totalPages, locale)}
-                    </span>{' '}
-                    ({formatNumber(ordersPage.totalCount, locale)} {isAr ? 'طلب' : 'orders'})
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page <= 1 || loading}
-                      onClick={() =>
-                        updateFilterState(prev => ({ ...prev, page: Math.max(1, prev.page - 1) }))
-                      }
-                    >
-                      {isAr ? 'السابق' : 'Previous'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page >= ordersPage.totalPages || loading}
-                      onClick={() =>
-                        updateFilterState(prev => ({ ...prev, page: prev.page + 1 }))
-                      }
-                    >
-                      {isAr ? 'التالي' : 'Next'}
-                    </Button>
-                  </div>
-                </div>
-              )}
+              <div className="px-4 sm:px-6">
+                <MerchantPagination
+                  page={ordersPage.page}
+                  totalPages={ordersPage.totalPages}
+                  totalCount={ordersPage.totalCount}
+                  loading={loading}
+                  onPageChange={nextPage =>
+                    updateFilterState(prev => ({ ...prev, page: Math.max(1, nextPage) }))
+                  }
+                />
+              </div>
             </>
           )}
         </CardContent>

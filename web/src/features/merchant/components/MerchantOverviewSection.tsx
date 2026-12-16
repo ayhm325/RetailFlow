@@ -53,6 +53,7 @@ import {
 } from './overview/MerchantSalesAreaChart';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
+import { SectionErrorState } from './MerchantFeedbackBanners';
 
 export function MerchantOverviewSection({
   slug,
@@ -341,6 +342,15 @@ export function MerchantOverviewSection({
         </div>
       </section>
 
+      {summarySlice.error && !summary && (
+        <SectionErrorState
+          error={summarySlice.error}
+          slug={slug}
+          onRetry={retrySummary}
+          onNavigate={onNavigate}
+        />
+      )}
+
       {/* 2. Four Primary Sales KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* KPI 1: Confirmed Product Sales */}
@@ -370,6 +380,10 @@ export function MerchantOverviewSection({
               </div>
               {summarySlice.loading && !summary ? (
                 <Skeleton className="h-8 w-28" />
+              ) : summarySlice.error && !summary ? (
+                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-muted-foreground tabular-nums">
+                  —
+                </p>
               ) : (
                 <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
                   <bdi dir="ltr">
@@ -399,11 +413,33 @@ export function MerchantOverviewSection({
         <Card data-testid="kpi-orders-card" className="rf-kpi-card">
           <CardContent className="flex items-start justify-between gap-3 p-5">
             <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">
-                {isAr ? 'الطلبات المؤكدة (الفترة)' : 'Confirmed Orders'}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p className="text-sm font-medium text-muted-foreground">
+                  {isAr ? 'الطلبات المؤكدة (الفترة)' : 'Confirmed Orders'}
+                </p>
+                <span
+                  role="img"
+                  title={
+                    isAr
+                      ? 'عدد الطلبات التي حالتها الحالية مؤكد أو مكتمل ضمن الفترة المحددة (حسب تاريخ الإنشاء). يستثني المعلقة والملغاة والمرفوضة.'
+                      : 'Count of orders currently Confirmed or Completed within the selected range (by creation date). Excludes Pending, Cancelled, and Rejected.'
+                  }
+                  aria-label={
+                    isAr
+                      ? 'عدد الطلبات المؤكدة والمكتملة ضمن الفترة'
+                      : 'Count of Confirmed and Completed orders within the period'
+                  }
+                  className="text-muted-foreground/80"
+                >
+                  <Info className="size-3.5" aria-hidden="true" />
+                </span>
+              </div>
               {summarySlice.loading && !summary ? (
                 <Skeleton className="h-8 w-20" />
+              ) : summarySlice.error && !summary ? (
+                <p data-testid="kpi-orders-value" className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-muted-foreground tabular-nums">
+                  —
+                </p>
               ) : (
                 <p data-testid="kpi-orders-value" className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
                   {formatNumber(kpis?.confirmedOrders ?? summary?.periodMetrics.periodOrdersCount ?? 0, locale)}
@@ -426,11 +462,33 @@ export function MerchantOverviewSection({
         <Card data-testid="kpi-aov-card" className="rf-kpi-card">
           <CardContent className="flex items-start justify-between gap-3 p-5">
             <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">
-                {isAr ? 'متوسط قيمة الطلب (AOV)' : 'Average Order Value'}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p className="text-sm font-medium text-muted-foreground">
+                  {isAr ? 'متوسط قيمة الطلب (AOV)' : 'Average Order Value'}
+                </p>
+                <span
+                  role="img"
+                  title={
+                    isAr
+                      ? 'مبيعات المنتجات المؤكدة ÷ عدد الطلبات المؤكدة في الفترة (بدون رسوم التوصيل). يُعرض كـ "—" عند عدم وجود طلبات مؤكدة.'
+                      : 'Confirmed Product Sales ÷ Confirmed Orders in the selected range (excludes delivery fees). Displays "—" when Confirmed Orders = 0.'
+                  }
+                  aria-label={
+                    isAr
+                      ? 'متوسط قيمة الطلب: مبيعات المنتجات المؤكدة مقسومة على عدد الطلبات المؤكدة'
+                      : 'Average Order Value: Confirmed Product Sales divided by Confirmed Orders'
+                  }
+                  className="text-muted-foreground/80"
+                >
+                  <Info className="size-3.5" aria-hidden="true" />
+                </span>
+              </div>
               {summarySlice.loading && !summary ? (
                 <Skeleton className="h-8 w-24" />
+              ) : (summarySlice.error && !summary) || (kpis?.confirmedOrders ?? summary?.periodMetrics.periodOrdersCount ?? 0) === 0 ? (
+                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-muted-foreground tabular-nums">
+                  —
+                </p>
               ) : (
                 <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
                   <bdi dir="ltr">
@@ -453,11 +511,33 @@ export function MerchantOverviewSection({
         <Card data-testid="kpi-units-card" className="rf-kpi-card">
           <CardContent className="flex items-start justify-between gap-3 p-5">
             <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">
-                {isAr ? 'الوحدات في الطلبات المؤكدة' : 'Units in Confirmed Orders'}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p className="text-sm font-medium text-muted-foreground">
+                  {isAr ? 'الوحدات في الطلبات المؤكدة' : 'Units in Confirmed Orders'}
+                </p>
+                <span
+                  role="img"
+                  title={
+                    isAr
+                      ? 'مجموع كميات البنود في الطلبات المؤكدة والمكتملة خلال الفترة المحددة.'
+                      : 'Total line-item quantities across Confirmed and Completed orders in the selected range.'
+                  }
+                  aria-label={
+                    isAr
+                      ? 'مجموع الوحدات في الطلبات المؤكدة والمكتملة'
+                      : 'Total units across Confirmed and Completed orders'
+                  }
+                  className="text-muted-foreground/80"
+                >
+                  <Info className="size-3.5" aria-hidden="true" />
+                </span>
+              </div>
               {summarySlice.loading && !summary ? (
                 <Skeleton className="h-8 w-20" />
+              ) : summarySlice.error && !summary ? (
+                <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-muted-foreground tabular-nums">
+                  —
+                </p>
               ) : (
                 <p className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-foreground tabular-nums">
                   {formatNumber(kpis?.unitsInConfirmedOrders ?? 0, locale)}
@@ -744,9 +824,13 @@ export function MerchantOverviewSection({
               </div>
             </div>
             <CardDescription className="text-xs">
-              {isAr
-                ? 'ضمن الطلبات المؤكدة والمكتملة خلال الفترة المحددة.'
-                : 'Within Confirmed & Completed orders for the selected date range.'}
+              {topProductsSort === 'units'
+                ? (isAr
+                    ? 'مرتبة حسب الوحدات المباعة ضمن الطلبات المؤكدة والمكتملة خلال الفترة المحددة.'
+                    : 'Ranked by units sold within Confirmed & Completed orders for the selected date range.')
+                : (isAr
+                    ? 'مرتبة حسب قيمة المبيعات ضمن الطلبات المؤكدة والمكتملة خلال الفترة المحددة.'
+                    : 'Ranked by product revenue within Confirmed & Completed orders for the selected date range.')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -773,9 +857,17 @@ export function MerchantOverviewSection({
                       )}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate font-semibold text-foreground">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onNavigate(
+                                `${base}/products?q=${encodeURIComponent(item.sku || item.productName)}`
+                              )
+                            }
+                            className="truncate text-start font-semibold text-foreground underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                          >
                             <bdi dir="auto">{item.productName}</bdi>
-                          </p>
+                          </button>
                           {item.isArchived && (
                             <Badge variant="neutral">{isAr ? 'مؤرشف' : 'Archived'}</Badge>
                           )}

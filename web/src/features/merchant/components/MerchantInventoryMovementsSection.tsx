@@ -47,8 +47,10 @@ import {
 } from './merchant-filters';
 import { SectionErrorState } from './MerchantFeedbackBanners';
 import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
+import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MerchantPagination } from './shared/MerchantPagination';
 import { useCompactViewport } from './use-compact-viewport';
 
 const MOVEMENTS_PAGE_SIZE = 20;
@@ -200,6 +202,56 @@ export function MerchantInventoryMovementsSection({
     fromDate.length > 0 ||
     toDate.length > 0;
 
+  const resetAllFilters = useCallback(() => {
+    setSearchInput('');
+    updateFilterState(() => ({
+      q: '',
+      productId: 'all',
+      operationType: 'all',
+      fromDate: '',
+      toDate: '',
+      page: 1,
+    }));
+  }, [updateFilterState]);
+
+  const activeFilterChips: ActiveFilterChip[] = [];
+  if (appliedQuery.trim()) {
+    activeFilterChips.push({
+      key: 'q',
+      label: isAr ? 'بحث' : 'Search',
+      value: appliedQuery.trim(),
+      onRemove: () => {
+        setSearchInput('');
+        updateFilterState(prev => ({ ...prev, q: '', page: 1 }));
+      },
+    });
+  }
+  if (productFilter !== 'all') {
+    const matchedProduct = products.find(p => p.id === productFilter);
+    activeFilterChips.push({
+      key: 'productId',
+      label: isAr ? 'المنتج' : 'Product',
+      value: matchedProduct ? matchedProduct.name : (isAr ? 'منتج محدد' : 'Selected product'),
+      onRemove: () => updateFilterState(prev => ({ ...prev, productId: 'all', page: 1 })),
+    });
+  }
+  if (operationFilter !== 'all') {
+    activeFilterChips.push({
+      key: 'operationType',
+      label: isAr ? 'العملية' : 'Operation',
+      value: getOperationPresentation(Number(operationFilter) as InventoryAdjustmentOperationType, isAr).label,
+      onRemove: () => updateFilterState(prev => ({ ...prev, operationType: 'all', page: 1 })),
+    });
+  }
+  if (fromDate || toDate) {
+    activeFilterChips.push({
+      key: 'dateRange',
+      label: isAr ? 'تاريخ الحركة' : 'Movement date',
+      value: `${fromDate || '…'} → ${toDate || '…'}`,
+      onRemove: () => updateFilterState(prev => ({ ...prev, fromDate: '', toDate: '', page: 1 })),
+    });
+  }
+
   const queryKey = `${slug}:${page}:${appliedQuery}:${productFilter}:${operationFilter}:${fromDate}:${toDate}:${storeTimeZoneId}:${reloadTick}`;
   const loading = !dateRangeInvalid && settledKey !== queryKey;
   const activeLoadError = settledKey === queryKey ? loadError : null;
@@ -297,10 +349,19 @@ export function MerchantInventoryMovementsSection({
           </span>
         }
         actions={
-          <Button size="sm" variant="outline" onClick={reloadPage} disabled={loading}>
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            <span>{isAr ? 'تحديث' : 'Refresh'}</span>
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/merchant/products`)}
+            >
+              <span>{isAr ? 'إدارة كميات المخزون' : 'Manage Stock Levels'}</span>
+            </Button>
+            <Button size="sm" variant="outline" onClick={reloadPage} disabled={loading}>
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+            </Button>
+          </>
         }
       />
 
@@ -337,9 +398,12 @@ export function MerchantInventoryMovementsSection({
               </form>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {isAr ? 'تاريخ الحركة:' : 'Movement date:'}
+                </span>
                 <input
                   type="date"
-                  aria-label={isAr ? 'من تاريخ' : 'From date'}
+                  aria-label={isAr ? 'تاريخ الحركة من' : 'Movement from date'}
                   value={fromDate}
                   onChange={e =>
                     updateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
@@ -349,7 +413,7 @@ export function MerchantInventoryMovementsSection({
                 <span className="text-xs text-muted-foreground">–</span>
                 <input
                   type="date"
-                  aria-label={isAr ? 'إلى تاريخ' : 'To date'}
+                  aria-label={isAr ? 'تاريخ الحركة إلى' : 'Movement to date'}
                   value={toDate}
                   onChange={e =>
                     updateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
@@ -361,17 +425,7 @@ export function MerchantInventoryMovementsSection({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={() => {
-                      setSearchInput('');
-                      updateFilterState(() => ({
-                        q: '',
-                        productId: 'all',
-                        operationType: 'all',
-                        fromDate: '',
-                        toDate: '',
-                        page: 1,
-                      }));
-                    }}
+                    onClick={resetAllFilters}
                   >
                     <X className="size-3.5" aria-hidden="true" />
                     <span>{isAr ? 'مسح' : 'Clear'}</span>
@@ -440,6 +494,11 @@ export function MerchantInventoryMovementsSection({
                 </option>
               </select>
             </div>
+
+            <MerchantActiveFilterChips
+              chips={activeFilterChips}
+              onClearAll={resetAllFilters}
+            />
           </div>
 
           {dateRangeInvalid && (
@@ -671,48 +730,16 @@ export function MerchantInventoryMovementsSection({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 pt-3 text-xs text-muted-foreground sm:px-6">
-                <span>
-                  {formatNumber(totalCount, locale)} {isAr ? 'حركة مسجلة' : 'movements'}
-                  {totalPages > 1 && (
-                    <>
-                      {' • '}
-                      {isAr ? 'صفحة' : 'Page'}{' '}
-                      <span className="font-semibold text-foreground">
-                        {formatNumber(movementsPage.page, locale)}
-                      </span>{' '}
-                      {isAr ? 'من' : 'of'}{' '}
-                      <span className="font-semibold text-foreground">
-                        {formatNumber(totalPages, locale)}
-                      </span>
-                    </>
-                  )}
-                </span>
-
-                {totalPages > 1 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page <= 1 || loading}
-                      onClick={() =>
-                        updateFilterState(prev => ({ ...prev, page: Math.max(1, prev.page - 1) }))
-                      }
-                    >
-                      {isAr ? 'السابق' : 'Previous'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page >= totalPages || loading}
-                      onClick={() =>
-                        updateFilterState(prev => ({ ...prev, page: prev.page + 1 }))
-                      }
-                    >
-                      {isAr ? 'التالي' : 'Next'}
-                    </Button>
-                  </div>
-                )}
+              <div className="px-4 sm:px-6">
+                <MerchantPagination
+                  page={movementsPage.page}
+                  totalPages={totalPages}
+                  totalCount={totalCount}
+                  loading={loading}
+                  onPageChange={nextPage =>
+                    updateFilterState(prev => ({ ...prev, page: Math.max(1, nextPage) }))
+                  }
+                />
               </div>
             </>
           )}

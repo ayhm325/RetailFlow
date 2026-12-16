@@ -62,8 +62,8 @@ export function MerchantInventoryAndMovementsCards({
           </CardTitle>
           <CardDescription className="text-[13px]">
             {isAr
-              ? `المتاح = الفعلي − المحجوز • حد التنبيه للمنتجات المنشورة: ≤ ${formatNumber(threshold, locale)}`
-              : `Available = On Hand − Reserved • Published alert threshold: ≤ ${formatNumber(threshold, locale)}`}
+              ? `إجمالي الوحدات (المنتجات والمتغيرات): المتاح = الفعلي − المحجوز • أعداد الحالة للمنتجات المنشورة (حد التنبيه: ≤ ${formatNumber(threshold, locale)})`
+              : `Total units (products & variants): Available = On Hand − Reserved • Status counts by published product (threshold: ≤ ${formatNumber(threshold, locale)})`}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

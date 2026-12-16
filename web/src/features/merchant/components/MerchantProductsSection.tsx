@@ -59,8 +59,11 @@ import { MerchantProductInventoryAndArchiveDialogs } from './products/MerchantPr
 import { MerchantProductVariantsDialog } from './products/MerchantProductVariantsDialog';
 import { formatProductSpecifications, isValidBrandSlug, parseProductSpecifications } from './products/merchant-product-form.utils';
 import { buildMerchantProductListItemViewModel } from '../view-models/merchant-product-list.view-model';
+import { getProductStatusPresentation } from '../view-models/merchant-status.view-model';
+import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MerchantPagination } from './shared/MerchantPagination';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
 import {
   parseProductsSearchParams,
@@ -723,6 +726,81 @@ export function MerchantProductsSection({
     />
   );
 
+  const resetAllProductFilters = useCallback(() => {
+    setSearchInput('');
+    updateFilterState(() => ({
+      q: '',
+      status: 'all',
+      availabilityStatus: 'all',
+      categoryId: 'all',
+      brandId: 'all',
+      hasReservations: 'all',
+      page: 1,
+    }));
+  }, [updateFilterState]);
+
+  const activeProductFilterChips: ActiveFilterChip[] = [];
+  if (appliedQuery.trim()) {
+    activeProductFilterChips.push({
+      key: 'q',
+      label: isAr ? 'بحث' : 'Search',
+      value: appliedQuery.trim(),
+      onRemove: () => {
+        setSearchInput('');
+        updateFilterState(prev => ({ ...prev, q: '', page: 1 }));
+      },
+    });
+  }
+  if (statusFilter !== 'all') {
+    activeProductFilterChips.push({
+      key: 'status',
+      label: isAr ? 'الحالة' : 'Status',
+      value: getProductStatusPresentation(Number(statusFilter) as ProductStatus, isAr).label,
+      onRemove: () => updateFilterState(prev => ({ ...prev, status: 'all', page: 1 })),
+    });
+  }
+  if (availabilityFilter !== 'all') {
+    const availNum = Number(availabilityFilter) as MerchantProductAvailabilityFilter;
+    const availLabel =
+      availNum === MerchantProductAvailabilityFilter.InStock
+        ? (isAr ? 'متوفر' : 'In Stock')
+        : availNum === MerchantProductAvailabilityFilter.LowStock
+          ? (isAr ? 'مخزون منخفض' : 'Low Stock')
+          : (isAr ? 'نافد' : 'Out of Stock');
+    activeProductFilterChips.push({
+      key: 'availabilityStatus',
+      label: isAr ? 'التوفر' : 'Availability',
+      value: availLabel,
+      onRemove: () => updateFilterState(prev => ({ ...prev, availabilityStatus: 'all', page: 1 })),
+    });
+  }
+  if (categoryFilter !== 'all') {
+    const catName = categories.find(c => c.id === categoryFilter)?.name ?? categoryFilter;
+    activeProductFilterChips.push({
+      key: 'categoryId',
+      label: isAr ? 'التصنيف' : 'Category',
+      value: catName,
+      onRemove: () => updateFilterState(prev => ({ ...prev, categoryId: 'all', page: 1 })),
+    });
+  }
+  if (brandFilter !== 'all') {
+    const brandName = brands.find(b => b.id === brandFilter)?.name ?? brandFilter;
+    activeProductFilterChips.push({
+      key: 'brandId',
+      label: isAr ? 'العلامة' : 'Brand',
+      value: brandName,
+      onRemove: () => updateFilterState(prev => ({ ...prev, brandId: 'all', page: 1 })),
+    });
+  }
+  if (hasReservationsFilter !== 'all') {
+    activeProductFilterChips.push({
+      key: 'hasReservations',
+      label: isAr ? 'الحجوزات' : 'Reservations',
+      value: hasReservationsFilter === 'true' ? (isAr ? 'يوجد حجز' : 'Has Reservations') : (isAr ? 'بدون حجز' : 'None'),
+      onRemove: () => updateFilterState(prev => ({ ...prev, hasReservations: 'all', page: 1 })),
+    });
+  }
+
   return (
     <div className="space-y-4">
       <ConcurrencyConflictBanner
@@ -913,6 +991,11 @@ export function MerchantProductsSection({
                 <option value="false">{isAr ? 'بدون مخزون محجوز' : 'No Reservations'}</option>
               </select>
             </div>
+
+            <MerchantActiveFilterChips
+              chips={activeProductFilterChips}
+              onClearAll={resetAllProductFilters}
+            />
           </div>
 
           {activeLoadError && !productsPage ? (
@@ -932,20 +1015,19 @@ export function MerchantProductsSection({
               <Skeleton className="h-14 w-full" />
             </div>
           ) : !productsPage || productsPage.items.length === 0 ? (
-            statusFilter !== 'all' ? (
+            statusFilter !== 'all' || hasExtraFilters ? (
               <MerchantEmptyState
                 variant="no-results"
                 headingLevel="h2"
                 icon={SearchX}
                 title={
                   isAr
-                    ? 'لا توجد منتجات تطابق حالة التصفية المحددة.'
-                    : 'No products match the selected status filter.'
+                    ? 'لا توجد منتجات تطابق معايير التصفية الحالية.'
+                    : 'No products match the current filters.'
                 }
                 primaryAction={{
                   label: isAr ? 'إعادة ضبط التصفية' : 'Reset Filter',
-                  onClick: () =>
-                    updateFilterState(prev => ({ ...prev, status: 'all', page: 1 })),
+                  onClick: resetAllProductFilters,
                 }}
               />
             ) : (
@@ -1128,51 +1210,16 @@ export function MerchantProductsSection({
               )}
 
               {/* Server Pagination Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 pt-3 sm:px-6">
-                <span className="text-xs text-muted-foreground">
-                  {isAr ? 'إجمالي المنتجات:' : 'Total products:'}{' '}
-                  <span className="font-semibold text-foreground">
-                    {formatNumber(productsPage.totalCount, locale)}
-                  </span>
-                  {totalPages > 1 && (
-                    <>
-                      {' • '}
-                      {isAr ? 'صفحة' : 'Page'}{' '}
-                      <span className="font-semibold text-foreground">
-                        {formatNumber(productsPage.page, locale)}
-                      </span>{' '}
-                      {isAr ? 'من' : 'of'}{' '}
-                      <span className="font-semibold text-foreground">
-                        {formatNumber(totalPages, locale)}
-                      </span>
-                    </>
-                  )}
-                </span>
-
-                {totalPages > 1 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page <= 1 || loadingProducts}
-                      onClick={() =>
-                        updateFilterState(prev => ({ ...prev, page: Math.max(1, prev.page - 1) }))
-                      }
-                    >
-                      {isAr ? 'السابق' : 'Previous'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page >= totalPages || loadingProducts}
-                      onClick={() =>
-                        updateFilterState(prev => ({ ...prev, page: prev.page + 1 }))
-                      }
-                    >
-                      {isAr ? 'التالي' : 'Next'}
-                    </Button>
-                  </div>
-                )}
+              <div className="px-4 sm:px-6">
+                <MerchantPagination
+                  page={productsPage.page}
+                  totalPages={totalPages}
+                  totalCount={productsPage.totalCount}
+                  loading={loadingProducts}
+                  onPageChange={nextPage =>
+                    updateFilterState(prev => ({ ...prev, page: Math.max(1, nextPage) }))
+                  }
+                />
               </div>
             </>
           )}

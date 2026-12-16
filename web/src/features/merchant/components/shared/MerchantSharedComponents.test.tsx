@@ -27,8 +27,10 @@ import {
 } from '../merchant-labels';
 import { getProductStatusPresentation } from '../../view-models/merchant-status.view-model';
 import { MerchantEmptyState } from './MerchantEmptyState';
+import { MerchantActiveFilterChips } from './MerchantActiveFilterChips';
 import { MerchantKpiCard } from './MerchantKpiCard';
 import { MerchantPageHeader } from './MerchantPageHeader';
+import { MerchantPagination } from './MerchantPagination';
 import { MerchantStatusBadge } from './MerchantStatusBadge';
 
 const enPrefs: AppPreferencesContextValue = {
@@ -269,6 +271,47 @@ describe('WP-MER-03-02 Shared Merchant Components', () => {
       expect(onRetryRefresh).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: 'Refresh Now' }));
       expect(onRetryRefresh).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('MerchantActiveFilterChips & MerchantPagination', () => {
+    it('renders active filter chips with per-chip removal and clear-all', () => {
+      const removeStatus = vi.fn();
+      const removeQuery = vi.fn();
+      const clearAll = vi.fn();
+
+      renderWithPrefs(
+        <MerchantActiveFilterChips
+          chips={[
+            { key: 'status', label: 'Status', value: 'Pending', onRemove: removeStatus },
+            { key: 'q', label: 'Search', value: 'RF-101', onRemove: removeQuery },
+          ]}
+          onClearAll={clearAll}
+        />,
+        enPrefs
+      );
+
+      expect(screen.getByRole('region', { name: 'Active filters' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove filter Status: Pending' }));
+      expect(removeStatus).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+      expect(clearAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders pagination controls with boundary disabled states', () => {
+      const onPageChange = vi.fn();
+      renderWithPrefs(
+        <MerchantPagination page={1} totalPages={3} totalCount={42} onPageChange={onPageChange} />,
+        enPrefs
+      );
+
+      expect(screen.getByRole('navigation', { name: 'Pagination' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+      const nextBtn = screen.getByRole('button', { name: 'Next' });
+      expect(nextBtn).toBeEnabled();
+      fireEvent.click(nextBtn);
+      expect(onPageChange).toHaveBeenCalledWith(2);
     });
   });
 });

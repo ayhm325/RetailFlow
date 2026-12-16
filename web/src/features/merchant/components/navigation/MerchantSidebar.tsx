@@ -256,7 +256,7 @@ export function MerchantSidebar({
             <Fragment key={item.id}>
               {item.sectionLabel && (
                 <li
-                  role="presentation"
+                  aria-hidden={collapsed ? true : undefined}
                   className={
                     collapsed
                       ? 'rf-sidebar-divider'

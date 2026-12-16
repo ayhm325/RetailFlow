@@ -246,7 +246,8 @@ describe('WP-MD-05 Catalog Management (Categories, Brands, Delivery Zones)', () 
     // Search filters list
     fireEvent.change(screen.getByLabelText('Search delivery zones'), { target: { value: 'Zarqa' } });
     expect(screen.queryByText('Amman West')).toBeNull();
-    expect(screen.getByText('Zarqa')).toBeTruthy();
+    expect(screen.getAllByText('Zarqa').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'Remove filter Search: Zarqa' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(screen.getByText('Amman West')).toBeTruthy();
 

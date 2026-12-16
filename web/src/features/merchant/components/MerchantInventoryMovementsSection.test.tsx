@@ -137,8 +137,8 @@ describe('WP-MD-03 MerchantInventoryMovementsSection', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
 
     // Date range updates URL and sends Asia/Amman UTC bounds
-    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-12-10' } });
-    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-12-15' } });
+    fireEvent.change(screen.getByLabelText('Movement from date'), { target: { value: '2026-12-10' } });
+    fireEvent.change(screen.getByLabelText('Movement to date'), { target: { value: '2026-12-15' } });
     await waitFor(() =>
       expect(window.location.search).toContain('fromDate=2026-12-10&toDate=2026-12-15')
     );

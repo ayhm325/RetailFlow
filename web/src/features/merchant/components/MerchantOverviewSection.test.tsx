@@ -322,4 +322,94 @@ describe('MERCHANT-FE-01 MerchantOverviewSection', () => {
     expect(emptyStates).toHaveLength(2);
     expect(screen.getByText('No confirmed product orders in this period.')).toBeInTheDocument();
   });
+
+  it('displays em-dash for AOV when confirmedOrders is 0 instead of misleading 0.000', async () => {
+    const zeroOrderSummary = makeSummary({
+      salesKpis: {
+        confirmedProductSales: 0,
+        previousConfirmedProductSales: null,
+        confirmedProductSalesTrendPercent: null,
+        hasProductSalesBaseline: false,
+        confirmedOrders: 0,
+        previousConfirmedOrders: null,
+        confirmedOrdersTrendPercent: null,
+        hasOrdersBaseline: false,
+        averageOrderValue: 0,
+        previousAverageOrderValue: null,
+        averageOrderValueTrendPercent: null,
+        hasAovBaseline: false,
+        unitsInConfirmedOrders: 0,
+        previousUnitsInConfirmedOrders: null,
+        unitsTrendPercent: null,
+        hasUnitsBaseline: false,
+        currencyMinorUnit: 3,
+      },
+      periodMetrics: {
+        periodSalesAmount: 0,
+        previousPeriodSalesAmount: 0,
+        salesTrendPercent: null,
+        periodOrdersCount: 0,
+        previousPeriodOrdersCount: 0,
+        ordersTrendPercent: null,
+        confirmedUnpaidCodExposure: 0,
+      },
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/merchant/overview/summary')) return jsonRes(zeroOrderSummary);
+        if (url.includes('/merchant/orders')) return jsonRes({ page: 1, pageSize: 5, totalCount: 0, totalPages: 0, items: [] });
+        if (url.includes('/merchant/products')) return jsonRes({ page: 1, pageSize: 5, totalCount: 0, totalPages: 0, items: [] });
+        if (url.includes('/merchant/categories')) return jsonRes([]);
+        if (url.includes('/merchant/delivery-zones')) return jsonRes([]);
+        if (url.includes('/merchant/customers/count')) return jsonRes({ registeredCustomers: 0 });
+        throw new Error(`Unexpected URL: ${url}`);
+      })
+    );
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantOverviewSection slug="cedar" store={demoStore} onNavigate={() => {}} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('kpi-aov-card')).toBeInTheDocument());
+    expect(screen.getByTestId('kpi-aov-card').textContent).toContain('—');
+    expect(screen.getByTestId('kpi-aov-card').textContent).not.toContain('0.000');
+  });
+
+  it('displays em-dash across KPI cards and renders error state when overview summary fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/merchant/overview/summary')) {
+          return new Response(JSON.stringify({ message: 'Overview unavailable' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (url.includes('/merchant/orders')) return jsonRes({ page: 1, pageSize: 5, totalCount: 0, totalPages: 0, items: [] });
+        if (url.includes('/merchant/products')) return jsonRes({ page: 1, pageSize: 5, totalCount: 0, totalPages: 0, items: [] });
+        if (url.includes('/merchant/categories')) return jsonRes([]);
+        if (url.includes('/merchant/delivery-zones')) return jsonRes([]);
+        if (url.includes('/merchant/customers/count')) return jsonRes({ registeredCustomers: 0 });
+        throw new Error(`Unexpected URL: ${url}`);
+      })
+    );
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantOverviewSection slug="cedar" store={demoStore} onNavigate={() => {}} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('kpi-orders-value').textContent).toBe('—'));
+    expect(screen.getByTestId('kpi-sales-card').textContent).toContain('—');
+    expect(screen.getByTestId('kpi-sales-card').textContent).not.toContain('0.000');
+    expect(screen.getByTestId('kpi-units-card').textContent).toContain('—');
+    expect(screen.getAllByRole('button', { name: 'Retry' }).length).toBeGreaterThanOrEqual(1);
+  });
 });

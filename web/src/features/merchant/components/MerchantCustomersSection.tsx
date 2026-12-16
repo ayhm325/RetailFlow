@@ -27,8 +27,10 @@ import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import { isAbortError, toApiError } from './merchant-labels';
 import { SectionErrorState } from './MerchantFeedbackBanners';
 import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
+import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MerchantPagination } from './shared/MerchantPagination';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
 import { useCompactViewport } from './use-compact-viewport';
 
@@ -410,32 +412,13 @@ export function MerchantCustomersSection({
                         </Table>
                       </div>
 
-                      {profileOrdersTotalPages > 1 && (
-                        <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-                          <span>
-                            {isAr ? 'صفحة' : 'Page'} {formatNumber(profileOrders.page, locale)}{' '}
-                            {isAr ? 'من' : 'of'} {formatNumber(profileOrdersTotalPages, locale)}
-                          </span>
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={profileOrdersPage <= 1 || profileLoading}
-                              onClick={() => setProfileOrdersPage(p => Math.max(1, p - 1))}
-                            >
-                              {isAr ? 'السابق' : 'Previous'}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={profileOrdersPage >= profileOrdersTotalPages || profileLoading}
-                              onClick={() => setProfileOrdersPage(p => p + 1)}
-                            >
-                              {isAr ? 'التالي' : 'Next'}
-                            </Button>
-                          </div>
-                        </div>
-                      )}
+                      <MerchantPagination
+                        page={profileOrders.page}
+                        totalPages={profileOrdersTotalPages}
+                        totalCount={profileOrders.totalCount}
+                        loading={profileLoading}
+                        onPageChange={nextPage => setProfileOrdersPage(Math.max(1, nextPage))}
+                      />
                     </>
                   )}
                 </CardContent>
@@ -560,6 +543,73 @@ export function MerchantCustomersSection({
               </Button>
             )}
           </div>
+
+          <MerchantActiveFilterChips
+            className="px-4 sm:px-6"
+            chips={[
+              ...(appliedQuery.trim()
+                ? [
+                    {
+                      key: 'q',
+                      label: isAr ? 'بحث' : 'Search',
+                      value: appliedQuery.trim(),
+                      onRemove: () => {
+                        setSearchInput('');
+                        setAppliedQuery('');
+                        setPage(1);
+                      },
+                    } satisfies ActiveFilterChip,
+                  ]
+                : []),
+              ...(hasOrdersFilter !== 'all'
+                ? [
+                    {
+                      key: 'hasOrders',
+                      label: isAr ? 'الطلبات' : 'Orders',
+                      value:
+                        hasOrdersFilter === 'true'
+                          ? isAr
+                            ? 'لديه طلبات'
+                            : 'Has orders'
+                          : isAr
+                            ? 'بدون طلبات'
+                            : 'No orders',
+                      onRemove: () => {
+                        setHasOrdersFilter('all');
+                        setPage(1);
+                      },
+                    } satisfies ActiveFilterChip,
+                  ]
+                : []),
+              ...(isActiveFilter !== 'all'
+                ? [
+                    {
+                      key: 'isActive',
+                      label: isAr ? 'الحالة' : 'Status',
+                      value:
+                        isActiveFilter === 'true'
+                          ? isAr
+                            ? 'نشط'
+                            : 'Active'
+                          : isAr
+                            ? 'معطل'
+                            : 'Inactive',
+                      onRemove: () => {
+                        setIsActiveFilter('all');
+                        setPage(1);
+                      },
+                    } satisfies ActiveFilterChip,
+                  ]
+                : []),
+            ]}
+            onClearAll={() => {
+              setSearchInput('');
+              setAppliedQuery('');
+              setHasOrdersFilter('all');
+              setIsActiveFilter('all');
+              setPage(1);
+            }}
+          />
 
           {activeLoadError && !customersPage ? (
             <SectionErrorState
@@ -725,43 +775,14 @@ export function MerchantCustomersSection({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 pt-3 text-xs text-muted-foreground sm:px-6">
-                <span>
-                  {formatNumber(totalCount, locale)} {isAr ? 'عميل مسجل' : 'registered customers'}
-                  {totalPages > 1 && (
-                    <>
-                      {' • '}
-                      {isAr ? 'صفحة' : 'Page'}{' '}
-                      <span className="font-semibold text-foreground">
-                        {formatNumber(customersPage.page, locale)}
-                      </span>{' '}
-                      {isAr ? 'من' : 'of'}{' '}
-                      <span className="font-semibold text-foreground">
-                        {formatNumber(totalPages, locale)}
-                      </span>
-                    </>
-                  )}
-                </span>
-                {totalPages > 1 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page <= 1 || loading}
-                      onClick={() => setPage(p => Math.max(1, p - 1))}
-                    >
-                      {isAr ? 'السابق' : 'Previous'}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={page >= totalPages || loading}
-                      onClick={() => setPage(p => p + 1)}
-                    >
-                      {isAr ? 'التالي' : 'Next'}
-                    </Button>
-                  </div>
-                )}
+              <div className="px-4 sm:px-6">
+                <MerchantPagination
+                  page={customersPage.page}
+                  totalPages={totalPages}
+                  totalCount={totalCount}
+                  loading={loading}
+                  onPageChange={nextPage => setPage(Math.max(1, nextPage))}
+                />
               </div>
             </>
           )}

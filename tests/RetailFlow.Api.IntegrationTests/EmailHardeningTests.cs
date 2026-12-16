@@ -39,7 +39,13 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                     {
                         ["AllowedHosts"] = "retail.example.com",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
-                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                        // Isolate from any machine-level Email__* env vars or secrets.
+                        ["Email:SmtpHost"] = "",
+                        ["Email:FromAddress"] = "",
+                        ["Email:PublicBaseUrl"] = "",
+                        ["Email:Username"] = "",
+                        ["Email:Password"] = ""
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
@@ -104,7 +110,13 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                     {
                         ["AllowedHosts"] = "localhost",
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
-                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                        // Explicitly clear Email settings so developer User Secrets or env vars cannot leak SMTP config.
+                        ["Email:SmtpHost"] = "",
+                        ["Email:FromAddress"] = "",
+                        ["Email:PublicBaseUrl"] = "",
+                        ["Email:Username"] = "",
+                        ["Email:Password"] = ""
                     });
                 });
             });

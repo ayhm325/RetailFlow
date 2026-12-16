@@ -1080,5 +1080,24 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       );
       expect(screen.getByText(/صلاحية غير كافية \(403\)/)).toBeTruthy();
     });
+
+    it('shows Section Not Found state for invalid merchant section instead of masking as Overview', () => {
+      const onNavigate = vi.fn();
+      render(
+        <AppPreferencesProvider>
+          <MerchantDashboardPage
+            slug="cedar"
+            section="nonexistent-section"
+            store={demoStore}
+            user={merchantUser}
+            onNavigate={onNavigate}
+          />
+        </AppPreferencesProvider>
+      );
+
+      expect(screen.getByText('الصفحة المطلوبة غير موجودة في لوحة التاجر')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'العودة إلى نظرة عامة' }));
+      expect(onNavigate).toHaveBeenCalledWith('/s/cedar/merchant/overview');
+    });
   });
 });
