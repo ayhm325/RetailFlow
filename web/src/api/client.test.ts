@@ -44,7 +44,7 @@ describe('apiRequest transport contract', () => {
     await expect(apiRequest('/api/%2e%2e/admin')).rejects.toThrow(
       /Blocked non-first-party API path/
     );
-    await expect(apiRequest('/api\\..\\admin')).rejects.toThrow(
+    await expect(apiRequest('/api/..\\admin')).rejects.toThrow(
       /Blocked non-first-party API path/
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
