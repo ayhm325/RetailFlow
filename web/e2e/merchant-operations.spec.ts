@@ -858,8 +858,15 @@ test.describe('WP-MD-11..WP-INV-01 Full Merchant Operations Runtime Gate', () =>
     await ensureEnglish(page);
     await expect(page.getByText('Stock Counting & Reconciliation')).toBeVisible();
     await page.getByRole('button', { name: 'Start Stock Count' }).click();
-    await expect(page.getByRole('button', { name: 'Submit Counts' })).toBeVisible();
-    await page.getByRole('button', { name: 'Submit Counts' }).click();
+
+    // ADR-013 requires an exclusive per-item lease before submitting an observed count.
+    await expect(page.getByRole('button', { name: 'Begin Count' }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Begin Count' }).first().click();
+    await expect(page.getByRole('spinbutton').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save Count' }).first()).toBeVisible();
+    // The seeded count matches the observed baseline, so no variance reason is required.
+    await page.getByRole('button', { name: 'Save Count' }).first().click();
+
     await expect(page.getByRole('button', { name: 'Approve & Reconcile' })).toBeVisible();
     await page.getByRole('button', { name: 'Approve & Reconcile' }).click();
     await expect(page.getByText('Completed').first()).toBeVisible();
