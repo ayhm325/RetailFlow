@@ -26,7 +26,7 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
 
   it('shares an active request per store while allowing one consumer to abort independently', async () => {
     const pending = deferred<Response>();
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => pending.promise)
       .mockImplementationOnce(() => pending.promise)
       .mockImplementation(() => Promise.resolve(jsonResponse({ categories: [] })));
     vi.stubGlobal('fetch', fetchMock);
@@ -37,7 +37,7 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
     const secondRequest = storePublicApi.getCategories('cedar', secondController.signal);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const transportSignal = (fetchMock.mock.calls[0]?.[1] as RequestInit).signal;
+    const transportSignal = fetchMock.mock.calls[0]?.[1]?.signal;
     firstController.abort();
 
     await expect(firstRequest).rejects.toMatchObject({ name: 'AbortError' });
@@ -82,7 +82,7 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
 
     const controller = new AbortController();
     const request = storePublicApi.getCategories('cedar', controller.signal);
-    const transportSignal = (fetchMock.mock.calls[0]?.[1] as RequestInit).signal;
+    const transportSignal = fetchMock.mock.calls[0]?.[1]?.signal;
 
     controller.abort();
 
