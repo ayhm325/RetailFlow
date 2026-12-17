@@ -26,9 +26,15 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
 
   it('shares an active request per store while allowing one consumer to abort independently', async () => {
     const pending = deferred<Response>();
-    const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => pending.promise)
-      .mockImplementationOnce(() => pending.promise)
-      .mockImplementation(() => Promise.resolve(jsonResponse({ categories: [] })));
+    let callCount = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain('/api/stores/cedar/catalog/categories');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      callCount += 1;
+      return callCount === 1
+        ? pending.promise
+        : Promise.resolve(jsonResponse({ categories: [] }));
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     const firstController = new AbortController();
@@ -77,7 +83,11 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
 
   it('aborts the shared transport when its only consumer unsubscribes', async () => {
     const pending = deferred<Response>();
-    const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => pending.promise);
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain('/api/stores/cedar/catalog/categories');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return pending.promise;
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     const controller = new AbortController();
