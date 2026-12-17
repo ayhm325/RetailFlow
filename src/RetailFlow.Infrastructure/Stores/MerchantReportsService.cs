@@ -29,7 +29,8 @@ public sealed class MerchantReportsService : IMerchantReportsService
             await LoadStoreContextAndResolveRangeAsync(storeId, query, cancellationToken);
 
         var queryStartUtc = comparePrevious ? range.PreviousStartUtc : range.StartUtc;
-        var confirmedOrders = await _dbContext.Orders
+        var sqlTimeZoneId = ResolveSqlServerTimeZoneId(timeZone);
+        var confirmedDailyRows = await _dbContext.Orders
             .AsNoTracking()
             .Where(o => o.StoreId == storeId
                         && o.CreatedAtUtc >= queryStartUtc
@@ -37,11 +38,19 @@ public sealed class MerchantReportsService : IMerchantReportsService
                         && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.Completed))
             .Select(o => new
             {
-                o.Id,
-                o.CreatedAtUtc,
+                LocalDate = EF.Functions.AtTimeZone(o.CreatedAtUtc, sqlTimeZoneId).Date,
                 ProductSales = o.Items.Sum(i => i.UnitPrice * i.Quantity),
                 Units = o.Items.Sum(i => i.Quantity)
             })
+            .GroupBy(row => row.LocalDate)
+            .Select(group => new
+            {
+                LocalDate = group.Key,
+                ProductSales = group.Sum(row => row.ProductSales),
+                Units = group.Sum(row => row.Units),
+                Orders = group.Count()
+            })
+            .OrderBy(row => row.LocalDate)
             .ToListAsync(cancellationToken);
 
         decimal currentSales = 0m;
@@ -57,24 +66,29 @@ public sealed class MerchantReportsService : IMerchantReportsService
             dailyMap[d] = (0m, 0, 0);
         }
 
-        foreach (var row in confirmedOrders)
+        foreach (var row in confirmedDailyRows)
         {
-            if (row.CreatedAtUtc >= range.StartUtc)
+            var localDate = DateOnly.FromDateTime(row.LocalDate);
+            if (localDate >= range.FromDate && localDate <= range.ToDate)
             {
                 currentSales += row.ProductSales;
-                currentOrdersCount++;
+                currentOrdersCount += row.Orders;
                 currentUnits += row.Units;
 
-                var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(row.CreatedAtUtc, timeZone).DateTime);
                 if (dailyMap.TryGetValue(localDate, out var cur))
                 {
-                    dailyMap[localDate] = (cur.Sales + row.ProductSales, cur.Orders + 1, cur.Units + row.Units);
+                    dailyMap[localDate] = (
+                        cur.Sales + row.ProductSales,
+                        cur.Orders + row.Orders,
+                        cur.Units + row.Units);
                 }
             }
-            else if (comparePrevious)
+            else if (comparePrevious
+                     && localDate >= range.PreviousFromDate
+                     && localDate <= range.PreviousToDate)
             {
                 prevSales += row.ProductSales;
-                prevOrdersCount++;
+                prevOrdersCount += row.Orders;
                 prevUnits += row.Units;
             }
         }
@@ -247,7 +261,7 @@ public sealed class MerchantReportsService : IMerchantReportsService
 
         var lowStockThreshold = settings.LowStockThreshold;
 
-        var productRows = await _dbContext.Products
+        var inventoryProductsQuery = _dbContext.Products
             .AsNoTracking()
             .Where(p => p.StoreId == storeId)
             .Select(p => new
@@ -265,51 +279,60 @@ public sealed class MerchantReportsService : IMerchantReportsService
                 SellableAvailable = p.HasVariants
                     ? p.Variants.Where(v => v.IsActive && v.InventoryItem != null).Sum(v => (int?)(v.InventoryItem!.OnHand - v.InventoryItem.Reserved)) ?? 0
                     : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)(i.OnHand - i.Reserved)).FirstOrDefault() ?? 0
+            });
+
+        // Aggregate by the real status key in SQL; at most three status rows return to the application.
+        var inventoryGroups = await inventoryProductsQuery
+            .GroupBy(p => p.Status)
+            .Select(g => new
+            {
+                Status = g.Key,
+                ProductCount = g.Count(),
+                TotalReserved = g.Sum(p => p.Reserved),
+                TotalOnHand = g.Sum(p => p.OnHand),
+                TotalAvailable = g.Sum(p => p.SellableAvailable > 0 ? p.SellableAvailable : 0),
+                OutOfStockCount = g.Count(p => p.SellableAvailable <= 0),
+                LowStockCount = g.Count(p => p.SellableAvailable > 0 && p.SellableAvailable <= lowStockThreshold)
             })
             .ToListAsync(cancellationToken);
 
-        int totalProducts = 0, published = 0, draft = 0, archived = 0;
-        int outOfStock = 0, lowStock = 0, totalReserved = 0, totalOnHand = 0, totalAvailable = 0;
-        int pubOut = 0, pubLow = 0, pubHealthy = 0;
+        var publishedGroup = inventoryGroups.SingleOrDefault(g => g.Status == ProductStatus.Published);
+        int totalProducts = inventoryGroups.Sum(g => g.ProductCount);
+        int published = publishedGroup?.ProductCount ?? 0;
+        int draft = inventoryGroups.Where(g => g.Status == ProductStatus.Draft).Sum(g => g.ProductCount);
+        int archived = inventoryGroups.Where(g => g.Status == ProductStatus.Archived).Sum(g => g.ProductCount);
+        int outOfStock = inventoryGroups.Where(g => g.Status != ProductStatus.Archived).Sum(g => g.OutOfStockCount);
+        int lowStock = inventoryGroups.Where(g => g.Status != ProductStatus.Archived).Sum(g => g.LowStockCount);
+        int totalReserved = inventoryGroups.Sum(g => g.TotalReserved);
+        int totalOnHand = inventoryGroups.Sum(g => g.TotalOnHand);
+        int totalAvailable = inventoryGroups.Sum(g => g.TotalAvailable);
+        int pubOut = publishedGroup?.OutOfStockCount ?? 0;
+        int pubLow = publishedGroup?.LowStockCount ?? 0;
+        int pubHealthy = Math.Max(0, published - pubOut - pubLow);
 
-        var attentionProducts = new List<MerchantLowStockProductRowDto>();
-
-        foreach (var p in productRows)
-        {
-            totalProducts++;
-            totalOnHand += p.OnHand;
-            totalReserved += p.Reserved;
-            var avail = Math.Max(0, p.SellableAvailable);
-            totalAvailable += avail;
-
-            var isOut = avail <= 0;
-            var isLow = !isOut && avail <= lowStockThreshold;
-            if (p.Status != ProductStatus.Archived)
+        var attentionProducts = await inventoryProductsQuery
+            .Where(p => p.Status == ProductStatus.Published
+                && (p.SellableAvailable <= 0 || p.SellableAvailable <= lowStockThreshold))
+            .Select(p => new
             {
-                if (isOut) outOfStock++;
-                else if (isLow) lowStock++;
-            }
-
-            switch (p.Status)
-            {
-                case ProductStatus.Published:
-                    published++;
-                    if (isOut) pubOut++;
-                    else if (isLow) pubLow++;
-                    else pubHealthy++;
-                    if (isOut || isLow)
-                    {
-                        attentionProducts.Add(new MerchantLowStockProductRowDto(p.Id, p.Name, p.Sku, p.OnHand, p.Reserved, avail));
-                    }
-                    break;
-                case ProductStatus.Draft:
-                    draft++;
-                    break;
-                case ProductStatus.Archived:
-                    archived++;
-                    break;
-            }
-        }
+                p.Id,
+                p.Name,
+                p.Sku,
+                p.OnHand,
+                p.Reserved,
+                Available = p.SellableAvailable > 0 ? p.SellableAvailable : 0
+            })
+            .OrderBy(p => p.Available)
+            .ThenBy(p => p.Name)
+            .Take(25)
+            .Select(p => new MerchantLowStockProductRowDto(
+                p.Id,
+                p.Name,
+                p.Sku,
+                p.OnHand,
+                p.Reserved,
+                p.Available))
+            .ToListAsync(cancellationToken);
 
         var snapshot = new MerchantInventorySnapshotDto(
             totalProducts,
@@ -362,6 +385,17 @@ public sealed class MerchantReportsService : IMerchantReportsService
             snapshot,
             movementSummary,
             topAttention);
+    }
+
+    private static string ResolveSqlServerTimeZoneId(TimeZoneInfo timeZone)
+    {
+        if (TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZone.Id, out var windowsId)
+            && !string.IsNullOrWhiteSpace(windowsId))
+        {
+            return windowsId;
+        }
+
+        return timeZone.Id;
     }
 
     private sealed record ResolvedReportRange(

@@ -51,7 +51,7 @@ public sealed class CartService : ICartService
         var products = await _dbContext.Products
             .AsNoTracking()
             .Include(p => p.Category)
-            .Include(p => p.InventoryItems)
+            .Include(p => p.InventoryItems.Where(i => i.VariantId == null))
             .Where(p => p.StoreId == storeId && productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, cancellationToken);
 

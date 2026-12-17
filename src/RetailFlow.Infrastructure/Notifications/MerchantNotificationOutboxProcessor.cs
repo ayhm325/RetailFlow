@@ -236,45 +236,74 @@ public sealed class MerchantNotificationOutboxProcessor
                 .ToListAsync(cancellationToken);
 
             var now = DateTimeOffset.UtcNow;
-            foreach (var recipientId in recipientIds)
+            if (recipientIds.Count > 0)
             {
-                var alreadyExists = await db.MerchantNotifications
+                // Resolve inbox deduplication for the whole event in one query, not one AnyAsync per recipient.
+                var existingRecipientIds = await db.MerchantNotifications
                     .AsNoTracking()
-                    .AnyAsync(
-                        n => n.StoreId == ev.StoreId
-                             && n.RecipientUserId == recipientId
-                             && n.DeduplicationKey == ev.DeduplicationKey,
-                        cancellationToken);
+                    .Where(n => n.StoreId == ev.StoreId
+                        && recipientIds.Contains(n.RecipientUserId)
+                        && n.DeduplicationKey == ev.DeduplicationKey)
+                    .Select(n => n.RecipientUserId)
+                    .ToHashSetAsync(cancellationToken);
 
-                if (alreadyExists)
-                {
-                    continue;
-                }
+                var pendingNotifications = recipientIds
+                    .Where(recipientId => !existingRecipientIds.Contains(recipientId))
+                    .Select(recipientId => MerchantNotification.Create(
+                        Guid.NewGuid(),
+                        ev.StoreId,
+                        recipientId,
+                        ev.Id,
+                        ev.EventType,
+                        severity,
+                        resourceType,
+                        ev.AggregateId,
+                        titleKey,
+                        bodyKey,
+                        ev.PayloadJson,
+                        ev.DeduplicationKey,
+                        now))
+                    .ToArray();
 
-                var notification = MerchantNotification.Create(
-                    Guid.NewGuid(),
-                    ev.StoreId,
-                    recipientId,
-                    ev.Id,
-                    ev.EventType,
-                    severity,
-                    resourceType,
-                    ev.AggregateId,
-                    titleKey,
-                    bodyKey,
-                    ev.PayloadJson,
-                    ev.DeduplicationKey,
-                    now);
+                if (pendingNotifications.Length > 0)
+                {
+                    db.MerchantNotifications.AddRange(pendingNotifications);
+                    try
+                    {
+                        // EF Core batches the inserts into SaveChanges commands instead of one save per recipient.
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+                    catch (DbUpdateException ex) when (IsUniqueInboxViolation(ex))
+                    {
+                        // A concurrent lease recovery may have inserted some recipients after the batch read.
+                        // Re-read once, then use the prior per-recipient unique-key guard only for the race remainder.
+                        db.ChangeTracker.Clear();
+                        var pendingRecipientIds = pendingNotifications
+                            .Select(notification => notification.RecipientUserId)
+                            .ToArray();
+                        var persistedRecipientIds = await db.MerchantNotifications
+                            .AsNoTracking()
+                            .Where(n => n.StoreId == ev.StoreId
+                                && pendingRecipientIds.Contains(n.RecipientUserId)
+                                && n.DeduplicationKey == ev.DeduplicationKey)
+                            .Select(n => n.RecipientUserId)
+                            .ToHashSetAsync(cancellationToken);
 
-                db.MerchantNotifications.Add(notification);
-                try
-                {
-                    await db.SaveChangesAsync(cancellationToken);
-                }
-                catch (DbUpdateException ex) when (IsUniqueInboxViolation(ex))
-                {
-                    // Idempotent at-least-once guard if another worker already inserted this notification.
-                    db.Entry(notification).State = EntityState.Detached;
+                        foreach (var notification in pendingNotifications
+                                     .Where(n => !persistedRecipientIds.Contains(n.RecipientUserId)))
+                        {
+                            db.MerchantNotifications.Add(notification);
+                            try
+                            {
+                                await db.SaveChangesAsync(cancellationToken);
+                            }
+                            catch (DbUpdateException retryException) when (IsUniqueInboxViolation(retryException))
+                            {
+                                // Another worker won the race for this recipient; keep at-least-once delivery idempotent.
+                                db.Entry(notification).State = EntityState.Detached;
+                            }
+                        }
+                    }
                 }
             }
 

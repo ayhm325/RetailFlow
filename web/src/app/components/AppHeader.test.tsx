@@ -6,6 +6,10 @@ import PillNav from '@/components/PillNav';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { AppHeader } from './AppHeader';
 
+vi.mock('@/components/Silk', () => ({
+  default: () => <div data-testid="merchant-silk-webgl" aria-hidden="true" />,
+}));
+
 describe('AppHeader & PillNav hardening', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -63,6 +67,37 @@ describe('AppHeader & PillNav hardening', () => {
     cartLink.dispatchEvent(normalEv);
     expect(normalEv.defaultPrevented).toBe(true);
     expect(onNavigate).toHaveBeenCalledWith('/s/demo-store/cart');
+  });
+
+  it('loads the Silk WebGL backdrop only when the MerchantOwner header is rendered', async () => {
+    const onNavigate = vi.fn();
+    const { rerender } = render(
+      <AppPreferencesProvider>
+        <AppHeader slug="demo-store" store={store} activePath="/s/demo-store" onNavigate={onNavigate} />
+      </AppPreferencesProvider>
+    );
+
+    expect(screen.queryByTestId('merchant-silk-webgl')).toBeNull();
+
+    rerender(
+      <AppPreferencesProvider>
+        <AppHeader
+          slug="demo-store"
+          store={store}
+          user={{
+            userId: 'merchant-user',
+            storeId: 'merchant-store',
+            email: 'owner@example.test',
+            displayName: 'Merchant Owner',
+            role: AppRole.MerchantOwner,
+          }}
+          activePath="/s/demo-store/merchant"
+          onNavigate={onNavigate}
+        />
+      </AppPreferencesProvider>
+    );
+
+    expect(await screen.findByTestId('merchant-silk-webgl')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('shows the live guest cart quantity and formatted subtotal in the NexaCore header', () => {

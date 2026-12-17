@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -20,6 +22,7 @@ using RetailFlow.Domain.Currencies;
 using RetailFlow.Domain.Fulfillment;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Catalog;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.IntegrationTests;
@@ -494,6 +497,122 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
         finally
         {
             await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
+    public async Task RandomCatalogSort_UsesSeededSqlPaging_AndIsStableAcrossPages()
+    {
+        var suffix = NewSuffix();
+        var now = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+        var (store, settings) = CreateStoreWithSettings(
+            "Random Catalog Store",
+            $"random-{suffix}",
+            StoreType.OnlineOnly,
+            StoreStatus.Active,
+            Eur);
+        var category = Category.Create(
+            Guid.NewGuid(),
+            store.Id,
+            "Random Category",
+            $"random-cat-{suffix}",
+            true,
+            1);
+        var products = Enumerable.Range(1, 24)
+            .Select(index => Product.Create(
+                Guid.NewGuid(),
+                store.Id,
+                category.Id,
+                $"Random Product {index:D2}",
+                10m + index,
+                settings,
+                Eur,
+                ProductStatus.Published,
+                now.AddMinutes(index),
+                sku: $"RND-{suffix}-{index:D2}"))
+            .ToArray();
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            seedDb.Stores.Add(store);
+            seedDb.StoreSettings.Add(settings);
+            seedDb.Categories.Add(category);
+            seedDb.Products.AddRange(products);
+            await seedDb.SaveChangesAsync();
+        }
+
+        try
+        {
+            var counter = new RandomizedCatalogQueryCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(counter)
+                .Options;
+
+            await using var measuredDb = new RetailFlowDbContext(options);
+            var service = new PublicCatalogQueryService(measuredDb);
+            var storeContext = new StoreRequestContext(
+                store.Id,
+                store.Name,
+                store.Slug,
+                store.StoreType,
+                settings.CurrencyCode);
+            const int seed = 481516;
+            const int pageSize = 5;
+
+            var firstPage = await service.GetProductsAsync(
+                storeContext,
+                new CatalogProductsQuery(
+                    1, pageSize, null, null, null, CatalogSortOption.Random, Seed: seed),
+                CancellationToken.None);
+            var secondPage = await service.GetProductsAsync(
+                storeContext,
+                new CatalogProductsQuery(
+                    2, pageSize, null, null, null, CatalogSortOption.Random, Seed: seed),
+                CancellationToken.None);
+            var repeatedFirstPage = await service.GetProductsAsync(
+                storeContext,
+                new CatalogProductsQuery(
+                    1, pageSize, null, null, null, CatalogSortOption.Random, Seed: seed),
+                CancellationToken.None);
+
+            var firstIds = firstPage.Items.Select(item => item.Id).ToArray();
+            var secondIds = secondPage.Items.Select(item => item.Id).ToArray();
+            Assert.Equal(pageSize, firstIds.Length);
+            Assert.Equal(pageSize, secondIds.Length);
+            Assert.Equal(24, firstPage.TotalCount);
+            Assert.Equal(firstIds, repeatedFirstPage.Items.Select(item => item.Id).ToArray());
+            Assert.Empty(firstIds.Intersect(secondIds));
+
+            // One server-side CHECKSUM ordering + OFFSET/FETCH page query per request.
+            // There is no separate all-product-ID materialization for random sorting.
+            Assert.Equal(3, counter.RandomizedPageCommands);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    private sealed class RandomizedCatalogQueryCounter : DbCommandInterceptor
+    {
+        public int RandomizedPageCommands { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            var commandText = command.CommandText.TrimStart();
+            if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("CHECKSUM(", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("OFFSET", StringComparison.OrdinalIgnoreCase))
+            {
+                RandomizedPageCommands++;
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 
@@ -1520,6 +1639,111 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             {
                 await _fixture.DeleteStoresAsync(createdStoreId);
             }
+        }
+    }
+
+    [Fact]
+    public async Task CatalogFilterFacets_CombinesPriceAndStockAggregates_IntoTwoReads()
+    {
+        var suffix = NewSuffix();
+        var now = DateTimeOffset.UtcNow;
+        var (store, settings) = CreateStoreWithSettings(
+            $"Facet Aggregate {suffix}",
+            $"facet-aggregate-{suffix}",
+            StoreType.OnlineOnly,
+            StoreStatus.Active,
+            Jod);
+        var category = Category.Create(
+            Guid.NewGuid(),
+            store.Id,
+            "Facet Products",
+            $"facet-products-{suffix}",
+            isActive: true,
+            sortOrder: 1);
+        var inStockProduct = Product.Create(
+            Guid.NewGuid(),
+            store.Id,
+            category.Id,
+            "In Stock Product",
+            10m,
+            settings,
+            Jod,
+            ProductStatus.Published,
+            now,
+            sku: $"FACET-{suffix}-1");
+        var outOfStockProduct = Product.Create(
+            Guid.NewGuid(),
+            store.Id,
+            category.Id,
+            "Out Of Stock Product",
+            20m,
+            settings,
+            Jod,
+            ProductStatus.Published,
+            now,
+            sku: $"FACET-{suffix}-2");
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            seedDb.Stores.Add(store);
+            seedDb.StoreSettings.Add(settings);
+            seedDb.Categories.Add(category);
+            seedDb.Products.AddRange(inStockProduct, outOfStockProduct);
+            seedDb.InventoryItems.AddRange(
+                InventoryItem.Create(Guid.NewGuid(), store.Id, inStockProduct.Id, 5, 0),
+                InventoryItem.Create(Guid.NewGuid(), store.Id, outOfStockProduct.Id, 0, 0));
+            await seedDb.SaveChangesAsync();
+        }
+
+        try
+        {
+            var counter = new ProductSelectCommandCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(counter)
+                .Options;
+
+            await using var measuredDb = new RetailFlowDbContext(options);
+            var service = new PublicCatalogQueryService(measuredDb);
+            var storeContext = new StoreRequestContext(
+                store.Id,
+                store.Name,
+                store.Slug,
+                store.StoreType,
+                settings.CurrencyCode);
+
+            var facets = await service.GetFilterFacetsAsync(storeContext, null, CancellationToken.None);
+
+            Assert.Equal(10m, facets.PriceRange.Min);
+            Assert.Equal(20m, facets.PriceRange.Max);
+            Assert.Equal(1, facets.InStockCount);
+            Assert.Equal(1, facets.OutOfStockCount);
+            Assert.Equal(8, counter.ProductSelectCommands);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    private sealed class ProductSelectCommandCounter : DbCommandInterceptor
+    {
+        public int ProductSelectCommands { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            var commandText = command.CommandText.TrimStart();
+            if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("[Products]", StringComparison.OrdinalIgnoreCase))
+            {
+                ProductSelectCommands++;
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 

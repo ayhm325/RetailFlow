@@ -22,13 +22,13 @@ internal static class InventoryCountLockGuard
         DateTimeOffset utcNow,
         CancellationToken cancellationToken)
     {
-        var distinctTargets = targets.Distinct().ToList();
-        if (distinctTargets.Count == 0)
+        var targetSet = targets.ToHashSet();
+        if (targetSet.Count == 0)
         {
             return;
         }
 
-        var productIds = distinctTargets.Select(t => t.ProductId).Distinct().ToList();
+        var productIds = targetSet.Select(t => t.ProductId).Distinct().ToArray();
 
         var activeLocks = await dbContext.StockCountLines
             .AsNoTracking()
@@ -47,7 +47,7 @@ internal static class InventoryCountLockGuard
 
         foreach (var active in activeLocks)
         {
-            if (distinctTargets.Contains((active.ProductId, active.VariantId)))
+            if (targetSet.Contains((active.ProductId, active.VariantId)))
             {
                 throw new InventoryCountLockActiveException(
                     storeId,

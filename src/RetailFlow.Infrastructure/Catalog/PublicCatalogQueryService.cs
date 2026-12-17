@@ -107,18 +107,39 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             products = products.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
-        var simplePrices = products.Where(p => !p.HasVariants).Select(p => (decimal?)p.Price);
-        var variantPrices = products.Where(p => p.HasVariants)
-            .SelectMany(p => p.Variants.Where(v => v.IsActive).Select(v => (decimal?)(v.Price ?? p.Price)));
-        var allPrices = simplePrices.Concat(variantPrices);
-        var min = await allPrices.MinAsync(cancellationToken) ?? 0m;
-        var max = await allPrices.MaxAsync(cancellationToken) ?? 0m;
-        var inStock = await products.CountAsync(
-            p => p.HasVariants
-                ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
-                : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved),
-            cancellationToken);
-        var total = await products.CountAsync(cancellationToken);
+        var simplePrices = products
+            .Where(p => !p.HasVariants)
+            .Select(p => new { p.StoreId, Price = (decimal?)p.Price });
+        var variantPrices = products
+            .Where(p => p.HasVariants)
+            .SelectMany(p => p.Variants.Where(v => v.IsActive)
+                .Select(v => new { p.StoreId, Price = (decimal?)(v.Price ?? p.Price) }));
+        var priceSummary = await simplePrices
+            .Concat(variantPrices)
+            .GroupBy(row => row.StoreId)
+            .Select(group => new
+            {
+                Min = group.Min(row => row.Price),
+                Max = group.Max(row => row.Price)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        var min = priceSummary?.Min ?? 0m;
+        var max = priceSummary?.Max ?? 0m;
+
+        var stockSummary = await products
+            .GroupBy(product => product.StoreId)
+            .Select(group => new
+            {
+                Total = group.Count(),
+                InStock = group.Count(product => product.HasVariants
+                    ? product.Variants.Any(variant => variant.IsActive
+                        && variant.InventoryItem != null
+                        && variant.InventoryItem.OnHand > variant.InventoryItem.Reserved)
+                    : product.InventoryItems.Any(item => item.VariantId == null && item.OnHand > item.Reserved))
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        var inStock = stockSummary?.InStock ?? 0;
+        var total = stockSummary?.Total ?? 0;
 
         var manufacturerRows = await products
             .Where(p => p.BrandId.HasValue)
@@ -218,26 +239,17 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         }
         else if (query.Sort == CatalogSortOption.Random)
         {
-            var allIds = await productsQuery
-                .OrderBy(p => p.Id)
-                .Select(p => p.Id)
-                .ToListAsync(cancellationToken);
-
-            var rng = new Random(query.Seed ?? Random.Shared.Next());
-            for (var i = allIds.Count - 1; i > 0; i--)
-            {
-                var j = rng.Next(i + 1);
-                (allIds[i], allIds[j]) = (allIds[j], allIds[i]);
-            }
-
-            var pageIds = allIds.Skip((int)skipLong).Take(query.PageSize).ToList();
-            var fetched = await productsQuery
-                .Where(p => pageIds.Contains(p.Id))
+            // Keep a stable randomized order across pages for the same seed, but let SQL Server
+            // rank and page the matching products instead of transferring every product ID to the app.
+            // ProductId is the deterministic tie-breaker because CHECKSUM is not unique.
+            var seed = query.Seed ?? Random.Shared.Next();
+            items = await productsQuery
+                .OrderBy(p => SqlServerCatalogFunctions.SeededRandomSortKey(p.Id, seed))
+                .ThenBy(p => p.Id)
+                .Skip((int)skipLong)
+                .Take(query.PageSize)
                 .SelectSummary(store.CurrencyCode)
                 .ToListAsync(cancellationToken);
-
-            var orderById = pageIds.Select((id, idx) => (id, idx)).ToDictionary(x => x.id, x => x.idx);
-            items = fetched.OrderBy(item => orderById[item.Id]).ToList();
         }
         else
         {

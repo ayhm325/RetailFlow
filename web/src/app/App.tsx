@@ -16,6 +16,10 @@ import { PortalPage } from '@/features/portal/pages/PortalPage';
 import { useStoreSession } from '@/state/store-session';
 import { useSpaRouter } from './router';
 
+const StorefrontAtmosphere = lazy(() =>
+  import('@/features/storefront/components/StorefrontAtmosphere').then(m => ({ default: m.StorefrontAtmosphere }))
+);
+
 const CartCheckoutPage = lazy(() =>
   import('@/features/cart/pages/CartCheckoutPage').then(m => ({ default: m.CartCheckoutPage }))
 );

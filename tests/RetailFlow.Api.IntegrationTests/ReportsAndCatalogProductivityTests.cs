@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -25,6 +27,7 @@ using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Catalog;
 using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Stores;
+using RetailFlow.Infrastructure.Persistence;
 using Xunit;
 
 namespace RetailFlow.Api.IntegrationTests;
@@ -129,6 +132,91 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
     }
 
     [Fact]
+    public async Task InventoryReport_Aggregates_AllProducts_In_SQL_And_Limits_AttentionRows_To25()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Inventory Aggregate", $"inv-agg-{suffix}", StoreType.Physical, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Aggregate Category", $"inv-agg-cat-{suffix}", true, 1);
+        Product[] products;
+        var specifications = new List<(ProductStatus Status, int OnHand, int Reserved, string Name)>();
+        for (var i = 1; i <= 15; i++)
+            specifications.Add((ProductStatus.Published, 0, 0, $"Published Out {i:D2}"));
+        for (var i = 1; i <= 15; i++)
+            specifications.Add((ProductStatus.Published, 3, 1, $"Published Low {i:D2}"));
+        specifications.Add((ProductStatus.Published, 10, 1, "Published Healthy"));
+        specifications.Add((ProductStatus.Draft, 3, 1, "Draft Low"));
+        specifications.Add((ProductStatus.Archived, 0, 0, "Archived Out"));
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+            products = specifications.Select((specification, index) =>
+                Product.Create(
+                    Guid.NewGuid(),
+                    store.Id,
+                    category.Id,
+                    specification.Name,
+                    10m,
+                    settings,
+                    Jod,
+                    specification.Status,
+                    now,
+                    sku: $"RPT-INV-{suffix}-{index:D2}")).ToArray();
+
+            seedDb.Stores.Add(store);
+            seedDb.StoreSettings.Add(settings);
+            seedDb.Categories.Add(category);
+            seedDb.Products.AddRange(products);
+            seedDb.InventoryItems.AddRange(products.Select((product, index) =>
+                InventoryItem.Create(
+                    Guid.NewGuid(),
+                    store.Id,
+                    product.Id,
+                    specifications[index].OnHand,
+                    specifications[index].Reserved)));
+            await seedDb.SaveChangesAsync();
+        }
+
+        try
+        {
+            var counter = new ProductSelectCommandCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(counter)
+                .Options;
+
+            await using var measuredDb = new RetailFlowDbContext(options);
+            var service = new MerchantReportsService(measuredDb, new FixedTimeProvider(now));
+            var report = await service.GetInventoryReportAsync(store.Id, new MerchantReportQuery("last7"), CancellationToken.None);
+
+            Assert.Equal(33, report.Snapshot.TotalProducts);
+            Assert.Equal(31, report.Snapshot.PublishedProducts);
+            Assert.Equal(1, report.Snapshot.DraftProducts);
+            Assert.Equal(1, report.Snapshot.ArchivedProducts);
+            Assert.Equal(15, report.Snapshot.OutOfStockCount);
+            Assert.Equal(16, report.Snapshot.LowStockCount);
+            Assert.Equal(58, report.Snapshot.TotalOnHandUnits);
+            // Snapshot totals include reserved units across Published, Draft, and Archived
+            // products: 15 + 1 + 1 = 17. Draft inventory remains part of the physical stock total.
+            Assert.Equal(17, report.Snapshot.TotalReservedUnits);
+            Assert.Equal(41, report.Snapshot.TotalAvailableUnits);
+            Assert.Equal(15, report.Snapshot.PublishedOutOfStockCount);
+            Assert.Equal(15, report.Snapshot.PublishedLowStockCount);
+            Assert.Equal(1, report.Snapshot.PublishedHealthyCount);
+
+            Assert.Equal(25, report.AttentionProducts.Count);
+            Assert.All(report.AttentionProducts.Take(15), product => Assert.Equal(0, product.Available));
+            Assert.All(report.AttentionProducts.Skip(15), product => Assert.Equal(2, product.Available));
+            Assert.Equal(2, counter.ProductSelectCommands);
+        }
+        finally
+        {
+            await CleanupAsync([store.Id], []);
+        }
+    }
+
+    [Fact]
     public async Task CatalogProductivity_BulkState_Handles_PartialSuccess_And_CsvExport_Sanitizes_Formulas()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
@@ -162,15 +250,22 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
 
         try
         {
-            await using var db = _fixture.CreateDbContext();
+            var counter = new ProductSelectCommandCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(counter)
+                .Options;
+            await using var db = new RetailFlowDbContext(options);
             var svc = new MerchantCatalogService(db);
 
-            // 1. Bulk Publish: pDraft succeeds, pStale has bad ExpectedVersion -> Conflict412, pOtherStore -> NotFound
+            // 1. Bulk Publish: pDraft succeeds, pStale has bad ExpectedVersion -> Conflict412, pOtherStore -> NotFound.
+            // The entire 3-item batch must be read with one tenant-scoped SQL SELECT.
             var bulkRes = await svc.BulkUpdateProductStateAsync(
                 storeA.Id,
                 new BulkCatalogStateCommand(
                     BulkCatalogStateTarget.Publish,
                     [
+                        new BulkCatalogProductItemCommand(pDraft.Id, Convert.ToBase64String(pDraft.RowVersion)),
                         new BulkCatalogProductItemCommand(pDraft.Id, Convert.ToBase64String(pDraft.RowVersion)),
                         new BulkCatalogProductItemCommand(pStale.Id, "stale-etag"),
                         new BulkCatalogProductItemCommand(pOtherStore.Id, Convert.ToBase64String(pOtherStore.RowVersion))
@@ -178,10 +273,12 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
                 CancellationToken.None);
 
             Assert.Equal(1, bulkRes.SucceededCount);
-            Assert.Equal(2, bulkRes.FailedCount);
+            Assert.Equal(3, bulkRes.FailedCount);
             Assert.Equal(BulkCatalogItemOutcomeStatus.Succeeded, bulkRes.Results[0].Status);
             Assert.Equal(BulkCatalogItemOutcomeStatus.Conflict412, bulkRes.Results[1].Status);
-            Assert.Equal(BulkCatalogItemOutcomeStatus.NotFound, bulkRes.Results[2].Status);
+            Assert.Equal(BulkCatalogItemOutcomeStatus.Conflict412, bulkRes.Results[2].Status);
+            Assert.Equal(BulkCatalogItemOutcomeStatus.NotFound, bulkRes.Results[3].Status);
+            Assert.Equal(1, counter.ProductSelectCommands);
 
             // 2. CSV Export: UTF-8 BOM + OWASP formula neutralization + tenant isolation
             var csvBytes = await svc.ExportProductsCsvAsync(storeA.Id, new MerchantProductFilter(), CancellationToken.None);
@@ -232,6 +329,27 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
         finally
         {
             await CleanupAsync([storeA.Id, storeB.Id], [ownerId]);
+        }
+    }
+
+    private sealed class ProductSelectCommandCounter : DbCommandInterceptor
+    {
+        public int ProductSelectCommands { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            var commandText = command.CommandText.TrimStart();
+            if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("[Products]", StringComparison.OrdinalIgnoreCase))
+            {
+                ProductSelectCommands++;
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 
