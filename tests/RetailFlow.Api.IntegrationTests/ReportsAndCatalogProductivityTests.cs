@@ -247,10 +247,16 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
 
         try
         {
-            await using var db = _fixture.CreateDbContext();
+            var counter = new ProductSelectCommandCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(counter)
+                .Options;
+            await using var db = new RetailFlowDbContext(options);
             var svc = new MerchantCatalogService(db);
 
-            // 1. Bulk Publish: pDraft succeeds, pStale has bad ExpectedVersion -> Conflict412, pOtherStore -> NotFound
+            // 1. Bulk Publish: pDraft succeeds, pStale has bad ExpectedVersion -> Conflict412, pOtherStore -> NotFound.
+            // The entire 3-item batch must be read with one tenant-scoped SQL SELECT.
             var bulkRes = await svc.BulkUpdateProductStateAsync(
                 storeA.Id,
                 new BulkCatalogStateCommand(
@@ -267,6 +273,7 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
             Assert.Equal(BulkCatalogItemOutcomeStatus.Succeeded, bulkRes.Results[0].Status);
             Assert.Equal(BulkCatalogItemOutcomeStatus.Conflict412, bulkRes.Results[1].Status);
             Assert.Equal(BulkCatalogItemOutcomeStatus.NotFound, bulkRes.Results[2].Status);
+            Assert.Equal(1, counter.ProductSelectCommands);
 
             // 2. CSV Export: UTF-8 BOM + OWASP formula neutralization + tenant isolation
             var csvBytes = await svc.ExportProductsCsvAsync(storeA.Id, new MerchantProductFilter(), CancellationToken.None);
