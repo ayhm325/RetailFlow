@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/**
+      - security/**
   pull_request:
     branches:
       - main
@@ -437,7 +438,6 @@ jobs:
   frontend-e2e:
     name: Frontend Browser E2E & Axe-Core (Playwright Shard ${{ matrix.shard }}/3)
     needs: frontend-quality-gates
-    if: ${{ vars.PLAYWRIGHT_E2E_ENABLED != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
