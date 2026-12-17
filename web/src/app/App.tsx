@@ -3,6 +3,7 @@ import { AppRole } from '@/api/contracts';
 import { AppHeader } from '@/app/components/AppHeader';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
+import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
 import { SessionRecoveryBanner } from '@/components/shared/SessionRecoveryBanner';
 import { StoreFooter } from '@/components/shared/StoreFooter';
 import { Button } from '@/components/ui/button';
@@ -103,9 +104,11 @@ function AppShell() {
         {isAr ? 'تجاوز إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
       {isStoreCustomerRoute && (
-        <Suspense fallback={null}>
-          <StorefrontAtmosphere />
-        </Suspense>
+        <OptionalVisualEffectBoundary>
+          <Suspense fallback={null}>
+            <StorefrontAtmosphere />
+          </Suspense>
+        </OptionalVisualEffectBoundary>
       )}
       <AppHeader
         key={`header:${activeSlug ?? 'global'}`}
