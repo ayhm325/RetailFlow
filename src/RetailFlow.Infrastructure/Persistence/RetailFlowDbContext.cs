@@ -113,5 +113,11 @@ public sealed class RetailFlowDbContext
 
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(RetailFlowDbContext).Assembly);
+
+        modelBuilder.HasDbFunction(
+                typeof(SqlServerCatalogFunctions).GetMethod(nameof(SqlServerCatalogFunctions.SeededRandomSortKey),
+                    [typeof(Guid), typeof(int)])!)
+            .HasName("CHECKSUM")
+            .IsBuiltIn();
     }
 }
