@@ -351,9 +351,8 @@ public static class ProductHostExtensions
         ArgumentNullException.ThrowIfNull(app);
 
         // 1. Forwarded Headers must execute before HSTS and HTTPS Redirection.
-        //    In Azure App Service on Linux, ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
-        //    enables X-Forwarded-For and X-Forwarded-Proto (note: it clears KnownProxies/KnownNetworks,
-        //    so Kestrel must remain isolated behind App Service and live behavior must be verified).
+        //    Outside Development, the startup validator requires explicit KnownProxies/KnownNetworks
+        //    and rejects the hosting-level FORWARDEDHEADERS_ENABLED bypass that clears that trust list.
         app.UseForwardedHeaders();
 
         // 2. Centralized exception handling & correlation ID propagation.
