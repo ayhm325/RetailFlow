@@ -136,7 +136,7 @@ public sealed class GlobalRateLimiterSecurityTests : IClassFixture<CatalogSqlTes
                         ["BreachedPassword:Enabled"] = "false",
                         ["PlatformSecurity:RequireAdminInProduction"] = "false",
                         ["RateLimiting:UseRedis"] = "true",
-                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
                         ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     };
@@ -170,7 +170,7 @@ public sealed class GlobalRateLimiterSecurityTests : IClassFixture<CatalogSqlTes
                         ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["RateLimiting:UseRedis"] = "true",
-                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
                         ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     });
