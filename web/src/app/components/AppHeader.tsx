@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AppRole, type AuthenticatedUserDto, type CatalogCategoryDto, type CatalogProductSummaryDto, type PublicStoreIdentityDto, type StoreBrandDto } from '@/api/contracts';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
+import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount } from '@/lib/format';
 import { isNexaCoreStore } from '@/lib/store-brand';
@@ -439,8 +440,9 @@ export function AppHeader({
       <header className="rf-app-header rf-app-header--merchant sticky top-0 z-40 overflow-hidden border-b border-[var(--merchant-border)] bg-[#101512]">
         {/* Interactive Silk WebGL Backdrop */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
-          <Suspense fallback={null}>
-            <Silk
+          <OptionalVisualEffectBoundary>
+            <Suspense fallback={null}>
+              <Silk
               color="#183D2E"
               sheenColor="#49CC98"
               speed={3.2}
@@ -459,8 +461,9 @@ export function AppHeader({
               interactionStrength={1}
               fade={0}
               lightMode={false}
-            />
-          </Suspense>
+              />
+            </Suspense>
+          </OptionalVisualEffectBoundary>
           <div className="absolute inset-0 bg-gradient-to-b from-[#101512]/35 via-[#101512]/50 to-[#101512]/70 backdrop-blur-[1px]" />
         </div>
 
