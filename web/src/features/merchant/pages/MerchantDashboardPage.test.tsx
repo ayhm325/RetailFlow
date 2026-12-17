@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AppRole,
   FulfillmentMode,
@@ -166,6 +166,16 @@ function assertZeroArabicIndicDigits(root: HTMLElement) {
 }
 
 describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
+  beforeAll(async () => {
+    await Promise.all([
+      import('@/features/merchant/components/MerchantOverviewSection'),
+      import('@/features/merchant/components/MerchantOrdersSection'),
+      import('@/features/merchant/components/MerchantProductsSection'),
+      import('@/features/merchant/components/MerchantCategoriesSection'),
+      import('@/features/merchant/components/MerchantDeliveryZonesSection'),
+    ]);
+  }, 30000);
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
