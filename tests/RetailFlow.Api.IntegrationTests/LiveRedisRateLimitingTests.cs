@@ -51,7 +51,9 @@ public sealed class LiveRedisTestFixture : IAsyncLifetime
         }
 
         var options = ConfigurationOptions.Parse(rawConnection);
-        options.AbortOnConnectFail = true;
+        // Keep the multiplexer available for automatic reconnection during the outage/recovery test.
+        // The explicit PING below still fails fixture initialization when Redis is unavailable.
+        options.AbortOnConnectFail = false;
         if (options.ConnectTimeout < 3000)
         {
             options.ConnectTimeout = 3000;
