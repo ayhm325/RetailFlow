@@ -15,7 +15,7 @@ namespace RetailFlow.Api.IntegrationTests;
 /// </summary>
 internal static class TestRedisConfigurationHelper
 {
-    public const string TestRedisConnectionString = "127.0.0.1:6399,abortConnect=false";
+    public const string TestRedisConnectionString = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false";
 
     public static readonly string TestHmacKeyBase64 =
         Convert.ToBase64String(Enumerable.Repeat((byte)0x5B, 64).ToArray());
