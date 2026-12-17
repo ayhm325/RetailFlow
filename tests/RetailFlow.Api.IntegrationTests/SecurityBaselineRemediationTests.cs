@@ -147,4 +147,37 @@ public sealed class SecurityBaselineRemediationTests : IClassFixture<CatalogSqlT
             await _fixture.DeleteStoresAsync(store.Id);
         }
     }
+
+    [Theory]
+    [InlineData("127.0.0.1:6399,abortConnect=false")]
+    [InlineData("127.0.0.1:6399,ssl=true,password=integration-test-only,abortConnect=false")]
+    [InlineData("127.0.0.1:6399,ssl=true,user=default,password=integration-test-only,abortConnect=false")]
+    [InlineData("127.0.0.1:6399,ssl=true,user=retailflow-app,abortConnect=false")]
+    public void SEC_CODE_08_ProductionRedis_RejectsMissingTlsOrDedicatedAclCredentials(string redisConnectionString)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(Environments.Staging);
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                var values = new Dictionary<string, string?>
+                {
+                    ["AllowedHosts"] = "localhost",
+                    ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                    ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                    ["Email:RequireConfiguredInProduction"] = "false",
+                    ["EmailCooldown:FingerprintKeyBase64"] = Convert.ToBase64String(new byte[64]),
+                    ["RateLimiting:RedisConnectionString"] = redisConnectionString,
+                    ["RateLimiting:HmacKeyBase64"] = TestRedisConfigurationHelper.TestHmacKeyBase64,
+                    ["PlatformSecurity:RequireAdminMfa"] = "true",
+                    ["PlatformSecurity:RequireMerchantMfa"] = "true"
+                };
+                TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                config.AddInMemoryCollection(values);
+            });
+        });
+
+        var exception = Assert.Throws<OptionsValidationException>(() => _ = factory.Services);
+        Assert.Contains("Redis", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }
