@@ -19,35 +19,46 @@ interface InFlightCategoriesRequest {
 
 const inFlightCategories = new Map<string, InFlightCategoriesRequest>();
 
+function createStoreCategoriesRequest(
+  slug: string,
+  cacheKey: string,
+): InFlightCategoriesRequest {
+  const controller = new AbortController();
+  const request: InFlightCategoriesRequest = {
+    controller,
+    subscribers: 0,
+    promise: apiRequest<CatalogCategoriesResponse>(
+      `/api/stores/${enc(slug)}/catalog/categories`,
+      { signal: controller.signal },
+    ).finally(() => {
+      // Do not let an older request remove a newer request for the same store.
+      if (inFlightCategories.get(cacheKey) === request) {
+        inFlightCategories.delete(cacheKey);
+      }
+    }),
+  };
+
+  return request;
+}
+
 /**
- * Coalesce concurrent public category reads for the same store without keeping
- * a fulfilled response cache. Each caller can cancel independently; the shared
- * transport is aborted only after every active consumer has unsubscribed.
+ * Coalesce only overlapping category reads for one normalized store slug.
+ * This is not a response cache: every call after settlement makes a new
+ * request, and each caller keeps an independent cancellation signal.
  */
 function getStoreCategories(slug: string, signal?: AbortSignal): Promise<CatalogCategoriesResponse> {
   if (signal?.aborted) {
     return Promise.reject(new DOMException('The operation was aborted', 'AbortError'));
   }
 
-  let request = inFlightCategories.get(slug);
-  if (!request) {
-    const controller = new AbortController();
-    let createdRequest: InFlightCategoriesRequest | undefined;
-    const promise = apiRequest<CatalogCategoriesResponse>(
-      `/api/stores/${enc(slug)}/catalog/categories`,
-      { signal: controller.signal },
-    ).finally(() => {
-      if (createdRequest && inFlightCategories.get(slug) === createdRequest) {
-        inFlightCategories.delete(slug);
-      }
-    });
+  const cacheKey = slug.trim().toLowerCase();
+  const existingRequest = inFlightCategories.get(cacheKey);
+  const sharedRequest = existingRequest ?? createStoreCategoriesRequest(slug, cacheKey);
 
-    createdRequest = { controller, subscribers: 0, promise };
-    request = createdRequest;
-    inFlightCategories.set(slug, createdRequest);
+  if (!existingRequest) {
+    inFlightCategories.set(cacheKey, sharedRequest);
   }
 
-  const sharedRequest = request;
   sharedRequest.subscribers += 1;
 
   return new Promise((resolve, reject) => {
@@ -59,8 +70,8 @@ function getStoreCategories(slug: string, signal?: AbortSignal): Promise<Catalog
       signal?.removeEventListener('abort', handleAbort);
       sharedRequest.subscribers -= 1;
 
-      if (sharedRequest.subscribers === 0 && inFlightCategories.get(slug) === sharedRequest) {
-        inFlightCategories.delete(slug);
+      if (sharedRequest.subscribers === 0 && inFlightCategories.get(cacheKey) === sharedRequest) {
+        inFlightCategories.delete(cacheKey);
         sharedRequest.controller.abort();
       }
     };
@@ -71,6 +82,11 @@ function getStoreCategories(slug: string, signal?: AbortSignal): Promise<Catalog
     };
 
     signal?.addEventListener('abort', handleAbort, { once: true });
+    if (signal?.aborted) {
+      handleAbort();
+      return;
+    }
+
     sharedRequest.promise.then(
       value => {
         if (!active) return;
