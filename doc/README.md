@@ -1,7 +1,7 @@
 # RetailFlow — حزمة التوثيق الهندسي
 
 **الإصدار:** 1.3.2 (Same-Origin Hosting Implementation & Post-Sync Verification)\
-**تاريخ التحديث:** 2026-12-13
+**تاريخ التحديث:** 2026-12-18
 **المستودع:** https://github.com/ayhm325/RetailFlow  
 **المرجع الحالي لهذا التحديث:** فرع `feature/wp-host-01-react-publish-artifact` عند commit `b15fa46db6898122cc3c7f97a42ddf466245e01e`، المبني على `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (PR `#46`).
 **حالة هذا التحديث:** `ADR-FE-001` معتمد؛ `WP-HOST-01` في حالة **`Verified`** بعد نجاح التحقق المحلي وPush/PR CI بعد المزامنة ورفع publish artifact. وظيفة Frontend Browser E2E & Axe-Core كانت `Skipped` بشرط تفعيل منفصل، مع نجاح Playwright smoke المحلي للـ publish output.
@@ -9,6 +9,8 @@
 > هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` مع تحقق التنفيذ على `b15fa46db6898122cc3c7f97a42ddf466245e01e`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
 ## كيف تستخدم الحزمة؟
+
+**خطة تحديث الواجهة الأمامية:** ابدأ من [Frontend Engineering Modernization Plan](./02-architecture/Frontend-Modernization-Plan.md) لمراجعة خط أساس `web/`، والنتائج المؤكدة، وحزم العمل، وضوابط عدم كسر وظائف وتصميم المتجر ولوحة التاجر.
 
 **ابدأ الآن بالتقييم الأمني المحدث:** [Security Assessment and Remediation Plan](./06-security/Security-Assessment-and-Remediation-Plan.md) يسجل نتائج `main` الحالية، ويصنف الفجوات، ويحدد Work Packages وخطوات الإصلاح والاختبارات ومعايير الإغلاق. [Security Standards and Practitioner References](./11-references/Security-Standards-and-Practitioner-References.md) يربط كل قرار بالمصادر الرسمية ومراجع الخبرة. لا تعتبر أرقام ASVS أو حالات الـ Gap المسجلة قبل 2026-12-09 baseline حاليًا قبل إعادة التحقق.
 
@@ -30,6 +32,7 @@ doc/
 │   ├── Architecture-Overview.md
 │   ├── Frontend-Accessibility-UX-and-Performance-Standards.md
 │   ├── Frontend-Foundation-Architecture.md
+│   ├── Frontend-Modernization-Plan.md
 │   ├── Frontend-Hosting-and-Routing-Contract.md
 │   ├── WP-HOST-01-React-Production-Hosting-Integration.md
 │   ├── Frontend-Localization-and-Formatting-Standards.md
@@ -135,3 +138,7 @@ doc/
 ## حدود الاعتماد
 
 هذه النسخة Baseline توثيقية أولى. هي ليست Product Requirements Specification معتمدة من أصحاب المصلحة، ولا إثبات امتثال OWASP، ولا تقرير Penetration Test، ولا إثبات جاهزية Production. يجب مراجعة البنود المفتوحة في `10-open-items` وإقرارها قبل تحويل الوثائق إلى Baseline معتمد.
+
+## تحديث 2026-12-18 — Frontend Engineering Modernization
+
+تمت إعادة قراءة الواجهة الفعلية على `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`، وتسجيل خط الأساس وخطة العمل في [Frontend-Modernization-Plan.md](./02-architecture/Frontend-Modernization-Plan.md). أول شريحة تنفيذية تقوّي التحقق من وجهات API والتنقل بعد تطبيع URL، دون تغيير عقد الجلسة أو CSRF أو تصميم الواجهة. التغييرات على فرع `feature/frontend-url-boundary-hardening`؛ لا دمج أو نشر ضمن هذه الحزمة.

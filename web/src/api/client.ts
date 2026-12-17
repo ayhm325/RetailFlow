@@ -1,4 +1,5 @@
 import type { ProblemDetails } from './contracts';
+import { isFirstPartyApiPath } from '../lib/url-safety';
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -27,7 +28,7 @@ export function registerUnauthorizedHandler(handler: (() => void) | null): void 
 }
 
 function assertFirstPartyApiPath(path: string): void {
-  if (!path.startsWith('/api/') || path.startsWith('//')) {
+  if (!isFirstPartyApiPath(path)) {
     throw new Error(`Blocked non-first-party API path: ${path}`);
   }
 }

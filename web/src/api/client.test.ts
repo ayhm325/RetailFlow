@@ -38,6 +38,16 @@ describe('apiRequest transport contract', () => {
     await expect(apiRequest('//evil.com/api/steal')).rejects.toThrow(
       /Blocked non-first-party API path/
     );
+    await expect(apiRequest('/api/../admin')).rejects.toThrow(
+      /Blocked non-first-party API path/
+    );
+    await expect(apiRequest('/api/%2e%2e/admin')).rejects.toThrow(
+      /Blocked non-first-party API path/
+    );
+    await expect(apiRequest('/api\\..\\admin')).rejects.toThrow(
+      /Blocked non-first-party API path/
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('normalizes RFC 9457 ProblemDetails and distinguishes 401 vs 403', async () => {
