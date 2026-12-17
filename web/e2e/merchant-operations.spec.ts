@@ -846,7 +846,7 @@ test.describe('WP-MD-11..WP-INV-01 Full Merchant Operations Runtime Gate', () =>
     await page.goto(`/s/${STORE_SLUG}/merchant/finance`, { waitUntil: 'domcontentloaded' });
     await ensureEnglish(page);
     await expect(page.getByText('Financial Operations & COD Reconciliation')).toBeVisible();
-    await expect(page.getByText('Immutable COD Collection Ledger')).toBeVisible();
+    await expect(page.getByText('Immutable COD Collection Ledger', { exact: true })).toBeVisible();
 
     // 5. Customer Returns & Refunds (WP-RET-01)
     await page.goto(`/s/${STORE_SLUG}/merchant/returns`, { waitUntil: 'domcontentloaded' });

@@ -454,7 +454,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
     public async Task MaintenanceBackgroundService_ConcurrentMultiInstanceSweep_ReleasesExpiredDataAtMostOnce()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var oldTime = DateTimeOffset.UtcNow.AddMinutes(-20);
+        var oldTime = DateTimeOffset.UtcNow.AddMinutes(-(Order.ReservationTimeoutMinutes + 5));
         var store = Store.Create(Guid.NewGuid(), "Maint Shop", $"maint-{suffix}", StoreType.Physical, StoreStatus.Active, oldTime);
         var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, true);
         var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", "cat", true, 1);
