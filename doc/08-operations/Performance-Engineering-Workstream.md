@@ -96,7 +96,7 @@ These are candidates for separate evidence and implementation work. They are not
 | P2 | `PublicCatalogQueryService.GetFilterFacetsAsync` | Executes a fixed sequence of separate min/max/count/facet queries. This is not per-row N+1. | Capture request-level query count and Query Store data; combine only where the plan and result semantics remain clear. |
 | P2 | Merchant inventory movement projections | Uses multiple correlated scalar subqueries per returned row in a single SQL statement. | Inspect actual execution plan and logical reads; do not call this N+1 without evidence of multiple round trips. |
 
-## 4. Measurement and database tuning rules
+## 5. Measurement and database tuning rules
 
 - Use EF Core command interception/logging to observe command count and duration in a controlled test or diagnostic environment.
 - Use SQL Server Query Store to identify frequent and resource-intensive queries, compare plan history, and inspect runtime statistics and wait categories.
@@ -106,7 +106,7 @@ These are candidates for separate evidence and implementation work. They are not
 
 **Governance:** This is a scoped remediation under the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does not close `GAP-018`; workload profiling, query-plan/index validation, pagination-scale checks, and representative load tests remain open.
 
-## 5. Official references
+## 6. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projections, limiting result sets, pagination, indexes, and related-data loading.
 - Microsoft Learn — [Interceptors (EF Core)](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and per-`DbContext` registration.
