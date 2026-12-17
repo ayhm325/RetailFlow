@@ -389,9 +389,13 @@ public sealed class MerchantReportsService : IMerchantReportsService
 
     private static string ResolveSqlServerTimeZoneId(TimeZoneInfo timeZone)
     {
-        return TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZone.Id, out var windowsId)
-            ? windowsId
-            : timeZone.Id;
+        if (TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZone.Id, out var windowsId)
+            && !string.IsNullOrWhiteSpace(windowsId))
+        {
+            return windowsId;
+        }
+
+        return timeZone.Id;
     }
 
     private sealed record ResolvedReportRange(
