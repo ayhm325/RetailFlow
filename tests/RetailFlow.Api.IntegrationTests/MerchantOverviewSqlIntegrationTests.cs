@@ -390,7 +390,7 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
             Assert.Equal(15, summary.Inventory.OutOfStockCount);
             Assert.Equal(16, summary.Inventory.LowStockCount);
             Assert.Equal(58, summary.Inventory.TotalOnHandUnits);
-            Assert.Equal(16, summary.Inventory.TotalReservedUnits);
+            Assert.Equal(17, summary.Inventory.TotalReservedUnits);
             Assert.Equal(41, summary.Inventory.TotalAvailableUnits);
             Assert.Equal(15, summary.Inventory.PublishedOutOfStockCount);
             Assert.Equal(15, summary.Inventory.PublishedLowStockCount);
