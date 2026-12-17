@@ -181,9 +181,11 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
             settings.TotalDeliveryZonesCount,
             registeredCustomersCount);
 
-        // 4. Period Sales KPIs & Sales Series (shared Confirmed | Completed population)
+        // 4. Period Sales KPIs & Sales Series. Convert UTC timestamps to the store's local date and
+        // aggregate in SQL so the application receives at most one row per calendar day.
         var queryStartUtc = comparePrevious ? resolved.PreviousStartUtc : resolved.StartUtc;
-        var confirmedWindowRows = await _dbContext.Orders
+        var sqlTimeZoneId = ResolveSqlServerTimeZoneId(timeZone);
+        var confirmedDailyRows = await _dbContext.Orders
             .AsNoTracking()
             .Where(o => o.StoreId == storeId
                 && o.CreatedAtUtc >= queryStartUtc
@@ -191,17 +193,29 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
                 && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.Completed))
             .Select(o => new
             {
-                o.CreatedAtUtc,
+                LocalDate = EF.Functions.AtTimeZone(o.CreatedAtUtc, sqlTimeZoneId).Date,
                 ProductSales = o.Items.Sum(i => i.UnitPrice * i.Quantity),
                 Units = o.Items.Sum(i => i.Quantity)
             })
+            .GroupBy(row => row.LocalDate)
+            .Select(group => new
+            {
+                LocalDate = group.Key,
+                ProductSales = group.Sum(row => row.ProductSales),
+                Units = group.Sum(row => row.Units),
+                Orders = group.Count()
+            })
+            .OrderBy(row => row.LocalDate)
             .ToListAsync(cancellationToken);
 
-        var (salesKpis, periodMetrics, salesSeries, previousSalesSeries) = BuildSalesAnalytics(
-            confirmedWindowRows.Select(r => (r.CreatedAtUtc, r.ProductSales, r.Units)),
+        var (salesKpis, periodMetrics, salesSeries, previousSalesSeries) = BuildSalesAnalyticsFromLocalDates(
+            confirmedDailyRows.Select(row => (
+                DateOnly.FromDateTime(row.LocalDate),
+                row.ProductSales,
+                row.Units,
+                row.Orders)),
             resolved,
             comparePrevious,
-            timeZone,
             minorUnit,
             codSnapshot.ConfirmedUnpaidCodExposure);
 
@@ -889,6 +903,29 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
         int minorUnit,
         decimal confirmedUnpaidCodExposure)
     {
+        return BuildSalesAnalyticsFromLocalDates(
+            rows.Select(row => (
+                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(row.CreatedAtUtc, timeZone).DateTime),
+                row.ProductSales,
+                row.Units,
+                1)),
+            range,
+            comparePrevious,
+            minorUnit,
+            confirmedUnpaidCodExposure);
+    }
+
+    internal static (
+        MerchantSalesKpisDto Kpis,
+        MerchantPeriodMetricsDto LegacyPeriodMetrics,
+        IReadOnlyList<DailySalesPointDto> CurrentSeries,
+        IReadOnlyList<DailySalesPointDto> PreviousSeries) BuildSalesAnalyticsFromLocalDates(
+        IEnumerable<(DateOnly LocalDate, decimal ProductSales, int Units, int Orders)> rows,
+        ResolvedDateRange range,
+        bool comparePrevious,
+        int minorUnit,
+        decimal confirmedUnpaidCodExposure)
+    {
         var currentBuckets = BuildIntervalBuckets(range.FromDate, range.ToDate, range.ChartInterval);
         var previousBuckets = comparePrevious
             ? BuildIntervalBuckets(range.PreviousFromDate, range.PreviousToDate, range.ChartInterval)
@@ -907,29 +944,34 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
 
         foreach (var row in rows)
         {
-            var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(row.CreatedAtUtc, timeZone).DateTime);
-            if (localDate >= range.FromDate && localDate <= range.ToDate)
+            if (row.LocalDate >= range.FromDate && row.LocalDate <= range.ToDate)
             {
                 currentSales += row.ProductSales;
-                currentOrders++;
+                currentOrders += row.Orders;
                 currentUnits += row.Units;
 
-                var key = GetBucketKey(localDate, range.FromDate, range.ChartInterval);
+                var key = GetBucketKey(row.LocalDate, range.FromDate, range.ChartInterval);
                 if (currentMap.TryGetValue(key, out var b))
                 {
-                    currentMap[key] = (b.Sales + row.ProductSales, b.Orders + 1);
+                    currentMap[key] = (
+                        b.Sales + row.ProductSales,
+                        b.Orders + row.Orders);
                 }
             }
-            else if (comparePrevious && localDate >= range.PreviousFromDate && localDate <= range.PreviousToDate)
+            else if (comparePrevious
+                     && row.LocalDate >= range.PreviousFromDate
+                     && row.LocalDate <= range.PreviousToDate)
             {
                 previousSales += row.ProductSales;
-                previousOrders++;
+                previousOrders += row.Orders;
                 previousUnits += row.Units;
 
-                var key = GetBucketKey(localDate, range.PreviousFromDate, range.ChartInterval);
+                var key = GetBucketKey(row.LocalDate, range.PreviousFromDate, range.ChartInterval);
                 if (previousMap.TryGetValue(key, out var b))
                 {
-                    previousMap[key] = (b.Sales + row.ProductSales, b.Orders + 1);
+                    previousMap[key] = (
+                        b.Sales + row.ProductSales,
+                        b.Orders + row.Orders);
                 }
             }
         }
@@ -983,6 +1025,13 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
             .ToList();
 
         return (kpis, legacy, currentSeries, previousSeries);
+    }
+
+    private static string ResolveSqlServerTimeZoneId(TimeZoneInfo timeZone)
+    {
+        return TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZone.Id, out var windowsId)
+            ? windowsId
+            : timeZone.Id;
     }
 
     internal static ResolvedDateRange ResolveDateRange(
