@@ -175,19 +175,29 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
             var line = Assert.Single(session.Lines);
             Assert.Equal(10, line.SnapshotOnHand);
 
-            // 2. Concurrent order reserves 2 units while physical count is in progress!
+            // 2. Acquire per-item count lock (ObservedOnHand = 10)
+            var begun = await svc.BeginLineCountAsync(
+                store.Id,
+                actorId,
+                session.Id,
+                line.Id,
+                IfMatchPrecondition.FromVersion(session.Version));
+
+            // 3. Submit physical count = 8 (variance = -2 vs observed 10)
+            var submitted = await svc.SubmitLineCountAsync(
+                store.Id,
+                actorId,
+                session.Id,
+                line.Id,
+                new SubmitLineCountCommand(8, VarianceReasonCode.Shrinkage, "Shrinkage confirmed"),
+                IfMatchPrecondition.FromVersion(begun!.Version));
+
+            // 4. Concurrent order reserves 2 units after count submission and before reconciliation
             var invItem = await db.InventoryItems.SingleAsync(i => i.ProductId == pId);
             invItem.Reserve(2);
             await db.SaveChangesAsync();
 
-            // 3. Submit physical count = 8 (variance = -2 vs snapshot 10)
-            var submitted = await svc.SubmitCountsAsync(
-                store.Id,
-                session.Id,
-                new SubmitStockCountQuantitiesCommand([new StockCountQuantityInput(line.Id, 8)]),
-                IfMatchPrecondition.FromVersion(session.Version));
-
-            // 4. Reconcile & Complete: OnHand becomes 10 + (-2) = 8 >= Reserved (2), adjustment logged!
+            // 5. Reconcile & Complete: OnHand becomes 10 + (-2) = 8 >= Reserved (2), adjustment logged!
             var completed = await svc.ReconcileAndCompleteAsync(
                 store.Id,
                 actorId,
@@ -338,6 +348,80 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         finally
         {
             await CleanupAsync([store.Id, otherStore.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task StockCount_SubmittingWithoutActiveLock_IsRejected_And_CannotReconcileInventory_On_SqlServer()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "No Lock Guard Store", $"nolock-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", $"nlcat-{suffix}", true, 1);
+        var actorId = Guid.NewGuid();
+        Guid pId;
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+            var prod = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Locked Item", 12m, settings, Jod, ProductStatus.Published, now, sku: $"NLK-{suffix}");
+            pId = prod.Id;
+
+            seedDb.Stores.Add(store);
+            seedDb.StoreSettings.Add(settings);
+            seedDb.Categories.Add(cat);
+            seedDb.Products.Add(prod);
+            seedDb.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), store.Id, prod.Id, 10, 0));
+            await seedDb.SaveChangesAsync();
+        }
+
+        try
+        {
+            await using var db = _fixture.CreateDbContext();
+            var svc = new StockCountService(db, new FixedTimeProvider(now));
+
+            var session = await svc.CreateSessionAsync(store.Id, actorId, new CreateStockCountCommand($"CNT-NLK-{suffix}", null, [pId]));
+            var line = Assert.Single(session.Lines);
+
+            // 1. Direct SubmitLineCountAsync without BeginLineCountAsync must fail
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.SubmitLineCountAsync(
+                    store.Id,
+                    actorId,
+                    session.Id,
+                    line.Id,
+                    new SubmitLineCountCommand(7, VarianceReasonCode.Shrinkage, "Un-leased attempt"),
+                    IfMatchPrecondition.FromVersion(session.Version)));
+
+            // 2. Legacy SubmitCountsAsync without lock must fail
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.SubmitCountsAsync(
+                    store.Id,
+                    session.Id,
+                    new SubmitStockCountQuantitiesCommand([new StockCountQuantityInput(line.Id, 7)]),
+                    IfMatchPrecondition.FromVersion(session.Version)));
+
+            // 3. Line remains PendingCount and un-counted; reconciliation approval must fail and OnHand stays 10
+            var reloaded = await svc.GetSessionByIdAsync(store.Id, session.Id);
+            Assert.NotNull(reloaded);
+            Assert.Equal(StockCountLineStatus.PendingCount, reloaded!.Lines[0].LineStatus);
+            Assert.Null(reloaded.Lines[0].CountedOnHand);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.ReconcileAndCompleteAsync(
+                    store.Id,
+                    actorId,
+                    session.Id,
+                    new ReconcileStockCountCommand([new ReconcileStockCountLineInput(line.Id, Approve: true, "Cannot approve uncounted")]),
+                    IfMatchPrecondition.FromVersion(reloaded.Version)));
+
+            var invAfter = await db.InventoryItems.SingleAsync(i => i.ProductId == pId);
+            Assert.Equal(10, invAfter.OnHand);
+            Assert.Empty(await db.InventoryAdjustments.Where(a => a.StoreId == store.Id).ToListAsync());
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
         }
     }
 

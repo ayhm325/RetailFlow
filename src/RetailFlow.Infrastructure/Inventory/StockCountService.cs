@@ -330,7 +330,7 @@ public sealed class StockCountService : IStockCountService
         return Map(session, totalEligible);
     }
 
-    public async Task<StockCountSessionDto?> SubmitCountsAsync(
+    public Task<StockCountSessionDto?> SubmitCountsAsync(
         Guid storeId,
         Guid sessionId,
         SubmitStockCountQuantitiesCommand command,
@@ -338,18 +338,8 @@ public sealed class StockCountService : IStockCountService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var session = await _dbContext.StockCountSessions
-            .Include(s => s.Lines)
-            .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, cancellationToken);
-        if (session is null) return null;
-
-        ifMatch.EnsureMatches(session.RowVersion, "stock count session");
-        var map = command.Items.ToDictionary(i => i.LineId, i => i.CountedOnHand);
-        session.SubmitCounts(map);
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        var totalEligible = await _dbContext.InventoryItems.AsNoTracking().CountAsync(i => i.StoreId == storeId, cancellationToken);
-        return Map(session, totalEligible);
+        throw new InvalidOperationException(
+            "Bulk un-leased stock count submission is disabled under ADR-013. Acquire a per-item count lock via BeginLineCount and submit via SubmitLineCount.");
     }
 
     public async Task<StockCountSessionDto?> ReconcileAndCompleteAsync(

@@ -7,6 +7,7 @@ import {
   ReturnRequestStatus,
   StockCountLineStatus,
   StockCountStatus,
+  VarianceReasonCode,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
@@ -25,7 +26,10 @@ vi.mock('@/api/endpoints', () => ({
     approveReturn: vi.fn(),
     getStockCounts: vi.fn(),
     createStockCount: vi.fn(),
-    submitStockCounts: vi.fn(),
+    beginStockCountLine: vi.fn(),
+    renewStockCountLine: vi.fn(),
+    cancelStockCountLine: vi.fn(),
+    submitStockCountLine: vi.fn(),
     reconcileStockCount: vi.fn(),
   },
 }));
@@ -169,56 +173,104 @@ describe('WP-FIN-01, WP-RET-01, WP-INV-01 Frontend Sections', () => {
     });
   });
 
-  it('renders Stock Counts and submits physical quantities', async () => {
-    mockedApi.getStockCounts.mockResolvedValue({
-      items: [
-        {
-          id: 'sc1',
-          countReference: 'CNT-100',
-          status: StockCountStatus.Counting,
-          note: null,
-          createdByUserId: 'u1',
-          createdAtUtc: '2026-12-16T00:00:00Z',
-          completedByUserId: null,
-          completedAtUtc: null,
-          lines: [
-            {
-              id: 'l1',
-              productId: 'p1',
-              variantId: null,
-              productName: 'Espresso Beans',
-              sku: 'ESP-1',
-              snapshotOnHand: 10,
-              snapshotReserved: 2,
-              countedOnHand: null,
-              varianceAtCount: null,
-              liveOnHandAtReconciliation: null,
-              appliedAdjustmentDelta: null,
-              inventoryAdjustmentId: null,
-              lineStatus: StockCountLineStatus.PendingCount,
-              decisionNote: null,
-            },
-          ],
-          version: 'scv1',
-        },
-      ],
-      totalCount: 1,
-      page: 1,
-      pageSize: 20,
-      totalPages: 1,
-    });
-    mockedApi.submitStockCounts.mockResolvedValueOnce({
+  it('renders Stock Counts, acquires per-item lock, and submits physical count', async () => {
+    const initialSession = {
       id: 'sc1',
       countReference: 'CNT-100',
-      status: StockCountStatus.PendingReview,
+      status: StockCountStatus.Counting,
       note: null,
       createdByUserId: 'u1',
       createdAtUtc: '2026-12-16T00:00:00Z',
       completedByUserId: null,
       completedAtUtc: null,
-      lines: [],
+      lines: [
+        {
+          id: 'l1',
+          productId: 'p1',
+          variantId: null,
+          productName: 'Espresso Beans',
+          sku: 'ESP-1',
+          snapshotOnHand: 10,
+          snapshotReserved: 2,
+          observedOnHand: null,
+          observedReserved: null,
+          countObservedAtUtc: null,
+          hasActiveLease: false,
+          leaseOwnerUserId: null,
+          leaseExpiresAtUtc: null,
+          varianceReasonCode: null,
+          countedOnHand: null,
+          varianceAtCount: null,
+          liveOnHandAtReconciliation: null,
+          appliedAdjustmentDelta: null,
+          inventoryAdjustmentId: null,
+          lineStatus: StockCountLineStatus.PendingCount,
+          decisionNote: null,
+        },
+      ],
+      version: 'scv1',
+    };
+
+    const lockedSession = {
+      ...initialSession,
+      lines: [
+        {
+          ...initialSession.lines[0],
+          observedOnHand: 10,
+          observedReserved: 2,
+          countObservedAtUtc: '2026-12-16T00:01:00Z',
+          hasActiveLease: true,
+          leaseOwnerUserId: 'u1',
+          leaseExpiresAtUtc: '2026-12-16T00:16:00Z',
+        },
+      ],
       version: 'scv2',
-    });
+    };
+
+    const countedSession = {
+      ...initialSession,
+      status: StockCountStatus.PendingReview,
+      lines: [
+        {
+          ...initialSession.lines[0],
+          observedOnHand: 10,
+          observedReserved: 2,
+          countObservedAtUtc: '2026-12-16T00:01:00Z',
+          hasActiveLease: false,
+          varianceReasonCode: VarianceReasonCode.Shrinkage,
+          countedOnHand: 9,
+          varianceAtCount: -1,
+          lineStatus: StockCountLineStatus.Counted,
+        },
+      ],
+      version: 'scv3',
+    };
+
+    mockedApi.getStockCounts
+      .mockResolvedValueOnce({
+        items: [initialSession],
+        totalCount: 1,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+      })
+      .mockResolvedValueOnce({
+        items: [lockedSession],
+        totalCount: 1,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+      })
+      .mockResolvedValueOnce({
+        items: [countedSession],
+        totalCount: 1,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+      });
+
+    mockedApi.beginStockCountLine.mockResolvedValueOnce(lockedSession);
+    mockedApi.submitStockCountLine.mockResolvedValueOnce(countedSession);
 
     render(
       <AppPreferencesContext.Provider value={enPrefs}>
@@ -226,16 +278,34 @@ describe('WP-FIN-01, WP-RET-01, WP-INV-01 Frontend Sections', () => {
       </AppPreferencesContext.Provider>
     );
 
+    const beginBtn = await screen.findByRole('button', { name: 'Begin Count' });
+    expect(screen.queryByRole('button', { name: 'Submit Counts' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Espresso Beans')).not.toBeInTheDocument();
+
+    fireEvent.click(beginBtn);
+    await waitFor(() => {
+      expect(mockedApi.beginStockCountLine).toHaveBeenCalledWith('cedar', 'sc1', 'l1', 'scv1');
+    });
+
     const input = await screen.findByLabelText('Espresso Beans');
     fireEvent.change(input, { target: { value: '9' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit Counts' }));
+
+    const reasonSelect = await screen.findByLabelText('Variance reason');
+    fireEvent.change(reasonSelect, { target: { value: String(VarianceReasonCode.Shrinkage) } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Count' }));
 
     await waitFor(() => {
-      expect(mockedApi.submitStockCounts).toHaveBeenCalledWith(
+      expect(mockedApi.submitStockCountLine).toHaveBeenCalledWith(
         'cedar',
         'sc1',
-        [{ lineId: 'l1', countedOnHand: 9 }],
-        'scv1'
+        'l1',
+        {
+          countedOnHand: 9,
+          reasonCode: VarianceReasonCode.Shrinkage,
+          note: null,
+        },
+        'scv2'
       );
     });
   });

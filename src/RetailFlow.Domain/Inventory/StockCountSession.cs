@@ -90,22 +90,11 @@ public sealed class StockCountSession
         return session;
     }
 
+    [Obsolete("Bulk un-leased count submission is disabled under ADR-013. Use BeginCount and SubmitObservedCount per line.")]
     public void SubmitCounts(IReadOnlyDictionary<Guid, int> countedQuantities)
     {
-        if (Status is not (StockCountStatus.Counting or StockCountStatus.PendingReview))
-        {
-            throw new InvalidOperationException($"Cannot submit counts when session status is '{Status}'.");
-        }
-
-        foreach (var line in _lines)
-        {
-            if (countedQuantities.TryGetValue(line.Id, out var qty))
-            {
-                line.RecordCount(qty);
-            }
-        }
-
-        Status = StockCountStatus.PendingReview;
+        throw new InvalidOperationException(
+            "Bulk un-leased stock count submission is disabled. Use BeginLineCount and SubmitLineCount per item.");
     }
 
     public void MarkPendingReviewIfCounting()
@@ -323,16 +312,11 @@ public sealed class StockCountLine
         ReleaseLease();
     }
 
+    [Obsolete("Un-leased RecordCount is disabled under ADR-013. Use BeginCount and SubmitObservedCount.")]
     public void RecordCount(int countedOnHand)
     {
-        if (countedOnHand < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(countedOnHand), "Counted physical quantity cannot be negative.");
-        }
-
-        CountedOnHand = countedOnHand;
-        VarianceAtCount = countedOnHand - (ObservedOnHand ?? SnapshotOnHand);
-        LineStatus = StockCountLineStatus.Counted;
+        throw new InvalidOperationException(
+            "Un-leased stock count recording is disabled. Acquire a count lock via BeginCount and submit via SubmitObservedCount.");
     }
 
     public void MarkApprovedApplied(

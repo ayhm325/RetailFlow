@@ -229,45 +229,6 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
     }
   };
 
-  const handleSubmitCounts = async () => {
-    if (!activeSession) return;
-    const parsedLines: Array<{ lineId: string; countedOnHand: number }> = [];
-    for (const l of activeSession.lines) {
-      const raw = countInputs[l.id] ?? String(l.snapshotOnHand);
-      const num = Number(raw);
-      if (raw.trim() === '' || !Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
-        setError(
-          toApiError(
-            new Error(
-              isAr
-                ? `كمية غير صالحة للمنتج "${l.productName}". أدخل عدداً صحيحاً غير سالب.`
-                : `Invalid count for "${l.productName}". Enter a non-negative integer.`
-            ),
-            'Invalid physical count'
-          )
-        );
-        return;
-      }
-      parsedLines.push({ lineId: l.id, countedOnHand: num });
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await merchantApi.submitStockCounts(
-        slug,
-        activeSession.id,
-        parsedLines,
-        activeSession.version
-      );
-      setActiveSession(updated);
-      await loadSessions();
-    } catch (err) {
-      setError(toApiError(err, 'Failed to submit physical counts'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleReconcile = async () => {
     if (!activeSession) return;
     const decisions = activeSession.lines
@@ -477,9 +438,6 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                   )}
                   <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleCancelSession()}>
                     {isAr ? 'إلغاء الجرد' : 'Cancel Session'}
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleSubmitCounts()}>
-                    {isAr ? 'حفظ الكميات الفعلية' : 'Submit Counts'}
                   </Button>
                   {activeSession.status === StockCountStatus.PendingReview && (
                     <Button type="button" size="sm" disabled={busy} onClick={() => void handleReconcile()}>

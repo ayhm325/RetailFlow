@@ -214,4 +214,29 @@ public sealed class MerchantOverviewAndInventoryDomainTests
             line.SubmitObservedCount(actorId, 10, rv, VarianceReasonCode.None, null, afterExpiry));
         Assert.False(line.HasActiveLease);
     }
+
+    [Fact]
+    public void StockCount_Unleased_SubmitCounts_And_RecordCount_Are_Rejected()
+    {
+        var storeId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+        var now = new DateTimeOffset(2026, 12, 17, 1, 0, 0, TimeSpan.Zero);
+        var rv = new byte[] { 1, 2, 3, 4 };
+
+        var line = StockCountLine.Create(Guid.NewGuid(), storeId, sessionId, Guid.NewGuid(), null, "Item A", "SKU-A", 10, 0);
+        var session = StockCountSession.Create(sessionId, storeId, "CNT-20261217-TEST02", null, actorId, [line], now);
+
+#pragma warning disable CS0618
+        Assert.Throws<InvalidOperationException>(() =>
+            session.SubmitCounts(new Dictionary<Guid, int> { [line.Id] = 8 }));
+        Assert.Throws<InvalidOperationException>(() => line.RecordCount(8));
+#pragma warning restore CS0618
+        Assert.Throws<InvalidOperationException>(() =>
+            line.SubmitObservedCount(actorId, 8, rv, VarianceReasonCode.Shrinkage, "No lock", now));
+
+        Assert.Equal(StockCountLineStatus.PendingCount, line.LineStatus);
+        Assert.Null(line.CountedOnHand);
+        Assert.Equal(StockCountStatus.Counting, session.Status);
+    }
 }

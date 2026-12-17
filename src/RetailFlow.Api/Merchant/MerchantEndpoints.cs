@@ -2205,6 +2205,7 @@ public static class MerchantEndpoints
         group.MapPost("/stock-counts/{sessionId:guid}/counts", async Task<IResult> (
             Guid sessionId,
             SubmitStockCountQuantitiesCommand command,
+            HttpContext httpContext,
             HttpRequest httpRequest,
             HttpResponse response,
             IStoreRequestContextAccessor accessor,
@@ -2213,10 +2214,17 @@ public static class MerchantEndpoints
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
             if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
-            var updated = await stockCountService.SubmitCountsAsync(accessor.Current!.StoreId, sessionId, command, ifMatch, ct);
-            if (updated is null) return TypedResults.NotFound();
-            SetETag(response, updated.Version);
-            return TypedResults.Ok(updated);
+            try
+            {
+                var updated = await stockCountService.SubmitCountsAsync(accessor.Current!.StoreId, sessionId, command, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
         });
 
         group.MapPost("/stock-counts/{sessionId:guid}/reconcile", async Task<IResult> (
