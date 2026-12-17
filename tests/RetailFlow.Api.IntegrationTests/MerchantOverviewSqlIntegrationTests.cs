@@ -405,6 +405,98 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
     }
 
     [Fact]
+    public async Task SalesAnalytics_Aggregates_By_StoreLocalDate_Across_UtcMidnight()
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+        var timeProvider = new FixedTimeProvider(now);
+        Guid storeId = Guid.Empty;
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                var seeded = await SeedStoreAndProductAsync(seedDb, "JOD", now, initialOnHand: 20);
+                storeId = seeded.StoreId;
+
+                // Asia/Amman is UTC+03:00 in this date range:
+                // 21:30 UTC belongs to 00:30 on the next local calendar day.
+                await SeedOrderAsync(
+                    seedDb,
+                    storeId,
+                    seeded.ProductId,
+                    "ORD-LOCAL-DAY-IN",
+                    OrderStatus.Confirmed,
+                    FulfillmentStatus.Unfulfilled,
+                    PaymentStatus.Pending,
+                    2,
+                    10m,
+                    3m,
+                    new DateTimeOffset(2026, 12, 17, 21, 30, 0, TimeSpan.Zero));
+
+                // 20:30 UTC is still the previous local calendar day and must not enter the selected date.
+                await SeedOrderAsync(
+                    seedDb,
+                    storeId,
+                    seeded.ProductId,
+                    "ORD-LOCAL-DAY-OUT",
+                    OrderStatus.Confirmed,
+                    FulfillmentStatus.Unfulfilled,
+                    PaymentStatus.Pending,
+                    5,
+                    10m,
+                    3m,
+                    new DateTimeOffset(2026, 12, 17, 20, 30, 0, TimeSpan.Zero));
+            }
+
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var orderService = new OrderService(db, new NoopScopeFactory(), null, timeProvider);
+                var storeService = new MerchantStoreService(db);
+                var overviewService = new MerchantOverviewService(db, orderService, storeService, timeProvider);
+                var overview = await overviewService.GetOverviewSummaryAsync(
+                    storeId,
+                    new MerchantOverviewQuery(
+                        Preset: "custom",
+                        FromDate: new DateOnly(2026, 12, 18),
+                        ToDate: new DateOnly(2026, 12, 18),
+                        Compare: "none"),
+                    CancellationToken.None);
+
+                Assert.NotNull(overview.SalesKpis);
+                Assert.Equal(1, overview.SalesKpis!.ConfirmedOrders);
+                Assert.Equal(20m, overview.SalesKpis.ConfirmedProductSales);
+                Assert.Equal(2, overview.SalesKpis.UnitsInConfirmedOrders);
+                var overviewDay = Assert.Single(overview.SalesSeries);
+                Assert.Equal("2026-12-18", overviewDay.Date);
+                Assert.Equal(20m, overviewDay.SalesAmount);
+                Assert.Equal(1, overviewDay.OrdersCount);
+            }
+
+            await using (var reportDb = _fixture.CreateDbContext())
+            {
+                var reportsService = new MerchantReportsService(reportDb, timeProvider);
+                var report = await reportsService.GetSalesReportAsync(
+                    storeId,
+                    new MerchantReportQuery("custom", "2026-12-18", "2026-12-18", Compare: "none"),
+                    CancellationToken.None);
+
+                Assert.Equal(1, report.ConfirmedOrders);
+                Assert.Equal(20m, report.ConfirmedProductSales);
+                Assert.Equal(2, report.UnitsSold);
+                var reportDay = Assert.Single(report.DailySeries);
+                Assert.Equal("2026-12-18", reportDay.Date);
+                Assert.Equal(20m, reportDay.SalesAmount);
+                Assert.Equal(1, reportDay.OrdersCount);
+            }
+        }
+        finally
+        {
+            if (storeId != Guid.Empty)
+                await CleanupAsync([storeId]);
+        }
+    }
+
+    [Fact]
     public async Task ResolveInventoryDispositionAsync_WriteOffDamaged_And_WriteOffLost_Are_Atomic_And_Idempotent()
     {
         await using var db = _fixture.CreateDbContext();
