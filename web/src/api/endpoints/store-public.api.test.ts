@@ -77,7 +77,7 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
 
   it('aborts the shared transport when its only consumer unsubscribes', async () => {
     const pending = deferred<Response>();
-    const fetchMock = vi.fn(() => pending.promise);
+    const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => pending.promise);
     vi.stubGlobal('fetch', fetchMock);
 
     const controller = new AbortController();
