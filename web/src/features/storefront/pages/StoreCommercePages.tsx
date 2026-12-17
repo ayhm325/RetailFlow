@@ -2,7 +2,6 @@ import { lazy, useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   BadgeCheck,
-  Check,
   CheckCircle2,
   ChevronRight,
   CircleHelp,
@@ -37,6 +36,7 @@ import type {
 import type { ApiError } from '@/api/client';
 import { customerApi, storePublicApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { PageHeading } from './StoreCommercePageHeading';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { CustomerAccountView } from '@/features/storefront/components/CustomerAccountView';
