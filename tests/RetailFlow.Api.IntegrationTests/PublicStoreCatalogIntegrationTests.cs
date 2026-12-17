@@ -501,6 +501,122 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
     }
 
     [Fact]
+    public async Task RandomCatalogSort_UsesSeededSqlPaging_AndIsStableAcrossPages()
+    {
+        var suffix = NewSuffix();
+        var now = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+        var (store, settings) = CreateStoreWithSettings(
+            "Random Catalog Store",
+            $"random-{suffix}",
+            StoreType.OnlineOnly,
+            StoreStatus.Active,
+            Eur);
+        var category = Category.Create(
+            Guid.NewGuid(),
+            store.Id,
+            "Random Category",
+            $"random-cat-{suffix}",
+            true,
+            1);
+        var products = Enumerable.Range(1, 24)
+            .Select(index => Product.Create(
+                Guid.NewGuid(),
+                store.Id,
+                category.Id,
+                $"Random Product {index:D2}",
+                10m + index,
+                settings,
+                Eur,
+                ProductStatus.Published,
+                now.AddMinutes(index),
+                sku: $"RND-{suffix}-{index:D2}"))
+            .ToArray();
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            seedDb.Stores.Add(store);
+            seedDb.StoreSettings.Add(settings);
+            seedDb.Categories.Add(category);
+            seedDb.Products.AddRange(products);
+            await seedDb.SaveChangesAsync();
+        }
+
+        try
+        {
+            var counter = new RandomizedCatalogQueryCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(counter)
+                .Options;
+
+            await using var measuredDb = new RetailFlowDbContext(options);
+            var service = new PublicCatalogQueryService(measuredDb);
+            var storeContext = new StoreRequestContext(
+                store.Id,
+                store.Name,
+                store.Slug,
+                store.StoreType,
+                settings.CurrencyCode);
+            const int seed = 481516;
+            const int pageSize = 5;
+
+            var firstPage = await service.GetProductsAsync(
+                storeContext,
+                new CatalogProductsQuery(
+                    1, pageSize, null, null, null, CatalogSortOption.Random, Seed: seed),
+                CancellationToken.None);
+            var secondPage = await service.GetProductsAsync(
+                storeContext,
+                new CatalogProductsQuery(
+                    2, pageSize, null, null, null, CatalogSortOption.Random, Seed: seed),
+                CancellationToken.None);
+            var repeatedFirstPage = await service.GetProductsAsync(
+                storeContext,
+                new CatalogProductsQuery(
+                    1, pageSize, null, null, null, CatalogSortOption.Random, Seed: seed),
+                CancellationToken.None);
+
+            var firstIds = firstPage.Items.Select(item => item.Id).ToArray();
+            var secondIds = secondPage.Items.Select(item => item.Id).ToArray();
+            Assert.Equal(pageSize, firstIds.Length);
+            Assert.Equal(pageSize, secondIds.Length);
+            Assert.Equal(24, firstPage.TotalCount);
+            Assert.Equal(firstIds, repeatedFirstPage.Items.Select(item => item.Id).ToArray());
+            Assert.Empty(firstIds.Intersect(secondIds));
+
+            // One server-side CHECKSUM ordering + OFFSET/FETCH page query per request.
+            // There is no separate all-product-ID materialization for random sorting.
+            Assert.Equal(3, counter.RandomizedPageCommands);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    private sealed class RandomizedCatalogQueryCounter : DbCommandInterceptor
+    {
+        public int RandomizedPageCommands { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            var commandText = command.CommandText.TrimStart();
+            if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("CHECKSUM(", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("OFFSET", StringComparison.OrdinalIgnoreCase))
+            {
+                RandomizedPageCommands++;
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task Inventory_ProjectsAvailabilityFromOnHandMinusReservedAndMissingRow()
     {
         var suffix = NewSuffix();
