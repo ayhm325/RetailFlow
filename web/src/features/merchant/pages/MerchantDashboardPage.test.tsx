@@ -206,16 +206,16 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
 
       await waitFor(() => {
         expect(
-          fetchMock.mock.calls.some(call => /^\\/api\\/stores\\/cedar\\/merchant\\/orders(?:\\?|\\/search(?:\\?|$))/.test(String(call[0])))
+          fetchMock.mock.calls.some(call => /^\/api\/stores\/cedar\/merchant\/orders(?:\?|\/search(?:\?|$))/.test(String(call[0])))
         ).toBe(true);
       });
       expect(await screen.findByText('RF-2026-1048')).toBeInTheDocument();
       const orderSectionUrls = fetchMock.mock.calls.map(call => String(call[0]));
-      expect(orderSectionUrls.some(u => /^\\/api\\/stores\\/cedar\\/merchant\\/orders(?:\\?|\\/search(?:\\?|$))/.test(u))).toBe(true);
+      expect(orderSectionUrls.some(u => /^\/api\/stores\/cedar\/merchant\/orders(?:\?|\/search(?:\?|$))/.test(u))).toBe(true);
       expect(
         orderSectionUrls.every(
           u =>
-            /^\\/api\\/stores\\/cedar\\/merchant\\/orders(?:\\?|\\/search(?:\\?|$))/.test(u) ||
+            /^\/api\/stores\/cedar\/merchant\/orders(?:\?|\/search(?:\?|$))/.test(u) ||
             u.includes('/api/stores/cedar/merchant/notifications/unread-count')
         )
       ).toBe(true);
