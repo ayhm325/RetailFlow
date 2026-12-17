@@ -307,11 +307,12 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
 
             // 6. Begin & expire lease on p2, verify expired lease cannot be submitted, then re-begin & submit 5
             var begun2 = await svc.BeginLineCountAsync(store.Id, actorId, session.Id, line2.Id, IfMatchPrecondition.FromVersion(submitted1.Version));
+            var activeLease2 = begun2 ?? throw new InvalidOperationException("Expected the second stock-count lease to be acquired.");
             tp.SetUtcNow(t0.AddMinutes(30));
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                svc.SubmitLineCountAsync(store.Id, actorId, session.Id, line2.Id, new SubmitLineCountCommand(5), IfMatchPrecondition.FromVersion(begun2!.Version)));
+                svc.SubmitLineCountAsync(store.Id, actorId, session.Id, line2.Id, new SubmitLineCountCommand(5), IfMatchPrecondition.FromVersion(activeLease2.Version)));
 
-            var reBegun2 = await svc.BeginLineCountAsync(store.Id, actorId, session.Id, line2.Id, IfMatchPrecondition.FromVersion(begun2.Version));
+            var reBegun2 = await svc.BeginLineCountAsync(store.Id, actorId, session.Id, line2.Id, IfMatchPrecondition.FromVersion(activeLease2.Version));
             var submitted2 = await svc.SubmitLineCountAsync(
                 store.Id,
                 actorId,
