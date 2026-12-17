@@ -69,7 +69,7 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
-                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     };
 
@@ -299,7 +299,7 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                         ["DataProtection:RequireCertificateInProduction"] = "false",
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
-                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     });
                 });
@@ -385,7 +385,7 @@ public sealed class DataProtectionHardeningTests : IClassFixture<CatalogSqlTestF
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                             ["Email:RequireConfiguredInProduction"] = "false",
                             ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
-                            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
                             ["DataProtection:CertificatePath"] = cert1Path,
                             ["DataProtection:CertificatePassword"] = pass1
