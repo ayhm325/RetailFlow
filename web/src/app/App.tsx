@@ -59,9 +59,6 @@ const StoreCommercePages = lazy(() =>
 const ProductDetailsPage = lazy(() =>
   import('@/features/storefront/pages/ProductDetailsPage').then(m => ({ default: m.ProductDetailsPage }))
 );
-const StorefrontAtmosphere = lazy(() =>
-  import('@/features/storefront/components/StorefrontAtmosphere').then(m => ({ default: m.StorefrontAtmosphere }))
-);
 
 function AppShell() {
   const { isAr } = useAppPreferences();
