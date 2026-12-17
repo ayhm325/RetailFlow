@@ -38,7 +38,7 @@ openssl x509 -req -in "$CERT_DIR/redis.csr" \
 
 cat > "$CERT_DIR/runtime/users.acl" <<EOF
 user default off
-user $REDIS_USER on >$REDIS_PASSWORD ~rl:* +@connection +eval +evalsha +zremrangebyscore +zcard +zrange +zadd +pexpire
+user $REDIS_USER on >$REDIS_PASSWORD ~rl:* +@connection +eval +evalsha +zremrangebyscore +zcard +zrange +zadd +pexpire +del
 EOF
 chmod 600 "$CERT_DIR/runtime/redis.key" "$CERT_DIR/runtime/users.acl" "$CERT_DIR/ca.key"
 chmod 644 "$CERT_DIR/runtime/redis.crt" "$CERT_DIR/ca.crt"
