@@ -1,6 +1,8 @@
+using System.Data.Common;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using RetailFlow.Application.Catalog;
@@ -316,6 +318,94 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
     }
 
     [Fact]
+    public async Task Overview_Aggregates_Inventory_In_SQL_And_Preserves_Status_And_LowStock_Semantics()
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+        var timeProvider = new FixedTimeProvider(now);
+        var actorId = Guid.NewGuid();
+        Guid storeId;
+        Product[] products;
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            var seeded = await SeedStoreAndProductAsync(seedDb, "JOD", now, initialOnHand: 0, seedProduct: false);
+            storeId = seeded.StoreId;
+            var settings = await seedDb.StoreSettings.SingleAsync(s => s.StoreId == storeId);
+            var currency = await seedDb.Currencies.SingleAsync(c => c.Code == "JOD");
+
+            var specifications = new List<(ProductStatus Status, int OnHand, int Reserved, string Name)>();
+            for (var i = 1; i <= 15; i++)
+                specifications.Add((ProductStatus.Published, 0, 0, $"Published Out {i:D2}"));
+            for (var i = 1; i <= 15; i++)
+                specifications.Add((ProductStatus.Published, 3, 1, $"Published Low {i:D2}"));
+            specifications.Add((ProductStatus.Published, 10, 1, "Published Healthy"));
+            specifications.Add((ProductStatus.Draft, 3, 1, "Draft Low"));
+            specifications.Add((ProductStatus.Archived, 0, 0, "Archived Out"));
+
+            products = specifications.Select((specification, index) =>
+                Product.Create(
+                    Guid.NewGuid(),
+                    storeId,
+                    seeded.CategoryId,
+                    specification.Name,
+                    10m,
+                    settings,
+                    currency,
+                    specification.Status,
+                    now,
+                    sku: $"OVP-{storeId:N}-{index:D2}")).ToArray();
+
+            seedDb.Products.AddRange(products);
+            seedDb.InventoryItems.AddRange(products.Select((product, index) =>
+                InventoryItem.Create(
+                    Guid.NewGuid(),
+                    storeId,
+                    product.Id,
+                    specifications[index].OnHand,
+                    specifications[index].Reserved)));
+            await seedDb.SaveChangesAsync();
+        }
+
+        try
+        {
+            var counter = new ProductSelectCommandCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(counter)
+                .Options;
+
+            await using var measuredDb = new RetailFlowDbContext(options);
+            var orderService = new OrderService(measuredDb, new NoopScopeFactory(), null, timeProvider);
+            var storeService = new MerchantStoreService(measuredDb);
+            var overviewService = new MerchantOverviewService(measuredDb, orderService, storeService, timeProvider);
+
+            var summary = await overviewService.GetOverviewSummaryAsync(
+                storeId,
+                new MerchantOverviewQuery("last30", Compare: "none"),
+                CancellationToken.None);
+
+            Assert.Equal(33, summary.Inventory.TotalProducts);
+            Assert.Equal(31, summary.Inventory.PublishedProducts);
+            Assert.Equal(1, summary.Inventory.DraftProducts);
+            Assert.Equal(1, summary.Inventory.ArchivedProducts);
+            Assert.Equal(15, summary.Inventory.OutOfStockCount);
+            Assert.Equal(16, summary.Inventory.LowStockCount);
+            Assert.Equal(58, summary.Inventory.TotalOnHandUnits);
+            Assert.Equal(16, summary.Inventory.TotalReservedUnits);
+            Assert.Equal(41, summary.Inventory.TotalAvailableUnits);
+            Assert.Equal(15, summary.Inventory.PublishedOutOfStockCount);
+            Assert.Equal(15, summary.Inventory.PublishedLowStockCount);
+            Assert.Equal(1, summary.Inventory.PublishedHealthyCount);
+
+            Assert.Equal(1, counter.ProductSelectCommands);
+        }
+        finally
+        {
+            await CleanupAsync([storeId]);
+        }
+    }
+
+    [Fact]
     public async Task ResolveInventoryDispositionAsync_WriteOffDamaged_And_WriteOffLost_Are_Atomic_And_Idempotent()
     {
         await using var db = _fixture.CreateDbContext();
@@ -571,6 +661,27 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
             """);
 
         return orderId;
+    }
+
+    private sealed class ProductSelectCommandCounter : DbCommandInterceptor
+    {
+        public int ProductSelectCommands { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            var commandText = command.CommandText.TrimStart();
+            if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("[Products]", StringComparison.OrdinalIgnoreCase))
+            {
+                ProductSelectCommands++;
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
