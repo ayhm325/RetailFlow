@@ -676,43 +676,96 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         var results = new List<BulkCatalogItemResultDto>(command.Items.Count);
         var succeeded = 0;
 
+        // One tenant-scoped read for the whole batch. Each row is still saved independently below
+        // to preserve the endpoint's partial-success and per-item RowVersion contract.
+        var productIds = command.Items
+            .Select(item => item.ProductId)
+            .Distinct()
+            .ToArray();
+        var productsById = await _dbContext.Products
+            .Where(product => product.StoreId == storeId && productIds.Contains(product.Id))
+            .ToDictionaryAsync(product => product.Id, cancellationToken);
+
         foreach (var item in command.Items)
         {
             var ifMatch = IfMatchPrecondition.FromVersion(item.ExpectedVersion);
+            if (!productsById.TryGetValue(item.ProductId, out var product))
+            {
+                results.Add(new BulkCatalogItemResultDto(
+                    item.ProductId,
+                    BulkCatalogItemOutcomeStatus.NotFound,
+                    null,
+                    "Product not found."));
+                continue;
+            }
+
             try
             {
-                string? newVersion = command.TargetState switch
-                {
-                    BulkCatalogStateTarget.Publish => await PublishProductAsync(storeId, item.ProductId, ifMatch, cancellationToken),
-                    BulkCatalogStateTarget.Draft => await MoveProductToDraftAsync(storeId, item.ProductId, ifMatch, cancellationToken),
-                    BulkCatalogStateTarget.Archive => await ArchiveProductAsync(storeId, item.ProductId, ifMatch, cancellationToken),
-                    _ => throw new ArgumentOutOfRangeException(nameof(command.TargetState), "Unsupported target state.")
-                };
+                ifMatch.EnsureMatches(product.RowVersion, "product");
 
-                if (newVersion is null)
+                switch (command.TargetState)
                 {
-                    results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.NotFound, null, "Product not found."));
+                    case BulkCatalogStateTarget.Publish:
+                        product.Publish();
+                        break;
+                    case BulkCatalogStateTarget.Draft:
+                        product.MoveToDraft();
+                        break;
+                    case BulkCatalogStateTarget.Archive:
+                        product.Archive();
+                        break;
+                    default:
+                        throw new ArgumentOutOfRangeException(
+                            nameof(command.TargetState),
+                            "Unsupported target state.");
                 }
-                else
-                {
-                    succeeded++;
-                    results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.Succeeded, newVersion, null));
-                }
+
+                await SaveChangesWithPreconditionAsync("product", cancellationToken);
+                succeeded++;
+                results.Add(new BulkCatalogItemResultDto(
+                    item.ProductId,
+                    BulkCatalogItemOutcomeStatus.Succeeded,
+                    EncodeRowVersion(product.RowVersion),
+                    null));
             }
             catch (OrderPreconditionException ex)
             {
-                _dbContext.ChangeTracker.Clear();
-                results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.Conflict412, null, ex.Message));
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                _dbContext.ChangeTracker.Clear();
-                results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.Conflict412, null, "Product was modified concurrently."));
+                // If SQL rejected the update because another writer won the race, refresh only this
+                // tracked row. A stale caller-supplied If-Match leaves the entity unchanged and needs
+                // no extra query. This also keeps repeated IDs in the same batch correctly fenced.
+                var entry = _dbContext.Entry(product);
+                if (entry.State == EntityState.Modified)
+                {
+                    await entry.ReloadAsync(cancellationToken);
+                    if (entry.State == EntityState.Detached)
+                    {
+                        productsById.Remove(item.ProductId);
+                    }
+                }
+
+                results.Add(new BulkCatalogItemResultDto(
+                    item.ProductId,
+                    BulkCatalogItemOutcomeStatus.Conflict412,
+                    null,
+                    ex.Message));
             }
             catch (InvalidOperationException ex)
             {
-                _dbContext.ChangeTracker.Clear();
-                results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.InvalidTransition, null, ex.Message));
+                var entry = _dbContext.Entry(product);
+                if (entry.State == EntityState.Modified)
+                {
+                    await entry.ReloadAsync(cancellationToken);
+                    if (entry.State == EntityState.Detached)
+                    {
+                        productsById.Remove(item.ProductId);
+                    }
+                }
+
+                results.Add(new BulkCatalogItemResultDto(
+                    item.ProductId,
+                    BulkCatalogItemOutcomeStatus.InvalidTransition,
+                    null,
+                    ex.Message));
             }
         }
 
