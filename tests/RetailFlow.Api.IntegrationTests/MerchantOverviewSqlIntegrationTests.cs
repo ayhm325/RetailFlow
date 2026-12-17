@@ -400,7 +400,7 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
         }
         finally
         {
-            await CleanupAsync([storeId]);
+            await _fixture.DeleteStoresAsync(storeId);
         }
     }
 
@@ -492,7 +492,7 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
         finally
         {
             if (storeId != Guid.Empty)
-                await CleanupAsync([storeId]);
+                await _fixture.DeleteStoresAsync(storeId);
         }
     }
 
