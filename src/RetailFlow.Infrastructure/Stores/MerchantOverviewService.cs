@@ -293,7 +293,7 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
             operational,
             codSnapshot,
             inventory,
-            enabledDeliveryZonesCount,
+            settings.EnabledDeliveryZonesCount,
             settings.DeliveryEnabled,
             settings.StoreType,
             settings.PublicAddress,
