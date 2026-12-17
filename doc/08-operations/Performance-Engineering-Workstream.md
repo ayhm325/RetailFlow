@@ -74,6 +74,8 @@ These are candidates for separate evidence and implementation work. They are not
 - Do not add speculative or duplicate indexes. Indexes consume storage and add write-maintenance cost; tune from the actual workload and existing index definitions.
 - Compare representative small, medium, and large tenant datasets. A query-count improvement alone does not prove lower CPU, logical reads, or end-to-end latency.
 
+**Governance:** This is a scoped remediation under the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does not close `GAP-018`; workload profiling, query-plan/index validation, pagination-scale checks, and representative load tests remain open.
+
 ## 5. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projections, limiting result sets, pagination, indexes, and related-data loading.
