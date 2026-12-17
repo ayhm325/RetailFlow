@@ -53,7 +53,6 @@ import type { StoreCommerceView } from '../types';
 
 const ProductArchive = lazy(() => import('./ProductArchive'));
 
-
 interface StoreCommercePagesProps {
   slug: string;
   store: PublicStoreIdentityDto | null;
@@ -62,13 +61,6 @@ interface StoreCommercePagesProps {
   entitySlug?: string;
   onNavigate: (to: string) => void;
 }
-
-type FilterKey = 'manufacturer' | 'cpuBrand' | 'gpuBrand' | 'ramCapacity' | 'ramType' | 'ssdCapacity';
-type ActiveFilters = Record<FilterKey, string[]>;
-
-const EMPTY_FILTERS: ActiveFilters = {
-  manufacturer: [], cpuBrand: [], gpuBrand: [], ramCapacity: [], ramType: [], ssdCapacity: [],
-};
 
 const PAGE_COPY: Record<Exclude<StoreCommerceView, 'shop' | 'category' | 'brand'>, { en: string; ar: string; descriptionEn: string; descriptionAr: string }> = {
   categories: { en: 'Shop by category', ar: 'تسوق حسب القسم', descriptionEn: 'Explore every department and find the right part for your setup.', descriptionAr: 'اكتشف أقسام المتجر واختر المنتجات المناسبة لاحتياجاتك.' },
