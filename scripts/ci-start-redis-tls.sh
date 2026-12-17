@@ -90,6 +90,10 @@ if [ "$ready" != "true" ]; then
   exit 1
 fi
 
-echo "E2E_REDIS_CONNECTION_STRING=127.0.0.1:6379,user=$REDIS_USER,password=$REDIS_PASSWORD,ssl=true,sslHost=localhost,abortConnect=true" >> "$GITHUB_ENV"
+REDIS_CONNECTION_STRING="127.0.0.1:6379,user=$REDIS_USER,password=$REDIS_PASSWORD,ssl=true,sslHost=localhost,abortConnect=true"
+{
+  echo "E2E_REDIS_CONNECTION_STRING=$REDIS_CONNECTION_STRING"
+  echo "RETAILFLOW_TEST_REDIS_CONNECTION=$REDIS_CONNECTION_STRING"
+} >> "$GITHUB_ENV"
 rm -f "$CERT_DIR/ca.key" "$CERT_DIR/redis.csr" "$CERT_DIR/redis.ext"
 echo "Redis 8 TLS + named ACL is ready."
