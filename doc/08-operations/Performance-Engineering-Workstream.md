@@ -178,7 +178,24 @@ This changes the normal random-sort path from transferring all matching IDs and 
 
 **Regression:** `RandomCatalogSort_UsesSeededSqlPaging_AndIsStableAcrossPages` seeds 24 products, requests two pages and repeats page one with the same seed, asserts repeatability and no overlap between pages, and verifies one SQL `CHECKSUM` + `OFFSET` page command per request.
 
-## 11. Additional source-level candidates — not changed without workload evidence
+## 11. PERF-10 — Storefront WebGL atmosphere code splitting
+
+**Finding:** `App.tsx` eagerly imported `StorefrontAtmosphere` through the storefront feature barrel even though the decorative WebGL canvas is rendered only on customer storefront routes. The component imports `WebThreads`, which contains the WebGL rendering implementation.
+
+**Implementation:**
+
+- Replace the eager import with a direct dynamic import of `StorefrontAtmosphere` via `React.lazy`.
+- Place a local `Suspense fallback={null}` around the decorative layer; this keeps the header and route content independent of the WebGL chunk download.
+- Preserve the one-background-per-storefront-route lifecycle and existing responsive/reduced-visibility behavior in `WebThreads`; no rendering parameters were changed.
+- Add App integration coverage proving that the atmosphere appears on storefront routes and is absent on merchant dashboard routes.
+
+The module is now requested only when the storefront atmosphere is rendered. The actual initial-bundle byte reduction must be taken from the final Vite build output; do not infer a size or latency percentage from the source change alone.
+
+**Regression:** `App.test.tsx` verifies the atmosphere appears on storefront navigation and unmounts when navigating to the merchant workspace.
+
+**Official guidance:** React documents `lazy` and `Suspense` as the supported way to defer component code until first render and display a fallback while it loads.
+
+## 12. Additional source-level candidates — not changed without workload evidence
 
 These are not currently labelled as confirmed bottlenecks.
 
@@ -191,7 +208,7 @@ These are not currently labelled as confirmed bottlenecks.
 | P2 | `StockCountService` | Reconciliation previously read one inventory row per approved count line; the batch read is now implemented on PERF-03 and awaits SQL regression validation. | Validate mixed simple/variant sessions and active-lease/concurrency regressions in SQL integration. |
 | P2 | Notification outbox race recovery | Normal path is batched; rare concurrent unique-key races retain a per-recipient retry guard. | Measure race frequency and contention before making race handling more complex. |
 
-## 12. Measurement and database tuning rules
+## 13. Measurement and database tuning rules
 
 - Use EF Core command interception/logging to observe command count and duration in controlled tests.
 - Use SQL Server Query Store for frequent/resource-intensive query identification, plan history, runtime statistics, and wait categories.
@@ -204,7 +221,7 @@ These are not currently labelled as confirmed bottlenecks.
 
 **Governance:** This workstream contributes to the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does **not** close GAP-018. Representative k6/load execution, Query Store baselines, actual execution plans, pagination-scale checks, and production-like P95/P99 latency measurements remain open until an authorized staging environment and representative dataset are available.
 
-## 13. Official references
+## 14. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projection, bounded result sets, pagination, and related-data loading.
 - Microsoft Learn — [EF Core Interceptors](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and diagnostics.
@@ -216,3 +233,4 @@ These are not currently labelled as confirmed bottlenecks.
 - Microsoft Learn — [Monitor Performance by Using the Query Store](https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store?view=sql-server-ver17): plan history and workload runtime statistics.
 - Microsoft Learn — [Index Architecture and Design Guide (SQL Server)](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-index-design-guide): balancing query performance with write and storage costs.
 - Microsoft Learn — [ASP.NET Core Best Practices](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0): async I/O and avoiding blocking/thread-pool starvation.
+- React documentation — [lazy](https://react.dev/reference/react/lazy) and [Suspense](https://react.dev/reference/react/Suspense): on-demand component code loading and a boundary-local fallback.
