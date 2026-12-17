@@ -38,7 +38,7 @@ openssl x509 -req -in "$CERT_DIR/redis.csr" \
 
 cat > "$CERT_DIR/runtime/users.acl" <<EOF
 user default off
-user $REDIS_USER on >$REDIS_PASSWORD ~* &* +@all
+user $REDIS_USER on >$REDIS_PASSWORD ~rl:* +@connection +eval +evalsha +zremrangebyscore +zcard +zrange +zadd +pexpire
 EOF
 chmod 600 "$CERT_DIR/runtime/redis.key" "$CERT_DIR/runtime/users.acl" "$CERT_DIR/ca.key"
 chmod 644 "$CERT_DIR/runtime/redis.crt" "$CERT_DIR/ca.crt"
@@ -63,7 +63,8 @@ docker run --pull=never -d \
   --tls-ca-cert-file /tls/ca.crt \
   --tls-auth-clients no \
   --aclfile /tls/users.acl \
-  --appendonly no
+  --appendonly no \
+  --save ""
 
 ready=false
 for _ in $(seq 1 20); do
