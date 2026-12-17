@@ -65,7 +65,9 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
     const older = deferred<Response>();
     const newer = deferred<Response>();
     let callCount = 0;
-    const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain('/api/stores/cedar/catalog/categories');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
       callCount += 1;
       return callCount === 1 ? older.promise : newer.promise;
     });
@@ -80,7 +82,7 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
 
     const newRequest = storePublicApi.getCategories('cedar');
     older.resolve(jsonResponse({ categories: [] }));
-    await Promise.resolve();
+    await new Promise(resolve => setTimeout(resolve, 0));
 
     // The stale request's finally handler must not delete the newer entry.
     const joinedNewRequest = storePublicApi.getCategories('cedar');
