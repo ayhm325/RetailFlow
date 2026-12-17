@@ -1,114 +1,164 @@
 # RetailFlow — Performance Engineering Workstream
 
-**Date:** 2026-12-17  
-**Status:** In progress  
+**Date:** 2026-12-18  
+**Status:** In progress — staged source-level remediations implemented; current PERF-03 CI validation is running  
 **Baseline inspected:** `main` at `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`  
-**Implementation branch:** `feature/perf-01-return-restock-batching`
+**Implementation branch:** `feature/perf-03-project-wide-performance`
 
 ## 1. Engineering policy
 
-Performance changes must be evidence-led. A query that contains a correlated subquery is not automatically an N+1 problem; it may still be one SQL command. Conversely, an awaited query inside a per-item loop is a likely N+1 pattern and must be measured at the database-command boundary.
+Performance changes must be evidence-led. A correlated SQL subquery is not automatically an N+1 problem; it can still be one database command. Conversely, awaited queries inside per-item loops are likely N+1 patterns and must be measured at the database-command boundary.
 
 For each finding:
 
 1. Identify the source path and the input-size-dependent work.
 2. Count database commands and inspect generated SQL.
-3. Preserve tenant predicates, domain invariants, concurrency, transaction boundaries, and audit records.
+3. Preserve tenant predicates, domain invariants, business definitions, concurrency tokens, transaction boundaries, idempotency, and audit records.
 4. Add regression coverage for both query growth and business correctness.
-5. Use SQL Server Query Store and execution plans before adding/changing indexes or claiming a latency improvement.
+5. Use SQL Server Query Store and actual execution plans before adding/changing indexes or claiming a latency improvement.
+
+Do not infer a latency percentage from fewer SQL commands. Query count, logical reads, CPU, allocations, and end-to-end P95/P99 are separate measurements.
 
 ## 2. PERF-01 — Customer return inspection restock N+1
 
-**Finding:** Confirmed in source before the change.
+**Finding:** Confirmed in the pre-change source.
 
 **Source:** `src/RetailFlow.Infrastructure/Returns/CustomerReturnService.cs`, `ApplyInspectionAndRestockAsync`.
 
-For every return line marked `Restockable`, the old implementation awaited:
-- one `InventoryItems` lookup; and
-- one `InventoryCountLockGuard` query against `StockCountLines` when the inventory row existed.
+For each return line marked `Restockable`, the old implementation awaited an `InventoryItems` lookup and, when a row existed, a separate active stock-count lock query. With N matching return lines, these per-line reads grew linearly (two reads per matching line).
 
-For N restockable lines with corresponding inventory rows, this produced **2N per-line SELECT commands**, in addition to the fixed return/order reads. The loop serialized those database round trips.
+**Implementation on this branch:**
 
-### Implementation
+- Collect all restockable lines.
+- Load the required inventory rows in one store-scoped query, using distinct product/variant targets.
+- Call the batch overload of `InventoryCountLockGuard` once.
+- Resolve exact `(ProductId, VariantId)` keys in memory with a dictionary/HashSet.
+- Keep the domain `AdjustOnHand` operation, one traceable `InventoryAdjustment` per line, the existing transaction, lock lease predicate, and final save.
 
-The implementation on this branch now:
+**Regression:** `Returns_Inspection_Batches_Inventory_And_Lock_Reads_For_Multiple_Restockable_Lines` instruments EF Core SQL commands for three lines. A red run against the old implementation failed with **Expected 1 / Actual 3** inventory reads; the fixed implementation passed the same test. The full PERF-01 CI run passed.
 
-- Collects all restockable return lines first.
-- Loads inventory rows for the distinct product IDs in one tracked query, scoped by `StoreId`.
-- Resolves each line against the composite in-memory key `(ProductId, VariantId)`.
-- Calls the existing batch overload of `InventoryCountLockGuard` once for matching inventory rows.
-- Uses a `HashSet` in the lock guard for constant-time in-memory target membership checks.
-- Applies the same domain `AdjustOnHand` operation and creates one traceable `InventoryAdjustment` per restockable line.
-- Keeps the existing transaction in `InspectAsync`, the active-lease predicate, the behavior for missing inventory rows, and the final `SaveChangesAsync`.
-
-The intended query shape is now constant with respect to the number of restockable lines: at most one inventory read and one active-count-lock read for the batch.
-
-### Regression test
-
-Added to `tests/RetailFlow.Api.IntegrationTests/ReturnsAndStockCountSqlAndSecurityTests.cs`:
-
-`Returns_Inspection_Batches_Inventory_And_Lock_Reads_For_Multiple_Restockable_Lines`
-
-The test creates three restockable lines, uses an EF Core `DbCommandInterceptor` to count database reader commands referencing `InventoryItems` and `StockCountLines`, and asserts one read for each table. It also verifies all three inventory balances increase and three inventory adjustment records are persisted.
-
-**Execution status:** Test authored. Runtime execution and CI result are pending; do not treat PERF-01 as verified until the SQL Server integration test passes.
+- PERF-01 full CI: https://github.com/ayhm325/RetailFlow/actions/runs/50157074584
 
 ## 3. PERF-02 — Merchant notification outbox recipient N+1
 
-**Finding:** Confirmed in source before the change.
+**Finding:** Confirmed in the pre-change source.
 
 **Source:** `src/RetailFlow.Infrastructure/Notifications/MerchantNotificationOutboxProcessor.cs`, `ProcessClaimedEventAsync`.
 
-The worker first resolves the active `MerchantOwner` IDs for a store in one query. The old implementation then performed one inbox `AnyAsync` read and one `SaveChangesAsync` per recipient. For R recipients, the inbox dispatch therefore issued R existence reads and R save operations after the recipient query.
+The worker first loaded active MerchantOwner recipients. The old implementation then queried inbox existence and saved once per recipient.
 
-### Implementation
+**Implementation on this branch:**
 
-The implementation on this branch now:
+- Load existing recipient IDs for the event/store/deduplication key in one query.
+- Build missing notifications in memory.
+- Use `AddRange` and one `SaveChangesAsync` on the normal path.
+- Preserve the unique database constraint as the idempotency boundary.
+- On a concurrent replay/unique-key race, re-read once and use the per-recipient guard only for the remaining race cases.
 
-- Loads all existing `RecipientUserId` values for the event's `StoreId` + `DeduplicationKey` in one query.
-- Builds only the missing notifications in memory.
-- Uses `AddRange` and one `SaveChangesAsync` for the normal path, allowing EF Core's SQL Server batching.
-- Preserves the database unique constraint as the final idempotency boundary.
-- Handles a concurrent lease-recovery race by clearing failed tracked inserts, re-reading the persisted recipients once, and falling back to the previous per-recipient unique-key guard only for recipients that remain missing.
+**Regression:** `Sql_Outbox_Batches_Inbox_Deduplication_Reads_For_Multiple_Recipients` seeds four recipients, asserts one normal-path SELECT from `MerchantNotifications`, and verifies all rows and the completed outbox state.
 
-The normal-path inbox existence-read count is now constant with respect to the number of recipients: one query for any non-empty recipient set.
+**Validation:** PERF-02 full CI passed, including Release build, Frontend Quality, Redis, all three SQL integration shards, and all three Playwright shards.
 
-### Regression test
+- PERF-02 full CI: https://github.com/ayhm325/RetailFlow/actions/runs/50158652263
 
-Added to `tests/RetailFlow.Api.IntegrationTests/MerchantNotificationsSqlAndSecurityTests.cs`:
+## 4. PERF-03 — Merchant Overview inventory and Action Center materialization
 
-`Sql_Outbox_Batches_Inbox_Deduplication_Reads_For_Multiple_Recipients`
+**Findings:** Confirmed full-store product and queue collections were materialized when the UI needed aggregate counters or only the oldest matching item.
 
-The test seeds four active MerchantOwner recipients in one store, instruments EF Core SQL Server commands, processes one claimed event, asserts exactly one SELECT against `MerchantNotifications`, and verifies four distinct inbox rows plus the completed outbox state.
+**Sources:**
+- `src/RetailFlow.Infrastructure/Stores/MerchantOverviewService.cs`
+- `MerchantOverviewService.BuildActionCenterAsync`
 
-**Execution status:** Test authored. Runtime SQL integration and CI result are pending.
+**Implementation:**
 
-## 4. Additional source-level candidates — not changed in PERF-01
+- Store settings, currency precision, store type, category/brand counts, and delivery-zone counts are now projected together in the store-context query.
+- Inventory aggregates are grouped in SQL by the real product-status key; the application receives at most one row per status instead of one row per product.
+- Pending disposition and delayed fulfillment queues use SQL counts plus one oldest-item query rather than materializing every matching attempt/order.
+- COD action-center counts and amount reuse the authoritative COD snapshot; only the oldest COD order is fetched for the queue item.
+- Existing tenant filters, product variant rules, archived-product treatment, 24/48-hour thresholds, and COD metric definitions are preserved.
 
-These are candidates for separate evidence and implementation work. They are not labelled as measured bottlenecks.
+**Regression:** `Overview_Aggregates_Inventory_In_SQL_And_Preserves_Status_And_LowStock_Semantics` creates 33 products across Published/Draft/Archived and stock states, checks the exact dashboard totals, and asserts one Product SELECT for the inventory aggregate.
+
+## 5. PERF-04 — Merchant Inventory Report aggregation and bounded attention list
+
+**Finding:** The report loaded an inventory projection for every product, computed all summary counters in application memory, then sorted low-stock rows and returned only 25.
+
+**Source:** `src/RetailFlow.Infrastructure/Stores/MerchantReportsService.cs`, `GetInventoryReportAsync`.
+
+**Implementation:**
+
+- Aggregate totals and counts in SQL grouped by `ProductStatus`; the application receives no more than the status-group rows.
+- Preserve the existing simple-product versus variant-managed inventory calculations.
+- Apply the existing available-stock clamp and archived-product exclusions.
+- Fetch attention products with SQL ordering and `Take(25)`, not a full product-row materialization.
+
+**Regression:** `InventoryReport_Aggregates_AllProducts_In_SQL_And_Limits_AttentionRows_To25` asserts the exact snapshot totals for 33 products, the 25-item attention cap and ordering, and exactly two Product SELECT commands (aggregate + bounded attention list).
+
+## 6. PERF-05 — Store-local sales aggregation in SQL
+
+**Finding:** Sales report and overview code previously materialized one row per qualifying order, then converted UTC timestamps to the store timezone and accumulated totals/series in application memory.
+
+**Sources:**
+- `MerchantReportsService.GetSalesReportAsync`
+- `MerchantOverviewService.GetOverviewSummaryAsync`
+
+**Implementation:**
+
+- Use the EF Core SQL Server `EF.Functions.AtTimeZone` mapping to derive the store-local calendar date in SQL.
+- Group by local date and aggregate product sales, unit counts, and order counts in SQL.
+- Return at most one row per calendar day for the requested current/previous window instead of one row per order.
+- Convert IANA timezone IDs to Windows timezone IDs for SQL Server; preserve UTC range boundaries for query filtering.
+- Keep the existing sales definition (confirmed/completed product sales, excluding delivery fees), AOV calculation, comparison windows, and chart bucketing.
+
+**Regression:** `SalesAnalytics_Aggregates_By_StoreLocalDate_Across_UtcMidnight` seeds orders on either side of UTC midnight for an `Asia/Amman` store. It asserts that the 21:30 UTC order belongs to the next local date and the 20:30 UTC order stays on the prior date in both Merchant Overview and Sales Reports.
+
+## 7. PERF-06 — Bulk product state reads
+
+**Finding:** `BulkUpdateProductStateAsync` previously delegated each item to a separate state-change method that loaded the product again.
+
+**Source:** `src/RetailFlow.Infrastructure/Catalog/MerchantCatalogService.cs`.
+
+**Implementation:**
+
+- Load distinct product IDs once with a `StoreId` predicate.
+- Apply the same domain Publish/Draft/Archive methods and caller-supplied If-Match check.
+- Save each item separately so the endpoint retains partial-success and per-item RowVersion semantics.
+- Preserve NotFound, Conflict412, and InvalidTransition outcomes.
+- Reload only the individual tracked entity when a write loses a concurrency race.
+
+**Regression:** The SQL integration test extends the existing bulk-state partial-success scenario with a duplicate product using the original version. It asserts one Product SELECT for the batch, one success, and conflicts for the repeated/stale items, while keeping cross-store IDs NotFound.
+
+## 8. Additional source-level candidates — not changed without workload evidence
+
+These are not currently labelled as confirmed bottlenecks.
 
 | Priority | Area | Observed shape | Next evidence required |
 |---|---|---|---|
-| P1 | `MerchantOverviewService.BuildActionCenterAsync` — delayed fulfillment | Reads the in-flight order set into application memory, then applies age thresholds and sorting in C#. | Capture generated SQL and compare row count / logical reads against the number of delayed rows; move filtering/aggregation to SQL only if the translated semantics match. |
-| P1 | `MerchantOverviewService` — inventory snapshot; `MerchantReportsService` — inventory report | Materializes one projection for every store product and performs aggregate counters in application memory. | Test large-store cardinalities, measure allocated memory and SQL reads, then evaluate server-side conditional aggregation while preserving variant and archived-product rules. |
-| P1 | `MerchantCatalogService.BulkUpdateProductStateAsync` | Processes each requested product by calling an individual state-change method, resulting in a per-item read/write cycle. | Preserve partial-success and per-item rowversion semantics; establish whether request size and latency justify a dedicated batch design before changing transaction boundaries. |
-| P2 | `PublicCatalogQueryService.GetProductsAsync` — random sort | Loads all matching product IDs before shuffling and selecting one page. | Define the required stability/seed semantics and compare bounded SQL sampling or deterministic hash ordering; avoid silently changing pagination semantics. |
-| P2 | `PublicCatalogQueryService.GetFilterFacetsAsync` | Executes a fixed sequence of separate min/max/count/facet queries. This is not per-row N+1. | Capture request-level query count and Query Store data; combine only where the plan and result semantics remain clear. |
-| P2 | Merchant inventory movement projections | Uses multiple correlated scalar subqueries per returned row in a single SQL statement. | Inspect actual execution plan and logical reads; do not call this N+1 without evidence of multiple round trips. |
+| P1 | `PublicCatalogQueryService.GetProductsAsync` — random sort | Loads all matching product IDs before shuffling and selecting one page. | Define seed/repeatability and pagination semantics; compare bounded SQL sampling or deterministic ordering without changing the public contract. |
+| P2 | `PublicCatalogQueryService.GetFilterFacetsAsync` | Executes a fixed sequence of min/max/count/manufacturer/specification-facet queries; this is not per-row N+1. | Capture request query count, SQL plans, and facet cardinality. Combine only with bounded per-facet top-N results and equivalent semantics. |
+| P2 | Merchant inventory movement projections | Uses correlated scalar subqueries in a single SQL command. | Inspect actual plan and logical reads; do not call this N+1 without evidence of multiple round trips. |
+| P2 | `CustomerSavedProductService.LoadVisibleCategoryIdsAsync` | Materializes store category nodes and evaluates ancestry in memory. | Measure real category cardinality/depth and cycle frequency before considering recursive SQL or a safe hierarchy cache. |
+| P2 | Notification outbox race recovery | Normal path is batched; rare concurrent unique-key races retain a per-recipient retry guard. | Measure race frequency and contention before making race handling more complex. |
 
-## 5. Measurement and database tuning rules
+## 9. Measurement and database tuning rules
 
-- Use EF Core command interception/logging to observe command count and duration in a controlled test or diagnostic environment.
-- Use SQL Server Query Store to identify frequent and resource-intensive queries, compare plan history, and inspect runtime statistics and wait categories.
+- Use EF Core command interception/logging to observe command count and duration in controlled tests.
+- Use SQL Server Query Store for frequent/resource-intensive query identification, plan history, runtime statistics, and wait categories.
 - Inspect actual execution plans and existing indexes before introducing migrations.
-- Do not add speculative or duplicate indexes. Indexes consume storage and add write-maintenance cost; tune from the actual workload and existing index definitions.
-- Compare representative small, medium, and large tenant datasets. A query-count improvement alone does not prove lower CPU, logical reads, or end-to-end latency.
+- Do not add speculative or duplicate indexes. Indexes consume storage and impose write-maintenance cost.
+- Compare representative small, medium, and large tenant datasets. A query-count improvement alone does not prove lower CPU, logical reads, memory allocations, or end-to-end latency.
+- Keep public catalog caching and tenant-specific response caching behind explicit cache-key, invalidation, authorization, and data-isolation design; no speculative cache was introduced.
+- React application pages already use route-level `lazy()`/Suspense and request hooks already use `AbortController`; no duplicate lazy-loading or cancellation layer was added.
 
-**Governance:** This is a scoped remediation under the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does not close `GAP-018`; workload profiling, query-plan/index validation, pagination-scale checks, and representative load tests remain open.
+**Governance:** This workstream contributes to the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does **not** close GAP-018. Representative k6/load execution, Query Store baselines, actual execution plans, pagination-scale checks, and production-like P95/P99 latency measurements remain open until an authorized staging environment and representative dataset are available.
 
-## 6. Official references
+## 10. Official references
 
-- Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projections, limiting result sets, pagination, indexes, and related-data loading.
-- Microsoft Learn — [Interceptors (EF Core)](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and per-`DbContext` registration.
-- Microsoft Learn — [Monitor Performance by Using the Query Store (SQL Server)](https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store?view=sql-server-ver17): query/plan history and runtime statistics for workload-based tuning.
-- Microsoft Learn — [Index Architecture and Design Guide (SQL Server)](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-index-design-guide): balancing query speed, index maintenance cost, and storage; use workload evidence rather than speculative indexes.
+- Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projection, bounded result sets, pagination, and related-data loading.
+- Microsoft Learn — [EF Core Interceptors](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and diagnostics.
+- Microsoft Learn — [SQL Server function mappings (EF Core)](https://learn.microsoft.com/en-us/ef/core/providers/sql-server/functions): `EF.Functions.AtTimeZone` translation.
+- Microsoft Learn — [AT TIME ZONE (Transact-SQL)](https://learn.microsoft.com/en-us/sql/t-sql/queries/at-time-zone-transact-sql?view=sql-server-ver17): timezone conversion and daylight-saving behavior.
+- Microsoft Learn — [Advanced Performance Topics (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/advanced-performance-topics): context pooling, compiled queries, and performance techniques that should be measured before use.
+- Microsoft Learn — [Monitor Performance by Using the Query Store](https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store?view=sql-server-ver17): plan history and workload runtime statistics.
+- Microsoft Learn — [Index Architecture and Design Guide (SQL Server)](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-index-design-guide): balancing query performance with write and storage costs.
+- Microsoft Learn — [ASP.NET Core Best Practices](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0): async I/O and avoiding blocking/thread-pool starvation.
