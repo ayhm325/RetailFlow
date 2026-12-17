@@ -49,6 +49,17 @@ internal sealed class ObservabilityOptionsValidator : IValidateOptions<Observabi
 
 internal static class ObservabilitySetup
 {
+    internal static bool ShouldExportAuditLog(string? category, Microsoft.Extensions.Logging.LogLevel level)
+    {
+        return category switch
+        {
+            "RetailFlow.Audit.Security" => level >= Microsoft.Extensions.Logging.LogLevel.Warning,
+            "RetailFlow.Audit.Auth" or "RetailFlow.Audit.Platform" =>
+                level >= Microsoft.Extensions.Logging.LogLevel.Information,
+            _ => false
+        };
+    }
+
     public static IServiceCollection AddRetailFlowObservability(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -76,14 +87,12 @@ internal static class ObservabilitySetup
             ?? configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
         Uri.TryCreate(configuredEndpoint?.Trim(), UriKind.Absolute, out var otlpUri);
 
-        // Export only the low-PII security audit category. Formatted messages and scopes are
-        // deliberately excluded; arbitrary application logs are not sent to the external SIEM.
+        // Export explicit audit allowlists only. Auth and platform events carry operational
+        // security value; merchant audit events remain local until their wider payload/volume
+        // receives a separate PII and retention review. Formatted messages and scopes stay off.
         services.AddLogging(logging =>
         {
-            logging.AddFilter<OpenTelemetryLoggerProvider>(
-                (category, level) =>
-                    string.Equals(category, "RetailFlow.Audit.Security", StringComparison.Ordinal) &&
-                    level >= Microsoft.Extensions.Logging.LogLevel.Warning);
+            logging.AddFilter<OpenTelemetryLoggerProvider>(ShouldExportAuditLog);
 
             logging.AddOpenTelemetry(options =>
             {
