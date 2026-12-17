@@ -102,14 +102,18 @@ describe('App routing & Portal', () => {
     render(<App />);
     await screen.findByRole('link', { name: 'لوحة التاجر' });
     expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+    expect(await screen.findByTestId('storefront-atmosphere')).toHaveAttribute('aria-hidden', 'true');
 
     fireEvent.click(screen.getByRole('link', { name: 'لوحة التاجر' }));
     expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+    expect(screen.queryByTestId('storefront-atmosphere')).toBeNull();
 
     fireEvent.click(screen.getByRole('link', { name: 'الكتالوج' }));
     expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+    expect(await screen.findByTestId('storefront-atmosphere')).toHaveAttribute('aria-hidden', 'true');
 
     fireEvent.click(screen.getByRole('link', { name: 'لوحة التاجر' }));
     expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+    expect(screen.queryByTestId('storefront-atmosphere')).toBeNull();
   });
 });
