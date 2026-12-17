@@ -798,7 +798,7 @@ jobs:
           failed=0
           for name in BUILD_AND_TEST SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT; do
             result="${!name}"
-            printf '%s: %s\\n' "$name" "$result"
+            printf '%s: %s\n' "$name" "$result"
             if [[ "$result" != "success" ]]; then
               failed=1
             fi
