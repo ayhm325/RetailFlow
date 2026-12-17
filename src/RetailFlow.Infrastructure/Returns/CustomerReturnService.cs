@@ -325,13 +325,21 @@ public sealed class CustomerReturnService : ICustomerReturnService
 
         if (restockableItems.Count > 0)
         {
-            var productIds = restockableItems
-                .Select(i => i.ProductId)
+            var simpleProductIds = restockableItems
+                .Where(item => item.VariantId is null)
+                .Select(item => item.ProductId)
+                .Distinct()
+                .ToArray();
+            var variantIds = restockableItems
+                .Where(item => item.VariantId.HasValue)
+                .Select(item => item.VariantId!.Value)
                 .Distinct()
                 .ToArray();
 
             var inventoryItems = await _dbContext.InventoryItems
-                .Where(i => i.StoreId == storeId && productIds.Contains(i.ProductId))
+                .Where(i => i.StoreId == storeId &&
+                    ((i.VariantId == null && simpleProductIds.Contains(i.ProductId)) ||
+                     (i.VariantId != null && variantIds.Contains(i.VariantId.Value))))
                 .ToListAsync(cancellationToken);
 
             var inventoryByTarget = inventoryItems.ToDictionary(i => (i.ProductId, i.VariantId));
