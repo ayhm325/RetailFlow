@@ -257,6 +257,123 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
     }
 
     [Fact]
+    public async Task StockCount_Reconciliation_Batches_InventoryReads_ForMultipleApprovedLines()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Stock Batch Store", $"stock-batch-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Batch Category", $"stock-batch-cat-{suffix}", true, 1);
+        var actorId = Guid.NewGuid();
+        var productNames = new[] { "Batch Item A", "Batch Item B", "Batch Item C" };
+        var productIds = new Guid[productNames.Length];
+        StockCountSessionDto submittedSession;
+
+        try
+        {
+            await using (var setupDb = _fixture.CreateDbContext())
+            {
+                var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+                var products = productNames.Select((name, index) =>
+                    Product.Create(
+                        Guid.NewGuid(),
+                        store.Id,
+                        category.Id,
+                        name,
+                        10m,
+                        settings,
+                        Jod,
+                        ProductStatus.Published,
+                        now,
+                        sku: $"STOCK-BATCH-{suffix}-{index}"))
+                    .ToArray();
+                for (var index = 0; index < products.Length; index++)
+                    productIds[index] = products[index].Id;
+
+                setupDb.Stores.Add(store);
+                setupDb.StoreSettings.Add(settings);
+                setupDb.Categories.Add(category);
+                setupDb.Products.AddRange(products);
+                setupDb.InventoryItems.AddRange(products.Select(product =>
+                    InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, 10, 0)));
+                await setupDb.SaveChangesAsync();
+            }
+
+            await using (var setupDb = _fixture.CreateDbContext())
+            {
+                var service = new StockCountService(setupDb, new FixedTimeProvider(now));
+                var session = await service.CreateSessionAsync(
+                    store.Id,
+                    actorId,
+                    new CreateStockCountCommand($"CNT-STOCK-BATCH-{suffix}", "Batch reconciliation", productIds));
+
+                // Acquire and submit every line so reconciliation receives valid observed baselines and rowversions.
+                foreach (var line in session.Lines.OrderBy(line => line.ProductName))
+                {
+                    var begun = await service.BeginLineCountAsync(
+                        store.Id,
+                        actorId,
+                        session.Id,
+                        line.Id,
+                        IfMatchPrecondition.FromVersion(session.Version));
+                    Assert.NotNull(begun);
+
+                    var submitted = await service.SubmitLineCountAsync(
+                        store.Id,
+                        actorId,
+                        session.Id,
+                        line.Id,
+                        new SubmitLineCountCommand(9, VarianceReasonCode.Shrinkage, "Batch shrinkage"),
+                        IfMatchPrecondition.FromVersion(begun!.Version));
+                    Assert.NotNull(submitted);
+                    session = submitted!;
+                }
+
+                submittedSession = session;
+            }
+
+            var queryCounter = new InventoryQueryCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(queryCounter)
+                .Options;
+
+            await using (var measuredDb = new RetailFlowDbContext(options))
+            {
+                var service = new StockCountService(measuredDb, new FixedTimeProvider(now));
+                var completed = await service.ReconcileAndCompleteAsync(
+                    store.Id,
+                    actorId,
+                    submittedSession.Id,
+                    new ReconcileStockCountCommand(submittedSession.Lines
+                        .Select(line => new ReconcileStockCountLineInput(line.Id, Approve: true, "Batch approved"))
+                        .ToArray()),
+                    IfMatchPrecondition.FromVersion(submittedSession.Version));
+
+                Assert.NotNull(completed);
+                Assert.Equal(StockCountStatus.Completed, completed!.Status);
+                Assert.All(completed.Lines, line => Assert.Equal(-1, line.AppliedAdjustmentDelta));
+            }
+
+            // One batched inventory read plus the fixed total-eligible count; not one read per line.
+            Assert.Equal(2, queryCounter.InventoryItemReads);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var balances = await verifyDb.InventoryItems
+                .AsNoTracking()
+                .Where(item => item.StoreId == store.Id)
+                .OrderBy(item => item.ProductId)
+                .Select(item => item.OnHand)
+                .ToArrayAsync();
+            Assert.Equal(new[] { 9, 9, 9 }, balances);
+            Assert.Equal(3, await verifyDb.InventoryAdjustments.CountAsync(adjustment => adjustment.StoreId == store.Id));
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
+    [Fact]
     public async Task StockCount_Reconciliation_Preserves_Concurrent_Orders_And_Creates_Traceable_Adjustments()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
