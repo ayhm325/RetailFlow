@@ -198,7 +198,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
             using var factory = CreateFactory(new Dictionary<string, string?>
             {
                 ["RateLimiting:UseRedis"] = "true",
-                ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false,connectTimeout=100"
+                ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false,connectTimeout=100"
             });
 
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
@@ -237,7 +237,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                             ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                             ["Email:RequireConfiguredInProduction"] = "false",
                             ["PlatformBootstrap:RequireAdminInProduction"] = "false",
-                            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                         };
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
@@ -304,7 +304,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["PlatformBootstrap:RequireAdminInProduction"] = "false",
-                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false"
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false"
                     };
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     config.AddInMemoryCollection(values);
@@ -448,7 +448,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
         using var factory = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
         {
             ["RateLimiting:UseRedis"] = "false",
-            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
         });
 
@@ -462,13 +462,13 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
     {
         using var fMissing = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
         {
-            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false"
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false"
         });
         Assert.Throws<OptionsValidationException>(() => fMissing.CreateClient());
 
         using var fBadBase64 = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
         {
-            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
             ["RateLimiting:HmacKeyBase64"] = "not-valid-base64!!!"
         });
         Assert.Throws<OptionsValidationException>(() => fBadBase64.CreateClient());
@@ -481,7 +481,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
     {
         using var factory = CreateEnvironmentFactory(environmentName, new Dictionary<string, string?>
         {
-            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
         });
 
@@ -506,7 +506,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
         using var devRedis = CreateEnvironmentFactory("Development", new Dictionary<string, string?>
         {
             ["RateLimiting:UseRedis"] = "true",
-            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
         });
         using (var _ = devRedis.CreateClient())
@@ -521,7 +521,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
         using var prodUnavailable = CreateEnvironmentFactory("Production", new Dictionary<string, string?>
         {
             ["AllowedHosts"] = "localhost",
-            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false,connectTimeout=100",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false,connectTimeout=100",
             ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
         });
 
