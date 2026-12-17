@@ -132,7 +132,7 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
-                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     });
                 });
@@ -164,26 +164,50 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
     }
 
     [Fact]
-    public async Task ProductionHost_WhenForwardedHeadersEnabled_AcceptsXForwardedProtoHttps()
+    public void ProductionHost_RejectsForwardedHeadersEnabledWithoutTrustedProxyAllowlist()
     {
-        await using var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
+        using var factory = CreateProductionFactory(
+            ProductionHost,
+            new Dictionary<string, string?>
             {
-                builder.UseEnvironment(Microsoft.Extensions.Hosting.Environments.Production);
-                builder.UseSetting("FORWARDEDHEADERS_ENABLED", "true");
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    var values = new Dictionary<string, string?>
-                    {
-                        ["AllowedHosts"] = ProductionHost,
-                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
-                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
-                        ["Email:RequireConfiguredInProduction"] = "false"
-                    };
-                    TestDataProtectionCertHelper.ApplyTestCertificate(values);
-                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
-                    config.AddInMemoryCollection(values);
-                });
+                ["ForwardedHeaders:Enabled"] = "true"
+            });
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+        {
+            using var _ = factory.CreateClient();
+        });
+
+        Assert.Contains("KnownProxies or KnownNetworks", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProductionHost_RejectsAutomaticForwardedHeadersTrustOverride()
+    {
+        using var factory = CreateProductionFactory(
+            ProductionHost,
+            new Dictionary<string, string?>
+            {
+                ["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true"
+            });
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+        {
+            using var _ = factory.CreateClient();
+        });
+
+        Assert.Contains("Automatic forwarded-header trust is disabled", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProductionHost_WhenForwardedHeadersEnabled_AcceptsXForwardedProtoFromConfiguredProxy()
+    {
+        await using var factory = CreateProductionFactory(
+            ProductionHost,
+            new Dictionary<string, string?>
+            {
+                ["ForwardedHeaders:Enabled"] = "true",
+                ["ForwardedHeaders:KnownProxies:0"] = "127.0.0.1"
             });
 
         using var client = factory.CreateClient(
@@ -405,7 +429,8 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
     }
 
     private WebApplicationFactory<Program> CreateProductionFactory(
-        string? allowedHosts)
+        string? allowedHosts,
+        IReadOnlyDictionary<string, string?>? additionalSettings = null)
     {
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -425,6 +450,15 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                     {
                         values["AllowedHosts"] = allowedHosts;
                     }
+
+                    if (additionalSettings is not null)
+                    {
+                        foreach (var setting in additionalSettings)
+                        {
+                            values[setting.Key] = setting.Value;
+                        }
+                    }
+
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);

@@ -12,21 +12,36 @@ processors:
     send_batch_size: 512
 
 exporters:
-  debug:
-    verbosity: basic
-  # Configure your SIEM / observability backend exporter here (e.g., otlphttp/siem or azuremonitor):
-  # otlphttp/siem:
-  #   endpoint: https://siem.example.com/otlp
-  #   headers:
-  #     Authorization: "Bearer ${SIEM_INGEST_TOKEN}"
+  otlphttp/siem:
+    endpoint: ${env:OTEL_SIEM_ENDPOINT}
+    headers:
+      Authorization: "Bearer ${env:OTEL_SIEM_TOKEN}"
+    compression: gzip
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+    sending_queue:
+      enabled: true
+      queue_size: 1000
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
 
 service:
+  extensions: [health_check]
   pipelines:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [debug]
+      exporters: [otlphttp/siem]
     metrics:
       receivers: [otlp]
       processors: [batch]
-      exporters: [debug]
+      exporters: [otlphttp/siem]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/siem]

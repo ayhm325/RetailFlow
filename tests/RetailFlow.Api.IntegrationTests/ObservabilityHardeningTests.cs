@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -47,6 +48,46 @@ public sealed class ObservabilityHardeningTests
             AllowInsecureCollector = true
         });
         Assert.True(sidecarResult.Succeeded);
+    }
+
+    [Fact]
+    public void ObservabilitySetup_UsesEnvironmentEndpointWhenSectionValueIsBlank()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Observability:OtlpEndpoint"] = " ",
+                ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "https://otel.example.com:4318"
+            })
+            .Build();
+
+        Assert.Equal(
+            new Uri("https://otel.example.com:4318"),
+            ObservabilitySetup.ResolveOtlpEndpoint(configuration));
+    }
+
+    [Fact]
+    public void ObservabilitySetup_ReturnsNullWhenNoEndpointIsConfigured()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+
+        Assert.Null(ObservabilitySetup.ResolveOtlpEndpoint(configuration));
+    }
+
+    [Theory]
+    [InlineData("RetailFlow.Audit.Security", Microsoft.Extensions.Logging.LogLevel.Warning, true)]
+    [InlineData("RetailFlow.Audit.Security", Microsoft.Extensions.Logging.LogLevel.Information, false)]
+    [InlineData("RetailFlow.Audit.Auth", Microsoft.Extensions.Logging.LogLevel.Information, true)]
+    [InlineData("RetailFlow.Audit.Platform", Microsoft.Extensions.Logging.LogLevel.Information, true)]
+    [InlineData("RetailFlow.Audit.Merchant", Microsoft.Extensions.Logging.LogLevel.Critical, false)]
+    [InlineData("Microsoft.AspNetCore.Hosting.Diagnostics", Microsoft.Extensions.Logging.LogLevel.Critical, false)]
+    [InlineData(null, Microsoft.Extensions.Logging.LogLevel.Critical, false)]
+    public void ObservabilitySetup_ExportsOnlyApprovedAuditCategories(
+        string? category,
+        Microsoft.Extensions.Logging.LogLevel level,
+        bool expected)
+    {
+        Assert.Equal(expected, ObservabilitySetup.ShouldExportAuditLog(category, level));
     }
 
     [Fact]

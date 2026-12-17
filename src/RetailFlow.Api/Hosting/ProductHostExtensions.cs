@@ -160,7 +160,10 @@ public static class ProductHostExtensions
             });
 
         services.Configure<ForwardedHeadersSettings>(configuration.GetSection("ForwardedHeaders"));
-        services.AddSingleton<IValidateOptions<ForwardedHeadersSettings>, ForwardedHeadersSettingsValidator>();
+        services.AddSingleton<IValidateOptions<ForwardedHeadersSettings>>(serviceProvider =>
+            new ForwardedHeadersSettingsValidator(
+                serviceProvider.GetRequiredService<IHostEnvironment>(),
+                serviceProvider.GetRequiredService<IConfiguration>()));
         services.AddOptions<ForwardedHeadersSettings>().ValidateOnStart();
         services.AddOptions<ForwardedHeadersOptions>()
             .Configure<IOptions<ForwardedHeadersSettings>>((options, fhSettings) =>
@@ -348,9 +351,8 @@ public static class ProductHostExtensions
         ArgumentNullException.ThrowIfNull(app);
 
         // 1. Forwarded Headers must execute before HSTS and HTTPS Redirection.
-        //    In Azure App Service on Linux, ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
-        //    enables X-Forwarded-For and X-Forwarded-Proto (note: it clears KnownProxies/KnownNetworks,
-        //    so Kestrel must remain isolated behind App Service and live behavior must be verified).
+        //    Outside Development, the startup validator requires explicit KnownProxies/KnownNetworks
+        //    and rejects the hosting-level FORWARDEDHEADERS_ENABLED bypass that clears that trust list.
         app.UseForwardedHeaders();
 
         // 2. Centralized exception handling & correlation ID propagation.
@@ -1006,10 +1008,33 @@ public static class ProductHostExtensions
         }
     }
 
-    private sealed class ForwardedHeadersSettingsValidator : IValidateOptions<ForwardedHeadersSettings>
+    private sealed class ForwardedHeadersSettingsValidator(
+        IHostEnvironment environment,
+        IConfiguration configuration) : IValidateOptions<ForwardedHeadersSettings>
     {
         public ValidateOptionsResult Validate(string? name, ForwardedHeadersSettings options)
         {
+            if (!environment.IsDevelopment()
+                && (IsEnabled(configuration["FORWARDEDHEADERS_ENABLED"])
+                    || IsEnabled(configuration["ASPNETCORE_FORWARDEDHEADERS_ENABLED"])))
+            {
+                return ValidateOptionsResult.Fail(
+                    "Automatic forwarded-header trust is disabled outside Development. " +
+                    "Use ForwardedHeaders:Enabled with explicit KnownProxies or KnownNetworks.");
+            }
+
+            var forwardingEnabled = options.Enabled
+                || options.KnownProxies.Length > 0
+                || options.KnownNetworks.Length > 0;
+            if (!environment.IsDevelopment()
+                && forwardingEnabled
+                && options.KnownProxies.Length == 0
+                && options.KnownNetworks.Length == 0)
+            {
+                return ValidateOptionsResult.Fail(
+                    "ForwardedHeaders:Enabled requires at least one explicit KnownProxies or KnownNetworks entry outside Development.");
+            }
+
             if (options.ForwardLimit < 1)
             {
                 return ValidateOptionsResult.Fail("ForwardedHeaders:ForwardLimit must be at least 1.");
@@ -1033,6 +1058,9 @@ public static class ProductHostExtensions
 
             return ValidateOptionsResult.Success;
         }
+
+        private static bool IsEnabled(string? value) =>
+            bool.TryParse(value, out var enabled) && enabled;
     }
 
     private sealed class RedisHttpPartitionRateLimiter(

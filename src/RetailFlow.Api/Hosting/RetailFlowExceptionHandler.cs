@@ -188,6 +188,7 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
 
         if (exception is RateLimitServiceUnavailableException)
         {
+            LogSecurityDependencyFailure(httpContext, "DistributedRateLimiter", "rate_limit_unavailable", traceId);
             httpContext.Response.Headers.RetryAfter = "5";
             return await WriteProblemDetailsAsync(
                 httpContext,
@@ -202,6 +203,7 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
 
         if (exception is PasswordScreeningUnavailableException)
         {
+            LogSecurityDependencyFailure(httpContext, "PasswordCompromiseScreening", "password_screening_unavailable", traceId);
             httpContext.Response.Headers.RetryAfter = "5";
             return await WriteProblemDetailsAsync(
                 httpContext,
@@ -370,6 +372,23 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
         }
 
         return false;
+    }
+
+    private static void LogSecurityDependencyFailure(
+        HttpContext httpContext,
+        string dependency,
+        string errorCode,
+        string traceId)
+    {
+        // Emit a minimal SIEM event; do not include exception text, request path, IP, or input values.
+        httpContext.RequestServices
+            .GetRequiredService<ILoggerFactory>()
+            .CreateLogger("RetailFlow.Audit.Security")
+            .LogError(
+                "Audit: SecurityDependencyUnavailable Dependency={Dependency} ErrorCode={ErrorCode} TraceId={TraceId}",
+                dependency,
+                errorCode,
+                traceId);
     }
 
     private static void ExpireApplicationSessionCookie(HttpContext httpContext)

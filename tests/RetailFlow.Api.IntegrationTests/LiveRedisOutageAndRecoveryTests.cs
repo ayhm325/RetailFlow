@@ -53,8 +53,7 @@ public sealed class LiveRedisOutageAndRecoveryTests :
         // Pre-flight: ensure the existing container is running and responds to PING
         var psOutput = await RunDockerAsync(dockerExe, $"ps --filter \"name=^{containerName}$\" --format \"{{{{.Names}}}}|{{{{.Status}}}}\"");
         Assert.Contains($"{containerName}|Up", psOutput, StringComparison.OrdinalIgnoreCase);
-        var pingBefore = await RunDockerAsync(dockerExe, $"exec {containerName} redis-cli ping");
-        Assert.Contains("PONG", pingBefore, StringComparison.OrdinalIgnoreCase);
+        await _redisFixture.Database.PingAsync().WaitAsync(TimeSpan.FromSeconds(3));
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var slug = $"wp02-outage-{suffix}";
@@ -84,7 +83,7 @@ public sealed class LiveRedisOutageAndRecoveryTests :
 
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseEnvironment(Environments.Production);
+            builder.UseEnvironment(Environments.Development);
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var values = new Dictionary<string, string?>
@@ -167,7 +166,7 @@ public sealed class LiveRedisOutageAndRecoveryTests :
 
             // Scenario E & F — Restart Same Container and Verify Original Host Recovery
             await RunDockerAsync(dockerExe, $"start {containerName}");
-            await PollDockerPingAsync(dockerExe, containerName, TimeSpan.FromSeconds(15));
+            await PollRedisPingAsync(TimeSpan.FromSeconds(15));
 
             // Original host/services/limiter must remain identical and recover without recreating factory
             Assert.Same(originalServices, factory.Services);
@@ -199,7 +198,7 @@ public sealed class LiveRedisOutageAndRecoveryTests :
             try
             {
                 await RunDockerAsync(dockerExe, $"start {containerName}");
-                await PollDockerPingAsync(dockerExe, containerName, TimeSpan.FromSeconds(15));
+                await PollRedisPingAsync(TimeSpan.FromSeconds(15));
             }
             catch
             {
@@ -250,28 +249,25 @@ public sealed class LiveRedisOutageAndRecoveryTests :
             $"Last status={(int)lastStatus}, body='{lastBody}'.");
     }
 
-    private static async Task PollDockerPingAsync(string dockerExe, string containerName, TimeSpan timeout)
+    private async Task PollRedisPingAsync(TimeSpan timeout)
     {
         var deadline = DateTimeOffset.UtcNow.Add(timeout);
         while (DateTimeOffset.UtcNow < deadline)
         {
             try
             {
-                var output = await RunDockerAsync(dockerExe, $"exec {containerName} redis-cli ping");
-                if (output.Contains("PONG", StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
+                await _redisFixture.Database.PingAsync().WaitAsync(TimeSpan.FromSeconds(2));
+                return;
             }
-            catch
+            catch (Exception ex) when (ex is RedisException or TimeoutException or ObjectDisposedException)
             {
-                // Container still starting
+                // The existing TLS-authenticated multiplexer is reconnecting after the container restart.
             }
 
             await Task.Delay(250);
         }
 
-        throw new TimeoutException($"Container '{containerName}' did not respond to PING within {timeout.TotalSeconds:F1}s.");
+        throw new TimeoutException($"TLS Redis connection did not respond to PING within {timeout.TotalSeconds:F1}s.");
     }
 
     private static async Task PollUntilAsync(Func<Task<bool>> condition, TimeSpan timeout, string failureMessage)
@@ -363,9 +359,11 @@ public sealed class LiveRedisOutageAndRecoveryTests :
         var hash = HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes($"{operation}:{scopeKey}:{normalizedAccount}"));
         var hmacAccount = Convert.ToHexString(hash)[..24];
         var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? "unknown" : clientIp.Trim();
+        var ipHash = HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes($"client-ip:{normalizedIp}"));
+        var hmacIp = Convert.ToHexString(ipHash)[..24];
 
         return (
-            (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{normalizedIp}",
+            (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{hmacIp}",
             (RedisKey)$"rl:acct:{operation}:{scopeKey}:{hmacAccount}");
     }
 }

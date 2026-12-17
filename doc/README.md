@@ -12,7 +12,7 @@
 
 **خطة تحديث الواجهة الأمامية:** ابدأ من [Frontend Engineering Modernization Plan](./02-architecture/Frontend-Modernization-Plan.md) لمراجعة خط أساس `web/`، والنتائج المؤكدة، وحزم العمل، وضوابط عدم كسر وظائف وتصميم المتجر ولوحة التاجر.
 
-**ابدأ الآن بالتقييم الأمني المحدث:** [Security Assessment and Remediation Plan](./06-security/Security-Assessment-and-Remediation-Plan.md) يسجل نتائج `main` الحالية، ويصنف الفجوات، ويحدد Work Packages وخطوات الإصلاح والاختبارات ومعايير الإغلاق. [Security Standards and Practitioner References](./11-references/Security-Standards-and-Practitioner-References.md) يربط كل قرار بالمصادر الرسمية ومراجع الخبرة. لا تعتبر أرقام ASVS أو حالات الـ Gap المسجلة قبل 2026-12-09 baseline حاليًا قبل إعادة التحقق.
+**ابدأ الآن بالتقييم الأمني المحدث:** [سجل تنفيذ التحصين الأمني 2026-12-18](./06-security/Security-Hardening-Execution-2026-12-18.md) يوضح التغييرات الحالية والبوابات التي لم تُغلق بعد.  [Security Assessment and Remediation Plan](./06-security/Security-Assessment-and-Remediation-Plan.md) يسجل نتائج `main` الحالية، ويصنف الفجوات، ويحدد Work Packages وخطوات الإصلاح والاختبارات ومعايير الإغلاق. [Security Standards and Practitioner References](./11-references/Security-Standards-and-Practitioner-References.md) يربط كل قرار بالمصادر الرسمية ومراجع الخبرة. لا تعتبر أرقام ASVS أو حالات الـ Gap المسجلة قبل 2026-12-09 baseline حاليًا قبل إعادة التحقق.
 
 ابدأ من `00-governance/Documentation-Standard.md` لفهم قواعد قراءة هذه الوثائق، ثم اقرأ نظرة المنتج والنطاق، فالمعمارية، ثم Domain وAPI وقاعدة البيانات والأمن والاختبارات والتشغيل. وثائق `09-traceability` تربط السلوك الملحوظ بمواقع الكود والاختبارات. أما `10-open-items` فتسجل ما لم يثبت أو ما يحتاج معالجة قبل إطلاق إنتاجي.
 
@@ -89,6 +89,7 @@ doc/
 │   ├── Security-Gap-Register.md
 │   ├── Security-Remediation-Backlog.md
 │   ├── Security-Sign-Off.md
+│   ├── Security-Hardening-Execution-2026-12-18.md
 │   ├── Security-Test-Matrix.md
 │   ├── Frontend-Session-and-CSRF-Integration.md
 │   ├── Stage-2-Owner-Decisions.md

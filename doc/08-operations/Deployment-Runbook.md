@@ -1,7 +1,7 @@
 # Runbook النشر — Product Host
 
-**آخر تحديث:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **HEAD:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`  
-**الحالة:** Deployment design incomplete — لا توجد deployment manifests في baseline.
+**آخر تحديث:** `2026-12-18` | **المصدر:** `security/production-security-hardening-2026-12`  
+**الحالة:** Deployment remains gated on real production services and operational evidence.
 
 ## 1. ما نعرفه
 
@@ -11,6 +11,7 @@
 - Production host pipeline يشغل forwarded headers (`ForwardedHeaders`), exception handler, `CorrelationIdMiddleware`, HSTS, HTTPS redirection, security headers, rate limiter, tenant identity scope middleware, authentication/CSRF/authorization.
 - Production يفرض fail-closed validation عند `ValidateOnStart()` لكل من: `AllowedHosts`، connection string، `PlatformSecurity:RequireAdminMfa=true`، `DataProtection:RequireCertificateInProduction=true`، `Email:RequireConfiguredInProduction=true`، و`EmailCooldown:FingerprintKeyBase64`.
 - **متطلب Redis في Production (`DependencyInjection.cs` & `RedisAccountRateLimiter.cs`):** خارج `Development` يختار التطبيق `RedisAccountRateLimiter` افتراضياً لتطبيق حدود الحساب (`IAccountRateLimiter`) عبر جميع النسخ. إذا غاب الاتصال بـ Redis يفشل بشكل مغلق (`RateLimitServiceUnavailableException`) على المسارات المحمية ما لم يُضبط `RateLimiting:UseRedis=false` (غير موصى به في multi-instance Production).
+- **Redis transport policy (2026-12-18):** خارج `Development` يرفض `ValidateOnStart()` أي Redis connection string دون TLS (`ssl=true`) ومستخدم ACL مسمى غير `default` وكلمة مرور. يستخدم Production Compose خدمة Redis مُدارة خارج الشبكة المحلية عبر `REDIS_CONNECTION_STRING`؛ لا تستخدم Redis plaintext أو حساب `default`.
 
 ## 2. ما لا نعرفه من المستودع
 
@@ -23,13 +24,14 @@
 - [ ] مراجعة EF Core migrations/SQL script (`RetailFlowDbContext`) ومخاطر data migration.
 - [ ] أخذ backup صالح واختبار restore قبل تطبيق أي migration.
 - [ ] ضبط `RETAILFLOW_CONNECTION` (أو `ConnectionStrings:RetailFlow`) من secret store.
-- [ ] توفير Redis حي وضبط `RateLimiting:RedisConnectionString` (أو `ConnectionStrings:Redis`) و`RateLimiting:HmacKeyBase64` الموحد عبر النسخ؛ والتحقق من الاتصال الفعلي.
+- [ ] توفير Redis مُدار عبر TLS، مع named ACL user محدود بمفاتيح `rl:*` وأوامر `RedisAccountRateLimiter` المطلوبة، وضبط `REDIS_CONNECTION_STRING` و`RateLimiting:HmacKeyBase64` الموحد عبر النسخ؛ والتحقق من TLS hostname/CA والاتصال الفعلي والـ failover متعدد الـ Instances.
 - [ ] ضبط `AllowedHosts` بقيم hosts دقيقة.
 - [ ] ضبط HTTPS/TLS و`ForwardedHeaders` (`KnownProxies`/`KnownNetworks` أو `ASPNETCORE_FORWARDEDHEADERS_ENABLED` وفق proxy موثوق).
 - [ ] تأكيد Data Protection key ring persistence (`PersistKeysToDbContext`) وتزويد شهادة `DataProtection:CertificatePath` (مع `CertificatePassword` و`CertificateThumbprint`) لأن `RequireCertificateInProduction` يفرض الفشل المغلق افتراضياً (`true`)، واستخدام `PreviousCertificates` عند تدوير الشهادات.
 - [ ] ضبط `Email:*` (SMTP + `EnableSsl=true` + `PublicBaseUrl` HTTPS) و`EmailCooldown:FingerprintKeyBase64` الموحد عبر النسخ.
 - [ ] تحديد سياسة database access أقل صلاحية (`scripts/sql/least-privilege-roles.sql`).
 - [ ] التحقق من rate limits وtimeouts وrequest body limits (`1 MiB`).
+- [ ] ضبط `OTEL_SIEM_ENDPOINT` و`OTEL_SIEM_TOKEN` في Secret Manager؛ التحقق من authenticated HTTPS event ingestion وalerts وretention؛ لا يعتبر تشغيل Collector دليلاً على وصول البيانات إلى SIEM.
 - [ ] التحقق من `/health/live` و`/health/ready` و`/health/ready/details` من deployment environment (التأكد من عدم وجود pending migrations في `database` check ومن صحة `email_outbox`).
 - [ ] تنفيذ smoke tests: login, store resolution, catalog, checkout test data, logout.
 - [ ] رصد error rate وDB latency وRedis availability وsession behavior.

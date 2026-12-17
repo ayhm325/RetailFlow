@@ -69,6 +69,18 @@
 
 ---
 
+
+### ج. Redis, CI Supply Chain & OpenTelemetry
+
+| الموضوع | الاستخدام في RetailFlow | الرابط الرسمي |
+|---|---|---|
+| Redis TLS | تشفير transport بين Product Host وRedis خارج Development؛ رفض plaintext في startup validation | https://redis.io/docs/latest/operate/oss_and_stack/management/security/encryption/ |
+| Redis ACL | named service identity، تعطيل `default`، وتقييد key patterns والأوامر التي يحتاجها rate limiter | https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/ |
+| GitHub Code Scanning Setup Types | اختيار Default Setup أو Advanced Setup؛ لا تخلط بين SARIF upload من workflow وبين Default Setup | https://docs.github.com/en/code-security/concepts/code-scanning/setup-types |
+| GitHub SARIF upload and Default Setup | سبب رفض CodeQL SARIF عندما يكون Default Setup مفعلًا؛ يجب أن تكون جهة واحدة مسؤولة عن CodeQL analysis | https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/troubleshoot-sarif-uploads/default-setup-enabled |
+| npm SBOM | توليد CycloneDX من package-lock عبر `npm sbom` | https://docs.npmjs.com/cli/commands/npm-sbom/ |
+| OpenTelemetry .NET Logs | إضافة log provider وتوصيل OTLP exporter مع resource attributes | https://opentelemetry.io/docs/languages/dotnet/logs/getting-started-aspnetcore/ |
+
 ## 3. سلسلة OWASP Cheat Sheet Series (الممارسات العملية)
 
 - **Identity & Auth:** [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) | [Multifactor Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html) | [Passkey Security](https://cheatsheetseries.owasp.org/cheatsheets/Passkeys_Security_Cheat_Sheet.html) | [Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) | [Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) | [Email Validation & Verification](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html)

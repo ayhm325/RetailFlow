@@ -1,5 +1,25 @@
 # سجل الفجوات الأمنية (Security Gap Register)
 
+## Current hardening branch reconciliation — 2026-12-18
+
+**Current implementation branch:** `security/production-security-hardening-2026-12`  
+**Execution detail:** [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md)
+
+This section supersedes the corresponding stale open/closed labels below until the current branch is reviewed and merged:
+
+| Finding | Current assessment | Evidence / remaining condition |
+|---|---|---|
+| `SEC-004` Supply-chain execution | **Implemented; latest SHA verification pending** | The old `security-supply-chain.yml` is still `disabled_manually` in GitHub. A new active `security-controls.yml` was added. Run `50159343200` succeeded on `25a4a1f` for Gitleaks, .NET SBOM, npm audit, and Web SBOM. Re-run evidence on the latest branch head is pending. |
+| `SEC-005` Branch rules | **Open — operational** | Main is reported protected, but required checks/review/bypass details could not be read (GitHub API 403). No ruleset was changed by this pass. |
+| `SEC-006` OTLP/SIEM | **Implemented in source/config; live delivery pending** | A filtered security audit log provider and HTTPS authenticated Collector exporter are configured. Real SIEM endpoint/token, ingestion, alerting, retention, and tabletop evidence remain absent. |
+| `SEC-007` MFA claim assurance | **Existing code/test verified; stale finding** | `RetailFlowCookieEvents` rejects a `MerchantOwner` session without `amr=mfa` when required; four-case `MerchantMfaEndToEndTests` cover both enabled/disabled policy behavior. Not a new code fix in this pass. |
+| `SEC-008` Redis TLS/ACL | **Code/config implemented; latest CI and managed service pending** | Non-Development startup requires TLS, named ACL user, and password. Production Compose now consumes external managed Redis. Latest CI must pass, then managed Redis TLS/ACL and multi-instance evidence are required. |
+| `SEC-009` Platform admin enrollment scope | **Existing policy design verified; stale finding** | Bootstrap/setup/enable routes use `PlatformAdminEnrollment`; store administration and post-enrolment MFA mutation routes use `PlatformAdmin`. Preserve the distinction to avoid locking out initial enrolment. |
+
+**Overall decision remains:** Not Ready for Production; no ASVS 5.0.0 Level 2 attestation.
+
+---
+
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 

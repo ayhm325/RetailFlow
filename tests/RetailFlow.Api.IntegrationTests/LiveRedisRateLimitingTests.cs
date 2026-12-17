@@ -51,7 +51,9 @@ public sealed class LiveRedisTestFixture : IAsyncLifetime
         }
 
         var options = ConfigurationOptions.Parse(rawConnection);
-        options.AbortOnConnectFail = true;
+        // Keep the multiplexer available for automatic reconnection during the outage/recovery test.
+        // The explicit PING below still fails fixture initialization when Redis is unavailable.
+        options.AbortOnConnectFail = false;
         if (options.ConnectTimeout < 3000)
         {
             options.ConnectTimeout = 3000;
@@ -157,6 +159,7 @@ public sealed class LiveRedisRateLimitingTests :
             ownsMultiplexer: false);
 
         var (ipKey, globalKey) = ComputeExpectedKeys(hmacKeyBase64, operation, scopeKey, email, clientIp);
+        Assert.DoesNotContain(clientIp, ipKey.ToString(), StringComparison.Ordinal);
         _redisFixture.TrackKey(ipKey);
         _redisFixture.TrackKey(globalKey);
 
@@ -328,7 +331,7 @@ public sealed class LiveRedisRateLimitingTests :
         {
             await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment(Environments.Production);
+                builder.UseEnvironment(Environments.Development);
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     var values = new Dictionary<string, string?>
@@ -572,9 +575,11 @@ public sealed class LiveRedisRateLimitingTests :
         var hash = HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes($"{operation}:{scopeKey}:{normalizedAccount}"));
         var hmacAccount = Convert.ToHexString(hash)[..24];
         var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? "unknown" : clientIp.Trim();
+        var ipHash = HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes($"client-ip:{normalizedIp}"));
+        var hmacIp = Convert.ToHexString(ipHash)[..24];
 
         return (
-            (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{normalizedIp}",
+            (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{hmacIp}",
             (RedisKey)$"rl:acct:{operation}:{scopeKey}:{hmacAccount}");
     }
 

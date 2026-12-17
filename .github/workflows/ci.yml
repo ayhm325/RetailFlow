@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/**
+      - security/**
   pull_request:
     branches:
       - main
@@ -19,7 +20,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build, SQL Integration & Playwright E2E
+    name: Product Host Build, Unit & Spike Tests
     runs-on: ubuntu-24.04
 
     env:
@@ -326,8 +327,7 @@ jobs:
           # Mirrored from docker.io/library/redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
           # (Redis 8.12.2, linux/amd64 manifest sha256:4c66dca3c1a2ef28c0f5967e7a12302740a331785af5d39450e02d024b234177)
           REDIS_IMAGE="ghcr.io/ayhm325/retailflow-ci-redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
-          bash scripts/ci-pull-redis-image.sh retailflow-redis "$REDIS_IMAGE"
-          echo "RETAILFLOW_TEST_REDIS_CONNECTION=127.0.0.1:6379" >> "$GITHUB_ENV"
+          bash scripts/ci-start-redis-tls.sh retailflow-redis "$REDIS_IMAGE"
           echo "RETAILFLOW_TEST_REDIS_CONTAINER=retailflow-redis" >> "$GITHUB_ENV"
           echo "RETAILFLOW_TEST_DOCKER_PATH=/usr/bin/docker" >> "$GITHUB_ENV"
 
@@ -390,6 +390,9 @@ jobs:
         run: |
           docker rm -f retailflow-redis || true
           docker rm -f retailflow-sql || true
+          sudo rm -rf "${RUNNER_TEMP}/retailflow-e2e-redis-tls"
+          sudo rm -f /usr/local/share/ca-certificates/retailflow-e2e-redis-ca.crt
+          sudo update-ca-certificates
 
   frontend-quality-gates:
     name: Frontend Quality Gates (React / TypeScript)
@@ -437,7 +440,6 @@ jobs:
   frontend-e2e:
     name: Frontend Browser E2E & Axe-Core (Playwright Shard ${{ matrix.shard }}/3)
     needs: frontend-quality-gates
-    if: ${{ vars.PLAYWRIGHT_E2E_ENABLED != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -470,7 +472,7 @@ jobs:
           # Mirrored from docker.io/library/redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
           # (Redis 8.12.2, linux/amd64 manifest sha256:4c66dca3c1a2ef28c0f5967e7a12302740a331785af5d39450e02d024b234177)
           REDIS_IMAGE="ghcr.io/ayhm325/retailflow-ci-redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
-          bash scripts/ci-pull-redis-image.sh retailflow-e2e-redis "$REDIS_IMAGE"
+          bash scripts/ci-start-redis-tls.sh retailflow-e2e-redis "$REDIS_IMAGE"
 
       - name: Setup .NET SDK from global.json
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -564,7 +566,7 @@ jobs:
           Email__RequireConfiguredInProduction=false \
           EmailCooldown__FingerprintKeyBase64="$E2E_EMAIL_COOLDOWN_KEY" \
           RateLimiting__UseRedis=true \
-          RateLimiting__RedisConnectionString=127.0.0.1:6379 \
+          RateLimiting__RedisConnectionString="$E2E_REDIS_CONNECTION_STRING" \
           RateLimiting__HmacKeyBase64="$E2E_RATE_LIMIT_HMAC_KEY" \
           RateLimiting__PermitLimit=5000 \
           RateLimiting__AuthPermitLimit=5000 \
@@ -622,6 +624,9 @@ jobs:
           fi
           docker rm -f retailflow-e2e-sql retailflow-e2e-redis || true
           rm -f /tmp/retailflow-e2e-cert.pfx /tmp/retailflow-e2e-host.log
+          sudo rm -rf "${RUNNER_TEMP}/retailflow-e2e-redis-tls"
+          sudo rm -f /usr/local/share/ca-certificates/retailflow-e2e-redis-ca.crt
+          sudo update-ca-certificates
   windows-powershell-51-publish:
     name: Windows PowerShell 5.1 publish compatibility
     needs:
@@ -763,3 +768,44 @@ jobs:
       - name: Stop isolated SQL Server
         if: always()
         run: docker rm -f retailflow-publish-sql || true
+
+  release-gate:
+    name: Build, SQL Integration & Playwright E2E
+    if: always()
+    needs:
+      - build-and-test
+      - integration-shards
+      - redis-integration
+      - frontend-quality-gates
+      - frontend-e2e
+      - windows-powershell-51-publish
+      - publish-product-artifact
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Enforce complete CI success
+        env:
+          BUILD_AND_TEST: ${{ needs.build-and-test.result }}
+          SQL_SHARDS: ${{ needs.integration-shards.result }}
+          REDIS_INTEGRATION: ${{ needs.redis-integration.result }}
+          FRONTEND_QUALITY: ${{ needs.frontend-quality-gates.result }}
+          FRONTEND_E2E: ${{ needs['frontend-e2e'].result }}
+          WINDOWS_PUBLISH: ${{ needs['windows-powershell-51-publish'].result }}
+          PUBLISH_ARTIFACT: ${{ needs['publish-product-artifact'].result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for name in BUILD_AND_TEST SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT; do
+            result="${!name}"
+            printf '%s: %s\n' "$name" "$result"
+            if [[ "$result" != "success" ]]; then
+              failed=1
+            fi
+          done
+
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::One or more required RetailFlow CI jobs did not succeed."
+            exit 1
+          fi
+          echo "All RetailFlow CI jobs completed successfully."

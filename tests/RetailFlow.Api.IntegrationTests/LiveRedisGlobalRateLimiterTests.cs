@@ -89,7 +89,12 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
         using var proxy = new TcpRelayProxy(targetHost, targetPort);
         proxy.Start();
 
-        var conn = $"127.0.0.1:{proxy.Port},abortConnect=false,connectTimeout=500,syncTimeout=500,asyncTimeout=500";
+        var conn = BuildSecureRedisConnectionString(
+            $"127.0.0.1:{proxy.Port}",
+            "abortConnect=false",
+            "connectTimeout=500",
+            "syncTimeout=500",
+            "asyncTimeout=500");
         await using var factory = CreateProductionRedisFactory(conn, permitLimit: 20);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
@@ -141,7 +146,7 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
     }
 
     [Fact]
-    public async Task LiveRedis_OperationTimeout_FailsClosedWith503()
+    public async Task LiveRedis_UnavailableRedisEndpoint_FailsClosedWith503()
     {
         // Silent blackhole TCP listener accepts connections but never responds to Redis commands
         using var blackhole = new TcpListener(IPAddress.Loopback, 0);
@@ -170,7 +175,12 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
             }
         });
 
-        var conn = $"127.0.0.1:{port},abortConnect=false,connectTimeout=300,syncTimeout=300,asyncTimeout=300";
+        var conn = BuildSecureRedisConnectionString(
+            $"127.0.0.1:{port}",
+            "abortConnect=false",
+            "connectTimeout=300",
+            "syncTimeout=300",
+            "asyncTimeout=300");
         await using var factory = CreateProductionRedisFactory(conn, permitLimit: 10);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
@@ -182,6 +192,20 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
         cts.Cancel();
         blackhole.Stop();
         await acceptTask;
+    }
+
+    private string BuildSecureRedisConnectionString(string endpoint, params string[] overrides)
+    {
+        var secureOptions = _redisFixture.ConnectionString
+            .Split(',')
+            .Skip(1)
+            .Where(option =>
+                !option.StartsWith("abortConnect=", StringComparison.OrdinalIgnoreCase) &&
+                !option.StartsWith("connectTimeout=", StringComparison.OrdinalIgnoreCase) &&
+                !option.StartsWith("syncTimeout=", StringComparison.OrdinalIgnoreCase) &&
+                !option.StartsWith("asyncTimeout=", StringComparison.OrdinalIgnoreCase));
+
+        return string.Join(",", new[] { endpoint }.Concat(secureOptions).Concat(overrides));
     }
 
     private sealed class TcpRelayProxy : IDisposable

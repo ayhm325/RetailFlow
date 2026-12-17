@@ -259,14 +259,34 @@ public static class DependencyInjection
                         "A Redis connection string (RateLimiting:RedisConnectionString or ConnectionStrings:Redis) is required outside Development.");
                 }
 
+                StackExchange.Redis.ConfigurationOptions redisOptions;
                 try
                 {
-                    _ = StackExchange.Redis.ConfigurationOptions.Parse(redisConnStr);
+                    redisOptions = StackExchange.Redis.ConfigurationOptions.Parse(redisConnStr);
                 }
                 catch (Exception ex) when (ex is ArgumentException or FormatException)
                 {
                     return ValidateOptionsResult.Fail(
                         "RateLimiting Redis connection string is malformed.");
+                }
+
+                if (!redisOptions.Ssl)
+                {
+                    return ValidateOptionsResult.Fail(
+                        "RateLimiting Redis must use TLS outside Development (set ssl=true).");
+                }
+
+                if (string.IsNullOrWhiteSpace(redisOptions.User) ||
+                    string.Equals(redisOptions.User, "default", StringComparison.OrdinalIgnoreCase))
+                {
+                    return ValidateOptionsResult.Fail(
+                        "RateLimiting Redis must use a dedicated named ACL user outside Development.");
+                }
+
+                if (string.IsNullOrWhiteSpace(redisOptions.Password))
+                {
+                    return ValidateOptionsResult.Fail(
+                        "RateLimiting Redis must provide the dedicated ACL user's password outside Development.");
                 }
 
                 if (string.IsNullOrWhiteSpace(options.HmacKeyBase64))

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -48,6 +49,32 @@ internal sealed class ObservabilityOptionsValidator : IValidateOptions<Observabi
 
 internal static class ObservabilitySetup
 {
+    internal static Uri? ResolveOtlpEndpoint(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var configuredEndpoint = configuration[$"{ObservabilityOptions.SectionName}:OtlpEndpoint"];
+        if (string.IsNullOrWhiteSpace(configuredEndpoint))
+        {
+            configuredEndpoint = configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
+        }
+
+        return Uri.TryCreate(configuredEndpoint?.Trim(), UriKind.Absolute, out var endpoint)
+            ? endpoint
+            : null;
+    }
+
+    internal static bool ShouldExportAuditLog(string? category, Microsoft.Extensions.Logging.LogLevel level)
+    {
+        return category switch
+        {
+            "RetailFlow.Audit.Security" => level >= Microsoft.Extensions.Logging.LogLevel.Warning,
+            "RetailFlow.Audit.Auth" or "RetailFlow.Audit.Platform" =>
+                level >= Microsoft.Extensions.Logging.LogLevel.Information,
+            _ => false
+        };
+    }
+
     public static IServiceCollection AddRetailFlowObservability(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -71,9 +98,26 @@ internal static class ObservabilitySetup
             _ => new ObservabilityOptionsValidator(environment));
         services.AddOptions<ObservabilityOptions>().ValidateOnStart();
 
-        var configuredEndpoint = configuration[$"{ObservabilityOptions.SectionName}:OtlpEndpoint"]
-            ?? configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
-        Uri.TryCreate(configuredEndpoint?.Trim(), UriKind.Absolute, out var otlpUri);
+        var otlpUri = ResolveOtlpEndpoint(configuration);
+
+        // Export explicit audit allowlists only. Auth and platform events carry operational
+        // security value; merchant audit events remain local until their wider payload/volume
+        // receives a separate PII and retention review. Formatted messages and scopes stay off.
+        services.AddLogging(logging =>
+        {
+            logging.AddFilter<OpenTelemetryLoggerProvider>(ShouldExportAuditLog);
+
+            logging.AddOpenTelemetry(options =>
+            {
+                options.IncludeFormattedMessage = false;
+                options.IncludeScopes = false;
+
+                if (otlpUri is not null)
+                {
+                    options.AddOtlpExporter(exporter => exporter.Endpoint = otlpUri);
+                }
+            });
+        });
 
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(
