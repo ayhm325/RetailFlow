@@ -2014,6 +2014,7 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1)
+                        .HasSentinel(1)
                         .HasColumnName("InventoryReservationStatus");
 
                     b.Property<string>("Sku")

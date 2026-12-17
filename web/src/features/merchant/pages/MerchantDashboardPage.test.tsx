@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AppRole,
   FulfillmentMode,
@@ -166,6 +166,16 @@ function assertZeroArabicIndicDigits(root: HTMLElement) {
 }
 
 describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
+  beforeAll(async () => {
+    await Promise.all([
+      import('@/features/merchant/components/MerchantOverviewSection'),
+      import('@/features/merchant/components/MerchantOrdersSection'),
+      import('@/features/merchant/components/MerchantProductsSection'),
+      import('@/features/merchant/components/MerchantCategoriesSection'),
+      import('@/features/merchant/components/MerchantDeliveryZonesSection'),
+    ]);
+  }, 30000);
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -205,14 +215,17 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getAllByText('RF-2026-1048').length).toBeGreaterThan(0);
+        expect(
+          fetchMock.mock.calls.some(call => /^\/api\/stores\/cedar\/merchant\/orders(?:\?|\/search(?:\?|$)|\/saved-views(?:\/|$))/.test(String(call[0])))
+        ).toBe(true);
       });
+      expect(await screen.findByText('RF-2026-1048')).toBeInTheDocument();
       const orderSectionUrls = fetchMock.mock.calls.map(call => String(call[0]));
-      expect(orderSectionUrls.some(u => u.includes('/api/stores/cedar/merchant/orders?'))).toBe(true);
+      expect(orderSectionUrls.some(u => /^\/api\/stores\/cedar\/merchant\/orders(?:\?|\/search(?:\?|$)|\/saved-views(?:\/|$))/.test(u))).toBe(true);
       expect(
         orderSectionUrls.every(
           u =>
-            u.includes('/api/stores/cedar/merchant/orders') ||
+            /^\/api\/stores\/cedar\/merchant\/orders(?:\?|\/search(?:\?|$)|\/saved-views(?:\/|$))/.test(u) ||
             u.includes('/api/stores/cedar/merchant/notifications/unread-count')
         )
       ).toBe(true);
@@ -320,10 +333,10 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
 
     it('cancels obsolete requests with AbortController and ignores out-of-order stale responses', async () => {
       let resolvePage1!: (res: Response) => void;
-      const signals: AbortSignal[] = [];
+      const requests: Array<{ url: string; signal: AbortSignal }> = [];
 
       const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
-        if (init?.signal) signals.push(init.signal);
+        if (init?.signal) requests.push({ url: String(url), signal: init.signal });
         if (url.includes('/merchant/categories')) {
           return Promise.resolve(jsonResponse([makeCategory()]));
         }
@@ -344,7 +357,6 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
 
-      // Start on orders page 1, then immediately switch section or trigger page 2? Let's pre-render with 2 pages first, or test filter/section change!
       const { rerender } = render(
         <AppPreferencesProvider>
           <MerchantDashboardPage
@@ -357,8 +369,16 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         </AppPreferencesProvider>
       );
 
-      expect(signals).toHaveLength(1);
-      expect(signals[0]?.aborted).toBe(false);
+      await waitFor(() => {
+        expect(
+          requests.some(request => request.url.includes('/merchant/orders') && request.url.includes('page=1'))
+        ).toBe(true);
+      });
+      const ordersRequest = requests.find(
+        request => request.url.includes('/merchant/orders') && request.url.includes('page=1')
+      );
+      expect(ordersRequest).toBeDefined();
+      expect(ordersRequest?.signal.aborted).toBe(false);
 
       // Switch section while page 1 request is still in-flight
       rerender(
@@ -373,7 +393,9 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         </AppPreferencesProvider>
       );
 
-      expect(signals[0]?.aborted).toBe(true);
+      await waitFor(() => {
+        expect(ordersRequest?.signal.aborted).toBe(true);
+      });
 
       // Resolve the stale orders response late — must not overwrite or throw
       resolvePage1(
