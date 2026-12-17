@@ -195,7 +195,21 @@ The module is now requested only when the storefront atmosphere is rendered. The
 
 **Official guidance:** React documents `lazy` and `Suspense` as the supported way to defer component code until first render and display a fallback while it loads.
 
-## 12. Additional source-level candidates — not changed without workload evidence
+## 12. PERF-11 — Defer merchant-header Silk WebGL from the shared app entry
+
+**Finding:** `AppHeader` is eagerly imported by the shared app shell, and it statically imported `Silk` even though the Silk canvas is only rendered in the `MerchantOwner` header branch. That made the WebGL implementation a dependency of the shared entry chunk.
+
+**Implementation:**
+
+- Replace the static `Silk` import with `React.lazy(() => import(...))`.
+- Add a local `Suspense fallback={null}` around the decorative canvas while preserving the existing gradient overlay and all Silk parameters.
+- Keep the existing merchant route and visual behavior unchanged; no user interaction or business logic depends on the canvas.
+
+This defers the shared-header dependency until the merchant header is rendered. The actual bundle-byte effect is determined by Vite's production output and must be inspected there; no size or FCP percentage is claimed from code inspection alone.
+
+**Official guidance:** React's `lazy` defers a component's module until first render and `Suspense` provides a local fallback while the module loads.
+
+## 13. Additional source-level candidates — not changed without workload evidence
 
 These are not currently labelled as confirmed bottlenecks.
 
@@ -208,7 +222,7 @@ These are not currently labelled as confirmed bottlenecks.
 | P2 | `StockCountService` | Reconciliation previously read one inventory row per approved count line; the batch read is now implemented on PERF-03 and awaits SQL regression validation. | Validate mixed simple/variant sessions and active-lease/concurrency regressions in SQL integration. |
 | P2 | Notification outbox race recovery | Normal path is batched; rare concurrent unique-key races retain a per-recipient retry guard. | Measure race frequency and contention before making race handling more complex. |
 
-## 13. Measurement and database tuning rules
+## 14. Measurement and database tuning rules
 
 - Use EF Core command interception/logging to observe command count and duration in controlled tests.
 - Use SQL Server Query Store for frequent/resource-intensive query identification, plan history, runtime statistics, and wait categories.
@@ -221,7 +235,7 @@ These are not currently labelled as confirmed bottlenecks.
 
 **Governance:** This workstream contributes to the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does **not** close GAP-018. Representative k6/load execution, Query Store baselines, actual execution plans, pagination-scale checks, and production-like P95/P99 latency measurements remain open until an authorized staging environment and representative dataset are available.
 
-## 14. Official references
+## 15. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projection, bounded result sets, pagination, and related-data loading.
 - Microsoft Learn — [EF Core Interceptors](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and diagnostics.
