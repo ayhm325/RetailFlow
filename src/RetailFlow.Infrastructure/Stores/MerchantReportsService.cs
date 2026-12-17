@@ -267,40 +267,33 @@ public sealed class MerchantReportsService : IMerchantReportsService
                     : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)(i.OnHand - i.Reserved)).FirstOrDefault() ?? 0
             });
 
-        // Aggregate the store-wide snapshot in SQL; only the bounded attention list is materialized.
-        var inventoryAggregate = await inventoryProductsQuery
-            .GroupBy(_ => 1)
+        // Aggregate by the real status key in SQL; at most three status rows return to the application.
+        var inventoryGroups = await inventoryProductsQuery
+            .GroupBy(p => p.Status)
             .Select(g => new
             {
-                TotalProducts = g.Count(),
-                Published = g.Count(p => p.Status == ProductStatus.Published),
-                Draft = g.Count(p => p.Status == ProductStatus.Draft),
-                Archived = g.Count(p => p.Status == ProductStatus.Archived),
-                OutOfStock = g.Count(p => p.Status != ProductStatus.Archived && p.SellableAvailable <= 0),
-                LowStock = g.Count(p => p.Status != ProductStatus.Archived
-                    && p.SellableAvailable > 0
-                    && p.SellableAvailable <= lowStockThreshold),
+                Status = g.Key,
+                ProductCount = g.Count(),
                 TotalReserved = g.Sum(p => p.Reserved),
                 TotalOnHand = g.Sum(p => p.OnHand),
                 TotalAvailable = g.Sum(p => p.SellableAvailable > 0 ? p.SellableAvailable : 0),
-                PublishedOutOfStock = g.Count(p => p.Status == ProductStatus.Published && p.SellableAvailable <= 0),
-                PublishedLowStock = g.Count(p => p.Status == ProductStatus.Published
-                    && p.SellableAvailable > 0
-                    && p.SellableAvailable <= lowStockThreshold)
+                OutOfStockCount = g.Count(p => p.SellableAvailable <= 0),
+                LowStockCount = g.Count(p => p.SellableAvailable > 0 && p.SellableAvailable <= lowStockThreshold)
             })
-            .SingleOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
 
-        int totalProducts = inventoryAggregate?.TotalProducts ?? 0;
-        int published = inventoryAggregate?.Published ?? 0;
-        int draft = inventoryAggregate?.Draft ?? 0;
-        int archived = inventoryAggregate?.Archived ?? 0;
-        int outOfStock = inventoryAggregate?.OutOfStock ?? 0;
-        int lowStock = inventoryAggregate?.LowStock ?? 0;
-        int totalReserved = inventoryAggregate?.TotalReserved ?? 0;
-        int totalOnHand = inventoryAggregate?.TotalOnHand ?? 0;
-        int totalAvailable = inventoryAggregate?.TotalAvailable ?? 0;
-        int pubOut = inventoryAggregate?.PublishedOutOfStock ?? 0;
-        int pubLow = inventoryAggregate?.PublishedLowStock ?? 0;
+        var publishedGroup = inventoryGroups.SingleOrDefault(g => g.Status == ProductStatus.Published);
+        int totalProducts = inventoryGroups.Sum(g => g.ProductCount);
+        int published = publishedGroup?.ProductCount ?? 0;
+        int draft = inventoryGroups.Where(g => g.Status == ProductStatus.Draft).Sum(g => g.ProductCount);
+        int archived = inventoryGroups.Where(g => g.Status == ProductStatus.Archived).Sum(g => g.ProductCount);
+        int outOfStock = inventoryGroups.Where(g => g.Status != ProductStatus.Archived).Sum(g => g.OutOfStockCount);
+        int lowStock = inventoryGroups.Where(g => g.Status != ProductStatus.Archived).Sum(g => g.LowStockCount);
+        int totalReserved = inventoryGroups.Sum(g => g.TotalReserved);
+        int totalOnHand = inventoryGroups.Sum(g => g.TotalOnHand);
+        int totalAvailable = inventoryGroups.Sum(g => g.TotalAvailable);
+        int pubOut = publishedGroup?.OutOfStockCount ?? 0;
+        int pubLow = publishedGroup?.LowStockCount ?? 0;
         int pubHealthy = Math.Max(0, published - pubOut - pubLow);
 
         var attentionProducts = await inventoryProductsQuery
