@@ -3,6 +3,18 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
+## Current hardening status — 2026-12-18 (work branch; not a release sign-off)
+
+- **Review baseline:** `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`; work branch `security/production-security-hardening-2026-12`.
+- **Code changes in the work branch:** non-Development Redis TLS + named ACL validation; external managed Redis Production Compose configuration; filtered security OTLP log export and authenticated HTTPS Collector egress; required Browser E2E job; new active supply-chain workflow identity; per-run TLS/ACL Redis for Product Host Production E2E.
+- **Supply-chain evidence:** Run `50159343200` completed successfully on `25a4a1fb5c9f2d1bb65d7bcd06e9a3c33559a6cc`: Gitleaks, .NET SBOM, Web SBOM, and npm audit succeeded. npm audit found `0` vulnerabilities at the configured `high` threshold. Dependency Review was skipped because this was a push, not a pull request. This run predates later documentation and CI Redis ACL refinement commits; current-head rerun is required.
+- **Latest-head evidence at record update:** RetailFlow CI Run `50159615841` was pending and Security/Supply Chain Run `50159616036` was queued on `28134eb1d8e632b61933896123990485167426fc`. Neither may be marked successful until GitHub reports completion.
+- **CodeQL:** The advanced upload jobs were removed because GitHub rejected the SARIF uploads while CodeQL Default Setup is enabled. CodeQL must be confirmed in repository settings for both C# and JavaScript/TypeScript; this workflow deliberately does not claim to run CodeQL.
+- **Existing security findings reconciled:** `SEC-007` (Merchant MFA session assurance) and `SEC-009` (PlatformAdminEnrollment separation) already have supporting code/tests and were stale as open findings; see [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md).
+
+**Decision:** **Not Ready for Production Security Sign-off.** This branch is not merged; latest CI was not yet complete; real managed Redis, SIEM, Data Protection certificate custody/restore, SQL production controls, GitHub branch rules, load/restore drills, independent ASVS review, external penetration testing, and Jordan PDPL legal review remain open. No ASVS Level 2 certification or security guarantee is claimed.
+
+---
 ## Current codebase status — 2026-12-16 (supersedes the historical status below)
 
 - **Codebase & CI hardening (`2026-12-09`..`2026-12-16`):**
