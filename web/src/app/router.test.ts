@@ -1,8 +1,18 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { isSafeLocalPath } from '@/lib/navigation';
 import { useSpaRouter } from './router';
 
 describe('useSpaRouter', () => {
+  it('accepts only paths that normalize to the application origin', () => {
+    expect(isSafeLocalPath('/s/cedar')).toBe(true);
+    expect(isSafeLocalPath('/s/cedar?search=ssd')).toBe(true);
+    expect(isSafeLocalPath('/s/cedar#catalog')).toBe(true);
+    expect(isSafeLocalPath('https://evil.example/path')).toBe(false);
+    expect(isSafeLocalPath('//evil.example/path')).toBe(false);
+    expect(isSafeLocalPath('/\\evil.example/path')).toBe(false);
+  });
+
   it('scrolls to top on pathname change without hash, and skips scroll on hash navigation', () => {
     const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     window.history.replaceState(null, '', '/s/cedar');

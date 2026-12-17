@@ -130,7 +130,8 @@ internal sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderIte
             .HasColumnName("InventoryReservationStatus")
             .HasConversion<int>()
             .IsRequired()
-            .HasDefaultValue(InventoryReservationStatus.Active);
+            .HasDefaultValue(InventoryReservationStatus.Active)
+            .HasSentinel(InventoryReservationStatus.Active);
 
         builder.HasOne<Product>()
             .WithMany()

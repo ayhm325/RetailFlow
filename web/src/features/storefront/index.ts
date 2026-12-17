@@ -1,4 +1,3 @@
-export { StorefrontAtmosphere } from './components/StorefrontAtmosphere';
 /** Public storefront customer-state projections consumed by the app shell. */
 export {
   readSavedProducts,

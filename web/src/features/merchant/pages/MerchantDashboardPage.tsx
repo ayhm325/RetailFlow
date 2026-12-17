@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import {
   ArrowUpRight,
   BadgeCheck,
@@ -27,20 +28,6 @@ import {
   type AuthenticatedUserDto,
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
-import { MerchantCategoriesSection } from '@/features/merchant/components/MerchantCategoriesSection';
-import { MerchantBrandsSection } from '@/features/merchant/components/MerchantBrandsSection';
-import { MerchantDeliveryZonesSection } from '@/features/merchant/components/MerchantDeliveryZonesSection';
-import { MerchantInventoryMovementsSection } from '@/features/merchant/components/MerchantInventoryMovementsSection';
-import { MerchantCustomersSection } from '@/features/merchant/components/MerchantCustomersSection';
-import { MerchantOrdersSection } from '@/features/merchant/components/MerchantOrdersSection';
-import { MerchantOverviewSection } from '@/features/merchant/components/MerchantOverviewSection';
-import { MerchantProductsSection } from '@/features/merchant/components/MerchantProductsSection';
-import { MerchantSettingsSection } from '@/features/merchant/components/MerchantSettingsSection';
-import { MerchantNotificationsSection } from '@/features/merchant/components/MerchantNotificationsSection';
-import { MerchantReportsSection } from '@/features/merchant/components/MerchantReportsSection';
-import { MerchantFinanceSection } from '@/features/merchant/components/MerchantFinanceSection';
-import { MerchantReturnsSection } from '@/features/merchant/components/MerchantReturnsSection';
-import { MerchantStockCountsSection } from '@/features/merchant/components/MerchantStockCountsSection';
 import { MerchantNotificationBell } from '@/features/merchant/components/notifications/MerchantNotificationBell';
 import { MerchantSidebar, type MerchantNavItem } from '@/features/merchant/components/navigation/MerchantSidebar';
 import { MerchantEmptyState } from '@/features/merchant/components/shared/MerchantEmptyState';
@@ -48,6 +35,77 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
+
+const MerchantCategoriesSection = lazy(() =>
+  import('@/features/merchant/components/MerchantCategoriesSection').then(module => ({
+    default: module.MerchantCategoriesSection,
+  }))
+);
+const MerchantBrandsSection = lazy(() =>
+  import('@/features/merchant/components/MerchantBrandsSection').then(module => ({
+    default: module.MerchantBrandsSection,
+  }))
+);
+const MerchantDeliveryZonesSection = lazy(() =>
+  import('@/features/merchant/components/MerchantDeliveryZonesSection').then(module => ({
+    default: module.MerchantDeliveryZonesSection,
+  }))
+);
+const MerchantInventoryMovementsSection = lazy(() =>
+  import('@/features/merchant/components/MerchantInventoryMovementsSection').then(module => ({
+    default: module.MerchantInventoryMovementsSection,
+  }))
+);
+const MerchantCustomersSection = lazy(() =>
+  import('@/features/merchant/components/MerchantCustomersSection').then(module => ({
+    default: module.MerchantCustomersSection,
+  }))
+);
+const MerchantOrdersSection = lazy(() =>
+  import('@/features/merchant/components/MerchantOrdersSection').then(module => ({
+    default: module.MerchantOrdersSection,
+  }))
+);
+const MerchantOverviewSection = lazy(() =>
+  import('@/features/merchant/components/MerchantOverviewSection').then(module => ({
+    default: module.MerchantOverviewSection,
+  }))
+);
+const MerchantProductsSection = lazy(() =>
+  import('@/features/merchant/components/MerchantProductsSection').then(module => ({
+    default: module.MerchantProductsSection,
+  }))
+);
+const MerchantSettingsSection = lazy(() =>
+  import('@/features/merchant/components/MerchantSettingsSection').then(module => ({
+    default: module.MerchantSettingsSection,
+  }))
+);
+const MerchantNotificationsSection = lazy(() =>
+  import('@/features/merchant/components/MerchantNotificationsSection').then(module => ({
+    default: module.MerchantNotificationsSection,
+  }))
+);
+const MerchantReportsSection = lazy(() =>
+  import('@/features/merchant/components/MerchantReportsSection').then(module => ({
+    default: module.MerchantReportsSection,
+  }))
+);
+const MerchantFinanceSection = lazy(() =>
+  import('@/features/merchant/components/MerchantFinanceSection').then(module => ({
+    default: module.MerchantFinanceSection,
+  }))
+);
+const MerchantReturnsSection = lazy(() =>
+  import('@/features/merchant/components/MerchantReturnsSection').then(module => ({
+    default: module.MerchantReturnsSection,
+  }))
+);
+const MerchantStockCountsSection = lazy(() =>
+  import('@/features/merchant/components/MerchantStockCountsSection').then(module => ({
+    default: module.MerchantStockCountsSection,
+  }))
+);
 
 export type MerchantSectionId =
   | 'overview'
@@ -483,6 +541,14 @@ export function MerchantDashboardPage({
           <MerchantNotificationBell slug={slug} onNavigate={onNavigate} />
         </div>
         </div>
+        <Suspense
+          fallback={
+            <div role="status" aria-live="polite" className="space-y-4">
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          }
+        >
         {activeSection === null && (
           <MerchantEmptyState
             icon={ShieldAlert}
@@ -602,6 +668,7 @@ export function MerchantDashboardPage({
         {activeSection === 'stock-counts' && (
           <MerchantStockCountsSection key={`stock-counts:${slug}`} slug={slug} />
         )}
+        </Suspense>
       </main>
     </div>
     </Direction.Provider>

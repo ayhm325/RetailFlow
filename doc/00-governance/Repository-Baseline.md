@@ -1,8 +1,8 @@
 # خط أساس المستودع
 
-> **تحديث 2026-12-13 (`feature/wp-host-01-react-publish-artifact` @ `b15fa46db6898122cc3c7f97a42ddf466245e01e`):** حُدّثت الأرقام لتعكس `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` وإضافة حزمة `WP-HOST-01`. نجح Push CI Run `49120550361` وPR CI Run `49120553963`، وتم رفع publish artifact لهذا الـ commit.
+> **تحديث 2026-12-18 (Frontend snapshot):** أُعيد فحص `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`. يحتوي `web/src/` على `267` ملف مصدر، منها `60` ملف اختبار. نجح Frontend Quality Gates وPlaywright/Axe-Core shards في CI run `50124161484`؛ ونجحت وظائف CodeQL في run `50124161663`. هذا تحديث محدود إلى جرد الواجهة ودليل CI الحالي؛ بقية أعداد المستودع ونتائج CI الأقدم أدناه تبقى لقطة تاريخية من 2026-12-13 ولم يُعَدّ التحقق منها هنا.
 
-**المرجع:** `feature/wp-host-01-react-publish-artifact` @ `b15fa46db6898122cc3c7f97a42ddf466245e01e` (بعد دمج `main` @ `b99b7f96c2f09b0fa2fd86bdf20185de28d27862`)، تاريخ التحديث `2026-12-13`.
+**المرجع:** `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`، تاريخ التحديث `2026-12-18`.
 
 ## ملخص التكوين
 
@@ -17,7 +17,7 @@
 | Distributed Rate Limiting | `StackExchange.Redis` `3.5.0` (في `RetailFlow.Infrastructure.csproj`) |
 | Database في CI | SQL Server 2022 container |
 | API style | ASP.NET Core Minimal APIs |
-| Frontend source | React/TypeScript/Vite SPA تحت `web/` (بنية مبنية على الميزات `web/src/features/`، `263` ملفاً متعقباً، وتجتاز `Frontend Quality Gates`: `typecheck`, `eslint`, `vitest`, `build`) |
+| Frontend source | React/TypeScript/Vite SPA تحت `web/` (بنية مبنية على الميزات `web/src/features/`، `267` ملف مصدر متعقباً في `web/src/` منها `60` ملف اختبار، وتجتاز `Frontend Quality Gates`: `typecheck`, `eslint`, `vitest`, `build`) |
 | Deployment manifests | لم يُعثر على Dockerfile/docker-compose أو deployment workflow مستقل |
 | OpenAPI | `AddOpenApi` و`MapOpenApi` في Development فقط |
 

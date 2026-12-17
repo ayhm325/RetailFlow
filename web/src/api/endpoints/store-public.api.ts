@@ -11,6 +11,97 @@ import type {
 } from '../contracts';
 import { enc } from './shared';
 
+interface InFlightRequest<T> {
+  controller: AbortController;
+  subscribers: number;
+  promise: Promise<T>;
+}
+
+const inFlightCategories = new Map<string, InFlightRequest<CatalogCategoriesResponse>>();
+const inFlightBrands = new Map<string, InFlightRequest<StoreBrandDto[]>>();
+
+function getOrCreateInFlightRequest<T>(
+  requests: Map<string, InFlightRequest<T>>,
+  cacheKey: string,
+  createRequest: (transportSignal: AbortSignal) => Promise<T>,
+): InFlightRequest<T> {
+  const existingRequest = requests.get(cacheKey);
+  if (existingRequest) return existingRequest;
+
+  const controller = new AbortController();
+  const sharedRequest: InFlightRequest<T> = {
+    controller,
+    subscribers: 0,
+    promise: createRequest(controller.signal),
+  };
+  sharedRequest.promise = sharedRequest.promise.finally(() => {
+    // Do not let an older request remove a newer request for the same store.
+    if (requests.get(cacheKey) === sharedRequest) {
+      requests.delete(cacheKey);
+    }
+  });
+  requests.set(cacheKey, sharedRequest);
+  return sharedRequest;
+}
+
+function coalesceInFlightRequest<T>(
+  requests: Map<string, InFlightRequest<T>>,
+  cacheKey: string,
+  signal: AbortSignal | undefined,
+  createRequest: (transportSignal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('The operation was aborted', 'AbortError'));
+  }
+
+  const sharedRequest = getOrCreateInFlightRequest(requests, cacheKey, createRequest);
+  sharedRequest.subscribers += 1;
+
+  return new Promise((resolve, reject) => {
+    let active = true;
+
+    const release = () => {
+      if (!active) return;
+      active = false;
+      signal?.removeEventListener('abort', handleAbort);
+      sharedRequest.subscribers -= 1;
+
+      if (sharedRequest.subscribers === 0 && requests.get(cacheKey) === sharedRequest) {
+        requests.delete(cacheKey);
+        sharedRequest.controller.abort();
+      }
+    };
+
+    const handleAbort = () => {
+      release();
+      reject(new DOMException('The operation was aborted', 'AbortError'));
+    };
+
+    signal?.addEventListener('abort', handleAbort, { once: true });
+    if (signal?.aborted) {
+      handleAbort();
+      return;
+    }
+
+    sharedRequest.promise.then(
+      value => {
+        if (!active) return;
+        release();
+        resolve(value);
+      },
+      error => {
+        if (!active) return;
+        release();
+        reject(error);
+      },
+    );
+  });
+}
+
+function storeRequestKey(slug: string): string {
+  return slug.trim().toLowerCase();
+}
+
 export const storePublicApi = {
   getIdentity: (slug: string, signal?: AbortSignal) =>
     apiRequest<PublicStoreIdentityDto>(`/api/stores/${enc(slug)}`, { signal }),
@@ -19,7 +110,15 @@ export const storePublicApi = {
     apiRequest<PublicDeliveryZonesResponse>(`/api/stores/${enc(slug)}/delivery-zones`, { signal }),
 
   getCategories: (slug: string, signal?: AbortSignal) =>
-    apiRequest<CatalogCategoriesResponse>(`/api/stores/${enc(slug)}/catalog/categories`, { signal }),
+    coalesceInFlightRequest(
+      inFlightCategories,
+      storeRequestKey(slug),
+      signal,
+      transportSignal => apiRequest<CatalogCategoriesResponse>(
+        `/api/stores/${enc(slug)}/catalog/categories`,
+        { signal: transportSignal },
+      ),
+    ),
 
   getProducts: (
     slug: string,
@@ -72,7 +171,15 @@ export const storePublicApi = {
   },
 
   getBrands: (slug: string, signal?: AbortSignal) =>
-    apiRequest<StoreBrandDto[]>(`/api/stores/${enc(slug)}/catalog/brands`, { signal }),
+    coalesceInFlightRequest(
+      inFlightBrands,
+      storeRequestKey(slug),
+      signal,
+      transportSignal => apiRequest<StoreBrandDto[]>(
+        `/api/stores/${enc(slug)}/catalog/brands`,
+        { signal: transportSignal },
+      ),
+    ),
 
   getCatalogFilters: (slug: string, categorySlug?: string, signal?: AbortSignal) => {
     const query = categorySlug ? `?categorySlug=${enc(categorySlug)}` : '';
