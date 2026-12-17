@@ -37,46 +37,74 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 
 const MerchantCategoriesSection = lazy(() =>
-  import('@/features/merchant/components/MerchantCategoriesSection').then(module => ({ default: module.MerchantCategoriesSection }))
+  import('@/features/merchant/components/MerchantCategoriesSection').then(module => ({
+    default: module.MerchantCategoriesSection,
+  }))
 );
 const MerchantBrandsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantBrandsSection').then(module => ({ default: module.MerchantBrandsSection }))
+  import('@/features/merchant/components/MerchantBrandsSection').then(module => ({
+    default: module.MerchantBrandsSection,
+  }))
 );
 const MerchantDeliveryZonesSection = lazy(() =>
-  import('@/features/merchant/components/MerchantDeliveryZonesSection').then(module => ({ default: module.MerchantDeliveryZonesSection }))
+  import('@/features/merchant/components/MerchantDeliveryZonesSection').then(module => ({
+    default: module.MerchantDeliveryZonesSection,
+  }))
 );
 const MerchantInventoryMovementsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantInventoryMovementsSection').then(module => ({ default: module.MerchantInventoryMovementsSection }))
+  import('@/features/merchant/components/MerchantInventoryMovementsSection').then(module => ({
+    default: module.MerchantInventoryMovementsSection,
+  }))
 );
 const MerchantCustomersSection = lazy(() =>
-  import('@/features/merchant/components/MerchantCustomersSection').then(module => ({ default: module.MerchantCustomersSection }))
+  import('@/features/merchant/components/MerchantCustomersSection').then(module => ({
+    default: module.MerchantCustomersSection,
+  }))
 );
 const MerchantOrdersSection = lazy(() =>
-  import('@/features/merchant/components/MerchantOrdersSection').then(module => ({ default: module.MerchantOrdersSection }))
+  import('@/features/merchant/components/MerchantOrdersSection').then(module => ({
+    default: module.MerchantOrdersSection,
+  }))
 );
 const MerchantOverviewSection = lazy(() =>
-  import('@/features/merchant/components/MerchantOverviewSection').then(module => ({ default: module.MerchantOverviewSection }))
+  import('@/features/merchant/components/MerchantOverviewSection').then(module => ({
+    default: module.MerchantOverviewSection,
+  }))
 );
 const MerchantProductsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantProductsSection').then(module => ({ default: module.MerchantProductsSection }))
+  import('@/features/merchant/components/MerchantProductsSection').then(module => ({
+    default: module.MerchantProductsSection,
+  }))
 );
 const MerchantSettingsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantSettingsSection').then(module => ({ default: module.MerchantSettingsSection }))
+  import('@/features/merchant/components/MerchantSettingsSection').then(module => ({
+    default: module.MerchantSettingsSection,
+  }))
 );
 const MerchantNotificationsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantNotificationsSection').then(module => ({ default: module.MerchantNotificationsSection }))
+  import('@/features/merchant/components/MerchantNotificationsSection').then(module => ({
+    default: module.MerchantNotificationsSection,
+  }))
 );
 const MerchantReportsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantReportsSection').then(module => ({ default: module.MerchantReportsSection }))
+  import('@/features/merchant/components/MerchantReportsSection').then(module => ({
+    default: module.MerchantReportsSection,
+  }))
 );
 const MerchantFinanceSection = lazy(() =>
-  import('@/features/merchant/components/MerchantFinanceSection').then(module => ({ default: module.MerchantFinanceSection }))
+  import('@/features/merchant/components/MerchantFinanceSection').then(module => ({
+    default: module.MerchantFinanceSection,
+  }))
 );
 const MerchantReturnsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantReturnsSection').then(module => ({ default: module.MerchantReturnsSection }))
+  import('@/features/merchant/components/MerchantReturnsSection').then(module => ({
+    default: module.MerchantReturnsSection,
+  }))
 );
 const MerchantStockCountsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantStockCountsSection').then(module => ({ default: module.MerchantStockCountsSection }))
+  import('@/features/merchant/components/MerchantStockCountsSection').then(module => ({
+    default: module.MerchantStockCountsSection,
+  }))
 );
 
 export type MerchantSectionId =
