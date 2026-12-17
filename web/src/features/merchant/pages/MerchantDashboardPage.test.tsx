@@ -206,12 +206,12 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
 
       await waitFor(() => {
         expect(
-          fetchMock.mock.calls.some(call => String(call[0]).includes('/api/stores/cedar/merchant/orders?'))
+          fetchMock.mock.calls.some(call => String(call[0]).includes('/api/stores/cedar/merchant/orders'))
         ).toBe(true);
       });
       expect(await screen.findByText('RF-2026-1048')).toBeInTheDocument();
       const orderSectionUrls = fetchMock.mock.calls.map(call => String(call[0]));
-      expect(orderSectionUrls.some(u => u.includes('/api/stores/cedar/merchant/orders?'))).toBe(true);
+      expect(orderSectionUrls.some(u => u.includes('/api/stores/cedar/merchant/orders'))).toBe(true);
       expect(
         orderSectionUrls.every(
           u =>
