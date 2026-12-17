@@ -152,20 +152,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         var category = Category.Create(Guid.NewGuid(), store.Id, "Batch Category", $"ret-batch-cat-{suffix}", true, 1);
         var actorId = Guid.NewGuid();
         var orderId = Guid.NewGuid();
-        var products = Enumerable.Range(1, 3)
-            .Select(index => Product.Create(
-                Guid.NewGuid(),
-                store.Id,
-                category.Id,
-                $"Batch Item {index}",
-                10m,
-                null!,
-                Jod,
-                ProductStatus.Published,
-                now,
-                sku: $"RBT-{suffix}-{index}"))
-            .ToArray();
-        var orderItemIds = Enumerable.Range(0, products.Length).Select(_ => Guid.NewGuid()).ToArray();
+        Product[] products;
+        var orderItemIds = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
         var orderNumber = $"RF-RET-BATCH-{suffix}";
 
         try
@@ -173,18 +161,18 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
             await using (var seedDb = _fixture.CreateDbContext())
             {
                 var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
-                products = products
-                    .Select((product, index) => Product.Create(
-                        product.Id,
+                products = Enumerable.Range(1, 3)
+                    .Select(index => Product.Create(
+                        Guid.NewGuid(),
                         store.Id,
                         category.Id,
-                        $"Batch Item {index + 1}",
+                        $"Batch Item {index}",
                         10m,
                         settings,
                         Jod,
                         ProductStatus.Published,
                         now,
-                        sku: $"RBT-{suffix}-{index + 1}"))
+                        sku: $"RBT-{suffix}-{index}"))
                     .ToArray();
 
                 seedDb.Stores.Add(store);
@@ -197,7 +185,7 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
 
                 await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
-                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {orderNumber}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {30m}, {0m}, {30m}, {now}, {now.AddHours(1)}, {"+962790000201"});
+                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {orderNumber}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {60m}, {0m}, {60m}, {now}, {now.AddHours(1)}, {"+962790000201"});
 
                     INSERT INTO dbo.OrderItems (Id, StoreId, OrderId, ProductId, ProductName, UnitPrice, Quantity, LineTotal, InventoryReservationStatus)
                     VALUES
