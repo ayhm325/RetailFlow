@@ -61,6 +61,36 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('coalesces concurrent brand reads without retaining a fulfilled response', async () => {
+    const pending = deferred<Response>();
+    let callCount = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain('/api/stores/cedar/catalog/brands');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      callCount += 1;
+      return callCount === 1
+        ? pending.promise
+        : Promise.resolve(jsonResponse([]));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstRequest = storePublicApi.getBrands('cedar');
+    const secondRequest = storePublicApi.getBrands('cedar');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    pending.resolve(jsonResponse([
+      { id: 'brand-1', slug: 'acme', name: 'Acme', logoUrl: null, productCount: 2 },
+    ]));
+
+    await expect(Promise.all([firstRequest, secondRequest])).resolves.toEqual([
+      [{ id: 'brand-1', slug: 'acme', name: 'Acme', logoUrl: null, productCount: 2 }],
+      [{ id: 'brand-1', slug: 'acme', name: 'Acme', logoUrl: null, productCount: 2 }],
+    ]);
+
+    await expect(storePublicApi.getBrands('cedar')).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps different store slugs isolated and does not coalesce their requests', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
