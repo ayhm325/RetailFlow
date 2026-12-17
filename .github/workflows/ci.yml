@@ -328,7 +328,6 @@ jobs:
           # (Redis 8.12.2, linux/amd64 manifest sha256:4c66dca3c1a2ef28c0f5967e7a12302740a331785af5d39450e02d024b234177)
           REDIS_IMAGE="ghcr.io/ayhm325/retailflow-ci-redis@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
           bash scripts/ci-start-redis-tls.sh retailflow-redis "$REDIS_IMAGE"
-          echo "RETAILFLOW_TEST_REDIS_CONNECTION=$E2E_REDIS_CONNECTION_STRING" >> "$GITHUB_ENV"
           echo "RETAILFLOW_TEST_REDIS_CONTAINER=retailflow-redis" >> "$GITHUB_ENV"
           echo "RETAILFLOW_TEST_DOCKER_PATH=/usr/bin/docker" >> "$GITHUB_ENV"
 
