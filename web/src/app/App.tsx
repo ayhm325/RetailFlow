@@ -5,7 +5,6 @@ import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
 import { SessionRecoveryBanner } from '@/components/shared/SessionRecoveryBanner';
 import { StoreFooter } from '@/components/shared/StoreFooter';
-import { StorefrontAtmosphere } from '@/features/storefront';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,6 +14,10 @@ import { isNexaCoreStore } from '@/lib/store-brand';
 import { PortalPage } from '@/features/portal/pages/PortalPage';
 import { useStoreSession } from '@/state/store-session';
 import { useSpaRouter } from './router';
+
+const StorefrontAtmosphere = lazy(() =>
+  import('@/features/storefront/components/StorefrontAtmosphere').then(m => ({ default: m.StorefrontAtmosphere }))
+);
 
 const CartCheckoutPage = lazy(() =>
   import('@/features/cart/pages/CartCheckoutPage').then(m => ({ default: m.CartCheckoutPage }))
@@ -100,7 +103,11 @@ function AppShell() {
       <a className="rf-skip-link" href="#main-content">
         {isAr ? 'تجاوز إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
-      {isStoreCustomerRoute && <StorefrontAtmosphere />}
+      {isStoreCustomerRoute && (
+        <Suspense fallback={null}>
+          <StorefrontAtmosphere />
+        </Suspense>
+      )}
       <AppHeader
         key={`header:${activeSlug ?? 'global'}`}
         slug={activeSlug ?? undefined}
