@@ -1,14 +1,19 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
+using RetailFlow.Infrastructure.Orders;
+using RetailFlow.Infrastructure.Persistence;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
@@ -317,6 +322,34 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
                 Assert.Equal(2, cartDto!.Items.Count);
                 Assert.Equal(42.000m, cartDto.Subtotal); // 22 + 20
             }
+            // Measure CartService's product/inventory projection directly against SQL Server.
+            // Variant inventory is loaded separately by the selected ProductVariant query.
+            Guid customer1Id;
+            await using (var identityDb = _fixture.CreateDbContext())
+            {
+                customer1Id = await identityDb.Users
+                    .Where(user => user.StoreId == storeA.Id && user.Email == cust1Email)
+                    .Select(user => user.Id)
+                    .SingleAsync();
+            }
+
+            var cartInventoryInterceptor = new CartProductInventoryQueryInterceptor();
+            var measuredOptions = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(cartInventoryInterceptor)
+                .Options;
+            await using (var measuredDb = new RetailFlowDbContext(measuredOptions))
+            {
+                var measuredCart = await new CartService(measuredDb, NullLogger<CartService>.Instance)
+                    .GetCartAsync(storeA.Id, customer1Id, CancellationToken.None);
+                Assert.Equal(2, measuredCart.Items.Count);
+                Assert.Equal(42.000m, measuredCart.Subtotal);
+            }
+
+            Assert.NotNull(cartInventoryInterceptor.ProductInventoryCommand);
+            Assert.Contains("IS NULL", cartInventoryInterceptor.ProductInventoryCommand!, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("VariantId", cartInventoryInterceptor.ProductInventoryCommand!, StringComparison.OrdinalIgnoreCase);
+
             var addOperationId = Guid.NewGuid();
             CartDto? addedCart = null;
             for (var attempt = 0; attempt < 2; attempt++)
@@ -422,4 +455,27 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
             await _fixture.DeleteStoresAsync(storeA.Id, storeB.Id);
         }
     }
+
+    private sealed class CartProductInventoryQueryInterceptor : DbCommandInterceptor
+    {
+        public string? ProductInventoryCommand { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            var commandText = command.CommandText.TrimStart();
+            if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("[Products]", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("[InventoryItems]", StringComparison.OrdinalIgnoreCase))
+            {
+                ProductInventoryCommand = commandText;
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
 }
