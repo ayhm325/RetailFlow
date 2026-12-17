@@ -132,7 +132,7 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
                         ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
                         ["Email:RequireConfiguredInProduction"] = "false",
                         ["EmailCooldown:FingerprintKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
-                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,abortConnect=false",
+                        ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false",
                         ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64
                     });
                 });
