@@ -354,9 +354,10 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 Assert.All(completed.Lines, line => Assert.Equal(-1, line.AppliedAdjustmentDelta));
             }
 
-            // The interceptor counts reader commands. The reconciliation performs one reader
-            // query for inventory regardless of the three approved lines.
-            Assert.Equal(1, queryCounter.InventoryItemReads);
+            // Two fixed reader commands are expected: one batched InventoryItems target read
+            // for all approved lines, plus one store-wide CountAsync used by the response DTO.
+            // The target read stays constant as approved line count grows; there is no per-line read.
+            Assert.Equal(2, queryCounter.InventoryItemReads);
 
             await using var verifyDb = _fixture.CreateDbContext();
             var balances = await verifyDb.InventoryItems
