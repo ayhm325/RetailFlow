@@ -768,3 +768,44 @@ jobs:
       - name: Stop isolated SQL Server
         if: always()
         run: docker rm -f retailflow-publish-sql || true
+
+  release-gate:
+    name: RetailFlow Required Release Gate
+    if: always()
+    needs:
+      - build-and-test
+      - integration-shards
+      - redis-integration
+      - frontend-quality-gates
+      - frontend-e2e
+      - windows-powershell-51-publish
+      - publish-product-artifact
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Enforce complete CI success
+        env:
+          BUILD_AND_TEST: ${{ needs.build-and-test.result }}
+          SQL_SHARDS: ${{ needs.integration-shards.result }}
+          REDIS_INTEGRATION: ${{ needs.redis-integration.result }}
+          FRONTEND_QUALITY: ${{ needs.frontend-quality-gates.result }}
+          FRONTEND_E2E: ${{ needs['frontend-e2e'].result }}
+          WINDOWS_PUBLISH: ${{ needs['windows-powershell-51-publish'].result }}
+          PUBLISH_ARTIFACT: ${{ needs['publish-product-artifact'].result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for name in BUILD_AND_TEST SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT; do
+            result="${!name}"
+            printf '%s: %s\\n' "$name" "$result"
+            if [[ "$result" != "success" ]]; then
+              failed=1
+            fi
+          done
+
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::One or more required RetailFlow CI jobs did not succeed."
+            exit 1
+          fi
+          echo "All RetailFlow CI jobs completed successfully."
