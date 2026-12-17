@@ -53,7 +53,37 @@ The test creates three restockable lines, uses an EF Core `DbCommandInterceptor`
 
 **Execution status:** Test authored. Runtime execution and CI result are pending; do not treat PERF-01 as verified until the SQL Server integration test passes.
 
-## 3. Additional source-level candidates — not changed in PERF-01
+## 3. PERF-02 — Merchant notification outbox recipient N+1
+
+**Finding:** Confirmed in source before the change.
+
+**Source:** `src/RetailFlow.Infrastructure/Notifications/MerchantNotificationOutboxProcessor.cs`, `ProcessClaimedEventAsync`.
+
+The worker first resolves the active `MerchantOwner` IDs for a store in one query. The old implementation then performed one inbox `AnyAsync` read and one `SaveChangesAsync` per recipient. For R recipients, the inbox dispatch therefore issued R existence reads and R save operations after the recipient query.
+
+### Implementation
+
+The implementation on this branch now:
+
+- Loads all existing `RecipientUserId` values for the event's `StoreId` + `DeduplicationKey` in one query.
+- Builds only the missing notifications in memory.
+- Uses `AddRange` and one `SaveChangesAsync` for the normal path, allowing EF Core's SQL Server batching.
+- Preserves the database unique constraint as the final idempotency boundary.
+- Handles a concurrent lease-recovery race by clearing failed tracked inserts, re-reading the persisted recipients once, and falling back to the previous per-recipient unique-key guard only for recipients that remain missing.
+
+The normal-path inbox existence-read count is now constant with respect to the number of recipients: one query for any non-empty recipient set.
+
+### Regression test
+
+Added to `tests/RetailFlow.Api.IntegrationTests/MerchantNotificationsSqlAndSecurityTests.cs`:
+
+`Sql_Outbox_Batches_Inbox_Deduplication_Reads_For_Multiple_Recipients`
+
+The test seeds four active MerchantOwner recipients in one store, instruments EF Core SQL Server commands, processes one claimed event, asserts exactly one SELECT against `MerchantNotifications`, and verifies four distinct inbox rows plus the completed outbox state.
+
+**Execution status:** Test authored. Runtime SQL integration and CI result are pending.
+
+## 4. Additional source-level candidates — not changed in PERF-01
 
 These are candidates for separate evidence and implementation work. They are not labelled as measured bottlenecks.
 
