@@ -49,6 +49,22 @@ public sealed class ObservabilityHardeningTests
         Assert.True(sidecarResult.Succeeded);
     }
 
+    [Theory]
+    [InlineData("RetailFlow.Audit.Security", Microsoft.Extensions.Logging.LogLevel.Warning, true)]
+    [InlineData("RetailFlow.Audit.Security", Microsoft.Extensions.Logging.LogLevel.Information, false)]
+    [InlineData("RetailFlow.Audit.Auth", Microsoft.Extensions.Logging.LogLevel.Information, true)]
+    [InlineData("RetailFlow.Audit.Platform", Microsoft.Extensions.Logging.LogLevel.Information, true)]
+    [InlineData("RetailFlow.Audit.Merchant", Microsoft.Extensions.Logging.LogLevel.Critical, false)]
+    [InlineData("Microsoft.AspNetCore.Hosting.Diagnostics", Microsoft.Extensions.Logging.LogLevel.Critical, false)]
+    [InlineData(null, Microsoft.Extensions.Logging.LogLevel.Critical, false)]
+    public void ObservabilitySetup_ExportsOnlyApprovedAuditCategories(
+        string? category,
+        Microsoft.Extensions.Logging.LogLevel level,
+        bool expected)
+    {
+        Assert.Equal(expected, ObservabilitySetup.ShouldExportAuditLog(category, level));
+    }
+
     [Fact]
     public void RetailFlowTelemetry_RecordsSecurityCountersAndRedactsSensitiveKeys()
     {
