@@ -328,7 +328,7 @@ public sealed class LiveRedisRateLimitingTests :
         {
             await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment(Environments.Production);
+                builder.UseEnvironment(Environments.Development);
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     var values = new Dictionary<string, string?>
