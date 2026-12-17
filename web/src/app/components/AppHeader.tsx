@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { Suspense, lazy, useEffect, useId, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   ArrowDataTransferHorizontalIcon,
@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 import { AppRole, type AuthenticatedUserDto, type CatalogCategoryDto, type CatalogProductSummaryDto, type PublicStoreIdentityDto, type StoreBrandDto } from '@/api/contracts';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
-import Silk from '@/components/Silk';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount } from '@/lib/format';
 import { isNexaCoreStore } from '@/lib/store-brand';
@@ -33,6 +32,8 @@ import { useHeaderCommerceSummary } from '../hooks/useHeaderCommerceSummary';
 import { getHeaderCategoryName, getNexaCoreNavigationFallback } from '../view-models/header-navigation';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { useSpecularRim } from '@/lib/use-specular-rim';
+
+const Silk = lazy(() => import('@/components/Silk'));
 
 interface AppHeaderProps {
   slug?: string;
@@ -438,26 +439,28 @@ export function AppHeader({
       <header className="rf-app-header rf-app-header--merchant sticky top-0 z-40 overflow-hidden border-b border-[var(--merchant-border)] bg-[#101512]">
         {/* Interactive Silk WebGL Backdrop */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
-          <Silk
-            color="#183D2E"
-            sheenColor="#49CC98"
-            speed={3.2}
-            scale={1.2}
-            rotation={0.18}
-            sheen={0.42}
-            depth={0.55}
-            glow={0.22}
-            noiseIntensity={1.0}
-            mouseInteraction={true}
-            clickRipple={true}
-            intro={false}
-            ripple={1}
-            wave={1}
-            variation={0}
-            interactionStrength={1}
-            fade={0}
-            lightMode={false}
-          />
+          <Suspense fallback={null}>
+            <Silk
+              color="#183D2E"
+              sheenColor="#49CC98"
+              speed={3.2}
+              scale={1.2}
+              rotation={0.18}
+              sheen={0.42}
+              depth={0.55}
+              glow={0.22}
+              noiseIntensity={1.0}
+              mouseInteraction={true}
+              clickRipple={true}
+              intro={false}
+              ripple={1}
+              wave={1}
+              variation={0}
+              interactionStrength={1}
+              fade={0}
+              lightMode={false}
+            />
+          </Suspense>
           <div className="absolute inset-0 bg-gradient-to-b from-[#101512]/35 via-[#101512]/50 to-[#101512]/70 backdrop-blur-[1px]" />
         </div>
 
