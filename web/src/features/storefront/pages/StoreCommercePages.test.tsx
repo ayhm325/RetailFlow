@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppPreferencesContextValue } from '@/lib/app-preferences';
@@ -73,13 +74,15 @@ describe('StoreCommercePages async product archive boundary', () => {
 
     render(
       <AppPreferencesContext.Provider value={preferences}>
-        <StoreCommercePages
-          slug="cedar"
-          store={null}
-          user={null}
-          view="shop"
-          onNavigate={vi.fn()}
-        />
+        <Suspense fallback={<div role="status">Loading storefront page</div>}>
+          <StoreCommercePages
+            slug="cedar"
+            store={null}
+            user={null}
+            view="shop"
+            onNavigate={vi.fn()}
+          />
+        </Suspense>
       </AppPreferencesContext.Provider>,
     );
 
