@@ -49,7 +49,7 @@ The worker first loaded active MerchantOwner recipients. The old implementation 
 
 **Implementation on this branch:**
 
-- Load existing recipient IDs for the event/store/deduplication key in one query.
+- Load existing recipient IDs for the event/store/deduplication key in one query, constrained to the already-resolved active recipients so SQL Server can use the existing unique index key order (`StoreId`, `RecipientUserId`, `DeduplicationKey`). The race-recovery re-read is similarly constrained to pending recipients.
 - Build missing notifications in memory.
 - Use `AddRange` and one `SaveChangesAsync` on the normal path.
 - Preserve the unique database constraint as the idempotency boundary.
