@@ -359,9 +359,11 @@ public sealed class LiveRedisOutageAndRecoveryTests :
         var hash = HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes($"{operation}:{scopeKey}:{normalizedAccount}"));
         var hmacAccount = Convert.ToHexString(hash)[..24];
         var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? "unknown" : clientIp.Trim();
+        var ipHash = HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes($"client-ip:{normalizedIp}"));
+        var hmacIp = Convert.ToHexString(ipHash)[..24];
 
         return (
-            (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{normalizedIp}",
+            (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{hmacIp}",
             (RedisKey)$"rl:acct:{operation}:{scopeKey}:{hmacAccount}");
     }
 }
