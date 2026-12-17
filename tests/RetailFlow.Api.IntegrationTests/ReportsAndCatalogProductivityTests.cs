@@ -197,7 +197,9 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
             Assert.Equal(15, report.Snapshot.OutOfStockCount);
             Assert.Equal(16, report.Snapshot.LowStockCount);
             Assert.Equal(58, report.Snapshot.TotalOnHandUnits);
-            Assert.Equal(16, report.Snapshot.TotalReservedUnits);
+            // Snapshot totals include reserved units across Published, Draft, and Archived
+            // products: 15 + 1 + 1 = 17. Draft inventory remains part of the physical stock total.
+            Assert.Equal(17, report.Snapshot.TotalReservedUnits);
             Assert.Equal(41, report.Snapshot.TotalAvailableUnits);
             Assert.Equal(15, report.Snapshot.PublishedOutOfStockCount);
             Assert.Equal(15, report.Snapshot.PublishedLowStockCount);
