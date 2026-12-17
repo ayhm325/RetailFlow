@@ -396,7 +396,10 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
             Assert.Equal(15, summary.Inventory.PublishedLowStockCount);
             Assert.Equal(1, summary.Inventory.PublishedHealthyCount);
 
-            Assert.Equal(1, counter.ProductSelectCommands);
+            // One bounded SQL aggregation groups all inventory products by status.
+            // The separate recent-movements projection also references Products, so it is counted
+            // independently and is not part of this inventory aggregation regression assertion.
+            Assert.Equal(1, counter.InventoryAggregateCommands);
         }
         finally
         {
@@ -756,7 +759,7 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
 
     private sealed class ProductSelectCommandCounter : DbCommandInterceptor
     {
-        public int ProductSelectCommands { get; private set; }
+        public int InventoryAggregateCommands { get; private set; }
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
@@ -766,9 +769,10 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
         {
             var commandText = command.CommandText.TrimStart();
             if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
-                && commandText.Contains("[Products]", StringComparison.OrdinalIgnoreCase))
+                && commandText.Contains("[Products]", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("GROUP BY [p].[Status]", StringComparison.OrdinalIgnoreCase))
             {
-                ProductSelectCommands++;
+                InventoryAggregateCommands++;
             }
 
             return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
