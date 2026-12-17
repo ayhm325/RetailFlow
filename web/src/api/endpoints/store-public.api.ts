@@ -20,6 +20,30 @@ interface InFlightRequest<T> {
 const inFlightCategories = new Map<string, InFlightRequest<CatalogCategoriesResponse>>();
 const inFlightBrands = new Map<string, InFlightRequest<StoreBrandDto[]>>();
 
+function getOrCreateInFlightRequest<T>(
+  requests: Map<string, InFlightRequest<T>>,
+  cacheKey: string,
+  createRequest: (transportSignal: AbortSignal) => Promise<T>,
+): InFlightRequest<T> {
+  const existingRequest = requests.get(cacheKey);
+  if (existingRequest) return existingRequest;
+
+  const controller = new AbortController();
+  const sharedRequest: InFlightRequest<T> = {
+    controller,
+    subscribers: 0,
+    promise: createRequest(controller.signal),
+  };
+  sharedRequest.promise = sharedRequest.promise.finally(() => {
+    // Do not let an older request remove a newer request for the same store.
+    if (requests.get(cacheKey) === sharedRequest) {
+      requests.delete(cacheKey);
+    }
+  });
+  requests.set(cacheKey, sharedRequest);
+  return sharedRequest;
+}
+
 function coalesceInFlightRequest<T>(
   requests: Map<string, InFlightRequest<T>>,
   cacheKey: string,
@@ -30,23 +54,7 @@ function coalesceInFlightRequest<T>(
     return Promise.reject(new DOMException('The operation was aborted', 'AbortError'));
   }
 
-  let sharedRequest = requests.get(cacheKey);
-  if (!sharedRequest) {
-    const controller = new AbortController();
-    sharedRequest = {
-      controller,
-      subscribers: 0,
-      promise: createRequest(controller.signal),
-    };
-    sharedRequest.promise = sharedRequest.promise.finally(() => {
-      // Do not let an older request remove a newer request for the same store.
-      if (requests.get(cacheKey) === sharedRequest) {
-        requests.delete(cacheKey);
-      }
-    });
-    requests.set(cacheKey, sharedRequest);
-  }
-
+  const sharedRequest = getOrCreateInFlightRequest(requests, cacheKey, createRequest);
   sharedRequest.subscribers += 1;
 
   return new Promise((resolve, reject) => {
@@ -56,11 +64,11 @@ function coalesceInFlightRequest<T>(
       if (!active) return;
       active = false;
       signal?.removeEventListener('abort', handleAbort);
-      sharedRequest!.subscribers -= 1;
+      sharedRequest.subscribers -= 1;
 
-      if (sharedRequest!.subscribers === 0 && requests.get(cacheKey) === sharedRequest) {
+      if (sharedRequest.subscribers === 0 && requests.get(cacheKey) === sharedRequest) {
         requests.delete(cacheKey);
-        sharedRequest!.controller.abort();
+        sharedRequest.controller.abort();
       }
     };
 
@@ -75,7 +83,7 @@ function coalesceInFlightRequest<T>(
       return;
     }
 
-    sharedRequest!.promise.then(
+    sharedRequest.promise.then(
       value => {
         if (!active) return;
         release();
