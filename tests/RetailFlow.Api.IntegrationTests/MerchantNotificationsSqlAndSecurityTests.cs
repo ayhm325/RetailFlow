@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -232,6 +234,122 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
         }
     }
 
+    [Fact]
+    public async Task Sql_Outbox_Batches_Inbox_Deduplication_Reads_For_Multiple_Recipients()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = DateTimeOffset.UtcNow.AddSeconds(-10);
+        var store = Store.Create(
+            Guid.NewGuid(),
+            "Notification Batch Store",
+            $"notif-batch-{suffix}",
+            StoreType.OnlineOnly,
+            StoreStatus.Active,
+            now);
+        var ownerIds = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToArray();
+        var orderId = Guid.NewGuid();
+        var claimToken = Guid.NewGuid();
+        ClaimedNotificationOutboxEvent claimedEvent;
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+
+                if (!await seedDb.Roles.AnyAsync(role => role.Id == RetailFlowIdentityRole.MerchantOwnerRoleId))
+                {
+                    seedDb.Roles.Add(new RetailFlowIdentityRole
+                    {
+                        Id = RetailFlowIdentityRole.MerchantOwnerRoleId,
+                        Name = IdentityRoleNames.MerchantOwner,
+                        NormalizedName = IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+                    });
+                }
+
+                seedDb.Users.AddRange(ownerIds.Select((id, index) =>
+                    CreateIdentityUser(id, store.Id, $"batch-owner-{index}-{suffix}@example.com")));
+                seedDb.UserRoles.AddRange(ownerIds.Select(id => new IdentityUserRole<Guid>
+                {
+                    UserId = id,
+                    RoleId = RetailFlowIdentityRole.MerchantOwnerRoleId
+                }));
+
+                new MerchantNotificationOutboxWriter(seedDb).EnqueueOrderPlaced(
+                    store.Id,
+                    orderId,
+                    $"RF-NOTIF-BATCH-{suffix}",
+                    40m,
+                    "JOD",
+                    now);
+                await seedDb.SaveChangesAsync();
+
+                var outbox = await seedDb.MerchantNotificationOutboxMessages
+                    .SingleAsync(message => message.StoreId == store.Id && message.AggregateId == orderId);
+                claimedEvent = new ClaimedNotificationOutboxEvent(
+                    outbox.Id,
+                    outbox.StoreId,
+                    outbox.EventType,
+                    outbox.PayloadVersion,
+                    outbox.AggregateType,
+                    outbox.AggregateId,
+                    outbox.PayloadJson,
+                    outbox.DeduplicationKey,
+                    1,
+                    claimToken);
+
+                await seedDb.MerchantNotificationOutboxMessages
+                    .Where(message => message.Id == outbox.Id)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(message => message.Status, MerchantNotificationOutboxStatus.Processing)
+                        .SetProperty(message => message.AttemptCount, 1)
+                        .SetProperty(message => message.ClaimToken, claimToken)
+                        .SetProperty(message => message.LeaseExpiresAtUtc, now.AddMinutes(1)));
+            }
+
+            var queryCounter = new NotificationInboxQueryCounter();
+            var scopeFactory = new InstrumentedFixtureScopeFactory(_fixture.ConnectionString, queryCounter);
+            var processor = new MerchantNotificationOutboxProcessor(
+                scopeFactory,
+                Options.Create(new MerchantNotificationOutboxOptions
+                {
+                    BatchSize = 20,
+                    LeaseSeconds = 60,
+                    MaxAttempts = 5,
+                    RetentionDays = 30
+                }),
+                NullLogger<MerchantNotificationOutboxProcessor>.Instance);
+
+            await processor.ProcessClaimedEventAsync(claimedEvent, CancellationToken.None);
+
+            Assert.Equal(1, queryCounter.NotificationReadCommands);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var notifications = await verifyDb.MerchantNotifications
+                .AsNoTracking()
+                .Where(notification => notification.StoreId == store.Id
+                    && notification.DeduplicationKey == claimedEvent.DeduplicationKey)
+                .ToListAsync();
+
+            Assert.Equal(ownerIds.Length, notifications.Count);
+            Assert.Equal(
+                ownerIds.OrderBy(id => id),
+                notifications.Select(notification => notification.RecipientUserId).OrderBy(id => id));
+            Assert.Equal(
+                MerchantNotificationOutboxStatus.Completed,
+                await verifyDb.MerchantNotificationOutboxMessages
+                    .Where(message => message.Id == claimedEvent.Id)
+                    .Select(message => message.Status)
+                    .SingleAsync());
+        }
+        finally
+        {
+            await CleanupAsync([store.Id], ownerIds);
+        }
+    }
+
     // -----------------------------------------------------------------------
     // 3. API Security & Ownership Tests (401 / 403 / 404 / 200)
     // -----------------------------------------------------------------------
@@ -339,6 +457,41 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
         public IServiceProvider ServiceProvider => this;
         public object? GetService(Type serviceType) => serviceType == typeof(RetailFlowDbContext) ? db : null;
         public void Dispose() => db.Dispose();
+    }
+
+    private sealed class InstrumentedFixtureScopeFactory(
+        string connectionString,
+        NotificationInboxQueryCounter queryCounter) : IServiceScopeFactory
+    {
+        public IServiceScope CreateScope()
+        {
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(connectionString)
+                .AddInterceptors(queryCounter)
+                .Options;
+            return new FixtureScope(new RetailFlowDbContext(options));
+        }
+    }
+
+    private sealed class NotificationInboxQueryCounter : DbCommandInterceptor
+    {
+        public int NotificationReadCommands { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            var commandText = command.CommandText.TrimStart();
+            if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)
+                && commandText.Contains("[MerchantNotifications]", StringComparison.OrdinalIgnoreCase))
+            {
+                NotificationReadCommands++;
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     private static RetailFlowIdentityUser CreateIdentityUser(Guid id, Guid storeId, string email)
