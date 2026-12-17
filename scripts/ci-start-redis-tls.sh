@@ -13,7 +13,7 @@ if [[ ! "$REDIS_IMAGE" =~ ^ghcr\.io/ayhm325/retailflow-ci-redis@sha256:[a-f0-9]{
 fi
 
 echo "::add-mask::$REDIS_PASSWORD"
-rm -rf "$CERT_DIR"
+sudo rm -rf "$CERT_DIR"
 mkdir -p "$CERT_DIR/runtime"
 chmod 700 "$CERT_DIR" "$CERT_DIR/runtime"
 
