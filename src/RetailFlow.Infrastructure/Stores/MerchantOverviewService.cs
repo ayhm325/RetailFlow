@@ -562,7 +562,6 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
                 .OrderBy(x => x.EventAtUtc)
                 .ThenBy(x => x.Id)
                 .FirstOrDefaultAsync(cancellationToken);
-            var outstandingTotal = codOrders.Sum(x => x.Total);
             items.Add(new MerchantActionCenterItemDto(
                 Id: "awaiting-cod",
                 QueueType: "awaiting_cod",
