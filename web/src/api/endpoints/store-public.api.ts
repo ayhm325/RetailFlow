@@ -11,52 +11,40 @@ import type {
 } from '../contracts';
 import { enc } from './shared';
 
-interface InFlightCategoriesRequest {
+interface InFlightRequest<T> {
   controller: AbortController;
   subscribers: number;
-  promise: Promise<CatalogCategoriesResponse>;
+  promise: Promise<T>;
 }
 
-const inFlightCategories = new Map<string, InFlightCategoriesRequest>();
+const inFlightCategories = new Map<string, InFlightRequest<CatalogCategoriesResponse>>();
+const inFlightBrands = new Map<string, InFlightRequest<StoreBrandDto[]>>();
 
-function createStoreCategoriesRequest(
-  slug: string,
+function coalesceInFlightRequest<T>(
+  requests: Map<string, InFlightRequest<T>>,
   cacheKey: string,
-): InFlightCategoriesRequest {
-  const controller = new AbortController();
-  const request: InFlightCategoriesRequest = {
-    controller,
-    subscribers: 0,
-    promise: apiRequest<CatalogCategoriesResponse>(
-      `/api/stores/${enc(slug)}/catalog/categories`,
-      { signal: controller.signal },
-    ).finally(() => {
-      // Do not let an older request remove a newer request for the same store.
-      if (inFlightCategories.get(cacheKey) === request) {
-        inFlightCategories.delete(cacheKey);
-      }
-    }),
-  };
-
-  return request;
-}
-
-/**
- * Coalesce only overlapping category reads for one normalized store slug.
- * This is not a response cache: every call after settlement makes a new
- * request, and each caller keeps an independent cancellation signal.
- */
-function getStoreCategories(slug: string, signal?: AbortSignal): Promise<CatalogCategoriesResponse> {
+  signal: AbortSignal | undefined,
+  createRequest: (transportSignal: AbortSignal) => Promise<T>,
+): Promise<T> {
   if (signal?.aborted) {
     return Promise.reject(new DOMException('The operation was aborted', 'AbortError'));
   }
 
-  const cacheKey = slug.trim().toLowerCase();
-  const existingRequest = inFlightCategories.get(cacheKey);
-  const sharedRequest = existingRequest ?? createStoreCategoriesRequest(slug, cacheKey);
-
-  if (!existingRequest) {
-    inFlightCategories.set(cacheKey, sharedRequest);
+  let sharedRequest = requests.get(cacheKey);
+  if (!sharedRequest) {
+    const controller = new AbortController();
+    sharedRequest = {
+      controller,
+      subscribers: 0,
+      promise: createRequest(controller.signal),
+    };
+    sharedRequest.promise = sharedRequest.promise.finally(() => {
+      // Do not let an older request remove a newer request for the same store.
+      if (requests.get(cacheKey) === sharedRequest) {
+        requests.delete(cacheKey);
+      }
+    });
+    requests.set(cacheKey, sharedRequest);
   }
 
   sharedRequest.subscribers += 1;
@@ -68,11 +56,11 @@ function getStoreCategories(slug: string, signal?: AbortSignal): Promise<Catalog
       if (!active) return;
       active = false;
       signal?.removeEventListener('abort', handleAbort);
-      sharedRequest.subscribers -= 1;
+      sharedRequest!.subscribers -= 1;
 
-      if (sharedRequest.subscribers === 0 && inFlightCategories.get(cacheKey) === sharedRequest) {
-        inFlightCategories.delete(cacheKey);
-        sharedRequest.controller.abort();
+      if (sharedRequest!.subscribers === 0 && requests.get(cacheKey) === sharedRequest) {
+        requests.delete(cacheKey);
+        sharedRequest!.controller.abort();
       }
     };
 
@@ -87,7 +75,7 @@ function getStoreCategories(slug: string, signal?: AbortSignal): Promise<Catalog
       return;
     }
 
-    sharedRequest.promise.then(
+    sharedRequest!.promise.then(
       value => {
         if (!active) return;
         release();
@@ -102,6 +90,10 @@ function getStoreCategories(slug: string, signal?: AbortSignal): Promise<Catalog
   });
 }
 
+function storeRequestKey(slug: string): string {
+  return slug.trim().toLowerCase();
+}
+
 export const storePublicApi = {
   getIdentity: (slug: string, signal?: AbortSignal) =>
     apiRequest<PublicStoreIdentityDto>(`/api/stores/${enc(slug)}`, { signal }),
@@ -109,7 +101,16 @@ export const storePublicApi = {
   getDeliveryZones: (slug: string, signal?: AbortSignal) =>
     apiRequest<PublicDeliveryZonesResponse>(`/api/stores/${enc(slug)}/delivery-zones`, { signal }),
 
-  getCategories: (slug: string, signal?: AbortSignal) => getStoreCategories(slug, signal),
+  getCategories: (slug: string, signal?: AbortSignal) =>
+    coalesceInFlightRequest(
+      inFlightCategories,
+      storeRequestKey(slug),
+      signal,
+      transportSignal => apiRequest<CatalogCategoriesResponse>(
+        `/api/stores/${enc(slug)}/catalog/categories`,
+        { signal: transportSignal },
+      ),
+    ),
 
   getProducts: (
     slug: string,
@@ -162,7 +163,15 @@ export const storePublicApi = {
   },
 
   getBrands: (slug: string, signal?: AbortSignal) =>
-    apiRequest<StoreBrandDto[]>(`/api/stores/${enc(slug)}/catalog/brands`, { signal }),
+    coalesceInFlightRequest(
+      inFlightBrands,
+      storeRequestKey(slug),
+      signal,
+      transportSignal => apiRequest<StoreBrandDto[]>(
+        `/api/stores/${enc(slug)}/catalog/brands`,
+        { signal: transportSignal },
+      ),
+    ),
 
   getCatalogFilters: (slug: string, categorySlug?: string, signal?: AbortSignal) => {
     const query = categorySlug ? `?categorySlug=${enc(categorySlug)}` : '';
