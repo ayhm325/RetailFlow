@@ -126,3 +126,37 @@ jobs:
 
       - name: Dependency Review
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+
+  security-gate:
+    name: RetailFlow Security Gate
+    if: always() && github.event_name == 'pull_request'
+    needs:
+      - secret-scan
+      - sbom
+      - web-sbom
+      - dependency-review
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Enforce security and supply-chain checks
+        env:
+          SECRET_SCAN: ${{ needs.secret-scan.result }}
+          DOTNET_SBOM: ${{ needs.sbom.result }}
+          WEB_AUDIT_SBOM: ${{ needs.web-sbom.result }}
+          DEPENDENCY_REVIEW: ${{ needs.dependency-review.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for name in SECRET_SCAN DOTNET_SBOM WEB_AUDIT_SBOM DEPENDENCY_REVIEW; do
+            result="${!name}"
+            printf '%s: %s\n' "$name" "$result"
+            if [[ "$result" != "success" ]]; then
+              failed=1
+            fi
+          done
+          if [[ "$failed" -ne 0 ]]; then
+            echo "::error::One or more RetailFlow security checks did not succeed."
+            exit 1
+          fi
+          echo "All RetailFlow security and supply-chain checks completed successfully."
