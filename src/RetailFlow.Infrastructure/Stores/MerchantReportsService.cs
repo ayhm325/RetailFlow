@@ -29,7 +29,8 @@ public sealed class MerchantReportsService : IMerchantReportsService
             await LoadStoreContextAndResolveRangeAsync(storeId, query, cancellationToken);
 
         var queryStartUtc = comparePrevious ? range.PreviousStartUtc : range.StartUtc;
-        var confirmedOrders = await _dbContext.Orders
+        var sqlTimeZoneId = ResolveSqlServerTimeZoneId(timeZone);
+        var confirmedDailyRows = await _dbContext.Orders
             .AsNoTracking()
             .Where(o => o.StoreId == storeId
                         && o.CreatedAtUtc >= queryStartUtc
@@ -37,11 +38,19 @@ public sealed class MerchantReportsService : IMerchantReportsService
                         && (o.OrderStatus == OrderStatus.Confirmed || o.OrderStatus == OrderStatus.Completed))
             .Select(o => new
             {
-                o.Id,
-                o.CreatedAtUtc,
+                LocalDate = EF.Functions.AtTimeZone(o.CreatedAtUtc, sqlTimeZoneId).Date,
                 ProductSales = o.Items.Sum(i => i.UnitPrice * i.Quantity),
                 Units = o.Items.Sum(i => i.Quantity)
             })
+            .GroupBy(row => row.LocalDate)
+            .Select(group => new
+            {
+                LocalDate = group.Key,
+                ProductSales = group.Sum(row => row.ProductSales),
+                Units = group.Sum(row => row.Units),
+                Orders = group.Count()
+            })
+            .OrderBy(row => row.LocalDate)
             .ToListAsync(cancellationToken);
 
         decimal currentSales = 0m;
@@ -57,24 +66,29 @@ public sealed class MerchantReportsService : IMerchantReportsService
             dailyMap[d] = (0m, 0, 0);
         }
 
-        foreach (var row in confirmedOrders)
+        foreach (var row in confirmedDailyRows)
         {
-            if (row.CreatedAtUtc >= range.StartUtc)
+            var localDate = DateOnly.FromDateTime(row.LocalDate);
+            if (localDate >= range.FromDate && localDate <= range.ToDate)
             {
                 currentSales += row.ProductSales;
-                currentOrdersCount++;
+                currentOrdersCount += row.Orders;
                 currentUnits += row.Units;
 
-                var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(row.CreatedAtUtc, timeZone).DateTime);
                 if (dailyMap.TryGetValue(localDate, out var cur))
                 {
-                    dailyMap[localDate] = (cur.Sales + row.ProductSales, cur.Orders + 1, cur.Units + row.Units);
+                    dailyMap[localDate] = (
+                        cur.Sales + row.ProductSales,
+                        cur.Orders + row.Orders,
+                        cur.Units + row.Units);
                 }
             }
-            else if (comparePrevious)
+            else if (comparePrevious
+                     && localDate >= range.PreviousFromDate
+                     && localDate <= range.PreviousToDate)
             {
                 prevSales += row.ProductSales;
-                prevOrdersCount++;
+                prevOrdersCount += row.Orders;
                 prevUnits += row.Units;
             }
         }
@@ -371,6 +385,13 @@ public sealed class MerchantReportsService : IMerchantReportsService
             snapshot,
             movementSummary,
             topAttention);
+    }
+
+    private static string ResolveSqlServerTimeZoneId(TimeZoneInfo timeZone)
+    {
+        return TimeZoneInfo.TryConvertIanaIdToWindowsId(timeZone.Id, out var windowsId)
+            ? windowsId
+            : timeZone.Id;
     }
 
     private sealed record ResolvedReportRange(
