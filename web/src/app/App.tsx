@@ -3,9 +3,9 @@ import { AppRole } from '@/api/contracts';
 import { AppHeader } from '@/app/components/AppHeader';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
+import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
 import { SessionRecoveryBanner } from '@/components/shared/SessionRecoveryBanner';
 import { StoreFooter } from '@/components/shared/StoreFooter';
-import { StorefrontAtmosphere } from '@/features/storefront';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -55,6 +55,9 @@ const StoreCommercePages = lazy(() =>
 const ProductDetailsPage = lazy(() =>
   import('@/features/storefront/pages/ProductDetailsPage').then(m => ({ default: m.ProductDetailsPage }))
 );
+const StorefrontAtmosphere = lazy(() =>
+  import('@/features/storefront/components/StorefrontAtmosphere').then(m => ({ default: m.StorefrontAtmosphere }))
+);
 
 function AppShell() {
   const { isAr } = useAppPreferences();
@@ -100,7 +103,13 @@ function AppShell() {
       <a className="rf-skip-link" href="#main-content">
         {isAr ? 'تجاوز إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
-      {isStoreCustomerRoute && <StorefrontAtmosphere />}
+      {isStoreCustomerRoute && (
+        <OptionalVisualEffectBoundary>
+          <Suspense fallback={null}>
+            <StorefrontAtmosphere />
+          </Suspense>
+        </OptionalVisualEffectBoundary>
+      )}
       <AppHeader
         key={`header:${activeSlug ?? 'global'}`}
         slug={activeSlug ?? undefined}

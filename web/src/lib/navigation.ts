@@ -1,9 +1,6 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
 
-/** Returns true only for in-app absolute paths (never protocol-relative URLs). */
-export function isSafeLocalPath(target: string): boolean {
-  return target.startsWith('/') && !target.startsWith('//');
-}
+export { isSameOriginPath as isSafeLocalPath } from './url-safety';
 
 /** Determines whether an anchor click can be intercepted by the SPA router. */
 export function shouldHandleSpaNavigation(event: ReactMouseEvent<HTMLElement>): boolean {
