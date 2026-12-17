@@ -1,14 +1,25 @@
-# خطة التقييم الأمني والمعالجة — RetailFlow
-
 **Document ID:** SEC-BASELINE-2026-12  
-**Version:** 1.2 (Reconciled 2026-12-16 — Stage 1 Remediation)  
-**Assessment date:** 2026-12-09 (updated 2026-12-16 for `WP-SEC-01..03` on `feature/security-stage-1`)  
-**Repository baseline:** `main` @ `ef9e744603e8e39039f4e843d1f82bc40937adf8` + `feature/security-stage-1` (`2026-12-16`)  
+**Version:** 1.3 (Execution update 2026-12-18 — Redis TLS/ACL, SIEM pipeline, supply-chain and browser CI gates)  
+**Assessment date:** 2026-12-09 (reconciled 2026-12-18 on `security/production-security-hardening-2026-12`)  
+**Repository baseline:** inspected `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`; current implementation branch `security/production-security-hardening-2026-12`  
 **Runtime:** .NET 10 / ASP.NET Core 10 / EF Core 10 / SQL Server 2022 / React + TypeScript  
 **Approved security objective:** OWASP ASVS 5.0.0 Level 2، مع ضوابط Level 3 مختارة ومبررة بنموذج التهديد.  
 **Status:** Engineering assessment and remediation plan — not a penetration-test certificate, legal opinion, or ASVS compliance declaration.
 
 > **قاعدة الاستخدام:** هذا هو سجل التخطيط الأمني المرجعي للحالة التي تمت مراجعتها على main في التاريخ أعلاه. لا يعني أن كل نتيجة ثغرة مستغلة. كل بند يحدد نوع الدليل: نقص في الكود، أو نقص تحقق، أو اعتماد تشغيلي، أو تحسين. لا يُغلق أي بند لمجرد إضافة كود؛ الإغلاق يحتاج اختبارًا مناسبًا ودليلًا على البيئة التي ينطبق عليها الضابط.
+
+## Current execution addendum — 2026-12-18
+
+The active implementation work is recorded in [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md). This addendum supersedes prior stale workflow/Redis/OTLP findings where explicitly stated; it does not supersede historical ASVS counts or claim a new ASVS audit.
+
+- Redis TLS, named ACL identity and password are now required by non-Development startup validation; Production Compose requires an external managed Redis endpoint.
+- OTLP log export is configured for the security audit category only; actual SIEM delivery remains unverified.
+- A new active supply-chain workflow identity replaced the disabled workflow identity. Run `50159343200` succeeded for Gitleaks, .NET/Web SBOM and npm audit on `25a4a1f`; latest-head verification remains pending.
+- Browser E2E is now a required CI job and is provisioned with an ephemeral TLS + ACL Redis service while the Product Host remains in Production mode.
+- `SEC-007` and `SEC-009` were reconciled as existing code/test controls, not open code gaps.
+- Branch protection settings, CodeQL Default Setup language selection, real SIEM delivery, managed Redis provisioning, production certificates, SQL and restore drills, independent ASVS review, and legal review remain open.
+
+**Current decision remains `Not Ready for Production`.**
 
 ## 1. الملخص التنفيذي
 
