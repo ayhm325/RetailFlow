@@ -56,10 +56,14 @@ The first end-to-end CI attempt exposed real setup gaps rather than being declar
 |---|---|---|
 | `50155993365` RetailFlow CI | Failure | Redis plaintext test fixtures conflicted with new Production TLS guard; Production Playwright host could not start |
 | `50155993364` Security and Supply Chain | Failure | CodeQL advanced SARIF upload conflicted with GitHub Default Setup; Web SBOM validation failed |
-| `50159343200` RetailFlow CI | In progress at record creation | Includes TLS/ACL Redis E2E and required Playwright |
-| `50159343277` Security and Supply Chain | In progress at record creation | Includes the corrected Web SBOM structure check and no duplicate CodeQL SARIF upload |
+| `50159343200` Security and Supply Chain | **Success** on `25a4a1fb5c9f2d1bb65d7bcd06e9a3c33559a6cc` | Gitleaks, .NET SBOM, `npm audit`, Web SBOM generation and structure validation passed; Dependency Review was skipped because this was a push. |
+| `50159343277` RetailFlow CI | **Cancelled** | A newer push superseded this run before completion. |
+| `50159791208` Security and Supply Chain | **Success** on `f2f9507293cb31bb93a689ce8f4abbc827db9cb8` | Current-head Gitleaks, .NET/Web SBOM, npm audit and Dependency Review (on PR) passed. |
+| `50159791106` RetailFlow CI | **In progress** on `f2f9507293cb31bb93a689ce8f4abbc827db9cb8` | .NET build, SQL/Redis integration, Frontend quality gates and mandatory Playwright E2E were still running when this record was refreshed. |
+| `50160010533` Security and Supply Chain (PR #60) | **In progress** | On PR event: Gitleaks, npm audit, Web SBOM and Dependency Review had passed; .NET SBOM was still running. |
+| `50160010658` RetailFlow CI (PR #60) | **In progress** | PR-triggered CI; full result was not yet available. |
 
-Do not treat the later runs as passed until GitHub reports `completed / success` for the final commit. Cancelled runs caused by newer pushes are not successful evidence.
+Do not treat an in-progress run as passed. Cancelled runs caused by newer pushes are not successful evidence. The successful security run on `f2f9507` does not replace the still-running RetailFlow CI result.
 
 ## 3. Operational and governance gates still open
 
