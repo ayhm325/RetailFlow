@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { storePublicApi } from './store-public.api';
+
+function jsonResponse(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+describe('storePublicApi.getCategories in-flight request coalescing', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('shares an active request per store while allowing one consumer to abort independently', async () => {
+    const pending = deferred<Response>();
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => pending.promise)
+      .mockImplementation(() => Promise.resolve(jsonResponse({ categories: [] })));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+    const firstRequest = storePublicApi.getCategories('cedar', firstController.signal);
+    const secondRequest = storePublicApi.getCategories('cedar', secondController.signal);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const transportSignal = (fetchMock.mock.calls[0]?.[1] as RequestInit).signal;
+    firstController.abort();
+
+    await expect(firstRequest).rejects.toMatchObject({ name: 'AbortError' });
+    expect(transportSignal?.aborted).toBe(false);
+
+    pending.resolve(jsonResponse({
+      categories: [{ id: 'cat-1', name: 'Coffee', slug: 'coffee', sortOrder: 1 }],
+    }));
+    await expect(secondRequest).resolves.toMatchObject({
+      categories: [{ id: 'cat-1', name: 'Coffee', slug: 'coffee', sortOrder: 1 }],
+    });
+
+    // Only the in-flight request is shared. A later call fetches fresh data.
+    await expect(storePublicApi.getCategories('cedar')).resolves.toEqual({ categories: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps different store slugs isolated and does not coalesce their requests', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      const slug = path.includes('/stores/cedar/') ? 'cedar' : 'dune';
+      return jsonResponse({
+        categories: [{ id: `${slug}-category`, name: slug, slug, sortOrder: 1 }],
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const [cedar, dune] = await Promise.all([
+      storePublicApi.getCategories('cedar'),
+      storePublicApi.getCategories('dune'),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(cedar.categories[0]?.slug).toBe('cedar');
+    expect(dune.categories[0]?.slug).toBe('dune');
+  });
+
+  it('aborts the shared transport when its only consumer unsubscribes', async () => {
+    const pending = deferred<Response>();
+    const fetchMock = vi.fn(() => pending.promise);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const controller = new AbortController();
+    const request = storePublicApi.getCategories('cedar', controller.signal);
+    const transportSignal = (fetchMock.mock.calls[0]?.[1] as RequestInit).signal;
+
+    controller.abort();
+
+    await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    expect(transportSignal?.aborted).toBe(true);
+  });
+});
