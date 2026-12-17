@@ -5,7 +5,7 @@ CONTAINER_NAME="${1:?Container name is required}"
 REDIS_IMAGE="${2:?Immutable Redis image is required}"
 CERT_DIR="${RUNNER_TEMP:-/tmp}/retailflow-e2e-redis-tls"
 REDIS_USER="retailflow-e2e"
-REDIS_PASSWORD="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 40)"
+REDIS_PASSWORD="$(openssl rand -hex 32)"
 
 if [[ ! "$REDIS_IMAGE" =~ ^ghcr\.io/ayhm325/retailflow-ci-redis@sha256:[a-f0-9]{64}$ ]]; then
   echo "::error::Redis image must be the immutable approved GHCR digest."
