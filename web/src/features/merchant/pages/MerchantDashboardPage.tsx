@@ -420,8 +420,8 @@ export function MerchantDashboardPage({
       />
 
       <main className="rf-merchant-main relative z-10 min-w-0 flex-1 space-y-5">
-        <div className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-[var(--radius-card)] border border-border bg-card/90 px-4 py-2.5">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card/90 px-4 py-2.5">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[var(--radius-card)]">
           <Silk
             color="#183D2E"
             sheenColor="#35B985"

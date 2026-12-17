@@ -1157,5 +1157,61 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       );
       expect(screen.getByText('Merchant section not found')).toBeInTheDocument();
     });
+
+    it('opens the notification bell popover without clipping it inside the header bar', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes('/merchant/notifications/unread-count')) {
+            return jsonResponse({ unreadCount: 1 });
+          }
+          if (url.includes('/merchant/notifications')) {
+            return jsonResponse({
+              items: [
+                {
+                  id: 'notif-1',
+                  eventType: 'OrderPlaced',
+                  severity: 'Info',
+                  isRead: false,
+                  createdAtUtc: new Date().toISOString(),
+                  readAtUtc: null,
+                  payload: { orderNumber: 'RF-2026-2001' },
+                },
+              ],
+              totalCount: 1,
+              unreadCount: 1,
+              page: 1,
+              pageSize: 8,
+              totalPages: 1,
+            });
+          }
+          return jsonResponse({ items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 });
+        })
+      );
+
+      render(
+        <AppPreferencesProvider>
+          <MerchantDashboardPage
+            slug="cedar"
+            section="categories"
+            store={demoStore}
+            user={merchantUser}
+            onNavigate={vi.fn()}
+          />
+        </AppPreferencesProvider>
+      );
+
+      const bellTrigger = await screen.findByRole('button', { name: /الإشعارات/ });
+      const headerBar = screen.getByRole('navigation', { name: 'مسار التنقل' }).parentElement;
+      expect(headerBar).not.toBeNull();
+      expect(headerBar?.className).not.toContain('overflow-hidden');
+
+      fireEvent.click(bellTrigger);
+
+      const dialog = await screen.findByRole('dialog', { name: 'معاينة الإشعارات' });
+      expect(dialog).toBeInTheDocument();
+      expect(bellTrigger).toHaveAttribute('aria-expanded', 'true');
+    });
   });
 });
