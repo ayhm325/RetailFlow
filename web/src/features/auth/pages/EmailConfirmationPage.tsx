@@ -5,6 +5,7 @@ import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 
 type EmailConfirmationProps =
   | { scope: 'store'; slug: string; onNavigate: (to: string) => void }
@@ -12,6 +13,7 @@ type EmailConfirmationProps =
 
 export function EmailConfirmationPage(props: EmailConfirmationProps) {
   const { isAr } = useAppPreferences();
+  usePlatformConsoleTheme();
   const [params, setParams] = useState(() => {
     const sp = new URLSearchParams(window.location.search);
     return {
@@ -60,14 +62,17 @@ export function EmailConfirmationPage(props: EmailConfirmationProps) {
 
   return (
     <main className="rf-viewport-centered-page mx-auto flex max-w-md items-center justify-center p-4 sm:p-6">
-      <Card className="w-full overflow-hidden pt-0">
-        <CardHeader className="bg-[var(--sidebar-bg)] py-5 text-[var(--sidebar-fg)]">
-          <CardTitle className="text-[var(--sidebar-fg)]">
+      <Card className="w-full overflow-hidden pt-0 shadow-[var(--shadow-raised)]">
+        <CardHeader className="rf-admin-hero rounded-none border-0 border-b border-white/10 py-6">
+          <span className="rf-admin-hero__eyebrow text-[11px] font-semibold tracking-wider uppercase">
+            {props.scope === 'store' ? <bdi dir="ltr">{props.slug}</bdi> : 'RetailFlow Console'}
+          </span>
+          <CardTitle className="text-xl text-white">
             {isAr ? 'تأكيد البريد الإلكتروني' : 'Confirm Email Address'}
           </CardTitle>
-          <CardDescription className="text-[var(--sidebar-muted)]">
+          <CardDescription className="rf-admin-hero__muted">
             {props.scope === 'store' ? (
-              <bdi dir="ltr">{props.slug}</bdi>
+              isAr ? 'تأكيد حساب المتجر' : 'Store Account Verification'
             ) : isAr ? (
               'حساب إدارة المنصة'
             ) : (

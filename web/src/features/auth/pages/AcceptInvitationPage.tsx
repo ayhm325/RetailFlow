@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 
 interface AcceptInvitationPageProps {
   slug: string;
@@ -29,6 +30,7 @@ function readTokenFromHash(): string {
 
 export function AcceptInvitationPage({ slug, onNavigate }: AcceptInvitationPageProps) {
   const { isAr } = useAppPreferences();
+  usePlatformConsoleTheme();
   const [token, setToken] = useState<string>(() => readTokenFromHash());
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
@@ -87,25 +89,25 @@ export function AcceptInvitationPage({ slug, onNavigate }: AcceptInvitationPageP
   };
 
   return (
-    <main className="mx-auto max-w-lg px-4 py-10">
-      <Card>
-        <CardHeader>
+    <main className="mx-auto flex min-h-[calc(100vh-88px)] max-w-lg items-center justify-center px-4 py-10">
+      <Card className="w-full overflow-hidden pt-0 shadow-[var(--shadow-raised)]">
+        <CardHeader className="rf-admin-hero rounded-none border-0 border-b border-white/10 py-6">
           <div className="flex items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <KeyRound className="size-4 text-primary" aria-hidden="true" />
+            <CardTitle className="flex items-center gap-2 text-lg text-white">
+              <KeyRound className="size-4 text-[#8ff0e3]" aria-hidden="true" />
               <span>{isAr ? 'قبول دعوة مالك المتجر' : 'Accept Merchant Owner Invitation'}</span>
             </CardTitle>
-            <Badge variant="outline">
+            <Badge variant="outline" className="rf-admin-hero__chip">
               <bdi dir="ltr">{slug}</bdi>
             </Badge>
           </div>
-          <CardDescription>
+          <CardDescription className="rf-admin-hero__muted">
             {isAr
               ? 'عيّن اسم العرض وكلمة المرور الخاصة بك لتفعيل حساب التاجر المرتبط بهذا المتجر فقط.'
               : 'Set your display name and password to activate your store-scoped Merchant Owner account.'}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 pt-5">
           <ApiErrorBanner error={error} />
 
           {acceptedUser ? (
