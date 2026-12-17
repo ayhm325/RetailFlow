@@ -263,16 +263,18 @@ public sealed class ReportsAndCatalogProductivityTests : IClassFixture<CatalogSq
                     BulkCatalogStateTarget.Publish,
                     [
                         new BulkCatalogProductItemCommand(pDraft.Id, Convert.ToBase64String(pDraft.RowVersion)),
+                        new BulkCatalogProductItemCommand(pDraft.Id, Convert.ToBase64String(pDraft.RowVersion)),
                         new BulkCatalogProductItemCommand(pStale.Id, "stale-etag"),
                         new BulkCatalogProductItemCommand(pOtherStore.Id, Convert.ToBase64String(pOtherStore.RowVersion))
                     ]),
                 CancellationToken.None);
 
             Assert.Equal(1, bulkRes.SucceededCount);
-            Assert.Equal(2, bulkRes.FailedCount);
+            Assert.Equal(3, bulkRes.FailedCount);
             Assert.Equal(BulkCatalogItemOutcomeStatus.Succeeded, bulkRes.Results[0].Status);
             Assert.Equal(BulkCatalogItemOutcomeStatus.Conflict412, bulkRes.Results[1].Status);
-            Assert.Equal(BulkCatalogItemOutcomeStatus.NotFound, bulkRes.Results[2].Status);
+            Assert.Equal(BulkCatalogItemOutcomeStatus.Conflict412, bulkRes.Results[2].Status);
+            Assert.Equal(BulkCatalogItemOutcomeStatus.NotFound, bulkRes.Results[3].Status);
             Assert.Equal(1, counter.ProductSelectCommands);
 
             // 2. CSV Export: UTF-8 BOM + OWASP formula neutralization + tenant isolation
