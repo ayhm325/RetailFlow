@@ -161,7 +161,24 @@ Each approved line previously awaited its own store-scoped `InventoryItems` look
 
 **Regression:** `StockCount_Reconciliation_Batches_InventoryReads_ForMultipleApprovedLines` creates and physically submits three count lines, then uses an EF Core command interceptor during reconciliation and asserts one reader SELECT from `InventoryItems`, plus all three final balances and three traceable ledger adjustments.
 
-## 10. Additional source-level candidates — not changed without workload evidence
+## 10. PERF-09 — Public catalog random-sort pagination
+
+**Finding:** The random-sort path loaded every matching product ID into application memory, shuffled that full list, selected the requested page, and issued another query to retrieve page summaries. The storefront sends a stable `Seed` for paginated random browsing, so replacing this with a per-request random function would break page consistency.
+
+**Source:** `src/RetailFlow.Infrastructure/Catalog/PublicCatalogQueryService.cs`, `GetProductsAsync`.
+
+**Implementation:**
+
+- Map EF Core to SQL Server's built-in `CHECKSUM(ProductId, Seed)` using `HasDbFunction`.
+- Sort by that seeded key in SQL and use `ProductId` as a deterministic tie-breaker because checksum collisions are possible.
+- Apply `Skip/Take` and the existing summary projection in the same page query.
+- Preserve `TotalCount`, page numbering, all filters, tenant scoping, and the client-supplied seed. When a seed is absent, generate one for that request as before.
+
+This changes the normal random-sort path from transferring all matching IDs and then fetching summaries to a bounded page-result transfer. SQL Server still evaluates a sort over the matching rows; actual CPU/plan impact must be assessed on representative cardinalities.
+
+**Regression:** `RandomCatalogSort_UsesSeededSqlPaging_AndIsStableAcrossPages` seeds 24 products, requests two pages and repeats page one with the same seed, asserts repeatability and no overlap between pages, and verifies one SQL `CHECKSUM` + `OFFSET` page command per request.
+
+## 11. Additional source-level candidates — not changed without workload evidence
 
 These are not currently labelled as confirmed bottlenecks.
 
@@ -174,7 +191,7 @@ These are not currently labelled as confirmed bottlenecks.
 | P2 | `StockCountService` | Reconciliation previously read one inventory row per approved count line; the batch read is now implemented on PERF-03 and awaits SQL regression validation. | Validate mixed simple/variant sessions and active-lease/concurrency regressions in SQL integration. |
 | P2 | Notification outbox race recovery | Normal path is batched; rare concurrent unique-key races retain a per-recipient retry guard. | Measure race frequency and contention before making race handling more complex. |
 
-## 11. Measurement and database tuning rules
+## 12. Measurement and database tuning rules
 
 - Use EF Core command interception/logging to observe command count and duration in controlled tests.
 - Use SQL Server Query Store for frequent/resource-intensive query identification, plan history, runtime statistics, and wait categories.
@@ -187,13 +204,15 @@ These are not currently labelled as confirmed bottlenecks.
 
 **Governance:** This workstream contributes to the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does **not** close GAP-018. Representative k6/load execution, Query Store baselines, actual execution plans, pagination-scale checks, and production-like P95/P99 latency measurements remain open until an authorized staging environment and representative dataset are available.
 
-## 12. Official references
+## 13. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projection, bounded result sets, pagination, and related-data loading.
 - Microsoft Learn — [EF Core Interceptors](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and diagnostics.
 - Microsoft Learn — [SQL Server function mappings (EF Core)](https://learn.microsoft.com/en-us/ef/core/providers/sql-server/functions): `EF.Functions.AtTimeZone` translation.
 - Microsoft Learn — [AT TIME ZONE (Transact-SQL)](https://learn.microsoft.com/en-us/sql/t-sql/queries/at-time-zone-transact-sql?view=sql-server-ver17): timezone conversion and daylight-saving behavior.
 - Microsoft Learn — [Advanced Performance Topics (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/advanced-performance-topics): context pooling, compiled queries, and performance techniques that should be measured before use.
+- Microsoft Learn — [User-defined function mapping (EF Core)](https://learn.microsoft.com/en-us/ef/core/querying/user-defined-function-mapping): mapping SQL Server built-in functions through EF Core model configuration.
+- Microsoft Learn — [CHECKSUM (Transact-SQL)](https://learn.microsoft.com/en-us/sql/t-sql/functions/checksum-transact-sql?view=sql-server-ver17): checksum ordering and collisions; the implementation uses a unique secondary key for total ordering.
 - Microsoft Learn — [Monitor Performance by Using the Query Store](https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store?view=sql-server-ver17): plan history and workload runtime statistics.
 - Microsoft Learn — [Index Architecture and Design Guide (SQL Server)](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-index-design-guide): balancing query performance with write and storage costs.
 - Microsoft Learn — [ASP.NET Core Best Practices](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/best-practices?view=aspnetcore-10.0): async I/O and avoiding blocking/thread-pool starvation.
