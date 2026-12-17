@@ -128,7 +128,22 @@ The worker first loaded active MerchantOwner recipients. The old implementation 
 
 **Regression:** The SQL integration test extends the existing bulk-state partial-success scenario with a duplicate product using the original version. It asserts one Product SELECT for the batch, one success, and conflicts for the repeated/stale items, while keeping cross-store IDs NotFound.
 
-## 8. Additional source-level candidates — not changed without workload evidence
+## 8. PERF-07 — Public catalog filter facet aggregate queries
+
+**Finding:** `GetFilterFacetsAsync` used separate Min, Max, InStock, and Total commands. These were a fixed query count, not N+1.
+
+**Source:** `src/RetailFlow.Infrastructure/Catalog/PublicCatalogQueryService.cs`.
+
+**Implementation:**
+
+- Combine simple-product prices and active variant prices, then compute Min/Max in one grouped SQL query keyed by StoreId.
+- Compute Total/InStock counts in one grouped SQL query keyed by StoreId.
+- Preserve the current variant-effective-price rules, active-variant filter, simple-product inventory predicate, store visibility, and category filter.
+- Keep manufacturer and five specification facets in their existing bounded queries; do not combine them by materializing an unbounded value set or changing their top-40 semantics.
+
+**Regression:** `CatalogFilterFacets_CombinesPriceAndStockAggregates_IntoTwoReads` asserts Min/Max/InStock/OutOfStock semantics and instruments the Product read commands (two aggregate commands plus the existing manufacturer/specification facet commands).
+
+## 9. Additional source-level candidates — not changed without workload evidence
 
 These are not currently labelled as confirmed bottlenecks.
 
@@ -140,7 +155,7 @@ These are not currently labelled as confirmed bottlenecks.
 | P2 | `CustomerSavedProductService.LoadVisibleCategoryIdsAsync` | Materializes store category nodes and evaluates ancestry in memory. | Measure real category cardinality/depth and cycle frequency before considering recursive SQL or a safe hierarchy cache. |
 | P2 | Notification outbox race recovery | Normal path is batched; rare concurrent unique-key races retain a per-recipient retry guard. | Measure race frequency and contention before making race handling more complex. |
 
-## 9. Measurement and database tuning rules
+## 10. Measurement and database tuning rules
 
 - Use EF Core command interception/logging to observe command count and duration in controlled tests.
 - Use SQL Server Query Store for frequent/resource-intensive query identification, plan history, runtime statistics, and wait categories.
@@ -148,11 +163,12 @@ These are not currently labelled as confirmed bottlenecks.
 - Do not add speculative or duplicate indexes. Indexes consume storage and impose write-maintenance cost.
 - Compare representative small, medium, and large tenant datasets. A query-count improvement alone does not prove lower CPU, logical reads, memory allocations, or end-to-end latency.
 - Keep public catalog caching and tenant-specific response caching behind explicit cache-key, invalidation, authorization, and data-isolation design; no speculative cache was introduced.
+- The existing k6 script now rotates through public store identity, delivery zones, categories, brands, filters, paged products, and optionally a supplied published product ID while retaining two requests per iteration. k6 execution itself still requires a controlled staging/local environment.
 - React application pages already use route-level `lazy()`/Suspense and request hooks already use `AbortController`; no duplicate lazy-loading or cancellation layer was added.
 
 **Governance:** This workstream contributes to the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does **not** close GAP-018. Representative k6/load execution, Query Store baselines, actual execution plans, pagination-scale checks, and production-like P95/P99 latency measurements remain open until an authorized staging environment and representative dataset are available.
 
-## 10. Official references
+## 11. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projection, bounded result sets, pagination, and related-data loading.
 - Microsoft Learn — [EF Core Interceptors](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and diagnostics.
