@@ -161,6 +161,8 @@ public interface IMerchantCatalogService
     Task<string?> PublishProductAsync(Guid storeId, Guid productId, IfMatchPrecondition ifMatch, CancellationToken cancellationToken);
     Task<string?> MoveProductToDraftAsync(Guid storeId, Guid productId, IfMatchPrecondition ifMatch, CancellationToken cancellationToken);
     Task<string?> ArchiveProductAsync(Guid storeId, Guid productId, IfMatchPrecondition ifMatch, CancellationToken cancellationToken);
+    Task<BulkCatalogStateResponse> BulkUpdateProductStateAsync(Guid storeId, BulkCatalogStateCommand command, CancellationToken cancellationToken);
+    Task<byte[]> ExportProductsCsvAsync(Guid storeId, MerchantProductFilter filter, CancellationToken cancellationToken);
     Task<string?> SetInventoryOnHandAsync(Guid storeId, Guid productId, int onHand, IfMatchPrecondition ifMatch, CancellationToken cancellationToken, Guid? actorUserId = null, string? note = null);
     Task<MerchantProductDto?> SaveProductVariantsAsync(Guid storeId, Guid productId, SaveProductVariantsCommand command, IfMatchPrecondition ifMatch, CancellationToken cancellationToken, Guid? actorUserId = null);
     Task<string?> SetVariantInventoryOnHandAsync(Guid storeId, Guid productId, Guid variantId, int onHand, IfMatchPrecondition ifMatch, CancellationToken cancellationToken, Guid? actorUserId = null, string? note = null);
@@ -169,3 +171,35 @@ public interface IMerchantCatalogService
     Task<bool> RemoveProductImageAsync(Guid storeId, Guid productId, Guid imageId, CancellationToken cancellationToken);
     Task<MerchantPagedInventoryMovementsDto> GetInventoryMovementsAsync(Guid storeId, MerchantInventoryMovementFilter filter, int page, int pageSize, CancellationToken cancellationToken);
 }
+
+public enum BulkCatalogStateTarget
+{
+    Publish = 1,
+    Draft = 2,
+    Archive = 3
+}
+
+public sealed record BulkCatalogProductItemCommand(Guid ProductId, string ExpectedVersion);
+
+public sealed record BulkCatalogStateCommand(
+    BulkCatalogStateTarget TargetState,
+    IReadOnlyList<BulkCatalogProductItemCommand> Items);
+
+public enum BulkCatalogItemOutcomeStatus
+{
+    Succeeded = 1,
+    NotFound = 2,
+    Conflict412 = 3,
+    InvalidTransition = 4
+}
+
+public sealed record BulkCatalogItemResultDto(
+    Guid ProductId,
+    BulkCatalogItemOutcomeStatus Status,
+    string? NewVersion,
+    string? ErrorMessage);
+
+public sealed record BulkCatalogStateResponse(
+    int SucceededCount,
+    int FailedCount,
+    IReadOnlyList<BulkCatalogItemResultDto> Results);

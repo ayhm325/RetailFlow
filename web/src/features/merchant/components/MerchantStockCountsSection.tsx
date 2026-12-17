@@ -1,0 +1,602 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ClipboardList, Lock, PlusCircle, RefreshCw, ShieldCheck, Unlock } from 'lucide-react';
+import type { ApiError } from '@/api/client';
+import {
+  StockCountLineStatus,
+  StockCountStatus,
+  VarianceReasonCode,
+  type StockCountLineDto,
+  type StockCountSessionDto,
+} from '@/api/contracts';
+import { merchantApi } from '@/api/endpoints';
+import Stepper, { Step } from '@/components/Stepper';
+import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { useAppPreferences } from '@/lib/app-preferences';
+import { isAbortError, toApiError } from './merchant-labels';
+import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
+import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
+
+interface MerchantStockCountsSectionProps {
+  slug: string;
+}
+
+export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionProps) {
+  const { isAr, locale } = useAppPreferences();
+  const [sessions, setSessions] = useState<StockCountSessionDto[]>([]);
+  const [activeSession, setActiveSession] = useState<StockCountSessionDto | null>(null);
+  const [countInputs, setCountInputs] = useState<Record<string, string>>({});
+  const [reasonInputs, setReasonInputs] = useState<Record<string, VarianceReasonCode>>({});
+  const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
+  const [rejectLines, setRejectLines] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  const syncLineInputs = (session: StockCountSessionDto) => {
+    const initCounts: Record<string, string> = {};
+    const initReasons: Record<string, VarianceReasonCode> = {};
+    const initNotes: Record<string, string> = {};
+    session.lines.forEach(l => {
+      initCounts[l.id] = String(l.countedOnHand ?? l.observedOnHand ?? l.snapshotOnHand);
+      if (l.varianceReasonCode !== undefined && l.varianceReasonCode !== null) {
+        initReasons[l.id] = l.varianceReasonCode;
+      }
+      if (l.decisionNote) {
+        initNotes[l.id] = l.decisionNote;
+      }
+    });
+    setCountInputs(initCounts);
+    setReasonInputs(initReasons);
+    setNoteInputs(initNotes);
+    setRejectLines({});
+  };
+
+  const loadSessions = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await merchantApi.getStockCounts(slug, 1, 20, signal);
+        if (!signal?.aborted) {
+          setSessions(res.items);
+          setActiveSession(prev =>
+            prev ? res.items.find(s => s.id === prev.id) ?? res.items[0] ?? null : res.items[0] ?? null
+          );
+        }
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) return;
+        setError(toApiError(err, 'Failed to load stock counts'));
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [slug]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (!controller.signal.aborted) return loadSessions(controller.signal);
+      return undefined;
+    });
+    return () => controller.abort();
+  }, [loadSessions]);
+
+  const handleCreate = async (afterInventoryItemId?: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await merchantApi.createStockCount(slug, {
+        afterInventoryItemId: afterInventoryItemId ?? undefined,
+      });
+      await loadSessions();
+      setActiveSession(created);
+      syncLineInputs(created);
+    } catch (err) {
+      setError(toApiError(err, 'Failed to create stock count session'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBeginLine = async (line: StockCountLineDto) => {
+    if (!activeSession) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await merchantApi.beginStockCountLine(
+        slug,
+        activeSession.id,
+        line.id,
+        activeSession.version
+      );
+      setActiveSession(updated);
+      const updatedLine = updated.lines.find(l => l.id === line.id);
+      if (updatedLine) {
+        setCountInputs(prev => ({
+          ...prev,
+          [line.id]: String(updatedLine.observedOnHand ?? updatedLine.snapshotOnHand),
+        }));
+      }
+      await loadSessions();
+    } catch (err) {
+      setError(toApiError(err, 'Failed to acquire physical count lock'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRenewLine = async (lineId: string) => {
+    if (!activeSession) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await merchantApi.renewStockCountLine(
+        slug,
+        activeSession.id,
+        lineId,
+        activeSession.version
+      );
+      setActiveSession(updated);
+      await loadSessions();
+    } catch (err) {
+      setError(toApiError(err, 'Failed to renew count lock'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancelLineLock = async (lineId: string) => {
+    if (!activeSession) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await merchantApi.cancelStockCountLine(
+        slug,
+        activeSession.id,
+        lineId,
+        activeSession.version
+      );
+      setActiveSession(updated);
+      await loadSessions();
+    } catch (err) {
+      setError(toApiError(err, 'Failed to release count lock'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmitSingleLine = async (line: StockCountLineDto) => {
+    if (!activeSession) return;
+    const raw = countInputs[line.id] ?? String(line.observedOnHand ?? line.snapshotOnHand);
+    const num = Number(raw);
+    if (raw.trim() === '' || !Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
+      setError(
+        toApiError(
+          new Error(
+            isAr
+              ? `كمية غير صالحة للمنتج "${line.productName}".`
+              : `Invalid count for "${line.productName}".`
+          ),
+          'Invalid physical count'
+        )
+      );
+      return;
+    }
+
+    const baseline = line.observedOnHand ?? line.snapshotOnHand;
+    const variance = num - baseline;
+    const reasonCode = reasonInputs[line.id] ?? VarianceReasonCode.None;
+    if (variance !== 0 && reasonCode === VarianceReasonCode.None) {
+      setError(
+        toApiError(
+          new Error(
+            isAr
+              ? `يرجى اختيار سبب الفارق للمنتج "${line.productName}".`
+              : `Please select a variance reason code for "${line.productName}".`
+          ),
+          'Variance reason required'
+        )
+      );
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await merchantApi.submitStockCountLine(
+        slug,
+        activeSession.id,
+        line.id,
+        {
+          countedOnHand: num,
+          reasonCode: variance === 0 ? VarianceReasonCode.None : reasonCode,
+          note: noteInputs[line.id]?.trim() || null,
+        },
+        activeSession.version
+      );
+      setActiveSession(updated);
+      await loadSessions();
+    } catch (err) {
+      setError(toApiError(err, 'Failed to submit physical count'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReconcile = async () => {
+    if (!activeSession) return;
+    const decisions = activeSession.lines
+      .filter(l => l.lineStatus === StockCountLineStatus.Counted || rejectLines[l.id])
+      .map(l => {
+        const approve = !rejectLines[l.id];
+        return {
+          lineId: l.id,
+          approve,
+          note: noteInputs[l.id]?.trim() || undefined,
+        };
+      });
+
+    for (const d of decisions) {
+      if (!d.approve && !d.note) {
+        const target = activeSession.lines.find(l => l.id === d.lineId);
+        setError(
+          toApiError(
+            new Error(
+              isAr
+                ? `يرجى كتابة سبب الرفض للمنتج "${target?.productName ?? ''}".`
+                : `Rejection reason is required for "${target?.productName ?? ''}".`
+            ),
+            'Rejection reason required'
+          )
+        );
+        return;
+      }
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await merchantApi.reconcileStockCount(
+        slug,
+        activeSession.id,
+        decisions,
+        activeSession.version
+      );
+      setActiveSession(updated);
+      await loadSessions();
+    } catch (err) {
+      setError(toApiError(err, 'Failed to reconcile stock count'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancelSession = async () => {
+    if (!activeSession) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await merchantApi.cancelStockCount(
+        slug,
+        activeSession.id,
+        activeSession.version
+      );
+      setActiveSession(updated);
+      await loadSessions();
+    } catch (err) {
+      setError(toApiError(err, 'Failed to cancel stock count'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const statusLabel = (s: StockCountStatus) => {
+    switch (s) {
+      case StockCountStatus.Completed:
+        return isAr ? 'مكتمل' : 'Completed';
+      case StockCountStatus.CompletedWithExceptions:
+        return isAr ? 'مكتمل باستثناءات' : 'Completed with Exceptions';
+      case StockCountStatus.PendingReview:
+        return isAr ? 'قيد المراجعة' : 'Pending Review';
+      case StockCountStatus.Draft:
+        return isAr ? 'مسودة' : 'Draft';
+      case StockCountStatus.Cancelled:
+        return isAr ? 'ملغي' : 'Cancelled';
+      default:
+        return isAr ? 'قيد الجرد' : 'Counting';
+    }
+  };
+
+  const isTerminal =
+    activeSession?.status === StockCountStatus.Completed ||
+    activeSession?.status === StockCountStatus.CompletedWithExceptions ||
+    activeSession?.status === StockCountStatus.Cancelled;
+
+  const activeStep = activeSession
+    ? activeSession.status === StockCountStatus.Completed ||
+      activeSession.status === StockCountStatus.CompletedWithExceptions
+      ? 4
+      : activeSession.status === StockCountStatus.PendingReview
+        ? 2
+        : 1
+    : 1;
+  const totalLines = activeSession?.lines.length ?? 0;
+  const totalSystemOnHand = activeSession?.lines.reduce((sum, l) => sum + (l.observedOnHand ?? l.snapshotOnHand), 0) ?? 0;
+  const totalSystemReserved = activeSession?.lines.reduce((sum, l) => sum + (l.observedReserved ?? l.snapshotReserved), 0) ?? 0;
+
+  return (
+    <div className="space-y-5">
+      <MerchantPageHeader
+        eyebrow={isAr ? 'المخزون' : 'Inventory'}
+        title={isAr ? 'جرد ومطابقة المخزون' : 'Stock Counting & Reconciliation'}
+        description={
+          isAr
+            ? 'عدّ فعلي بقفل مؤقت لكل بند، وحفظ خط الأساس وقت المعاينة، ومطابقة آمنة مع المخزون الحي.'
+            : 'Per-item counting locks, observation-time baselines, and concurrency-safe ledger reconciliation.'
+        }
+        leading={
+          <span className="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--merchant-primary)]/30 bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+            <ClipboardList className="size-5" aria-hidden="true" />
+          </span>
+        }
+        actions={
+          <>
+            <Button type="button" size="sm" variant="outline" onClick={() => void loadSessions()} disabled={loading}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+            </Button>
+            <Button type="button" size="sm" effect="specular" onClick={() => void handleCreate()} disabled={busy}>
+              <PlusCircle className="size-4" aria-hidden="true" />
+              <span>{isAr ? 'بدء جرد جديد' : 'Start Stock Count'}</span>
+            </Button>
+          </>
+        }
+      />
+
+      {error && <ApiErrorBanner error={error} />}
+
+      {loading ? (
+        <Card>
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+            {isAr ? 'جارٍ تحميل جلسات الجرد...' : 'Loading stock count sessions...'}
+          </CardContent>
+        </Card>
+      ) : sessions.length === 0 ? (
+        <Card>
+          <CardContent className="pt-6">
+            <MerchantEmptyState
+              icon={ClipboardList}
+              title={isAr ? 'لا توجد جلسات جرد بعد' : 'No stock count sessions yet'}
+              description={
+                isAr
+                  ? 'ابدأ جلسة جرد لحساب الكميات الفعلية ومطابقة أي فروقات مع المخزون.'
+                  : 'Start a stock count session to verify physical quantities and reconcile variances.'
+              }
+            />
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">{isAr ? 'جلسات الجرد' : 'Count Sessions'}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-xs">
+              {sessions.map(s => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveSession(s);
+                    syncLineInputs(s);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-[var(--radius-control)] border p-2.5 text-start ${
+                    activeSession?.id === s.id ? 'border-primary bg-primary/5' : 'border-border'
+                  }`}
+                >
+                  <span className="font-semibold">{s.countReference}</span>
+                  <Badge variant={s.status === StockCountStatus.Completed ? 'default' : 'secondary'}>
+                    {statusLabel(s.status)}
+                  </Badge>
+                </button>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-2">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <div className="space-y-1">
+                <CardTitle className="text-[15px] font-semibold">
+                  {activeSession?.countReference}
+                </CardTitle>
+                {activeSession && typeof activeSession.totalEligibleItems === 'number' && activeSession.totalEligibleItems > 0 && (
+                  <p className="text-[11px] text-muted-foreground">
+                    {isAr
+                      ? `التغطية: ${activeSession.includedItems ?? totalLines} من ${activeSession.totalEligibleItems} بند (المستبعد: ${activeSession.excludedItems ?? 0})`
+                      : `Coverage: ${activeSession.includedItems ?? totalLines} of ${activeSession.totalEligibleItems} items (Excluded: ${activeSession.excludedItems ?? 0})`}
+                  </p>
+                )}
+              </div>
+              {activeSession && !isTerminal && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeSession.nextCursorInventoryItemId && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void handleCreate(activeSession.nextCursorInventoryItemId)}
+                    >
+                      {isAr ? 'جرد الدفعة التالية' : 'Count Next Batch'}
+                    </Button>
+                  )}
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleCancelSession()}>
+                    {isAr ? 'إلغاء الجرد' : 'Cancel Session'}
+                  </Button>
+                  {activeSession.status === StockCountStatus.PendingReview && (
+                    <Button type="button" size="sm" disabled={busy} onClick={() => void handleReconcile()}>
+                      <ShieldCheck className="size-4" aria-hidden="true" />
+                      <span>{isAr ? 'اعتماد وتطبيق التسوية' : 'Approve & Reconcile'}</span>
+                    </Button>
+                  )}
+                </div>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              {activeSession && (
+                <div className="space-y-3 rounded-xl border border-border bg-[var(--merchant-background)]/65 p-3">
+                  <Stepper
+                    step={activeStep}
+                    indicator="numbers"
+                    orientation="horizontal"
+                    transition="fade"
+                    linear={true}
+                    disableStepIndicators={true}
+                    showFooter={false}
+                    theme="dark"
+                    accentColor="#35B985"
+                    frame={false}
+                    radius={10}
+                    width="100%"
+                  >
+                    <Step title={isAr ? 'قيد الجرد' : 'Counting'} />
+                    <Step title={isAr ? 'مراجعة الفروقات' : 'Pending Review'} />
+                    <Step title={isAr ? 'معتمد ومسوّى' : 'Reconciled'} />
+                  </Stepper>
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <div className="rounded-lg border border-border bg-card px-2.5 py-2">
+                      <span className="block text-[11px] text-muted-foreground">{isAr ? 'البنود' : 'Lines'}</span>
+                      <MerchantAnimatedCounter value={totalLines} locale={locale} fontSize="1rem" fontWeight={700} />
+                    </div>
+                    <div className="rounded-lg border border-border bg-card px-2.5 py-2">
+                      <span className="block text-[11px] text-muted-foreground">{isAr ? 'الفعلي بالنظام' : 'System On Hand'}</span>
+                      <MerchantAnimatedCounter value={totalSystemOnHand} locale={locale} fontSize="1rem" fontWeight={700} />
+                    </div>
+                    <div className="rounded-lg border border-border bg-card px-2.5 py-2">
+                      <span className="block text-[11px] text-muted-foreground">{isAr ? 'المحجوز' : 'Reserved'}</span>
+                      <MerchantAnimatedCounter value={totalSystemReserved} locale={locale} fontSize="1rem" fontWeight={700} />
+                    </div>
+                  </div>
+                </div>
+              )}
+              {activeSession?.lines.map(line => {
+                const baseline = line.observedOnHand ?? line.snapshotOnHand;
+                const parsedVal = Number(countInputs[line.id] ?? baseline);
+                const previewVariance = Number.isFinite(parsedVal) ? parsedVal - baseline : 0;
+                return (
+                  <div key={line.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 py-2">
+                    <div className="min-w-[200px] flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                        <span>{line.productName}</span>
+                        {line.hasActiveLease && (
+                          <Badge variant="outline" className="gap-1 border-[var(--merchant-warning)] text-[var(--merchant-warning)]">
+                            <Lock className="size-3" aria-hidden="true" />
+                            <span>{isAr ? 'مقفل للعد' : 'Locked'}</span>
+                          </Badge>
+                        )}
+                        {line.lineStatus === StockCountLineStatus.Rejected && (
+                          <Badge variant="destructive">{isAr ? 'مرفوض' : 'Rejected'}</Badge>
+                        )}
+                      </div>
+                      <div className="text-muted-foreground">
+                        {isAr
+                          ? `الأساس: ${baseline} (محجوز: ${line.observedReserved ?? line.snapshotReserved})`
+                          : `Baseline: ${baseline} (Reserved: ${line.observedReserved ?? line.snapshotReserved})`}
+                        {line.varianceAtCount !== null && (
+                          <> · {isAr ? `الفرق: ${line.varianceAtCount}` : `Variance: ${line.varianceAtCount}`}</>
+                        )}
+                      </div>
+                    </div>
+
+                    {isTerminal || line.lineStatus === StockCountLineStatus.ApprovedApplied ? (
+                      <Badge variant="outline">
+                        {isAr ? `الفعلي: ${line.countedOnHand ?? '-'}` : `Counted: ${line.countedOnHand ?? '-'}`}
+                      </Badge>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {!line.hasActiveLease && (
+                          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleBeginLine(line)}>
+                            <Lock className="size-3" aria-hidden="true" />
+                            <span>{isAr ? 'بدء العد' : 'Begin Count'}</span>
+                          </Button>
+                        )}
+                        {line.hasActiveLease && (
+                          <>
+                            <Input
+                              type="number"
+                              min={0}
+                              aria-label={line.productName}
+                              className="h-8 w-20 text-xs"
+                              value={countInputs[line.id] ?? String(baseline)}
+                              onChange={e => setCountInputs(prev => ({ ...prev, [line.id]: e.target.value }))}
+                            />
+                            {previewVariance !== 0 && (
+                              <select
+                                aria-label={isAr ? 'سبب الفارق' : 'Variance reason'}
+                                value={reasonInputs[line.id] ?? VarianceReasonCode.None}
+                                onChange={e =>
+                                  setReasonInputs(prev => ({
+                                    ...prev,
+                                    [line.id]: Number(e.target.value) as VarianceReasonCode,
+                                  }))
+                                }
+                                className="h-8 rounded-[var(--radius-control)] border border-input bg-card px-2 text-xs"
+                              >
+                                <option value={VarianceReasonCode.None}>{isAr ? 'اختر السبب' : 'Reason...'}</option>
+                                <option value={VarianceReasonCode.Miscount}>{isAr ? 'خطأ عد سابق' : 'Miscount'}</option>
+                                <option value={VarianceReasonCode.Damaged}>{isAr ? 'تلف' : 'Damaged'}</option>
+                                <option value={VarianceReasonCode.Shrinkage}>{isAr ? 'عجز/فقدان' : 'Shrinkage'}</option>
+                                <option value={VarianceReasonCode.ReceivingCorrection}>{isAr ? 'تصحيح استلام' : 'Receiving Correction'}</option>
+                                <option value={VarianceReasonCode.Other}>{isAr ? 'أخرى' : 'Other'}</option>
+                              </select>
+                            )}
+                            <Button type="button" size="sm" variant="default" disabled={busy} onClick={() => void handleSubmitSingleLine(line)}>
+                              {isAr ? 'حفظ العد' : 'Save Count'}
+                            </Button>
+                            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleRenewLine(line.id)}>
+                              {isAr ? 'تمديد' : 'Renew'}
+                            </Button>
+                            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleCancelLineLock(line.id)}>
+                              <Unlock className="size-3" aria-hidden="true" />
+                            </Button>
+                          </>
+                        )}
+                        {!line.hasActiveLease && activeSession.status === StockCountStatus.PendingReview && line.lineStatus === StockCountLineStatus.Counted && (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={rejectLines[line.id] ? 'destructive' : 'outline'}
+                              onClick={() => setRejectLines(prev => ({ ...prev, [line.id]: !prev[line.id] }))}
+                            >
+                              {rejectLines[line.id] ? (isAr ? 'مرفوض' : 'Rejected') : (isAr ? 'رفض البند' : 'Reject')}
+                            </Button>
+                            {rejectLines[line.id] && (
+                              <Input
+                                type="text"
+                                placeholder={isAr ? 'سبب الرفض...' : 'Rejection reason...'}
+                                className="h-8 w-36 text-xs"
+                                value={noteInputs[line.id] ?? ''}
+                                onChange={e => setNoteInputs(prev => ({ ...prev, [line.id]: e.target.value }))}
+                              />
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

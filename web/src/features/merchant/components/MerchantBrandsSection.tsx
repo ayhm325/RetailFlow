@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { BadgeCheck, Edit3, Package, Plus, RefreshCw, Search, SearchX, Trash2, X } from 'lucide-react';
+import { motion } from 'motion/react';
+import { BadgeCheck, Boxes, CircleSlash, Layers, Plus, RefreshCw, Search, SearchX, X } from 'lucide-react';
 import { ApiError } from '@/api/client';
 import type { MerchantBrandDto } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
 import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
 import { ConcurrencyConflictBanner, OperationNoticeBanner } from './MerchantFeedbackBanners';
+import { MerchantBrandCard } from './brands/MerchantBrandCard';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
@@ -69,6 +69,19 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
       a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
     );
   }, [brands, searchQuery, statusFilter]);
+
+  const brandStats = useMemo(() => {
+    let active = 0;
+    let products = 0;
+    let maxProducts = 0;
+    for (const brand of brands) {
+      const count = brand.productCount ?? 0;
+      if (brand.isActive) active += 1;
+      products += count;
+      maxProducts = Math.max(maxProducts, count);
+    }
+    return { total: brands.length, active, inactive: brands.length - active, products, maxProducts };
+  }, [brands]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedBrands.length / BRANDS_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -141,8 +154,12 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
       setOpen(false);
     } catch (error) {
       const apiError = toApiError(error, 'Failed to save brand');
-      if (isConcurrencyConflictError(apiError)) setConflictError(apiError);
-      else setSaveError(apiError);
+      if (isConcurrencyConflictError(apiError)) {
+        setConflictError(apiError);
+        setOpen(false);
+      } else {
+        setSaveError(apiError);
+      }
     } finally { setSubmitting(false); }
   };
 
@@ -168,8 +185,8 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
       {notice && <OperationNoticeBanner message={notice} onDismiss={() => setNotice(null)} />}
       {conflictError && <ConcurrencyConflictBanner error={conflictError} onDismiss={() => setConflictError(null)} onRetryRefresh={reload} />}
       <ApiErrorBanner error={loadError ?? saveError} />
-      <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="rf-brand-directory">
+        <CardHeader className="flex flex-col gap-4">
           <div>
             <CardTitle>{isAr ? 'دليل العلامات التجارية' : 'Brand directory'}</CardTitle>
             <CardDescription>
@@ -179,8 +196,24 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
             </CardDescription>
           </div>
           {brands.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 sm:w-auto">
-              <div className="relative min-w-[200px] flex-1 sm:w-56">
+            <dl className="rf-brand-stats">
+              {[
+                { key: 'total', icon: Layers, label: isAr ? 'إجمالي العلامات' : 'Total brands', value: brandStats.total },
+                { key: 'active', icon: BadgeCheck, label: isAr ? 'نشطة' : 'Active', value: brandStats.active },
+                { key: 'inactive', icon: CircleSlash, label: isAr ? 'معطلة' : 'Inactive', value: brandStats.inactive },
+                { key: 'products', icon: Boxes, label: isAr ? 'منتجات مرتبطة' : 'Linked products', value: brandStats.products },
+              ].map(stat => (
+                <div key={stat.key} className={`rf-brand-stats__item rf-brand-stats__item--${stat.key}`}>
+                  <stat.icon className="rf-brand-stats__icon" aria-hidden="true" />
+                  <dt>{stat.label}</dt>
+                  <dd>{formatNumber(stat.value, locale)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {brands.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
                 <Search
                   className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
                   aria-hidden="true"
@@ -197,26 +230,30 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
                   className="ps-9"
                 />
               </div>
-              <Select
-                dir={isAr ? 'rtl' : 'ltr'}
-                value={statusFilter}
-                onValueChange={val => {
-                  setStatusFilter(val as 'all' | 'active' | 'inactive');
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger
-                  aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}
-                  className="w-[130px]"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{isAr ? 'كل الحالات' : 'All statuses'}</SelectItem>
-                  <SelectItem value="active">{isAr ? 'نشطة' : 'Active'}</SelectItem>
-                  <SelectItem value="inactive">{isAr ? 'معطلة' : 'Inactive'}</SelectItem>
-                </SelectContent>
-              </Select>
+              <div className="rf-brand-filter" role="group" aria-label={isAr ? 'تصفية حسب الحالة' : 'Filter by status'}>
+                {([
+                  { value: 'all', label: isAr ? 'الكل' : 'All', count: brandStats.total },
+                  { value: 'active', label: isAr ? 'نشطة' : 'Active', count: brandStats.active },
+                  { value: 'inactive', label: isAr ? 'معطلة' : 'Inactive', count: brandStats.inactive },
+                ] as const).map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`rf-brand-filter__option${statusFilter === option.value ? ' is-active' : ''}`}
+                    aria-pressed={statusFilter === option.value}
+                    onClick={() => {
+                      setStatusFilter(option.value);
+                      setPage(1);
+                    }}
+                  >
+                    {statusFilter === option.value && (
+                      <motion.span layoutId="rf-brand-filter-pill" className="rf-brand-filter__pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} aria-hidden="true" />
+                    )}
+                    <span className="relative">{option.label}</span>
+                    <span className="rf-brand-filter__count" aria-hidden="true">{formatNumber(option.count, locale)}</span>
+                  </button>
+                ))}
+              </div>
               {(searchQuery.trim() || statusFilter !== 'all') && (
                 <Button
                   type="button"
@@ -237,11 +274,11 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
         </CardHeader>
         <CardContent className="space-y-4">
           {loading ? (
-            <div aria-busy="true" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div aria-busy="true" className="rf-brand-grid">
               <span className="sr-only">{isAr ? 'جارٍ تحميل العلامات…' : 'Loading brands…'}</span>
-              <Skeleton className="h-24 w-full rounded-[var(--radius-card)]" aria-hidden="true" />
-              <Skeleton className="h-24 w-full rounded-[var(--radius-card)]" aria-hidden="true" />
-              <Skeleton className="h-24 w-full rounded-[var(--radius-card)]" aria-hidden="true" />
+              {[0, 1, 2, 3].map(item => (
+                <Skeleton key={item} className="h-52 w-full rounded-[1.25rem]" aria-hidden="true" />
+              ))}
             </div>
           ) : brands.length === 0 ? (
             <MerchantEmptyState
@@ -263,116 +300,32 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
                 label: isAr ? 'مسح البحث' : 'Clear search',
                 onClick: () => {
                   setSearchQuery('');
+                  setStatusFilter('all');
                   setPage(1);
                 },
               }}
             />
           ) : (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {pagedBrands.map(brand => {
-                  const productCount = brand.productCount ?? 0;
-                  const productCountLabel = isAr
-                    ? `${formatNumber(productCount, locale)} منتج`
-                    : `${formatNumber(productCount, locale)} products`;
-
-                  return (
-                    <article
-                      key={brand.id}
-                      className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 shadow-[var(--shadow-ambient)]"
-                    >
-                      <div className="flex min-w-0 items-start justify-between gap-3">
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-border/60 bg-well">
-                            {brand.logoUrl ? (
-                              <img src={brand.logoUrl} alt="" className="size-full object-contain p-1.5" />
-                            ) : (
-                              <BadgeCheck className="size-5 text-[var(--accent-ink)]" aria-hidden="true" />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <strong className="truncate text-sm font-semibold text-foreground">
-                                {brand.name}
-                              </strong>
-                              <Badge variant={brand.isActive ? 'success' : 'neutral'}>
-                                {brand.isActive ? (isAr ? 'نشطة' : 'Active') : isAr ? 'معطلة' : 'Inactive'}
-                              </Badge>
-                            </div>
-                            <p className="truncate font-mono text-xs text-muted-foreground">
-                              <bdi dir="ltr">/{brand.slug}</bdi>
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            specularProps={{ webgl: false }}
-                            aria-label={isAr ? `تعديل ${brand.name}` : `Edit ${brand.name}`}
-                            onClick={() => beginEdit(brand)}
-                          >
-                            <Edit3 className="size-4" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            specularProps={{ webgl: false }}
-                            aria-label={isAr ? `حذف ${brand.name}` : `Delete ${brand.name}`}
-                            onClick={() => {
-                              setDeleteError(null);
-                              setDeleteTarget(brand);
-                            }}
-                          >
-                            <Trash2 className="size-4 text-destructive" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </div>
-
-                      <p className="line-clamp-1 text-xs text-muted-foreground">
-                        {brand.description || (isAr ? 'لا يوجد وصف' : 'No description')}
-                      </p>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs tabular-nums">
-                        <span className="text-muted-foreground">
-                          {isAr ? 'الترتيب:' : 'Order:'}{' '}
-                          <strong className="font-medium text-foreground">
-                            {formatNumber(brand.sortOrder, locale)}
-                          </strong>
-                        </span>
-
-                        {onNavigate ? (
-                          <button
-                            type="button"
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                              productCount > 0
-                                ? 'border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary-hover)] hover:border-[var(--merchant-primary)]'
-                                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                            }`}
-                            onClick={() =>
-                              onNavigate(`/s/${encodeURIComponent(slug)}/merchant/products?brandId=${encodeURIComponent(brand.id)}`)
-                            }
-                          >
-                            <Package className="size-3.5 shrink-0" aria-hidden="true" />
-                            <span>{productCountLabel}</span>
-                          </button>
-                        ) : (
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                              productCount > 0
-                                ? 'border-[var(--merchant-primary-active)] bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary-hover)]'
-                                : 'border-border bg-secondary text-muted-foreground'
-                            }`}
-                          >
-                            <Package className="size-3.5 shrink-0" aria-hidden="true" />
-                            <span>{productCountLabel}</span>
-                          </span>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
+              <div className="rf-brand-grid">
+                {pagedBrands.map((brand, index) => (
+                  <MerchantBrandCard
+                    key={brand.id}
+                    brand={brand}
+                    index={index}
+                    maxProductCount={brandStats.maxProducts}
+                    isAr={isAr}
+                    locale={locale}
+                    onEdit={() => beginEdit(brand)}
+                    onDelete={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(brand);
+                    }}
+                    onOpenProducts={onNavigate
+                      ? () => onNavigate(`/s/${encodeURIComponent(slug)}/merchant/products?brandId=${encodeURIComponent(brand.id)}`)
+                      : undefined}
+                  />
+                ))}
               </div>
 
               {totalPages > 1 && (

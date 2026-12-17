@@ -9,7 +9,8 @@ interface MerchantOrderPackingSlipProps {
   order: OrderDto;
   isAr: boolean;
   locale: string;
-  onClose: () => void;
+  onClose?: () => void;
+  embedded?: boolean;
 }
 
 export function MerchantOrderPackingSlip({
@@ -18,6 +19,7 @@ export function MerchantOrderPackingSlip({
   isAr,
   locale,
   onClose,
+  embedded = false,
 }: MerchantOrderPackingSlipProps) {
   const isDelivery = order.fulfillmentMode === FulfillmentMode.Delivery;
   const totalUnits = order.items.reduce((sum, item) => sum + item.quantity, 0);
@@ -28,38 +30,42 @@ export function MerchantOrderPackingSlip({
       dir={isAr ? 'rtl' : 'ltr'}
       data-testid="packing-slip-sheet"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 print:hidden">
-        <div>
-          <h3 className="text-sm font-semibold">
-            {isAr ? 'معاينة بوليصة التجهيز' : 'Packing Slip Preview'}
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            {isAr
-              ? 'مستند تجهيز تشغيلي مستند إلى بيانات الطلب التاريخية.'
-              : 'Operational fulfillment slip rendered from persisted order snapshots.'}
-          </p>
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 print:hidden">
+          <div>
+            <h3 className="text-sm font-semibold">
+              {isAr ? 'معاينة بوليصة التجهيز' : 'Packing Slip Preview'}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {isAr
+                ? 'مستند تجهيز تشغيلي مستند إلى بيانات الطلب التاريخية.'
+                : 'Operational fulfillment slip rendered from persisted order snapshots.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="default"
+              onClick={() => window.print()}
+            >
+              <Printer className="size-3.5" aria-hidden="true" />
+              <span>{isAr ? 'طباعة' : 'Print'}</span>
+            </Button>
+            {onClose && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onClose}
+              >
+                <X className="size-3.5" aria-hidden="true" />
+                <span>{isAr ? 'رجوع للتفاصيل' : 'Back to Details'}</span>
+              </Button>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="default"
-            onClick={() => window.print()}
-          >
-            <Printer className="size-3.5" aria-hidden="true" />
-            <span>{isAr ? 'طباعة' : 'Print'}</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={onClose}
-          >
-            <X className="size-3.5" aria-hidden="true" />
-            <span>{isAr ? 'رجوع للتفاصيل' : 'Back to Details'}</span>
-          </Button>
-        </div>
-      </div>
+      )}
 
       {/* Printable Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">

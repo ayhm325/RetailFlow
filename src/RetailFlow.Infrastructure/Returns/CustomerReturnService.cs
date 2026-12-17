@@ -1,0 +1,404 @@
+using Microsoft.EntityFrameworkCore;
+using RetailFlow.Application.Common;
+using RetailFlow.Application.Returns;
+using RetailFlow.Domain.Finance;
+using RetailFlow.Domain.Fulfillment;
+using RetailFlow.Domain.Inventory;
+using RetailFlow.Domain.Orders;
+using RetailFlow.Domain.Returns;
+using RetailFlow.Infrastructure.Inventory;
+using RetailFlow.Infrastructure.Persistence;
+
+namespace RetailFlow.Infrastructure.Returns;
+
+public sealed class CustomerReturnService : ICustomerReturnService
+{
+    public const int DefaultPageSize = 20;
+    public const int MaxPageSize = 50;
+
+    private readonly RetailFlowDbContext _dbContext;
+    private readonly TimeProvider _timeProvider;
+
+    public CustomerReturnService(RetailFlowDbContext dbContext, TimeProvider timeProvider)
+    {
+        _dbContext = dbContext;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task<PagedCustomerReturnsResponse> GetReturnsAsync(
+        Guid storeId,
+        ReturnRequestStatus? status,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize <= 0 ? DefaultPageSize : pageSize, 1, MaxPageSize);
+
+        var query = from r in _dbContext.CustomerReturns.AsNoTracking().Include(x => x.Items)
+                    join o in _dbContext.Orders.AsNoTracking() on r.OrderId equals o.Id
+                    where r.StoreId == storeId
+                    select new { Return = r, o.OrderNumber };
+
+        if (status.HasValue)
+        {
+            query = query.Where(x => x.Return.Status == status.Value);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)safePageSize);
+
+        var rows = await query
+            .OrderByDescending(x => x.Return.CreatedAtUtc)
+            .ThenByDescending(x => x.Return.Id)
+            .Skip((safePage - 1) * safePageSize)
+            .Take(safePageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedCustomerReturnsResponse(
+            rows.Select(x => Map(x.Return, x.OrderNumber)).ToList(),
+            totalCount,
+            safePage,
+            safePageSize,
+            totalPages);
+    }
+
+    public async Task<CustomerReturnDto?> GetReturnByIdAsync(
+        Guid storeId,
+        Guid returnId,
+        CancellationToken cancellationToken = default)
+    {
+        var row = await (
+            from r in _dbContext.CustomerReturns.AsNoTracking().Include(x => x.Items)
+            join o in _dbContext.Orders.AsNoTracking() on r.OrderId equals o.Id
+            where r.StoreId == storeId && r.Id == returnId
+            select new { Return = r, o.OrderNumber })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return row is null ? null : Map(row.Return, row.OrderNumber);
+    }
+
+    public async Task<CustomerReturnDto> CreateReturnAsync(
+        Guid storeId,
+        CreateCustomerReturnCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (command.Items is null || command.Items.Count == 0)
+        {
+            throw new InvalidOperationException("At least one item is required for a return request.");
+        }
+
+        var order = await _dbContext.Orders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .SingleOrDefaultAsync(o => o.StoreId == storeId && o.Id == command.OrderId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Order '{command.OrderId}' was not found in store.");
+
+        if (order.OrderStatus is not (OrderStatus.Confirmed or OrderStatus.Completed))
+        {
+            throw new InvalidOperationException($"Returns are only eligible for Confirmed or Completed orders (current: '{order.OrderStatus}').");
+        }
+
+        if (order.FulfillmentStatus is not (FulfillmentStatus.Delivered or FulfillmentStatus.PickedUp))
+        {
+            throw new InvalidOperationException($"Returns are only eligible after Delivered or PickedUp (current: '{order.FulfillmentStatus}').");
+        }
+
+        var orderItemMap = order.Items.ToDictionary(i => i.Id);
+        var requestedByItem = new Dictionary<Guid, int>();
+        foreach (var req in command.Items)
+        {
+            if (req.Quantity <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(command.Items), "Return quantity must be positive.");
+            }
+            if (!orderItemMap.ContainsKey(req.OrderItemId))
+            {
+                throw new InvalidOperationException($"OrderItem '{req.OrderItemId}' does not belong to order '{order.OrderNumber}'.");
+            }
+            requestedByItem[req.OrderItemId] = requestedByItem.GetValueOrDefault(req.OrderItemId) + req.Quantity;
+        }
+
+        // Prevent over-return across all existing non-Rejected returns for the same order items.
+        var orderItemIds = requestedByItem.Keys.ToList();
+        var alreadyReturnedMap = await (
+            from ri in _dbContext.CustomerReturnItems.AsNoTracking()
+            join r in _dbContext.CustomerReturns.AsNoTracking() on ri.CustomerReturnId equals r.Id
+            where r.StoreId == storeId
+                  && r.OrderId == order.Id
+                  && r.Status != ReturnRequestStatus.Rejected
+                  && orderItemIds.Contains(ri.OrderItemId)
+            group ri by ri.OrderItemId into g
+            select new { OrderItemId = g.Key, Qty = g.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.OrderItemId, x => x.Qty, cancellationToken);
+
+        var now = _timeProvider.GetUtcNow();
+        var returnId = Guid.NewGuid();
+        var returnNumber = $"RET-{order.OrderNumber}-{returnId.ToString("N")[..6].ToUpperInvariant()}";
+
+        var returnItems = new List<CustomerReturnItem>(requestedByItem.Count);
+        foreach (var (orderItemId, reqQty) in requestedByItem)
+        {
+            var oi = orderItemMap[orderItemId];
+            var already = alreadyReturnedMap.GetValueOrDefault(orderItemId);
+            if (already + reqQty > oi.Quantity)
+            {
+                throw new InvalidOperationException(
+                    $"Cannot return {reqQty} of '{oi.ProductName}'; already returned {already} of {oi.Quantity}.");
+            }
+
+            returnItems.Add(CustomerReturnItem.Create(
+                Guid.NewGuid(),
+                storeId,
+                returnId,
+                oi.Id,
+                oi.ProductId,
+                oi.VariantId,
+                oi.ProductName,
+                oi.UnitPrice,
+                reqQty));
+        }
+
+        var entity = CustomerReturn.CreateRequest(
+            returnId,
+            storeId,
+            order.Id,
+            order.CustomerId,
+            returnNumber,
+            command.Reason,
+            order.CurrencyCode,
+            returnItems,
+            now);
+
+        _dbContext.CustomerReturns.Add(entity);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return Map(entity, order.OrderNumber);
+    }
+
+    public async Task<CustomerReturnDto?> ApproveAsync(
+        Guid storeId,
+        Guid returnId,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default)
+    {
+        var (entity, orderNumber) = await LoadTrackedReturnAsync(storeId, returnId, cancellationToken);
+        if (entity is null) return null;
+        ifMatch.EnsureMatches(entity.RowVersion, "customer return");
+        entity.Approve(_timeProvider.GetUtcNow());
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return Map(entity, orderNumber!);
+    }
+
+    public async Task<CustomerReturnDto?> RejectAsync(
+        Guid storeId,
+        Guid returnId,
+        RejectReturnCommand command,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var (entity, orderNumber) = await LoadTrackedReturnAsync(storeId, returnId, cancellationToken);
+        if (entity is null) return null;
+        ifMatch.EnsureMatches(entity.RowVersion, "customer return");
+        entity.Reject(command.Reason, _timeProvider.GetUtcNow());
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return Map(entity, orderNumber!);
+    }
+
+    public async Task<CustomerReturnDto?> MarkReceivedAsync(
+        Guid storeId,
+        Guid returnId,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default)
+    {
+        var (entity, orderNumber) = await LoadTrackedReturnAsync(storeId, returnId, cancellationToken);
+        if (entity is null) return null;
+        ifMatch.EnsureMatches(entity.RowVersion, "customer return");
+        entity.MarkReceived(_timeProvider.GetUtcNow());
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return Map(entity, orderNumber!);
+    }
+
+    public async Task<CustomerReturnDto?> InspectAsync(
+        Guid storeId,
+        Guid actorUserId,
+        Guid returnId,
+        InspectReturnCommand command,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var (entity, orderNumber) = await LoadTrackedReturnAsync(storeId, returnId, cancellationToken);
+        if (entity is null) return null;
+
+        ifMatch.EnsureMatches(entity.RowVersion, "customer return");
+        var dispositions = command.Items.ToDictionary(i => i.ReturnItemId, i => i.Disposition);
+        var now = _timeProvider.GetUtcNow();
+
+        if (_dbContext.Database.IsRelational())
+        {
+            await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            await ApplyInspectionAndRestockAsync(storeId, actorUserId, entity, orderNumber!, dispositions, now, cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            await ApplyInspectionAndRestockAsync(storeId, actorUserId, entity, orderNumber!, dispositions, now, cancellationToken);
+        }
+
+        return Map(entity, orderNumber!);
+    }
+
+    public async Task<CustomerReturnDto?> RecordManualCodRefundAsync(
+        Guid storeId,
+        Guid actorUserId,
+        Guid returnId,
+        RecordManualCodRefundCommand command,
+        IfMatchPrecondition ifMatch,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var (entity, orderNumber) = await LoadTrackedReturnAsync(storeId, returnId, cancellationToken);
+        if (entity is null) return null;
+
+        // Idempotent replay when already completed with same idempotency key
+        if (entity.RefundStatus == ReturnRefundStatus.Completed &&
+            string.Equals(entity.RefundIdempotencyKey, command.IdempotencyKey.Trim(), StringComparison.Ordinal))
+        {
+            return Map(entity, orderNumber!);
+        }
+
+        ifMatch.EnsureMatches(entity.RowVersion, "customer return");
+
+        var order = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.StoreId == storeId && o.Id == entity.OrderId)
+            .Select(o => new { o.Id, o.OrderNumber, o.PaymentStatus, o.CurrencyCode })
+            .SingleAsync(cancellationToken);
+
+        if (order.PaymentStatus != PaymentStatus.Collected)
+        {
+            throw new InvalidOperationException("Manual COD refund can only be recorded for orders whose COD payment was collected.");
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        entity.RecordManualCodRefund(command.RefundReference, command.IdempotencyKey, now);
+
+        var ledgerId = Guid.NewGuid();
+        var reversalRef = $"REF-{entity.ReturnNumber}-{ledgerId.ToString("N")[..6].ToUpperInvariant()}";
+        _dbContext.CodCollectionLedgerEntries.Add(CodCollectionLedgerEntry.CreateCorrection(
+            ledgerId,
+            storeId,
+            order.Id,
+            null,
+            CodLedgerEntryType.Reversal,
+            -entity.EligibleRefundAmount,
+            order.CurrencyCode,
+            reversalRef,
+            actorUserId,
+            $"Manual COD refund for return {entity.ReturnNumber}: {command.RefundReference.Trim()}",
+            now,
+            $"ret-refund:{entity.Id:N}:{command.IdempotencyKey.Trim()}"));
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return Map(entity, orderNumber!);
+    }
+
+    private async Task ApplyInspectionAndRestockAsync(
+        Guid storeId,
+        Guid actorUserId,
+        CustomerReturn entity,
+        string orderNumber,
+        Dictionary<Guid, ReturnItemDisposition> dispositions,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        entity.RecordInspection(dispositions, now);
+
+        // Only Restockable items increment available inventory via traceable InventoryAdjustment!
+        foreach (var item in entity.Items.Where(i => i.Disposition == ReturnItemDisposition.Restockable))
+        {
+            var invItem = await _dbContext.InventoryItems
+                .SingleOrDefaultAsync(
+                    i => i.StoreId == storeId && i.ProductId == item.ProductId && i.VariantId == item.VariantId,
+                    cancellationToken);
+
+            if (invItem is not null)
+            {
+                await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+                    _dbContext,
+                    storeId,
+                    item.ProductId,
+                    item.VariantId,
+                    now,
+                    cancellationToken);
+
+                invItem.AdjustOnHand(item.Quantity);
+                _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateManualAdjustment(
+                    Guid.NewGuid(),
+                    storeId,
+                    item.ProductId,
+                    item.Quantity,
+                    actorUserId,
+                    now,
+                    $"Restocked from customer return {entity.ReturnNumber} (Order {orderNumber})",
+                    item.VariantId));
+            }
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<(CustomerReturn? Entity, string? OrderNumber)> LoadTrackedReturnAsync(
+        Guid storeId,
+        Guid returnId,
+        CancellationToken cancellationToken)
+    {
+        var entity = await _dbContext.CustomerReturns
+            .Include(x => x.Items)
+            .SingleOrDefaultAsync(r => r.StoreId == storeId && r.Id == returnId, cancellationToken);
+        if (entity is null)
+        {
+            return (null, null);
+        }
+
+        var orderNumber = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(o => o.StoreId == storeId && o.Id == entity.OrderId)
+            .Select(o => o.OrderNumber)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return (entity, orderNumber);
+    }
+
+    private static CustomerReturnDto Map(CustomerReturn r, string orderNumber) =>
+        new(
+            r.Id,
+            r.OrderId,
+            orderNumber,
+            r.CustomerId,
+            r.ReturnNumber,
+            r.Status,
+            r.Reason,
+            r.RejectionReason,
+            r.CurrencyCode,
+            r.EligibleRefundAmount,
+            r.RefundStatus,
+            r.RefundReference,
+            r.CreatedAtUtc,
+            r.UpdatedAtUtc,
+            r.CompletedAtUtc,
+            r.Items.Select(i => new CustomerReturnItemDto(
+                i.Id,
+                i.OrderItemId,
+                i.ProductId,
+                i.VariantId,
+                i.ProductName,
+                i.UnitPrice,
+                i.Quantity,
+                i.Disposition)).ToList(),
+            Convert.ToBase64String(r.RowVersion));
+}

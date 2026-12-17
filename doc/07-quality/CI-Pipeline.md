@@ -92,6 +92,29 @@ flowchart LR
 
 تمت ترقية Actions في `security-supply-chain.yml` التي كانت تعمل بـ Node 20 إلى إصدارات Node 24. حذّر ناشر Gitleaks من توقف `gitleaks-action@v2` على GitHub-hosted runners في 23 سبتمبر 2026 (وفق إعلان GitHub النهائي)، وأصدر v3 بRuntime Node 24؛ لذلك أصبح v3 مستخدماً. كما تمت ترقية checkout/setup-dotnet/setup-node/upload-artifact إلى الإصدارات نفسها المستخدمة في CI الرئيسي. جميع المراجع مثبتة على commit SHA كامل مع تعليق tag/نسخة قابل للمراجعة. راجع [Gitleaks Action v3 release notes](https://github.com/gitleaks/gitleaks-action/releases/tag/v3.0.0) و[GitHub Actions metadata syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax).
 
+## 7. سياسة صيانة مرآة Redis في GHCR (`WP-CI-01`)
+
+تعتمد وظيفتا `redis-integration` و`frontend-e2e` في `.github/workflows/ci.yml` على السكربت المركزي `scripts/ci-pull-redis-image.sh` لسحب صورة Redis 8 من المرآة العامة في GHCR (`ghcr.io/ayhm325/retailflow-ci-redis`) بالبصمة غير القابلة للتغيير (`@sha256:...`)، مع إعادة محاولة محدودة للأخطاء الشبكية العابرة (`429`/`5xx`/انقطاع الشبكة) وفشل فوري لأخطاء المصادقة أو البصمة المفقودة، ثم تشغيل الحاوية عبر `docker run --pull=never` والتحقق من `PING -> PONG` وإصدار Redis 8.
+
+**سجل مطابقة البصمات الحالي:**
+
+| الإصدار | المعمارية | بصمة المصدر (`docker.io/library/redis`) | بصمة `linux/amd64` | بصمة الهدف (`ghcr.io/ayhm325/retailflow-ci-redis`) |
+|---|---|---|---|---|
+| `8.12.2` | Multi-arch OCI Index (`linux/amd64` + بقية المعماريات) | `sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030` | `sha256:4c66dca3c1a2ef28c0f5967e7a12302740a331785af5d39450e02d024b234177` | `sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030` |
+
+**إجراء التحديث المعتمد (بدون انجراف صامت):**
+1. اختيار إصدار Redis صريح من Docker Hub.
+2. استخراج وتوثيق بصمة OCI Index غير القابلة للتغيير وبصمة `linux/amd64`.
+3. تشغيل `.github/workflows/mirror-redis-image.yml` (`workflow_dispatch`) بصلاحية `packages: write`، وببيانات اعتماد Docker Hub للقراءة فقط (`vars.DOCKERHUB_USERNAME` و`secrets.DOCKERHUB_TOKEN`) و`GITHUB_TOKEN`.
+4. التحقق من نشر الصورة متعددة المعماريات (`skopeo copy --all --preserve-digests`)، وإثبات التشغيل (`PING -> PONG`) وإمكانية السحب العام بدون مصادقة.
+5. تحديث البصمة المثبتة في `scripts/ci-pull-redis-image.sh` و`.github/workflows/ci.yml` ضمن مراجعة وتعديل متعقب.
+6. تشغيل `redis-integration` و`frontend-e2e` بالكامل قبل الدمج.
+7. الاحتفاظ بسجل المطابقة بين بصمة المصدر وبصمة GHCR في هذا الجدول.
+
+**ملاحظة الإعداد لمرة واحدة في GitHub (إذا كانت الحزمة جديدة):**
+- عند أول نشر للحزمة `ghcr.io/ayhm325/retailflow-ci-redis` تحت حساب شخصي، تكون الحزمة `Private` افتراضياً؛ يجب تغيير رؤيتها إلى `Public` لمرة واحدة من إعدادات الحزمة في GitHub UI (`https://github.com/users/ayhm325/packages/container/retailflow-ci-redis/settings`) حتى تتمكن وظائف CI من السحب بدون بيانات اعتماد.
+- لتجنب حدود Docker Hub في workflow النسخ، يُنصح بتكوين المتغير `DOCKERHUB_USERNAME` والسر `DOCKERHUB_TOKEN` (PAT بصلاحية قراءة فقط) في إعدادات المستودع؛ ولا تُمرر هذه البيانات أبداً إلى وظائف CI العادية.
+
 
 ## Source archive update — 2026-12-09
 

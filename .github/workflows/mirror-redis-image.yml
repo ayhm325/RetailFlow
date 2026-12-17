@@ -1,0 +1,150 @@
+name: Mirror CI Redis Image to GHCR
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_digest:
+        description: "Immutable Docker Hub library/redis OCI index digest (sha256:...)"
+        required: true
+        default: "sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
+      target_tag:
+        description: "Target tag in GHCR for auditability (CI always pulls by digest)"
+        required: true
+        default: "8.12.2"
+  push:
+    branches:
+      - feature/merchant-dashboard-operations-and-migrations
+    paths:
+      - .github/workflows/mirror-redis-image.yml
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: mirror-redis-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mirror-redis:
+    name: Mirror Redis 8 Image to GHCR
+    runs-on: ubuntu-24.04
+    env:
+      DEFAULT_SOURCE_DIGEST: "sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030"
+      DEFAULT_TARGET_TAG: "8.12.2"
+      TARGET_REPO: "ghcr.io/ayhm325/retailflow-ci-redis"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+
+      - name: Validate inputs and resolve source/target references
+        run: |
+          SOURCE_DIGEST="${{ inputs.source_digest || '' }}"
+          if [ -z "$SOURCE_DIGEST" ]; then
+            SOURCE_DIGEST="$DEFAULT_SOURCE_DIGEST"
+          fi
+          TARGET_TAG="${{ inputs.target_tag || '' }}"
+          if [ -z "$TARGET_TAG" ]; then
+            TARGET_TAG="$DEFAULT_TARGET_TAG"
+          fi
+
+          if [[ ! "$SOURCE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Invalid source_digest format: '$SOURCE_DIGEST'. Expected sha256:<64-hex>."
+            exit 1
+          fi
+          if [[ ! "$TARGET_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid target_tag format: '$TARGET_TAG'."
+            exit 1
+          fi
+
+          echo "SOURCE_IMAGE=docker.io/library/redis@${SOURCE_DIGEST}" >> "$GITHUB_ENV"
+          echo "SOURCE_DIGEST=${SOURCE_DIGEST}" >> "$GITHUB_ENV"
+          echo "TARGET_TAG=${TARGET_TAG}" >> "$GITHUB_ENV"
+          echo "TARGET_TAGGED_IMAGE=${TARGET_REPO}:${TARGET_TAG}" >> "$GITHUB_ENV"
+
+      - name: Authenticate to Docker Hub (read-only PAT if configured)
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "${DOCKERHUB_USERNAME:-}" ] && [ -n "${DOCKERHUB_TOKEN:-}" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | skopeo login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+            echo "Authenticated to Docker Hub."
+          else
+            echo "::warning::DOCKERHUB_USERNAME or DOCKERHUB_TOKEN is not configured; attempting unauthenticated upstream copy."
+          fi
+
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Copy multi-arch manifest-preserving image to GHCR
+        run: |
+          skopeo copy --all --preserve-digests \
+            "docker://${SOURCE_IMAGE}" \
+            "docker://${TARGET_TAGGED_IMAGE}"
+
+      - name: Verify published GHCR manifest and record digest
+        run: |
+          RAW_MANIFEST="$(mktemp)"
+          trap 'rm -f "$RAW_MANIFEST"' EXIT
+
+          skopeo inspect --raw "docker://${TARGET_TAGGED_IMAGE}" > "$RAW_MANIFEST"
+          PUBLISHED_DIGEST="sha256:$(sha256sum "$RAW_MANIFEST" | awk '{print $1}')"
+          echo "Published GHCR digest: ${PUBLISHED_DIGEST}"
+          echo "PUBLISHED_DIGEST=${PUBLISHED_DIGEST}" >> "$GITHUB_ENV"
+          echo "TARGET_IMMUTABLE_IMAGE=${TARGET_REPO}@${PUBLISHED_DIGEST}" >> "$GITHUB_ENV"
+
+          if [ "$PUBLISHED_DIGEST" != "$SOURCE_DIGEST" ]; then
+            echo "::warning::Published GHCR digest (${PUBLISHED_DIGEST}) differs from source digest (${SOURCE_DIGEST})."
+          fi
+
+          skopeo inspect "docker://${TARGET_REPO}@${PUBLISHED_DIGEST}" | head -n 40
+
+      - name: Verify GHCR image starts and responds to PING
+        run: |
+          docker pull "$TARGET_IMMUTABLE_IMAGE"
+          docker rm -f retailflow-mirror-verify >/dev/null 2>&1 || true
+          docker run --pull=never -d --name retailflow-mirror-verify "$TARGET_IMMUTABLE_IMAGE"
+
+          trap 'docker rm -f retailflow-mirror-verify >/dev/null 2>&1 || true' EXIT
+
+          for i in $(seq 1 15); do
+            PING_OUT="$(docker exec retailflow-mirror-verify redis-cli ping 2>/dev/null || true)"
+            if [ "$PING_OUT" = "PONG" ]; then
+              VERSION_OUT="$(docker exec retailflow-mirror-verify redis-server --version)"
+              echo "Verified Redis container: ${VERSION_OUT} (PING -> PONG)"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::Mirrored Redis container failed readiness check."
+          docker logs retailflow-mirror-verify 2>&1 | tail -n 50 || true
+          exit 1
+
+      - name: Check anonymous public pull access on GHCR
+        run: |
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          docker rmi "$TARGET_IMMUTABLE_IMAGE" >/dev/null 2>&1 || true
+          if docker pull "$TARGET_IMMUTABLE_IMAGE"; then
+            echo "Verified: ${TARGET_IMMUTABLE_IMAGE} is publicly readable without authentication."
+          else
+            echo "::warning::Anonymous pull failed. Set package visibility to Public once in GitHub UI: https://github.com/users/ayhm325/packages/container/retailflow-ci-redis/settings"
+          fi
+
+      - name: Logout registries
+        if: always()
+        run: |
+          skopeo logout docker.io >/dev/null 2>&1 || true
+          skopeo logout ghcr.io >/dev/null 2>&1 || true
+          docker logout ghcr.io >/dev/null 2>&1 || true

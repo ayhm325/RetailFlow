@@ -1708,6 +1708,15 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         }
 
         await using var db = CreateDbContext();
+        await db.MerchantNotifications.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.MerchantNotificationOutboxMessages.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.CustomerReturnItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.CustomerReturns.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.CodCollectionLedgerEntries.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.CashReconciliationSessions.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.StockCountLines.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.StockCountSessions.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.MerchantSavedOrderViews.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.InventoryAdjustments.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.FulfillmentAttemptItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.FulfillmentAttempts.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
@@ -1722,6 +1731,7 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.MfaChallenges.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.MerchantInvitations.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.Users.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
+        await db.CustomerSavedProducts.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.ProductSpecifications.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.ProductImages.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.InventoryItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();

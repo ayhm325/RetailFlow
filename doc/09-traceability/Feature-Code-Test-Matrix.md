@@ -75,3 +75,10 @@
 | Frontend CI artifact upload must always include a path | `.github/workflows/ci.yml` | GitHub Actions workflow execution | Workflow config repaired locally; rerun not yet performed |
 
 These entries document tests added or adjusted during this repair. They are not a claim that the tests passed; see `FRONTEND-ENGINEERING-REPAIR-REPORT.md` for the exact validation limitations.
+
+## WP-INV-01 & ADR-013 — Per-Item Stock Count Lock & Observation Baseline (2026-12-17)
+
+| Feature / Invariant | Source changes | Regression coverage | Execution status |
+|---|---|---|---|
+| Per-item counting lease (`BeginLineCount`, `RenewLineCount`, `SubmitLineCount`, `CancelLineCount`), observation baseline (`ObservedOnHand`, `ObservedRowVersion`, `CountObservedAtUtc`), `CompletedWithExceptions`, variance reason codes, rejection notes, coverage metadata, and cursor batching | `ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md`; `StockCountSession.cs`; `InventoryCountLockActiveException.cs`; `StockCountConfiguration.cs`; `StockCountContracts.cs`; `StockCountService.cs`; `MerchantEndpoints.cs`; `RetailFlowExceptionHandler.cs`; `web/src/api/contracts.ts`; `merchant.api.ts`; `MerchantStockCountsSection.tsx` | `MerchantOverviewAndInventoryDomainTests.cs` (2 new lease/expiry/exception tests); `ReturnsAndStockCountSqlAndSecurityTests.cs` (`StockCount_PerItemLock_ObservationBaseline_PostSubmitMovement_And_PartialExceptions_On_SqlServer`) | Domain unit tests passed (`74/74`); frontend `tsc -b` & `eslint` passed (`0` errors); EF Core migration & SQL Server integration tests require local/CI execution outside sandbox |
+| Active count lock enforcement across all `InventoryItem` mutation paths | `InventoryCountLockGuard.cs`; `CheckoutService.cs`; `OrderService.cs`; `CustomerReturnService.cs`; `MerchantCatalogService.cs` | `ReturnsAndStockCountSqlAndSecurityTests.cs` | Authored; SQL runtime verification pending outside sandbox |

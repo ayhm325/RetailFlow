@@ -100,7 +100,7 @@ export function StoreCategoryShowcase({
               <span className="rf-category-showcase__symbol" aria-hidden="true">
                 {isNexaCore && categoryProduct?.primaryImageUrl
                   ? <img src={categoryProduct.primaryImageUrl} alt="" loading="lazy" />
-                  : <CategoryIcon className={isNexaCore ? 'size-10' : 'size-5'} strokeWidth={1.8} />}
+                  : <CategoryIcon className={isNexaCore ? 'size-11' : 'size-5'} strokeWidth={isNexaCore ? 2.1 : 1.8} />}
               </span>
               <span className="rf-category-showcase__name">{isAr ? category.nameAr || category.name : category.name}</span>
               {isNexaCore && <span className="rf-category-showcase__subtitle">{getCategoryEnglishLabel(category.slug)}</span>}

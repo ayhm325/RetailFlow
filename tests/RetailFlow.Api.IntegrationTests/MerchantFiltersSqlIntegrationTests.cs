@@ -179,6 +179,105 @@ public sealed class MerchantFiltersSqlIntegrationTests : IClassFixture<CatalogSq
         }
     }
 
+    [Fact]
+    public async Task Orders_Deterministic_Sorting_TieBreaking_Pagination_And_Validation_On_SqlServer()
+    {
+        Assert.True(MerchantOrderSortParser.TryParse(null, null, out var defField, out var defDir, out _, out _));
+        Assert.Equal(MerchantOrderSortField.CreatedAt, defField);
+        Assert.Equal(MerchantOrderSortDirection.Desc, defDir);
+
+        Assert.False(MerchantOrderSortParser.TryParse("customerEmail", "asc", out _, out _, out var errField1, out _));
+        Assert.Equal("sortBy", errField1);
+
+        Assert.False(MerchantOrderSortParser.TryParse("total", "sideways", out _, out _, out var errField2, out _));
+        Assert.Equal("sortDir", errField2);
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var baseUtc = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
+        var storeA = Store.Create(Guid.NewGuid(), "Sort Alpha", $"sort-alpha-{suffix}", StoreType.Physical, StoreStatus.Active, baseUtc);
+        var storeB = Store.Create(Guid.NewGuid(), "Sort Beta", $"sort-beta-{suffix}", StoreType.Physical, StoreStatus.Active, baseUtc);
+
+        var lowId = Guid.Parse("00000000-0000-0000-0000-000000000010");
+        var highId = Guid.Parse("00000000-0000-0000-0000-000000000020");
+        var thirdId = Guid.NewGuid();
+        var storeBOrderId = Guid.NewGuid();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Stores.AddRange(storeA, storeB);
+            await db.SaveChangesAsync();
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc)
+                VALUES
+                  ({lowId}, {storeA.Id}, {Guid.NewGuid()}, {"ORD-S-02"}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Preparing}, {(int)PaymentStatus.Pending}, {"JOD"}, {20m}, {2m}, {22m}, {baseUtc.AddHours(1)}, {baseUtc.AddHours(2)}),
+                  ({highId}, {storeA.Id}, {Guid.NewGuid()}, {"ORD-S-01"}, {1}, {(int)OrderStatus.Pending}, {(int)FulfillmentStatus.Unfulfilled}, {(int)PaymentStatus.Pending}, {"JOD"}, {20m}, {2m}, {22m}, {baseUtc.AddHours(2)}, {baseUtc.AddHours(3)}),
+                  ({thirdId}, {storeA.Id}, {Guid.NewGuid()}, {"ORD-S-03"}, {1}, {(int)OrderStatus.Completed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {45m}, {5m}, {50m}, {baseUtc}, {baseUtc.AddHours(1)}),
+                  ({storeBOrderId}, {storeB.Id}, {Guid.NewGuid()}, {"ORD-B-99"}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {900m}, {0m}, {900m}, {baseUtc.AddDays(1)}, {baseUtc.AddDays(2)});
+                """);
+        }
+
+        await using var readDb = _fixture.CreateDbContext();
+        var orderService = new OrderService(readDb, new NoopScopeFactory());
+
+        // 1. Total ASC -> deterministic tie-breaker on Id ASC (22m lowId, 22m highId, 50m thirdId)
+        var byTotalAsc = await orderService.GetMerchantOrdersAsync(
+            storeA.Id,
+            new MerchantOrderFilter(SortBy: MerchantOrderSortField.Total, SortDirection: MerchantOrderSortDirection.Asc),
+            1,
+            20);
+        Assert.Equal([lowId, highId, thirdId], byTotalAsc.Items.Select(i => i.Id).ToArray());
+
+        // Pagination consistency with tie-breaker across pages
+        var p1 = await orderService.GetMerchantOrdersAsync(
+            storeA.Id,
+            new MerchantOrderFilter(SortBy: MerchantOrderSortField.Total, SortDirection: MerchantOrderSortDirection.Asc),
+            1,
+            1);
+        var p2 = await orderService.GetMerchantOrdersAsync(
+            storeA.Id,
+            new MerchantOrderFilter(SortBy: MerchantOrderSortField.Total, SortDirection: MerchantOrderSortDirection.Asc),
+            2,
+            1);
+        Assert.Single(p1.Items);
+        Assert.Single(p2.Items);
+        Assert.Equal(lowId, p1.Items[0].Id);
+        Assert.Equal(highId, p2.Items[0].Id);
+
+        // 2. OrderNumber ASC -> ORD-S-01, ORD-S-02, ORD-S-03
+        var byNumAsc = await orderService.GetMerchantOrdersAsync(
+            storeA.Id,
+            new MerchantOrderFilter(SortBy: MerchantOrderSortField.OrderNumber, SortDirection: MerchantOrderSortDirection.Asc));
+        Assert.Equal(["ORD-S-01", "ORD-S-02", "ORD-S-03"], byNumAsc.Items.Select(i => i.OrderNumber).ToArray());
+
+        // 3. PaymentStatus DESC -> Collected (thirdId) first
+        var byPayDesc = await orderService.GetMerchantOrdersAsync(
+            storeA.Id,
+            new MerchantOrderFilter(SortBy: MerchantOrderSortField.PaymentStatus, SortDirection: MerchantOrderSortDirection.Desc));
+        Assert.Equal(thirdId, byPayDesc.Items[0].Id);
+
+        // 4. OrderStatus & FulfillmentStatus ASC
+        var byStatusAsc = await orderService.GetMerchantOrdersAsync(
+            storeA.Id,
+            new MerchantOrderFilter(SortBy: MerchantOrderSortField.OrderStatus, SortDirection: MerchantOrderSortDirection.Asc));
+        Assert.Equal(highId, byStatusAsc.Items[0].Id); // Pending = 1
+
+        var byFulfillmentDesc = await orderService.GetMerchantOrdersAsync(
+            storeA.Id,
+            new MerchantOrderFilter(SortBy: MerchantOrderSortField.FulfillmentStatus, SortDirection: MerchantOrderSortDirection.Desc));
+        Assert.Equal(thirdId, byFulfillmentDesc.Items[0].Id); // Delivered
+
+        // 5. Combined with active filter + tenant isolation
+        var filteredSorted = await orderService.GetMerchantOrdersAsync(
+            storeA.Id,
+            new MerchantOrderFilter(
+                OrderStatus: OrderStatus.Confirmed,
+                SortBy: MerchantOrderSortField.Total,
+                SortDirection: MerchantOrderSortDirection.Desc));
+        Assert.Single(filteredSorted.Items);
+        Assert.Equal(lowId, filteredSorted.Items[0].Id);
+    }
+
     private sealed class NoopScopeFactory : Microsoft.Extensions.DependencyInjection.IServiceScopeFactory
     {
         public Microsoft.Extensions.DependencyInjection.IServiceScope CreateScope() =>

@@ -1,5 +1,7 @@
 'use client';
 
+import { getNonce } from 'get-nonce';
+
 import {
   useEffect,
   useLayoutEffect,
@@ -486,6 +488,7 @@ const AnalyticsVisual = () => {
       );
     };
     update();
+    if (typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(update);
     observer.observe(plot);
     return () => observer.disconnect();
@@ -801,7 +804,7 @@ const MagicBento = ({
     const root = rootRef.current;
     if (!root) return;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const motion = !settingsRef.current.disableAnimations && !reduced;
     const playIntro = motion && settingsRef.current.intro;
     if (motion) root.dataset.motion = '';
@@ -1174,16 +1177,18 @@ const MagicBento = ({
       wake();
     };
 
-    const resizeObserver = new ResizeObserver(() => {
-      const s = settingsRef.current;
-      const width = root.clientWidth;
-      const cell = (count: number) => (width - s.gap * (count - 1)) / count;
-      const next = cell(s.columns) >= MIN_CELL ? s.columns : s.columns >= 2 && cell(2) >= MIN_PAIR ? 2 : 1;
-      setCols(next);
-      dirty = true;
-      wake();
-    });
-    resizeObserver.observe(root);
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          const s = settingsRef.current;
+          const width = root.clientWidth;
+          const cell = (count: number) => (width - s.gap * (count - 1)) / count;
+          const next = cell(s.columns) >= MIN_CELL ? s.columns : s.columns >= 2 && cell(2) >= MIN_PAIR ? 2 : 1;
+          setCols(next);
+          dirty = true;
+          wake();
+        })
+      : null;
+    resizeObserver?.observe(root);
 
     const enter = () => {
       entered = true;
@@ -1231,14 +1236,16 @@ const MagicBento = ({
       }
     }
 
-    const visibility = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
-      if (visible) {
-        dirty = true;
-        wake();
-      }
-    });
-    visibility.observe(root);
+    const visibility = typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(entries => {
+          visible = entries.some(entry => entry.isIntersecting);
+          if (visible) {
+            dirty = true;
+            wake();
+          }
+        })
+      : null;
+    visibility?.observe(root);
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
@@ -1269,8 +1276,8 @@ const MagicBento = ({
       window.clearTimeout(settleTimer);
       window.clearTimeout(introTimer);
       gate?.disconnect();
-      visibility.disconnect();
-      resizeObserver.disconnect();
+      visibility?.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', release);
@@ -1321,7 +1328,7 @@ const MagicBento = ({
         ...style
       }}
     >
-      <style>{STYLE}</style>
+      <style nonce={getNonce()}>{STYLE}</style>
       {items.map((item, index) => {
         const entry: MagicBentoItem = item ?? {};
         const Visual = typeof entry.visual === 'string' ? VISUALS[entry.visual] : null;

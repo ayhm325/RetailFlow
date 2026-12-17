@@ -7,6 +7,7 @@ using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Inventory;
+using RetailFlow.Infrastructure.Inventory;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Catalog;
@@ -294,17 +295,26 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         CancellationToken cancellationToken)
         => await GetProductsAsync(storeId, new MerchantProductFilter(Status: status), page, pageSize, cancellationToken);
 
-    public async Task<MerchantPagedProductsDto> GetProductsAsync(
+    public Task<MerchantPagedProductsDto> GetProductsAsync(
         Guid storeId,
         MerchantProductFilter filter,
         int page,
         int pageSize,
         CancellationToken cancellationToken)
+        => GetProductsCoreAsync(storeId, filter, page, pageSize, maxPageSize: 50, cancellationToken);
+
+    private async Task<MerchantPagedProductsDto> GetProductsCoreAsync(
+        Guid storeId,
+        MerchantProductFilter filter,
+        int page,
+        int pageSize,
+        int maxPageSize,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
 
         var safePage = Math.Max(1, page);
-        var safePageSize = Math.Clamp(pageSize, 1, 50);
+        var safePageSize = Math.Clamp(pageSize, 1, maxPageSize);
 
         var settings = await _dbContext.StoreSettings
             .AsNoTracking()
@@ -657,6 +667,90 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         return EncodeRowVersion(product.RowVersion);
     }
 
+    public async Task<BulkCatalogStateResponse> BulkUpdateProductStateAsync(
+        Guid storeId,
+        BulkCatalogStateCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var results = new List<BulkCatalogItemResultDto>(command.Items.Count);
+        var succeeded = 0;
+
+        foreach (var item in command.Items)
+        {
+            var ifMatch = IfMatchPrecondition.FromVersion(item.ExpectedVersion);
+            try
+            {
+                string? newVersion = command.TargetState switch
+                {
+                    BulkCatalogStateTarget.Publish => await PublishProductAsync(storeId, item.ProductId, ifMatch, cancellationToken),
+                    BulkCatalogStateTarget.Draft => await MoveProductToDraftAsync(storeId, item.ProductId, ifMatch, cancellationToken),
+                    BulkCatalogStateTarget.Archive => await ArchiveProductAsync(storeId, item.ProductId, ifMatch, cancellationToken),
+                    _ => throw new ArgumentOutOfRangeException(nameof(command.TargetState), "Unsupported target state.")
+                };
+
+                if (newVersion is null)
+                {
+                    results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.NotFound, null, "Product not found."));
+                }
+                else
+                {
+                    succeeded++;
+                    results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.Succeeded, newVersion, null));
+                }
+            }
+            catch (OrderPreconditionException ex)
+            {
+                _dbContext.ChangeTracker.Clear();
+                results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.Conflict412, null, ex.Message));
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _dbContext.ChangeTracker.Clear();
+                results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.Conflict412, null, "Product was modified concurrently."));
+            }
+            catch (InvalidOperationException ex)
+            {
+                _dbContext.ChangeTracker.Clear();
+                results.Add(new BulkCatalogItemResultDto(item.ProductId, BulkCatalogItemOutcomeStatus.InvalidTransition, null, ex.Message));
+            }
+        }
+
+        return new BulkCatalogStateResponse(succeeded, results.Count - succeeded, results);
+    }
+
+    public async Task<byte[]> ExportProductsCsvAsync(
+        Guid storeId,
+        MerchantProductFilter filter,
+        CancellationToken cancellationToken)
+    {
+        const int maxExportRows = 1000;
+        var page = await GetProductsCoreAsync(storeId, filter, page: 1, pageSize: maxExportRows, maxPageSize: maxExportRows, cancellationToken);
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Name,SKU,Status,Price,Currency,OnHand,Reserved,Available,HasVariants");
+        foreach (var p in page.Items)
+        {
+            var available = Math.Max(0, p.OnHand - p.Reserved);
+            sb.Append(CsvExportSanitizer.SanitizeCell(p.Name)).Append(',')
+              .Append(CsvExportSanitizer.SanitizeCell(p.Sku)).Append(',')
+              .Append(CsvExportSanitizer.SanitizeCell(p.Status.ToString())).Append(',')
+              .Append(CsvExportSanitizer.FormatNumericCell(p.Price)).Append(',')
+              .Append(CsvExportSanitizer.SanitizeCell(p.CurrencyCode)).Append(',')
+              .Append(CsvExportSanitizer.FormatNumericCell(p.OnHand)).Append(',')
+              .Append(CsvExportSanitizer.FormatNumericCell(p.Reserved)).Append(',')
+              .Append(CsvExportSanitizer.FormatNumericCell(available)).Append(',')
+              .AppendLine(p.HasVariants ? "Yes" : "No");
+        }
+
+        var bom = new byte[] { 0xEF, 0xBB, 0xBF };
+        var csvBytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+        var output = new byte[bom.Length + csvBytes.Length];
+        Buffer.BlockCopy(bom, 0, output, 0, bom.Length);
+        Buffer.BlockCopy(csvBytes, 0, output, bom.Length, csvBytes.Length);
+        return output;
+    }
+
     public async Task<string?> SetInventoryOnHandAsync(
         Guid storeId,
         Guid productId,
@@ -693,6 +787,14 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         }
 
         ifMatch.EnsureMatches(inventory.RowVersion, "inventory item");
+
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext,
+            storeId,
+            productId,
+            null,
+            _timeProvider.GetUtcNow(),
+            cancellationToken);
 
         var previousOnHand = inventory.OnHand;
         inventory.SetOnHand(onHand);
@@ -747,6 +849,14 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         }
 
         ifMatch.EnsureMatches(inventory.RowVersion, "variant inventory item");
+
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext,
+            storeId,
+            productId,
+            variantId,
+            _timeProvider.GetUtcNow(),
+            cancellationToken);
 
         var previousOnHand = inventory.OnHand;
         inventory.SetOnHand(onHand);

@@ -52,14 +52,14 @@ export function MerchantPageHeader({
             )}
             <h1
               className={cn(
-                'text-2xl leading-[1.25] font-bold text-foreground sm:text-[1.75rem]',
+                'text-[1.5rem] leading-[1.2] font-bold text-foreground sm:text-[1.75rem]',
                 !isAr && 'tracking-tight'
               )}
             >
               {title}
             </h1>
             {description && (
-              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              <p className="max-w-2xl text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
                 {description}
               </p>
             )}
@@ -68,7 +68,7 @@ export function MerchantPageHeader({
       </div>
 
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:justify-end">
           {actions}
         </div>
       )}

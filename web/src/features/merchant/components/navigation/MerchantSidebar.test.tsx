@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Home, Package, Settings, ShoppingCart } from 'lucide-react'
+import { Direction } from 'radix-ui'
 import { describe, expect, it, vi } from 'vitest'
 import {
   MerchantSidebar,
@@ -141,5 +142,38 @@ describe('MerchantSidebar (RetailFlow adapted)', () => {
     fireEvent.click(drawerOrdersLink!)
     expect(onNavigate).toHaveBeenCalledWith('/merchant/orders')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('propagates RTL direction to portaled mobile drawer and restores focus via close button', async () => {
+    const groupedItems: MerchantNavItem[] = [
+      { id: 'home', sectionLabel: 'مساحة العمل', label: 'الرئيسية', icon: Home, href: '/merchant' },
+      { id: 'orders', sectionLabel: 'المبيعات', label: 'الطلبات', icon: ShoppingCart, href: '/merchant/orders' },
+    ]
+    render(
+      <Direction.Provider dir="rtl">
+        <MerchantSidebar
+          brandName="دار الحرف"
+          items={groupedItems}
+          activePath="/merchant"
+          labels={LABELS}
+          onNavigate={vi.fn()}
+        />
+      </Direction.Provider>
+    )
+
+    expect(screen.getByText('مساحة العمل')).toBeInTheDocument()
+    const mobileTrigger = screen.getByRole('button', { name: 'تنقل التاجر (فتح قائمة التاجر)' })
+    mobileTrigger.focus()
+    fireEvent.click(mobileTrigger)
+
+    const drawer = screen.getByRole('dialog', { name: 'تنقل التاجر' })
+    expect(drawer).toHaveAttribute('dir', 'rtl')
+
+    const closeBtn = screen.getByRole('button', { name: 'إغلاق قائمة التاجر' })
+    fireEvent.click(closeBtn)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(mobileTrigger)
+    })
   })
 })

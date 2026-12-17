@@ -1,3 +1,7 @@
+import type {
+  MerchantOrderSortDirection,
+  MerchantOrderSortField,
+} from '@/api/endpoints/merchant.api';
 import {
   FulfillmentMode,
   FulfillmentStatus,
@@ -64,6 +68,15 @@ const VALID_MOVEMENT_OPERATIONS = new Set<string>([
 
 export type TriStateFilter = 'all' | 'true' | 'false';
 
+const VALID_ORDER_SORT_FIELDS = new Set<MerchantOrderSortField>([
+  'createdAt',
+  'orderNumber',
+  'total',
+  'orderStatus',
+  'fulfillmentStatus',
+  'paymentStatus',
+]);
+
 export interface MerchantOrdersFilterState {
   q: string;
   orderStatus: string;
@@ -73,6 +86,8 @@ export interface MerchantOrdersFilterState {
   hasPendingDisposition: TriStateFilter;
   fromDate: string;
   toDate: string;
+  sortBy: MerchantOrderSortField;
+  sortDir: MerchantOrderSortDirection;
   page: number;
 }
 
@@ -137,6 +152,18 @@ function parseDateParam(value: string | null): string {
   return '';
 }
 
+function parseOrderSortField(value: string | null): MerchantOrderSortField {
+  if (!value) return 'createdAt';
+  const trimmed = value.trim() as MerchantOrderSortField;
+  return VALID_ORDER_SORT_FIELDS.has(trimmed) ? trimmed : 'createdAt';
+}
+
+function parseOrderSortDir(value: string | null): MerchantOrderSortDirection {
+  if (!value) return 'desc';
+  const normalized = value.trim().toLowerCase();
+  return normalized === 'asc' ? 'asc' : 'desc';
+}
+
 export function parseOrdersSearchParams(search: string, fallbackQuery = ''): MerchantOrdersFilterState {
   const params = new URLSearchParams(search);
   let fromDate = parseDateParam(params.get('fromDate') ?? params.get('fromUtc'));
@@ -146,7 +173,8 @@ export function parseOrdersSearchParams(search: string, fallbackQuery = ''): Mer
     toDate = '';
   }
   return {
-    q: (params.get('q') ?? fallbackQuery).trim().slice(0, 64),
+    // Orders search (`q`) may contain customer PII and must remain transient in memory, never persisted in URL.
+    q: fallbackQuery.trim().slice(0, 64),
     orderStatus: parseEnumParam(params.get('orderStatus'), VALID_ORDER_STATUSES),
     fulfillmentStatus: parseEnumParam(params.get('fulfillmentStatus'), VALID_FULFILLMENT_STATUSES),
     fulfillmentMode: parseEnumParam(params.get('fulfillmentMode'), VALID_FULFILLMENT_MODES),
@@ -154,14 +182,15 @@ export function parseOrdersSearchParams(search: string, fallbackQuery = ''): Mer
     hasPendingDisposition: parseTriStateParam(params.get('hasPendingDisposition')),
     fromDate,
     toDate,
+    sortBy: parseOrderSortField(params.get('sortBy')),
+    sortDir: parseOrderSortDir(params.get('sortDir')),
     page: parsePageParam(params.get('page')),
   };
 }
 
 export function serializeOrdersSearchParams(state: MerchantOrdersFilterState): string {
   const params = new URLSearchParams();
-  const q = state.q.trim();
-  if (q) params.set('q', q);
+  // Never serialize transient order search query (`q`) into the URL/history (WP08-001 / ORD-006).
   if (state.orderStatus !== 'all') params.set('orderStatus', state.orderStatus);
   if (state.fulfillmentStatus !== 'all') params.set('fulfillmentStatus', state.fulfillmentStatus);
   if (state.fulfillmentMode !== 'all') params.set('fulfillmentMode', state.fulfillmentMode);
@@ -169,6 +198,8 @@ export function serializeOrdersSearchParams(state: MerchantOrdersFilterState): s
   if (state.hasPendingDisposition !== 'all') params.set('hasPendingDisposition', state.hasPendingDisposition);
   if (state.fromDate && isValidLocalDateString(state.fromDate)) params.set('fromDate', state.fromDate);
   if (state.toDate && isValidLocalDateString(state.toDate)) params.set('toDate', state.toDate);
+  if (state.sortBy !== 'createdAt') params.set('sortBy', state.sortBy);
+  if (state.sortDir !== 'desc') params.set('sortDir', state.sortDir);
   if (state.page > 1) params.set('page', String(state.page));
   const str = params.toString();
   return str ? `?${str}` : '';
@@ -236,12 +267,17 @@ export function serializeInventoryMovementsSearchParams(
   return str ? `?${str}` : '';
 }
 
-export function syncUrlSearchParams(nextSearch: string): void {
+export function syncUrlSearchParams(nextSearch: string, replace = false): void {
   if (typeof window === 'undefined') return;
   const current = window.location.search || '';
   if (current === nextSearch) return;
-  const nextUrl = `${window.location.pathname}${nextSearch}`;
-  window.history.pushState(null, '', nextUrl);
+  const hash = window.location.hash || '';
+  const nextUrl = `${window.location.pathname}${nextSearch}${hash}`;
+  if (replace) {
+    window.history.replaceState(window.history.state, '', nextUrl);
+  } else {
+    window.history.pushState(null, '', nextUrl);
+  }
 }
 
 function getTimeZoneOffsetMs(utcDate: Date, timeZoneId: string): number {

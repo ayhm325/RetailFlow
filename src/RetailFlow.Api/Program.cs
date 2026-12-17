@@ -24,6 +24,7 @@ app.MapEmailWebhookEndpoints();
 app.MapPublicCatalogEndpoints();
 app.MapMerchantEndpoints();
 app.MapCustomerOrderEndpoints();
+app.MapCustomerSavedProductsEndpoints();
 app.MapPlatformAdminEndpoints();
 app.MapProductHostEndpoints();
 

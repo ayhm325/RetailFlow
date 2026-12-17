@@ -6,12 +6,20 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Finance;
 using RetailFlow.Application.Identity;
+using RetailFlow.Application.Inventory;
+using RetailFlow.Application.Notifications;
 using RetailFlow.Application.Orders;
+using RetailFlow.Application.Returns;
 using RetailFlow.Application.Stores;
 using RetailFlow.Infrastructure.Catalog;
+using RetailFlow.Infrastructure.Finance;
 using RetailFlow.Infrastructure.Identity;
+using RetailFlow.Infrastructure.Inventory;
+using RetailFlow.Infrastructure.Notifications;
 using RetailFlow.Infrastructure.Orders;
+using RetailFlow.Infrastructure.Returns;
 using RetailFlow.Infrastructure.Persistence;
 using RetailFlow.Infrastructure.Stores;
 
@@ -180,11 +188,21 @@ public static class DependencyInjection
         services.AddScoped<IPublicCatalogQueryService, PublicCatalogQueryService>();
         services.AddScoped<IMerchantStoreService, MerchantStoreService>();
         services.AddScoped<IMerchantOverviewService, MerchantOverviewService>();
+        services.AddScoped<IMerchantReportsService, MerchantReportsService>();
+        services.AddScoped<IFinancialOperationsService, FinancialOperationsService>();
+        services.AddScoped<ICustomerReturnService, CustomerReturnService>();
+        services.AddScoped<IStockCountService, StockCountService>();
         services.AddScoped<IMerchantCatalogService, MerchantCatalogService>();
         services.AddScoped<IPlatformStoreService, PlatformStoreService>();
         services.AddScoped<ICartService, CartService>();
+        services.AddScoped<ICustomerSavedProductService, CustomerSavedProductService>();
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<IMerchantSavedOrderViewService, MerchantSavedOrderViewService>();
+        services.AddScoped<IMerchantNotificationOutboxWriter, MerchantNotificationOutboxWriter>();
+        services.AddScoped<IMerchantNotificationInboxService, MerchantNotificationInboxService>();
+        services.AddSingleton<MerchantNotificationOutboxProcessor>();
+        services.Configure<MerchantNotificationOutboxOptions>(configuration.GetSection(MerchantNotificationOutboxOptions.SectionName));
         services.AddScoped<IAuthService, AuthService>();
 
         return services;

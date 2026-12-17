@@ -219,6 +219,87 @@ public sealed record UpdateDeliveryDestinationCommand(
     Guid DeliveryZoneId,
     string DeliveryAddress);
 
+public enum MerchantOrderSortField
+{
+    CreatedAt = 0,
+    OrderNumber = 1,
+    Total = 2,
+    OrderStatus = 3,
+    FulfillmentStatus = 4,
+    PaymentStatus = 5
+}
+
+public enum MerchantOrderSortDirection
+{
+    Desc = 0,
+    Asc = 1
+}
+
+public static class MerchantOrderSortParser
+{
+    public static bool TryParse(
+        string? rawSortBy,
+        string? rawSortDir,
+        out MerchantOrderSortField sortField,
+        out MerchantOrderSortDirection sortDirection,
+        out string? errorField,
+        out string? errorMessage)
+    {
+        sortField = MerchantOrderSortField.CreatedAt;
+        sortDirection = MerchantOrderSortDirection.Desc;
+        errorField = null;
+        errorMessage = null;
+
+        if (!string.IsNullOrWhiteSpace(rawSortBy))
+        {
+            switch (rawSortBy.Trim().ToLowerInvariant())
+            {
+                case "createdat":
+                    sortField = MerchantOrderSortField.CreatedAt;
+                    break;
+                case "ordernumber":
+                    sortField = MerchantOrderSortField.OrderNumber;
+                    break;
+                case "total":
+                    sortField = MerchantOrderSortField.Total;
+                    break;
+                case "orderstatus":
+                    sortField = MerchantOrderSortField.OrderStatus;
+                    break;
+                case "fulfillmentstatus":
+                    sortField = MerchantOrderSortField.FulfillmentStatus;
+                    break;
+                case "paymentstatus":
+                    sortField = MerchantOrderSortField.PaymentStatus;
+                    break;
+                default:
+                    errorField = "sortBy";
+                    errorMessage = "Unsupported sortBy field. Allowed values: createdAt, orderNumber, total, orderStatus, fulfillmentStatus, paymentStatus.";
+                    return false;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawSortDir))
+        {
+            switch (rawSortDir.Trim().ToLowerInvariant())
+            {
+                case "desc":
+                    sortDirection = MerchantOrderSortDirection.Desc;
+                    break;
+                case "asc":
+                    sortDirection = MerchantOrderSortDirection.Asc;
+                    break;
+                default:
+                    errorField = "sortDir";
+                    errorMessage = "Unsupported sortDir direction. Allowed values: asc, desc.";
+                    return false;
+            }
+        }
+
+        return true;
+    }
+}
+
 public sealed record MerchantOrderFilter(
     OrderStatus? OrderStatus = null,
     FulfillmentStatus? FulfillmentStatus = null,
@@ -228,7 +309,9 @@ public sealed record MerchantOrderFilter(
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
     bool? HasPendingDisposition = null,
-    Guid? CustomerId = null);
+    Guid? CustomerId = null,
+    MerchantOrderSortField SortBy = MerchantOrderSortField.CreatedAt,
+    MerchantOrderSortDirection SortDirection = MerchantOrderSortDirection.Desc);
 
 public interface IOrderService
 {

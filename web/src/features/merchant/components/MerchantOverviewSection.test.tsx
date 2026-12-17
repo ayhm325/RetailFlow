@@ -412,4 +412,200 @@ describe('MERCHANT-FE-01 MerchantOverviewSection', () => {
     expect(screen.getByTestId('kpi-units-card').textContent).toContain('—');
     expect(screen.getAllByRole('button', { name: 'Retry' }).length).toBeGreaterThanOrEqual(1);
   });
+
+  it('places period and comparison controls inside the sales card, hides compact chart, and syncs API queries', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/merchant/overview/summary')) {
+        return jsonRes(
+          makeSummary({
+            salesKpis: {
+              confirmedProductSales: 150,
+              previousConfirmedProductSales: 100,
+              confirmedProductSalesTrendPercent: 50,
+              hasProductSalesBaseline: true,
+              confirmedOrders: 3,
+              previousConfirmedOrders: 2,
+              confirmedOrdersTrendPercent: 50,
+              hasOrdersBaseline: true,
+              averageOrderValue: 50,
+              previousAverageOrderValue: 50,
+              averageOrderValueTrendPercent: 0,
+              hasAovBaseline: true,
+              unitsInConfirmedOrders: 5,
+              previousUnitsInConfirmedOrders: 4,
+              unitsTrendPercent: 25,
+              hasUnitsBaseline: true,
+              currencyMinorUnit: 3,
+            },
+          })
+        );
+      }
+      if (url.includes('/merchant/orders')) return jsonRes({ page: 1, pageSize: 5, totalCount: 1, totalPages: 1, items: [] });
+      if (url.includes('/merchant/products')) return jsonRes({ page: 1, pageSize: 5, totalCount: 1, totalPages: 1, items: [] });
+      if (url.includes('/merchant/categories')) return jsonRes([]);
+      if (url.includes('/merchant/delivery-zones')) return jsonRes([]);
+      if (url.includes('/merchant/customers/count')) return jsonRes({ registeredCustomers: 1 });
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantOverviewSection slug="cedar" store={demoStore} onNavigate={() => {}} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('overview-period-controls')).toBeInTheDocument());
+
+    // Hero header stays focused: has Refresh button, no date preset group inside hero
+    const heroHeader = container.querySelector('[data-slot="merchant-page-header"]')!;
+    expect(heroHeader).toBeInTheDocument();
+    expect(heroHeader.querySelector('[data-testid="overview-period-controls"]')).toBeNull();
+
+    // Period controls live inside kpi-sales-card, and no chart lives inside kpi-sales-card
+    const salesCard = screen.getByTestId('kpi-sales-card');
+    expect(salesCard.querySelector('[data-testid="overview-period-controls"]')).toBeInTheDocument();
+    expect(salesCard.querySelector('[role="listbox"]')).toBeNull();
+
+    // Compact sales snapshot shows previous value and absolute diff when baseline is valid
+    expect(salesCard.textContent).toContain('150.000');
+    expect(salesCard.textContent).toContain('100.000');
+    expect(salesCard.textContent).toContain('+50.000');
+
+    // Exactly one main daily/time-series chart remains on the page
+    expect(container.querySelectorAll('[aria-label="Daily sales column chart"]')).toHaveLength(1);
+
+    // Custom date pickers are hidden until Custom is selected
+    expect(screen.queryByLabelText('From date')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Custom' }));
+    expect(screen.getByLabelText('From date')).toBeInTheDocument();
+    expect(screen.getByLabelText('To date')).toBeInTheDocument();
+
+    // Selecting a preset updates the summary API query
+    fireEvent.click(screen.getByRole('button', { name: '7 Days' }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([u]) => String(u).includes('/merchant/overview/summary') && String(u).includes('preset=last7'))
+      ).toBe(true)
+    );
+
+    // Switching to No Comparison updates the summary API query
+    fireEvent.click(screen.getByRole('button', { name: 'No Comparison' }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([u]) => String(u).includes('/merchant/overview/summary') && String(u).includes('compare=none'))
+      ).toBe(true)
+    );
+  });
+
+  it('prevents stale period data and keeps Counter, Prev, Diff, and Percentage synchronized on rapid switching', async () => {
+    let resolveLast7!: (res: Response) => void;
+    const summary30 = makeSummary({
+      salesKpis: {
+        confirmedProductSales: 2165,
+        previousConfirmedProductSales: 0,
+        confirmedProductSalesTrendPercent: null,
+        hasProductSalesBaseline: false,
+        confirmedOrders: 10,
+        previousConfirmedOrders: 0,
+        confirmedOrdersTrendPercent: null,
+        hasOrdersBaseline: false,
+        averageOrderValue: 216.5,
+        previousAverageOrderValue: 0,
+        averageOrderValueTrendPercent: null,
+        hasAovBaseline: false,
+        unitsInConfirmedOrders: 15,
+        previousUnitsInConfirmedOrders: 0,
+        unitsTrendPercent: null,
+        hasUnitsBaseline: false,
+        currencyMinorUnit: 3,
+      },
+      periodMetadata: {
+        preset: 'last30',
+        fromDate: '2026-11-18',
+        toDate: '2026-12-17',
+        totalDays: 30,
+        startUtc: '2026-11-17T21:00:00Z',
+        endUtcExclusive: '2026-12-17T21:00:00Z',
+        compareMode: 'previous_period',
+        previousFromDate: '2026-10-19',
+        previousToDate: '2026-11-17',
+        chartInterval: 'daily',
+      },
+    });
+    const summary7 = makeSummary({
+      salesKpis: {
+        confirmedProductSales: 2007,
+        previousConfirmedProductSales: 158,
+        confirmedProductSalesTrendPercent: 1170.3,
+        hasProductSalesBaseline: true,
+        confirmedOrders: 8,
+        previousConfirmedOrders: 2,
+        confirmedOrdersTrendPercent: 300,
+        hasOrdersBaseline: true,
+        averageOrderValue: 250.875,
+        previousAverageOrderValue: 79,
+        averageOrderValueTrendPercent: 217.6,
+        hasAovBaseline: true,
+        unitsInConfirmedOrders: 12,
+        previousUnitsInConfirmedOrders: 3,
+        unitsTrendPercent: 300,
+        hasUnitsBaseline: true,
+        currencyMinorUnit: 3,
+      },
+      periodMetadata: {
+        preset: 'last7',
+        fromDate: '2026-12-11',
+        toDate: '2026-12-17',
+        totalDays: 7,
+        startUtc: '2026-12-10T21:00:00Z',
+        endUtcExclusive: '2026-12-17T21:00:00Z',
+        compareMode: 'previous_period',
+        previousFromDate: '2026-12-04',
+        previousToDate: '2026-12-10',
+        chartInterval: 'daily',
+      },
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/merchant/overview/summary') && url.includes('preset=last7')) {
+          return new Promise<Response>(resolve => {
+            resolveLast7 = resolve;
+          });
+        }
+        if (url.includes('/merchant/overview/summary')) return Promise.resolve(jsonRes(summary30));
+        if (url.includes('/merchant/orders')) return Promise.resolve(jsonRes({ page: 1, pageSize: 5, totalCount: 1, totalPages: 1, items: [] }));
+        if (url.includes('/merchant/products')) return Promise.resolve(jsonRes({ page: 1, pageSize: 5, totalCount: 1, totalPages: 1, items: [] }));
+        if (url.includes('/merchant/categories')) return Promise.resolve(jsonRes([]));
+        if (url.includes('/merchant/delivery-zones')) return Promise.resolve(jsonRes([]));
+        if (url.includes('/merchant/customers/count')) return Promise.resolve(jsonRes({ registeredCustomers: 1 }));
+        throw new Error(`Unexpected URL: ${url}`);
+      })
+    );
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantOverviewSection slug="cedar" store={demoStore} onNavigate={() => {}} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('kpi-sales-card').textContent).toContain('2,165.000'));
+
+    // Switch to 7 Days: stale 30-day value must NOT remain visible while 7-day request is in flight
+    fireEvent.click(screen.getByRole('button', { name: '7 Days' }));
+    await waitFor(() => expect(screen.getByTestId('kpi-sales-card').textContent).not.toContain('2,165.000'));
+
+    // Resolve 7-day response: Counter, Prev, Diff, and Percentage must all agree (158 + 1849 = 2007)
+    resolveLast7(jsonRes(summary7));
+    await waitFor(() => expect(screen.getByTestId('kpi-sales-card').textContent).toContain('2,007.000'));
+    const cardText = screen.getByTestId('kpi-sales-card').textContent ?? '';
+    expect(cardText).toContain('158.000');
+    expect(cardText).toContain('+1,849.000');
+    expect(cardText).toContain('+1170.3%');
+  });
 });

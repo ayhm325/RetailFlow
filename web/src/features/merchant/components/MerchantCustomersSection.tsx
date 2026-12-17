@@ -434,7 +434,10 @@ export function MerchantCustomersSection({
           detailsOrder={detailsOrder}
           detailsLoading={detailsOrderLoading}
           onClose={() => setDetailsOrder(null)}
-          onOrderUpdated={setDetailsOrder}
+          onOrderUpdated={updated => {
+            setDetailsOrder(updated);
+            setProfileReloadTick(t => t + 1);
+          }}
           onRefreshOrder={id => void handleOpenOrder(id)}
         />
       </section>

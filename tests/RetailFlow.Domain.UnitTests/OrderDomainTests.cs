@@ -41,7 +41,7 @@ public sealed class OrderDomainTests
 
         Assert.Equal(21.000m, order.Subtotal);
         Assert.Equal(23.500m, order.Total);
-        Assert.Equal(now.AddMinutes(15), order.ReservationExpiresAtUtc); // OD-001
+        Assert.Equal(now.AddHours(24), order.ReservationExpiresAtUtc); // OD-001 (24-hour timeout)
 
         // Cannot advance fulfillment or collect COD before Confirm
         Assert.Throws<OrderStateConflictException>(() =>

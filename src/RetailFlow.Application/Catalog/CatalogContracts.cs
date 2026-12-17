@@ -11,7 +11,7 @@ public sealed record PublicStoreIdentityDto(
 public sealed record PublicDeliveryZoneDto(Guid Id, string Name, decimal FlatFee);
 public sealed record PublicDeliveryZonesResponse(string StoreName, string StoreSlug, string CurrencyCode, bool DeliveryEnabled, IReadOnlyList<PublicDeliveryZoneDto> Zones);
 
-public enum CatalogSortOption { Newest = 0, PriceAsc = 1, PriceDesc = 2, NameAsc = 3, NameDesc = 4, Popular = 5, Discount = 6 }
+public enum CatalogSortOption { Newest = 0, PriceAsc = 1, PriceDesc = 2, NameAsc = 3, NameDesc = 4, Popular = 5, Discount = 6, Random = 7 }
 
 public sealed record CatalogProductsQuery(
     int Page,
@@ -31,7 +31,8 @@ public sealed record CatalogProductsQuery(
     IReadOnlyList<string>? SsdCapacity = null,
     string? BrandSlug = null,
     bool? OnSale = null,
-    bool? FeaturedOnly = null)
+    bool? FeaturedOnly = null,
+    int? Seed = null)
 {
     public const int DefaultPage = 1;
     public const int DefaultPageSize = 20;
@@ -50,6 +51,7 @@ public sealed record CatalogProductsQuery(
             case "name_desc": sort = CatalogSortOption.NameDesc; return true;
             case "popular": sort = CatalogSortOption.Popular; return true;
             case "discount": sort = CatalogSortOption.Discount; return true;
+            case "random": sort = CatalogSortOption.Random; return true;
             default: sort = default; return false;
         }
     }

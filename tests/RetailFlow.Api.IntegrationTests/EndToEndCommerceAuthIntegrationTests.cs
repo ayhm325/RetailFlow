@@ -327,7 +327,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
                 Assert.Equal(0, inv.Reserved);
             }
 
-            // 6. OD-001 15-minute reservation expiry sweep cancels Pending order and releases reservation
+            // 6. OD-001 24-hour reservation expiry sweep cancels Pending order and releases reservation
             using var cart2Resp = await customerClient.PutAsJsonAsync(
                 $"/api/stores/{storeA.Slug}/cart/items",
                 new UpsertCartItemCommand(product.Id, 3));
@@ -342,7 +342,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
 
             await using var scope = _fixture.CreateAsyncScope();
             var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
-            var released = await orderService.ReleaseExpiredReservationsAsync(DateTimeOffset.UtcNow.AddMinutes(16), CancellationToken.None);
+            var released = await orderService.ReleaseExpiredReservationsAsync(DateTimeOffset.UtcNow.AddHours(24).AddMinutes(1), CancellationToken.None);
             Assert.True(released >= 1);
 
             await using (var db = _fixture.CreateDbContext())
@@ -454,7 +454,7 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
     public async Task MaintenanceBackgroundService_ConcurrentMultiInstanceSweep_ReleasesExpiredDataAtMostOnce()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var oldTime = DateTimeOffset.UtcNow.AddMinutes(-20);
+        var oldTime = DateTimeOffset.UtcNow.AddMinutes(-(Order.ReservationTimeoutMinutes + 5));
         var store = Store.Create(Guid.NewGuid(), "Maint Shop", $"maint-{suffix}", StoreType.Physical, StoreStatus.Active, oldTime);
         var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, true);
         var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", "cat", true, 1);

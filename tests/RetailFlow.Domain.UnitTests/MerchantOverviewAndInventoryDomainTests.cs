@@ -140,4 +140,103 @@ public sealed class MerchantOverviewAndInventoryDomainTests
         Assert.Equal(orderId, adj.OrderId);
         Assert.Equal(orderItemId, adj.OrderItemId);
     }
+
+    [Fact]
+    public void StockCountLine_BeginCount_Renew_SubmitObservedCount_And_Complete_Enforces_Lease_And_Reasons()
+    {
+        var storeId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+        var otherUserId = Guid.NewGuid();
+        var now = new DateTimeOffset(2026, 12, 17, 1, 0, 0, TimeSpan.Zero);
+        var rv = new byte[] { 1, 2, 3, 4 };
+
+        var line1 = StockCountLine.Create(Guid.NewGuid(), storeId, sessionId, Guid.NewGuid(), null, "Item A", "SKU-A", 10, 2);
+        var line2 = StockCountLine.Create(Guid.NewGuid(), storeId, sessionId, Guid.NewGuid(), null, "Item B", "SKU-B", 5, 0);
+        var session = StockCountSession.Create(sessionId, storeId, "CNT-20261217-TEST01", null, actorId, [line1, line2], now);
+
+        // Begin observation at live OnHand = 7 (after pre-count fulfillment of 3)
+        line1.BeginCount(actorId, liveOnHand: 7, liveReserved: 2, liveRowVersion: rv, now, TimeSpan.FromMinutes(15));
+        Assert.True(line1.HasActiveLease);
+        Assert.Equal(7, line1.ObservedOnHand);
+        Assert.Equal(now.AddMinutes(15), line1.LeaseExpiresAtUtc);
+
+        // Another user cannot steal active non-expired lease
+        Assert.Throws<InventoryCountLockActiveException>(() =>
+            line1.BeginCount(otherUserId, 7, 2, rv, now.AddMinutes(5), TimeSpan.FromMinutes(15)));
+
+        // Owner can renew before expiry
+        line1.RenewLease(actorId, now.AddMinutes(10), TimeSpan.FromMinutes(15));
+        Assert.Equal(now.AddMinutes(25), line1.LeaseExpiresAtUtc);
+
+        // RowVersion mismatch during observation forces recount
+        Assert.Throws<InvalidOperationException>(() =>
+            line1.SubmitObservedCount(actorId, 7, new byte[] { 9, 9, 9, 9 }, VarianceReasonCode.None, null, now.AddMinutes(11)));
+        Assert.False(line1.HasActiveLease);
+
+        // Re-acquire and submit non-zero variance: requires VarianceReasonCode
+        line1.BeginCount(actorId, 7, 2, rv, now.AddMinutes(12), TimeSpan.FromMinutes(15));
+        Assert.Throws<InvalidOperationException>(() =>
+            line1.SubmitObservedCount(actorId, 6, rv, VarianceReasonCode.None, null, now.AddMinutes(13)));
+
+        line1.SubmitObservedCount(actorId, 6, rv, VarianceReasonCode.Shrinkage, "Missing 1", now.AddMinutes(13));
+        Assert.False(line1.HasActiveLease);
+        Assert.Equal(-1, line1.VarianceAtCount);
+        Assert.Equal(VarianceReasonCode.Shrinkage, line1.VarianceReasonCode);
+
+        // Rejecting line2 requires a non-empty reason
+        Assert.Throws<InvalidOperationException>(() => line2.MarkRejected("   ", actorId, now.AddMinutes(14)));
+        line2.MarkRejected("Recount needed later", actorId, now.AddMinutes(14));
+
+        session.MarkPendingReviewIfCounting();
+        line1.MarkApprovedApplied(6, -1, Guid.NewGuid(), "Applied", actorId, now.AddMinutes(15));
+        session.Complete(actorId, now.AddMinutes(15));
+
+        Assert.Equal(StockCountStatus.CompletedWithExceptions, session.Status);
+    }
+
+    [Fact]
+    public void StockCountLine_Expired_Lease_Cannot_Be_Submitted_Or_Renewed()
+    {
+        var storeId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+        var now = new DateTimeOffset(2026, 12, 17, 1, 0, 0, TimeSpan.Zero);
+        var rv = new byte[] { 1, 2, 3, 4 };
+
+        var line = StockCountLine.Create(Guid.NewGuid(), storeId, sessionId, Guid.NewGuid(), null, "Item A", "SKU-A", 10, 0);
+        line.BeginCount(actorId, 10, 0, rv, now, TimeSpan.FromMinutes(15));
+
+        var afterExpiry = now.AddMinutes(16);
+        Assert.Throws<InvalidOperationException>(() =>
+            line.RenewLease(actorId, afterExpiry, TimeSpan.FromMinutes(15)));
+        Assert.Throws<InvalidOperationException>(() =>
+            line.SubmitObservedCount(actorId, 10, rv, VarianceReasonCode.None, null, afterExpiry));
+        Assert.False(line.HasActiveLease);
+    }
+
+    [Fact]
+    public void StockCount_Unleased_SubmitCounts_And_RecordCount_Are_Rejected()
+    {
+        var storeId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+        var now = new DateTimeOffset(2026, 12, 17, 1, 0, 0, TimeSpan.Zero);
+        var rv = new byte[] { 1, 2, 3, 4 };
+
+        var line = StockCountLine.Create(Guid.NewGuid(), storeId, sessionId, Guid.NewGuid(), null, "Item A", "SKU-A", 10, 0);
+        var session = StockCountSession.Create(sessionId, storeId, "CNT-20261217-TEST02", null, actorId, [line], now);
+
+#pragma warning disable CS0618
+        Assert.Throws<InvalidOperationException>(() =>
+            session.SubmitCounts(new Dictionary<Guid, int> { [line.Id] = 8 }));
+        Assert.Throws<InvalidOperationException>(() => line.RecordCount(8));
+#pragma warning restore CS0618
+        Assert.Throws<InvalidOperationException>(() =>
+            line.SubmitObservedCount(actorId, 8, rv, VarianceReasonCode.Shrinkage, "No lock", now));
+
+        Assert.Equal(StockCountLineStatus.PendingCount, line.LineStatus);
+        Assert.Null(line.CountedOnHand);
+        Assert.Equal(StockCountStatus.Counting, session.Status);
+    }
 }

@@ -122,7 +122,14 @@ public sealed class MerchantStoreService : IMerchantStoreService
         }
 
         ifMatch.EnsureMatches(store.Settings.RowVersion, "store settings");
-        store.Settings.UpdateFulfillmentOptions(store, command.DeliveryEnabled, command.PickupEnabled);
+        try
+        {
+            store.Settings.UpdateFulfillmentOptions(store, command.DeliveryEnabled, command.PickupEnabled);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new StoreOperationException(ex.Message);
+        }
         await SaveSettingsChangesAsync("store settings", cancellationToken);
         return MapSettings(store, store.Settings);
     }

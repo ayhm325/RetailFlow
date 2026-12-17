@@ -3,8 +3,13 @@ using System.Security.Claims;
 using RetailFlow.Api.Catalog;
 using RetailFlow.Api.Hosting;
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Finance;
+using RetailFlow.Application.Inventory;
+using RetailFlow.Application.Notifications;
 using RetailFlow.Application.Orders;
+using RetailFlow.Application.Returns;
 using RetailFlow.Application.Stores;
+using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
 
 namespace RetailFlow.Api.Merchant;
@@ -40,7 +45,17 @@ public static class MerchantEndpoints
         DateTimeOffset? ToUtc = null,
         bool? HasPendingDisposition = null,
         int Page = 1,
-        int PageSize = 20);
+        int PageSize = 20,
+        string? SortBy = null,
+        string? SortDir = null);
+    public sealed record CreateSavedOrderViewRequest(
+        string Name,
+        MerchantSavedOrderViewDefinitionDto Definition,
+        bool IsDefault = false);
+    public sealed record UpdateSavedOrderViewRequest(
+        string? Name = null,
+        MerchantSavedOrderViewDefinitionDto? Definition = null);
+    public sealed record SetSavedOrderViewDefaultRequest(bool IsDefault);
 
     public static WebApplication MapMerchantEndpoints(this WebApplication app)
     {
@@ -726,6 +741,62 @@ public static class MerchantEndpoints
             return TypedResults.NoContent();
         });
 
+        group.MapPost("/products/bulk-state", async Task<IResult> (
+            BulkCatalogStateCommand command,
+            HttpContext httpContext,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            if (command.Items is null || command.Items.Count == 0 || command.Items.Count > 50)
+            {
+                return ValidationError(httpContext, "Items", "Bulk state update requires between 1 and 50 product items.");
+            }
+
+            if (!Enum.IsDefined(command.TargetState))
+            {
+                return ValidationError(httpContext, "TargetState", "TargetState must be Publish, Draft, or Archive.");
+            }
+
+            if (command.Items.Any(i => i.ProductId == Guid.Empty || string.IsNullOrWhiteSpace(i.ExpectedVersion)))
+            {
+                return ValidationError(httpContext, "Items", "Each item must specify a valid ProductId and ExpectedVersion.");
+            }
+
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var result = await catalogService.BulkUpdateProductStateAsync(accessor.Current!.StoreId, command, ct);
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantProductsBulkStateUpdated StoreId={StoreId} TargetState={TargetState} Succeeded={Succeeded} Failed={Failed} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    command.TargetState,
+                    result.SucceededCount,
+                    result.FailedCount,
+                    actorId);
+            return TypedResults.Ok(result);
+        });
+
+        group.MapPost("/products/export", async Task<IResult> (
+            MerchantProductFilter filter,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantCatalogService catalogService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var bytes = await catalogService.ExportProductsCsvAsync(accessor.Current!.StoreId, filter ?? new MerchantProductFilter(), ct);
+            loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                .LogInformation(
+                    "Audit: MerchantProductsCsvExported StoreId={StoreId} ByteCount={ByteCount} ActorId={ActorId}",
+                    accessor.Current.StoreId,
+                    bytes.Length,
+                    actorId);
+            return TypedResults.File(bytes, "text/csv; charset=utf-8", "products-export.csv");
+        });
+
         group.MapPut("/products/{productId:guid}/inventory", async Task<IResult> (
             Guid productId,
             SetInventoryRequest request,
@@ -961,12 +1032,26 @@ public static class MerchantEndpoints
             DateTimeOffset? fromUtc,
             DateTimeOffset? toUtc,
             bool? hasPendingDisposition,
+            string? sortBy,
+            string? sortDir,
             int? page,
             int? pageSize,
+            HttpContext httpContext,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
             CancellationToken ct) =>
         {
+            if (!MerchantOrderSortParser.TryParse(
+                    sortBy,
+                    sortDir,
+                    out var parsedSortBy,
+                    out var parsedSortDir,
+                    out var errorField,
+                    out var errorMessage))
+            {
+                return ValidationError(httpContext, errorField!, errorMessage!);
+            }
+
             var filter = new MerchantOrderFilter(
                 OrderStatus: orderStatus,
                 FulfillmentStatus: fulfillmentStatus,
@@ -975,7 +1060,9 @@ public static class MerchantEndpoints
                 Query: q,
                 FromUtc: fromUtc,
                 ToUtc: toUtc,
-                HasPendingDisposition: hasPendingDisposition);
+                HasPendingDisposition: hasPendingDisposition,
+                SortBy: parsedSortBy,
+                SortDirection: parsedSortDir);
 
             var orders = await orderService.GetMerchantOrdersAsync(
                 accessor.Current!.StoreId,
@@ -988,10 +1075,22 @@ public static class MerchantEndpoints
 
         group.MapPost("/orders/search", async Task<IResult> (
             MerchantOrderSearchRequest request,
+            HttpContext httpContext,
             IStoreRequestContextAccessor accessor,
             IOrderService orderService,
             CancellationToken ct) =>
         {
+            if (!MerchantOrderSortParser.TryParse(
+                    request.SortBy,
+                    request.SortDir,
+                    out var parsedSortBy,
+                    out var parsedSortDir,
+                    out var errorField,
+                    out var errorMessage))
+            {
+                return ValidationError(httpContext, errorField!, errorMessage!);
+            }
+
             var filter = new MerchantOrderFilter(
                 OrderStatus: request.OrderStatus,
                 FulfillmentStatus: request.FulfillmentStatus,
@@ -1000,7 +1099,9 @@ public static class MerchantEndpoints
                 Query: request.Query,
                 FromUtc: request.FromUtc,
                 ToUtc: request.ToUtc,
-                HasPendingDisposition: request.HasPendingDisposition);
+                HasPendingDisposition: request.HasPendingDisposition,
+                SortBy: parsedSortBy,
+                SortDirection: parsedSortDir);
 
             var orders = await orderService.GetMerchantOrdersAsync(
                 accessor.Current!.StoreId,
@@ -1009,6 +1110,193 @@ public static class MerchantEndpoints
                 request.PageSize,
                 ct);
             return TypedResults.Ok(orders);
+        });
+
+        group.MapGet("/orders/saved-views", async Task<IResult> (
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantSavedOrderViewService savedViewService,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var views = await savedViewService.ListAsync(accessor.Current!.StoreId, actorId, ct);
+            return TypedResults.Ok(views);
+        });
+
+        group.MapGet("/orders/saved-views/{viewId:guid}", async Task<IResult> (
+            Guid viewId,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantSavedOrderViewService savedViewService,
+            HttpResponse response,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var view = await savedViewService.GetByIdAsync(accessor.Current!.StoreId, actorId, viewId, ct);
+            if (view is null) return TypedResults.NotFound();
+            SetETag(response, view.Version);
+            return TypedResults.Ok(view);
+        });
+
+        group.MapPost("/orders/saved-views", async Task<IResult> (
+            CreateSavedOrderViewRequest request,
+            ClaimsPrincipal user,
+            HttpContext httpContext,
+            IStoreRequestContextAccessor accessor,
+            IMerchantSavedOrderViewService savedViewService,
+            HttpResponse response,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > MerchantSavedOrderView.MaxNameLength)
+            {
+                return ValidationError(httpContext, "name", $"Saved view name must be between 1 and {MerchantSavedOrderView.MaxNameLength} characters.");
+            }
+
+            if (!SavedOrderViewDefinitionValidator.TryValidateAndNormalize(
+                    request.Definition,
+                    out var normalizedDef,
+                    out var errorField,
+                    out var errorMessage))
+            {
+                return ValidationError(httpContext, errorField!, errorMessage!);
+            }
+
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var created = await savedViewService.CreateAsync(
+                    accessor.Current!.StoreId,
+                    actorId,
+                    new CreateSavedOrderViewCommand(request.Name, normalizedDef, request.IsDefault),
+                    ct);
+                SetETag(response, created.Version);
+                return TypedResults.Created(
+                    $"/api/stores/{Uri.EscapeDataString(accessor.Current.StoreSlug)}/merchant/orders/saved-views/{created.Id}",
+                    created);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "name", ex.Message);
+            }
+        });
+
+        group.MapPut("/orders/saved-views/{viewId:guid}", async Task<IResult> (
+            Guid viewId,
+            UpdateSavedOrderViewRequest request,
+            ClaimsPrincipal user,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            IStoreRequestContextAccessor accessor,
+            IMerchantSavedOrderViewService savedViewService,
+            HttpResponse response,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+
+            if (request.Name is not null && (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > MerchantSavedOrderView.MaxNameLength))
+            {
+                return ValidationError(httpContext, "name", $"Saved view name must be between 1 and {MerchantSavedOrderView.MaxNameLength} characters.");
+            }
+
+            MerchantSavedOrderViewDefinitionDto? normalizedDef = null;
+            if (request.Definition is not null)
+            {
+                if (!SavedOrderViewDefinitionValidator.TryValidateAndNormalize(
+                        request.Definition,
+                        out normalizedDef,
+                        out var errorField,
+                        out var errorMessage))
+                {
+                    return ValidationError(httpContext, errorField!, errorMessage!);
+                }
+            }
+
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await savedViewService.UpdateAsync(
+                    accessor.Current!.StoreId,
+                    actorId,
+                    viewId,
+                    new UpdateSavedOrderViewCommand(request.Name, normalizedDef),
+                    ifMatch,
+                    ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "name", ex.Message);
+            }
+        });
+
+        group.MapPost("/orders/saved-views/{viewId:guid}/duplicate", async Task<IResult> (
+            Guid viewId,
+            ClaimsPrincipal user,
+            HttpContext httpContext,
+            IStoreRequestContextAccessor accessor,
+            IMerchantSavedOrderViewService savedViewService,
+            HttpResponse response,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var copy = await savedViewService.DuplicateAsync(accessor.Current!.StoreId, actorId, viewId, ct);
+                if (copy is null) return TypedResults.NotFound();
+                SetETag(response, copy.Version);
+                return TypedResults.Created(
+                    $"/api/stores/{Uri.EscapeDataString(accessor.Current.StoreSlug)}/merchant/orders/saved-views/{copy.Id}",
+                    copy);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "name", ex.Message);
+            }
+        });
+
+        group.MapPut("/orders/saved-views/{viewId:guid}/default", async Task<IResult> (
+            Guid viewId,
+            SetSavedOrderViewDefaultRequest request,
+            ClaimsPrincipal user,
+            HttpRequest httpRequest,
+            IStoreRequestContextAccessor accessor,
+            IMerchantSavedOrderViewService savedViewService,
+            HttpResponse response,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var updated = await savedViewService.SetDefaultAsync(
+                accessor.Current!.StoreId,
+                actorId,
+                viewId,
+                request.IsDefault,
+                ifMatch,
+                ct);
+            if (updated is null) return TypedResults.NotFound();
+            SetETag(response, updated.Version);
+            return TypedResults.Ok(updated);
+        });
+
+        group.MapDelete("/orders/saved-views/{viewId:guid}", async Task<IResult> (
+            Guid viewId,
+            ClaimsPrincipal user,
+            HttpRequest httpRequest,
+            IStoreRequestContextAccessor accessor,
+            IMerchantSavedOrderViewService savedViewService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var deleted = await savedViewService.DeleteAsync(accessor.Current!.StoreId, actorId, viewId, ifMatch, ct);
+            return deleted ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
         group.MapGet("/orders/{orderId:guid}", async Task<IResult> (
@@ -1372,6 +1660,768 @@ public static class MerchantEndpoints
             return TypedResults.Ok(order);
         });
 
+        group.MapGet("/notifications", async Task<IResult> (
+            bool? unreadOnly,
+            int? page,
+            int? pageSize,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantNotificationInboxService inboxService,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var safePage = page.HasValue && page.Value >= 1 ? page.Value : 1;
+            var safePageSize = pageSize.HasValue ? Math.Clamp(pageSize.Value, 1, 50) : 20;
+            var result = await inboxService.GetInboxAsync(
+                accessor.Current!.StoreId,
+                actorId,
+                unreadOnly,
+                safePage,
+                safePageSize,
+                ct);
+            return TypedResults.Ok(result);
+        });
+
+        group.MapGet("/notifications/unread-count", async Task<IResult> (
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantNotificationInboxService inboxService,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var unreadCount = await inboxService.GetUnreadCountAsync(accessor.Current!.StoreId, actorId, ct);
+            return TypedResults.Ok(new MerchantNotificationUnreadCountDto(unreadCount));
+        });
+
+        group.MapPost("/notifications/{notificationId:guid}/read", async Task<IResult> (
+            Guid notificationId,
+            HttpContext httpContext,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantNotificationInboxService inboxService,
+            CancellationToken ct) =>
+        {
+            if (notificationId == Guid.Empty)
+            {
+                return ValidationError(httpContext, "notificationId", "NotificationId is required.");
+            }
+
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var updated = await inboxService.MarkAsReadAsync(accessor.Current!.StoreId, actorId, notificationId, ct);
+            return updated is null ? TypedResults.NotFound() : TypedResults.Ok(updated);
+        });
+
+        group.MapPost("/notifications/read-all", async Task<IResult> (
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IMerchantNotificationInboxService inboxService,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var markedCount = await inboxService.MarkAllAsReadAsync(accessor.Current!.StoreId, actorId, ct);
+            return TypedResults.Ok(new { markedCount });
+        });
+
+        group.MapGet("/reports/sales", async Task<IResult> (
+            string? preset,
+            string? fromDate,
+            string? toDate,
+            string? compare,
+            HttpContext httpContext,
+            IStoreRequestContextAccessor accessor,
+            IMerchantReportsService reportsService,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var query = new MerchantReportQuery(
+                    Preset: string.IsNullOrWhiteSpace(preset) ? "last30" : preset,
+                    FromDate: fromDate,
+                    ToDate: toDate,
+                    Compare: string.IsNullOrWhiteSpace(compare) ? "previous" : compare);
+                return TypedResults.Ok(await reportsService.GetSalesReportAsync(accessor.Current!.StoreId, query, ct));
+            }
+            catch (ArgumentException ex)
+            {
+                return ValidationError(httpContext, ex.ParamName ?? "query", ex.Message);
+            }
+        });
+
+        group.MapGet("/reports/orders", async Task<IResult> (
+            string? preset,
+            string? fromDate,
+            string? toDate,
+            HttpContext httpContext,
+            IStoreRequestContextAccessor accessor,
+            IMerchantReportsService reportsService,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var query = new MerchantReportQuery(
+                    Preset: string.IsNullOrWhiteSpace(preset) ? "last30" : preset,
+                    FromDate: fromDate,
+                    ToDate: toDate,
+                    Compare: "none");
+                return TypedResults.Ok(await reportsService.GetOrdersReportAsync(accessor.Current!.StoreId, query, ct));
+            }
+            catch (ArgumentException ex)
+            {
+                return ValidationError(httpContext, ex.ParamName ?? "query", ex.Message);
+            }
+        });
+
+        group.MapGet("/reports/inventory", async Task<IResult> (
+            string? preset,
+            string? fromDate,
+            string? toDate,
+            HttpContext httpContext,
+            IStoreRequestContextAccessor accessor,
+            IMerchantReportsService reportsService,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var query = new MerchantReportQuery(
+                    Preset: string.IsNullOrWhiteSpace(preset) ? "last30" : preset,
+                    FromDate: fromDate,
+                    ToDate: toDate,
+                    Compare: "none");
+                return TypedResults.Ok(await reportsService.GetInventoryReportAsync(accessor.Current!.StoreId, query, ct));
+            }
+            catch (ArgumentException ex)
+            {
+                return ValidationError(httpContext, ex.ParamName ?? "query", ex.Message);
+            }
+        });
+
+        group.MapGet("/finance/overview", async Task<IResult> (
+            IStoreRequestContextAccessor accessor,
+            IFinancialOperationsService financeService,
+            CancellationToken ct) =>
+            TypedResults.Ok(await financeService.GetOverviewAsync(accessor.Current!.StoreId, ct)));
+
+        group.MapGet("/finance/ledger", async Task<IResult> (
+            Guid? orderId,
+            int? page,
+            int? pageSize,
+            IStoreRequestContextAccessor accessor,
+            IFinancialOperationsService financeService,
+            CancellationToken ct) =>
+        {
+            var safePage = page.HasValue && page.Value >= 1 ? page.Value : 1;
+            var safePageSize = pageSize.HasValue ? Math.Clamp(pageSize.Value, 1, 50) : 20;
+            return TypedResults.Ok(await financeService.GetLedgerAsync(accessor.Current!.StoreId, orderId, safePage, safePageSize, ct));
+        });
+
+        group.MapPost("/finance/ledger/adjustments", async Task<IResult> (
+            RecordCodAdjustmentCommand command,
+            HttpContext httpContext,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IFinancialOperationsService financeService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            if (command.OrderId == Guid.Empty)
+            {
+                return ValidationError(httpContext, "OrderId", "OrderId is required.");
+            }
+
+            if (command.AmountDelta == 0m)
+            {
+                return ValidationError(httpContext, "AmountDelta", "AmountDelta must be non-zero.");
+            }
+
+            if (string.IsNullOrWhiteSpace(command.Reason))
+            {
+                return ValidationError(httpContext, "Reason", "Reason is required.");
+            }
+
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var entry = await financeService.RecordAdjustmentAsync(accessor.Current!.StoreId, actorId, command, ct);
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantCodLedgerAdjustmentRecorded StoreId={StoreId} OrderId={OrderId} EntryId={EntryId} AmountDelta={AmountDelta} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        command.OrderId,
+                        entry.Id,
+                        command.AmountDelta,
+                        actorId);
+                return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/merchant/finance/ledger", entry);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "ParentEntryId", ex.Message);
+            }
+        });
+
+        group.MapGet("/finance/sessions", async Task<IResult> (
+            int? page,
+            int? pageSize,
+            IStoreRequestContextAccessor accessor,
+            IFinancialOperationsService financeService,
+            CancellationToken ct) =>
+        {
+            var safePage = page.HasValue && page.Value >= 1 ? page.Value : 1;
+            var safePageSize = pageSize.HasValue ? Math.Clamp(pageSize.Value, 1, 50) : 20;
+            return TypedResults.Ok(await financeService.GetSessionsAsync(accessor.Current!.StoreId, safePage, safePageSize, ct));
+        });
+
+        group.MapGet("/finance/sessions/{sessionId:guid}", async Task<IResult> (
+            Guid sessionId,
+            HttpResponse response,
+            IStoreRequestContextAccessor accessor,
+            IFinancialOperationsService financeService,
+            CancellationToken ct) =>
+        {
+            var session = await financeService.GetSessionByIdAsync(accessor.Current!.StoreId, sessionId, ct);
+            if (session is null) return TypedResults.NotFound();
+            SetETag(response, session.Version);
+            return TypedResults.Ok(session);
+        });
+
+        group.MapPost("/finance/sessions", async Task<IResult> (
+            OpenCashSessionCommand command,
+            HttpContext httpContext,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IFinancialOperationsService financeService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var session = await financeService.OpenSessionAsync(accessor.Current!.StoreId, actorId, command, ct);
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantCashSessionOpened StoreId={StoreId} SessionId={SessionId} ExpectedAmount={ExpectedAmount} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        session.Id,
+                        session.ExpectedAmount,
+                        actorId);
+                SetETag(response, session.Version);
+                return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/merchant/finance/sessions/{session.Id}", session);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "Sessions", ex.Message);
+            }
+        });
+
+        group.MapPost("/finance/sessions/{sessionId:guid}/close", async Task<IResult> (
+            Guid sessionId,
+            CloseCashSessionCommand command,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IFinancialOperationsService financeService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var session = await financeService.CloseSessionAsync(accessor.Current!.StoreId, actorId, sessionId, command, ifMatch, ct);
+                if (session is null) return TypedResults.NotFound();
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: MerchantCashSessionClosed StoreId={StoreId} SessionId={SessionId} Variance={Variance} Status={Status} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        sessionId,
+                        session.VarianceAmount,
+                        session.Status,
+                        actorId);
+                SetETag(response, session.Version);
+                return TypedResults.Ok(session);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "VarianceReason", ex.Message);
+            }
+        });
+
+        group.MapGet("/returns", async Task<IResult> (
+            Domain.Returns.ReturnRequestStatus? status,
+            int? page,
+            int? pageSize,
+            IStoreRequestContextAccessor accessor,
+            ICustomerReturnService returnService,
+            CancellationToken ct) =>
+        {
+            var safePage = page.HasValue && page.Value >= 1 ? page.Value : 1;
+            var safePageSize = pageSize.HasValue ? Math.Clamp(pageSize.Value, 1, 50) : 20;
+            return TypedResults.Ok(await returnService.GetReturnsAsync(accessor.Current!.StoreId, status, safePage, safePageSize, ct));
+        });
+
+        group.MapGet("/returns/{returnId:guid}", async Task<IResult> (
+            Guid returnId,
+            HttpResponse response,
+            IStoreRequestContextAccessor accessor,
+            ICustomerReturnService returnService,
+            CancellationToken ct) =>
+        {
+            var ret = await returnService.GetReturnByIdAsync(accessor.Current!.StoreId, returnId, ct);
+            if (ret is null) return TypedResults.NotFound();
+            SetETag(response, ret.Version);
+            return TypedResults.Ok(ret);
+        });
+
+        group.MapPost("/returns", async Task<IResult> (
+            CreateCustomerReturnCommand command,
+            HttpContext httpContext,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            ICustomerReturnService returnService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            try
+            {
+                var created = await returnService.CreateReturnAsync(accessor.Current!.StoreId, command, ct);
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: CustomerReturnRequested StoreId={StoreId} ReturnId={ReturnId} OrderId={OrderId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        created.Id,
+                        command.OrderId,
+                        user.FindFirstValue(ClaimTypes.NameIdentifier));
+                SetETag(response, created.Version);
+                return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/merchant/returns/{created.Id}", created);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "Items", ex.Message);
+            }
+        });
+
+        group.MapPost("/returns/{returnId:guid}/approve", async Task<IResult> (
+            Guid returnId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            IStoreRequestContextAccessor accessor,
+            ICustomerReturnService returnService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            try
+            {
+                var updated = await returnService.ApproveAsync(accessor.Current!.StoreId, returnId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "ReturnStatus", ex.Message);
+            }
+        });
+
+        group.MapPost("/returns/{returnId:guid}/reject", async Task<IResult> (
+            Guid returnId,
+            RejectReturnCommand command,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            IStoreRequestContextAccessor accessor,
+            ICustomerReturnService returnService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            try
+            {
+                var updated = await returnService.RejectAsync(accessor.Current!.StoreId, returnId, command, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "ReturnStatus", ex.Message);
+            }
+        });
+
+        group.MapPost("/returns/{returnId:guid}/receive", async Task<IResult> (
+            Guid returnId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            IStoreRequestContextAccessor accessor,
+            ICustomerReturnService returnService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            try
+            {
+                var updated = await returnService.MarkReceivedAsync(accessor.Current!.StoreId, returnId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "ReturnStatus", ex.Message);
+            }
+        });
+
+        group.MapPost("/returns/{returnId:guid}/inspect", async Task<IResult> (
+            Guid returnId,
+            InspectReturnCommand command,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            ICustomerReturnService returnService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await returnService.InspectAsync(accessor.Current!.StoreId, actorId, returnId, command, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "ReturnStatus", ex.Message);
+            }
+        });
+
+        group.MapPost("/returns/{returnId:guid}/refund-cod", async Task<IResult> (
+            Guid returnId,
+            RecordManualCodRefundCommand command,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            ICustomerReturnService returnService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await returnService.RecordManualCodRefundAsync(accessor.Current!.StoreId, actorId, returnId, command, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: CustomerReturnManualCodRefundRecorded StoreId={StoreId} ReturnId={ReturnId} Amount={Amount} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        returnId,
+                        updated.EligibleRefundAmount,
+                        actorId);
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "Refund", ex.Message);
+            }
+        });
+
+        group.MapGet("/stock-counts", async Task<IResult> (
+            int? page,
+            int? pageSize,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var safePage = page.HasValue && page.Value >= 1 ? page.Value : 1;
+            var safePageSize = pageSize.HasValue ? Math.Clamp(pageSize.Value, 1, 50) : 20;
+            return TypedResults.Ok(await stockCountService.GetSessionsAsync(accessor.Current!.StoreId, safePage, safePageSize, ct));
+        });
+
+        group.MapGet("/stock-counts/{sessionId:guid}", async Task<IResult> (
+            Guid sessionId,
+            HttpResponse response,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var session = await stockCountService.GetSessionByIdAsync(accessor.Current!.StoreId, sessionId, ct);
+            if (session is null) return TypedResults.NotFound();
+            SetETag(response, session.Version);
+            return TypedResults.Ok(session);
+        });
+
+        group.MapPost("/stock-counts", async Task<IResult> (
+            CreateStockCountCommand command,
+            HttpContext httpContext,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var created = await stockCountService.CreateSessionAsync(accessor.Current!.StoreId, actorId, command, ct);
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: StockCountSessionCreated StoreId={StoreId} SessionId={SessionId} Lines={Lines} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        created.Id,
+                        created.Lines.Count,
+                        actorId);
+                SetETag(response, created.Version);
+                return TypedResults.Created($"/api/stores/{accessor.Current.StoreSlug}/merchant/stock-counts/{created.Id}", created);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/counts", async Task<IResult> (
+            Guid sessionId,
+            SubmitStockCountQuantitiesCommand command,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            try
+            {
+                var updated = await stockCountService.SubmitCountsAsync(accessor.Current!.StoreId, sessionId, command, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/reconcile", async Task<IResult> (
+            Guid sessionId,
+            ReconcileStockCountCommand command,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.ReconcileAndCompleteAsync(accessor.Current!.StoreId, actorId, sessionId, command, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: StockCountSessionReconciled StoreId={StoreId} SessionId={SessionId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        sessionId,
+                        actorId);
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/cancel", async Task<IResult> (
+            Guid sessionId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.CancelSessionAsync(accessor.Current!.StoreId, actorId, sessionId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
+                    .LogInformation(
+                        "Audit: StockCountSessionCancelled StoreId={StoreId} SessionId={SessionId} ActorId={ActorId}",
+                        accessor.Current.StoreId,
+                        sessionId,
+                        actorId);
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/lines/{lineId:guid}/begin", async Task<IResult> (
+            Guid sessionId,
+            Guid lineId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.BeginLineCountAsync(accessor.Current!.StoreId, actorId, sessionId, lineId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InventoryCountLockActiveException)
+            {
+                throw;
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/lines/{lineId:guid}/renew", async Task<IResult> (
+            Guid sessionId,
+            Guid lineId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.RenewLineCountAsync(accessor.Current!.StoreId, actorId, sessionId, lineId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/lines/{lineId:guid}/submit", async Task<IResult> (
+            Guid sessionId,
+            Guid lineId,
+            SubmitLineCountCommand command,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.SubmitLineCountAsync(accessor.Current!.StoreId, actorId, sessionId, lineId, command, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
+
+        group.MapPost("/stock-counts/{sessionId:guid}/lines/{lineId:guid}/cancel-lease", async Task<IResult> (
+            Guid sessionId,
+            Guid lineId,
+            HttpContext httpContext,
+            HttpRequest httpRequest,
+            HttpResponse response,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            IStockCountService stockCountService,
+            CancellationToken ct) =>
+        {
+            var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
+            var actorId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            try
+            {
+                var updated = await stockCountService.CancelLineCountAsync(accessor.Current!.StoreId, actorId, sessionId, lineId, ifMatch, ct);
+                if (updated is null) return TypedResults.NotFound();
+                SetETag(response, updated.Version);
+                return TypedResults.Ok(updated);
+            }
+            catch (KeyNotFoundException)
+            {
+                return TypedResults.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ValidationError(httpContext, "StockCount", ex.Message);
+            }
+        });
 
         return app;
     }

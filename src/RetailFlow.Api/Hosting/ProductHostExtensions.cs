@@ -62,6 +62,7 @@ public static class ProductHostExtensions
         services.AddHostedService<MaintenanceBackgroundService>();
         services.AddHostedService<EmailOutboxBackgroundService>();
         services.AddHostedService<EmailOutboxRetentionBackgroundService>();
+        services.AddHostedService<MerchantNotificationOutboxBackgroundService>();
         services.AddHostedService<PlatformBootstrapHostedService>();
         services
             .AddAuthentication(IdentityConstants.ApplicationScheme)

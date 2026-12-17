@@ -328,6 +328,7 @@ export function MerchantSettingsSection({
         ]
       : []),
   ];
+  const completedChecklistCount = checklistItems.filter(item => item.status === 'completed').length;
 
   const handleSaveBranding = async (e: FormEvent) => {
     e.preventDefault();
@@ -548,23 +549,6 @@ export function MerchantSettingsSection({
       <ApiErrorBanner error={error} />
       <OperationNoticeBanner message={feedback} onDismiss={() => setFeedback(null)} />
 
-      {(serverSettings?.currencyCode || serverSettings?.timeZoneId || store?.currencyCode) && (
-        <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-control)] border border-border/70 bg-well/40 px-4 py-2.5 text-xs text-muted-foreground">
-          <span>
-            {isAr ? 'العملة:' : 'Currency:'}{' '}
-            <strong className="font-mono text-foreground">
-              {serverSettings?.currencyCode ?? store?.currencyCode}
-            </strong>
-          </span>
-          {serverSettings?.timeZoneId && (
-            <span>
-              {isAr ? 'المنطقة الزمنية:' : 'Time Zone:'}{' '}
-              <strong className="font-mono text-foreground">{serverSettings.timeZoneId}</strong>
-            </span>
-          )}
-        </div>
-      )}
-
       {isDeliveryOn && enabledZonesCount === 0 && (
         <div
           role="status"
@@ -588,6 +572,8 @@ export function MerchantSettingsSection({
         </div>
       )}
 
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <aside className="space-y-4 lg:sticky lg:top-24 lg:order-2">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
@@ -598,12 +584,26 @@ export function MerchantSettingsSection({
               ? 'تعكس هذه القائمة الحالة الفعلية لبيانات المتجر المقروءة من الخادم.'
               : 'Derived from actual store, delivery-zone, and catalog state.'}
           </CardDescription>
+          <div className="space-y-1.5 pt-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">{isAr ? 'التقدم' : 'Progress'}</span>
+              <span className="font-semibold tabular-nums text-foreground">
+                {formatNumber(completedChecklistCount, locale)} / {formatNumber(checklistItems.length, locale)}
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted/60" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-primary transition-[width] duration-500"
+                style={{ width: `${checklistItems.length ? (completedChecklistCount / checklistItems.length) * 100 : 0}%` }}
+              />
+            </div>
+          </div>
         </CardHeader>
-        <CardContent className="space-y-2.5">
+        <CardContent className="space-y-2">
           {checklistItems.map(item => (
             <div
               key={item.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border/60 p-2.5 text-sm"
+              className="space-y-2 rounded-[var(--radius-control)] border border-border/60 p-2.5 text-sm"
             >
               <div className="flex items-start gap-2">
                 {item.status === 'completed' ? (
@@ -618,7 +618,12 @@ export function MerchantSettingsSection({
                   <p className="text-xs text-muted-foreground">{item.detail}</p>
                 </div>
               </div>
-              <Button size="sm" variant="outline" onClick={item.onAction}>
+              <Button
+                size="sm"
+                variant={item.status === 'completed' ? 'ghost' : 'outline'}
+                className="w-full"
+                onClick={item.onAction}
+              >
                 {item.actionLabel}
               </Button>
             </div>
@@ -626,7 +631,25 @@ export function MerchantSettingsSection({
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {(serverSettings?.currencyCode || serverSettings?.timeZoneId || store?.currencyCode) && (
+        <dl className="grid grid-cols-2 gap-3 rounded-[var(--radius-card)] border border-border/70 bg-well/40 p-4 text-xs">
+          <div className="space-y-1">
+            <dt className="text-muted-foreground">{isAr ? 'العملة:' : 'Currency:'}</dt>
+            <dd className="font-mono text-sm font-semibold text-foreground">
+              {serverSettings?.currencyCode ?? store?.currencyCode}
+            </dd>
+          </div>
+          {serverSettings?.timeZoneId && (
+            <div className="space-y-1">
+              <dt className="text-muted-foreground">{isAr ? 'المنطقة الزمنية:' : 'Time Zone:'}</dt>
+              <dd className="truncate font-mono text-sm font-semibold text-foreground">{serverSettings.timeZoneId}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      </aside>
+
+      <div className="min-w-0 space-y-6 lg:order-1">
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
@@ -646,8 +669,8 @@ export function MerchantSettingsSection({
                   {brandingValidation}
                 </p>
               )}
-              <div className="flex items-center gap-3">
-                <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-muted/40">
+              <div className="flex items-center gap-4">
+                <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-muted/40">
                   {logoUrl.trim() && !logoFailed ? (
                     <img
                       src={logoUrl.trim()}
@@ -679,17 +702,16 @@ export function MerchantSettingsSection({
                 </p>
               )}
 
-              <div className="space-y-1.5">
-                <Label htmlFor="settingsBrandName">{isAr ? 'اسم المتجر' : 'Store Name'}</Label>
-                <Input
-                  id="settingsBrandName"
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="settingsBrandName">{isAr ? 'اسم المتجر' : 'Store Name'}</Label>
+                  <Input
+                    id="settingsBrandName"
+                    value={name}
+                    onChange={e => setName(e.target.value)}
+                    required
+                  />
+                </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="settingsContactEmail">{isAr ? 'بريد التواصل' : 'Contact Email'}</Label>
                   <Input
@@ -745,6 +767,7 @@ export function MerchantSettingsSection({
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSaveAddresses} className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="settingsPublicAddress">
                     {isAr ? 'العنوان العام (يظهر للعملاء)' : 'Public Address (customer-facing)'}
@@ -784,6 +807,7 @@ export function MerchantSettingsSection({
                         : 'Stored internal address is hidden from public identity DTOs'
                     }
                   />
+                </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button type="submit" disabled={savingAddresses}>
@@ -846,6 +870,7 @@ export function MerchantSettingsSection({
                     <Select
                       value={pickupEnabled}
                       onValueChange={v => setPickupEnabled(v as 'true' | 'false')}
+                      disabled={isOnlineOnly}
                     >
                       <SelectTrigger aria-label={isAr ? 'حالة الاستلام' : 'Pickup status'}>
                         <SelectValue />
@@ -878,7 +903,8 @@ export function MerchantSettingsSection({
             </CardContent>
           </Card>
 
-          <Card id="settingsBadgePolicyCard">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <Card id="settingsBadgePolicyCard" className="h-full">
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -896,7 +922,7 @@ export function MerchantSettingsSection({
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSaveBadgePolicy} className="space-y-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="newProductBadgeDaysInput">
                       {isAr ? 'مدة شارة جديد (بالأيام، 0–90)' : 'New badge window (days, 0–90)'}
@@ -939,7 +965,7 @@ export function MerchantSettingsSection({
             </CardContent>
           </Card>
 
-          <Card id="settingsInventoryPolicyCard">
+          <Card id="settingsInventoryPolicyCard" className="h-full">
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -984,6 +1010,8 @@ export function MerchantSettingsSection({
               </form>
             </CardContent>
           </Card>
+          </div>
+      </div>
       </div>
     </section>
   );

@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { formatMoneyAmount, formatNumber } from '@/lib/format';
+import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 
 export type SalesChartMetric = 'sales' | 'orders';
 
@@ -130,9 +130,9 @@ export function MerchantSalesAreaChart({
     const d = new Date(`${isoDate}T00:00:00Z`);
     if (Number.isNaN(d.getTime())) return isoDate;
     if (chartInterval === 'monthly') {
-      return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', timeZone: 'UTC' }).format(d);
+      return formatDateTime(d, locale, { year: 'numeric', month: 'short', timeZone: 'UTC' });
     }
-    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(d);
+    return formatDateTime(d, locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   };
 
   const formatMetricValue = (p: DailySalesPointDto) =>
@@ -151,7 +151,7 @@ export function MerchantSalesAreaChart({
   };
 
   const controlsBar = (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-2">
         {onMetricChange && (
           <div
@@ -226,11 +226,11 @@ export function MerchantSalesAreaChart({
   }
 
   return (
-    <div className="relative w-full">
+    <div className="relative flex h-full w-full flex-col">
       {controlsBar}
 
       {activeCoord && activeCoord.point.date && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[13px]" aria-live="polite">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[13px]" aria-live="polite">
           <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
             <span>
               {formatBucketDate(activeCoord.point.date)} •{' '}
@@ -251,7 +251,7 @@ export function MerchantSalesAreaChart({
 
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-        className="h-56 w-full overflow-visible select-none"
+        className="h-44 min-h-0 w-full flex-1 select-none"
         role="group"
         aria-label={
           metric === 'orders'

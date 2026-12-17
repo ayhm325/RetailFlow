@@ -41,6 +41,7 @@ export const storePublicApi = {
       brandSlug?: string;
       onSale?: boolean;
       featuredOnly?: boolean;
+      seed?: number;
     },
     signal?: AbortSignal
   ) => {
@@ -50,6 +51,7 @@ export const storePublicApi = {
     if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.categorySlug) query.set('categorySlug', params.categorySlug);
     if (params.sort) query.set('sort', params.sort);
+    if (params.seed !== undefined) query.set('seed', String(params.seed));
     if (params.minPrice !== undefined) query.set('minPrice', String(params.minPrice));
     if (params.maxPrice !== undefined) query.set('maxPrice', String(params.maxPrice));
     if (params.inStock !== undefined) query.set('inStock', String(params.inStock));

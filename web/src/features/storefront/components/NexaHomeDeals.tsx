@@ -19,11 +19,14 @@ interface NexaHomeDealsProps {
   onQuickView: (id: string) => void;
   onAddToCart: (id: string) => void;
   onViewAll: () => void;
+  newProductBadgeDays?: number;
+  minDiscountBadgePercent?: number;
 }
 
 export function NexaHomeDeals({
   products, isAr, locale, slug, addingId, recentlyAddedId, isSaved, isCompared,
   onToggleSaved, onToggleCompare, onOpenProduct, onQuickView, onAddToCart, onViewAll,
+  newProductBadgeDays, minDiscountBadgePercent,
 }: NexaHomeDealsProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   if (!products.length) return null;
@@ -59,6 +62,8 @@ export function NexaHomeDeals({
                 onOpenDetails={onOpenProduct} onQuickView={onQuickView} onOpenPage={onOpenProduct}
                 productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(product.id)}`}
                 onAddToCart={onAddToCart}
+                newProductBadgeDays={newProductBadgeDays}
+                minDiscountBadgePercent={minDiscountBadgePercent}
               />
             </div>
           ))}

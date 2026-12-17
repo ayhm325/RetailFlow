@@ -79,7 +79,7 @@ export function ProductDetailsPage({
   onNavigate,
 }: ProductDetailsPageProps) {
   const { isAr, locale } = useAppPreferences();
-  const saved = useSavedProducts(slug);
+  const saved = useSavedProducts(slug, user);
   const compared = useCompareProducts(slug);
   const { add: addRecentProduct } = useRecentProducts(slug);
   const [detail, setDetail] = useState<CatalogProductDetailsDto | null>(null);
@@ -581,6 +581,8 @@ export function ProductDetailsPage({
                     onAddToCart={productId => void addToCart(productId)}
                     isCompared={compared.isCompared(item.id)}
                     onToggleCompare={compared.toggle}
+                    newProductBadgeDays={store?.newProductBadgeDays}
+                    minDiscountBadgePercent={store?.minDiscountBadgePercent}
                   />
                 ))}
               </div>
@@ -590,7 +592,7 @@ export function ProductDetailsPage({
           {brandProducts.length > 0 && (
             <section className="rf-related-products space-y-4" aria-labelledby="rf-brand-products-title">
               <div className="rf-discovery__heading"><div><p className="rf-discovery__eyebrow">{isAr ? 'المزيد من العلامة التجارية' : 'MORE FROM THIS BRAND'}</p><h2 id="rf-brand-products-title" className="rf-discovery__title">{detail.brandName}</h2></div><Button variant="outline" size="sm" onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/brand/${encodeURIComponent(detail.brandName!.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''))}`)}>{isAr ? 'عرض العلامة' : 'View brand'}</Button></div>
-              <div className="rf-product-grid">{brandProducts.map(item => <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingProductId === item.id} isCartBusy={Boolean(addingProductId)} isRecentlyAdded={recentlyAddedProductId === item.id} isSaved={saved.isSaved(item.id)} onToggleSaved={saved.toggle} onOpenDetails={openRelatedProduct} onOpenPage={openRelatedProduct} productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`} onAddToCart={productId => void addToCart(productId)} isCompared={compared.isCompared(item.id)} onToggleCompare={compared.toggle} />)}</div>
+              <div className="rf-product-grid">{brandProducts.map(item => <StoreProductCard key={item.id} item={item} isAr={isAr} locale={locale} isAdding={addingProductId === item.id} isCartBusy={Boolean(addingProductId)} isRecentlyAdded={recentlyAddedProductId === item.id} isSaved={saved.isSaved(item.id)} onToggleSaved={saved.toggle} onOpenDetails={openRelatedProduct} onOpenPage={openRelatedProduct} productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(item.id)}`} onAddToCart={productId => void addToCart(productId)} isCompared={compared.isCompared(item.id)} onToggleCompare={compared.toggle} newProductBadgeDays={store?.newProductBadgeDays} minDiscountBadgePercent={store?.minDiscountBadgePercent} />)}</div>
             </section>
           )}
 

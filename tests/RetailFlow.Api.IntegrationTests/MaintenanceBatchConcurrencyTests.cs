@@ -40,9 +40,9 @@ public sealed class MaintenanceBatchConcurrencyTests : IClassFixture<CatalogSqlT
         int extraReservedA = 0)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        // Created 5m ago -> ReservationExpiresAtUtc is +10m in the future, so parallel MaintenanceBackgroundService
-        // instances using TimeProvider.System never steal these test orders; tests sweep with +20m.
-        var oldTime = DateTimeOffset.UtcNow.AddMinutes(-5);
+        // Keep the fixture safely beyond the domain reservation timeout so each test exercises
+        // the expiry/release path independently of the current business-policy duration.
+        var oldTime = DateTimeOffset.UtcNow.AddMinutes(-(Order.ReservationTimeoutMinutes + 5));
         var store = Store.Create(Guid.NewGuid(), "Maint Shop", $"maint-{suffix}", StoreType.Physical, StoreStatus.Active, oldTime);
         var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, true);
         var cat = Category.Create(Guid.NewGuid(), store.Id, "Cat", "cat", true, 1);

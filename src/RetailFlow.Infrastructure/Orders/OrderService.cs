@@ -14,6 +14,7 @@ using RetailFlow.Application.Common;
 using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
+using RetailFlow.Infrastructure.Inventory;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Orders;
@@ -194,7 +195,13 @@ public sealed class OrderService : IOrderService
             EnsureExpectedVersion(order, ifMatch);
         }
 
-        order.CancelByCustomer(customerId, reason, _timeProvider.GetUtcNow());
+        var cancelledAt = _timeProvider.GetUtcNow();
+        order.CancelByCustomer(customerId, reason, cancelledAt);
+        new Notifications.MerchantNotificationOutboxWriter(_dbContext).EnqueueOrderCancelledByCustomer(
+            storeId,
+            order.Id,
+            order.OrderNumber,
+            cancelledAt);
         await ReleaseOrderReservationsAsync(order, cancellationToken);
         await SaveOrderChangesAsync(storeId, orderId, nameof(CancelByCustomerAsync), cancellationToken);
 
@@ -282,7 +289,13 @@ public sealed class OrderService : IOrderService
                 || (o.CustomerPhone != null && o.CustomerPhone.Contains(trimmed)));
         }
 
-        return await ExecutePagedOrderQueryAsync(baseQuery, page, pageSize, cancellationToken);
+        return await ExecutePagedOrderQueryAsync(
+            baseQuery,
+            page,
+            pageSize,
+            cancellationToken,
+            filter.SortBy,
+            filter.SortDirection);
     }
 
     public async Task<OrderDto?> GetMerchantOrderByIdAsync(
@@ -465,7 +478,17 @@ public sealed class OrderService : IOrderService
                 throw new ArgumentException("A valid FailureReasonCode is required when marking delivery Failed.", nameof(failureReasonCode));
             }
 
-            order.RecordDeliveryFailure(actorUserId, "MerchantOwner", failureReasonCode.Value, failureNote, _timeProvider.GetUtcNow());
+            var failedAt = _timeProvider.GetUtcNow();
+            order.RecordDeliveryFailure(actorUserId, "MerchantOwner", failureReasonCode.Value, failureNote, failedAt);
+            new Notifications.MerchantNotificationOutboxWriter(_dbContext).EnqueueDeliveryFailed(
+                storeId,
+                order.Id,
+                order.OrderNumber,
+                failureReasonCode.Value.ToString(),
+                order.FulfillmentAttempts.Any(a =>
+                    a.Status == FulfillmentAttemptStatus.Failed &&
+                    a.Items.Any(i => i.ReturnDisposition == ReturnDisposition.Pending)),
+                failedAt);
         }
         else
         {
@@ -502,6 +525,26 @@ public sealed class OrderService : IOrderService
 
         var occurredAtUtc = _timeProvider.GetUtcNow();
         order.CollectCodPayment(actorUserId, "MerchantOwner", occurredAtUtc);
+        var ledgerId = Guid.NewGuid();
+        var codRef = $"COD-{order.OrderNumber}-{ledgerId.ToString("N")[..6].ToUpperInvariant()}";
+        _dbContext.CodCollectionLedgerEntries.Add(Domain.Finance.CodCollectionLedgerEntry.CreateCollection(
+            ledgerId,
+            storeId,
+            order.Id,
+            order.Total,
+            order.Total,
+            order.CurrencyCode,
+            codRef,
+            actorUserId,
+            occurredAtUtc,
+            $"order-collect:{order.Id:N}"));
+        new Notifications.MerchantNotificationOutboxWriter(_dbContext).EnqueueCodPaymentCollected(
+            storeId,
+            order.Id,
+            order.OrderNumber,
+            order.Total,
+            order.CurrencyCode,
+            occurredAtUtc);
         await CommitOrderReservationsAsync(order, actorUserId, occurredAtUtc, cancellationToken);
         await SaveOrderChangesAsync(storeId, orderId, nameof(CollectCodPaymentAsync), cancellationToken);
 
@@ -892,7 +935,7 @@ public sealed class OrderService : IOrderService
                 }
 
                 storeId = order.StoreId;
-                order.CancelByMerchantOrTimeout(null, "System", "Reservation expired (15-minute timeout)", utcNow);
+                order.CancelByMerchantOrTimeout(null, "System", "Reservation expired (24-hour timeout)", utcNow);
                 await ReleaseOrderReservationsAsync(unitDb, order, cancellationToken);
 
                 if (_releaseHook is not null)
@@ -900,6 +943,12 @@ public sealed class OrderService : IOrderService
                     await _releaseHook.OnBeforeSaveOrderReleaseAsync(order.Id, attempt, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                 }
+
+                new Notifications.MerchantNotificationOutboxWriter(unitDb).EnqueueOrderReservationExpired(
+                    order.StoreId,
+                    order.Id,
+                    order.OrderNumber,
+                    utcNow);
 
                 await unitDb.SaveChangesAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -955,7 +1004,9 @@ public sealed class OrderService : IOrderService
         IQueryable<Order> baseQuery,
         int page,
         int pageSize,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        MerchantOrderSortField sortBy = MerchantOrderSortField.CreatedAt,
+        MerchantOrderSortDirection sortDirection = MerchantOrderSortDirection.Desc)
     {
         var normalizedPage = Math.Max(1, page);
         var normalizedPageSize = Math.Clamp(pageSize, 1, MaxPageSize);
@@ -974,10 +1025,31 @@ public sealed class OrderService : IOrderService
                 Array.Empty<OrderDto>());
         }
 
-        var orders = await baseQuery
-            .Include(o => o.Items)
-            .OrderByDescending(o => o.CreatedAtUtc)
-            .ThenByDescending(o => o.Id)
+        var isDescending = sortDirection == MerchantOrderSortDirection.Desc;
+        var includedQuery = baseQuery.Include(o => o.Items);
+        IOrderedQueryable<Order> orderedQuery = sortBy switch
+        {
+            MerchantOrderSortField.OrderNumber => isDescending
+                ? includedQuery.OrderByDescending(o => o.OrderNumber).ThenByDescending(o => o.Id)
+                : includedQuery.OrderBy(o => o.OrderNumber).ThenBy(o => o.Id),
+            MerchantOrderSortField.Total => isDescending
+                ? includedQuery.OrderByDescending(o => o.Total).ThenByDescending(o => o.Id)
+                : includedQuery.OrderBy(o => o.Total).ThenBy(o => o.Id),
+            MerchantOrderSortField.OrderStatus => isDescending
+                ? includedQuery.OrderByDescending(o => o.OrderStatus).ThenByDescending(o => o.CreatedAtUtc).ThenByDescending(o => o.Id)
+                : includedQuery.OrderBy(o => o.OrderStatus).ThenByDescending(o => o.CreatedAtUtc).ThenBy(o => o.Id),
+            MerchantOrderSortField.FulfillmentStatus => isDescending
+                ? includedQuery.OrderByDescending(o => o.FulfillmentStatus).ThenByDescending(o => o.CreatedAtUtc).ThenByDescending(o => o.Id)
+                : includedQuery.OrderBy(o => o.FulfillmentStatus).ThenByDescending(o => o.CreatedAtUtc).ThenBy(o => o.Id),
+            MerchantOrderSortField.PaymentStatus => isDescending
+                ? includedQuery.OrderByDescending(o => o.PaymentStatus).ThenByDescending(o => o.CreatedAtUtc).ThenByDescending(o => o.Id)
+                : includedQuery.OrderBy(o => o.PaymentStatus).ThenByDescending(o => o.CreatedAtUtc).ThenBy(o => o.Id),
+            _ => isDescending
+                ? includedQuery.OrderByDescending(o => o.CreatedAtUtc).ThenByDescending(o => o.Id)
+                : includedQuery.OrderBy(o => o.CreatedAtUtc).ThenBy(o => o.Id)
+        };
+
+        var orders = await orderedQuery
             .Skip((int)skipLong)
             .Take(normalizedPageSize)
             .ToListAsync(cancellationToken);
@@ -1092,6 +1164,13 @@ public sealed class OrderService : IOrderService
             return;
         }
 
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext,
+            order.StoreId,
+            changedItems.Select(i => (i.ProductId, i.VariantId)),
+            occurredAtUtc,
+            cancellationToken);
+
         var productIds = changedItems.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await _dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
@@ -1179,6 +1258,13 @@ public sealed class OrderService : IOrderService
         Order order,
         CancellationToken cancellationToken)
     {
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            dbContext,
+            order.StoreId,
+            order.Items.Select(i => (i.ProductId, i.VariantId)),
+            DateTimeOffset.UtcNow,
+            cancellationToken);
+
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
@@ -1204,6 +1290,13 @@ public sealed class OrderService : IOrderService
         DateTimeOffset occurredAtUtc,
         CancellationToken cancellationToken)
     {
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext,
+            order.StoreId,
+            order.Items.Select(i => (i.ProductId, i.VariantId)),
+            occurredAtUtc,
+            cancellationToken);
+
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await _dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))

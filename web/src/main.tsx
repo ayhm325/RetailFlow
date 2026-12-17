@@ -4,9 +4,11 @@ import { setNonce } from 'get-nonce'
 import App from './app/App.tsx'
 import './styles/index.css'
 
-const cspNonce = document.querySelector('meta[name="csp-nonce"]')?.getAttribute('content')
+const cspNonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content
 if (cspNonce) {
   setNonce(cspNonce)
+} else if (import.meta.env.PROD) {
+  throw new Error('Missing required CSP nonce meta tag (meta[name="csp-nonce"]) in production.')
 }
 
 const previewKind = import.meta.env.DEV

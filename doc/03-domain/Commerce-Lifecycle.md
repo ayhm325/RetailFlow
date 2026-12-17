@@ -12,7 +12,7 @@
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Pending : Order.Create() [ReservationTimeout = 15m]
+  [*] --> Pending : Order.Create() [ReservationTimeout = 24h]
   Pending --> Confirmed : Confirm() [MerchantOwner]
   Pending --> Rejected : Reject() [MerchantOwner + Reason -> Releases Inventory]
   Pending --> Cancelled : CancelByCustomer() [Customer Owner]
@@ -116,7 +116,7 @@ stateDiagram-v2
 5. داخل معاملة `ReadCommitted` صريحة:
    - التحقق من أن المتجر `Active` وله `Currency`، والتحقق من `DeliveryZone` المفعّلة عند اختيار `Delivery` أو صلاحية `Pickup` للمتاجر `Physical`.
    - حجز كمية كل منتج عبر `InventoryItem.Reserve`.
-   - إنشاء `Order` بحالة `Pending` و`ReservationExpiresAtUtc = CreatedAtUtc + 15m`.
+   - إنشاء `Order` بحالة `Pending` و`ReservationExpiresAtUtc = CreatedAtUtc + 24h`.
    - إفراغ `CartItems` وتحويل `CheckoutRequest` إلى `Completed` مع التحقق من `ClaimToken` و`LeaseExpiresAtUtc`.
 
 ---
@@ -128,7 +128,7 @@ stateDiagram-v2
   - `Restockable`: يعيد العنصر إلى `Active` (إذا كان الطلب `Confirmed` وقابلاً لإعادة المحاولة) أو `Released` (إذا كان الطلب `Cancelled`).
   - `Damaged` / `Lost`: ينفذ `WriteOffReservation` مع تسجيل `InventoryAdjustment` (`WriteOffDamaged` / `WriteOffLost`) إذا كان الطلب `Cancelled`، أو يُبقيها `ReturnPending` حتى التسوية النهائية.
 - **تحصيل الدفع (`CollectCodPayment`):** يثبت الحجز (`CommitReservation` -> `Committed`) ويحول `PaymentStatus = Collected` و`OrderStatus = Completed`.
-- **انتهاء مهلة الحجز (15 دقيقة):** يقوم `MaintenanceBackgroundService` دورياً كل دقيقة باستدعاء `OrderService.ReleaseExpiredReservationsAsync` لإلغاء الطلبات `Pending` المنتهية وتحرير مخزونها.
+- **انتهاء مهلة الحجز (24 ساعة):** يقوم `MaintenanceBackgroundService` دورياً كل دقيقة باستدعاء `OrderService.ReleaseExpiredReservationsAsync` لإلغاء الطلبات `Pending` المنتهية وتحرير مخزونها.
 
 
 ## 5. رقم التواصل وتتبع الطلب العام

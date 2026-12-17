@@ -269,6 +269,38 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.CustomerSavedProduct", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "ProductId");
+
+                    b.HasIndex("StoreId", "CustomerId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_CustomerSavedProducts_StoreId_CustomerId_CreatedAtUtc");
+
+                    b.HasIndex("StoreId", "CustomerId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomerSavedProducts_StoreId_CustomerId_ProductId");
+
+                    b.ToTable("CustomerSavedProducts", (string)null);
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Catalog.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -698,6 +730,149 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Finance.CashReconciliationSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("CountedRemittedAmount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<decimal>("ExpectedAmount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<DateTimeOffset>("OpenedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("OpenedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SessionReference")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("VarianceAmount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("VarianceReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "SessionReference")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CashReconciliationSessions_StoreId_SessionReference");
+
+                    b.HasIndex("StoreId", "Status", "OpenedAtUtc")
+                        .HasDatabaseName("IX_CashReconciliationSessions_StoreId_Status_OpenedAtUtc");
+
+                    b.ToTable("CashReconciliationSessions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CashReconciliationSessions_Counted_NonNegative", "[CountedRemittedAmount] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Finance.CodCollectionLedgerEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CashSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("CollectedAmount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("CollectionReference")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<byte>("EntryType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<decimal>("ExpectedAmount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ParentEntryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CashSessionId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("StoreId", "CollectionReference")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CodCollectionLedger_StoreId_CollectionReference");
+
+                    b.HasIndex("StoreId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CodCollectionLedger_StoreId_IdempotencyKey")
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
+
+                    b.HasIndex("StoreId", "OrderId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_CodCollectionLedger_StoreId_OrderId_OccurredAtUtc");
+
+                    b.ToTable("CodCollectionLedgerEntries", (string)null);
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Fulfillment.DeliveryZone", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1001,6 +1176,323 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_InventoryItems_Reserved_NonNegative", "[Reserved] >= 0");
 
                             t.HasCheckConstraint("CK_InventoryItems_Reserved_NotExceed_OnHand", "[Reserved] <= [OnHand]");
+                        });
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Inventory.StockCountLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("AppliedAdjustmentDelta")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("CountObservedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("CountedOnHand")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("HasActiveLease")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid?>("InventoryAdjustmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("LeaseAcquiredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("LeaseOwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("LineStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("LiveOnHandAtReconciliation")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ObservedOnHand")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ObservedReserved")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("ObservedRowVersion")
+                        .HasMaxLength(16)
+                        .HasColumnType("varbinary(16)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("ReconciledAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReconciledByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Sku")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("SnapshotOnHand")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SnapshotReserved")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("StockCountSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("VarianceAtCount")
+                        .HasColumnType("int");
+
+                    b.Property<byte?>("VarianceReasonCode")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StockCountSessionId");
+
+                    b.HasIndex("StoreId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCountLines_ActiveLease_Simple")
+                        .HasFilter("[VariantId] IS NULL AND [HasActiveLease] = 1");
+
+                    b.HasIndex("StoreId", "StockCountSessionId")
+                        .HasDatabaseName("IX_StockCountLines_StoreId_SessionId");
+
+                    b.HasIndex("StoreId", "HasActiveLease", "LeaseExpiresAtUtc")
+                        .HasDatabaseName("IX_StockCountLines_StoreId_ActiveLease");
+
+                    b.HasIndex("StoreId", "ProductId", "VariantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCountLines_ActiveLease_Variant")
+                        .HasFilter("[VariantId] IS NOT NULL AND [HasActiveLease] = 1");
+
+                    b.ToTable("StockCountLines", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Inventory.StockCountSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CompletedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CountReference")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "CountReference")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCountSessions_StoreId_CountReference");
+
+                    b.HasIndex("StoreId", "Status", "CreatedAtUtc")
+                        .HasDatabaseName("IX_StockCountSessions_StoreId_Status_CreatedAtUtc");
+
+                    b.ToTable("StockCountSessions", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Notifications.MerchantNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BodyKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DataJson")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<byte>("EventType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("OutboxEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ReadAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<byte>("Severity")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TitleKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientUserId");
+
+                    b.HasIndex("StoreId", "RecipientUserId", "DeduplicationKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantNotifications_StoreId_Recipient_DeduplicationKey");
+
+                    b.HasIndex("StoreId", "RecipientUserId", "IsRead", "CreatedAtUtc")
+                        .HasDatabaseName("IX_MerchantNotifications_StoreId_Recipient_IsRead_CreatedAtUtc");
+
+                    b.ToTable("MerchantNotifications", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Notifications.MerchantNotificationOutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AggregateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AggregateType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ClaimToken")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("DeadLetteredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<byte>("EventType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("LastFailureCode")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("NextAttemptAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("PayloadVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("TerminalAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "TerminalAtUtc")
+                        .HasDatabaseName("IX_MerchantNotificationOutbox_Status_TerminalAtUtc");
+
+                    b.HasIndex("StoreId", "DeduplicationKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantNotificationOutbox_StoreId_DeduplicationKey");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc", "CreatedAtUtc")
+                        .HasDatabaseName("IX_MerchantNotificationOutbox_Status_NextAttempt_Created");
+
+                    b.ToTable("MerchantNotificationOutboxMessages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantNotificationOutboxMessages_AttemptCount_NonNegative", "[AttemptCount] >= 0");
+
+                            t.HasCheckConstraint("CK_MerchantNotificationOutboxMessages_PayloadVersion_Positive", "[PayloadVersion] >= 1");
                         });
                 });
 
@@ -1309,6 +1801,74 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Orders.MerchantSavedOrderView", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("DefinitionJson")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("DefinitionVersion")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedUtc")
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("StoreId", "OwnerUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantSavedOrderViews_StoreId_OwnerUserId_Default")
+                        .HasFilter("[IsDefault] = 1");
+
+                    b.HasIndex("StoreId", "OwnerUserId", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MerchantSavedOrderViews_StoreId_OwnerUserId_NormalizedName");
+
+                    b.HasIndex("StoreId", "OwnerUserId", "UpdatedUtc")
+                        .HasDatabaseName("IX_MerchantSavedOrderViews_StoreId_OwnerUserId_UpdatedUtc");
+
+                    b.ToTable("MerchantSavedOrderViews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantSavedOrderViews_DefinitionVersion_Positive", "[DefinitionVersion] >= 1");
+
+                            t.HasCheckConstraint("CK_MerchantSavedOrderViews_Name_NotEmpty", "LEN(LTRIM(RTRIM([Name]))) > 0");
+                        });
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Orders.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1549,6 +2109,134 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_OrderStatusHistories_ToFulfillmentStatus", "[ToFulfillmentStatus] IN (1, 2, 3, 4, 5, 6, 7, 8)");
 
                             t.HasCheckConstraint("CK_OrderStatusHistories_ToOrderStatus", "[ToOrderStatus] IN (1, 2, 3, 4, 5)");
+                        });
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Returns.CustomerReturn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("EligibleRefundAmount")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("RefundIdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("RefundReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte>("RefundStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ReturnNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("StoreId", "ReturnNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomerReturns_StoreId_ReturnNumber");
+
+                    b.HasIndex("StoreId", "OrderId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_CustomerReturns_StoreId_OrderId_CreatedAtUtc");
+
+                    b.ToTable("CustomerReturns", (string)null);
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Returns.CustomerReturnItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerReturnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Disposition")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("OrderItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerReturnId");
+
+                    b.HasIndex("StoreId", "OrderItemId")
+                        .HasDatabaseName("IX_CustomerReturnItems_StoreId_OrderItemId");
+
+                    b.ToTable("CustomerReturnItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerReturnItems_Quantity_Positive", "[Quantity] >= 1");
                         });
                 });
 
@@ -2146,6 +2834,22 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Navigation("ParentCategory");
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Catalog.CustomerSavedProduct", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RetailFlow.Domain.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Catalog.Product", b =>
                 {
                     b.HasOne("RetailFlow.Domain.Stores.Store", null)
@@ -2238,6 +2942,35 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_ProductVariantOptionValues_ProductVariants");
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Finance.CashReconciliationSession", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Finance.CodCollectionLedgerEntry", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Finance.CashReconciliationSession", null)
+                        .WithMany()
+                        .HasForeignKey("CashSessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RetailFlow.Domain.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Fulfillment.DeliveryZone", b =>
                 {
                     b.HasOne("RetailFlow.Domain.Stores.Store", null)
@@ -2327,6 +3060,48 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_InventoryItems_ProductVariants_StoreId_ProductId_VariantId");
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Inventory.StockCountLine", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Inventory.StockCountSession", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("StockCountSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Inventory.StockCountSession", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Notifications.MerchantNotification", b =>
+                {
+                    b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Notifications.MerchantNotificationOutboxMessage", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Orders.Cart", b =>
                 {
                     b.HasOne("RetailFlow.Domain.Stores.Store", null)
@@ -2404,6 +3179,21 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Orders.MerchantSavedOrderView", b =>
+                {
+                    b.HasOne("RetailFlow.Infrastructure.Identity.RetailFlowIdentityUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Orders.Order", b =>
                 {
                     b.HasOne("RetailFlow.Domain.Currencies.Currency", null)
@@ -2458,6 +3248,30 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasForeignKey("StoreId", "OrderId")
                         .HasPrincipalKey("StoreId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Returns.CustomerReturn", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RetailFlow.Domain.Stores.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Returns.CustomerReturnItem", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Returns.CustomerReturn", null)
+                        .WithMany("Items")
+                        .HasForeignKey("CustomerReturnId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -2549,6 +3363,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Navigation("OptionValues");
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Inventory.StockCountSession", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Orders.Cart", b =>
                 {
                     b.Navigation("Items");
@@ -2565,6 +3384,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.Navigation("History");
 
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Returns.CustomerReturn", b =>
+                {
                     b.Navigation("Items");
                 });
 

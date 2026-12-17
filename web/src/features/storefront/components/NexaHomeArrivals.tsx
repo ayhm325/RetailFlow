@@ -22,6 +22,8 @@ interface NexaHomeArrivalsProps {
   heading?: string;
   viewAllLabel?: string;
   sectionId?: string;
+  newProductBadgeDays?: number;
+  minDiscountBadgePercent?: number;
 }
 
 /**
@@ -46,6 +48,8 @@ export function NexaHomeArrivals({
   heading,
   viewAllLabel,
   sectionId = 'rf-nexa-arrivals',
+  newProductBadgeDays,
+  minDiscountBadgePercent,
 }: NexaHomeArrivalsProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   if (products.length === 0) return null;
@@ -94,6 +98,8 @@ export function NexaHomeArrivals({
                 onOpenPage={onOpenProduct}
                 productHref={`/s/${encodeURIComponent(slug)}/products/${encodeURIComponent(product.id)}`}
                 onAddToCart={onAddToCart}
+                newProductBadgeDays={newProductBadgeDays}
+                minDiscountBadgePercent={minDiscountBadgePercent}
               />
             </div>
           ))}

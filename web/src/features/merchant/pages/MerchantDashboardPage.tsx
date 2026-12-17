@@ -1,12 +1,17 @@
 import {
   ArrowUpRight,
   BadgeCheck,
+  Banknote,
+  BarChart3,
+  Bell,
   ChevronRight,
+  ClipboardList,
   FolderTree,
   History,
   Home,
   MapPin,
   Package,
+  RotateCcw,
   Settings,
   ShoppingCart,
   ShieldAlert,
@@ -14,6 +19,8 @@ import {
   Users,
 } from 'lucide-react';
 import { Direction } from 'radix-ui';
+import Dither from '@/components/Dither';
+import Silk from '@/components/Silk';
 import type { StoreAuthStatus } from '@/state/store-session';
 import {
   AppRole,
@@ -29,6 +36,12 @@ import { MerchantOrdersSection } from '@/features/merchant/components/MerchantOr
 import { MerchantOverviewSection } from '@/features/merchant/components/MerchantOverviewSection';
 import { MerchantProductsSection } from '@/features/merchant/components/MerchantProductsSection';
 import { MerchantSettingsSection } from '@/features/merchant/components/MerchantSettingsSection';
+import { MerchantNotificationsSection } from '@/features/merchant/components/MerchantNotificationsSection';
+import { MerchantReportsSection } from '@/features/merchant/components/MerchantReportsSection';
+import { MerchantFinanceSection } from '@/features/merchant/components/MerchantFinanceSection';
+import { MerchantReturnsSection } from '@/features/merchant/components/MerchantReturnsSection';
+import { MerchantStockCountsSection } from '@/features/merchant/components/MerchantStockCountsSection';
+import { MerchantNotificationBell } from '@/features/merchant/components/notifications/MerchantNotificationBell';
 import { MerchantSidebar, type MerchantNavItem } from '@/features/merchant/components/navigation/MerchantSidebar';
 import { MerchantEmptyState } from '@/features/merchant/components/shared/MerchantEmptyState';
 import { Button } from '@/components/ui/button';
@@ -45,7 +58,12 @@ export type MerchantSectionId =
   | 'categories'
   | 'brands'
   | 'zones'
-  | 'settings';
+  | 'settings'
+  | 'notifications'
+  | 'reports'
+  | 'finance'
+  | 'returns'
+  | 'stock-counts';
 
 const VALID_SECTIONS = new Set<MerchantSectionId>([
   'overview',
@@ -57,6 +75,11 @@ const VALID_SECTIONS = new Set<MerchantSectionId>([
   'brands',
   'zones',
   'settings',
+  'notifications',
+  'reports',
+  'finance',
+  'returns',
+  'stock-counts',
 ]);
 
 function resolveMerchantSection(raw: string): MerchantSectionId | null {
@@ -289,6 +312,36 @@ export function MerchantDashboardPage({
       href: `${base}/settings`,
       icon: Settings,
     },
+    {
+      id: 'notifications',
+      label: isAr ? 'الإشعارات' : 'Notifications',
+      href: `${base}/notifications`,
+      icon: Bell,
+    },
+    {
+      id: 'reports',
+      label: isAr ? 'التقارير' : 'Reports',
+      href: `${base}/reports`,
+      icon: BarChart3,
+    },
+    {
+      id: 'finance',
+      label: isAr ? 'المالية والمطابقة' : 'Finance & COD',
+      href: `${base}/finance`,
+      icon: Banknote,
+    },
+    {
+      id: 'returns',
+      label: isAr ? 'المرتجعات' : 'Returns & Refunds',
+      href: `${base}/returns`,
+      icon: RotateCcw,
+    },
+    {
+      id: 'stock-counts',
+      label: isAr ? 'جرد المخزون' : 'Stock Counts',
+      href: `${base}/stock-counts`,
+      icon: ClipboardList,
+    },
   ];
 
   const activeNavItem = activeSection
@@ -299,8 +352,35 @@ export function MerchantDashboardPage({
     <Direction.Provider dir={isAr ? 'rtl' : 'ltr'}>
       <div
         data-density="editorial"
-        className="rf-merchant-shell mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7"
+        className="rf-merchant-shell relative mx-auto flex flex-col gap-5 md:flex-row md:items-start lg:gap-7"
       >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 opacity-30"
+      >
+        <Dither
+          waveColor="#35b985"
+          backgroundColor="transparent"
+          ditherMode="bayer"
+          colorNum={5}
+          pixelSize={2}
+          waveSpeed={0.05}
+          waveFrequency={3}
+          waveAmplitude={0.3}
+          mouseEffect="erase"
+          mouseRadius={0.3}
+          palette={[]}
+          scale={1}
+          contrast={1.15}
+          brightness={0.05}
+          mouseStrength={1}
+          trail={0.5}
+          enableMouseInteraction={true}
+          clickRipple={true}
+          intro={false}
+          disableAnimation={false}
+        />
+      </div>
       <MerchantSidebar
         brandName={storeDisplayName}
         items={navItems}
@@ -339,10 +419,34 @@ export function MerchantDashboardPage({
         }
       />
 
-      <main className="rf-merchant-main min-w-0 flex-1 space-y-4">
+      <main className="rf-merchant-main relative z-10 min-w-0 flex-1 space-y-5">
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card/90 px-4 py-2.5">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[var(--radius-card)]">
+          <Silk
+            color="#183D2E"
+            sheenColor="#35B985"
+            speed={2.4}
+            scale={1.2}
+            rotation={0.12}
+            sheen={0.32}
+            depth={0.5}
+            glow={0.18}
+            noiseIntensity={0.9}
+            mouseInteraction={true}
+            clickRipple={true}
+            intro={false}
+            ripple={1}
+            wave={1}
+            variation={1}
+            interactionStrength={0.8}
+            fade={0}
+            lightMode={false}
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#101512]/70 via-[#101512]/55 to-[#101512]/75" />
+        </div>
         <nav
           aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
-          className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+          className="relative z-10 flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
         >
           <a
             href={`/s/${encodeURIComponent(slug)}`}
@@ -350,7 +454,7 @@ export function MerchantDashboardPage({
               e.preventDefault();
               onNavigate(`/s/${encodeURIComponent(slug)}`);
             }}
-            className="hover:text-foreground transition-colors"
+            className="min-w-0 break-words hover:text-foreground transition-colors"
           >
             <bdi dir="auto">{storeDisplayName}</bdi>
           </a>
@@ -366,10 +470,19 @@ export function MerchantDashboardPage({
             {isAr ? 'لوحة التاجر' : 'Merchant'}
           </a>
           <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
-          <span className="font-semibold text-foreground" aria-current="location">
+          <span className="rounded-md bg-[var(--merchant-surface-elevated)] px-2 py-0.5 font-semibold text-foreground" aria-current="location">
             {activeNavItem ? activeNavItem.label : (isAr ? 'قسم غير موجود' : 'Section Not Found')}
           </span>
         </nav>
+        <div className="relative z-10 flex items-center gap-2.5">
+          {store?.currencyCode && (
+            <span className="hidden rounded-md border border-border bg-[var(--merchant-surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-muted-foreground sm:inline-flex">
+              {store.currencyCode}
+            </span>
+          )}
+          <MerchantNotificationBell slug={slug} onNavigate={onNavigate} />
+        </div>
+        </div>
         {activeSection === null && (
           <MerchantEmptyState
             icon={ShieldAlert}
@@ -456,6 +569,38 @@ export function MerchantDashboardPage({
             onRefreshStore={onRefreshStore}
             onNavigate={onNavigate}
           />
+        )}
+
+        {activeSection === 'notifications' && (
+          <MerchantNotificationsSection
+            key={`notifications:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'reports' && (
+          <MerchantReportsSection
+            key={`reports:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'finance' && (
+          <MerchantFinanceSection key={`finance:${slug}`} slug={slug} />
+        )}
+
+        {activeSection === 'returns' && (
+          <MerchantReturnsSection
+            key={`returns:${slug}`}
+            slug={slug}
+            onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'stock-counts' && (
+          <MerchantStockCountsSection key={`stock-counts:${slug}`} slug={slug} />
         )}
       </main>
     </div>

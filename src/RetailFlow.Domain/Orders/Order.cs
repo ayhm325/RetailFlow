@@ -8,7 +8,7 @@ namespace RetailFlow.Domain.Orders;
 /// </summary>
 public sealed class Order
 {
-    public const int ReservationTimeoutMinutes = 15; // OD-001 (Approved 2026-11-26)
+    public const int ReservationTimeoutMinutes = 24 * 60; // OD-001 (Updated to 24 hours per Owner Decision 2026-12-17)
 
     private readonly List<OrderItem> _items = [];
     private readonly List<OrderStatusHistory> _history = [];

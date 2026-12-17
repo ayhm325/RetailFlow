@@ -1,0 +1,261 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using RetailFlow.Application.Common;
+using RetailFlow.Application.Finance;
+using RetailFlow.Application.Identity;
+using RetailFlow.Application.Orders;
+using RetailFlow.Domain.Currencies;
+using RetailFlow.Domain.Finance;
+using RetailFlow.Domain.Fulfillment;
+using RetailFlow.Domain.Identity;
+using RetailFlow.Domain.Orders;
+using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Finance;
+using RetailFlow.Infrastructure.Identity;
+using Xunit;
+
+namespace RetailFlow.Api.IntegrationTests;
+
+public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<CatalogSqlTestFixture>
+{
+    private static readonly Currency Jod = Currency.Create("JOD", "400", 3);
+    private readonly CatalogSqlTestFixture _fixture;
+
+    public FinancialOperationsSqlAndSecurityTests(CatalogSqlTestFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task Sql_Ledger_Adjustments_Idempotency_And_Session_Reconciliation_With_IfMatch()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 16, 12, 0, 0, TimeSpan.Zero);
+        var storeA = Store.Create(Guid.NewGuid(), "Fin Alpha", $"fin-a-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var storeB = Store.Create(Guid.NewGuid(), "Fin Beta", $"fin-b-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var actorId = Guid.NewGuid();
+        var orderAId = Guid.NewGuid();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var sA = StoreSettings.Create(Guid.NewGuid(), storeA, Jod, "Asia/Amman", true, false);
+            var sB = StoreSettings.Create(Guid.NewGuid(), storeB, Jod, "Asia/Amman", true, false);
+            db.Stores.AddRange(storeA, storeB);
+            db.StoreSettings.AddRange(sA, sB);
+            await db.SaveChangesAsync();
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                VALUES ({orderAId}, {storeA.Id}, {Guid.NewGuid()}, {"RF-FIN-100"}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {50m}, {5m}, {55m}, {now}, {now.AddHours(1)}, {"+962790000100"});
+                """);
+
+            db.CodCollectionLedgerEntries.Add(CodCollectionLedgerEntry.CreateCollection(
+                Guid.NewGuid(), storeA.Id, orderAId, 55m, 55m, "JOD", $"COD-RF-FIN-{suffix}", actorId, now, $"collect:{orderAId:N}"));
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            await using var db = _fixture.CreateDbContext();
+            var svc = new FinancialOperationsService(db, new FixedTimeProvider(now));
+
+            // 1. Idempotent corrective adjustment (-5 JOD partial shortage)
+            var adj1 = await svc.RecordAdjustmentAsync(
+                storeA.Id,
+                actorId,
+                new RecordCodAdjustmentCommand(orderAId, null, CodLedgerEntryType.Adjustment, -5m, "Carrier short remittance", $"adj-{suffix}"));
+            var adj2 = await svc.RecordAdjustmentAsync(
+                storeA.Id,
+                actorId,
+                new RecordCodAdjustmentCommand(orderAId, null, CodLedgerEntryType.Adjustment, -5m, "Carrier short remittance", $"adj-{suffix}"));
+            Assert.Equal(adj1.Id, adj2.Id);
+
+            // StoreB sees zero
+            var ovB = await svc.GetOverviewAsync(storeB.Id);
+            Assert.Equal(0m, ovB.TotalLedgerCollectedAmount);
+
+            var ovA = await svc.GetOverviewAsync(storeA.Id);
+            Assert.Equal(50m, ovA.TotalLedgerCollectedAmount);
+            Assert.Equal(50m, ovA.UnsettledCollectedAmount);
+
+            // 2. Open cash reconciliation session (server computes ExpectedAmount = 50m)
+            var session = await svc.OpenSessionAsync(storeA.Id, actorId, new OpenCashSessionCommand($"CS-{suffix}", null));
+            Assert.Equal(50m, session.ExpectedAmount);
+            Assert.Equal(2, session.AttachedEntriesCount);
+
+            // 3. Stale If-Match throws OrderPreconditionException
+            await Assert.ThrowsAsync<OrderPreconditionException>(() =>
+                svc.CloseSessionAsync(storeA.Id, actorId, session.Id, new CloseCashSessionCommand(50m, null), IfMatchPrecondition.FromVersion("bad-etag")));
+
+            // 4. Closing with variance without reason throws InvalidOperationException
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                svc.CloseSessionAsync(storeA.Id, actorId, session.Id, new CloseCashSessionCommand(48m, null), IfMatchPrecondition.FromVersion(session.Version)));
+
+            // 5. Closing with variance + reason succeeds
+            var closed = await svc.CloseSessionAsync(
+                storeA.Id,
+                actorId,
+                session.Id,
+                new CloseCashSessionCommand(48m, "Coinage discrepancy"),
+                IfMatchPrecondition.FromVersion(session.Version));
+
+            Assert.NotNull(closed);
+            Assert.Equal(CashSessionStatus.ClosedWithVariance, closed!.Status);
+            Assert.Equal(-2m, closed.VarianceAmount);
+
+            var ovAfter = await svc.GetOverviewAsync(storeA.Id);
+            Assert.Equal(0m, ovAfter.UnsettledCollectedAmount);
+            Assert.Equal(48m, ovAfter.TotalSettledAmount);
+            Assert.Equal(-2m, ovAfter.NetVarianceAmount);
+        }
+        finally
+        {
+            await CleanupAsync([storeA.Id, storeB.Id], []);
+        }
+    }
+
+    [Fact]
+    public async Task Api_Finance_Endpoints_Enforce_401_And_CrossStore_403()
+    {
+        await using var factory = CreateFactory();
+        var storeA = await SeedStoreAsync("FinApi A", $"fapi-a-{Guid.NewGuid():N}"[..16]);
+        var storeB = await SeedStoreAsync("FinApi B", $"fapi-b-{Guid.NewGuid():N}"[..16]);
+        const string password = "StrongPassword123!@#";
+        var (ownerId, ownerEmail) = await SeedUserAsync(factory, storeA.Id, IdentityRoleNames.MerchantOwner, password);
+
+        try
+        {
+            using var anon = CreateHostClient(factory);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync($"/api/stores/{storeA.Slug}/merchant/finance/overview")).StatusCode);
+
+            using var owner = CreateHostClient(factory);
+            await SignInAsync(owner, storeA.Slug, ownerEmail, password);
+
+            Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync($"/api/stores/{storeB.Slug}/merchant/finance/overview")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/stores/{storeA.Slug}/merchant/finance/overview")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/stores/{storeA.Slug}/merchant/finance/ledger")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/stores/{storeA.Slug}/merchant/finance/sessions")).StatusCode);
+        }
+        finally
+        {
+            await CleanupAsync([storeA.Id, storeB.Id], [ownerId]);
+        }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset fixedUtc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => fixedUtc;
+    }
+
+    private WebApplicationFactory<Program> CreateFactory() =>
+        new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment(Environments.Development);
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    var values = new Dictionary<string, string?>
+                    {
+                        ["AllowedHosts"] = "retail.example.com",
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString,
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["PlatformSecurity:RequireAdminMfa"] = "false",
+                        ["PlatformSecurity:RequireMerchantMfa"] = "false",
+                        ["RateLimiting:PermitLimit"] = "5000",
+                        ["RateLimiting:AuthPermitLimit"] = "5000"
+                    };
+                    TestDataProtectionCertHelper.ApplyTestCertificate(values);
+                    TestRedisConfigurationHelper.ApplyTestRedisConfig(values);
+                    config.AddInMemoryCollection(values);
+                });
+                TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+            });
+
+    private static HttpClient CreateHostClient(WebApplicationFactory<Program> factory) =>
+        factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://retail.example.com"),
+            AllowAutoRedirect = false,
+            HandleCookies = true
+        });
+
+    private async Task<Store> SeedStoreAsync(string name, string slug)
+    {
+        var store = Store.Create(Guid.NewGuid(), name, slug, StoreType.OnlineOnly, StoreStatus.Active, DateTimeOffset.UtcNow);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+        await using var db = _fixture.CreateDbContext();
+        db.Stores.Add(store);
+        db.StoreSettings.Add(settings);
+        await db.SaveChangesAsync();
+        return store;
+    }
+
+    private async Task<(Guid UserId, string Email)> SeedUserAsync(
+        WebApplicationFactory<Program> factory,
+        Guid storeId,
+        string roleName,
+        string password)
+    {
+        var userId = Guid.NewGuid();
+        var email = $"{roleName.ToLowerInvariant()}-{userId:N}@retailflow.test";
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var scopeAccessor = scope.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+        scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<RetailFlowIdentityRole>>();
+        if (!await roleManager.RoleExistsAsync(roleName))
+        {
+            await roleManager.CreateAsync(new RetailFlowIdentityRole
+            {
+                Id = RetailFlowIdentityRole.MerchantOwnerRoleId,
+                Name = roleName,
+                NormalizedName = roleName.ToUpperInvariant()
+            });
+        }
+
+        var user = new RetailFlowIdentityUser
+        {
+            Id = userId,
+            UserName = userId.ToString("N"),
+            Email = email,
+            DisplayName = "Finance User",
+            StoreId = storeId,
+            IsActive = true,
+            EmailConfirmed = true,
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        Assert.True((await userManager.CreateAsync(user, password)).Succeeded);
+        Assert.True((await userManager.AddToRoleAsync(user, roleName)).Succeeded);
+        return (userId, email);
+    }
+
+    private static async Task SignInAsync(HttpClient client, string storeSlug, string email, string password)
+    {
+        using var loginReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{storeSlug}/auth/login");
+        loginReq.Headers.Add("X-CSRF", "1");
+        loginReq.Content = JsonContent.Create(new { email, password });
+        var loginRes = await client.SendAsync(loginReq);
+        Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
+    }
+
+    private async Task CleanupAsync(Guid[] storeIds, Guid[] userIds)
+    {
+        if (userIds.Length > 0)
+        {
+            await using var db = _fixture.CreateDbContext();
+            await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
+            await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
+        }
+        await _fixture.DeleteStoresAsync(storeIds);
+    }
+}

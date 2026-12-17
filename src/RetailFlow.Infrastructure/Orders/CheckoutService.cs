@@ -11,6 +11,7 @@ using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
+using RetailFlow.Infrastructure.Inventory;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Orders;
@@ -252,6 +253,14 @@ public sealed class CheckoutService : ICheckoutService
                     skuSnapshot = product.Sku;
                 }
 
+                await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+                    _dbContext,
+                    storeId,
+                    product.Id,
+                    targetInventory.VariantId,
+                    _timeProvider.GetUtcNow(),
+                    cancellationToken);
+
                 try
                 {
                     targetInventory.Reserve(cartItem.Quantity);
@@ -353,6 +362,13 @@ public sealed class CheckoutService : ICheckoutService
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
                 _dbContext.Orders.Add(order);
+                new Notifications.MerchantNotificationOutboxWriter(_dbContext).EnqueueOrderPlaced(
+                    storeId,
+                    order.Id,
+                    order.OrderNumber,
+                    order.Total,
+                    order.CurrencyCode,
+                    now);
                 _dbContext.CartItems.RemoveRange(cart.Items);
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
