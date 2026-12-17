@@ -96,8 +96,10 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
         var normalizedAccount = accountIdentifier.Trim().ToLowerInvariant();
         var hmacAccount = ComputeHmacTag($"{operation}:{scopeKey}:{normalizedAccount}");
         var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? "unknown" : clientIp.Trim();
+        var hmacIp = ComputeHmacTag($"client-ip:{normalizedIp}");
 
-        var ipKey = (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{normalizedIp}";
+        // Never persist raw client IP addresses in Redis key names.
+        var ipKey = (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{hmacIp}";
         var globalKey = (RedisKey)$"rl:acct:{operation}:{scopeKey}:{hmacAccount}";
 
         try
