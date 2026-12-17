@@ -53,7 +53,7 @@ The passing baseline is commit-specific. It does not prove production Core Web V
 
 ### WP-FE-MOD-02 — Request lifecycle and duplicate reads
 
-**First slice implemented (PR CI pending):** `storePublicApi.getCategories(slug, signal)` now coalesces concurrent reads by normalized store slug. Each caller retains an independent `AbortSignal`; the shared transport is cancelled only when every subscriber has left. Completed responses are not retained, and different store slugs never share a request. `store-public.api.test.ts` covers same-store coalescing, independent cancellation, all-consumer cancellation, fresh reads after completion, and cross-store isolation.
+**First slice implemented (PR CI pending):** `storePublicApi.getCategories(slug, signal)` and `getBrands(slug, signal)` now use a shared typed in-flight request coalescer keyed by normalized store slug. Each caller retains an independent `AbortSignal`; the shared transport is cancelled only when every subscriber has left. Completed responses are not retained, and different store slugs never share a request. `store-public.api.test.ts` covers category coalescing, independent/all-consumer cancellation, cross-store isolation, fresh reads after settlement, and concurrent brand coalescing.
 
 - Record baseline network requests on representative storefront routes (initial load, category, product, cart, checkout, customer account).
 - Quantify repeated category/brand requests and identify component ownership before centralizing any request.
