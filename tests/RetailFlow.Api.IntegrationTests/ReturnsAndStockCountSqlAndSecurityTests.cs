@@ -550,14 +550,18 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
             InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("[InventoryItems]", StringComparison.OrdinalIgnoreCase))
+            var commandText = command.CommandText.TrimStart();
+            if (commandText.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
             {
-                InventoryItemReads++;
-            }
+                if (commandText.Contains("[InventoryItems]", StringComparison.OrdinalIgnoreCase))
+                {
+                    InventoryItemReads++;
+                }
 
-            if (command.CommandText.Contains("[StockCountLines]", StringComparison.OrdinalIgnoreCase))
-            {
-                StockCountLineReads++;
+                if (commandText.Contains("[StockCountLines]", StringComparison.OrdinalIgnoreCase))
+                {
+                    StockCountLineReads++;
+                }
             }
 
             return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
