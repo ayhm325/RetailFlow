@@ -27,6 +27,7 @@ using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Catalog;
 using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Stores;
+using RetailFlow.Infrastructure.Persistence;
 using Xunit;
 
 namespace RetailFlow.Api.IntegrationTests;
