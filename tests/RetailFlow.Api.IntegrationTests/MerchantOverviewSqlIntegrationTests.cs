@@ -322,7 +322,6 @@ public sealed class MerchantOverviewSqlIntegrationTests : IClassFixture<CatalogS
     {
         var now = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
         var timeProvider = new FixedTimeProvider(now);
-        var actorId = Guid.NewGuid();
         Guid storeId;
         Product[] products;
 
