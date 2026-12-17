@@ -318,34 +318,50 @@ public sealed class CustomerReturnService : ICustomerReturnService
     {
         entity.RecordInspection(dispositions, now);
 
-        // Only Restockable items increment available inventory via traceable InventoryAdjustment!
-        foreach (var item in entity.Items.Where(i => i.Disposition == ReturnItemDisposition.Restockable))
-        {
-            var invItem = await _dbContext.InventoryItems
-                .SingleOrDefaultAsync(
-                    i => i.StoreId == storeId && i.ProductId == item.ProductId && i.VariantId == item.VariantId,
-                    cancellationToken);
+        // Load all affected inventory rows in one query to avoid one inventory + lock query per return line.
+        var restockableItems = entity.Items
+            .Where(i => i.Disposition == ReturnItemDisposition.Restockable)
+            .ToList();
 
-            if (invItem is not null)
+        if (restockableItems.Count > 0)
+        {
+            var productIds = restockableItems
+                .Select(i => i.ProductId)
+                .Distinct()
+                .ToArray();
+
+            var inventoryItems = await _dbContext.InventoryItems
+                .Where(i => i.StoreId == storeId && productIds.Contains(i.ProductId))
+                .ToListAsync(cancellationToken);
+
+            var inventoryByTarget = inventoryItems.ToDictionary(i => (i.ProductId, i.VariantId));
+            var matchingItems = restockableItems
+                .Where(item => inventoryByTarget.ContainsKey((item.ProductId, item.VariantId)))
+                .ToList();
+
+            if (matchingItems.Count > 0)
             {
                 await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
                     _dbContext,
                     storeId,
-                    item.ProductId,
-                    item.VariantId,
+                    matchingItems.Select(item => (item.ProductId, item.VariantId)),
                     now,
                     cancellationToken);
 
-                invItem.AdjustOnHand(item.Quantity);
-                _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateManualAdjustment(
-                    Guid.NewGuid(),
-                    storeId,
-                    item.ProductId,
-                    item.Quantity,
-                    actorUserId,
-                    now,
-                    $"Restocked from customer return {entity.ReturnNumber} (Order {orderNumber})",
-                    item.VariantId));
+                foreach (var item in matchingItems)
+                {
+                    var invItem = inventoryByTarget[(item.ProductId, item.VariantId)];
+                    invItem.AdjustOnHand(item.Quantity);
+                    _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateManualAdjustment(
+                        Guid.NewGuid(),
+                        storeId,
+                        item.ProductId,
+                        item.Quantity,
+                        actorUserId,
+                        now,
+                        $"Restocked from customer return {entity.ReturnNumber} (Order {orderNumber})",
+                        item.VariantId));
+                }
             }
         }
 
