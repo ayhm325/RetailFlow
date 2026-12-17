@@ -42,6 +42,8 @@ user $REDIS_USER on >$REDIS_PASSWORD ~rl:* +@connection +eval +evalsha +zremrang
 EOF
 chmod 600 "$CERT_DIR/runtime/redis.key" "$CERT_DIR/runtime/users.acl" "$CERT_DIR/ca.key"
 chmod 644 "$CERT_DIR/runtime/redis.crt" "$CERT_DIR/ca.crt"
+# Redis reads every TLS/ACL file from the mounted runtime directory.
+install -m 0644 "$CERT_DIR/ca.crt" "$CERT_DIR/runtime/ca.crt"
 sudo chown -R 999:999 "$CERT_DIR/runtime"
 
 # Trust only this run-scoped CA on the ephemeral GitHub-hosted runner.
