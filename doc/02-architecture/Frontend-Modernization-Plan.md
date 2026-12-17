@@ -69,6 +69,8 @@ The passing baseline is commit-specific. It does not prove production Core Web V
 
 ### WP-FE-MOD-04 — Rendering and asset performance
 
+**First slice implemented (PR CI pending):** `App.tsx` now lazy-loads the decorative `StorefrontAtmosphere` only on public store-customer routes, and `AppHeader` lazy-loads its merchant-only `Silk` WebGL backdrop. Both use `Suspense fallback={null}` so their absence while downloading does not block primary navigation or page content. Existing effect parameters, canvas implementation, reduced-motion behavior, and CSS backdrop remain unchanged. The merchant dashboard's own `Dither` and `Silk` imports remain a separate follow-up because PR `#58` owns `MerchantDashboardPage.tsx`.
+
 - Capture production-build chunk sizes and route loading waterfall before changing code splitting.
 - Profile slow interactions and expensive renders before applying memoization.
 - Review decorative Canvas/WebGL work for device pixel ratio, visibility pause, cleanup, and reduced-motion behavior.
