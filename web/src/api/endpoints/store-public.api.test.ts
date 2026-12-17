@@ -75,7 +75,7 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const firstRequest = storePublicApi.getBrands('cedar');
-    const secondRequest = storePublicApi.getBrands('cedar');
+    const secondRequest = storePublicApi.getBrands('CEDAR');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     pending.resolve(jsonResponse([
