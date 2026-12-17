@@ -423,6 +423,36 @@ public sealed class StockCountService : IStockCountService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        var approvedLines = session.Lines
+            .Where(line => decisionMap.TryGetValue(line.Id, out var decision) && decision.Approve)
+            .ToList();
+
+        // Load all inventory targets once for the approved lines. The store predicate and
+        // (ProductId, VariantId) identity are kept exact so variant-managed stock cannot be mixed.
+        Dictionary<(Guid ProductId, Guid? VariantId), InventoryItem> inventoryByTarget = [];
+        if (approvedLines.Count > 0)
+        {
+            var simpleProductIds = approvedLines
+                .Where(line => line.VariantId is null)
+                .Select(line => line.ProductId)
+                .Distinct()
+                .ToArray();
+            var variantIds = approvedLines
+                .Where(line => line.VariantId.HasValue)
+                .Select(line => line.VariantId!.Value)
+                .Distinct()
+                .ToArray();
+
+            var inventoryItems = await _dbContext.InventoryItems
+                .Where(item => item.StoreId == storeId &&
+                    ((item.VariantId == null && simpleProductIds.Contains(item.ProductId)) ||
+                     (item.VariantId != null && variantIds.Contains(item.VariantId.Value))))
+                .ToListAsync(cancellationToken);
+
+            inventoryByTarget = inventoryItems.ToDictionary(
+                item => (item.ProductId, item.VariantId));
+        }
+
         foreach (var line in session.Lines)
         {
             if (!decisionMap.TryGetValue(line.Id, out var decision))
@@ -441,11 +471,10 @@ public sealed class StockCountService : IStockCountService
                 throw new InvalidOperationException($"Line '{line.ProductName}' cannot be approved before a physical count is recorded.");
             }
 
-            var invItem = await _dbContext.InventoryItems
-                .SingleOrDefaultAsync(
-                    i => i.StoreId == storeId && i.ProductId == line.ProductId && i.VariantId == line.VariantId,
-                    cancellationToken)
-                ?? throw new InvalidOperationException($"InventoryItem not found for '{line.ProductName}'.");
+            if (!inventoryByTarget.TryGetValue((line.ProductId, line.VariantId), out var invItem))
+            {
+                throw new InvalidOperationException($"InventoryItem not found for '{line.ProductName}'.");
+            }
 
             var baseline = line.ObservedOnHand ?? line.SnapshotOnHand;
             var varianceDelta = line.CountedOnHand.Value - baseline;
