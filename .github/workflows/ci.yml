@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build, SQL Integration & Playwright E2E
+    name: Product Host Build, Unit & Spike Tests
     runs-on: ubuntu-24.04
 
     env:
@@ -770,7 +770,7 @@ jobs:
         run: docker rm -f retailflow-publish-sql || true
 
   release-gate:
-    name: RetailFlow Required Release Gate
+    name: Build, SQL Integration & Playwright E2E
     if: always()
     needs:
       - build-and-test
