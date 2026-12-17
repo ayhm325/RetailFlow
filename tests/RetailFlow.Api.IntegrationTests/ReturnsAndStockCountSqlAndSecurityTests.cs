@@ -13,6 +13,7 @@ using RetailFlow.Domain.Orders;
 using RetailFlow.Domain.Returns;
 using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Inventory;
+using RetailFlow.Infrastructure.Persistence;
 using RetailFlow.Infrastructure.Returns;
 using Xunit;
 
