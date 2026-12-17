@@ -209,7 +209,21 @@ This defers the shared-header dependency until the merchant header is rendered. 
 
 **Official guidance:** React's `lazy` defers a component's module until first render and `Suspense` provides a local fallback while the module loads.
 
-## 13. Additional source-level candidates — not changed without workload evidence
+## 13. PERF-12 — Cart read avoids loading variant inventory twice
+
+**Finding:** `CartService.GetCartAsync` loaded every `InventoryItem` row through `Product.InventoryItems`, then separately loaded the selected `ProductVariant` rows with their inventory. For variant-enabled products, the product-level inventory collection is not used to calculate availability; the selected variant's inventory is the authoritative source.
+
+**Implementation:**
+
+- Filter the product include to `InventoryItems.Where(i => i.VariantId == null)`.
+- Keep the store-scoped `ProductVariants` query and each selected variant's `InventoryItem` navigation unchanged.
+- Preserve simple-product availability, variant availability, line-price calculation, cart totals, and tenant predicates.
+
+This bounds the product include to simple-product inventory rows instead of transferring all variant stock rows again. The SQL integration test captures the product/inventory command and asserts the `VariantId IS NULL` predicate while verifying that two variant lines and their expected subtotal remain correct.
+
+**Regression:** `MerchantProductVariantsSqlIntegrationTests` runs `CartService.GetCartAsync` through a command interceptor on SQL Server and verifies both the filtered query and the cart DTO.
+
+## 14. Additional source-level candidates — not changed without workload evidence
 
 These are not currently labelled as confirmed bottlenecks.
 
@@ -222,7 +236,7 @@ These are not currently labelled as confirmed bottlenecks.
 | P2 | `StockCountService` | Reconciliation previously read one inventory row per approved count line; the batch read is now implemented on PERF-03 and awaits SQL regression validation. | Validate mixed simple/variant sessions and active-lease/concurrency regressions in SQL integration. |
 | P2 | Notification outbox race recovery | Normal path is batched; rare concurrent unique-key races retain a per-recipient retry guard. | Measure race frequency and contention before making race handling more complex. |
 
-## 14. Measurement and database tuning rules
+## 15. Measurement and database tuning rules
 
 - Use EF Core command interception/logging to observe command count and duration in controlled tests.
 - Use SQL Server Query Store for frequent/resource-intensive query identification, plan history, runtime statistics, and wait categories.
@@ -235,7 +249,7 @@ These are not currently labelled as confirmed bottlenecks.
 
 **Governance:** This workstream contributes to the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does **not** close GAP-018. Representative k6/load execution, Query Store baselines, actual execution plans, pagination-scale checks, and production-like P95/P99 latency measurements remain open until an authorized staging environment and representative dataset are available.
 
-## 15. Official references
+## 16. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projection, bounded result sets, pagination, and related-data loading.
 - Microsoft Learn — [EF Core Interceptors](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and diagnostics.
