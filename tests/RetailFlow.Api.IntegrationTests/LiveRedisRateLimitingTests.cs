@@ -157,6 +157,7 @@ public sealed class LiveRedisRateLimitingTests :
             ownsMultiplexer: false);
 
         var (ipKey, globalKey) = ComputeExpectedKeys(hmacKeyBase64, operation, scopeKey, email, clientIp);
+        Assert.DoesNotContain(clientIp, ipKey.ToString(), StringComparison.Ordinal);
         _redisFixture.TrackKey(ipKey);
         _redisFixture.TrackKey(globalKey);
 
