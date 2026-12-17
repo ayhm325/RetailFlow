@@ -61,6 +61,38 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('does not let a cancelled older request evict a newer request for the same store', async () => {
+    const older = deferred<Response>();
+    const newer = deferred<Response>();
+    let callCount = 0;
+    const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => {
+      callCount += 1;
+      return callCount === 1 ? older.promise : newer.promise;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const oldController = new AbortController();
+    const oldRequest = storePublicApi.getCategories('cedar', oldController.signal);
+    oldController.abort();
+
+    await expect(oldRequest).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const newRequest = storePublicApi.getCategories('cedar');
+    older.resolve(jsonResponse({ categories: [] }));
+    await Promise.resolve();
+
+    // The stale request's finally handler must not delete the newer entry.
+    const joinedNewRequest = storePublicApi.getCategories('cedar');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    newer.resolve(jsonResponse({ categories: [] }));
+    await expect(Promise.all([newRequest, joinedNewRequest])).resolves.toEqual([
+      { categories: [] },
+      { categories: [] },
+    ]);
+  });
+
   it('coalesces concurrent brand reads without retaining a fulfilled response', async () => {
     const pending = deferred<Response>();
     let callCount = 0;
