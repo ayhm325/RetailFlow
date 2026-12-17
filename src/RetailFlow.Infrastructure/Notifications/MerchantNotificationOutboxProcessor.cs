@@ -241,7 +241,9 @@ public sealed class MerchantNotificationOutboxProcessor
                 // Resolve inbox deduplication for the whole event in one query, not one AnyAsync per recipient.
                 var existingRecipientIds = await db.MerchantNotifications
                     .AsNoTracking()
-                    .Where(n => n.StoreId == ev.StoreId && n.DeduplicationKey == ev.DeduplicationKey)
+                    .Where(n => n.StoreId == ev.StoreId
+                        && recipientIds.Contains(n.RecipientUserId)
+                        && n.DeduplicationKey == ev.DeduplicationKey)
                     .Select(n => n.RecipientUserId)
                     .ToHashSetAsync(cancellationToken);
 
@@ -276,9 +278,14 @@ public sealed class MerchantNotificationOutboxProcessor
                         // A concurrent lease recovery may have inserted some recipients after the batch read.
                         // Re-read once, then use the prior per-recipient unique-key guard only for the race remainder.
                         db.ChangeTracker.Clear();
+                        var pendingRecipientIds = pendingNotifications
+                            .Select(notification => notification.RecipientUserId)
+                            .ToArray();
                         var persistedRecipientIds = await db.MerchantNotifications
                             .AsNoTracking()
-                            .Where(n => n.StoreId == ev.StoreId && n.DeduplicationKey == ev.DeduplicationKey)
+                            .Where(n => n.StoreId == ev.StoreId
+                                && pendingRecipientIds.Contains(n.RecipientUserId)
+                                && n.DeduplicationKey == ev.DeduplicationKey)
                             .Select(n => n.RecipientUserId)
                             .ToHashSetAsync(cancellationToken);
 
