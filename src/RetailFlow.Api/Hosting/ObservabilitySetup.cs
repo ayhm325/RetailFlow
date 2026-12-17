@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -74,6 +75,27 @@ internal static class ObservabilitySetup
         var configuredEndpoint = configuration[$"{ObservabilityOptions.SectionName}:OtlpEndpoint"]
             ?? configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
         Uri.TryCreate(configuredEndpoint?.Trim(), UriKind.Absolute, out var otlpUri);
+
+        // Export only the low-PII security audit category. Formatted messages and scopes are
+        // deliberately excluded; arbitrary application logs are not sent to the external SIEM.
+        services.AddLogging(logging =>
+        {
+            logging.AddFilter<OpenTelemetryLoggerProvider>(
+                (category, level) =>
+                    string.Equals(category, "RetailFlow.Audit.Security", StringComparison.Ordinal) &&
+                    level >= Microsoft.Extensions.Logging.LogLevel.Warning);
+
+            logging.AddOpenTelemetry(options =>
+            {
+                options.IncludeFormattedMessage = false;
+                options.IncludeScopes = false;
+
+                if (otlpUri is not null)
+                {
+                    options.AddOtlpExporter(exporter => exporter.Endpoint = otlpUri);
+                }
+            });
+        });
 
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(
