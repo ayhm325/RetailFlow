@@ -152,7 +152,7 @@ flowchart TD
 ## 5. Rate limiting
 
 - **محدد المعدل الموزع لكل حساب (`D-01` — `RedisAccountRateLimiter`):**
-  - يستخدم `StackExchange.Redis` `3.5.0` لتنفيذ سكربت Lua ذري لنافذة منزلقة (`SlidingWindowLuaScript`) مع مهلة انتهاء صريحة (`PEXPIRE`) ومفاتيح مستعارة بـ `HMAC-SHA256` (`rl:acct_ip:...` و`rl:acct:...`) وإرجاع `Retry-After` عند التجاوز (`429 Too Many Requests`).
+  - يستخدم `StackExchange.Redis` `3.5.0` لتنفيذ سكربت Lua ذري لنافذة منزلقة (`SlidingWindowLuaScript`) مع مهلة انتهاء صريحة (`PEXPIRE`) ومفاتيح مستعارة بـ `HMAC-SHA256`: `rl:acct_ip:{op}:{scope}:{hmacAccount}:{hmacIp}` (مع HMAC منفصل وموسوم بـ `client-ip:` لعنوان IP) و`rl:acct:{op}:{scope}:{hmacAccount}`؛ لا تُخزّن عناوين IP الخام ضمن أسماء المفاتيح. يعيد `Retry-After` عند التجاوز (`429 Too Many Requests`).
   - يفشل مغلقاً (`RateLimitServiceUnavailableException` -> `503 Service Unavailable` مع `Retry-After: 5` عبر `RetailFlowExceptionHandler`) في `Production` عند تعذر الاتصال بـ Redis أو عند أخطاء Redis/Timeout.
   - يقتصر `InMemoryAccountRateLimiter` على حالة `RateLimiting:UseRedis=false` أو البيئات غير الإنتاجية التي لم يُضبط فيها Redis (`DependencyInjection.cs`).
   - *ملاحظة تحقق:* لم يُختبر خادم Redis حي محلياً (تم التحقق محلياً من سلوك `503` عند عدم الاتصال وبنية سكربت Lua في `SecCode03RateLimitingTests`).
