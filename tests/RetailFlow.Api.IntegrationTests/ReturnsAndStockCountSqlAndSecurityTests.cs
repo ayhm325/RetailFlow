@@ -1,4 +1,6 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using RetailFlow.Application.Common;
 using RetailFlow.Application.Inventory;
 using RetailFlow.Application.Returns;
@@ -134,6 +136,130 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 .ToListAsync();
             var rev = Assert.Single(reversals);
             Assert.Equal(-25m, rev.CollectedAmount);
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Returns_Inspection_Batches_Inventory_And_Lock_Reads_For_Multiple_Restockable_Lines()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Return Batch Store", $"ret-batch-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Batch Category", $"ret-batch-cat-{suffix}", true, 1);
+        var actorId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var products = Enumerable.Range(1, 3)
+            .Select(index => Product.Create(
+                Guid.NewGuid(),
+                store.Id,
+                category.Id,
+                $"Batch Item {index}",
+                10m,
+                null!,
+                Jod,
+                ProductStatus.Published,
+                now,
+                sku: $"RBT-{suffix}-{index}"))
+            .ToArray();
+        var orderItemIds = Enumerable.Range(0, products.Length).Select(_ => Guid.NewGuid()).ToArray();
+        var orderNumber = $"RF-RET-BATCH-{suffix}";
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+                products = products
+                    .Select((product, index) => Product.Create(
+                        product.Id,
+                        store.Id,
+                        category.Id,
+                        $"Batch Item {index + 1}",
+                        10m,
+                        settings,
+                        Jod,
+                        ProductStatus.Published,
+                        now,
+                        sku: $"RBT-{suffix}-{index + 1}"))
+                    .ToArray();
+
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                seedDb.Categories.Add(category);
+                seedDb.Products.AddRange(products);
+                seedDb.InventoryItems.AddRange(products.Select(product =>
+                    InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, 5, 0)));
+                await seedDb.SaveChangesAsync();
+
+                await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {orderNumber}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {30m}, {0m}, {30m}, {now}, {now.AddHours(1)}, {"+962790000201"});
+
+                    INSERT INTO dbo.OrderItems (Id, StoreId, OrderId, ProductId, ProductName, UnitPrice, Quantity, LineTotal, InventoryReservationStatus)
+                    VALUES
+                      ({orderItemIds[0]}, {store.Id}, {orderId}, {products[0].Id}, {"Batch Item 1"}, {10m}, {2}, {20m}, {(int)InventoryReservationStatus.Committed}),
+                      ({orderItemIds[1]}, {store.Id}, {orderId}, {products[1].Id}, {"Batch Item 2"}, {10m}, {2}, {20m}, {(int)InventoryReservationStatus.Committed}),
+                      ({orderItemIds[2]}, {store.Id}, {orderId}, {products[2].Id}, {"Batch Item 3"}, {10m}, {2}, {20m}, {(int)InventoryReservationStatus.Committed});
+                    """);
+            }
+
+            CustomerReturnDto received;
+            await using (var setupDb = _fixture.CreateDbContext())
+            {
+                var setupService = new CustomerReturnService(setupDb, new FixedTimeProvider(now));
+                var created = await setupService.CreateReturnAsync(
+                    store.Id,
+                    new CreateCustomerReturnCommand(
+                        orderId,
+                        "Batch inventory restock verification",
+                        orderItemIds.Select(id => new CreateReturnItemInput(id, 1)).ToArray()));
+
+                var approved = await setupService.ApproveAsync(
+                    store.Id,
+                    created.Id,
+                    IfMatchPrecondition.FromVersion(created.Version));
+                received = (await setupService.MarkReceivedAsync(
+                    store.Id,
+                    created.Id,
+                    IfMatchPrecondition.FromVersion(approved!.Version)))!;
+            }
+
+            var queryCounter = new InventoryQueryCounter();
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(queryCounter)
+                .Options;
+
+            await using (var measuredDb = new RetailFlowDbContext(options))
+            {
+                var measuredService = new CustomerReturnService(measuredDb, new FixedTimeProvider(now));
+                var inspected = await measuredService.InspectAsync(
+                    store.Id,
+                    actorId,
+                    received.Id,
+                    new InspectReturnCommand(received.Items
+                        .Select(item => new InspectReturnItemInput(item.Id, ReturnItemDisposition.Restockable))
+                        .ToArray()),
+                    IfMatchPrecondition.FromVersion(received.Version));
+
+                Assert.Equal(ReturnRequestStatus.Inspected, inspected!.Status);
+            }
+
+            Assert.Equal(1, queryCounter.InventoryItemReads);
+            Assert.Equal(1, queryCounter.StockCountLineReads);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var persistedQuantities = await verifyDb.InventoryItems
+                .Where(item => item.StoreId == store.Id)
+                .OrderBy(item => item.ProductId)
+                .Select(item => item.OnHand)
+                .ToListAsync();
+            Assert.Equal(new[] { 6, 6, 6 }, persistedQuantities);
+            Assert.Equal(3, await verifyDb.InventoryAdjustments.CountAsync(adjustment => adjustment.StoreId == store.Id));
         }
         finally
         {
@@ -422,6 +548,31 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         finally
         {
             await CleanupAsync([store.Id]);
+        }
+    }
+
+    private sealed class InventoryQueryCounter : DbCommandInterceptor
+    {
+        public int InventoryItemReads { get; private set; }
+        public int StockCountLineReads { get; private set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("[InventoryItems]", StringComparison.OrdinalIgnoreCase))
+            {
+                InventoryItemReads++;
+            }
+
+            if (command.CommandText.Contains("[StockCountLines]", StringComparison.OrdinalIgnoreCase))
+            {
+                StockCountLineReads++;
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 
