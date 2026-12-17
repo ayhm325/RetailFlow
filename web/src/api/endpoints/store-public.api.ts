@@ -11,6 +11,81 @@ import type {
 } from '../contracts';
 import { enc } from './shared';
 
+interface InFlightCategoriesRequest {
+  controller: AbortController;
+  subscribers: number;
+  promise: Promise<CatalogCategoriesResponse>;
+}
+
+const inFlightCategories = new Map<string, InFlightCategoriesRequest>();
+
+/**
+ * Coalesce concurrent public category reads for the same store without keeping
+ * a fulfilled response cache. Each caller can cancel independently; the shared
+ * transport is aborted only after every active consumer has unsubscribed.
+ */
+function getStoreCategories(slug: string, signal?: AbortSignal): Promise<CatalogCategoriesResponse> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('The operation was aborted', 'AbortError'));
+  }
+
+  let request = inFlightCategories.get(slug);
+  if (!request) {
+    const controller = new AbortController();
+    let createdRequest: InFlightCategoriesRequest | undefined;
+    const promise = apiRequest<CatalogCategoriesResponse>(
+      `/api/stores/${enc(slug)}/catalog/categories`,
+      { signal: controller.signal },
+    ).finally(() => {
+      if (createdRequest && inFlightCategories.get(slug) === createdRequest) {
+        inFlightCategories.delete(slug);
+      }
+    });
+
+    createdRequest = { controller, subscribers: 0, promise };
+    request = createdRequest;
+    inFlightCategories.set(slug, createdRequest);
+  }
+
+  const sharedRequest = request;
+  sharedRequest.subscribers += 1;
+
+  return new Promise((resolve, reject) => {
+    let active = true;
+
+    const release = () => {
+      if (!active) return;
+      active = false;
+      signal?.removeEventListener('abort', handleAbort);
+      sharedRequest.subscribers -= 1;
+
+      if (sharedRequest.subscribers === 0 && inFlightCategories.get(slug) === sharedRequest) {
+        inFlightCategories.delete(slug);
+        sharedRequest.controller.abort();
+      }
+    };
+
+    const handleAbort = () => {
+      release();
+      reject(new DOMException('The operation was aborted', 'AbortError'));
+    };
+
+    signal?.addEventListener('abort', handleAbort, { once: true });
+    sharedRequest.promise.then(
+      value => {
+        if (!active) return;
+        release();
+        resolve(value);
+      },
+      error => {
+        if (!active) return;
+        release();
+        reject(error);
+      },
+    );
+  });
+}
+
 export const storePublicApi = {
   getIdentity: (slug: string, signal?: AbortSignal) =>
     apiRequest<PublicStoreIdentityDto>(`/api/stores/${enc(slug)}`, { signal }),
@@ -18,8 +93,7 @@ export const storePublicApi = {
   getDeliveryZones: (slug: string, signal?: AbortSignal) =>
     apiRequest<PublicDeliveryZonesResponse>(`/api/stores/${enc(slug)}/delivery-zones`, { signal }),
 
-  getCategories: (slug: string, signal?: AbortSignal) =>
-    apiRequest<CatalogCategoriesResponse>(`/api/stores/${enc(slug)}/catalog/categories`, { signal }),
+  getCategories: (slug: string, signal?: AbortSignal) => getStoreCategories(slug, signal),
 
   getProducts: (
     slug: string,
