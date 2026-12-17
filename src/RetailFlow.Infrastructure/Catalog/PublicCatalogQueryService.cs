@@ -239,26 +239,17 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         }
         else if (query.Sort == CatalogSortOption.Random)
         {
-            var allIds = await productsQuery
-                .OrderBy(p => p.Id)
-                .Select(p => p.Id)
-                .ToListAsync(cancellationToken);
-
-            var rng = new Random(query.Seed ?? Random.Shared.Next());
-            for (var i = allIds.Count - 1; i > 0; i--)
-            {
-                var j = rng.Next(i + 1);
-                (allIds[i], allIds[j]) = (allIds[j], allIds[i]);
-            }
-
-            var pageIds = allIds.Skip((int)skipLong).Take(query.PageSize).ToList();
-            var fetched = await productsQuery
-                .Where(p => pageIds.Contains(p.Id))
+            // Keep a stable randomized order across pages for the same seed, but let SQL Server
+            // rank and page the matching products instead of transferring every product ID to the app.
+            // ProductId is the deterministic tie-breaker because CHECKSUM is not unique.
+            var seed = query.Seed ?? Random.Shared.Next();
+            items = await productsQuery
+                .OrderBy(p => SqlServerCatalogFunctions.SeededRandomSortKey(p.Id, seed))
+                .ThenBy(p => p.Id)
+                .Skip((int)skipLong)
+                .Take(query.PageSize)
                 .SelectSummary(store.CurrencyCode)
                 .ToListAsync(cancellationToken);
-
-            var orderById = pageIds.Select((id, idx) => (id, idx)).ToDictionary(x => x.id, x => x.idx);
-            items = fetched.OrderBy(item => orderById[item.Id]).ToList();
         }
         else
         {
