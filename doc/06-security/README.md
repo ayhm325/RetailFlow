@@ -1,5 +1,10 @@
 # فهرس وثائق الأمن — RetailFlow (`doc/06-security/`)
 
+## Current execution record — 2026-12-18
+
+راجع [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md) لمعرفة ما نُفذ على فرع التحصين، نتائج CI الفعلية، وما بقي من أدلة Production وGitHub settings. حالة المشروع ما زالت **Not Ready for Production Security Sign-off** حتى اكتمال تلك البوابات.
+
+
 **آخر مصالحة مع الكود الفعلي:** `2026-12-16` (على فرع `feature/merchant-dashboard-completeness`)
 
 > **قاعدة القراءة:** الكود والاختبارات الفعلية في `src/` و`tests/` و`web/` و`.github/workflows/` هي المرجع التنفيذي. الوثائق في القسم (1) تعكس الوضع الحالي والمحدّث، بينما تبقى وثائق القسم (3) سجلات تاريخية محفوظة للأثر التدقيقي مع تنبيه مصالحة في أعلى كل منها.
