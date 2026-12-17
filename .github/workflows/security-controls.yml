@@ -94,7 +94,7 @@ jobs:
           node --input-type=commonjs -e '
             const fs = require("node:fs");
             const bom = JSON.parse(fs.readFileSync("retailflow-web-sbom.cdx.json", "utf8"));
-            if (bom.bomFormat !== "CycloneDX" || !/^1\\.[0-9]+$/.test(bom.specVersion) || !Array.isArray(bom.components)) {
+            if (bom.bomFormat !== "CycloneDX" || !/^1\.[0-9]+$/.test(bom.specVersion) || !Array.isArray(bom.components)) {
               throw new Error("Generated Web SBOM is not a valid CycloneDX JSON structure.");
             }
             const refs = new Set();
