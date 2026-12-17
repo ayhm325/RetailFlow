@@ -191,7 +191,7 @@ This changes the normal random-sort path from transferring all matching IDs and 
 
 The module is now requested only when the storefront atmosphere is rendered. The actual initial-bundle byte reduction must be taken from the final Vite build output; do not infer a size or latency percentage from the source change alone.
 
-**Regression:** `App.test.tsx` verifies the atmosphere appears on storefront navigation and unmounts when navigating to the merchant workspace.
+**Regression:** `App.test.tsx` verifies the atmosphere appears on storefront navigation and unmounts when navigating to the merchant workspace. `AppHeader.test.tsx` also verifies that the merchant Silk module is not rendered for a customer header and loads when a MerchantOwner header is rendered.
 
 **Official guidance:** React documents `lazy` and `Suspense` as the supported way to defer component code until first render and display a fallback while it loads.
 
