@@ -60,6 +60,8 @@ The passing baseline is commit-specific. It does not prove production Core Web V
 
 ### WP-FE-MOD-03 — Component and module boundaries
 
+**First slice implemented (PR CI pending):** moved the 26.6 KB `ProductArchive` component and its private filter/presentation helpers from `StoreCommercePages.tsx` into `ProductArchive.tsx`, then changed the parent route switch to load it through `React.lazy`. The storefront page router now keeps the product-archive implementation out of non-archive routes. A focused `StoreCommercePages.test.tsx` regression test exercises the lazy-loaded shop route and empty-catalog state. This is a module/chunk boundary change only; route props, API calls, filters, and rendered markup were moved without intended behavior changes. The new chunks and E2E routes still require PR CI verification.
+
 - Inventory exports, consumers, hooks, styles, and tests for each large module.
 - Extract cohesive view-only components and feature-owned hooks; keep form state, concurrency, optimistic updates, and dialog lifecycles with their current owner until a tested boundary is clear.
 - Preserve existing public component APIs where feasible; avoid rename-only churn.
