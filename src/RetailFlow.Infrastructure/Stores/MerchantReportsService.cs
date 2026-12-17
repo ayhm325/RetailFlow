@@ -247,7 +247,7 @@ public sealed class MerchantReportsService : IMerchantReportsService
 
         var lowStockThreshold = settings.LowStockThreshold;
 
-        var productRows = await _dbContext.Products
+        var inventoryProductsQuery = _dbContext.Products
             .AsNoTracking()
             .Where(p => p.StoreId == storeId)
             .Select(p => new
@@ -265,51 +265,67 @@ public sealed class MerchantReportsService : IMerchantReportsService
                 SellableAvailable = p.HasVariants
                     ? p.Variants.Where(v => v.IsActive && v.InventoryItem != null).Sum(v => (int?)(v.InventoryItem!.OnHand - v.InventoryItem.Reserved)) ?? 0
                     : p.InventoryItems.Where(i => i.VariantId == null).Select(i => (int?)(i.OnHand - i.Reserved)).FirstOrDefault() ?? 0
+            });
+
+        // Aggregate the store-wide snapshot in SQL; only the bounded attention list is materialized.
+        var inventoryAggregate = await inventoryProductsQuery
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                TotalProducts = g.Count(),
+                Published = g.Count(p => p.Status == ProductStatus.Published),
+                Draft = g.Count(p => p.Status == ProductStatus.Draft),
+                Archived = g.Count(p => p.Status == ProductStatus.Archived),
+                OutOfStock = g.Count(p => p.Status != ProductStatus.Archived && p.SellableAvailable <= 0),
+                LowStock = g.Count(p => p.Status != ProductStatus.Archived
+                    && p.SellableAvailable > 0
+                    && p.SellableAvailable <= lowStockThreshold),
+                TotalReserved = g.Sum(p => p.Reserved),
+                TotalOnHand = g.Sum(p => p.OnHand),
+                TotalAvailable = g.Sum(p => p.SellableAvailable > 0 ? p.SellableAvailable : 0),
+                PublishedOutOfStock = g.Count(p => p.Status == ProductStatus.Published && p.SellableAvailable <= 0),
+                PublishedLowStock = g.Count(p => p.Status == ProductStatus.Published
+                    && p.SellableAvailable > 0
+                    && p.SellableAvailable <= lowStockThreshold)
             })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        int totalProducts = inventoryAggregate?.TotalProducts ?? 0;
+        int published = inventoryAggregate?.Published ?? 0;
+        int draft = inventoryAggregate?.Draft ?? 0;
+        int archived = inventoryAggregate?.Archived ?? 0;
+        int outOfStock = inventoryAggregate?.OutOfStock ?? 0;
+        int lowStock = inventoryAggregate?.LowStock ?? 0;
+        int totalReserved = inventoryAggregate?.TotalReserved ?? 0;
+        int totalOnHand = inventoryAggregate?.TotalOnHand ?? 0;
+        int totalAvailable = inventoryAggregate?.TotalAvailable ?? 0;
+        int pubOut = inventoryAggregate?.PublishedOutOfStock ?? 0;
+        int pubLow = inventoryAggregate?.PublishedLowStock ?? 0;
+        int pubHealthy = Math.Max(0, published - pubOut - pubLow);
+
+        var attentionProducts = await inventoryProductsQuery
+            .Where(p => p.Status == ProductStatus.Published
+                && (p.SellableAvailable <= 0 || p.SellableAvailable <= lowStockThreshold))
+            .Select(p => new
+            {
+                p.Id,
+                p.Name,
+                p.Sku,
+                p.OnHand,
+                p.Reserved,
+                Available = p.SellableAvailable > 0 ? p.SellableAvailable : 0
+            })
+            .OrderBy(p => p.Available)
+            .ThenBy(p => p.Name)
+            .Take(25)
+            .Select(p => new MerchantLowStockProductRowDto(
+                p.Id,
+                p.Name,
+                p.Sku,
+                p.OnHand,
+                p.Reserved,
+                p.Available))
             .ToListAsync(cancellationToken);
-
-        int totalProducts = 0, published = 0, draft = 0, archived = 0;
-        int outOfStock = 0, lowStock = 0, totalReserved = 0, totalOnHand = 0, totalAvailable = 0;
-        int pubOut = 0, pubLow = 0, pubHealthy = 0;
-
-        var attentionProducts = new List<MerchantLowStockProductRowDto>();
-
-        foreach (var p in productRows)
-        {
-            totalProducts++;
-            totalOnHand += p.OnHand;
-            totalReserved += p.Reserved;
-            var avail = Math.Max(0, p.SellableAvailable);
-            totalAvailable += avail;
-
-            var isOut = avail <= 0;
-            var isLow = !isOut && avail <= lowStockThreshold;
-            if (p.Status != ProductStatus.Archived)
-            {
-                if (isOut) outOfStock++;
-                else if (isLow) lowStock++;
-            }
-
-            switch (p.Status)
-            {
-                case ProductStatus.Published:
-                    published++;
-                    if (isOut) pubOut++;
-                    else if (isLow) pubLow++;
-                    else pubHealthy++;
-                    if (isOut || isLow)
-                    {
-                        attentionProducts.Add(new MerchantLowStockProductRowDto(p.Id, p.Name, p.Sku, p.OnHand, p.Reserved, avail));
-                    }
-                    break;
-                case ProductStatus.Draft:
-                    draft++;
-                    break;
-                case ProductStatus.Archived:
-                    archived++;
-                    break;
-            }
-        }
 
         var snapshot = new MerchantInventorySnapshotDto(
             totalProducts,
