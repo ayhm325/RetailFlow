@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RetailFlow.Domain.Inventory;
+using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Stores;
 
 namespace RetailFlow.Infrastructure.Persistence.Configurations;
@@ -12,6 +13,8 @@ public sealed class StockCountSessionConfiguration : IEntityTypeConfiguration<St
         builder.ToTable("StockCountSessions");
 
         builder.HasKey(s => s.Id);
+        builder.HasAlternateKey(s => new { s.StoreId, s.Id })
+            .HasName("AK_StockCountSessions_StoreId_Id");
         builder.Property(s => s.Id).ValueGeneratedNever();
         builder.Property(s => s.StoreId).IsRequired();
         builder.Property(s => s.CountReference).HasMaxLength(StockCountSession.MaxReferenceLength).IsRequired();
@@ -30,7 +33,9 @@ public sealed class StockCountSessionConfiguration : IEntityTypeConfiguration<St
 
         builder.HasMany(s => s.Lines)
             .WithOne()
-            .HasForeignKey(l => l.StockCountSessionId)
+            .HasForeignKey(l => new { l.StoreId, l.StockCountSessionId })
+            .HasPrincipalKey(parent => new { parent.StoreId, parent.Id })
+            .HasConstraintName("FK_StockCountLines_Sessions_StoreId_StockCountSessionId")
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(s => new { s.StoreId, s.CountReference })
@@ -76,6 +81,27 @@ public sealed class StockCountLineConfiguration : IEntityTypeConfiguration<Stock
         builder.Property(l => l.VarianceReasonCode).HasConversion<byte>().IsRequired(false);
         builder.Property(l => l.ReconciledByUserId).IsRequired(false);
         builder.Property(l => l.ReconciledAtUtc).IsRequired(false);
+
+        builder.HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(l => new { l.StoreId, l.ProductId })
+            .HasPrincipalKey(product => new { product.StoreId, product.Id })
+            .HasConstraintName("FK_StockCountLines_Products_StoreId_ProductId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ProductVariant>()
+            .WithMany()
+            .HasForeignKey(l => new { l.StoreId, l.ProductId, l.VariantId })
+            .HasPrincipalKey(variant => new { variant.StoreId, variant.ProductId, variant.Id })
+            .HasConstraintName("FK_StockCountLines_Variants_StoreId_ProductId_VariantId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<InventoryAdjustment>()
+            .WithMany()
+            .HasForeignKey(l => new { l.StoreId, l.InventoryAdjustmentId })
+            .HasPrincipalKey(adjustment => new { adjustment.StoreId, adjustment.Id })
+            .HasConstraintName("FK_StockCountLines_InventoryAdjustments_StoreId_InventoryAdjustmentId")
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(l => new { l.StoreId, l.StockCountSessionId })
             .HasDatabaseName("IX_StockCountLines_StoreId_SessionId");

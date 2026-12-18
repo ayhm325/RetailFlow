@@ -122,6 +122,41 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
     }
 
     [Fact]
+    public async Task Sql_TenantScopedForeignKey_Rejects_CodLedgerEntry_Pointing_To_AnotherStoresOrder()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        var storeA = Store.Create(Guid.NewGuid(), "Ledger Tenant A", $"ledger-a-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var storeB = Store.Create(Guid.NewGuid(), "Ledger Tenant B", $"ledger-b-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var orderId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
+
+        try
+        {
+            await using var db = _fixture.CreateDbContext();
+            db.Stores.AddRange(storeA, storeB);
+            db.StoreSettings.AddRange(
+                StoreSettings.Create(Guid.NewGuid(), storeA, Jod, "Asia/Amman", true, false),
+                StoreSettings.Create(Guid.NewGuid(), storeB, Jod, "Asia/Amman", true, false));
+            await db.SaveChangesAsync();
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                VALUES ({orderId}, {storeA.Id}, {Guid.NewGuid()}, {"RF-TENANT-" + suffix}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {20m}, {0m}, {20m}, {now}, {now.AddHours(1)}, {"+962790000201"});
+                """);
+
+            db.CodCollectionLedgerEntries.Add(CodCollectionLedgerEntry.CreateCollection(
+                Guid.NewGuid(), storeB.Id, orderId, 20m, 20m, "JOD", $"TENANT-LEDGER-{suffix}", actorId, now));
+
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        }
+        finally
+        {
+            await CleanupAsync([storeA.Id, storeB.Id], []);
+        }
+    }
+
+    [Fact]
     public async Task Api_Finance_Endpoints_Enforce_401_And_CrossStore_403()
     {
         await using var factory = CreateFactory();

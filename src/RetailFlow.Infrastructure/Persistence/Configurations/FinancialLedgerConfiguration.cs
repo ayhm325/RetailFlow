@@ -13,6 +13,8 @@ public sealed class CodCollectionLedgerEntryConfiguration : IEntityTypeConfigura
         builder.ToTable("CodCollectionLedgerEntries");
 
         builder.HasKey(e => e.Id);
+        builder.HasAlternateKey(e => new { e.StoreId, e.Id })
+            .HasName("AK_CodCollectionLedger_StoreId_Id");
         builder.Property(e => e.Id).ValueGeneratedNever();
         builder.Property(e => e.StoreId).IsRequired();
         builder.Property(e => e.OrderId).IsRequired();
@@ -35,12 +37,23 @@ public sealed class CodCollectionLedgerEntryConfiguration : IEntityTypeConfigura
 
         builder.HasOne<Order>()
             .WithMany()
-            .HasForeignKey(e => e.OrderId)
+            .HasForeignKey(e => new { e.StoreId, e.OrderId })
+            .HasPrincipalKey(o => new { o.StoreId, o.Id })
+            .HasConstraintName("FK_CodCollectionLedgerEntries_Orders_StoreId_OrderId")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<CashReconciliationSession>()
             .WithMany()
-            .HasForeignKey(e => e.CashSessionId)
+            .HasForeignKey(e => new { e.StoreId, e.CashSessionId })
+            .HasPrincipalKey(s => new { s.StoreId, s.Id })
+            .HasConstraintName("FK_CodCollectionLedgerEntries_CashSessions_StoreId_CashSessionId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<CodCollectionLedgerEntry>()
+            .WithMany()
+            .HasForeignKey(e => new { e.StoreId, e.ParentEntryId })
+            .HasPrincipalKey(parent => new { parent.StoreId, parent.Id })
+            .HasConstraintName("FK_CodCollectionLedgerEntries_Parent_StoreId_ParentEntryId")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(e => new { e.StoreId, e.CollectionReference })
@@ -51,6 +64,12 @@ public sealed class CodCollectionLedgerEntryConfiguration : IEntityTypeConfigura
             .IsUnique()
             .HasFilter("[IdempotencyKey] IS NOT NULL")
             .HasDatabaseName("UX_CodCollectionLedger_StoreId_IdempotencyKey");
+
+        builder.HasIndex(e => new { e.StoreId, e.CashSessionId })
+            .HasDatabaseName("IX_CodCollectionLedger_StoreId_CashSessionId");
+
+        builder.HasIndex(e => new { e.StoreId, e.ParentEntryId })
+            .HasDatabaseName("IX_CodCollectionLedger_StoreId_ParentEntryId");
 
         builder.HasIndex(e => new { e.StoreId, e.OrderId, e.OccurredAtUtc })
             .HasDatabaseName("IX_CodCollectionLedger_StoreId_OrderId_OccurredAtUtc");
@@ -69,6 +88,8 @@ public sealed class CashReconciliationSessionConfiguration : IEntityTypeConfigur
         });
 
         builder.HasKey(s => s.Id);
+        builder.HasAlternateKey(s => new { s.StoreId, s.Id })
+            .HasName("AK_CashReconciliationSessions_StoreId_Id");
         builder.Property(s => s.Id).ValueGeneratedNever();
         builder.Property(s => s.StoreId).IsRequired();
         builder.Property(s => s.SessionReference).HasMaxLength(CashReconciliationSession.MaxReferenceLength).IsRequired();

@@ -587,6 +587,103 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
     }
 
     [Fact]
+    public async Task Sql_TenantScopedForeignKey_Rejects_CustomerReturn_Pointing_To_AnotherStoresOrder()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 9, 30, 0, TimeSpan.Zero);
+        var storeA = Store.Create(Guid.NewGuid(), "Return Tenant A", $"return-a-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var storeB = Store.Create(Guid.NewGuid(), "Return Tenant B", $"return-b-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var categoryA = Category.Create(Guid.NewGuid(), storeA.Id, "Category A", $"rta-{suffix}", true, 1);
+        var categoryB = Category.Create(Guid.NewGuid(), storeB.Id, "Category B", $"rtb-{suffix}", true, 1);
+        var orderAId = Guid.NewGuid();
+        var orderItemBId = Guid.NewGuid();
+        var returnId = Guid.NewGuid();
+        var productA = Product.Create(Guid.NewGuid(), storeA.Id, categoryA.Id, "Tenant A Product", 10m,
+            StoreSettings.Create(Guid.NewGuid(), storeA, Jod, "Asia/Amman", true, false), Jod, ProductStatus.Published, now);
+        var productBSettings = StoreSettings.Create(Guid.NewGuid(), storeB, Jod, "Asia/Amman", true, false);
+        var productB = Product.Create(Guid.NewGuid(), storeB.Id, categoryB.Id, "Tenant B Product", 10m,
+            productBSettings, Jod, ProductStatus.Published, now);
+
+        try
+        {
+            await using var db = _fixture.CreateDbContext();
+            db.Stores.AddRange(storeA, storeB);
+            db.StoreSettings.AddRange(
+                StoreSettings.Create(Guid.NewGuid(), storeA, Jod, "Asia/Amman", true, false),
+                productBSettings);
+            db.Categories.AddRange(categoryA, categoryB);
+            db.Products.AddRange(productA, productB);
+            await db.SaveChangesAsync();
+
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                VALUES ({orderAId}, {storeA.Id}, {Guid.NewGuid()}, {"RF-RET-TENANT-" + suffix}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {10m}, {0m}, {10m}, {now}, {now.AddHours(1)}, {"+962790000202"});
+
+                INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                VALUES ({Guid.NewGuid()}, {storeB.Id}, {Guid.NewGuid()}, {"RF-RET-TENANT-B-" + suffix}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {10m}, {0m}, {10m}, {now}, {now.AddHours(1)}, {"+962790000203"});
+
+                INSERT INTO dbo.OrderItems (Id, StoreId, OrderId, ProductId, ProductName, UnitPrice, Quantity, LineTotal, InventoryReservationStatus)
+                VALUES ({orderItemBId}, {storeB.Id}, (SELECT TOP(1) Id FROM dbo.Orders WHERE StoreId = {storeB.Id}), {productB.Id}, {"Tenant B Product"}, {10m}, {1}, {10m}, {(int)InventoryReservationStatus.Committed});
+                """);
+
+            var item = CustomerReturnItem.Create(
+                Guid.NewGuid(), storeB.Id, returnId, orderItemBId, productB.Id, null, "Tenant B Product", 10m, 1);
+            var invalidReturn = CustomerReturn.CreateRequest(
+                returnId, storeB.Id, orderAId, Guid.NewGuid(), $"RET-TENANT-{suffix}",
+                "Tenant relationship negative test", "JOD", [item], now);
+            db.CustomerReturns.Add(invalidReturn);
+
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        }
+        finally
+        {
+            await CleanupAsync([storeA.Id, storeB.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Sql_TenantScopedForeignKey_Rejects_StockCountLine_Attached_To_AnotherStoresSession()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+        var storeA = Store.Create(Guid.NewGuid(), "Stock Tenant A", $"stock-tenant-a-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var storeB = Store.Create(Guid.NewGuid(), "Stock Tenant B", $"stock-tenant-b-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var categoryA = Category.Create(Guid.NewGuid(), storeA.Id, "Category A", $"sta-{suffix}", true, 1);
+        var categoryB = Category.Create(Guid.NewGuid(), storeB.Id, "Category B", $"stb-{suffix}", true, 1);
+        var settingsA = StoreSettings.Create(Guid.NewGuid(), storeA, Jod, "Asia/Amman", true, false);
+        var settingsB = StoreSettings.Create(Guid.NewGuid(), storeB, Jod, "Asia/Amman", true, false);
+        var productA = Product.Create(Guid.NewGuid(), storeA.Id, categoryA.Id, "Stock A", 10m, settingsA, Jod, ProductStatus.Published, now);
+        var productB = Product.Create(Guid.NewGuid(), storeB.Id, categoryB.Id, "Stock B", 10m, settingsB, Jod, ProductStatus.Published, now);
+        var actorId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+
+        try
+        {
+            await using var db = _fixture.CreateDbContext();
+            db.Stores.AddRange(storeA, storeB);
+            db.StoreSettings.AddRange(settingsA, settingsB);
+            db.Categories.AddRange(categoryA, categoryB);
+            db.Products.AddRange(productA, productB);
+
+            var validLine = StockCountLine.Create(
+                Guid.NewGuid(), storeA.Id, sessionId, productA.Id, null, "Stock A", null, 1, 0);
+            var session = StockCountSession.Create(
+                sessionId, storeA.Id, $"SC-TENANT-{suffix}", null, actorId, [validLine], now);
+            var crossTenantLine = StockCountLine.Create(
+                Guid.NewGuid(), storeB.Id, sessionId, productB.Id, null, "Stock B", null, 1, 0);
+
+            db.StockCountSessions.Add(session);
+            db.StockCountLines.Add(crossTenantLine);
+
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        }
+        finally
+        {
+            await CleanupAsync([storeA.Id, storeB.Id]);
+        }
+    }
+
+    [Fact]
     public async Task StockCount_SubmittingWithoutActiveLock_IsRejected_And_CannotReconcileInventory_On_SqlServer()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
