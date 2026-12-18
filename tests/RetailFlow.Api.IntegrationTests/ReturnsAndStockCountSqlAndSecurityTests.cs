@@ -757,6 +757,155 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         }
     }
 
+    [Fact]
+    public async Task Returns_ConcurrentRequests_CannotOverAllocateSameOrderItem()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 11, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Concurrent Return Store", $"ret-concurrent-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Concurrent Return Category", $"ret-concurrent-cat-{suffix}", true, 1);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+        var product = Product.Create(Guid.NewGuid(), store.Id, category.Id, "Single Returnable Item", 12m, settings, Jod, ProductStatus.Published, now, sku: $"RCN-{suffix}");
+        var orderId = Guid.NewGuid();
+        var orderItemId = Guid.NewGuid();
+        var orderNumber = $"RF-RET-CONCURRENT-{suffix}";
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                seedDb.Categories.Add(category);
+                seedDb.Products.Add(product);
+                await seedDb.SaveChangesAsync();
+
+                await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {orderNumber}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {12m}, {0m}, {12m}, {now}, {now.AddHours(1)}, {"+962790000204"});
+
+                    INSERT INTO dbo.OrderItems (Id, StoreId, OrderId, ProductId, ProductName, UnitPrice, Quantity, LineTotal, InventoryReservationStatus)
+                    VALUES ({orderItemId}, {store.Id}, {orderId}, {product.Id}, {"Single Returnable Item"}, {12m}, {1}, {12m}, {(int)InventoryReservationStatus.Committed});
+                    """);
+            }
+
+            var firstLockAcquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondLockAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseFirstTransaction = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            async Task<bool> TryCreateReturnAsync(DbCommandInterceptor? interceptor = null)
+            {
+                var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                    .UseSqlServer(_fixture.ConnectionString);
+                if (interceptor is not null)
+                {
+                    options.AddInterceptors(interceptor);
+                }
+
+                await using var db = new RetailFlowDbContext(options.Options);
+                var service = new CustomerReturnService(db, new FixedTimeProvider(now));
+                try
+                {
+                    await service.CreateReturnAsync(
+                        store.Id,
+                        new CreateCustomerReturnCommand(
+                            orderId,
+                            "Concurrent return allocation test",
+                            [new CreateReturnItemInput(orderItemId, 1)]));
+                    return true;
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+
+            // Pause request A immediately after its UPDLOCK query has acquired the order-row lock.
+            // Request B must issue the same locking query but cannot finish while A owns the lock.
+            var firstRequestInterceptor = new ReturnAllocationLockInterceptor(
+                pauseAfterLockAcquired: true,
+                firstLockAcquired,
+                releaseFirstTransaction);
+            var secondRequestInterceptor = new ReturnAllocationLockInterceptor(
+                pauseAfterLockAcquired: false,
+                secondLockAttempted,
+                releaseFirstTransaction);
+
+            var firstRequest = TryCreateReturnAsync(firstRequestInterceptor);
+            await firstLockAcquired.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var secondRequest = TryCreateReturnAsync(secondRequestInterceptor);
+            await secondLockAttempted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            try
+            {
+                // The second command has reached the SQL provider while the first transaction
+                // deliberately retains the update lock. It must remain blocked until release.
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
+                Assert.False(secondRequest.IsCompleted,
+                    "The competing return request completed while the first request still held the order update lock.");
+            }
+            finally
+            {
+                releaseFirstTransaction.TrySetResult();
+            }
+
+            var outcomes = await Task.WhenAll(firstRequest, secondRequest);
+            Assert.Single(outcomes.Where(created => created));
+            Assert.Single(outcomes.Where(created => !created));
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var persistedReturns = await (
+                from item in verifyDb.CustomerReturnItems.AsNoTracking()
+                join customerReturn in verifyDb.CustomerReturns.AsNoTracking()
+                    on item.CustomerReturnId equals customerReturn.Id
+                where customerReturn.StoreId == store.Id && customerReturn.OrderId == orderId
+                select item.Quantity).ToListAsync();
+
+            Assert.Single(persistedReturns);
+            Assert.Equal(1, persistedReturns.Sum());
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
+    private sealed class ReturnAllocationLockInterceptor(
+        bool pauseAfterLockAcquired,
+        TaskCompletionSource signal,
+        TaskCompletionSource release) : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!pauseAfterLockAcquired && command.CommandText.Contains("UPDLOCK", StringComparison.OrdinalIgnoreCase))
+            {
+                signal.TrySetResult();
+            }
+
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
+            DbCommand command,
+            CommandExecutedEventData eventData,
+            DbDataReader result,
+            CancellationToken cancellationToken = default)
+        {
+            if (pauseAfterLockAcquired && command.CommandText.Contains("UPDLOCK", StringComparison.OrdinalIgnoreCase))
+            {
+                signal.TrySetResult();
+                await release.Task.WaitAsync(cancellationToken);
+            }
+
+            return await base.ReaderExecutedAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
     private sealed class InventoryQueryCounter : DbCommandInterceptor
     {
         public int InventoryItemReads { get; private set; }

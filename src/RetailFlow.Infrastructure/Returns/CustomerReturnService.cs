@@ -90,6 +90,31 @@ public sealed class CustomerReturnService : ICustomerReturnService
             throw new InvalidOperationException("At least one item is required for a return request.");
         }
 
+        // Serialize return creation per order. The existing quantity check is a read-then-insert
+        // invariant; without a database lock two requests can both observe the same remaining
+        // quantity and over-allocate it. SQL Server holds this update lock until commit.
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+        if (string.Equals(
+                _dbContext.Database.ProviderName,
+                "Microsoft.EntityFrameworkCore.SqlServer",
+                StringComparison.Ordinal))
+        {
+            transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        }
+
+        await using var transactionScope = transaction;
+
+        if (transaction is not null)
+        {
+            await _dbContext.Orders
+                .FromSqlInterpolated($"""
+                    SELECT * FROM dbo.Orders WITH (UPDLOCK, HOLDLOCK)
+                    WHERE StoreId = {storeId} AND Id = {command.OrderId}
+                    """)
+                .AsNoTracking()
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
         var order = await _dbContext.Orders
             .AsNoTracking()
             .Include(o => o.Items)
@@ -174,6 +199,11 @@ public sealed class CustomerReturnService : ICustomerReturnService
 
         _dbContext.CustomerReturns.Add(entity);
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return Map(entity, order.OrderNumber);
     }
