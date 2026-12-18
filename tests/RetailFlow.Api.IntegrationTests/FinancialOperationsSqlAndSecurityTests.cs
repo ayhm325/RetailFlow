@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -89,6 +90,29 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
             var session = await svc.OpenSessionAsync(storeA.Id, actorId, new OpenCashSessionCommand($"CS-{suffix}", null));
             Assert.Equal(50m, session.ExpectedAmount);
             Assert.Equal(2, session.AttachedEntriesCount);
+
+            // Session attachment is the one permitted operational transition:
+            // both ledger rows were attached by OpenSessionAsync above.
+            var ledgerEntryId = await db.CodCollectionLedgerEntries
+                .AsNoTracking()
+                .Where(e => e.StoreId == storeA.Id && e.OrderId == orderAId)
+                .Select(e => e.Id)
+                .FirstAsync();
+
+            // Financial facts and deletion must be rejected by the SQL Server trigger,
+            // even when writes bypass the EF domain model.
+            await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE dbo.CodCollectionLedgerEntries
+                    SET CollectedAmount = CollectedAmount + 1
+                    WHERE Id = {ledgerEntryId};
+                    """));
+
+            await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    DELETE FROM dbo.CodCollectionLedgerEntries
+                    WHERE Id = {ledgerEntryId};
+                    """));
 
             // 3. Stale If-Match throws OrderPreconditionException
             await Assert.ThrowsAsync<OrderPreconditionException>(() =>
