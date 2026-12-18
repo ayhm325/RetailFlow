@@ -93,11 +93,14 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
 
             // Session attachment is the one permitted operational transition:
             // both ledger rows were attached by OpenSessionAsync above.
-            var ledgerEntryId = await db.CodCollectionLedgerEntries
+            var attachedLedgerEntry = await db.CodCollectionLedgerEntries
                 .AsNoTracking()
                 .Where(e => e.StoreId == storeA.Id && e.OrderId == orderAId)
-                .Select(e => e.Id)
+                .Select(e => new { e.Id, e.CashSessionId })
                 .FirstAsync();
+            Assert.Equal(session.Id, attachedLedgerEntry.CashSessionId);
+
+            var ledgerEntryId = attachedLedgerEntry.Id;
 
             // Financial facts and deletion must be rejected by the SQL Server trigger,
             // even when writes bypass the EF domain model.
@@ -105,6 +108,20 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                 db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE dbo.CodCollectionLedgerEntries
                     SET CollectedAmount = CollectedAmount + 1
+                    WHERE Id = {ledgerEntryId};
+                    """));
+
+            await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE dbo.CodCollectionLedgerEntries
+                    SET CashSessionId = NULL
+                    WHERE Id = {ledgerEntryId};
+                    """));
+
+            await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE dbo.CodCollectionLedgerEntries
+                    SET CashSessionId = {Guid.NewGuid()}
                     WHERE Id = {ledgerEntryId};
                     """));
 
