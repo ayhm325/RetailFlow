@@ -23,6 +23,8 @@ internal sealed class InventoryAdjustmentConfiguration : IEntityTypeConfiguratio
         });
 
         builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.StoreId, x.Id })
+            .HasName("AK_InventoryAdjustments_StoreId_Id");
         builder.Property(x => x.Id).ValueGeneratedNever();
 
         builder.Property(x => x.StoreId).IsRequired();

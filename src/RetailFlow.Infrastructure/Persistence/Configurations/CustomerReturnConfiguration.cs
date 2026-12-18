@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using RetailFlow.Domain.Orders;
+using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Returns;
 using RetailFlow.Domain.Stores;
 
@@ -13,6 +14,8 @@ public sealed class CustomerReturnConfiguration : IEntityTypeConfiguration<Custo
         builder.ToTable("CustomerReturns");
 
         builder.HasKey(r => r.Id);
+        builder.HasAlternateKey(r => new { r.StoreId, r.Id })
+            .HasName("AK_CustomerReturns_StoreId_Id");
         builder.Property(r => r.Id).ValueGeneratedNever();
         builder.Property(r => r.StoreId).IsRequired();
         builder.Property(r => r.OrderId).IsRequired();
@@ -38,12 +41,16 @@ public sealed class CustomerReturnConfiguration : IEntityTypeConfiguration<Custo
 
         builder.HasOne<Order>()
             .WithMany()
-            .HasForeignKey(r => r.OrderId)
+            .HasForeignKey(r => new { r.StoreId, r.OrderId })
+            .HasPrincipalKey(o => new { o.StoreId, o.Id })
+            .HasConstraintName("FK_CustomerReturns_Orders_StoreId_OrderId")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(r => r.Items)
             .WithOne()
-            .HasForeignKey(i => i.CustomerReturnId)
+            .HasForeignKey(i => new { i.StoreId, i.CustomerReturnId })
+            .HasPrincipalKey(parent => new { parent.StoreId, parent.Id })
+            .HasConstraintName("FK_CustomerReturnItems_Returns_StoreId_CustomerReturnId")
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(r => new { r.StoreId, r.ReturnNumber })
@@ -75,6 +82,27 @@ public sealed class CustomerReturnItemConfiguration : IEntityTypeConfiguration<C
         builder.Property(i => i.UnitPrice).HasPrecision(18, 3).IsRequired();
         builder.Property(i => i.Quantity).IsRequired();
         builder.Property(i => i.Disposition).HasConversion<byte>().IsRequired();
+
+        builder.HasOne<OrderItem>()
+            .WithMany()
+            .HasForeignKey(i => new { i.StoreId, i.OrderItemId })
+            .HasPrincipalKey(orderItem => new { orderItem.StoreId, orderItem.Id })
+            .HasConstraintName("FK_CustomerReturnItems_OrderItems_StoreId_OrderItemId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Product>()
+            .WithMany()
+            .HasForeignKey(i => new { i.StoreId, i.ProductId })
+            .HasPrincipalKey(product => new { product.StoreId, product.Id })
+            .HasConstraintName("FK_CustomerReturnItems_Products_StoreId_ProductId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ProductVariant>()
+            .WithMany()
+            .HasForeignKey(i => new { i.StoreId, i.ProductId, i.VariantId })
+            .HasPrincipalKey(variant => new { variant.StoreId, variant.ProductId, variant.Id })
+            .HasConstraintName("FK_CustomerReturnItems_Variants_StoreId_ProductId_VariantId")
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(i => new { i.StoreId, i.OrderItemId })
             .HasDatabaseName("IX_CustomerReturnItems_StoreId_OrderItemId");
