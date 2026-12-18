@@ -116,6 +116,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 isWarning: true);
         }
 
+        if (exception is OrderIdempotencyPayloadMismatchException)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status422UnprocessableEntity,
+                "Idempotency Key Payload Mismatch",
+                exception.Message,
+                "order_retry_payload_mismatch",
+                traceId,
+                isWarning: true);
+        }
+
         if (exception is IdempotencyPayloadMismatchException)
         {
             return await WriteProblemDetailsAsync(
