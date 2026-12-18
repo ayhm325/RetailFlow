@@ -612,7 +612,7 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
     }
 
     [Fact]
-    public async Task ConcurrentCrossCustomerCheckout_WithSharedInventoryInOppositeOrder_RemainsConsistentAndCapturesDeadlockIfAny()
+    public async Task ConcurrentCrossCustomerCheckout_WithSharedInventoryInOppositeOrder_SerializesWithoutDeadlock_AndRemainsConsistent()
     {
         var (storeId, productAId, productBId, customer1Id) = await SetupStoreProductsAndCustomerAsync();
         var customer2Id = Guid.NewGuid();
@@ -633,19 +633,15 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
                 await cartSvc2.UpsertItemAsync(storeId, customer2Id, new UpsertCartItemCommand(productAId, 1), CancellationToken.None);
             }
 
-            using var sqlGate = new Barrier(2);
-            var gate1 = new SqlCommandGateInterceptor("UPDATE [InventoryItems]", sqlGate);
-            var gate2 = new SqlCommandGateInterceptor("UPDATE [InventoryItems]", sqlGate);
             var key1 = $"cross-c1-{Guid.NewGuid():N}";
             var key2 = $"cross-c2-{Guid.NewGuid():N}";
 
             async Task<(Guid CustomerId, string Key, CheckoutResult? Result, Exception? Error)> RunCheckoutAsync(
                 Guid customerId,
-                string key,
-                SqlCommandGateInterceptor gate)
+                string key)
             {
                 await using var scope = _fixture.CreateAsyncScope();
-                await using var db = CreateInterceptedDbContext(gate);
+                var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
                 var scopeFactory = scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>();
                 var svc = new CheckoutService(
                     db,
@@ -670,40 +666,30 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
             }
 
             var outcomes = await Task.WhenAll(
-                RunCheckoutAsync(customer1Id, key1, gate1),
-                RunCheckoutAsync(customer2Id, key2, gate2));
+                RunCheckoutAsync(customer1Id, key1),
+                RunCheckoutAsync(customer2Id, key2));
 
-            var deadlockVictims = 0;
             var conflictCount = 0;
             var createdCount = 0;
             foreach (var outcome in outcomes)
             {
-                if (outcome.Error is not null)
+                Assert.Null(outcome.Error);
+                Assert.NotNull(outcome.Result);
+                if (outcome.Result!.Status == CheckoutOutcomeStatus.Created)
                 {
-                    var sqlEx = outcome.Error as SqlException ?? outcome.Error.InnerException as SqlException;
-                    Assert.NotNull(sqlEx);
-                    Assert.Equal(1205, sqlEx!.Number);
-                    deadlockVictims++;
+                    createdCount++;
+                }
+                else if (outcome.Result.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
+                {
+                    conflictCount++;
                 }
                 else
                 {
-                    Assert.NotNull(outcome.Result);
-                    if (outcome.Result!.Status == CheckoutOutcomeStatus.Created)
-                    {
-                        createdCount++;
-                    }
-                    else if (outcome.Result.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
-                    {
-                        conflictCount++;
-                    }
-                    else
-                    {
-                        Assert.Fail($"Unexpected CheckoutOutcomeStatus: {outcome.Result.Status}");
-                    }
+                    Assert.Fail($"Unexpected CheckoutOutcomeStatus: {outcome.Result.Status}");
                 }
             }
 
-            Assert.Equal(2, createdCount + conflictCount + deadlockVictims);
+            Assert.Equal(2, createdCount + conflictCount);
             Assert.True(createdCount >= 1, "At least one concurrent checkout must succeed.");
 
             await using var verifyDb = _fixture.CreateDbContext();
@@ -737,7 +723,7 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
                     .CountAsync(ci => ci.StoreId == storeId &&
                                       verifyDb.Carts.Any(c => c.Id == ci.CartId && c.CustomerId == outcome.CustomerId));
 
-                if (outcome.Error is not null || outcome.Result?.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
+                if (outcome.Result?.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
                 {
                     Assert.Equal(CheckoutRequestStatus.Failed, claim.Status);
                     Assert.Null(claim.OrderId);
