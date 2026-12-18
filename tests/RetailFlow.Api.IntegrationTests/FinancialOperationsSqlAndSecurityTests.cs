@@ -90,6 +90,27 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                         "Carrier short remittance",
                         $"adj-{suffix}")));
 
+            async Task<CodLedgerEntryDto> RecordConcurrentAdjustmentAsync()
+            {
+                await using var concurrentDb = _fixture.CreateDbContext();
+                var concurrentService = new FinancialOperationsService(concurrentDb, new FixedTimeProvider(now));
+                return await concurrentService.RecordAdjustmentAsync(
+                    storeA.Id,
+                    actorId,
+                    new RecordCodAdjustmentCommand(
+                        orderAId,
+                        null,
+                        CodLedgerEntryType.Adjustment,
+                        -2m,
+                        "Carrier short remittance",
+                        $"adj-race-{suffix}"));
+            }
+
+            var concurrentAdjustments = await Task.WhenAll(
+                RecordConcurrentAdjustmentAsync(),
+                RecordConcurrentAdjustmentAsync());
+            Assert.Equal(concurrentAdjustments[0].Id, concurrentAdjustments[1].Id);
+
             // StoreB sees zero
             var ovB = await svc.GetOverviewAsync(storeB.Id);
             Assert.Equal(0m, ovB.TotalLedgerCollectedAmount);
