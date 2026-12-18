@@ -104,32 +104,36 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
 
             // Financial facts and deletion must be rejected by the SQL Server trigger,
             // even when writes bypass the EF domain model.
-            await Assert.ThrowsAsync<SqlException>(() =>
+            var immutableUpdate = await Assert.ThrowsAsync<SqlException>(() =>
                 db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE dbo.CodCollectionLedgerEntries
                     SET CollectedAmount = CollectedAmount + 1
                     WHERE Id = {ledgerEntryId};
                     """));
+            Assert.Equal(51031, immutableUpdate.Number);
 
-            await Assert.ThrowsAsync<SqlException>(() =>
+            var detachAttempt = await Assert.ThrowsAsync<SqlException>(() =>
                 db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE dbo.CodCollectionLedgerEntries
                     SET CashSessionId = NULL
                     WHERE Id = {ledgerEntryId};
                     """));
+            Assert.Equal(51031, detachAttempt.Number);
 
-            await Assert.ThrowsAsync<SqlException>(() =>
+            var reassignmentAttempt = await Assert.ThrowsAsync<SqlException>(() =>
                 db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE dbo.CodCollectionLedgerEntries
                     SET CashSessionId = {Guid.NewGuid()}
                     WHERE Id = {ledgerEntryId};
                     """));
+            Assert.Equal(51031, reassignmentAttempt.Number);
 
-            await Assert.ThrowsAsync<SqlException>(() =>
+            var deleteAttempt = await Assert.ThrowsAsync<SqlException>(() =>
                 db.Database.ExecuteSqlInterpolatedAsync($"""
                     DELETE FROM dbo.CodCollectionLedgerEntries
                     WHERE Id = {ledgerEntryId};
                     """));
+            Assert.Equal(51030, deleteAttempt.Number);
 
             // 3. Stale If-Match throws OrderPreconditionException
             await Assert.ThrowsAsync<OrderPreconditionException>(() =>
