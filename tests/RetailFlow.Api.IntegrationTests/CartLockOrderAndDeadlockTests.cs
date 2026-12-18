@@ -278,7 +278,7 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
             if (sql.Contains(_sqlToken, StringComparison.OrdinalIgnoreCase) &&
                 Interlocked.CompareExchange(ref _signaled, 1, 0) == 0)
             {
-                if (!_barrier.SignalAndWait(TimeSpan.FromSeconds(5)))
+                if (!_barrier.SignalAndWait(TimeSpan.FromSeconds(15)))
                 {
                     throw new TimeoutException($"Timed out waiting at SQL command gate '{_sqlToken}'.");
                 }
@@ -633,15 +633,19 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
                 await cartSvc2.UpsertItemAsync(storeId, customer2Id, new UpsertCartItemCommand(productAId, 1), CancellationToken.None);
             }
 
+            using var sqlGate = new Barrier(2);
+            var gate1 = new SqlCommandGateInterceptor("sys.sp_getapplock", sqlGate);
+            var gate2 = new SqlCommandGateInterceptor("sys.sp_getapplock", sqlGate);
             var key1 = $"cross-c1-{Guid.NewGuid():N}";
             var key2 = $"cross-c2-{Guid.NewGuid():N}";
 
             async Task<(Guid CustomerId, string Key, CheckoutResult? Result, Exception? Error)> RunCheckoutAsync(
                 Guid customerId,
-                string key)
+                string key,
+                SqlCommandGateInterceptor gate)
             {
                 await using var scope = _fixture.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                await using var db = CreateInterceptedDbContext(gate);
                 var scopeFactory = scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>();
                 var svc = new CheckoutService(
                     db,
@@ -666,8 +670,8 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
             }
 
             var outcomes = await Task.WhenAll(
-                RunCheckoutAsync(customer1Id, key1),
-                RunCheckoutAsync(customer2Id, key2));
+                RunCheckoutAsync(customer1Id, key1, gate1),
+                RunCheckoutAsync(customer2Id, key2, gate2));
 
             var conflictCount = 0;
             var createdCount = 0;
