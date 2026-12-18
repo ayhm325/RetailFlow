@@ -78,6 +78,18 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                 new RecordCodAdjustmentCommand(orderAId, null, CodLedgerEntryType.Adjustment, -5m, "Carrier short remittance", $"adj-{suffix}"));
             Assert.Equal(adj1.Id, adj2.Id);
 
+            await Assert.ThrowsAsync<IdempotencyPayloadMismatchException>(() =>
+                svc.RecordAdjustmentAsync(
+                    storeA.Id,
+                    actorId,
+                    new RecordCodAdjustmentCommand(
+                        orderAId,
+                        null,
+                        CodLedgerEntryType.Adjustment,
+                        -4m,
+                        "Carrier short remittance",
+                        $"adj-{suffix}")));
+
             // StoreB sees zero
             var ovB = await svc.GetOverviewAsync(storeB.Id);
             Assert.Equal(0m, ovB.TotalLedgerCollectedAmount);

@@ -132,6 +132,14 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 IfMatchPrecondition.FromVersion(refunded.Version));
             Assert.Equal(ReturnRefundStatus.Completed, replay!.RefundStatus);
 
+            await Assert.ThrowsAsync<IdempotencyPayloadMismatchException>(() =>
+                svc.RecordManualCodRefundAsync(
+                    store.Id,
+                    actorId,
+                    created.Id,
+                    new RecordManualCodRefundCommand("CASH-RCPT-2", "ref-key-1"),
+                    IfMatchPrecondition.FromVersion(replay.Version)));
+
             var reversals = await db.CodCollectionLedgerEntries
                 .Where(e => e.StoreId == store.Id && e.OrderId == orderId && e.EntryType == CodLedgerEntryType.Reversal)
                 .ToListAsync();

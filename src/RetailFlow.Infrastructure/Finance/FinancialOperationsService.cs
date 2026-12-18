@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using RetailFlow.Application.Common;
 using RetailFlow.Application.Finance;
 using RetailFlow.Domain.Finance;
@@ -122,18 +123,22 @@ public sealed class FinancialOperationsService : IFinancialOperationsService
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        if (!string.IsNullOrWhiteSpace(command.IdempotencyKey))
+        var idempotencyKey = string.IsNullOrWhiteSpace(command.IdempotencyKey)
+            ? null
+            : command.IdempotencyKey.Trim();
+
+        if (idempotencyKey is not null)
         {
-            var trimmedKey = command.IdempotencyKey.Trim();
             var existing = await (
                 from e in _dbContext.CodCollectionLedgerEntries.AsNoTracking()
                 join o in _dbContext.Orders.AsNoTracking() on e.OrderId equals o.Id
-                where e.StoreId == storeId && e.IdempotencyKey == trimmedKey
+                where e.StoreId == storeId && e.IdempotencyKey == idempotencyKey
                 select new { Entry = e, o.OrderNumber })
                 .SingleOrDefaultAsync(cancellationToken);
+
             if (existing is not null)
             {
-                return MapEntry(existing.Entry, existing.OrderNumber);
+                return ResolveAdjustmentReplay(existing.Entry, existing.OrderNumber, command);
             }
         }
 
@@ -173,10 +178,32 @@ public sealed class FinancialOperationsService : IFinancialOperationsService
             actorUserId,
             command.Reason,
             now,
-            command.IdempotencyKey);
+            idempotencyKey);
 
         _dbContext.CodCollectionLedgerEntries.Add(entry);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (
+            idempotencyKey is not null && IsCodAdjustmentIdempotencyUniqueViolation(ex))
+        {
+            _dbContext.Entry(entry).State = EntityState.Detached;
+
+            var winner = await (
+                from e in _dbContext.CodCollectionLedgerEntries.AsNoTracking()
+                join o in _dbContext.Orders.AsNoTracking() on e.OrderId equals o.Id
+                where e.StoreId == storeId && e.IdempotencyKey == idempotencyKey
+                select new { Entry = e, o.OrderNumber })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (winner is null)
+            {
+                throw;
+            }
+
+            return ResolveAdjustmentReplay(winner.Entry, winner.OrderNumber, command);
+        }
 
         return MapEntry(entry, order.OrderNumber);
     }
@@ -348,6 +375,42 @@ public sealed class FinancialOperationsService : IFinancialOperationsService
             .CountAsync(e => e.StoreId == storeId && e.CashSessionId == sessionId, cancellationToken);
 
         return MapSession(session, count);
+    }
+
+    private static CodLedgerEntryDto ResolveAdjustmentReplay(
+        CodCollectionLedgerEntry existing,
+        string orderNumber,
+        RecordCodAdjustmentCommand command)
+    {
+        var reason = command.Reason.Trim();
+        if (existing.OrderId != command.OrderId ||
+            existing.ParentEntryId != command.ParentEntryId ||
+            existing.EntryType != command.EntryType ||
+            existing.CollectedAmount != command.AmountDelta ||
+            !string.Equals(existing.Reason, reason, StringComparison.Ordinal))
+        {
+            throw new IdempotencyPayloadMismatchException(
+                "Idempotency-Key was already used with a different COD ledger adjustment payload.");
+        }
+
+        return MapEntry(existing, orderNumber);
+    }
+
+    private static bool IsCodAdjustmentIdempotencyUniqueViolation(DbUpdateException exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException sqlException &&
+                sqlException.Number is 2601 or 2627 &&
+                sqlException.Message.Contains(
+                    "UX_CodCollectionLedger_StoreId_IdempotencyKey",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static CodLedgerEntryDto MapEntry(CodCollectionLedgerEntry e, string orderNumber) =>
