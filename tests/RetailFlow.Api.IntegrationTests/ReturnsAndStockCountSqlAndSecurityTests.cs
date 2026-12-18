@@ -774,8 +774,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 TryBeginAsync(sessionA, actorA),
                 TryBeginAsync(sessionB, actorB));
 
-            Assert.Single(outcomes.Where(outcome => outcome));
-            Assert.Single(outcomes.Where(outcome => !outcome));
+            Assert.Single(outcomes, outcome => outcome);
+            Assert.Single(outcomes, outcome => !outcome);
 
             await using var verifyDb = _fixture.CreateDbContext();
             var activeLeases = await verifyDb.StockCountLines

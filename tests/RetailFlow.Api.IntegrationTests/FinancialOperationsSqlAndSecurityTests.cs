@@ -347,7 +347,7 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                 TryOpenAsync($"CS-A-{suffix}"),
                 TryOpenAsync($"CS-B-{suffix}"));
 
-            var created = Assert.Single(results.Where(result => result is not null));
+            var created = Assert.Single(results, result => result is not null);
             Assert.Equal(1, created!.AttachedEntriesCount);
             Assert.Equal(35m, created.ExpectedAmount);
 

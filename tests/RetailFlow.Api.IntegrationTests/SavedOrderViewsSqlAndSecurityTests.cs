@@ -308,7 +308,7 @@ public sealed class SavedOrderViewsSqlAndSecurityTests : IClassFixture<CatalogSq
                     CancellationToken.None));
 
             // Independent contexts must not race past the per-owner 25-view limit.
-            for (var i = 0; i < MerchantSavedOrderView.MaxPerOwnerPerStore - 2; i++)
+            for (var i = 0; i < MerchantSavedOrderView.MaxPerOwnerPerStore - 1; i++)
             {
                 await svc.CreateAsync(
                     storeB.Id,
@@ -346,8 +346,8 @@ public sealed class SavedOrderViewsSqlAndSecurityTests : IClassFixture<CatalogSq
             var quotaResults = await Task.WhenAll(
                 TryCreateAtQuotaAsync("Concurrent quota A"),
                 TryCreateAtQuotaAsync("Concurrent quota B"));
-            Assert.Single(quotaResults.Where(result => result));
-            Assert.Single(quotaResults.Where(result => !result));
+            Assert.Single(quotaResults, result => result);
+            Assert.Single(quotaResults, result => !result);
 
             await using (var quotaDb = _fixture.CreateDbContext())
             {
