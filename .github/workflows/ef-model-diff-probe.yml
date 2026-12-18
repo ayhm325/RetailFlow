@@ -18,20 +18,22 @@ jobs:
         with:
           global-json-file: global.json
       - name: Restore local tools
-        run: dotnet tool restore --tool-manifest experiments/IdentitySpike/dotnet-tools.json
+        working-directory: experiments/IdentitySpike
+        run: dotnet tool restore
       - name: Restore solution
         run: dotnet restore RetailFlow.slnx --locked-mode
       - name: Build solution
         run: dotnet build RetailFlow.slnx --configuration Release --no-restore
       - name: Generate diagnostic migration from current model
+        working-directory: experiments/IdentitySpike
         run: |
           dotnet tool run dotnet-ef migrations add ModelDiffProbe \
-            --project src/RetailFlow.Infrastructure \
-            --startup-project src/RetailFlow.Api \
+            --project ../../src/RetailFlow.Infrastructure \
+            --startup-project ../../src/RetailFlow.Api \
             --configuration Release \
             --no-build \
             --context RetailFlowDbContext \
-            --output-dir Persistence/Migrations/ModelDiffProbe
+            --output-dir ../../src/RetailFlow.Infrastructure/Persistence/Migrations/ModelDiffProbe
       - name: Print generated model diff
         run: |
           git status --short
