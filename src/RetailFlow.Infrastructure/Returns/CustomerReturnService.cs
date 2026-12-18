@@ -100,6 +100,12 @@ public sealed class CustomerReturnService : ICustomerReturnService
                 StringComparison.Ordinal))
         {
             transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        }
+
+        await using var transactionScope = transaction;
+
+        if (transaction is not null)
+        {
             await _dbContext.Orders
                 .FromSqlInterpolated($"""
                     SELECT * FROM dbo.Orders WITH (UPDLOCK, HOLDLOCK)
@@ -108,8 +114,6 @@ public sealed class CustomerReturnService : ICustomerReturnService
                 .AsNoTracking()
                 .SingleOrDefaultAsync(cancellationToken);
         }
-
-        await using var transactionScope = transaction;
 
         var order = await _dbContext.Orders
             .AsNoTracking()
