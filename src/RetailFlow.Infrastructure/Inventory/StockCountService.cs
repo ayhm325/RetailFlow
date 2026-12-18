@@ -198,6 +198,12 @@ public sealed class StockCountService : IStockCountService
         var line = session.Lines.SingleOrDefault(l => l.Id == lineId)
             ?? throw new KeyNotFoundException($"Stock count line '{lineId}' was not found.");
 
+        await InventoryCountLockGuard.AcquireInventoryItemLocksAsync(
+            _dbContext,
+            storeId,
+            [(line.ProductId, line.VariantId)],
+            cancellationToken);
+
         // Recover any expired leases for the same inventory item across sessions, or reject if an active non-expired lease exists elsewhere
         var competingLines = await _dbContext.StockCountLines
             .Where(l => l.StoreId == storeId
@@ -231,103 +237,83 @@ public sealed class StockCountService : IStockCountService
         return Map(session, totalEligible);
     }
 
-    public async Task<StockCountSessionDto?> RenewLineCountAsync(
-        Guid storeId,
-        Guid actorUserId,
-        Guid sessionId,
-        Guid lineId,
-        IfMatchPrecondition ifMatch,
-        CancellationToken cancellationToken = default)
+    public Task<StockCountSessionDto?> RenewLineCountAsync(
+        Guid storeId, Guid actorUserId, Guid sessionId, Guid lineId,
+        IfMatchPrecondition ifMatch, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ifMatch);
-        var session = await _dbContext.StockCountSessions
-            .Include(s => s.Lines)
-            .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, cancellationToken);
-        if (session is null) return null;
-
-        ifMatch.EnsureMatches(session.RowVersion, "stock count session");
-        var line = session.Lines.SingleOrDefault(l => l.Id == lineId)
-            ?? throw new KeyNotFoundException($"Stock count line '{lineId}' was not found.");
-
-        line.RenewLease(actorUserId, _timeProvider.GetUtcNow(), TimeSpan.FromMinutes(StockCountSession.DefaultLeaseMinutes));
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        var totalEligible = await _dbContext.InventoryItems.AsNoTracking().CountAsync(i => i.StoreId == storeId, cancellationToken);
-        return Map(session, totalEligible);
+        return ExecuteWithItemLeaseLockAsync(storeId, sessionId, lineId, async token =>
+        {
+            var session = await _dbContext.StockCountSessions.Include(s => s.Lines)
+                .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, token);
+            if (session is null) return null;
+            ifMatch.EnsureMatches(session.RowVersion, "stock count session");
+            var line = session.Lines.SingleOrDefault(l => l.Id == lineId)
+                ?? throw new KeyNotFoundException($"Stock count line '{lineId}' was not found.");
+            line.RenewLease(actorUserId, _timeProvider.GetUtcNow(),
+                TimeSpan.FromMinutes(StockCountSession.DefaultLeaseMinutes));
+            await _dbContext.SaveChangesAsync(token);
+            var totalEligible = await _dbContext.InventoryItems.AsNoTracking()
+                .CountAsync(i => i.StoreId == storeId, token);
+            return Map(session, totalEligible);
+        }, cancellationToken);
     }
 
-    public async Task<StockCountSessionDto?> SubmitLineCountAsync(
-        Guid storeId,
-        Guid actorUserId,
-        Guid sessionId,
-        Guid lineId,
-        SubmitLineCountCommand command,
-        IfMatchPrecondition ifMatch,
+    public Task<StockCountSessionDto?> SubmitLineCountAsync(
+        Guid storeId, Guid actorUserId, Guid sessionId, Guid lineId,
+        SubmitLineCountCommand command, IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(ifMatch);
-
-        var session = await _dbContext.StockCountSessions
-            .Include(s => s.Lines)
-            .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, cancellationToken);
-        if (session is null) return null;
-
-        ifMatch.EnsureMatches(session.RowVersion, "stock count session");
-        var line = session.Lines.SingleOrDefault(l => l.Id == lineId)
-            ?? throw new KeyNotFoundException($"Stock count line '{lineId}' was not found.");
-
-        var invItem = await _dbContext.InventoryItems
-            .AsNoTracking()
-            .SingleOrDefaultAsync(
-                i => i.StoreId == storeId && i.ProductId == line.ProductId && i.VariantId == line.VariantId,
-                cancellationToken)
-            ?? throw new InvalidOperationException($"InventoryItem not found for '{line.ProductName}'.");
-
-        line.SubmitObservedCount(
-            actorUserId,
-            command.CountedOnHand,
-            invItem.RowVersion,
-            command.ReasonCode,
-            command.Note,
-            _timeProvider.GetUtcNow());
-
-        session.MarkPendingReviewIfCounting();
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        var totalEligible = await _dbContext.InventoryItems.AsNoTracking().CountAsync(i => i.StoreId == storeId, cancellationToken);
-        return Map(session, totalEligible);
+        return ExecuteWithItemLeaseLockAsync(storeId, sessionId, lineId, async token =>
+        {
+            var session = await _dbContext.StockCountSessions.Include(s => s.Lines)
+                .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, token);
+            if (session is null) return null;
+            ifMatch.EnsureMatches(session.RowVersion, "stock count session");
+            var line = session.Lines.SingleOrDefault(l => l.Id == lineId)
+                ?? throw new KeyNotFoundException($"Stock count line '{lineId}' was not found.");
+            var invItem = await _dbContext.InventoryItems.AsNoTracking()
+                .SingleOrDefaultAsync(
+                    i => i.StoreId == storeId && i.ProductId == line.ProductId && i.VariantId == line.VariantId,
+                    token)
+                ?? throw new InvalidOperationException($"InventoryItem not found for '{line.ProductName}'.");
+            line.SubmitObservedCount(
+                actorUserId, command.CountedOnHand, invItem.RowVersion,
+                command.ReasonCode, command.Note, _timeProvider.GetUtcNow());
+            session.MarkPendingReviewIfCounting();
+            await _dbContext.SaveChangesAsync(token);
+            var totalEligible = await _dbContext.InventoryItems.AsNoTracking()
+                .CountAsync(i => i.StoreId == storeId, token);
+            return Map(session, totalEligible);
+        }, cancellationToken);
     }
 
-    public async Task<StockCountSessionDto?> CancelLineCountAsync(
-        Guid storeId,
-        Guid actorUserId,
-        Guid sessionId,
-        Guid lineId,
-        IfMatchPrecondition ifMatch,
-        CancellationToken cancellationToken = default)
+    public Task<StockCountSessionDto?> CancelLineCountAsync(
+        Guid storeId, Guid actorUserId, Guid sessionId, Guid lineId,
+        IfMatchPrecondition ifMatch, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ifMatch);
-        var session = await _dbContext.StockCountSessions
-            .Include(s => s.Lines)
-            .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, cancellationToken);
-        if (session is null) return null;
-
-        ifMatch.EnsureMatches(session.RowVersion, "stock count session");
-        var line = session.Lines.SingleOrDefault(l => l.Id == lineId)
-            ?? throw new KeyNotFoundException($"Stock count line '{lineId}' was not found.");
-
-        var now = _timeProvider.GetUtcNow();
-        if (line.HasActiveLease && line.LeaseExpiresAtUtc > now && line.LeaseOwnerUserId != actorUserId)
+        return ExecuteWithItemLeaseLockAsync(storeId, sessionId, lineId, async token =>
         {
-            throw new InvalidOperationException("Only the lease owner can cancel an active physical count lock before expiration.");
-        }
-
-        line.ReleaseLease();
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        var totalEligible = await _dbContext.InventoryItems.AsNoTracking().CountAsync(i => i.StoreId == storeId, cancellationToken);
-        return Map(session, totalEligible);
+            var session = await _dbContext.StockCountSessions.Include(s => s.Lines)
+                .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, token);
+            if (session is null) return null;
+            ifMatch.EnsureMatches(session.RowVersion, "stock count session");
+            var line = session.Lines.SingleOrDefault(l => l.Id == lineId)
+                ?? throw new KeyNotFoundException($"Stock count line '{lineId}' was not found.");
+            var now = _timeProvider.GetUtcNow();
+            if (line.HasActiveLease && line.LeaseExpiresAtUtc > now && line.LeaseOwnerUserId != actorUserId)
+            {
+                throw new InvalidOperationException("Only the lease owner can cancel an active physical count lock before expiration.");
+            }
+            line.ReleaseLease();
+            await _dbContext.SaveChangesAsync(token);
+            var totalEligible = await _dbContext.InventoryItems.AsNoTracking()
+                .CountAsync(i => i.StoreId == storeId, token);
+            return Map(session, totalEligible);
+        }, cancellationToken);
     }
 
     public Task<StockCountSessionDto?> SubmitCountsAsync(
@@ -343,76 +329,134 @@ public sealed class StockCountService : IStockCountService
     }
 
     public async Task<StockCountSessionDto?> ReconcileAndCompleteAsync(
-        Guid storeId,
-        Guid actorUserId,
-        Guid sessionId,
-        ReconcileStockCountCommand command,
-        IfMatchPrecondition ifMatch,
-        CancellationToken cancellationToken = default)
+        Guid storeId, Guid actorUserId, Guid sessionId, ReconcileStockCountCommand command,
+        IfMatchPrecondition ifMatch, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var session = await _dbContext.StockCountSessions
-            .Include(s => s.Lines)
+        ArgumentNullException.ThrowIfNull(ifMatch);
+        if (_dbContext.Database.IsRelational())
+        {
+            await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var result = await ReconcileAndCompleteCoreAsync(
+                storeId, actorUserId, sessionId, command, ifMatch, cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return result;
+        }
+        return await ReconcileAndCompleteCoreAsync(
+            storeId, actorUserId, sessionId, command, ifMatch, cancellationToken);
+    }
+
+    private async Task<StockCountSessionDto?> ReconcileAndCompleteCoreAsync(
+        Guid storeId, Guid actorUserId, Guid sessionId, ReconcileStockCountCommand command,
+        IfMatchPrecondition ifMatch, CancellationToken cancellationToken)
+    {
+        var session = await _dbContext.StockCountSessions.Include(s => s.Lines)
             .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, cancellationToken);
         if (session is null) return null;
+
+        var targetItems = session.Lines
+            .Select(line => (line.ProductId, line.VariantId))
+            .Distinct()
+            .ToArray();
+        await InventoryCountLockGuard.AcquireInventoryItemLocksAsync(
+            _dbContext, storeId, targetItems, cancellationToken);
 
         ifMatch.EnsureMatches(session.RowVersion, "stock count session");
         var decisionMap = command.Decisions.ToDictionary(d => d.LineId);
         var now = _timeProvider.GetUtcNow();
-
         if (session.Lines.Any(l => l.HasActiveLease && l.LeaseExpiresAtUtc > now))
         {
             throw new InvalidOperationException("Cannot reconcile session while one or more lines still have an active counting lock.");
         }
 
-        foreach (var l in session.Lines.Where(l => l.HasActiveLease))
+        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+            _dbContext, storeId, targetItems, now, cancellationToken);
+
+        foreach (var line in session.Lines.Where(l => l.HasActiveLease))
         {
-            l.ReleaseLease();
+            line.ReleaseLease();
         }
 
         try
         {
-            if (_dbContext.Database.IsRelational())
-            {
-                await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-                await ApplyReconciliationAsync(storeId, actorUserId, session, decisionMap, now, cancellationToken);
-                await tx.CommitAsync(cancellationToken);
-            }
-            else
-            {
-                await ApplyReconciliationAsync(storeId, actorUserId, session, decisionMap, now, cancellationToken);
-            }
+            await ApplyReconciliationAsync(storeId, actorUserId, session, decisionMap, now, cancellationToken);
         }
         catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(e => e.Entity is InventoryItem))
         {
             var entry = ex.Entries.First(e => e.Entity is InventoryItem);
             var item = (InventoryItem)entry.Entity;
-            throw new InventoryConcurrencyConflictException(storeId, item.ProductId, nameof(ReconcileAndCompleteAsync), ex);
+            throw new InventoryConcurrencyConflictException(
+                storeId, item.ProductId, nameof(ReconcileAndCompleteAsync), ex);
         }
 
-        var totalEligible = await _dbContext.InventoryItems.AsNoTracking().CountAsync(i => i.StoreId == storeId, cancellationToken);
+        var totalEligible = await _dbContext.InventoryItems.AsNoTracking()
+            .CountAsync(i => i.StoreId == storeId, cancellationToken);
         return Map(session, totalEligible);
     }
 
     public async Task<StockCountSessionDto?> CancelSessionAsync(
-        Guid storeId,
-        Guid actorUserId,
-        Guid sessionId,
-        IfMatchPrecondition ifMatch,
+        Guid storeId, Guid actorUserId, Guid sessionId, IfMatchPrecondition ifMatch,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ifMatch);
-        var session = await _dbContext.StockCountSessions
-            .Include(s => s.Lines)
+        if (_dbContext.Database.IsRelational())
+        {
+            await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            var result = await CancelSessionCoreAsync(storeId, sessionId, ifMatch, cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return result;
+        }
+        return await CancelSessionCoreAsync(storeId, sessionId, ifMatch, cancellationToken);
+    }
+
+    private async Task<StockCountSessionDto?> CancelSessionCoreAsync(
+        Guid storeId, Guid sessionId, IfMatchPrecondition ifMatch, CancellationToken cancellationToken)
+    {
+        var session = await _dbContext.StockCountSessions.Include(s => s.Lines)
             .SingleOrDefaultAsync(s => s.StoreId == storeId && s.Id == sessionId, cancellationToken);
         if (session is null) return null;
 
+        var targets = session.Lines.Select(line => (line.ProductId, line.VariantId)).Distinct().ToArray();
+        await InventoryCountLockGuard.AcquireInventoryItemLocksAsync(
+            _dbContext, storeId, targets, cancellationToken);
         ifMatch.EnsureMatches(session.RowVersion, "stock count session");
         session.Cancel(_timeProvider.GetUtcNow());
         await _dbContext.SaveChangesAsync(cancellationToken);
-
-        var totalEligible = await _dbContext.InventoryItems.AsNoTracking().CountAsync(i => i.StoreId == storeId, cancellationToken);
+        var totalEligible = await _dbContext.InventoryItems.AsNoTracking()
+            .CountAsync(i => i.StoreId == storeId, cancellationToken);
         return Map(session, totalEligible);
+    }
+
+    private async Task<T> ExecuteWithItemLeaseLockAsync<T>(
+        Guid storeId,
+        Guid sessionId,
+        Guid lineId,
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken)
+    {
+        if (!_dbContext.Database.IsRelational())
+        {
+            return await operation(cancellationToken);
+        }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var target = await _dbContext.StockCountLines
+            .AsNoTracking()
+            .Where(line => line.StoreId == storeId &&
+                           line.StockCountSessionId == sessionId &&
+                           line.Id == lineId)
+            .Select(line => new { line.ProductId, line.VariantId })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (target is not null)
+        {
+            await InventoryCountLockGuard.AcquireInventoryItemLocksAsync(
+                _dbContext, storeId, [(target.ProductId, target.VariantId)], cancellationToken);
+        }
+
+        var result = await operation(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return result;
     }
 
     private async Task ApplyReconciliationAsync(
