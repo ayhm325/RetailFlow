@@ -265,6 +265,91 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
         }
     }
 
+    [Fact]
+    public async Task Sql_Concurrent_CashSession_Opens_AllocateEachLedgerEntryExactlyOnce()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 19, 9, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Concurrent Cash Store", $"cash-concurrent-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var actorId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var entryId = Guid.NewGuid();
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                await seedDb.SaveChangesAsync();
+
+                await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {"RF-CASH-CONCURRENT-" + suffix}, {1}, {(int)OrderStatus.Completed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {35m}, {0m}, {35m}, {now}, {now.AddHours(1)}, {"+962790000305"});
+                    """);
+
+                seedDb.CodCollectionLedgerEntries.Add(CodCollectionLedgerEntry.CreateCollection(
+                    entryId,
+                    store.Id,
+                    orderId,
+                    35m,
+                    35m,
+                    "JOD",
+                    $"COD-CASH-CONCURRENT-{suffix}",
+                    actorId,
+                    now,
+                    $"collect:{orderId:N}"));
+                await seedDb.SaveChangesAsync();
+            }
+
+            async Task<CashReconciliationSessionDto?> TryOpenAsync(string reference)
+            {
+                await using var db = _fixture.CreateDbContext();
+                var service = new FinancialOperationsService(db, new FixedTimeProvider(now));
+                try
+                {
+                    return await service.OpenSessionAsync(
+                        store.Id,
+                        actorId,
+                        new OpenCashSessionCommand(reference, null));
+                }
+                catch (InvalidOperationException ex) when (
+                    ex.Message.Contains("No unsettled COD ledger entries", StringComparison.Ordinal))
+                {
+                    return null;
+                }
+            }
+
+            var results = await Task.WhenAll(
+                TryOpenAsync($"CS-A-{suffix}"),
+                TryOpenAsync($"CS-B-{suffix}"));
+
+            var created = Assert.Single(results.Where(result => result is not null));
+            Assert.Equal(1, created!.AttachedEntriesCount);
+            Assert.Equal(35m, created.ExpectedAmount);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var sessions = await verifyDb.CashReconciliationSessions
+                .AsNoTracking()
+                .Where(session => session.StoreId == store.Id)
+                .ToListAsync();
+            var attachedEntries = await verifyDb.CodCollectionLedgerEntries
+                .AsNoTracking()
+                .Where(entry => entry.StoreId == store.Id && entry.Id == entryId)
+                .ToListAsync();
+
+            Assert.Single(sessions);
+            Assert.Equal(created.Id, sessions[0].Id);
+            var attached = Assert.Single(attachedEntries);
+            Assert.Equal(created.Id, attached.CashSessionId);
+        }
+        finally
+        {
+            await CleanupAsync([store.Id], []);
+        }
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset fixedUtc) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => fixedUtc;

@@ -286,65 +286,72 @@ public sealed class FinancialOperationsService : IFinancialOperationsService
             ? $"CS-{now:yyyyMMdd}-{sessionId.ToString("N")[..6].ToUpperInvariant()}"
             : command.SessionReference.Trim();
 
-        List<CodCollectionLedgerEntry> entriesToAttach;
-        if (command.LedgerEntryIds is { Count: > 0 })
-        {
-            var requestedIds = command.LedgerEntryIds.Distinct().ToList();
-            entriesToAttach = await _dbContext.CodCollectionLedgerEntries
-                .Where(e => e.StoreId == storeId && requestedIds.Contains(e.Id) && e.CashSessionId == null)
-                .ToListAsync(cancellationToken);
-
-            if (entriesToAttach.Count != requestedIds.Count)
-            {
-                throw new InvalidOperationException("One or more requested ledger entries are missing, belong to another store, or are already attached to a session.");
-            }
-        }
-        else
-        {
-            entriesToAttach = await _dbContext.CodCollectionLedgerEntries
-                .Where(e => e.StoreId == storeId && e.CashSessionId == null)
-                .OrderBy(e => e.OccurredAtUtc)
-                .Take(200)
-                .ToListAsync(cancellationToken);
-        }
-
-        if (entriesToAttach.Count == 0)
-        {
-            throw new InvalidOperationException("No unsettled COD ledger entries are available to open a reconciliation session.");
-        }
-
-        var expectedAmount = entriesToAttach.Sum(e => e.CollectedAmount);
-        var session = CashReconciliationSession.Open(
-            sessionId,
-            storeId,
-            reference,
-            settings.Currency?.Code ?? "JOD",
-            expectedAmount,
-            actorUserId,
-            now);
-
         if (_dbContext.Database.IsRelational())
         {
             await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-            _dbContext.CashReconciliationSessions.Add(session);
-            foreach (var entry in entriesToAttach)
-            {
-                entry.AttachToSession(sessionId);
-            }
-            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            // The store-scoped transaction lock must be held before selecting unallocated ledger rows.
+            // This serializes automatic and explicit session allocation across independent DbContexts.
+            await AcquireCashAllocationLockAsync(storeId, cancellationToken);
+
+            var result = await CreateAndAttachSessionAsync();
             await tx.CommitAsync(cancellationToken);
-        }
-        else
-        {
-            _dbContext.CashReconciliationSessions.Add(session);
-            foreach (var entry in entriesToAttach)
-            {
-                entry.AttachToSession(sessionId);
-            }
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            return result;
         }
 
-        return MapSession(session, entriesToAttach.Count);
+        return await CreateAndAttachSessionAsync();
+
+        async Task<CashReconciliationSessionDto> CreateAndAttachSessionAsync()
+        {
+            List<CodCollectionLedgerEntry> entriesToAttach;
+            if (command.LedgerEntryIds is { Count: > 0 })
+            {
+                var requestedIds = command.LedgerEntryIds.Distinct().ToList();
+                entriesToAttach = await _dbContext.CodCollectionLedgerEntries
+                    .Where(e => e.StoreId == storeId && requestedIds.Contains(e.Id) && e.CashSessionId == null)
+                    .OrderBy(e => e.OccurredAtUtc)
+                    .ThenBy(e => e.Id)
+                    .ToListAsync(cancellationToken);
+
+                if (entriesToAttach.Count != requestedIds.Count)
+                {
+                    throw new InvalidOperationException("One or more requested ledger entries are missing, belong to another store, or are already attached to a session.");
+                }
+            }
+            else
+            {
+                entriesToAttach = await _dbContext.CodCollectionLedgerEntries
+                    .Where(e => e.StoreId == storeId && e.CashSessionId == null)
+                    .OrderBy(e => e.OccurredAtUtc)
+                    .ThenBy(e => e.Id)
+                    .Take(200)
+                    .ToListAsync(cancellationToken);
+            }
+
+            if (entriesToAttach.Count == 0)
+            {
+                throw new InvalidOperationException("No unsettled COD ledger entries are available to open a reconciliation session.");
+            }
+
+            var expectedAmount = entriesToAttach.Sum(e => e.CollectedAmount);
+            var session = CashReconciliationSession.Open(
+                sessionId,
+                storeId,
+                reference,
+                settings.Currency?.Code ?? "JOD",
+                expectedAmount,
+                actorUserId,
+                now);
+
+            _dbContext.CashReconciliationSessions.Add(session);
+            foreach (var entry in entriesToAttach)
+            {
+                entry.AttachToSession(sessionId);
+            }
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return MapSession(session, entriesToAttach.Count);
+        }
     }
 
     public async Task<CashReconciliationSessionDto?> CloseSessionAsync(
@@ -375,6 +382,35 @@ public sealed class FinancialOperationsService : IFinancialOperationsService
             .CountAsync(e => e.StoreId == storeId && e.CashSessionId == sessionId, cancellationToken);
 
         return MapSession(session, count);
+    }
+
+    private async Task AcquireCashAllocationLockAsync(Guid storeId, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(
+                _dbContext.Database.ProviderName,
+                "Microsoft.EntityFrameworkCore.SqlServer",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("COD cash-session allocation requires an active transaction.");
+        }
+
+        var resource = $"RetailFlow:CashAllocation:{storeId:N}";
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @lockResult int;
+            EXEC @lockResult = sys.sp_getapplock
+                @Resource = {resource},
+                @LockMode = N'Exclusive',
+                @LockOwner = N'Transaction',
+                @LockTimeout = 15000,
+                @DbPrincipal = N'public';
+            IF @lockResult < 0
+                THROW 51021, 'Unable to acquire the store COD allocation lock.', 1;
+            """, cancellationToken);
     }
 
     private static CodLedgerEntryDto ResolveAdjustmentReplay(
