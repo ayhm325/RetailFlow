@@ -67,7 +67,28 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
             await using var db = _fixture.CreateDbContext();
             var svc = new FinancialOperationsService(db, new FixedTimeProvider(now));
 
-            // 1. Idempotent corrective adjustment (-5 JOD partial shortage)
+            // Two independent requests with the same key and payload must converge to one ledger entry.
+            async Task<CodLedgerEntryDto> RecordConcurrentAdjustmentAsync()
+            {
+                await using var concurrentDb = _fixture.CreateDbContext();
+                var concurrentService = new FinancialOperationsService(concurrentDb, new FixedTimeProvider(now));
+                return await concurrentService.RecordAdjustmentAsync(
+                    storeA.Id,
+                    actorId,
+                    new RecordCodAdjustmentCommand(
+                        orderAId,
+                        null,
+                        CodLedgerEntryType.Adjustment,
+                        -5m,
+                        "Carrier short remittance",
+                        $"adj-{suffix}"));
+            }
+
+            var concurrentAdjustments = await Task.WhenAll(
+                RecordConcurrentAdjustmentAsync(),
+                RecordConcurrentAdjustmentAsync());
+            Assert.Equal(concurrentAdjustments[0].Id, concurrentAdjustments[1].Id);
+
             var adj1 = await svc.RecordAdjustmentAsync(
                 storeA.Id,
                 actorId,
@@ -77,6 +98,7 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                 actorId,
                 new RecordCodAdjustmentCommand(orderAId, null, CodLedgerEntryType.Adjustment, -5m, "Carrier short remittance", $"adj-{suffix}"));
             Assert.Equal(adj1.Id, adj2.Id);
+            Assert.Equal(concurrentAdjustments[0].Id, adj1.Id);
 
             await Assert.ThrowsAsync<IdempotencyPayloadMismatchException>(() =>
                 svc.RecordAdjustmentAsync(
@@ -89,48 +111,6 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                         -4m,
                         "Carrier short remittance",
                         $"adj-{suffix}")));
-
-            async Task<CodLedgerEntryDto> RecordConcurrentAdjustmentAsync()
-            {
-                await using var concurrentDb = _fixture.CreateDbContext();
-                var concurrentService = new FinancialOperationsService(concurrentDb, new FixedTimeProvider(now));
-                return await concurrentService.RecordAdjustmentAsync(
-                    storeA.Id,
-                    actorId,
-                    new RecordCodAdjustmentCommand(
-                        orderAId,
-                        null,
-                        CodLedgerEntryType.Adjustment,
-                        -2m,
-                        "Carrier short remittance",
-                        $"adj-race-{suffix}"));
-            }
-
-            var concurrentAdjustments = await Task.WhenAll(
-                RecordConcurrentAdjustmentAsync(),
-                RecordConcurrentAdjustmentAsync());
-            Assert.Equal(concurrentAdjustments[0].Id, concurrentAdjustments[1].Id);
-
-            async Task<CodLedgerEntryDto> RecordConcurrentAdjustmentAsync()
-            {
-                await using var concurrentDb = _fixture.CreateDbContext();
-                var concurrentService = new FinancialOperationsService(concurrentDb, new FixedTimeProvider(now));
-                return await concurrentService.RecordAdjustmentAsync(
-                    storeA.Id,
-                    actorId,
-                    new RecordCodAdjustmentCommand(
-                        orderAId,
-                        null,
-                        CodLedgerEntryType.Adjustment,
-                        -2m,
-                        "Carrier short remittance",
-                        $"adj-race-{suffix}"));
-            }
-
-            var concurrentAdjustments = await Task.WhenAll(
-                RecordConcurrentAdjustmentAsync(),
-                RecordConcurrentAdjustmentAsync());
-            Assert.Equal(concurrentAdjustments[0].Id, concurrentAdjustments[1].Id);
 
             // StoreB sees zero
             var ovB = await svc.GetOverviewAsync(storeB.Id);

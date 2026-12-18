@@ -308,7 +308,7 @@ public sealed class SavedOrderViewsSqlAndSecurityTests : IClassFixture<CatalogSq
                     CancellationToken.None));
 
             // Independent contexts must not race past the per-owner 25-view limit.
-            for (var i = 0; i < MerchantSavedOrderView.MaxPerOwnerPerStore - 1; i++)
+            for (var i = 0; i < MerchantSavedOrderView.MaxPerOwnerPerStore - 2; i++)
             {
                 await svc.CreateAsync(
                     storeB.Id,
