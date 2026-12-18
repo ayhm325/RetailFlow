@@ -69,6 +69,14 @@ public sealed class MerchantSavedOrderViewService : IMerchantSavedOrderViewServi
             throw new InvalidOperationException(errMsg ?? "Invalid saved view definition.");
         }
 
+        await using var transaction = _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        if (transaction is not null)
+        {
+            await AcquireOwnerTransactionLockAsync(storeId, ownerUserId, cancellationToken);
+        }
+
         var existingCount = await _dbContext.MerchantSavedOrderViews
             .CountAsync(v => v.StoreId == storeId && v.OwnerUserId == ownerUserId, cancellationToken);
         if (existingCount >= MerchantSavedOrderView.MaxPerOwnerPerStore)
@@ -99,22 +107,16 @@ public sealed class MerchantSavedOrderViewService : IMerchantSavedOrderViewServi
             command.IsDefault,
             now);
 
-        if (command.IsDefault && _dbContext.Database.IsRelational())
+        if (command.IsDefault)
         {
-            await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
             await ClearExistingDefaultAsync(storeId, ownerUserId, null, now, cancellationToken);
-            _dbContext.MerchantSavedOrderViews.Add(entity);
-            await SaveWithUniqueGuardAsync(trimmedName, cancellationToken);
-            await tx.CommitAsync(cancellationToken);
         }
-        else
+
+        _dbContext.MerchantSavedOrderViews.Add(entity);
+        await SaveWithUniqueGuardAsync(trimmedName, cancellationToken);
+        if (transaction is not null)
         {
-            if (command.IsDefault)
-            {
-                await ClearExistingDefaultAsync(storeId, ownerUserId, null, now, cancellationToken);
-            }
-            _dbContext.MerchantSavedOrderViews.Add(entity);
-            await SaveWithUniqueGuardAsync(trimmedName, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
         return Map(entity);
@@ -206,6 +208,14 @@ public sealed class MerchantSavedOrderViewService : IMerchantSavedOrderViewServi
             return null;
         }
 
+        await using var transaction = _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        if (transaction is not null)
+        {
+            await AcquireOwnerTransactionLockAsync(storeId, ownerUserId, cancellationToken);
+        }
+
         var existing = await _dbContext.MerchantSavedOrderViews
             .AsNoTracking()
             .Where(v => v.StoreId == storeId && v.OwnerUserId == ownerUserId)
@@ -234,6 +244,11 @@ public sealed class MerchantSavedOrderViewService : IMerchantSavedOrderViewServi
 
         _dbContext.MerchantSavedOrderViews.Add(copy);
         await SaveWithUniqueGuardAsync(copyName, cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return Map(copy);
     }
 
@@ -260,6 +275,7 @@ public sealed class MerchantSavedOrderViewService : IMerchantSavedOrderViewServi
         if (isDefault && _dbContext.Database.IsRelational())
         {
             await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            await AcquireOwnerTransactionLockAsync(storeId, ownerUserId, cancellationToken);
             await ClearExistingDefaultAsync(storeId, ownerUserId, viewId, now, cancellationToken);
             entity.SetDefault(true, now);
             await SaveWithConcurrencyAndUniqueGuardAsync(entity.Name, cancellationToken);
@@ -307,6 +323,38 @@ public sealed class MerchantSavedOrderViewService : IMerchantSavedOrderViewServi
         }
 
         return true;
+    }
+
+    private async Task AcquireOwnerTransactionLockAsync(
+        Guid storeId,
+        Guid ownerUserId,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(
+                _dbContext.Database.ProviderName,
+                "Microsoft.EntityFrameworkCore.SqlServer",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Saved order view owner locking requires an active transaction.");
+        }
+
+        var resource = $"RetailFlow:SavedOrderViews:{storeId:N}:{ownerUserId:N}";
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @lockResult int;
+            EXEC @lockResult = sys.sp_getapplock
+                @Resource = {resource},
+                @LockMode = N'Exclusive',
+                @LockOwner = N'Transaction',
+                @LockTimeout = 15000,
+                @DbPrincipal = N'public';
+            IF @lockResult < 0
+                THROW 51024, 'Unable to acquire saved order view owner lock.', 1;
+            """, cancellationToken);
     }
 
     private async Task ClearExistingDefaultAsync(
