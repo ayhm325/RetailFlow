@@ -1936,7 +1936,19 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.MerchantNotificationOutboxMessages.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.CustomerReturnItems.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.CustomerReturns.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
-        await db.CodCollectionLedgerEntries.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        // Test-only cleanup for this disposable SQL database: business writes remain protected
+        // by the append-only trigger; disable it only around fixture-owned row removal.
+        await db.Database.ExecuteSqlRawAsync(
+            "DISABLE TRIGGER dbo.TR_CodCollectionLedgerEntries_AppendOnly ON dbo.CodCollectionLedgerEntries;");
+        try
+        {
+            await db.CodCollectionLedgerEntries.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "ENABLE TRIGGER dbo.TR_CodCollectionLedgerEntries_AppendOnly ON dbo.CodCollectionLedgerEntries;");
+        }
         await db.CashReconciliationSessions.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.StockCountLines.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.StockCountSessions.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();

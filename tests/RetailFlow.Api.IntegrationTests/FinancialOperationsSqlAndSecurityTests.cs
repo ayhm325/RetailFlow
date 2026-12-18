@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -89,6 +90,74 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
             var session = await svc.OpenSessionAsync(storeA.Id, actorId, new OpenCashSessionCommand($"CS-{suffix}", null));
             Assert.Equal(50m, session.ExpectedAmount);
             Assert.Equal(2, session.AttachedEntriesCount);
+
+            // Session attachment is the one permitted operational transition:
+            // both ledger rows were attached by OpenSessionAsync above.
+            var attachedLedgerEntry = await db.CodCollectionLedgerEntries
+                .AsNoTracking()
+                .Where(e => e.StoreId == storeA.Id && e.OrderId == orderAId)
+                .Select(e => new { e.Id, e.CashSessionId })
+                .FirstAsync();
+            Assert.Equal(session.Id, attachedLedgerEntry.CashSessionId);
+
+            var ledgerEntryId = attachedLedgerEntry.Id;
+
+            // Financial facts and deletion must be rejected by the SQL Server trigger,
+            // even when writes bypass the EF domain model.
+            var immutableUpdate = await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE dbo.CodCollectionLedgerEntries
+                    SET CollectedAmount = CollectedAmount + 1
+                    WHERE Id = {ledgerEntryId};
+                    """));
+            Assert.Equal(51031, immutableUpdate.Number);
+
+            var detachAttempt = await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE dbo.CodCollectionLedgerEntries
+                    SET CashSessionId = NULL
+                    WHERE Id = {ledgerEntryId};
+                    """));
+            Assert.Equal(51031, detachAttempt.Number);
+
+            // Use a real session in the same store so the FK does not mask the append-only trigger.
+            var alternateSession = CashReconciliationSession.Open(
+                Guid.NewGuid(), storeA.Id, $"CS-ALT-{suffix}", "JOD", 0m, actorId, now);
+            db.CashReconciliationSessions.Add(alternateSession);
+            await db.SaveChangesAsync();
+
+            var reassignmentAttempt = await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE dbo.CodCollectionLedgerEntries
+                    SET CashSessionId = {alternateSession.Id}
+                    WHERE Id = {ledgerEntryId};
+                    """));
+            Assert.Equal(51031, reassignmentAttempt.Number);
+
+            var deleteAttempt = await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    DELETE FROM dbo.CodCollectionLedgerEntries
+                    WHERE Id = {ledgerEntryId};
+                    """));
+            Assert.Equal(51030, deleteAttempt.Number);
+
+            // MERGE can mix DELETE and UPDATE actions in one statement. The trigger
+            // must reject the deleted row even though inserted also contains an updated row.
+            var otherLedgerEntryId = await db.CodCollectionLedgerEntries
+                .AsNoTracking()
+                .Where(e => e.StoreId == storeA.Id && e.OrderId == orderAId && e.Id != ledgerEntryId)
+                .Select(e => e.Id)
+                .SingleAsync();
+
+            var mixedMergeDeleteAttempt = await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    MERGE dbo.CodCollectionLedgerEntries AS target
+                    USING (VALUES ({ledgerEntryId}), ({otherLedgerEntryId})) AS source (Id)
+                    ON target.Id = source.Id
+                    WHEN MATCHED AND target.Id = {ledgerEntryId} THEN DELETE
+                    WHEN MATCHED THEN UPDATE SET CashSessionId = target.CashSessionId;
+                    """));
+            Assert.Equal(51030, mixedMergeDeleteAttempt.Number);
 
             // 3. Stale If-Match throws OrderPreconditionException
             await Assert.ThrowsAsync<OrderPreconditionException>(() =>

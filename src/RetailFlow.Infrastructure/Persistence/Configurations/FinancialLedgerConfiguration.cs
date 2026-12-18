@@ -10,7 +10,7 @@ public sealed class CodCollectionLedgerEntryConfiguration : IEntityTypeConfigura
 {
     public void Configure(EntityTypeBuilder<CodCollectionLedgerEntry> builder)
     {
-        builder.ToTable("CodCollectionLedgerEntries");
+        builder.ToTable("CodCollectionLedgerEntries", table => table.UseSqlOutputClause(false));
 
         builder.HasKey(e => e.Id);
         builder.HasAlternateKey(e => new { e.StoreId, e.Id })
