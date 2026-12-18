@@ -757,6 +757,80 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         }
     }
 
+    [Fact]
+    public async Task Returns_ConcurrentRequests_CannotOverAllocateSameOrderItem()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 11, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Concurrent Return Store", $"ret-concurrent-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Concurrent Return Category", $"ret-concurrent-cat-{suffix}", true, 1);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+        var product = Product.Create(Guid.NewGuid(), store.Id, category.Id, "Single Returnable Item", 12m, settings, Jod, ProductStatus.Published, now, sku: $"RCN-{suffix}");
+        var orderId = Guid.NewGuid();
+        var orderItemId = Guid.NewGuid();
+        var orderNumber = $"RF-RET-CONCURRENT-{suffix}";
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                seedDb.Categories.Add(category);
+                seedDb.Products.Add(product);
+                await seedDb.SaveChangesAsync();
+
+                await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {orderNumber}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {12m}, {0m}, {12m}, {now}, {now.AddHours(1)}, {"+962790000204"});
+
+                    INSERT INTO dbo.OrderItems (Id, StoreId, OrderId, ProductId, ProductName, UnitPrice, Quantity, LineTotal, InventoryReservationStatus)
+                    VALUES ({orderItemId}, {store.Id}, {orderId}, {product.Id}, {"Single Returnable Item"}, {12m}, {1}, {12m}, {(int)InventoryReservationStatus.Committed});
+                    """);
+            }
+
+            async Task<bool> TryCreateReturnAsync()
+            {
+                await using var db = _fixture.CreateDbContext();
+                var service = new CustomerReturnService(db, new FixedTimeProvider(now));
+                try
+                {
+                    await service.CreateReturnAsync(
+                        store.Id,
+                        new CreateCustomerReturnCommand(
+                            orderId,
+                            "Concurrent return allocation test",
+                            [new CreateReturnItemInput(orderItemId, 1)]));
+                    return true;
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+
+            var outcomes = await Task.WhenAll(TryCreateReturnAsync(), TryCreateReturnAsync());
+
+            Assert.Single(outcomes.Where(created => created));
+            Assert.Single(outcomes.Where(created => !created));
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var persistedReturns = await (
+                from item in verifyDb.CustomerReturnItems.AsNoTracking()
+                join customerReturn in verifyDb.CustomerReturns.AsNoTracking()
+                    on item.CustomerReturnId equals customerReturn.Id
+                where customerReturn.StoreId == store.Id && customerReturn.OrderId == orderId
+                select item.Quantity).ToListAsync();
+
+            Assert.Single(persistedReturns);
+            Assert.Equal(1, persistedReturns.Sum());
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
     private sealed class InventoryQueryCounter : DbCommandInterceptor
     {
         public int InventoryItemReads { get; private set; }
