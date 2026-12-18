@@ -1,12 +1,9 @@
 using Microsoft.EntityFrameworkCore.Migrations;
-using RetailFlow.Infrastructure.Persistence;
 
 #nullable disable
 
 namespace RetailFlow.Infrastructure.Persistence.Migrations;
 
-[DbContext(typeof(RetailFlowDbContext))]
-[Migration("20261218140000_EnforceCodLedgerAppendOnly")]
 public partial class EnforceCodLedgerAppendOnly : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
