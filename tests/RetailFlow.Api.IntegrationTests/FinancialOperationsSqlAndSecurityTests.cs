@@ -120,10 +120,16 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                     """));
             Assert.Equal(51031, detachAttempt.Number);
 
+            // Use a real session in the same store so the FK does not mask the append-only trigger.
+            var alternateSession = CashReconciliationSession.Open(
+                Guid.NewGuid(), storeA.Id, $"CS-ALT-{suffix}", "JOD", 0m, actorId, now);
+            db.CashReconciliationSessions.Add(alternateSession);
+            await db.SaveChangesAsync();
+
             var reassignmentAttempt = await Assert.ThrowsAsync<SqlException>(() =>
                 db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE dbo.CodCollectionLedgerEntries
-                    SET CashSessionId = {Guid.NewGuid()}
+                    SET CashSessionId = {alternateSession.Id}
                     WHERE Id = {ledgerEntryId};
                     """));
             Assert.Equal(51031, reassignmentAttempt.Number);
