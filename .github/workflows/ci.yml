@@ -8,7 +8,7 @@ on:
       - security/**
   pull_request:
     branches:
-      - main
+      - '**'
   workflow_dispatch:
 
 permissions:
