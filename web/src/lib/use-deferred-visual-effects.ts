@@ -10,7 +10,6 @@ export function useDeferredVisualEffects(enabled = true): boolean {
 
   useEffect(() => {
     if (!enabled) {
-      setReady(false);
       return;
     }
 
