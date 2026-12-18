@@ -229,16 +229,17 @@ This bounds the product include to simple-product inventory rows instead of tran
 
 **Implementation on `perf/category-hierarchy-resolution`:**
 
-- Resolve each category's visibility once and memoize the result by category ID.
-- Use an iterative path walk rather than recursion, so deep hierarchies do not consume call-stack depth.
-- Preserve the existing storefront visibility contract: a category is visible only when it and every ancestor are active, every referenced parent exists in the same store's fetched category set, and the ancestry contains no cycle.
-- Keep the existing single store-scoped, no-tracking projection query; no cache, schema change, or index was introduced.
+- Introduce one store-scoped `CategoryHierarchyResolver` and use it for both public catalog category listing and customer saved-products visibility.
+- Resolve each category's visibility once and memoize the result by category ID with an iterative path walk.
+- Remove the saved-products service's separate hard-coded 32-level traversal limit; both read paths now apply the same active-ancestor, missing-parent, and cycle rules.
+- Replace recursive public category subtree counting with an iterative post-order traversal, avoiding call-stack growth on deep trees.
+- Keep the existing single store-scoped, no-tracking category projection query; no cache, schema change, or index was introduced.
 
-Expected resolver work is O(N) average time with hash-based lookups and O(N) auxiliary memory, instead of re-walking ancestor chains per category. This is an algorithmic complexity improvement, not a measured request-latency percentage.
+Expected visibility resolution and subtree aggregation work are O(N) average time with hash-based lookups and O(N) auxiliary memory, instead of re-walking ancestor chains per category. This is an algorithmic complexity improvement, not a measured request-latency percentage.
 
-**Regression:** `VisibleCategoryResolver_MemoizesAncestorChains_AndPreservesVisibilityRules` covers active deep chains, inactive ancestors, missing parents, and cycles using the same resolver used by storefront catalog reads.
+**Regression:** `VisibleCategoryResolver_MemoizesAncestorChains_AndPreservesVisibilityRules` covers active deep chains (256 levels), inactive ancestors, missing parents, cycles, parity with the shared saved-products resolver, and iterative subtree totals.
 
-**Verification:** Pending CI for this branch. No timing threshold is asserted because wall-clock thresholds are environment-dependent.
+**Verification:** The original PERF-13 branch run passed all 12 RetailFlow CI jobs and Security/Supply Chain before this follow-up. The shared resolver and iterative count changes require a fresh full CI run. No timing threshold is asserted because wall-clock thresholds are environment-dependent.
 
 ## 15. Additional source-level candidates — not changed without workload evidence
 
