@@ -4,6 +4,7 @@ import { useDeferredVisualEffects } from './use-deferred-visual-effects';
 
 describe('useDeferredVisualEffects', () => {
   const originalIdleCallback = Object.getOwnPropertyDescriptor(window, 'requestIdleCallback');
+  const originalCancelIdleCallback = Object.getOwnPropertyDescriptor(window, 'cancelIdleCallback');
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -19,6 +20,11 @@ describe('useDeferredVisualEffects', () => {
       Object.defineProperty(window, 'requestIdleCallback', originalIdleCallback);
     } else {
       Reflect.deleteProperty(window, 'requestIdleCallback');
+    }
+    if (originalCancelIdleCallback) {
+      Object.defineProperty(window, 'cancelIdleCallback', originalCancelIdleCallback);
+    } else {
+      Reflect.deleteProperty(window, 'cancelIdleCallback');
     }
   });
 
@@ -38,6 +44,34 @@ describe('useDeferredVisualEffects', () => {
     expect(result.current).toBe(true);
 
     unmount();
+  });
+
+  it('uses requestIdleCallback when the browser supports it', () => {
+    let activate: (() => void) | undefined;
+    const cancelIdleCallback = vi.fn();
+
+    Object.defineProperty(window, 'requestIdleCallback', {
+      configurable: true,
+      value: (callback: () => void) => {
+        activate = callback;
+        return 42;
+      },
+    });
+    Object.defineProperty(window, 'cancelIdleCallback', {
+      configurable: true,
+      value: cancelIdleCallback,
+    });
+
+    const { result, unmount } = renderHook(() => useDeferredVisualEffects());
+
+    expect(result.current).toBe(false);
+    act(() => {
+      activate?.();
+    });
+    expect(result.current).toBe(true);
+
+    unmount();
+    expect(cancelIdleCallback).toHaveBeenCalledWith(42);
   });
 
   it('does not enable or retain effects when disabled before the defer window ends', () => {
