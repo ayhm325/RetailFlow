@@ -878,7 +878,10 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("StoreId", "OrderId", "OccurredAtUtc")
                         .HasDatabaseName("IX_CodCollectionLedger_StoreId_OrderId_OccurredAtUtc");
 
-                    b.ToTable("CodCollectionLedgerEntries", (string)null);
+                    b.ToTable("CodCollectionLedgerEntries", (string)null, t =>
+                        {
+                            t.UseSqlOutputClause(false);
+                        });
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Fulfillment.DeliveryZone", b =>

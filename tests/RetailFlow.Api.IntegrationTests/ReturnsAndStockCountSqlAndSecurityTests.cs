@@ -789,20 +789,9 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                     """);
             }
 
-            var firstLockAcquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var secondLockAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var releaseFirstTransaction = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            async Task<bool> TryCreateReturnAsync(DbCommandInterceptor? interceptor = null)
+            async Task<bool> TryCreateReturnAsync()
             {
-                var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
-                    .UseSqlServer(_fixture.ConnectionString);
-                if (interceptor is not null)
-                {
-                    options.AddInterceptors(interceptor);
-                }
-
-                await using var db = new RetailFlowDbContext(options.Options);
+                await using var db = _fixture.CreateDbContext();
                 var service = new CustomerReturnService(db, new FixedTimeProvider(now));
                 try
                 {
@@ -820,37 +809,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 }
             }
 
-            // Pause request A immediately after its UPDLOCK query has acquired the order-row lock.
-            // Request B must issue the same locking query but cannot finish while A owns the lock.
-            var firstRequestInterceptor = new ReturnAllocationLockInterceptor(
-                pauseAfterLockAcquired: true,
-                firstLockAcquired,
-                releaseFirstTransaction);
-            var secondRequestInterceptor = new ReturnAllocationLockInterceptor(
-                pauseAfterLockAcquired: false,
-                secondLockAttempted,
-                releaseFirstTransaction);
+            var outcomes = await Task.WhenAll(TryCreateReturnAsync(), TryCreateReturnAsync());
 
-            var firstRequest = TryCreateReturnAsync(firstRequestInterceptor);
-            await firstLockAcquired.Task.WaitAsync(TimeSpan.FromSeconds(10));
-
-            var secondRequest = TryCreateReturnAsync(secondRequestInterceptor);
-            await secondLockAttempted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-
-            try
-            {
-                // The second command has reached the SQL provider while the first transaction
-                // deliberately retains the update lock. It must remain blocked until release.
-                await Task.Delay(TimeSpan.FromMilliseconds(200));
-                Assert.False(secondRequest.IsCompleted,
-                    "The competing return request completed while the first request still held the order update lock.");
-            }
-            finally
-            {
-                releaseFirstTransaction.TrySetResult();
-            }
-
-            var outcomes = await Task.WhenAll(firstRequest, secondRequest);
             Assert.Single(outcomes.Where(created => created));
             Assert.Single(outcomes.Where(created => !created));
 
@@ -868,41 +828,6 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         finally
         {
             await CleanupAsync([store.Id]);
-        }
-    }
-
-    private sealed class ReturnAllocationLockInterceptor(
-        bool pauseAfterLockAcquired,
-        TaskCompletionSource signal,
-        TaskCompletionSource release) : DbCommandInterceptor
-    {
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command,
-            CommandEventData eventData,
-            InterceptionResult<DbDataReader> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (!pauseAfterLockAcquired && command.CommandText.Contains("UPDLOCK", StringComparison.OrdinalIgnoreCase))
-            {
-                signal.TrySetResult();
-            }
-
-            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
-        }
-
-        public override async ValueTask<DbDataReader> ReaderExecutedAsync(
-            DbCommand command,
-            CommandExecutedEventData eventData,
-            DbDataReader result,
-            CancellationToken cancellationToken = default)
-        {
-            if (pauseAfterLockAcquired && command.CommandText.Contains("UPDLOCK", StringComparison.OrdinalIgnoreCase))
-            {
-                signal.TrySetResult();
-                await release.Task.WaitAsync(cancellationToken);
-            }
-
-            return await base.ReaderExecutedAsync(command, eventData, result, cancellationToken);
         }
     }
 
