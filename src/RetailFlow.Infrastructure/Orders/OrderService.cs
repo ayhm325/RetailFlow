@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using RetailFlow.Application.Common;
+using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Orders;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
@@ -935,12 +936,6 @@ public sealed class OrderService : IOrderService
                 }
 
                 storeId = order.StoreId;
-                await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
-                    unitDb,
-                    order.StoreId,
-                    order.Items.Select(item => (item.ProductId, item.VariantId)),
-                    utcNow,
-                    cancellationToken);
                 order.CancelByMerchantOrTimeout(null, "System", "Reservation expired (24-hour timeout)", utcNow);
                 await ReleaseOrderReservationsAsync(unitDb, order, cancellationToken);
 
@@ -949,6 +944,16 @@ public sealed class OrderService : IOrderService
                     await _releaseHook.OnBeforeSaveOrderReleaseAsync(order.Id, attempt, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                 }
+
+                // Acquire the shared inventory lock at the persistence boundary. This keeps the
+                // order snapshot optimistic until a competing worker has had a chance to commit,
+                // then serializes the active-count guard and inventory write through SaveChanges/commit.
+                await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
+                    unitDb,
+                    order.StoreId,
+                    order.Items.Select(item => (item.ProductId, item.VariantId)),
+                    utcNow,
+                    cancellationToken);
 
                 new Notifications.MerchantNotificationOutboxWriter(unitDb).EnqueueOrderReservationExpired(
                     order.StoreId,
@@ -973,7 +978,7 @@ public sealed class OrderService : IOrderService
             {
                 throw;
             }
-            catch (DbUpdateConcurrencyException ex)
+            catch (Exception ex) when (ex is DbUpdateConcurrencyException or InventoryConcurrencyConflictException)
             {
                 _logger.LogWarning(
                     ex,
