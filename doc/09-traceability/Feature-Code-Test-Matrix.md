@@ -94,4 +94,8 @@ These entries document tests added or adjusted during this repair. They are not 
 | A COD ledger entry is attached to at most one cash session; opening sessions serialize before selecting unallocated rows | `FinancialOperationsService.OpenSessionAsync` store-scoped transaction lock | `Sql_Concurrent_CashSession_Opens_AllocateEachLedgerEntryExactlyOnce` | Authored; awaiting branch CI SQL Server execution |
 | Saved-order-view count quota (25 per owner/store), generated copy names, and default switching serialize per owner | `MerchantSavedOrderViewService` owner-scoped transaction lock | `SavedOrderViewsSqlAndSecurityTests` concurrent quota test | Authored; awaiting branch CI SQL Server execution |
 
+
+| Customer saved-product quota (100 per store/customer) is atomic across concurrent merges; duplicate product requests converge to one row | `CustomerSavedProductService.MergeSavedProductsAsync` owner-scoped transaction lock | `CustomerSavedProducts_ConcurrentMerges_RespectOwnerQuotaAndAreIdempotent` | Authored; awaiting branch CI SQL Server execution |
+| Email suppression only treats its primary-key duplicate race as idempotent; unrelated persistence errors propagate and prevent a false webhook acknowledgement | `SqlEmailSuppressionStore.RecordSuppressionAsync` | `EmailSuppressionStore_PropagatesNonDuplicatePersistenceFailures`; `BrevoEmailIntegrationTests` | Authored; awaiting branch CI SQL Server execution |
+
 These are test additions and implementation changes, not a statement that the branch has passed CI. Final verification is the terminal GitHub Actions result for the pushed feature-branch head.
