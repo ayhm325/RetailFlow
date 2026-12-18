@@ -1756,6 +1756,7 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
         var inactiveParentId = Guid.NewGuid();
         var hiddenChildId = Guid.NewGuid();
         var missingParentId = Guid.NewGuid();
+        var missingChildId = Guid.NewGuid();
         var cycleAId = Guid.NewGuid();
         var cycleBId = Guid.NewGuid();
         var cycleChildId = Guid.NewGuid();
@@ -1767,7 +1768,7 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             new(grandchildId, "Grandchild", "grandchild", 2, childId, null, null, null, null, true),
             new(inactiveParentId, "Inactive", "inactive", 3, null, null, null, null, null, false),
             new(hiddenChildId, "Hidden child", "hidden-child", 4, inactiveParentId, null, null, null, null, true),
-            new(Guid.NewGuid(), "Missing parent", "missing-parent", 5, missingParentId, null, null, null, null, true),
+            new(missingChildId, "Missing parent", "missing-parent", 5, missingParentId, null, null, null, null, true),
             new(cycleAId, "Cycle A", "cycle-a", 6, cycleBId, null, null, null, null, true),
             new(cycleBId, "Cycle B", "cycle-b", 7, cycleAId, null, null, null, null, true),
             new(cycleChildId, "Cycle child", "cycle-child", 8, cycleAId, null, null, null, null, true)
@@ -1793,7 +1794,10 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
         Assert.Contains(grandchildId, visibleIds);
         Assert.DoesNotContain(inactiveParentId, visibleIds);
         Assert.DoesNotContain(hiddenChildId, visibleIds);
-        Assert.DoesNotContain(missingParentId, visibleIds);
+        Assert.DoesNotContain(missingChildId, visibleIds);
+        Assert.Equal(visibleIds, CategoryHierarchyResolver.ResolveVisibleCategoryIds(
+            categories.Select(category => new CategoryHierarchyNode(
+                category.Id, category.ParentCategoryId, category.IsActive)).ToArray()));
         Assert.DoesNotContain(cycleAId, visibleIds);
         Assert.DoesNotContain(cycleBId, visibleIds);
         Assert.DoesNotContain(cycleChildId, visibleIds);
