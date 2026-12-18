@@ -20,7 +20,7 @@ Migration `20261218140000_EnforceCodLedgerAppendOnly` creates `dbo.TR_CodCollect
 - The trigger is set-based and checks all affected rows, not only a single-row update.
 - Errors use SQL Server application error numbers 51030 and 51031.
 
-The trigger uses the SQL Server `inserted` and `deleted` logical tables and is executed in the same transaction as the DML statement. The guard therefore rolls back the attempted mutation when the invariant is violated.
+The trigger uses the SQL Server `inserted` and `deleted` logical tables and is executed in the same transaction as the DML statement. The guard therefore rolls back the attempted mutation when the invariant is violated. Its zero-row fast path checks `ROWCOUNT_BIG()` before `SET NOCOUNT ON`, because SQL Server `SET <option>` statements reset `@@ROWCOUNT`; reversing that order would silently bypass the guard. The integration test also disables the trigger only inside its isolated disposable-database cleanup and re-enables it in a `finally` block.
 
 ## Verification
 

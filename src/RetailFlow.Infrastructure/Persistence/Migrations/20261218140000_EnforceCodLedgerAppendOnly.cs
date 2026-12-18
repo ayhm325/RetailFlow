@@ -14,10 +14,11 @@ public partial class EnforceCodLedgerAppendOnly : Migration
             AFTER UPDATE, DELETE
             AS
             BEGIN
-                SET NOCOUNT ON;
-
+                -- Check the DML row count before SET NOCOUNT ON; SET option statements reset @@ROWCOUNT.
                 IF ROWCOUNT_BIG() = 0
                     RETURN;
+
+                SET NOCOUNT ON;
 
                 IF EXISTS (SELECT 1 FROM deleted)
                    AND NOT EXISTS (SELECT 1 FROM inserted)
