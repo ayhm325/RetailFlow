@@ -587,6 +587,79 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
     }
 
     [Fact]
+    public async Task StockCount_Concurrent_BeginLineCount_Across_Sessions_Grants_Only_One_Item_Lease_On_SqlServer()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 7, 30, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Concurrent Stock", $"stock-conc-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Concurrent", $"scat-{suffix}", true, 1);
+        var actorA = Guid.NewGuid();
+        var actorB = Guid.NewGuid();
+        Guid productId;
+        StockCountSessionDto sessionA;
+        StockCountSessionDto sessionB;
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+            var product = Product.Create(Guid.NewGuid(), store.Id, category.Id, "Concurrent Count Item", 10m, settings, Jod, ProductStatus.Published, now, sku: $"SCON-{suffix}");
+            productId = product.Id;
+
+            seedDb.Stores.Add(store);
+            seedDb.StoreSettings.Add(settings);
+            seedDb.Categories.Add(category);
+            seedDb.Products.Add(product);
+            seedDb.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, 12, 0));
+            await seedDb.SaveChangesAsync();
+
+            var service = new StockCountService(seedDb, new FixedTimeProvider(now));
+            sessionA = await service.CreateSessionAsync(store.Id, actorA, new CreateStockCountCommand($"SCA-{suffix}", null, [productId]));
+            sessionB = await service.CreateSessionAsync(store.Id, actorB, new CreateStockCountCommand($"SCB-{suffix}", null, [productId]));
+        }
+
+        try
+        {
+            async Task<StockCountSessionDto?> TryBeginAsync(StockCountSessionDto session, Guid actorId)
+            {
+                await using var db = _fixture.CreateDbContext();
+                var service = new StockCountService(db, new FixedTimeProvider(now));
+                try
+                {
+                    return await service.BeginLineCountAsync(
+                        store.Id,
+                        actorId,
+                        session.Id,
+                        Assert.Single(session.Lines).Id,
+                        IfMatchPrecondition.FromVersion(session.Version));
+                }
+                catch (InventoryCountLockActiveException)
+                {
+                    return null;
+                }
+            }
+
+            var results = await Task.WhenAll(
+                TryBeginAsync(sessionA, actorA),
+                TryBeginAsync(sessionB, actorB));
+
+            Assert.Single(results.Where(result => result is not null));
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var activeLeases = await verifyDb.StockCountLines
+                .AsNoTracking()
+                .Where(line => line.StoreId == store.Id && line.ProductId == productId && line.HasActiveLease)
+                .ToListAsync();
+            Assert.Single(activeLeases);
+            Assert.NotNull(activeLeases[0].LeaseOwnerUserId);
+            Assert.True(activeLeases[0].LeaseExpiresAtUtc > now);
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
+    [Fact]
     public async Task StockCount_SubmittingWithoutActiveLock_IsRejected_And_CannotReconcileInventory_On_SqlServer()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
