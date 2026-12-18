@@ -1804,6 +1804,23 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
         Assert.DoesNotContain(cycleChildId, visibleIds);
         Assert.All(deepNodeIds, id => Assert.Contains(id, visibleIds));
         Assert.Equal(3 + deepNodeIds.Count, visible.Count);
+
+        var directCounts = new Dictionary<Guid, int>
+        {
+            [rootId] = 1,
+            [childId] = 2,
+            [grandchildId] = 3
+        };
+        foreach (var id in deepNodeIds)
+        {
+            directCounts[id] = 1;
+        }
+
+        var subtreeCounts = PublicCatalogQueryService.CalculateCategorySubtreeCounts(visible, directCounts);
+        Assert.Equal(6, subtreeCounts[rootId]);
+        Assert.Equal(5, subtreeCounts[childId]);
+        Assert.Equal(3, subtreeCounts[grandchildId]);
+        Assert.Equal(256, subtreeCounts[deepNodeIds[0]]);
     }
 
     private static string NewSuffix() => Guid.NewGuid().ToString("N")[..8];
