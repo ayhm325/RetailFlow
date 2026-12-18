@@ -122,6 +122,76 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
     }
 
     [Fact]
+    public async Task Sql_Concurrent_CashSession_Open_Allocates_Each_Ledger_Entry_Exactly_Once()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 18, 7, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Concurrent Finance", $"fin-conc-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var actorId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var entryId = Guid.NewGuid();
+
+        await using (var seedDb = _fixture.CreateDbContext())
+        {
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+            seedDb.Stores.Add(store);
+            seedDb.StoreSettings.Add(settings);
+            await seedDb.SaveChangesAsync();
+
+            await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {"RF-FIN-CONC-" + suffix}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {55m}, {0m}, {55m}, {now}, {now.AddHours(1)}, {"+962790000100"});
+                """);
+
+            seedDb.CodCollectionLedgerEntries.Add(CodCollectionLedgerEntry.CreateCollection(
+                entryId, store.Id, orderId, 55m, 55m, "JOD", $"COD-CONC-{suffix}", actorId, now));
+            await seedDb.SaveChangesAsync();
+        }
+
+        try
+        {
+            async Task<CashReconciliationSessionDto?> TryOpenAsync(int attempt)
+            {
+                await using var db = _fixture.CreateDbContext();
+                var service = new FinancialOperationsService(db, new FixedTimeProvider(now));
+                try
+                {
+                    return await service.OpenSessionAsync(
+                        store.Id,
+                        actorId,
+                        new OpenCashSessionCommand($"CS-CONC-{suffix}-{attempt}", null));
+                }
+                catch (InvalidOperationException)
+                {
+                    return null;
+                }
+            }
+
+            var results = await Task.WhenAll(TryOpenAsync(1), TryOpenAsync(2));
+            var winner = Assert.Single(results.Where(result => result is not null));
+            Assert.Equal(55m, winner!.ExpectedAmount);
+            Assert.Equal(1, winner.AttachedEntriesCount);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var attached = await verifyDb.CodCollectionLedgerEntries
+                .AsNoTracking()
+                .SingleAsync(entry => entry.Id == entryId);
+            Assert.NotNull(attached.CashSessionId);
+
+            var sessions = await verifyDb.CashReconciliationSessions
+                .AsNoTracking()
+                .Where(session => session.StoreId == store.Id)
+                .ToListAsync();
+            Assert.Single(sessions);
+            Assert.Equal(55m, sessions[0].ExpectedAmount);
+        }
+        finally
+        {
+            await CleanupAsync([store.Id], []);
+        }
+    }
+
+    [Fact]
     public async Task Api_Finance_Endpoints_Enforce_401_And_CrossStore_403()
     {
         await using var factory = CreateFactory();
