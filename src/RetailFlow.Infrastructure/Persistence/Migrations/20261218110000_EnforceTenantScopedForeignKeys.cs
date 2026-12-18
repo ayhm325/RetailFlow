@@ -154,13 +154,6 @@ public partial class EnforceTenantScopedForeignKeys : Migration
             columns: new[] { "StoreId", "ProductId", "VariantId" });
 
         migrationBuilder.CreateIndex(
-            name: "UX_StockCountLines_ActiveLease_Simple",
-            table: "StockCountLines",
-            columns: new[] { "StoreId", "ProductId" },
-            unique: true,
-            filter: "[VariantId] IS NULL AND [HasActiveLease] = 1");
-
-        migrationBuilder.CreateIndex(
             name: "IX_StockCountLines_StoreId_InventoryAdjustmentId",
             table: "StockCountLines",
             columns: new[] { "StoreId", "InventoryAdjustmentId" });
@@ -281,7 +274,6 @@ public partial class EnforceTenantScopedForeignKeys : Migration
         migrationBuilder.DropIndex("IX_CodCollectionLedger_StoreId_ParentEntryId", "CodCollectionLedgerEntries");
         migrationBuilder.DropIndex("IX_CustomerReturnItems_StoreId_CustomerReturnId", "CustomerReturnItems");
         migrationBuilder.DropIndex("IX_CustomerReturnItems_StoreId_ProductId_VariantId", "CustomerReturnItems");
-        migrationBuilder.DropIndex("UX_StockCountLines_ActiveLease_Simple", "StockCountLines");
         migrationBuilder.DropIndex("IX_StockCountLines_StoreId_InventoryAdjustmentId", "StockCountLines");
 
         migrationBuilder.AddForeignKey(
