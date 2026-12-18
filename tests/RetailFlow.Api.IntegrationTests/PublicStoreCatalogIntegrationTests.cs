@@ -1795,9 +1795,10 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
         Assert.DoesNotContain(inactiveParentId, visibleIds);
         Assert.DoesNotContain(hiddenChildId, visibleIds);
         Assert.DoesNotContain(missingChildId, visibleIds);
-        Assert.Equal(visibleIds, CategoryHierarchyResolver.ResolveVisibleCategoryIds(
+        var sharedVisibleIds = CategoryHierarchyResolver.ResolveVisibleCategoryIds(
             categories.Select(category => new CategoryHierarchyNode(
-                category.Id, category.ParentCategoryId, category.IsActive)).ToArray()));
+                category.Id, category.ParentCategoryId, category.IsActive)).ToArray());
+        Assert.True(visibleIds.SetEquals(sharedVisibleIds));
         Assert.DoesNotContain(cycleAId, visibleIds);
         Assert.DoesNotContain(cycleBId, visibleIds);
         Assert.DoesNotContain(cycleChildId, visibleIds);
