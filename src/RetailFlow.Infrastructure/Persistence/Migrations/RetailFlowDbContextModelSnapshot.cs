@@ -1290,14 +1290,7 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("StoreId", "StockCountSessionId")
                         .HasDatabaseName("IX_StockCountLines_StoreId_SessionId");
 
-                    b.HasIndex("StoreId", "ProductId")
-                        .HasDatabaseName("IX_StockCountLines_StoreId_ProductId");
-
-                    b.HasIndex("StoreId", "ProductId", "VariantId")
-                        .HasDatabaseName("IX_StockCountLines_StoreId_ProductId_VariantId");
-
-                    b.HasIndex("StoreId", "InventoryAdjustmentId")
-                        .HasDatabaseName("IX_StockCountLines_StoreId_InventoryAdjustmentId");
+                    b.HasIndex("StoreId", "InventoryAdjustmentId");
 
                     b.HasIndex("StoreId", "HasActiveLease", "LeaseExpiresAtUtc")
                         .HasDatabaseName("IX_StockCountLines_StoreId_ActiveLease");
@@ -2252,17 +2245,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StoreId", "CustomerReturnId")
-                        .HasDatabaseName("IX_CustomerReturnItems_StoreId_CustomerReturnId");
+                    b.HasIndex("StoreId", "CustomerReturnId");
 
                     b.HasIndex("StoreId", "OrderItemId")
                         .HasDatabaseName("IX_CustomerReturnItems_StoreId_OrderItemId");
 
-                    b.HasIndex("StoreId", "ProductId")
-                        .HasDatabaseName("IX_CustomerReturnItems_StoreId_ProductId");
-
-                    b.HasIndex("StoreId", "ProductId", "VariantId")
-                        .HasDatabaseName("IX_CustomerReturnItems_StoreId_ProductId_VariantId");
+                    b.HasIndex("StoreId", "ProductId", "VariantId");
 
                     b.ToTable("CustomerReturnItems", null, t =>
                         {
