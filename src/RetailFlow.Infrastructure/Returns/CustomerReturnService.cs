@@ -388,7 +388,7 @@ public sealed class CustomerReturnService : ICustomerReturnService
 
             if (matchingItems.Count > 0)
             {
-                await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+                await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
                     _dbContext,
                     storeId,
                     matchingItems.Select(item => (item.ProductId, item.VariantId)),

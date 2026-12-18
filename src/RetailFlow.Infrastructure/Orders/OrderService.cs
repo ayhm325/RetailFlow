@@ -935,6 +935,12 @@ public sealed class OrderService : IOrderService
                 }
 
                 storeId = order.StoreId;
+                await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
+                    unitDb,
+                    order.StoreId,
+                    order.Items.Select(item => (item.ProductId, item.VariantId)),
+                    utcNow,
+                    cancellationToken);
                 order.CancelByMerchantOrTimeout(null, "System", "Reservation expired (24-hour timeout)", utcNow);
                 await ReleaseOrderReservationsAsync(unitDb, order, cancellationToken);
 
@@ -1069,12 +1075,47 @@ public sealed class OrderService : IOrderService
         CancellationToken cancellationToken,
         bool requirePreconditionOnConcurrency = false)
     {
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? ownedTransaction = null;
         try
         {
+            _dbContext.ChangeTracker.DetectChanges();
+            var inventoryTargets = _dbContext.ChangeTracker
+                .Entries<InventoryItem>()
+                .Where(entry => entry.State == EntityState.Modified &&
+                    (entry.Property(item => item.OnHand).IsModified ||
+                     entry.Property(item => item.Reserved).IsModified))
+                .Select(entry => (entry.Entity.ProductId, entry.Entity.VariantId))
+                .Distinct()
+                .ToArray();
+
+            if (inventoryTargets.Length > 0 && _dbContext.Database.IsRelational())
+            {
+                if (_dbContext.Database.CurrentTransaction is null)
+                {
+                    ownedTransaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+                }
+
+                await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
+                    _dbContext,
+                    storeId,
+                    inventoryTargets,
+                    _timeProvider.GetUtcNow(),
+                    cancellationToken);
+            }
+
             await _dbContext.SaveChangesAsync(cancellationToken);
+            if (ownedTransaction is not null)
+            {
+                await ownedTransaction.CommitAsync(cancellationToken);
+            }
         }
         catch (DbUpdateConcurrencyException ex)
         {
+            if (ownedTransaction is not null)
+            {
+                await ownedTransaction.RollbackAsync(CancellationToken.None);
+            }
+
             _dbContext.ChangeTracker.Clear();
 
             _logger.LogWarning(
@@ -1092,13 +1133,15 @@ public sealed class OrderService : IOrderService
                     ex);
             }
 
-            throw new OrderConcurrencyConflictException(
-                orderId,
-                operation,
-                ex);
+            throw new OrderConcurrencyConflictException(orderId, operation, ex);
         }
         catch (DbUpdateException ex) when (IsOrderLifecycleUniqueRace(ex))
         {
+            if (ownedTransaction is not null)
+            {
+                await ownedTransaction.RollbackAsync(CancellationToken.None);
+            }
+
             _dbContext.ChangeTracker.Clear();
 
             _logger.LogWarning(
@@ -1117,6 +1160,13 @@ public sealed class OrderService : IOrderService
             }
 
             throw new OrderConcurrencyConflictException(orderId, operation, ex);
+        }
+        finally
+        {
+            if (ownedTransaction is not null)
+            {
+                await ownedTransaction.DisposeAsync();
+            }
         }
     }
 
@@ -1163,13 +1213,6 @@ public sealed class OrderService : IOrderService
         {
             return;
         }
-
-        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
-            _dbContext,
-            order.StoreId,
-            changedItems.Select(i => (i.ProductId, i.VariantId)),
-            occurredAtUtc,
-            cancellationToken);
 
         var productIds = changedItems.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await _dbContext.InventoryItems
@@ -1258,13 +1301,6 @@ public sealed class OrderService : IOrderService
         Order order,
         CancellationToken cancellationToken)
     {
-        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
-            dbContext,
-            order.StoreId,
-            order.Items.Select(i => (i.ProductId, i.VariantId)),
-            DateTimeOffset.UtcNow,
-            cancellationToken);
-
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
@@ -1290,13 +1326,6 @@ public sealed class OrderService : IOrderService
         DateTimeOffset occurredAtUtc,
         CancellationToken cancellationToken)
     {
-        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
-            _dbContext,
-            order.StoreId,
-            order.Items.Select(i => (i.ProductId, i.VariantId)),
-            occurredAtUtc,
-            cancellationToken);
-
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var inventories = await _dbContext.InventoryItems
             .Where(i => i.StoreId == order.StoreId && productIds.Contains(i.ProductId))
