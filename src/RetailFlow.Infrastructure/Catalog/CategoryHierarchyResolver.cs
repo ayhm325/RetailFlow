@@ -4,6 +4,7 @@ internal sealed record CategoryHierarchyNode(Guid Id, Guid? ParentCategoryId, bo
 
 internal static class CategoryHierarchyResolver
 {
+    // Finalizing each walked path memoizes its result, so later descendants reuse prior work.
     internal static HashSet<Guid> ResolveVisibleCategoryIds(IReadOnlyList<CategoryHierarchyNode> categories)
     {
         ArgumentNullException.ThrowIfNull(categories);
