@@ -141,6 +141,24 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                     """));
             Assert.Equal(51030, deleteAttempt.Number);
 
+            // MERGE can mix DELETE and UPDATE actions in one statement. The trigger
+            // must reject the deleted row even though inserted also contains an updated row.
+            var otherLedgerEntryId = await db.CodCollectionLedgerEntries
+                .AsNoTracking()
+                .Where(e => e.StoreId == storeA.Id && e.OrderId == orderAId && e.Id != ledgerEntryId)
+                .Select(e => e.Id)
+                .SingleAsync();
+
+            var mixedMergeDeleteAttempt = await Assert.ThrowsAsync<SqlException>(() =>
+                db.Database.ExecuteSqlInterpolatedAsync($"""
+                    MERGE dbo.CodCollectionLedgerEntries AS target
+                    USING (VALUES ({ledgerEntryId}), ({otherLedgerEntryId})) AS source (Id)
+                    ON target.Id = source.Id
+                    WHEN MATCHED AND target.Id = {ledgerEntryId} THEN DELETE
+                    WHEN MATCHED THEN UPDATE SET CashSessionId = target.CashSessionId;
+                    """));
+            Assert.Equal(51030, mixedMergeDeleteAttempt.Number);
+
             // 3. Stale If-Match throws OrderPreconditionException
             await Assert.ThrowsAsync<OrderPreconditionException>(() =>
                 svc.CloseSessionAsync(storeA.Id, actorId, session.Id, new CloseCashSessionCommand(50m, null), IfMatchPrecondition.FromVersion("bad-etag")));
