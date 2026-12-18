@@ -336,19 +336,6 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
             await db.SessionTickets.Where(t => userIds.Contains(t.UserId)).ExecuteDeleteAsync();
             await db.Users.Where(u => userIds.Contains(u.Id)).ExecuteDeleteAsync();
         }
-        // This fixture owns an isolated disposable database. Disable the append-only trigger
-        // only while removing test data; always restore it before returning the connection.
-        await using var cleanupDb = _fixture.CreateDbContext();
-        await cleanupDb.Database.ExecuteSqlRawAsync(
-            "DISABLE TRIGGER dbo.TR_CodCollectionLedgerEntries_AppendOnly ON dbo.CodCollectionLedgerEntries;");
-        try
-        {
-            await _fixture.DeleteStoresAsync(storeIds);
-        }
-        finally
-        {
-            await cleanupDb.Database.ExecuteSqlRawAsync(
-                "ENABLE TRIGGER dbo.TR_CodCollectionLedgerEntries_AppendOnly ON dbo.CodCollectionLedgerEntries;");
-        }
+        await _fixture.DeleteStoresAsync(storeIds);
     }
 }
