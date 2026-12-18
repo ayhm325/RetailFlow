@@ -20,8 +20,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Direction } from 'radix-ui';
-import Dither from '@/components/Dither';
-import Silk from '@/components/Silk';
+import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
 import type { StoreAuthStatus } from '@/state/store-session';
 import {
   AppRole,
@@ -35,6 +34,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
+
+const Dither = lazy(() => import('@/components/Dither'));
+const Silk = lazy(() => import('@/components/Silk'));
 
 const MerchantCategoriesSection = lazy(() =>
   import('@/features/merchant/components/MerchantCategoriesSection').then(module => ({
@@ -416,6 +418,8 @@ export function MerchantDashboardPage({
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 opacity-30"
       >
+        <OptionalVisualEffectBoundary>
+          <Suspense fallback={null}>
         <Dither
           waveColor="#35b985"
           backgroundColor="transparent"
@@ -438,6 +442,8 @@ export function MerchantDashboardPage({
           intro={false}
           disableAnimation={false}
         />
+          </Suspense>
+        </OptionalVisualEffectBoundary>
       </div>
       <MerchantSidebar
         brandName={storeDisplayName}
@@ -480,6 +486,8 @@ export function MerchantDashboardPage({
       <main className="rf-merchant-main relative z-10 min-w-0 flex-1 space-y-5">
         <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card/90 px-4 py-2.5">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[var(--radius-card)]">
+          <OptionalVisualEffectBoundary>
+            <Suspense fallback={null}>
           <Silk
             color="#183D2E"
             sheenColor="#35B985"
@@ -500,6 +508,8 @@ export function MerchantDashboardPage({
             fade={0}
             lightMode={false}
           />
+            </Suspense>
+          </OptionalVisualEffectBoundary>
           <div className="absolute inset-0 bg-gradient-to-r from-[#101512]/70 via-[#101512]/55 to-[#101512]/75" />
         </div>
         <nav
