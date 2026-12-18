@@ -20,8 +20,20 @@ public partial class EnforceCodLedgerAppendOnly : Migration
 
                 SET NOCOUNT ON;
 
-                IF EXISTS (SELECT 1 FROM deleted)
-                   AND NOT EXISTS (SELECT 1 FROM inserted)
+                -- A MERGE statement can delete rows and update other rows in the same
+                -- statement. Detect deleted identities per row instead of relying on
+                -- inserted being empty for a pure DELETE statement.
+                IF EXISTS
+                (
+                    SELECT 1
+                    FROM deleted AS d
+                    WHERE NOT EXISTS
+                    (
+                        SELECT 1
+                        FROM inserted AS i
+                        WHERE i.Id = d.Id
+                    )
+                )
                 BEGIN
                     THROW 51030, 'COD ledger entries are append-only and cannot be deleted.', 1;
                 END;
