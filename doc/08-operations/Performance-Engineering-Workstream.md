@@ -3,7 +3,7 @@
 **Date:** 2026-12-18  
 **Status:** PERF-01–PERF-12 are integrated in `main`; PERF-13 category-ancestry optimization is implemented on `perf/category-hierarchy-resolution`. `GAP-018` remains open pending representative load tests and Query Store evidence.  
 **Baseline inspected:** `main` at `d036ec79330b0a07cbc280cc43d12e107d1caba0`  
-**Implementation branch:** `perf/category-hierarchy-resolution` (PERF-13)
+**Implementation branch:** `feature/performance-category-hierarchy` (PERF-13)
 
 ## 1. Engineering policy
 
