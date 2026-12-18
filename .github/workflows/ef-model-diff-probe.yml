@@ -1,0 +1,44 @@
+name: EF Core Model Diff Probe
+
+on:
+  push:
+    branches:
+      - fix/tenant-relational-integrity-phase-1
+
+permissions:
+  contents: read
+
+jobs:
+  model-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore local tools
+        run: dotnet tool restore --tool-manifest experiments/IdentitySpike/dotnet-tools.json
+      - name: Restore solution
+        run: dotnet restore RetailFlow.slnx --locked-mode
+      - name: Build solution
+        run: dotnet build RetailFlow.slnx --configuration Release --no-restore
+      - name: Generate diagnostic migration from current model
+        run: |
+          dotnet tool run dotnet-ef migrations add ModelDiffProbe \
+            --project src/RetailFlow.Infrastructure \
+            --startup-project src/RetailFlow.Api \
+            --configuration Release \
+            --no-build \
+            --context RetailFlowDbContext \
+            --output-dir Persistence/Migrations/ModelDiffProbe
+      - name: Print generated model diff
+        run: |
+          git status --short
+          git diff -- src/RetailFlow.Infrastructure/Persistence/Migrations
+      - name: Upload generated migration
+        uses: actions/upload-artifact@v4
+        with:
+          name: ef-model-diff-probe
+          path: src/RetailFlow.Infrastructure/Persistence/Migrations/ModelDiffProbe/
+          if-no-files-found: error
