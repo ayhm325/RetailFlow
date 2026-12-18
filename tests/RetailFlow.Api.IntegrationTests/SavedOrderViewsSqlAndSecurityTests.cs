@@ -307,6 +307,56 @@ public sealed class SavedOrderViewsSqlAndSecurityTests : IClassFixture<CatalogSq
                         IsDefault: false),
                     CancellationToken.None));
 
+            // Independent contexts must not race past the per-owner 25-view limit.
+            for (var i = 0; i < MerchantSavedOrderView.MaxPerOwnerPerStore - 1; i++)
+            {
+                await svc.CreateAsync(
+                    storeB.Id,
+                    ownerB.Id,
+                    new CreateSavedOrderViewCommand(
+                        $"Quota Seed {i}",
+                        new MerchantSavedOrderViewDefinitionDto(1),
+                        IsDefault: false),
+                    CancellationToken.None);
+            }
+
+            async Task<bool> TryCreateAtQuotaAsync(string name)
+            {
+                await using var concurrentDb = _fixture.CreateDbContext();
+                var concurrentService = new MerchantSavedOrderViewService(concurrentDb);
+                try
+                {
+                    await concurrentService.CreateAsync(
+                        storeB.Id,
+                        ownerB.Id,
+                        new CreateSavedOrderViewCommand(
+                            name,
+                            new MerchantSavedOrderViewDefinitionDto(1),
+                            IsDefault: false),
+                        CancellationToken.None);
+                    return true;
+                }
+                catch (InvalidOperationException ex) when (
+                    ex.Message.Contains("Maximum of", StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            var quotaResults = await Task.WhenAll(
+                TryCreateAtQuotaAsync("Concurrent quota A"),
+                TryCreateAtQuotaAsync("Concurrent quota B"));
+            Assert.Single(quotaResults.Where(result => result));
+            Assert.Single(quotaResults.Where(result => !result));
+
+            await using (var quotaDb = _fixture.CreateDbContext())
+            {
+                Assert.Equal(
+                    MerchantSavedOrderView.MaxPerOwnerPerStore,
+                    await quotaDb.MerchantSavedOrderViews.CountAsync(view =>
+                        view.StoreId == storeB.Id && view.OwnerUserId == ownerB.Id));
+            }
+
             // Delete with stale version fails, current version succeeds
             await Assert.ThrowsAsync<OrderPreconditionException>(() =>
                 svc.DeleteAsync(
