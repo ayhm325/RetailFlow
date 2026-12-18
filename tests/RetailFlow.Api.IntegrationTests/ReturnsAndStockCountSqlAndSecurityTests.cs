@@ -633,12 +633,12 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                     [(product.Id, (Guid?)null)],
                     CancellationToken.None);
 
-                var mutationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var mutationStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var mutationTask = Task.Run(async () =>
                 {
                     await using var mutationDb = _fixture.CreateDbContext();
                     var service = new MerchantCatalogService(mutationDb, new FixedTimeProvider(now));
-                    mutationStarted.SetResult();
+                    mutationStarted.SetResult(true);
                     return await service.SetInventoryOnHandAsync(
                         store.Id,
                         product.Id,
