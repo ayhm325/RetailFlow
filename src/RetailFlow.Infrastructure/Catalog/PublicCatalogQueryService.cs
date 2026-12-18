@@ -424,28 +424,76 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             .Select(category => new CategoryNode(category.Id, category.Name, category.Slug, category.SortOrder,
                 category.ParentCategoryId, category.Description, category.ImageUrl, category.NameAr, category.IconKey, category.IsActive))
             .ToListAsync(cancellationToken);
-        var byId = all.ToDictionary(category => category.Id);
-        var visible = new List<CategoryNode>();
-        foreach (var category in all.Where(category => category.IsActive))
-        {
-            var cursor = category;
-            var visited = new HashSet<Guid>();
-            var valid = true;
-            while (cursor.ParentCategoryId.HasValue)
-            {
-                if (!visited.Add(cursor.Id) || !byId.TryGetValue(cursor.ParentCategoryId.Value, out var parent) || !parent.IsActive)
-                {
-                    valid = false;
-                    break;
-                }
-                cursor = parent;
-            }
-            if (valid && visited.Add(cursor.Id)) visible.Add(category);
-        }
-        return visible;
+
+        return ResolveVisibleCategoryNodes(all);
     }
 
-    private sealed record CategoryNode(Guid Id, string Name, string Slug, int SortOrder,
+    // Resolve each category's ancestor chain once. Memoization avoids re-walking shared
+    // ancestors for every descendant (expected O(N) work instead of O(N * depth)).
+    internal static List<CategoryNode> ResolveVisibleCategoryNodes(IReadOnlyList<CategoryNode> all)
+    {
+        var byId = all.ToDictionary(category => category.Id);
+        var visibilityById = new Dictionary<Guid, bool>(all.Count);
+
+        foreach (var category in all)
+        {
+            if (visibilityById.ContainsKey(category.Id))
+            {
+                continue;
+            }
+
+            var path = new List<Guid>();
+            var pathIds = new HashSet<Guid>();
+            var cursor = category;
+            var isVisible = false;
+
+            while (true)
+            {
+                if (visibilityById.TryGetValue(cursor.Id, out isVisible))
+                {
+                    break;
+                }
+
+                if (!cursor.IsActive)
+                {
+                    visibilityById[cursor.Id] = false;
+                    isVisible = false;
+                    break;
+                }
+
+                if (!pathIds.Add(cursor.Id))
+                {
+                    // A cycle makes every category on the unresolved path non-public.
+                    isVisible = false;
+                    break;
+                }
+
+                path.Add(cursor.Id);
+                if (!cursor.ParentCategoryId.HasValue)
+                {
+                    isVisible = true;
+                    break;
+                }
+
+                if (!byId.TryGetValue(cursor.ParentCategoryId.Value, out var parent))
+                {
+                    isVisible = false;
+                    break;
+                }
+
+                cursor = parent;
+            }
+
+            foreach (var categoryId in path)
+            {
+                visibilityById[categoryId] = isVisible;
+            }
+        }
+
+        return all.Where(category => visibilityById[category.Id]).ToList();
+    }
+
+    internal sealed record CategoryNode(Guid Id, string Name, string Slug, int SortOrder,
         Guid? ParentCategoryId, string? Description, string? ImageUrl, string? NameAr, string? IconKey, bool IsActive);
 
     private async Task<IReadOnlyList<CatalogFacetValueDto>> GetSpecificationFacetsAsync(
