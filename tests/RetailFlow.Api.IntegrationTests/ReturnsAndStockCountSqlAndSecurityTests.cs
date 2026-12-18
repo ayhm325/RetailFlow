@@ -633,12 +633,15 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                     [(product.Id, (Guid?)null)],
                     CancellationToken.None);
 
-                var mutationStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var lockCommandStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                    .UseSqlServer(_fixture.ConnectionString)
+                    .AddInterceptors(new ApplicationLockCommandSignalInterceptor(lockCommandStarted))
+                    .Options;
                 var mutationTask = Task.Run(async () =>
                 {
-                    await using var mutationDb = _fixture.CreateDbContext();
+                    await using var mutationDb = new RetailFlowDbContext(options);
                     var service = new MerchantCatalogService(mutationDb, new FixedTimeProvider(now));
-                    mutationStarted.SetResult(true);
                     return await service.SetInventoryOnHandAsync(
                         store.Id,
                         product.Id,
@@ -647,8 +650,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                         CancellationToken.None);
                 });
 
-                await mutationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                await Task.Delay(200);
+                // Signal after the writer submits the exact app-lock SQL command, before SQL Server executes it.
+                await lockCommandStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
                 Assert.False(mutationTask.IsCompleted);
 
                 await lockTransaction.CommitAsync();
@@ -1032,6 +1035,24 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         finally
         {
             await CleanupAsync([store.Id]);
+        }
+    }
+
+    private sealed class ApplicationLockCommandSignalInterceptor(
+        TaskCompletionSource<bool> signal) : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("sp_getapplock", StringComparison.OrdinalIgnoreCase))
+            {
+                signal.TrySetResult(true);
+            }
+
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 
