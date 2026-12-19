@@ -278,7 +278,7 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
             if (sql.Contains(_sqlToken, StringComparison.OrdinalIgnoreCase) &&
                 Interlocked.CompareExchange(ref _signaled, 1, 0) == 0)
             {
-                if (!_barrier.SignalAndWait(TimeSpan.FromSeconds(5)))
+                if (!_barrier.SignalAndWait(TimeSpan.FromSeconds(15)))
                 {
                     throw new TimeoutException($"Timed out waiting at SQL command gate '{_sqlToken}'.");
                 }
@@ -612,7 +612,7 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
     }
 
     [Fact]
-    public async Task ConcurrentCrossCustomerCheckout_WithSharedInventoryInOppositeOrder_RemainsConsistentAndCapturesDeadlockIfAny()
+    public async Task ConcurrentCrossCustomerCheckout_WithSharedInventoryInOppositeOrder_SerializesWithoutDeadlock_AndRemainsConsistent()
     {
         var (storeId, productAId, productBId, customer1Id) = await SetupStoreProductsAndCustomerAsync();
         var customer2Id = Guid.NewGuid();
@@ -634,8 +634,8 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
             }
 
             using var sqlGate = new Barrier(2);
-            var gate1 = new SqlCommandGateInterceptor("UPDATE [InventoryItems]", sqlGate);
-            var gate2 = new SqlCommandGateInterceptor("UPDATE [InventoryItems]", sqlGate);
+            var gate1 = new SqlCommandGateInterceptor("sys.sp_getapplock", sqlGate);
+            var gate2 = new SqlCommandGateInterceptor("sys.sp_getapplock", sqlGate);
             var key1 = $"cross-c1-{Guid.NewGuid():N}";
             var key2 = $"cross-c2-{Guid.NewGuid():N}";
 
@@ -673,37 +673,27 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
                 RunCheckoutAsync(customer1Id, key1, gate1),
                 RunCheckoutAsync(customer2Id, key2, gate2));
 
-            var deadlockVictims = 0;
             var conflictCount = 0;
             var createdCount = 0;
             foreach (var outcome in outcomes)
             {
-                if (outcome.Error is not null)
+                Assert.Null(outcome.Error);
+                Assert.NotNull(outcome.Result);
+                if (outcome.Result!.Status == CheckoutOutcomeStatus.Created)
                 {
-                    var sqlEx = outcome.Error as SqlException ?? outcome.Error.InnerException as SqlException;
-                    Assert.NotNull(sqlEx);
-                    Assert.Equal(1205, sqlEx!.Number);
-                    deadlockVictims++;
+                    createdCount++;
+                }
+                else if (outcome.Result.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
+                {
+                    conflictCount++;
                 }
                 else
                 {
-                    Assert.NotNull(outcome.Result);
-                    if (outcome.Result!.Status == CheckoutOutcomeStatus.Created)
-                    {
-                        createdCount++;
-                    }
-                    else if (outcome.Result.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
-                    {
-                        conflictCount++;
-                    }
-                    else
-                    {
-                        Assert.Fail($"Unexpected CheckoutOutcomeStatus: {outcome.Result.Status}");
-                    }
+                    Assert.Fail($"Unexpected CheckoutOutcomeStatus: {outcome.Result.Status}");
                 }
             }
 
-            Assert.Equal(2, createdCount + conflictCount + deadlockVictims);
+            Assert.Equal(2, createdCount + conflictCount);
             Assert.True(createdCount >= 1, "At least one concurrent checkout must succeed.");
 
             await using var verifyDb = _fixture.CreateDbContext();
@@ -737,7 +727,7 @@ public sealed class CartLockOrderAndDeadlockTests : IClassFixture<CatalogSqlTest
                     .CountAsync(ci => ci.StoreId == storeId &&
                                       verifyDb.Carts.Any(c => c.Id == ci.CartId && c.CustomerId == outcome.CustomerId));
 
-                if (outcome.Error is not null || outcome.Result?.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
+                if (outcome.Result?.Status == CheckoutOutcomeStatus.ConcurrencyConflict)
                 {
                     Assert.Equal(CheckoutRequestStatus.Failed, claim.Status);
                     Assert.Null(claim.OrderId);

@@ -2,8 +2,9 @@
 
 **Baseline:** `main` at `51177b52896903796ec910f6c583082b10ce90cc`  
 **Working branch:** `fix/tenant-relational-integrity-phase-1`  
+**Integration commit:** `edffb8a260180d5357b00beaee62a35b762a7c09` (PR #63)  
 **Migration:** `20261218110000_EnforceTenantScopedForeignKeys`  
-**Status:** Implemented in branch; SQL Server migration and integration tests still require execution.
+**Status:** Integrated into `main`; migration and SQL Server regression coverage passed in the full CI run for integration commit `d036ec79330b0a07cbc280cc43d12e107d1caba0`.
 
 ## Objective
 
@@ -38,7 +39,16 @@ The migration removes redundant single-column foreign keys and their convention 
 - `Sql_TenantScopedForeignKey_Rejects_CustomerReturn_Pointing_To_AnotherStoresOrder`
 - `Sql_TenantScopedForeignKey_Rejects_StockCountLine_Attached_To_AnotherStoresSession`
 
-These are SQL Server integration tests. They have been added but are not reported as passed until the SQL Server integration workflow executes successfully.
+## CI verification
+
+The full RetailFlow CI run for main integration commit `d036ec79330b0a07cbc280cc43d12e107d1caba0` completed successfully:
+
+- EF Core migration `20261218110000_EnforceTenantScopedForeignKeys` applied to the disposable SQL Server database.
+- All three negative cross-tenant SQL Server tests passed (COD ledger, customer return, and stock-count line).
+- SQL Integration Shards 1, 2, and 3 completed successfully.
+- The full CI workflow, including Product Host build/unit/spike tests, frontend quality gates, Redis integration, browser E2E/Axe-Core shards, Windows PowerShell publish compatibility, and publish-artifact verification, passed.
+
+This is CI evidence against disposable SQL Server infrastructure. It is not a production migration execution or approval to deploy.
 
 ## Explicitly deferred
 
@@ -46,11 +56,13 @@ These are SQL Server integration tests. They have been added but are not reporte
 - Return quantity over-allocation under concurrent requests is handled in Phase 2.
 - Database-level append-only protection for financial ledger entries is handled in Phase 3.
 
-## Validation gate
+## Production validation boundary
 
-Do not merge or deploy this migration until:
-1. The project builds and the EF migration model/snapshot are accepted by EF Core.
-2. The migration applies to a disposable SQL Server database from the current migration baseline.
-3. All new negative cross-tenant tests pass with SQL Server FK error 547 / EF `DbUpdateException`.
-4. The existing full SQL integration suite passes.
-5. The preflight checks are run against a representative target database before any deployment.
+Before deploying this migration to a target environment:
+
+1. Run the documented orphan/cross-store preflight checks against a representative target database.
+2. Review any preflight failures and remediate invalid business data through an approved, auditable process; do not bypass the migration guards or silently rewrite rows.
+3. Confirm a current backup and a tested rollback/recovery plan.
+4. Apply the migration through the restricted deployment identity and verify the resulting constraints.
+
+The CI validation above satisfies the repository's disposable-SQL-Server test gate; it does not replace target-environment preflight or operational deployment approval.

@@ -1,0 +1,266 @@
+/* -------------------------------------------------------------------------- */
+/* Platform Admin Console theme                                               */
+/* Scoped to <html data-console="platform">, set only while the platform admin */
+/* page is mounted, so storefront, merchant and tenant themes are untouched.  */
+/* Scoping on <html> also themes Radix portals (selects, dialogs).            */
+/* -------------------------------------------------------------------------- */
+
+:root[data-console="platform"] {
+  --background: #f4f5fa;
+  --foreground: #141a2e;
+  --card: #ffffff;
+  --card-foreground: #141a2e;
+  --well: #eef0f7;
+  --popover: #ffffff;
+  --popover-foreground: #141a2e;
+  --primary: #3b3fc4;
+  --primary-foreground: #ffffff;
+  --secondary: #eceefb;
+  --secondary-foreground: #23285a;
+  --muted: #f0f2f8;
+  --muted-foreground: #565d75;
+  --accent: #0b7a70;
+  --accent-foreground: #ffffff;
+  --destructive: #c42b3c;
+  --destructive-foreground: #ffffff;
+  --ok-bg: #e6f6ef;
+  --ok-ink: #146142;
+  --warn-bg: #fdf3e1;
+  --warn-ink: #8a5300;
+  --border: #e3e6f0;
+  --input: #a9b0c4;
+  --ring: #3b3fc4;
+
+  --radius-card: 18px;
+  --radius-control: 11px;
+  --shadow-ambient: 0 1px 2px rgba(20, 26, 46, 0.04), 0 10px 28px -18px rgba(20, 26, 46, 0.18);
+  --shadow-raised: 0 14px 36px -18px rgba(20, 26, 46, 0.24), 0 3px 10px rgba(20, 26, 46, 0.05);
+  --shadow-overlay: 0 28px 80px -30px rgba(20, 26, 46, 0.42);
+
+  --specular-rim: #c7cbff;
+  --specular-base: #5a5fe0;
+  --specular-edge: rgba(255, 255, 255, 0.85);
+  --specular-sheen: rgba(199, 203, 255, 0.35);
+  --specular-glow: rgba(59, 63, 196, 0.16);
+
+  font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  background: var(--background);
+}
+
+:root[data-console="platform"] body,
+:root[data-console="platform"] .rf-app-shell {
+  background: var(--background);
+}
+
+/* Hero header: deep ink surface with soft indigo/teal light. */
+.rf-admin-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(91, 96, 240, 0.55) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, rgba(11, 122, 112, 0.45) 0%, transparent 60%),
+    linear-gradient(135deg, #141a2e 0%, #1d2447 100%);
+  color: #f5f6ff;
+  box-shadow: var(--shadow-raised);
+}
+
+.rf-admin-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
+}
+
+.rf-admin-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.rf-admin-hero__eyebrow {
+  color: #8ff0e3;
+}
+
+.rf-admin-hero__muted {
+  color: rgba(228, 231, 255, 0.78);
+}
+
+.rf-admin-hero__chip {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef0ff;
+}
+
+/* Unlayered rules intentionally win over Tailwind's layered button utilities. */
+.rf-admin-hero__action {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.rf-admin-hero__action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.rf-admin-hero__action--danger:hover:not(:disabled) {
+  border-color: rgba(255, 140, 150, 0.6);
+  background: rgba(196, 43, 60, 0.28);
+}
+
+/* Cards: tighter titles and a gentle lift on KPI tiles. */
+:root[data-console="platform"] [data-slot="card-title"] {
+  letter-spacing: -0.01em;
+}
+
+.rf-admin-metric {
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.rf-admin-metric:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-admin-metric,
+  .rf-admin-metric:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Platform Console top header (AppHeader, /platform route only).             */
+/* Aurora backdrop, animated light rail, glowing brand mark and live badge.    */
+/* -------------------------------------------------------------------------- */
+
+.rf-app-header--minimal.rf-app-header--console {
+  overflow: hidden;
+  border-bottom-color: transparent;
+  background: linear-gradient(120deg, #0b0f22 0%, #141a3a 48%, #0c1a24 100%);
+  box-shadow:
+    0 18px 40px -26px rgba(59, 63, 196, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: #f3f4ff;
+}
+
+/* Animated light rail on the bottom edge. */
+.rf-app-header--console::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #5b60f0 20%, #2dd4bf 50%, #a78bfa 80%, transparent);
+  background-size: 200% 100%;
+  animation: rf-console-rail 6s linear infinite;
+  opacity: 0.9;
+}
+
+.rf-console-header__aurora {
+  position: absolute;
+  inset: -60% -10%;
+  pointer-events: none;
+  background:
+    radial-gradient(28% 60% at 18% 50%, rgba(91, 96, 240, 0.45), transparent 70%),
+    radial-gradient(24% 70% at 55% 40%, rgba(45, 212, 191, 0.28), transparent 70%),
+    radial-gradient(26% 60% at 88% 60%, rgba(167, 139, 250, 0.35), transparent 70%);
+  filter: blur(18px);
+  animation: rf-console-aurora 16s ease-in-out infinite alternate;
+}
+
+.rf-app-header--console .rf-console-header__mark {
+  position: relative;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(135deg, #5b60f0, #2dd4bf);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px -6px rgba(91, 96, 240, 0.8);
+}
+
+.rf-app-header--console .rf-console-header__mark::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: 14px;
+  background: conic-gradient(from 0deg, #5b60f0, #2dd4bf, #a78bfa, #5b60f0);
+  filter: blur(6px);
+  opacity: 0.7;
+  animation: rf-console-spin 8s linear infinite;
+}
+
+.rf-console-header__badge {
+  align-items: center;
+  gap: 0.45rem;
+  margin-inline-start: 0.35rem;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(8px);
+  color: #dfe2ff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.rf-console-header__pulse {
+  position: relative;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #2dd4bf;
+  box-shadow: 0 0 10px #2dd4bf;
+}
+
+.rf-console-header__pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #2dd4bf;
+  animation: rf-console-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.rf-app-header--console a[aria-current="page"] {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.rf-app-header--console .rf-language-toggle--dark {
+  border-color: rgba(199, 203, 255, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef0ff;
+}
+
+@keyframes rf-console-rail {
+  to { background-position: -200% 0; }
+}
+
+@keyframes rf-console-aurora {
+  0% { transform: translateX(-6%) scale(1); }
+  100% { transform: translateX(6%) scale(1.08); }
+}
+
+@keyframes rf-console-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes rf-console-ping {
+  75%, 100% { transform: scale(2.4); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-app-header--console::after,
+  .rf-console-header__aurora,
+  .rf-app-header--console .rf-console-header__mark::before,
+  .rf-console-header__pulse::after {
+    animation: none;
+  }
+}

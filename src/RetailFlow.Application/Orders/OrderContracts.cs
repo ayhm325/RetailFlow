@@ -170,7 +170,7 @@ public sealed class OrderPreconditionException : Exception
     }
 }
 
-public sealed class OrderIdempotencyPayloadMismatchException : Exception
+public sealed class OrderIdempotencyPayloadMismatchException : IdempotencyPayloadMismatchException
 {
     public OrderIdempotencyPayloadMismatchException(string message)
         : base(message)

@@ -19,22 +19,22 @@
   border-radius: calc(var(--radius-card) + 8px);
   border: 1px solid var(--border);
   background-color: var(--card);
-  box-shadow: var(--shadow-ambient);
+  box-shadow: var(--shadow-raised);
   overflow: hidden;
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
 
-/* Sliding Dark Espresso Welcome Panel Background */
+/* Sliding Console Ink Welcome Panel Background */
 .rf-auth-card-bg {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
   width: 50%;
   background:
-    radial-gradient(circle at 20% 20%, rgba(178, 116, 76, 0.24), transparent 55%),
-    radial-gradient(circle at 80% 85%, rgba(138, 36, 50, 0.22), transparent 60%),
-    var(--sidebar-bg);
+    radial-gradient(120% 140% at 100% 0%, rgba(91, 96, 240, 0.55) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, rgba(11, 122, 112, 0.45) 0%, transparent 60%),
+    linear-gradient(135deg, #141a2e 0%, #1d2447 100%);
   z-index: 1;
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
@@ -140,7 +140,7 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--specular-rim);
+  color: #8ff0e3;
 }
 
 .rf-auth-hero-title {
@@ -148,14 +148,14 @@
   font-size: 1.75rem;
   line-height: 1.25;
   font-weight: 700;
-  color: var(--sidebar-fg);
+  color: #f5f6ff;
 }
 
 .rf-auth-hero-copy {
   margin: 0;
   font-size: 0.9375rem;
   line-height: 1.6;
-  color: var(--sidebar-muted);
+  color: rgba(228, 231, 255, 0.78);
 }
 
 /* Mobile Responsive Vertical Layout */
@@ -175,8 +175,9 @@
     grid-row: 1 !important;
     padding: 24px 20px;
     background:
-      radial-gradient(circle at 20% 20%, rgba(178, 116, 76, 0.24), transparent 55%),
-      var(--sidebar-bg);
+      radial-gradient(120% 140% at 100% 0%, rgba(91, 96, 240, 0.55) 0%, transparent 55%),
+      radial-gradient(90% 120% at 0% 100%, rgba(11, 122, 112, 0.45) 0%, transparent 60%),
+      linear-gradient(135deg, #141a2e 0%, #1d2447 100%);
   }
 
   .rf-auth-form {

@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 
 using RetailFlow.Api.Auth;
 using RetailFlow.Application.Catalog;
+using RetailFlow.Application.Common;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
@@ -124,6 +125,19 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 "Idempotency Key Payload Mismatch",
                 exception.Message,
                 "order_retry_payload_mismatch",
+                traceId,
+                isWarning: true);
+        }
+
+        if (exception is IdempotencyPayloadMismatchException)
+        {
+            return await WriteProblemDetailsAsync(
+                httpContext,
+                exception,
+                StatusCodes.Status422UnprocessableEntity,
+                "Idempotency Key Payload Mismatch",
+                exception.Message,
+                "idempotency_payload_mismatch",
                 traceId,
                 isWarning: true);
         }

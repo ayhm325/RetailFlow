@@ -841,11 +841,14 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
 
         ifMatch.EnsureMatches(inventory.RowVersion, "inventory item");
 
-        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+        await using var transaction = _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
             _dbContext,
             storeId,
-            productId,
-            null,
+            [(productId, (Guid?)null)],
             _timeProvider.GetUtcNow(),
             cancellationToken);
 
@@ -876,6 +879,11 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 ex);
         }
 
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return EncodeRowVersion(inventory.RowVersion);
     }
 
@@ -903,11 +911,14 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
 
         ifMatch.EnsureMatches(inventory.RowVersion, "variant inventory item");
 
-        await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+        await using var transaction = _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
             _dbContext,
             storeId,
-            productId,
-            variantId,
+            [(productId, (Guid?)variantId)],
             _timeProvider.GetUtcNow(),
             cancellationToken);
 
@@ -938,6 +949,11 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 productId,
                 nameof(SetVariantInventoryOnHandAsync),
                 ex);
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
         }
 
         return EncodeRowVersion(inventory.RowVersion);
@@ -1014,6 +1030,8 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                     throw new StoreOperationException("Variant inventory exceeds the supported simple-product quantity.");
                 }
                 await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+                await AcquireProductInventoryLocksAsync(storeId, product, cancellationToken);
+
                 foreach (var v in product.Variants)
                 {
                     if (v.InventoryItem is not null) _dbContext.InventoryItems.Remove(v.InventoryItem);
@@ -1177,6 +1195,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         }
 
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await AcquireProductInventoryLocksAsync(storeId, product, cancellationToken);
 
         // Remove deleted variants first
         foreach (var rem in variantsToRemove)
@@ -1425,6 +1444,27 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         _dbContext.ProductImages.Remove(image);
         await _dbContext.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    private Task AcquireProductInventoryLocksAsync(
+        Guid storeId,
+        Product product,
+        CancellationToken cancellationToken)
+    {
+        var targets = product.InventoryItems
+            .Select(item => (item.ProductId, item.VariantId))
+            .Concat(product.Variants
+                .Where(variant => variant.InventoryItem is not null)
+                .Select(variant => (variant.InventoryItem!.ProductId, variant.InventoryItem.VariantId)))
+            .Distinct()
+            .ToArray();
+
+        return InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
+            _dbContext,
+            storeId,
+            targets,
+            _timeProvider.GetUtcNow(),
+            cancellationToken);
     }
 
     private async Task EnsureParentCategoryAllowedAsync(Guid storeId, Guid? parentCategoryId, Guid? currentCategoryId, CancellationToken cancellationToken)

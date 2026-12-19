@@ -27,7 +27,7 @@ Implement **Per-Item Count Lock + Frozen Book Quantity + Live Inventory Reconcil
 1. **BeginLineCount:** Acquires an exclusive, short-lived server lease (15 minutes, renewable) on `(StoreId, ProductId, VariantId)`, recovers expired leases automatically, captures live `ObservedOnHand`, `ObservedReserved`, `ObservedRowVersion`, and server `CountObservedAtUtc`, and blocks all `OnHand`/`Reserved` mutations for that item until submitted, cancelled, or expired.
 2. **SubmitLineCount:** Verifies lease ownership, non-expiration, and `InventoryItem.RowVersion == ObservedRowVersion`, records `CountedOnHand`, computes `VarianceAtCount = CountedOnHand - ObservedOnHand`, requires a `VarianceReasonCode` for non-zero variances, and releases the lease transactionally.
 3. **Reconcile:** Applies approved `varianceDelta` to `CurrentLiveOnHand` (`CurrentLiveOnHand + ApprovedVariance`), preserving post-submission movements while enforcing `OnHand >= Reserved` and `InventoryItem.RowVersion`. Rejecting or leaving lines uncounted transitions the session to `CompletedWithExceptions` (requires rejection notes).
-4. **Mutation Path Enforcement:** Every `InventoryItem` mutation path (`CheckoutService`, `OrderService`, `CustomerReturnService`, `MerchantCatalogService`) checks `InventoryCountLockGuard.EnsureNoActiveCountLockAsync` inside its transaction.
+4. **Mutation Path Enforcement:** Every `InventoryItem` mutation path (`CheckoutService`, `OrderService`, `CustomerReturnService`, `MerchantCatalogService`) first acquires the same transaction-owned SQL Server application lock for `(StoreId, ProductId, VariantId)`, then checks the active count lease, and holds the lock through its write/commit. Stock-count lease transitions (`BeginLineCount`, `RenewLineCount`, `SubmitLineCount`, `CancelLineCount`, session cancellation, and reconciliation) acquire that same lock before changing lease or inventory state. Multi-item operations acquire locks in deterministic product/variant order.
 5. **Coverage & Batching:** `MaxPerSession = 200` is retained with `TotalEligibleItems`, `IncludedItems`, `ExcludedItems` coverage metadata and stable cursor-based batching (`AfterInventoryItemId`).
 
 ## Consequences & Risks
@@ -38,8 +38,8 @@ Implement **Per-Item Count Lock + Frozen Book Quantity + Live Inventory Reconcil
   - Existing legacy lines created prior to this migration without `ObservedOnHand` fall back to `SnapshotOnHand` only if migrated legacy data exists; new counts require `BeginLineCount`.
 
 ## Evidence & Verification
-- `CODE:` `StockCountSession.cs`, `StockCountService.cs`, `InventoryCountLockGuard.cs`, `CheckoutService.cs`, `OrderService.cs`, `CustomerReturnService.cs`, `MerchantCatalogService.cs`, `MerchantEndpoints.cs`, `MerchantStockCountsSection.tsx`.
-- `TEST:` `RetailFlow.Domain.UnitTests`, `ReturnsAndStockCountSqlAndSecurityTests.cs`.
+- `CODE:` `StockCountSession.cs`, `StockCountService.cs`, `InventoryCountLockGuard.cs`, `CheckoutService.cs`, `OrderService.cs`, `CustomerReturnService.cs`, `MerchantCatalogService.cs`, `MerchantEndpoints.cs`, `MerchantStockCountsSection.tsx`. SQL Server serialization uses transaction-owned `sp_getapplock` resources scoped to the tenant and item; lock timeouts fail closed.
+- `TEST:` `RetailFlow.Domain.UnitTests`, `ReturnsAndStockCountSqlAndSecurityTests.cs` (including concurrent begin-count and mutation-vs-count-lock regressions). These SQL tests must pass in CI before the change is accepted.
 - `STANDARD:`
   - Microsoft Dynamics 365 — Lock Items During Count: https://learn.microsoft.com/en-us/dynamics365/supply-chain/inventory/tasks/define-inventory-counting-processes
   - SAP S/4HANA — Freeze Book Inventory Balance: https://help.sap.com/docs/SAP_S4HANA_ON-PREMI-SE/91b21005dded4984bcccf4a69ae1300c/4561bd534f22b44ce10000000a174cb4.html

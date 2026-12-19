@@ -101,6 +101,20 @@ public sealed class CustomerSavedProductService : ICustomerSavedProductService
 
         if (validProductIds.Count > 0)
         {
+            // The quota is an aggregate invariant. A unique row index prevents duplicate product
+            // rows, but it cannot prevent two requests from independently consuming the same final slot.
+            await using var transaction = _dbContext.Database.IsRelational()
+                ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+                : null;
+
+            if (transaction is not null)
+            {
+                await AcquireCustomerSavedProductsLockAsync(
+                    store.StoreId,
+                    customerId,
+                    cancellationToken);
+            }
+
             var existingIds = await _dbContext.CustomerSavedProducts
                 .Where(x => x.StoreId == store.StoreId && x.CustomerId == customerId)
                 .Select(x => x.ProductId)
@@ -120,6 +134,11 @@ public sealed class CustomerSavedProductService : ICustomerSavedProductService
             {
                 _dbContext.CustomerSavedProducts.AddRange(toAdd);
                 await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
             }
         }
 
@@ -151,38 +170,46 @@ public sealed class CustomerSavedProductService : ICustomerSavedProductService
             .ExecuteDeleteAsync(cancellationToken);
     }
 
+    private async Task AcquireCustomerSavedProductsLockAsync(
+        Guid storeId,
+        Guid customerId,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(
+                _dbContext.Database.ProviderName,
+                "Microsoft.EntityFrameworkCore.SqlServer",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Customer saved-product quota locking requires an active transaction.");
+        }
+
+        var resource = $"RetailFlow:CustomerSavedProducts:{storeId:N}:{customerId:N}";
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @lockResult int;
+            EXEC @lockResult = sys.sp_getapplock
+                @Resource = {resource},
+                @LockMode = N'Exclusive',
+                @LockOwner = N'Transaction',
+                @LockTimeout = 15000,
+                @DbPrincipal = N'public';
+            IF @lockResult < 0
+                THROW 51026, 'Unable to acquire the customer saved-product quota lock.', 1;
+            """, cancellationToken);
+    }
+
     private async Task<Guid[]> LoadVisibleCategoryIdsAsync(Guid storeId, CancellationToken cancellationToken)
     {
         var categories = await _dbContext.Categories.AsNoTracking()
             .Where(c => c.StoreId == storeId)
-            .Select(c => new { c.Id, c.ParentCategoryId, c.IsActive })
+            .Select(c => new CategoryHierarchyNode(c.Id, c.ParentCategoryId, c.IsActive))
             .ToListAsync(cancellationToken);
 
-        var byId = categories.ToDictionary(c => c.Id);
-        var visible = new List<Guid>(categories.Count);
-        foreach (var category in categories)
-        {
-            var current = category;
-            var isVisible = true;
-            var depth = 0;
-            while (current is not null && depth++ < 32)
-            {
-                if (!current.IsActive)
-                {
-                    isVisible = false;
-                    break;
-                }
-                if (!current.ParentCategoryId.HasValue) break;
-                current = byId.TryGetValue(current.ParentCategoryId.Value, out var parent) ? parent : null;
-                if (current is null)
-                {
-                    isVisible = false;
-                    break;
-                }
-            }
-            if (isVisible) visible.Add(category.Id);
-        }
-
-        return visible.ToArray();
+        // Use the same tenant-scoped active-ancestor and cycle rules as the public catalog.
+        return CategoryHierarchyResolver.ResolveVisibleCategoryIds(categories).ToArray();
     }
 }

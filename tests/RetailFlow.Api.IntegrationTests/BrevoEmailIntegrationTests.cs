@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -148,6 +149,40 @@ public sealed class BrevoEmailIntegrationTests : IClassFixture<CatalogSqlTestFix
         Assert.Equal(activeEmail, jsonDoc.RootElement.GetProperty("to")[0].GetProperty("email").GetString());
         var tags = jsonDoc.RootElement.GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToArray();
         Assert.Contains("retailflow", tags);
+    }
+
+    [Fact]
+    public async Task EmailSuppressionStore_PropagatesNonDuplicatePersistenceFailures()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment(Environments.Development);
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["RETAILFLOW_CONNECTION"] = _fixture.ConnectionString,
+                        ["ConnectionStrings:RetailFlow"] = _fixture.ConnectionString
+                    });
+                });
+            });
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var suppressionStore = scope.ServiceProvider.GetRequiredService<IEmailSuppressionStore>();
+
+        // EventType is persisted in nvarchar(32). A truncation error is not an idempotent
+        // duplicate-key race and must not be swallowed/acknowledged as a successful webhook.
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            suppressionStore.RecordSuppressionAsync(
+                $"invalid-event-{suffix}@example.com",
+                new string('x', 33),
+                "message-id",
+                "invalid event type",
+                CancellationToken.None));
+
+        Assert.False(await suppressionStore.IsSuppressedAsync($"invalid-event-{suffix}@example.com"));
     }
 
     [Fact]

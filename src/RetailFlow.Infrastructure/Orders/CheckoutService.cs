@@ -198,6 +198,7 @@ public sealed class CheckoutService : ICheckoutService
 
             var orderId = Guid.NewGuid();
             var orderItems = new List<OrderItem>(cart.Items.Count);
+            var inventoryTargets = new List<(Guid ProductId, Guid? VariantId)>(cart.Items.Count);
             foreach (var cartItem in cart.Items)
             {
                 if (!products.TryGetValue(cartItem.ProductId, out var product) ||
@@ -253,13 +254,7 @@ public sealed class CheckoutService : ICheckoutService
                     skuSnapshot = product.Sku;
                 }
 
-                await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
-                    _dbContext,
-                    storeId,
-                    product.Id,
-                    targetInventory.VariantId,
-                    _timeProvider.GetUtcNow(),
-                    cancellationToken);
+                inventoryTargets.Add((product.Id, targetInventory.VariantId));
 
                 try
                 {
@@ -355,6 +350,13 @@ public sealed class CheckoutService : ICheckoutService
             Exception? primaryTxException = null;
             try
             {
+                await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
+                    _dbContext,
+                    storeId,
+                    inventoryTargets,
+                    _timeProvider.GetUtcNow(),
+                    cancellationToken);
+
                 // Persist Cart parent mutation first so SQL Server acquires the Cart U/X lock and advances RowVersion
                 // before Order insertion and CartItem deletion.
                 cart.Touch(_timeProvider.GetUtcNow());

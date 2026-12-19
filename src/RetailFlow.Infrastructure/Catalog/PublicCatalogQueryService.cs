@@ -56,30 +56,65 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             .Select(group => new { CategoryId = group.Key, Count = group.Count() })
             .ToDictionaryAsync(item => item.CategoryId, item => item.Count, cancellationToken);
 
-        var children = categories.Where(category => category.ParentCategoryId.HasValue)
-            .GroupBy(category => category.ParentCategoryId!.Value)
-            .ToDictionary(group => group.Key, group => group.Select(category => category.Id).ToArray());
-        var aggregateCounts = new Dictionary<Guid, int>();
-        int CountTree(Guid categoryId, HashSet<Guid> path)
-        {
-            if (aggregateCounts.TryGetValue(categoryId, out var cached)) return cached;
-            if (!path.Add(categoryId)) return directCounts.GetValueOrDefault(categoryId);
-            var count = directCounts.GetValueOrDefault(categoryId);
-            if (children.TryGetValue(categoryId, out var childIds))
-                foreach (var childId in childIds) count += CountTree(childId, path);
-            path.Remove(categoryId);
-            aggregateCounts[categoryId] = count;
-            return count;
-        }
+        var aggregateCounts = CalculateCategorySubtreeCounts(categories, directCounts);
 
         var items = categories
             .OrderBy(category => category.SortOrder).ThenBy(category => category.Name).ThenBy(category => category.Id)
             .Select(category => new CatalogCategoryDto(
                 category.Id, category.Name, category.Slug, category.SortOrder, category.ParentCategoryId,
-                category.Description, category.ImageUrl, CountTree(category.Id, new HashSet<Guid>()),
+                category.Description, category.ImageUrl, aggregateCounts.GetValueOrDefault(category.Id),
                 category.NameAr, category.IconKey))
             .ToList();
         return new CatalogCategoriesResponse(store.StoreName, store.StoreSlug, items);
+    }
+
+    internal static Dictionary<Guid, int> CalculateCategorySubtreeCounts(
+        IReadOnlyList<CategoryNode> categories,
+        IReadOnlyDictionary<Guid, int> directCounts)
+    {
+        var childrenByParent = categories
+            .Where(category => category.ParentCategoryId.HasValue)
+            .GroupBy(category => category.ParentCategoryId!.Value)
+            .ToDictionary(group => group.Key, group => group.Select(category => category.Id).ToArray());
+
+        var aggregateCounts = new Dictionary<Guid, int>(categories.Count);
+        var pending = new Stack<(Guid CategoryId, bool Expanded)>();
+
+        foreach (var root in categories.Where(category => !category.ParentCategoryId.HasValue))
+        {
+            pending.Push((root.Id, false));
+        }
+
+        // Iterative post-order traversal avoids recursive stack growth for deep category trees.
+        while (pending.TryPop(out var current))
+        {
+            if (!current.Expanded)
+            {
+                pending.Push((current.CategoryId, true));
+                if (childrenByParent.TryGetValue(current.CategoryId, out var childIds))
+                {
+                    for (var index = childIds.Length - 1; index >= 0; index--)
+                    {
+                        pending.Push((childIds[index], false));
+                    }
+                }
+
+                continue;
+            }
+
+            var count = directCounts.GetValueOrDefault(current.CategoryId);
+            if (childrenByParent.TryGetValue(current.CategoryId, out var children))
+            {
+                foreach (var childId in children)
+                {
+                    count += aggregateCounts[childId];
+                }
+            }
+
+            aggregateCounts[current.CategoryId] = count;
+        }
+
+        return aggregateCounts;
     }
 
     public async Task<IReadOnlyList<StoreBrandDto>> GetBrandsAsync(StoreRequestContext store, CancellationToken cancellationToken)
@@ -424,28 +459,24 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
             .Select(category => new CategoryNode(category.Id, category.Name, category.Slug, category.SortOrder,
                 category.ParentCategoryId, category.Description, category.ImageUrl, category.NameAr, category.IconKey, category.IsActive))
             .ToListAsync(cancellationToken);
-        var byId = all.ToDictionary(category => category.Id);
-        var visible = new List<CategoryNode>();
-        foreach (var category in all.Where(category => category.IsActive))
-        {
-            var cursor = category;
-            var visited = new HashSet<Guid>();
-            var valid = true;
-            while (cursor.ParentCategoryId.HasValue)
-            {
-                if (!visited.Add(cursor.Id) || !byId.TryGetValue(cursor.ParentCategoryId.Value, out var parent) || !parent.IsActive)
-                {
-                    valid = false;
-                    break;
-                }
-                cursor = parent;
-            }
-            if (valid && visited.Add(cursor.Id)) visible.Add(category);
-        }
-        return visible;
+
+        return ResolveVisibleCategoryNodes(all);
     }
 
-    private sealed record CategoryNode(Guid Id, string Name, string Slug, int SortOrder,
+    // Resolve each category's ancestor chain once. Memoization avoids re-walking shared
+    // ancestors for every descendant (expected O(N) work instead of O(N * depth)).
+    internal static List<CategoryNode> ResolveVisibleCategoryNodes(IReadOnlyList<CategoryNode> all)
+    {
+        var visibleIds = CategoryHierarchyResolver.ResolveVisibleCategoryIds(
+            all.Select(category => new CategoryHierarchyNode(
+                category.Id,
+                category.ParentCategoryId,
+                category.IsActive)).ToArray());
+
+        return all.Where(category => visibleIds.Contains(category.Id)).ToList();
+    }
+
+    internal sealed record CategoryNode(Guid Id, string Name, string Slug, int SortOrder,
         Guid? ParentCategoryId, string? Description, string? ImageUrl, string? NameAr, string? IconKey, bool IsActive);
 
     private async Task<IReadOnlyList<CatalogFacetValueDto>> GetSpecificationFacetsAsync(

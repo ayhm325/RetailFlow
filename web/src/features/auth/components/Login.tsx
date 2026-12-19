@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 import { MerchantMfaFlow } from './MerchantMfaFlow';
 import './Login.css';
 
@@ -75,6 +76,7 @@ export function Login({
   onNavigate,
 }: LoginProps) {
   const { isAr } = useAppPreferences();
+  usePlatformConsoleTheme();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -318,7 +320,7 @@ export function Login({
           <Button
             type="button"
             variant="ghost"
-            className="border border-[var(--sidebar-border)] text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]"
+            className="rf-admin-hero__action border"
             onClick={() => switchMode('register')}
           >
             {isAr ? 'إنشاء حساب جديد' : 'Create an account'}
@@ -345,7 +347,7 @@ export function Login({
           <Button
             type="button"
             variant="ghost"
-            className="border border-[var(--sidebar-border)] text-[var(--sidebar-fg)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-active-fg)]"
+            className="rf-admin-hero__action border"
             onClick={() => switchMode('login')}
           >
             {isAr ? 'لدي حساب بالفعل' : 'Already have an account'}

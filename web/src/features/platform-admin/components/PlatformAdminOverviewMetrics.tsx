@@ -41,7 +41,7 @@ export function PlatformAdminOverviewMetrics({
       <section aria-label={isAr ? 'ملخص المنصة' : 'Platform Overview'}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {Array.from({ length: 8 }).map((_, index) => (
-            <Skeleton key={index} className="h-20 w-full rounded-3xl" />
+            <Skeleton key={index} className="h-[5.5rem] w-full rounded-[var(--radius-card)]" />
           ))}
         </div>
       </section>
@@ -109,19 +109,19 @@ export function PlatformAdminOverviewMetrics({
         {metrics.map(metric => {
           const Icon = metric.icon;
           return (
-            <Card key={metric.key} interactive className="rounded-3xl border-border/80">
+            <Card key={metric.key} className="rf-admin-metric rounded-[var(--radius-card)]">
               <CardContent className="flex items-center justify-between gap-3 p-4">
                 <div className="min-w-0 space-y-0.5">
                   <p className="truncate text-xs font-medium text-muted-foreground">{metric.label}</p>
-                  <p className={`text-2xl font-bold tracking-tight tabular-nums ${metric.valueClassName ?? 'text-foreground'}`}>
+                  <p className={`text-[1.75rem] leading-tight font-bold tracking-tight tabular-nums ${metric.valueClassName ?? 'text-foreground'}`}>
                     {formatNumber(overview[metric.key] as number, locale)}
                   </p>
                 </div>
                 <span
-                  className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${metric.iconTone}`}
+                  className={`inline-flex size-11 shrink-0 items-center justify-center rounded-2xl ${metric.iconTone}`}
                   aria-hidden="true"
                 >
-                  <Icon className="size-4" />
+                  <Icon className="size-5" />
                 </span>
               </CardContent>
             </Card>

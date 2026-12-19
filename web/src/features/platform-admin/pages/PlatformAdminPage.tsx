@@ -26,6 +26,7 @@ import { PlatformAdminStoreDetailsCard } from '../components/PlatformAdminStoreD
 import { PlatformAdminStoreDirectoryCard } from '../components/PlatformAdminStoreDirectoryCard';
 import { PlatformAdminStoreInvitationsCard } from '../components/PlatformAdminStoreInvitationsCard';
 import { getPlatformStoreLifecycleCapabilities } from '../view-models/platform-admin.view-model';
+import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 
 export function PlatformAdminPage() {
   const { isAr, locale } = useAppPreferences();
@@ -83,6 +84,8 @@ export function PlatformAdminPage() {
   const [copiedId, setCopiedId] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | string | null>(null);
+
+  usePlatformConsoleTheme();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -514,26 +517,22 @@ export function PlatformAdminPage() {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <header className="relative overflow-hidden rounded-[var(--radius-card)] border border-border bg-card p-5 shadow-[var(--shadow-ambient)] sm:p-6">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-accent to-primary/60"
-        />
+      <header className="rf-admin-hero p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold tracking-wider text-accent uppercase">
+              <span className="rf-admin-hero__eyebrow text-[11px] font-semibold tracking-wider uppercase">
                 {isAr ? 'حوكمة المنصة' : 'Platform Governance'}
               </span>
-              <span className="text-border" aria-hidden="true">•</span>
-              <Badge variant="outline" className="bg-well/60 font-mono text-[11px]">
+              <span className="rf-admin-hero__muted" aria-hidden="true">•</span>
+              <Badge variant="outline" className="rf-admin-hero__chip font-mono text-[11px]">
                 <bdi dir="ltr">{admin.email}</bdi>
               </Badge>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
               {isAr ? 'وحدة تحكم إدارة المنصة' : 'Platform Admin Console'}
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="rf-admin-hero__muted text-sm">
               {isAr
                 ? 'إدارة المتاجر، مراجعة دورة الاعتماد، ودعوة ملاك المتاجر بأمان.'
                 : 'Manage stores, lifecycle approvals, and secure Merchant Owner invitations.'}
@@ -544,7 +543,7 @@ export function PlatformAdminPage() {
               type="button"
               variant="outline"
               size="sm"
-              className="bg-card"
+              className="rf-admin-hero__action"
               onClick={() => void refreshAll()}
               disabled={overviewLoading || storesLoading}
             >
@@ -554,7 +553,7 @@ export function PlatformAdminPage() {
             <Button
               variant="outline"
               size="sm"
-              className="bg-card hover:border-destructive/40 hover:text-destructive"
+              className="rf-admin-hero__action rf-admin-hero__action--danger"
               onClick={() => platformApi.logout().then(() => setAdmin(null))}
             >
               {isAr ? 'تسجيل الخروج' : 'Sign Out'}

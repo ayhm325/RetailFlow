@@ -80,6 +80,16 @@ export default defineConfig(({ command, isPreview }) => ({
     },
   },
 
+  build: {
+    // Keep font assets as separate files so strict CSP (`font-src 'self'`) never
+    // rejects small inlined `@fontsource` subsets as `data:` URIs.
+    assetsInlineLimit(filePath) {
+      if (/\.(woff2?|ttf|otf|eot)(\?.*)?$/i.test(filePath)) {
+        return false;
+      }
+    },
+  },
+
   server: {
     host: "127.0.0.1",
     port: 5173,

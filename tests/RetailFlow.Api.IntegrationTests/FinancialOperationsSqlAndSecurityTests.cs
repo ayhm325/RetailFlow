@@ -67,7 +67,28 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
             await using var db = _fixture.CreateDbContext();
             var svc = new FinancialOperationsService(db, new FixedTimeProvider(now));
 
-            // 1. Idempotent corrective adjustment (-5 JOD partial shortage)
+            // Two independent requests with the same key and payload must converge to one ledger entry.
+            async Task<CodLedgerEntryDto> RecordConcurrentAdjustmentAsync()
+            {
+                await using var concurrentDb = _fixture.CreateDbContext();
+                var concurrentService = new FinancialOperationsService(concurrentDb, new FixedTimeProvider(now));
+                return await concurrentService.RecordAdjustmentAsync(
+                    storeA.Id,
+                    actorId,
+                    new RecordCodAdjustmentCommand(
+                        orderAId,
+                        null,
+                        CodLedgerEntryType.Adjustment,
+                        -5m,
+                        "Carrier short remittance",
+                        $"adj-{suffix}"));
+            }
+
+            var concurrentAdjustments = await Task.WhenAll(
+                RecordConcurrentAdjustmentAsync(),
+                RecordConcurrentAdjustmentAsync());
+            Assert.Equal(concurrentAdjustments[0].Id, concurrentAdjustments[1].Id);
+
             var adj1 = await svc.RecordAdjustmentAsync(
                 storeA.Id,
                 actorId,
@@ -77,6 +98,19 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
                 actorId,
                 new RecordCodAdjustmentCommand(orderAId, null, CodLedgerEntryType.Adjustment, -5m, "Carrier short remittance", $"adj-{suffix}"));
             Assert.Equal(adj1.Id, adj2.Id);
+            Assert.Equal(concurrentAdjustments[0].Id, adj1.Id);
+
+            await Assert.ThrowsAsync<IdempotencyPayloadMismatchException>(() =>
+                svc.RecordAdjustmentAsync(
+                    storeA.Id,
+                    actorId,
+                    new RecordCodAdjustmentCommand(
+                        orderAId,
+                        null,
+                        CodLedgerEntryType.Adjustment,
+                        -4m,
+                        "Carrier short remittance",
+                        $"adj-{suffix}")));
 
             // StoreB sees zero
             var ovB = await svc.GetOverviewAsync(storeB.Id);
@@ -250,6 +284,91 @@ public sealed class FinancialOperationsSqlAndSecurityTests : IClassFixture<Catal
         finally
         {
             await CleanupAsync([storeA.Id, storeB.Id], [ownerId]);
+        }
+    }
+
+    [Fact]
+    public async Task Sql_Concurrent_CashSession_Opens_AllocateEachLedgerEntryExactlyOnce()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 19, 9, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Concurrent Cash Store", $"cash-concurrent-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var actorId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var entryId = Guid.NewGuid();
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                await seedDb.SaveChangesAsync();
+
+                await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {"RF-CASH-CONCURRENT-" + suffix}, {1}, {(int)OrderStatus.Completed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {35m}, {0m}, {35m}, {now}, {now.AddHours(1)}, {"+962790000305"});
+                    """);
+
+                seedDb.CodCollectionLedgerEntries.Add(CodCollectionLedgerEntry.CreateCollection(
+                    entryId,
+                    store.Id,
+                    orderId,
+                    35m,
+                    35m,
+                    "JOD",
+                    $"COD-CASH-CONCURRENT-{suffix}",
+                    actorId,
+                    now,
+                    $"collect:{orderId:N}"));
+                await seedDb.SaveChangesAsync();
+            }
+
+            async Task<CashReconciliationSessionDto?> TryOpenAsync(string reference)
+            {
+                await using var db = _fixture.CreateDbContext();
+                var service = new FinancialOperationsService(db, new FixedTimeProvider(now));
+                try
+                {
+                    return await service.OpenSessionAsync(
+                        store.Id,
+                        actorId,
+                        new OpenCashSessionCommand(reference, null));
+                }
+                catch (InvalidOperationException ex) when (
+                    ex.Message.Contains("No unsettled COD ledger entries", StringComparison.Ordinal))
+                {
+                    return null;
+                }
+            }
+
+            var results = await Task.WhenAll(
+                TryOpenAsync($"CS-A-{suffix}"),
+                TryOpenAsync($"CS-B-{suffix}"));
+
+            var created = Assert.Single(results, result => result is not null);
+            Assert.Equal(1, created!.AttachedEntriesCount);
+            Assert.Equal(35m, created.ExpectedAmount);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var sessions = await verifyDb.CashReconciliationSessions
+                .AsNoTracking()
+                .Where(session => session.StoreId == store.Id)
+                .ToListAsync();
+            var attachedEntries = await verifyDb.CodCollectionLedgerEntries
+                .AsNoTracking()
+                .Where(entry => entry.StoreId == store.Id && entry.Id == entryId)
+                .ToListAsync();
+
+            Assert.Single(sessions);
+            Assert.Equal(created.Id, sessions[0].Id);
+            var attached = Assert.Single(attachedEntries);
+            Assert.Equal(created.Id, attached.CashSessionId);
+        }
+        finally
+        {
+            await CleanupAsync([store.Id], []);
         }
     }
 

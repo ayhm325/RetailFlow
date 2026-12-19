@@ -1,9 +1,9 @@
 # RetailFlow — Performance Engineering Workstream
 
 **Date:** 2026-12-18  
-**Status:** In progress — staged source-level remediations implemented; current PERF-03 CI validation is running  
-**Baseline inspected:** `main` at `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`  
-**Implementation branch:** `feature/perf-03-project-wide-performance`
+**Status:** PERF-01–PERF-12 are integrated in `main`; PERF-13 category-ancestry optimization is implemented on `perf/category-hierarchy-resolution`. `GAP-018` remains open pending representative load tests and Query Store evidence.  
+**Baseline inspected:** `main` at `d036ec79330b0a07cbc280cc43d12e107d1caba0`  
+**Implementation branch:** `feature/performance-category-hierarchy` (PERF-13)
 
 ## 1. Engineering policy
 
@@ -223,20 +223,53 @@ This bounds the product include to simple-product inventory rows instead of tran
 
 **Regression:** `MerchantProductVariantsSqlIntegrationTests` runs `CartService.GetCartAsync` through a command interceptor on SQL Server and verifies both the filtered query and the cart DTO.
 
-## 14. Additional source-level candidates — not changed without workload evidence
+## 14. PERF-13 — Memoized public category ancestry resolution
+
+**Finding:** `PublicCatalogQueryService.LoadVisibleCategoryNodesAsync` previously walked every active category's full parent chain independently. In a deep or heavily shared hierarchy, the same ancestors were re-visited for many descendants, giving expected work proportional to `N × depth` (and quadratic behavior for a long single-parent chain).
+
+**Implementation on `perf/category-hierarchy-resolution`:**
+
+- Introduce one store-scoped `CategoryHierarchyResolver` and use it for both public catalog category listing and customer saved-products visibility.
+- Resolve each category's visibility once and memoize the result by category ID with an iterative path walk.
+- Remove the saved-products service's separate hard-coded 32-level traversal limit; both read paths now apply the same active-ancestor, missing-parent, and cycle rules.
+- Replace recursive public category subtree counting with an iterative post-order traversal, avoiding call-stack growth on deep trees.
+- Keep the existing single store-scoped, no-tracking category projection query; no cache, schema change, or index was introduced.
+
+Expected visibility resolution and subtree aggregation work are O(N) average time with hash-based lookups and O(N) auxiliary memory, instead of re-walking ancestor chains per category. This is an algorithmic complexity improvement, not a measured request-latency percentage.
+
+**Regression:** `VisibleCategoryResolver_MemoizesAncestorChains_AndPreservesVisibilityRules` covers active deep chains (256 levels), inactive ancestors, missing parents, cycles, parity with the shared saved-products resolver, and iterative subtree totals.
+
+**Verification:** The original PERF-13 branch run passed all 12 RetailFlow CI jobs and Security/Supply Chain before this follow-up. The shared resolver and iterative count changes require a fresh full CI run. No timing threshold is asserted because wall-clock thresholds are environment-dependent.
+
+## 15. PERF-14 — Merchant notification inbox count aggregation
+
+**Finding:** `MerchantNotificationInboxService.GetInboxAsync` issued two separate SQL `COUNT` queries (unread and filter-specific total) before fetching the bounded page.
+
+**Implementation on `feature/performance-notification-inbox-counts`:**
+
+- Compute unread and read totals together in one grouped SQL aggregate.
+- Derive `TotalCount` from the requested filter without another database round-trip.
+- Keep the page query separate and bounded by the existing page size, deterministic `CreatedAtUtc` + `Id` ordering, store ID, and recipient user ID.
+- No schema/index/cache/API DTO changes.
+
+This reduces the inbox read path from three SQL reader round-trips to two (one aggregate and one page query). The SQL integration regression asserts the two-command contract for all, unread-only, and read-only views, including the counts and returned items.
+
+**Verification:** Pending RetailFlow CI and SQL Server integration on this branch. The query-count reduction is structurally asserted; no end-to-end latency percentage is claimed without representative load measurements.
+
+## 16. Additional source-level candidates — not changed without workload evidence
 
 These are not currently labelled as confirmed bottlenecks.
 
 | Priority | Area | Observed shape | Next evidence required |
 |---|---|---|---|
-| P1 | `PublicCatalogQueryService.GetProductsAsync` — random sort | Loads all matching product IDs before shuffling and selecting one page. | Define seed/repeatability and pagination semantics; compare bounded SQL sampling or deterministic ordering without changing the public contract. |
+| P1 | `PublicCatalogQueryService.GetProductsAsync` — seeded random sort | Implemented in PERF-09: SQL `CHECKSUM(ProductId, Seed)` ordering with a unique tie-breaker and bounded `Skip/Take`. | Measure CPU, logical reads, sort spills, and execution plans at representative catalog sizes; query count alone is insufficient. |
 | P2 | `PublicCatalogQueryService.GetFilterFacetsAsync` | Executes a fixed sequence of min/max/count/manufacturer/specification-facet queries; this is not per-row N+1. | Capture request query count, SQL plans, and facet cardinality. Combine only with bounded per-facet top-N results and equivalent semantics. |
 | P2 | Merchant inventory movement projections | Uses correlated scalar subqueries in a single SQL command. | Inspect actual plan and logical reads; do not call this N+1 without evidence of multiple round trips. |
 | P2 | `CustomerSavedProductService.LoadVisibleCategoryIdsAsync` | Materializes store category nodes and evaluates ancestry in memory. | Measure real category cardinality/depth and cycle frequency before considering recursive SQL or a safe hierarchy cache. |
-| P2 | `StockCountService` | Reconciliation previously read one inventory row per approved count line; the batch read is now implemented on PERF-03 and awaits SQL regression validation. | Validate mixed simple/variant sessions and active-lease/concurrency regressions in SQL integration. |
+| P2 | `StockCountService` | Reconciliation inventory targets are loaded in one store-scoped batch (PERF-08); response mapping retains one fixed store-wide count query. | Continue validating mixed simple/variant sessions and active-lease/concurrency regressions on SQL Server. |
 | P2 | Notification outbox race recovery | Normal path is batched; rare concurrent unique-key races retain a per-recipient retry guard. | Measure race frequency and contention before making race handling more complex. |
 
-## 15. Measurement and database tuning rules
+## 16. Measurement and database tuning rules
 
 - Use EF Core command interception/logging to observe command count and duration in controlled tests.
 - Use SQL Server Query Store for frequent/resource-intensive query identification, plan history, runtime statistics, and wait categories.
@@ -249,7 +282,7 @@ These are not currently labelled as confirmed bottlenecks.
 
 **Governance:** This workstream contributes to the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does **not** close GAP-018. Representative k6/load execution, Query Store baselines, actual execution plans, pagination-scale checks, and production-like P95/P99 latency measurements remain open until an authorized staging environment and representative dataset are available.
 
-## 16. Official references
+## 17. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projection, bounded result sets, pagination, and related-data loading.
 - Microsoft Learn — [EF Core Interceptors](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and diagnostics.

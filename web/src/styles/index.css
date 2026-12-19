@@ -13,3 +13,6 @@
 @import "./themes/nexacore/nexacore-layout.css";
 @import "./themes/nexacore/commerce-polish.css";
 @import "./themes/nexacore/white-shell-polish.css";
+
+/* Platform Admin Console - scoped to html[data-console] and .rf-app-header--console. */
+@import "./features/platform-admin-console.css";
