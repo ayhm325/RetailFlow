@@ -81,6 +81,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
     behavior: getMotionSafeScrollBehavior(),
   });
 
+  const isNexaCore = isNexaCoreStore(store, slug);
+
   const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${sort === 'random' ? randomSeed : 0}|${reloadTick}`;
   const loading = settledKey !== queryKey;
   const catalogStatus = loading
@@ -114,7 +116,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   }, [slug]);
 
   useEffect(() => {
-    if (!isNexaCoreStore(store, slug)) return;
+    if (!isNexaCore) return;
     const controller = new AbortController();
     Promise.all([
       storePublicApi.getProducts(slug, { page: 1, pageSize: 10, onSale: true, sort: 'discount' }, controller.signal).catch(() => null),
@@ -126,7 +128,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       (dealResult?.items ?? []).forEach(item => rememberProductImage(slug, item));
     });
     return () => controller.abort();
-  }, [slug, store]);
+  }, [slug, isNexaCore]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -161,7 +163,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         if (!controller.signal.aborted) setSettledKey(queryKey);
       });
     return () => controller.abort();
-  }, [slug, page, search, categorySlug, sort, randomSeed, reloadTick, queryKey]);
+  }, [slug, page, search, categorySlug, sort, reloadTick, queryKey]);
 
   const handleAddToCart = async (productId: string) => {
     const productSummary = products?.items.find(item => item.id === productId) ?? dealProducts.find(item => item.id === productId);
@@ -247,7 +249,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   };
 
   const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || sort !== 'newest');
-  const isNexaCore = isNexaCoreStore(store, slug);
   const showHomeSections = !search.trim() && categorySlug === 'all' && page === 1;
   const showErrorBanner = !isNexaCore || !showHomeSections || !homeCatalogLoadFailed;
   const storeServices = store && (store.deliveryEnabled || store.pickupEnabled || store.contactPhone || store.contactEmail) ? (
