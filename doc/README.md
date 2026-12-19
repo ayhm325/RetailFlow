@@ -143,3 +143,7 @@ doc/
 ## تحديث 2026-12-18 — Frontend Engineering Modernization
 
 تمت إعادة قراءة الواجهة الفعلية على `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`، وتسجيل خط الأساس وخطة العمل في [Frontend-Modernization-Plan.md](./02-architecture/Frontend-Modernization-Plan.md). أول شريحة تنفيذية تقوّي التحقق من وجهات API والتنقل بعد تطبيع URL، دون تغيير عقد الجلسة أو CSRF أو تصميم الواجهة. التغييرات على فرع `feature/frontend-url-boundary-hardening`؛ لا دمج أو نشر ضمن هذه الحزمة.
+
+## تحديث 2026-12-19 — تدقيق الأمان وتشديد حدود مسارات MFA والدعوات
+
+بناءً على التدقيق الأمني الشامل على `main` @ `b8157c18579f682ca430f66e76ffbc5b9b8bac51` (فرع الإصلاح `fix/security-mfa-ratelimit-sync`)، تم توسيع `IsSensitiveAuthPath` في `src/RetailFlow.Api/Hosting/ProductHostExtensions.cs` ليشمل `/auth/mfa/` و`/auth/accept-invitation` ضمن `AuthPermitLimit` في `GlobalLimiter` (استناداً إلى OWASP Multifactor Authentication Cheat Sheet وتوثيق ASP.NET Core `PartitionedRateLimiter`)، مع إضافة اختبار انحدار في `tests/RetailFlow.Api.IntegrationTests/SecurityHardeningVerificationTests.cs`. تبقى بوابات الإنتاج التشغيلية (Redis المُدار، شهادات Data Protection وTLS، SIEM/OTLP، حماية فرع `main`، واختبارات الحمل `k6`) مفتوحة حتى التزويد الفعلي.
