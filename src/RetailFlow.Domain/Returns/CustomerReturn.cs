@@ -216,6 +216,7 @@ public sealed class CustomerReturnItem
     public Guid OrderItemId { get; private set; }
     public Guid ProductId { get; private set; }
     public Guid? VariantId { get; private set; }
+    public Guid? RestockedVariantId { get; private set; }
     public string ProductName { get; private set; }
     public decimal UnitPrice { get; private set; }
     public int Quantity { get; private set; }
@@ -253,5 +254,15 @@ public sealed class CustomerReturnItem
     internal void SetDisposition(ReturnItemDisposition disposition)
     {
         Disposition = disposition;
+    }
+
+    public void SetRestockedVariantId(Guid? restockedVariantId)
+    {
+        if (restockedVariantId == Guid.Empty)
+        {
+            throw new ArgumentException("RestockedVariantId cannot be empty Guid.", nameof(restockedVariantId));
+        }
+
+        RestockedVariantId = restockedVariantId;
     }
 }

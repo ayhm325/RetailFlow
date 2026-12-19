@@ -29,6 +29,9 @@ BEGIN
 END
 GO
 
+ALTER DATABASE [RetailFlowProduct] SET RECOVERY FULL;
+GO
+
 USE [RetailFlowProduct];
 GO
 
@@ -72,4 +75,17 @@ END
 GO
 
 ALTER ROLE [db_backupoperator] ADD MEMBER [retailflow_backup];
+GO
+
+-- Allow retailflow_backup to run RESTORE VERIFYONLY WITH CHECKSUM without sysadmin/dbcreator.
+USE [master];
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'retailflow_backup')
+BEGIN
+    CREATE USER [retailflow_backup] FOR LOGIN [retailflow_backup];
+END
+GO
+
+GRANT CREATE DATABASE TO [retailflow_backup];
 GO

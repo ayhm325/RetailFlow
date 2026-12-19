@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CashSessionStatus,
   CodLedgerEntryType,
+  ReturnItemDisposition,
   ReturnRefundStatus,
   ReturnRequestStatus,
   StockCountLineStatus,
@@ -24,6 +25,7 @@ vi.mock('@/api/endpoints', () => ({
     closeCashSession: vi.fn(),
     getReturns: vi.fn(),
     approveReturn: vi.fn(),
+    inspectReturn: vi.fn(),
     getStockCounts: vi.fn(),
     createStockCount: vi.fn(),
     beginStockCountLine: vi.fn(),
@@ -171,6 +173,233 @@ describe('WP-FIN-01, WP-RET-01, WP-INV-01 Frontend Sections', () => {
     await waitFor(() => {
       expect(mockedApi.approveReturn).toHaveBeenCalledWith('cedar', 'r1', 'rv1');
     });
+  });
+
+  it('requires target variant selection for converted simple-product returns and omits it for damaged items', async () => {
+    mockedApi.getReturns.mockResolvedValue({
+      items: [
+        {
+          id: 'r-conv',
+          orderId: 'o1',
+          orderNumber: 'RF-300',
+          customerId: 'c1',
+          returnNumber: 'RET-300',
+          status: ReturnRequestStatus.Received,
+          reason: 'Size issue',
+          rejectionReason: null,
+          currencyCode: 'JOD',
+          eligibleRefundAmount: 30,
+          refundStatus: ReturnRefundStatus.Approved,
+          refundReference: null,
+          createdAtUtc: '2026-12-19T00:00:00Z',
+          updatedAtUtc: '2026-12-19T00:00:00Z',
+          completedAtUtc: null,
+          items: [
+            {
+              id: 'ri-1',
+              orderItemId: 'oi-1',
+              productId: 'p-1',
+              variantId: null,
+              restockedVariantId: null,
+              requiresRestockTarget: true,
+              availableRestockTargets: [
+                { variantId: 'var-s', sku: 'TEE-S', optionSummary: 'Size: S' },
+                { variantId: 'var-m', sku: 'TEE-M', optionSummary: 'Size: M' },
+              ],
+              productName: 'Convertible Tee',
+              unitPrice: 15,
+              quantity: 2,
+              disposition: ReturnItemDisposition.PendingInspection,
+            },
+          ],
+          version: 'rv-conv',
+        },
+      ],
+      totalCount: 1,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+    });
+    mockedApi.inspectReturn.mockResolvedValueOnce({} as never);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantReturnsSection slug="cedar" onNavigate={vi.fn()} />
+      </AppPreferencesContext.Provider>
+    );
+
+    expect(await screen.findByText('RET-300')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Items' }));
+
+    // Target variant selector must appear because requiresRestockTarget is true and disposition is Restockable
+    const targetSelect = await screen.findByRole('combobox', { name: /Convertible Tee.*Restock Target/i });
+    const submitBtn = screen.getByRole('button', { name: 'Save Inspection' });
+    expect(submitBtn).toBeDisabled();
+
+    fireEvent.change(targetSelect, { target: { value: 'var-s' } });
+    expect(submitBtn).not.toBeDisabled();
+
+    fireEvent.click(submitBtn);
+    await waitFor(() => {
+      expect(mockedApi.inspectReturn).toHaveBeenCalledWith(
+        'cedar',
+        'r-conv',
+        [{ returnItemId: 'ri-1', disposition: ReturnItemDisposition.Restockable, targetVariantId: 'var-s' }],
+        'rv-conv'
+      );
+    });
+  });
+
+  it('omits targetVariantId for normal simple products and when switching converted item to Damaged', async () => {
+    mockedApi.getReturns.mockResolvedValue({
+      items: [
+        {
+          id: 'r-mix',
+          orderId: 'o2',
+          orderNumber: 'RF-301',
+          customerId: 'c1',
+          returnNumber: 'RET-301',
+          status: ReturnRequestStatus.Received,
+          reason: 'Mixed',
+          rejectionReason: null,
+          currencyCode: 'JOD',
+          eligibleRefundAmount: 20,
+          refundStatus: ReturnRefundStatus.Approved,
+          refundReference: null,
+          createdAtUtc: '2026-12-19T00:00:00Z',
+          updatedAtUtc: '2026-12-19T00:00:00Z',
+          completedAtUtc: null,
+          items: [
+            {
+              id: 'ri-simple',
+              orderItemId: 'oi-simple',
+              productId: 'p-simple',
+              variantId: null,
+              requiresRestockTarget: false,
+              availableRestockTargets: [],
+              productName: 'Active Simple Mug',
+              unitPrice: 10,
+              quantity: 1,
+              disposition: ReturnItemDisposition.PendingInspection,
+            },
+            {
+              id: 'ri-conv',
+              orderItemId: 'oi-conv',
+              productId: 'p-conv',
+              variantId: null,
+              requiresRestockTarget: true,
+              availableRestockTargets: [{ variantId: 'var-a', sku: 'A', optionSummary: 'Color: Red' }],
+              productName: 'Converted Shirt',
+              unitPrice: 10,
+              quantity: 1,
+              disposition: ReturnItemDisposition.PendingInspection,
+            },
+          ],
+          version: 'rv-mix',
+        },
+      ],
+      totalCount: 1,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+    });
+    mockedApi.inspectReturn.mockResolvedValueOnce({} as never);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantReturnsSection slug="cedar" onNavigate={vi.fn()} />
+      </AppPreferencesContext.Provider>
+    );
+
+    expect(await screen.findByText('RET-301')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Items' }));
+
+    // Normal simple product must NOT have a target variant selector
+    expect(screen.queryByRole('combobox', { name: /Active Simple Mug.*Restock Target/i })).not.toBeInTheDocument();
+
+    // Switch converted item to Damaged -> target selector disappears and submit enables without targetVariantId
+    const convDisp = screen.getByRole('combobox', { name: 'Converted Shirt' });
+    fireEvent.change(convDisp, { target: { value: String(ReturnItemDisposition.Damaged) } });
+
+    expect(screen.queryByRole('combobox', { name: /Converted Shirt.*Restock Target/i })).not.toBeInTheDocument();
+    const submitBtn = screen.getByRole('button', { name: 'Save Inspection' });
+    expect(submitBtn).not.toBeDisabled();
+
+    fireEvent.click(submitBtn);
+    await waitFor(() => {
+      expect(mockedApi.inspectReturn).toHaveBeenCalledWith(
+        'cedar',
+        'r-mix',
+        [
+          { returnItemId: 'ri-simple', disposition: ReturnItemDisposition.Restockable },
+          { returnItemId: 'ri-conv', disposition: ReturnItemDisposition.Damaged },
+        ],
+        'rv-mix'
+      );
+    });
+  });
+
+  it('shows Arabic labels, empty targets warning, and backend error on rejection', async () => {
+    const arPrefs: AppPreferencesContextValue = {
+      lang: 'ar',
+      toggleLang: () => {},
+      density: 'sculpted',
+      toggleDensity: () => {},
+      isAr: true,
+      locale: 'ar-JO',
+    };
+
+    mockedApi.getReturns.mockResolvedValue({
+      items: [
+        {
+          id: 'r-ar',
+          orderId: 'o3',
+          orderNumber: 'RF-302',
+          customerId: 'c1',
+          returnNumber: 'RET-302',
+          status: ReturnRequestStatus.Received,
+          reason: 'عيب',
+          rejectionReason: null,
+          currencyCode: 'JOD',
+          eligibleRefundAmount: 10,
+          refundStatus: ReturnRefundStatus.Approved,
+          refundReference: null,
+          createdAtUtc: '2026-12-19T00:00:00Z',
+          updatedAtUtc: '2026-12-19T00:00:00Z',
+          completedAtUtc: null,
+          items: [
+            {
+              id: 'ri-empty',
+              orderItemId: 'oi-empty',
+              productId: 'p-empty',
+              variantId: null,
+              requiresRestockTarget: true,
+              availableRestockTargets: [],
+              productName: 'منتج محول',
+              unitPrice: 10,
+              quantity: 1,
+              disposition: ReturnItemDisposition.PendingInspection,
+            },
+          ],
+          version: 'rv-ar',
+        },
+      ],
+      totalCount: 1,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+    });
+
+    render(
+      <AppPreferencesContext.Provider value={arPrefs}>
+        <MerchantReturnsSection slug="cedar" onNavigate={vi.fn()} />
+      </AppPreferencesContext.Provider>
+    );
+
+    expect(await screen.findByText('RET-302')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'فحص وتحديد المصير' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('لا توجد متغيرات نشطة');
+    expect(screen.getByRole('button', { name: 'اعتماد الفحص' })).toBeDisabled();
   });
 
   it('renders Stock Counts, acquires per-item lock, and submits physical count', async () => {

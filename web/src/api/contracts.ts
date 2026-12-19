@@ -1572,11 +1572,20 @@ export const ReturnRefundStatus = {
 } as const;
 export type ReturnRefundStatus = (typeof ReturnRefundStatus)[keyof typeof ReturnRefundStatus];
 
+export interface RestockTargetVariantDto {
+  variantId: string;
+  sku: string | null;
+  optionSummary: string;
+}
+
 export interface CustomerReturnItemDto {
   id: string;
   orderItemId: string;
   productId: string;
   variantId: string | null;
+  restockedVariantId?: string | null;
+  requiresRestockTarget?: boolean;
+  availableRestockTargets?: RestockTargetVariantDto[];
   productName: string;
   unitPrice: number;
   quantity: number;

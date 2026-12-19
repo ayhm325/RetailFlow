@@ -232,6 +232,22 @@ public static class ProductHostExtensions
                     }
                 };
 
+                var degradedCatalogLimiter = PartitionedRateLimiter.Create<string, string>(key =>
+                {
+                    var degradedLimit = Math.Max(1, Math.Min(settings.PermitLimit, settings.DegradedPublicPermitLimit));
+                    var degradedWindow = TimeSpan.FromSeconds(Math.Max(1, settings.WindowSeconds));
+                    return RateLimitPartition.GetTokenBucketLimiter(
+                        key,
+                        _ => new TokenBucketRateLimiterOptions
+                        {
+                            TokenLimit = degradedLimit,
+                            TokensPerPeriod = degradedLimit,
+                            ReplenishmentPeriod = degradedWindow,
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        });
+                });
+
                 options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
                 {
                     var requestPath = httpContext.Request.Path;
@@ -257,28 +273,64 @@ public static class ProductHostExtensions
                     }
 
                     var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                    var windowSeconds = Math.Max(1, settings.WindowSeconds);
+                    var window = TimeSpan.FromSeconds(windowSeconds);
+
+                    if (IsStaticOrSpaAssetRequest(httpContext.Request))
+                    {
+                        // SPA HTML/static assets remain locally rate-limited without depending on Redis.
+                        var staticLimit = Math.Max(1, settings.PermitLimit);
+                        return RateLimitPartition.GetTokenBucketLimiter(
+                            $"static:ip:{ip}",
+                            _ => new TokenBucketRateLimiterOptions
+                            {
+                                TokenLimit = staticLimit,
+                                TokensPerPeriod = staticLimit,
+                                ReplenishmentPeriod = window,
+                                QueueLimit = 0,
+                                AutoReplenishment = true
+                            });
+                    }
+
                     var isSensitiveAuth = IsSensitiveAuthPath(httpContext.Request.Path);
+                    var isPublicCatalogRead = IsPublicCatalogReadPath(httpContext.Request);
                     var partitionKey = isSensitiveAuth
                         ? $"auth:ip:{ip}"
-                        : BuildRateLimitPartitionKey(httpContext.Request.Path, ip);
+                        : isPublicCatalogRead
+                            ? $"catalog:ip:{ip}"
+                            : BuildRateLimitPartitionKey(httpContext.Request.Path, ip);
 
                     var limit = isSensitiveAuth
                         ? Math.Min(Math.Max(1, settings.AuthPermitLimit), Math.Max(1, settings.PermitLimit))
                         : Math.Max(1, settings.PermitLimit);
-                    var windowSeconds = Math.Max(1, settings.WindowSeconds);
-                    var window = TimeSpan.FromSeconds(windowSeconds);
 
                     var limiterService = httpContext.RequestServices.GetService<IAccountRateLimiter>();
                     if (limiterService is RedisAccountRateLimiter redisLimiter &&
                         (!environment.IsDevelopment() || redisLimiter.IsConnected))
                     {
+                        var logger = httpContext.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("RetailFlow.Security.RateLimiter");
                         return RateLimitPartition.Get(
                             partitionKey,
-                            key => new RedisHttpPartitionRateLimiter(redisLimiter, key, limit, windowSeconds));
+                            key => new RedisHttpPartitionRateLimiter(
+                                redisLimiter,
+                                key,
+                                limit,
+                                windowSeconds,
+                                isPublicCatalogRead ? degradedCatalogLimiter : null,
+                                $"degraded:ip:{ip}",
+                                logger));
                     }
 
                     if (!environment.IsDevelopment() && limiterService is not InMemoryAccountRateLimiter)
                     {
+                        if (isPublicCatalogRead)
+                        {
+                            RetailFlowTelemetry.RateLimitDegradedFallbacks.Add(1);
+                            return RateLimitPartition.Get(
+                                $"degraded:ip:{ip}",
+                                key => new DegradedFallbackRateLimiter(degradedCatalogLimiter, key));
+                        }
+
                         return RateLimitPartition.Get(
                             partitionKey,
                             _ => new FailClosedRateLimiter());
@@ -877,10 +929,54 @@ public static class ProductHostExtensions
                value.Contains("/auth/mfa/", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsStaticOrSpaAssetRequest(HttpRequest request)
+    {
+        if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method))
+        {
+            return false;
+        }
+
+        var path = request.Path;
+        return !path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) &&
+               !path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase) &&
+               !path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsPublicCatalogReadPath(HttpRequest request)
+    {
+        if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method))
+        {
+            return false;
+        }
+
+        var value = request.Path.Value?.TrimEnd('/');
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length < 3 ||
+            !segments[0].Equals("api", StringComparison.OrdinalIgnoreCase) ||
+            !segments[1].Equals("stores", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (segments.Length == 3)
+        {
+            return true;
+        }
+
+        return segments[3].Equals("catalog", StringComparison.OrdinalIgnoreCase) ||
+               (segments.Length == 4 && segments[3].Equals("delivery-zones", StringComparison.OrdinalIgnoreCase));
+    }
+
     private sealed class RateLimitingOptions
     {
         public int PermitLimit { get; set; } = 120;
         public int AuthPermitLimit { get; set; } = 20;
+        public int DegradedPublicPermitLimit { get; set; } = 30;
         public int WindowSeconds { get; set; } = 60;
         public int HealthPermitLimit { get; set; } = 30;
         public int HealthWindowSeconds { get; set; } = 60;
@@ -1069,7 +1165,10 @@ public static class ProductHostExtensions
         RedisAccountRateLimiter redisLimiter,
         string partitionKey,
         int permitLimit,
-        int windowSeconds) : RateLimiter
+        int windowSeconds,
+        PartitionedRateLimiter<string>? degradedFallback = null,
+        string? degradedPartitionKey = null,
+        ILogger? logger = null) : RateLimiter
     {
         public override TimeSpan? IdleDuration => null;
 
@@ -1082,15 +1181,29 @@ public static class ProductHostExtensions
             int permitCount,
             CancellationToken cancellationToken)
         {
-            var (allowed, retryAfterSeconds) = await redisLimiter.TryAcquireHttpPartitionAsync(
-                partitionKey,
-                permitLimit,
-                windowSeconds,
-                cancellationToken);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var (allowed, retryAfterSeconds) = await redisLimiter.TryAcquireHttpPartitionAsync(
+                    partitionKey,
+                    permitLimit,
+                    windowSeconds,
+                    cancellationToken);
+                sw.Stop();
+                RetailFlowTelemetry.RedisLimiterDurationMs.Record(sw.Elapsed.TotalMilliseconds);
 
-            return allowed
-                ? new SimpleRateLimitLease(isAcquired: true, retryAfterSeconds: null)
-                : new SimpleRateLimitLease(isAcquired: false, retryAfterSeconds: retryAfterSeconds);
+                return allowed
+                    ? new SimpleRateLimitLease(isAcquired: true, retryAfterSeconds: null)
+                    : new SimpleRateLimitLease(isAcquired: false, retryAfterSeconds: retryAfterSeconds);
+            }
+            catch (RateLimitServiceUnavailableException) when (degradedFallback is not null && !string.IsNullOrWhiteSpace(degradedPartitionKey))
+            {
+                sw.Stop();
+                RetailFlowTelemetry.RedisLimiterDurationMs.Record(sw.Elapsed.TotalMilliseconds);
+                RetailFlowTelemetry.RateLimitDegradedFallbacks.Add(1);
+                logger?.LogWarning("Audit: PublicCatalogDegradedRateLimiterActive CircuitState={CircuitState}", redisLimiter.CircuitState);
+                return await degradedFallback.AcquireAsync(degradedPartitionKey, permitCount, cancellationToken);
+            }
         }
 
         private sealed class SimpleRateLimitLease(bool isAcquired, int? retryAfterSeconds) : RateLimitLease
@@ -1113,6 +1226,20 @@ public static class ProductHostExtensions
                 return false;
             }
         }
+    }
+
+    private sealed class DegradedFallbackRateLimiter(
+        PartitionedRateLimiter<string> fallback,
+        string partitionKey) : RateLimiter
+    {
+        public override TimeSpan? IdleDuration => null;
+        public override RateLimiterStatistics? GetStatistics() => null;
+
+        protected override RateLimitLease AttemptAcquireCore(int permitCount) =>
+            fallback.AttemptAcquire(partitionKey, permitCount);
+
+        protected override ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken) =>
+            fallback.AcquireAsync(partitionKey, permitCount, cancellationToken);
     }
 
     private sealed class FailClosedRateLimiter : RateLimiter

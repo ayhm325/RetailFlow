@@ -10,7 +10,7 @@
 - CI يبني على Ubuntu 24.04 (مع فحص نشر Windows PowerShell 5.1) ويستخدم SQL Server 2022 وRedis 8 TLS containers للاختبارات.
 - Production host pipeline يشغل forwarded headers (`ForwardedHeaders`), exception handler, `CorrelationIdMiddleware`, HSTS, HTTPS redirection, security headers, rate limiter, tenant identity scope middleware, authentication/CSRF/authorization.
 - Production يفرض fail-closed validation عند `ValidateOnStart()` لكل من: `AllowedHosts`، connection string (بما فيها منع `TrustServerCertificate=True` مع `Mandatory` encryption)، `PlatformSecurity:RequireAdminMfa=true`، `PlatformSecurity:RequireMerchantMfa=true`، `DataProtection:RequireCertificateInProduction=true`، `Email:RequireConfiguredInProduction=true`، و`EmailCooldown:FingerprintKeyBase64`.
-- **متطلب Redis في Production (`DependencyInjection.cs` & `RedisAccountRateLimiter.cs`):** خارج `Development` يختار التطبيق `RedisAccountRateLimiter` افتراضياً لتطبيق حدود الحساب وحدود `GlobalLimiter` (`RedisHttpPartitionRateLimiter`) عبر جميع النسخ. إذا غاب الاتصال بـ Redis يفشل بشكل مغلق (`RateLimitServiceUnavailableException` -> `503`)؛ ولا يُسمح بتعطيل `RateLimiting:UseRedis=false` خارج `Development`.
+- **متطلب Redis في Production (`DependencyInjection.cs` & `RedisAccountRateLimiter.cs`):** خارج `Development` يختار التطبيق `RedisAccountRateLimiter` افتراضياً لتطبيق حدود الحساب وحدود `GlobalLimiter` (`RedisHttpPartitionRateLimiter`) عبر جميع النسخ. إذا غاب الاتصال بـ Redis يفشل بشكل مغلق (`RateLimitServiceUnavailableException` -> `503`) على مسارات المصادقة والدفع والتاجر وكافة التعديلات، بينما تستخدم قراءة الكتالوج العام (`GET`/`HEAD`) وضع `Controlled Degraded Mode` عبر Circuit Breaker، وتُحدّ ملفات SPA الثابتة محلياً دون الاعتماد على Redis؛ ولا يُسمح بتعطيل `RateLimiting:UseRedis=false` خارج `Development`.
 - **Redis transport policy (2026-12-18):** خارج `Development` يرفض `ValidateOnStart()` أي Redis connection string دون TLS (`ssl=true`) ومستخدم ACL مسمى غير `default` وكلمة مرور. يستخدم Production Compose خدمة Redis مُدارة خارج الشبكة المحلية عبر `REDIS_CONNECTION_STRING`؛ لا تستخدم Redis plaintext أو حساب `default`.
 
 ## 2. ما لا نعرفه من المستودع
@@ -22,7 +22,7 @@
 - [ ] تثبيت commit المراد نشره ونتائج CI (`ci.yml` و`security-controls.yml`).
 - [ ] بناء Release artifact من نفس commit (`dotnet restore RetailFlow.slnx --locked-mode` + `dotnet build --configuration Release`).
 - [ ] مراجعة EF Core migrations/SQL script (`RetailFlowDbContext`) ومخاطر data migration.
-- [ ] أخذ backup صالح واختبار restore قبل تطبيق أي migration.
+- [ ] مراجعة وتفعيل جدولة النسخ الاحتياطي الآلي (`sql-backup` sidecar: `FULL`/`DIFF`/`LOG` + `CHECKSUM` + `RESTORE VERIFYONLY`)، وتزويد `BACKUP_OFFSITE_COMMAND` (`REQUIRE_OFFSITE_BACKUP=true`) و`BACKUP_CERT_NAME` (`REQUIRE_BACKUP_ENCRYPTION=true`) واعتماد `RPO`/`RTO`، وتنفيذ `scripts/ops/Invoke-SqlRestoreDrill.ps1` على بيئة معزولة.
 - [ ] ضبط `RETAILFLOW_CONNECTION` (أو `ConnectionStrings:RetailFlow`) من secret store.
 - [ ] توفير Redis مُدار عبر TLS، مع named ACL user محدود بمفاتيح `rl:*` وأوامر `RedisAccountRateLimiter` المطلوبة، وضبط `REDIS_CONNECTION_STRING` و`RateLimiting:HmacKeyBase64` الموحد عبر النسخ؛ والتحقق من TLS hostname/CA والاتصال الفعلي والـ failover متعدد الـ Instances.
 - [ ] ضبط `AllowedHosts` بقيم hosts دقيقة.

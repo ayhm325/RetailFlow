@@ -202,6 +202,7 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
 
         if (exception is RateLimitServiceUnavailableException)
         {
+            RetailFlowTelemetry.RateLimitServiceUnavailable.Add(1);
             LogSecurityDependencyFailure(httpContext, "DistributedRateLimiter", "rate_limit_unavailable", traceId);
             httpContext.Response.Headers.RetryAfter = "5";
             return await WriteProblemDetailsAsync(

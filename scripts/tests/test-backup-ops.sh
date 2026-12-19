@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+OPS_DIR="${REPO_ROOT}/scripts/ops"
+
+TMP_ROOT="$(mktemp -d)"
+trap 'rm -rf "${TMP_ROOT}"' EXIT
+
+PASS_COUNT=0
+FAIL_COUNT=0
+
+assert_eq() {
+  local expected="$1" actual="$2" msg="$3"
+  if [[ "${expected}" == "${actual}" ]]; then
+    PASS_COUNT=$((PASS_COUNT + 1))
+  else
+    echo "FAIL: ${msg} (expected='${expected}', actual='${actual}')" >&2
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+  fi
+}
+
+assert_file_exists() {
+  local path="$1" msg="$2"
+  if [[ -f "${path}" ]]; then
+    PASS_COUNT=$((PASS_COUNT + 1))
+  else
+    echo "FAIL: ${msg} (missing file: ${path})" >&2
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+  fi
+}
+
+# Create mock sqlcmd that logs invocations and simulates BACKUP/VERIFYONLY/RESTORE HEADERONLY
+MOCK_BIN="${TMP_ROOT}/bin"
+mkdir -p "${MOCK_BIN}"
+MOCK_LOG="${TMP_ROOT}/sqlcmd.log"
+
+cat > "${MOCK_BIN}/sqlcmd" <<'EOSQL'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "$*" >> "${MOCK_SQLCMD_LOG}"
+QUERY=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -Q) QUERY="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+
+if [[ "${MOCK_FAIL_VERIFY:-0}" == "1" && "${QUERY}" == *"RESTORE VERIFYONLY"* ]]; then
+  echo "Simulated VERIFYONLY failure" >&2
+  exit 1
+fi
+
+if [[ "${QUERY}" == *"BACKUP DATABASE"* || "${QUERY}" == *"BACKUP LOG"* ]]; then
+  DISK_PATH="$(echo "${QUERY}" | sed -n "s/.*TO DISK = N'\([^']*\)'.*/\1/p")"
+  mkdir -p "$(dirname "${DISK_PATH}")"
+  echo "MOCK_SQL_BACKUP:${QUERY}" > "${DISK_PATH}"
+fi
+
+if [[ "${QUERY}" == *"dbo.backupset"* ]]; then
+  # Output pipe-delimited msdb.dbo.backupset row: type|first_lsn|last_lsn|checkpoint_lsn|database_backup_lsn
+  echo "D|1000|1010|1005|0"
+fi
+EOSQL
+chmod +x "${MOCK_BIN}/sqlcmd"
+
+export MOCK_SQLCMD_LOG="${MOCK_LOG}"
+export SQLCMD_BIN="${MOCK_BIN}/sqlcmd"
+export SQL_BACKUP_PASSWORD="TestOnlyNotASecretPassword123!"
+export SQL_HOST="localhost"
+export SQL_DB="RetailFlowTest"
+
+# Test 1: Offsite failure preserves local backup, records schedule_state, and retries SAME file without creating duplicate FULL
+BACKUP_DIR_1="${TMP_ROOT}/b1"
+OFFSITE_DIR_1="${TMP_ROOT}/offsite1"
+mkdir -p "${BACKUP_DIR_1}" "${OFFSITE_DIR_1}"
+: > "${MOCK_LOG}"
+
+export BACKUP_DIR="${BACKUP_DIR_1}"
+export REQUIRE_OFFSITE_BACKUP="true"
+export BACKUP_OFFSITE_COMMAND="exit 1"
+export BACKUP_RETRY_BASE_SECONDS="0"
+
+set +e
+"${OPS_DIR}/backup-sql.sh" FULL >/dev/null 2>&1
+RC1=$?
+set -e
+assert_eq "1" "$([[ ${RC1} -ne 0 ]] && echo 1 || echo 0)" "Test 1a: backup-sql.sh returns non-zero when offsite fails"
+
+FULL_COUNT_AFTER_FAIL="$(find "${BACKUP_DIR_1}/full" -type f -name "*.bak" 2>/dev/null | wc -l | tr -d ' ')"
+assert_eq "1" "${FULL_COUNT_AFTER_FAIL}" "Test 1b: local FULL backup file preserved"
+assert_file_exists "${BACKUP_DIR_1}/state/schedule_state.env" "Test 1c: durable schedule_state.env created"
+
+# Retry pending offsite uploads with succeeding command -> must upload existing file without running BACKUP DATABASE again
+export BACKUP_OFFSITE_COMMAND="cp \"\${BACKUP_FILE_PATH}\" \"${OFFSITE_DIR_1}/\""
+"${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
+BACKUP_CALLS="$(grep -c "BACKUP DATABASE" "${MOCK_LOG}" || true)"
+assert_eq "1" "${BACKUP_CALLS}" "Test 1d: retry-offsite did NOT create a second FULL backup"
+OFFSITE_FILES="$(find "${OFFSITE_DIR_1}" -type f -name "*.bak" | wc -l | tr -d ' ')"
+assert_eq "1" "${OFFSITE_FILES}" "Test 1e: offsite received the exact preserved FULL backup"
+
+# Test 2: Missing encryption cert updates metrics (does not bypass trap)
+BACKUP_DIR_2="${TMP_ROOT}/b2"
+mkdir -p "${BACKUP_DIR_2}"
+export BACKUP_DIR="${BACKUP_DIR_2}"
+export REQUIRE_BACKUP_ENCRYPTION="true"
+export BACKUP_CERT_NAME=""
+export REQUIRE_OFFSITE_BACKUP="false"
+export BACKUP_OFFSITE_COMMAND=""
+
+set +e
+"${OPS_DIR}/backup-sql.sh" FULL >/dev/null 2>&1
+RC2=$?
+set -e
+assert_eq "1" "$([[ ${RC2} -ne 0 ]] && echo 1 || echo 0)" "Test 2a: fails fast when encryption required without cert"
+assert_file_exists "${BACKUP_DIR_2}/metrics/backup_full.prom" "Test 2b: metrics file written even on explicit config error"
+
+# Test 3: No secrets leaked into manifests or metrics
+LEAK_CHECK="$(grep -rn "TestOnlyNotASecretPassword123!" "${BACKUP_DIR_1}/manifest" "${BACKUP_DIR_1}/metrics" "${BACKUP_DIR_1}/state" 2>/dev/null || true)"
+assert_eq "" "${LEAK_CHECK}" "Test 3: zero secrets persisted in manifest, state, or metrics"
+
+# Test 4: Chain-safe retention protects FULL base needed by DIFF and protects pending offsite uploads
+RET_DIR="${TMP_ROOT}/ret"
+mkdir -p "${RET_DIR}/full" "${RET_DIR}/diff" "${RET_DIR}/manifest"
+NOW_TS="$(date -u +%s)"
+OLD_TS=$((NOW_TS - 20 * 86400))
+
+# Superseded old FULL (ckpt 100) -> SHOULD BE DELETED
+touch "${RET_DIR}/full/old_full.bak"
+cat > "${RET_DIR}/manifest/01_old_full.manifest" <<EOF
+backup_id=01_old_full
+backup_type=FULL
+file_path=${RET_DIR}/full/old_full.bak
+completed_epoch=${OLD_TS}
+checkpoint_lsn=100
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+# Active-chain old FULL (ckpt 200) referenced by recent DIFF -> MUST BE PROTECTED
+touch "${RET_DIR}/full/base_full.bak"
+cat > "${RET_DIR}/manifest/02_base_full.manifest" <<EOF
+backup_id=02_base_full
+backup_type=FULL
+file_path=${RET_DIR}/full/base_full.bak
+completed_epoch=${OLD_TS}
+checkpoint_lsn=200
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+# Recent DIFF referencing ckpt 200 -> MUST BE PROTECTED
+touch "${RET_DIR}/diff/recent_diff.bak"
+cat > "${RET_DIR}/manifest/03_recent_diff.manifest" <<EOF
+backup_id=03_recent_diff
+backup_type=DIFF
+file_path=${RET_DIR}/diff/recent_diff.bak
+completed_epoch=${NOW_TS}
+checkpoint_lsn=250
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+export BACKUP_DIR="${RET_DIR}"
+export BACKUP_RETENTION_DAYS="14"
+export REQUIRE_OFFSITE_BACKUP="false"
+export RETENTION_DRY_RUN="false"
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+
+assert_eq "0" "$([[ -f "${RET_DIR}/full/old_full.bak" ]] && echo 1 || echo 0)" "Test 4a: superseded expired FULL deleted"
+assert_file_exists "${RET_DIR}/full/base_full.bak" "Test 4b: FULL base referenced by retained DIFF is PROTECTED"
+assert_file_exists "${RET_DIR}/diff/recent_diff.bak" "Test 4c: recent DIFF is PROTECTED"
+
+echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"
+if [[ "${FAIL_COUNT}" -gt 0 ]]; then
+  exit 1
+fi

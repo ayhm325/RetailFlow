@@ -78,6 +78,7 @@ public sealed class CustomerReturnItemConfiguration : IEntityTypeConfiguration<C
         builder.Property(i => i.OrderItemId).IsRequired();
         builder.Property(i => i.ProductId).IsRequired();
         builder.Property(i => i.VariantId).IsRequired(false);
+        builder.Property(i => i.RestockedVariantId).IsRequired(false);
         builder.Property(i => i.ProductName).HasMaxLength(200).IsRequired();
         builder.Property(i => i.UnitPrice).HasPrecision(18, 3).IsRequired();
         builder.Property(i => i.Quantity).IsRequired();
@@ -102,6 +103,13 @@ public sealed class CustomerReturnItemConfiguration : IEntityTypeConfiguration<C
             .HasForeignKey(i => new { i.StoreId, i.ProductId, i.VariantId })
             .HasPrincipalKey(variant => new { variant.StoreId, variant.ProductId, variant.Id })
             .HasConstraintName("FK_CustomerReturnItems_Variants_StoreId_ProductId_VariantId")
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ProductVariant>()
+            .WithMany()
+            .HasForeignKey(i => new { i.StoreId, i.ProductId, i.RestockedVariantId })
+            .HasPrincipalKey(variant => new { variant.StoreId, variant.ProductId, variant.Id })
+            .HasConstraintName("FK_CustomerReturnItems_RestockedVariants_StoreId_ProductId_RestockedVariantId")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(i => new { i.StoreId, i.OrderItemId })

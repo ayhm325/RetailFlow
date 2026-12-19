@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Common;
 using RetailFlow.Application.Inventory;
 using RetailFlow.Application.Returns;
@@ -1018,8 +1019,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
 
             var outcomes = await Task.WhenAll(TryCreateReturnAsync(), TryCreateReturnAsync());
 
-            Assert.Single(outcomes.Where(created => created));
-            Assert.Single(outcomes.Where(created => !created));
+            Assert.Single(outcomes, created => created);
+            Assert.Single(outcomes, created => !created);
 
             await using var verifyDb = _fixture.CreateDbContext();
             var persistedReturns = await (
@@ -1031,6 +1032,364 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
 
             Assert.Single(persistedReturns);
             Assert.Equal(1, persistedReturns.Sum());
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Returns_SimpleProductConvertedToVariants_RejectsUnallocatedRestock_WithoutSilentLoss()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Variant Return Store", $"ret-varconv-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Variant Return Cat", $"ret-varconv-cat-{suffix}", true, 1);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+        var product = Product.Create(Guid.NewGuid(), store.Id, category.Id, "Convertible Tee", 15m, settings, Jod, ProductStatus.Published, now, sku: $"RVC-{suffix}");
+        var simpleInv = InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, 10, 0);
+        var actorId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var orderItemId = Guid.NewGuid();
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                seedDb.Categories.Add(category);
+                seedDb.Products.Add(product);
+                seedDb.InventoryItems.Add(simpleInv);
+                seedDb.InventoryAdjustments.Add(InventoryAdjustment.CreateInitialStock(Guid.NewGuid(), store.Id, product.Id, 10, actorId, now, "Initial stock"));
+                await seedDb.SaveChangesAsync();
+
+                await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {$"RF-CONV-{suffix}"}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {30m}, {0m}, {30m}, {now}, {now.AddHours(1)}, {"+962790000299"});
+
+                    INSERT INTO dbo.OrderItems (Id, StoreId, OrderId, ProductId, ProductName, UnitPrice, Quantity, LineTotal, InventoryReservationStatus)
+                    VALUES ({orderItemId}, {store.Id}, {orderId}, {product.Id}, {"Convertible Tee"}, {15m}, {2}, {30m}, {(int)InventoryReservationStatus.Committed});
+                    """);
+
+                simpleInv.SetOnHand(8);
+                await seedDb.SaveChangesAsync();
+            }
+
+            await using (var convertDb = _fixture.CreateDbContext())
+            {
+                var trackedProduct = await convertDb.Products.SingleAsync(p => p.Id == product.Id);
+                var catalogService = new MerchantCatalogService(convertDb, new FixedTimeProvider(now));
+                var ifMatch = IfMatchPrecondition.FromStrongTags([Convert.ToBase64String(trackedProduct.RowVersion)]);
+                await catalogService.SaveProductVariantsAsync(
+                    store.Id,
+                    product.Id,
+                    new SaveProductVariantsCommand(
+                        HasVariants: true,
+                        Options: [new ProductOptionInput("Size", 0)],
+                        Variants:
+                        [
+                            new SaveProductVariantInput(null, $"RVC-S-{suffix}", 15m, true, 0, 5, [new ProductVariantOptionValueInput("Size", "S")]),
+                            new SaveProductVariantInput(null, $"RVC-M-{suffix}", 15m, true, 1, 3, [new ProductVariantOptionValueInput("Size", "M")])
+                        ]),
+                    ifMatch,
+                    CancellationToken.None,
+                    actorId);
+            }
+
+            Guid returnId;
+            Guid returnItemId;
+            string receivedVersion;
+            await using (var retDb = _fixture.CreateDbContext())
+            {
+                var returnService = new CustomerReturnService(retDb, new FixedTimeProvider(now));
+                var created = await returnService.CreateReturnAsync(
+                    store.Id,
+                    new CreateCustomerReturnCommand(orderId, "Wrong size", [new CreateReturnItemInput(orderItemId, 2)]));
+                returnId = created.Id;
+                returnItemId = created.Items.Single().Id;
+
+                var approved = await returnService.ApproveAsync(store.Id, returnId, IfMatchPrecondition.FromStrongTags([created.Version]));
+                var received = await returnService.MarkReceivedAsync(store.Id, returnId, IfMatchPrecondition.FromStrongTags([approved!.Version]));
+                receivedVersion = received!.Version;
+            }
+
+            // TDD RED: Without explicit TargetVariantId, Restockable must fail instead of silently skipping restock!
+            await using (var inspectDb = _fixture.CreateDbContext())
+            {
+                var returnService = new CustomerReturnService(inspectDb, new FixedTimeProvider(now));
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    returnService.InspectAsync(
+                        store.Id,
+                        actorId,
+                        returnId,
+                        new InspectReturnCommand([new InspectReturnItemInput(returnItemId, ReturnItemDisposition.Restockable)]),
+                        IfMatchPrecondition.FromStrongTags([receivedVersion])));
+            }
+
+            await using (var verifyDb = _fixture.CreateDbContext())
+            {
+                var persistedReturn = await verifyDb.CustomerReturns.AsNoTracking().SingleAsync(r => r.Id == returnId);
+                Assert.Equal(ReturnRequestStatus.Received, persistedReturn.Status);
+            }
+
+            // Now inspect with explicit TargetVariantId (Variant S): must restock Variant S, preserve original VariantId = null, and create InventoryAdjustment
+            Guid variantSId;
+            await using (var lookupDb = _fixture.CreateDbContext())
+            {
+                variantSId = await lookupDb.ProductVariants
+                    .AsNoTracking()
+                    .Where(v => v.StoreId == store.Id && v.ProductId == product.Id && v.Sku == $"RVC-S-{suffix}")
+                    .Select(v => v.Id)
+                    .SingleAsync();
+            }
+
+            await using (var validInspectDb = _fixture.CreateDbContext())
+            {
+                var returnService = new CustomerReturnService(validInspectDb, new FixedTimeProvider(now));
+                var inspected = await returnService.InspectAsync(
+                    store.Id,
+                    actorId,
+                    returnId,
+                    new InspectReturnCommand([new InspectReturnItemInput(returnItemId, ReturnItemDisposition.Restockable, variantSId)]),
+                    IfMatchPrecondition.FromStrongTags([receivedVersion]));
+
+                Assert.NotNull(inspected);
+                Assert.Equal(ReturnRequestStatus.Inspected, inspected!.Status);
+                var dtoItem = Assert.Single(inspected.Items);
+                Assert.Null(dtoItem.VariantId);
+                Assert.Equal(variantSId, dtoItem.RestockedVariantId);
+            }
+
+            await using (var finalDb = _fixture.CreateDbContext())
+            {
+                var orderItemRow = await finalDb.OrderItems.AsNoTracking().SingleAsync(oi => oi.Id == orderItemId);
+                Assert.Null(orderItemRow.VariantId);
+
+                var variantSInv = await finalDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == store.Id && i.VariantId == variantSId);
+                Assert.Equal(7, variantSInv.OnHand); // 5 + 2 restocked
+
+                var restockAdj = await finalDb.InventoryAdjustments
+                    .AsNoTracking()
+                    .SingleAsync(a => a.StoreId == store.Id && a.ProductId == product.Id && a.VariantId == variantSId && a.Note!.Contains("Restocked from customer return"));
+                Assert.Equal(2, restockAdj.OnHandDelta);
+                Assert.Equal(0, restockAdj.ReservedDelta);
+            }
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Returns_SimpleProductConvertedToVariants_RejectsCrossProductAndCrossStoreTargetVariant_AndPreventsConcurrentDoubleRestock()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 19, 12, 30, 0, TimeSpan.Zero);
+        var storeA = Store.Create(Guid.NewGuid(), "Store A", $"ret-va-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var storeB = Store.Create(Guid.NewGuid(), "Store B", $"ret-vb-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var catA = Category.Create(Guid.NewGuid(), storeA.Id, "Cat A", $"ret-va-cat-{suffix}", true, 1);
+        var catB = Category.Create(Guid.NewGuid(), storeB.Id, "Cat B", $"ret-vb-cat-{suffix}", true, 1);
+        var settingsA = StoreSettings.Create(Guid.NewGuid(), storeA, Jod, "Asia/Amman", true, false);
+        var settingsB = StoreSettings.Create(Guid.NewGuid(), storeB, Jod, "Asia/Amman", true, false);
+        var prodA1 = Product.Create(Guid.NewGuid(), storeA.Id, catA.Id, "Prod A1", 10m, settingsA, Jod, ProductStatus.Published, now, sku: $"PA1-{suffix}");
+        var prodA2 = Product.Create(Guid.NewGuid(), storeA.Id, catA.Id, "Prod A2", 10m, settingsA, Jod, ProductStatus.Published, now, sku: $"PA2-{suffix}");
+        var prodB1 = Product.Create(Guid.NewGuid(), storeB.Id, catB.Id, "Prod B1", 10m, settingsB, Jod, ProductStatus.Published, now, sku: $"PB1-{suffix}");
+        var invA1 = InventoryItem.Create(Guid.NewGuid(), storeA.Id, prodA1.Id, 5, 0);
+        var actorId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var orderItemId = Guid.NewGuid();
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                seedDb.Stores.AddRange(storeA, storeB);
+                seedDb.StoreSettings.AddRange(settingsA, settingsB);
+                seedDb.Categories.AddRange(catA, catB);
+                seedDb.Products.AddRange(prodA1, prodA2, prodB1);
+                seedDb.InventoryItems.Add(invA1);
+                await seedDb.SaveChangesAsync();
+
+                await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                    VALUES ({orderId}, {storeA.Id}, {Guid.NewGuid()}, {$"RF-X-{suffix}"}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {20m}, {0m}, {20m}, {now}, {now.AddHours(1)}, {"+962790000301"});
+
+                    INSERT INTO dbo.OrderItems (Id, StoreId, OrderId, ProductId, ProductName, UnitPrice, Quantity, LineTotal, InventoryReservationStatus)
+                    VALUES ({orderItemId}, {storeA.Id}, {orderId}, {prodA1.Id}, {"Prod A1"}, {10m}, {2}, {20m}, {(int)InventoryReservationStatus.Committed});
+                    """);
+            }
+
+            Guid prodA1VarId;
+            Guid prodA2VarId;
+            Guid prodB1VarId;
+            await using (var convDb = _fixture.CreateDbContext())
+            {
+                var svc = new MerchantCatalogService(convDb, new FixedTimeProvider(now));
+
+                var pA1 = await convDb.Products.SingleAsync(p => p.Id == prodA1.Id);
+                var dtoA1 = await svc.SaveProductVariantsAsync(storeA.Id, prodA1.Id, new SaveProductVariantsCommand(true, [new ProductOptionInput("Size", 0)], [new SaveProductVariantInput(null, $"PA1S-{suffix}", 10m, true, 0, 5, [new ProductVariantOptionValueInput("Size", "S")])]), IfMatchPrecondition.FromStrongTags([Convert.ToBase64String(pA1.RowVersion)]), CancellationToken.None, actorId);
+                prodA1VarId = dtoA1!.Variants!.Single().Id;
+
+                var pA2 = await convDb.Products.SingleAsync(p => p.Id == prodA2.Id);
+                var dtoA2 = await svc.SaveProductVariantsAsync(storeA.Id, prodA2.Id, new SaveProductVariantsCommand(true, [new ProductOptionInput("Size", 0)], [new SaveProductVariantInput(null, $"PA2S-{suffix}", 10m, true, 0, 0, [new ProductVariantOptionValueInput("Size", "S")])]), IfMatchPrecondition.FromStrongTags([Convert.ToBase64String(pA2.RowVersion)]), CancellationToken.None, actorId);
+                prodA2VarId = dtoA2!.Variants!.Single().Id;
+
+                var pB1 = await convDb.Products.SingleAsync(p => p.Id == prodB1.Id);
+                var dtoB1 = await svc.SaveProductVariantsAsync(storeB.Id, prodB1.Id, new SaveProductVariantsCommand(true, [new ProductOptionInput("Size", 0)], [new SaveProductVariantInput(null, $"PB1S-{suffix}", 10m, true, 0, 0, [new ProductVariantOptionValueInput("Size", "S")])]), IfMatchPrecondition.FromStrongTags([Convert.ToBase64String(pB1.RowVersion)]), CancellationToken.None, actorId);
+                prodB1VarId = dtoB1!.Variants!.Single().Id;
+            }
+
+            Guid returnId;
+            Guid returnItemId;
+            string receivedVersion;
+            await using (var retDb = _fixture.CreateDbContext())
+            {
+                var svc = new CustomerReturnService(retDb, new FixedTimeProvider(now));
+                var created = await svc.CreateReturnAsync(storeA.Id, new CreateCustomerReturnCommand(orderId, "Partial return", [new CreateReturnItemInput(orderItemId, 1)]));
+                returnId = created.Id;
+                returnItemId = created.Items.Single().Id;
+                var approved = await svc.ApproveAsync(storeA.Id, returnId, IfMatchPrecondition.FromStrongTags([created.Version]));
+                var received = await svc.MarkReceivedAsync(storeA.Id, returnId, IfMatchPrecondition.FromStrongTags([approved!.Version]));
+                receivedVersion = received!.Version;
+            }
+
+            // Cross-product target variant must fail & rollback
+            await using (var crossProdDb = _fixture.CreateDbContext())
+            {
+                var svc = new CustomerReturnService(crossProdDb, new FixedTimeProvider(now));
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    svc.InspectAsync(storeA.Id, actorId, returnId, new InspectReturnCommand([new InspectReturnItemInput(returnItemId, ReturnItemDisposition.Restockable, prodA2VarId)]), IfMatchPrecondition.FromStrongTags([receivedVersion])));
+            }
+
+            // Cross-store target variant must fail & rollback
+            await using (var crossStoreDb = _fixture.CreateDbContext())
+            {
+                var svc = new CustomerReturnService(crossStoreDb, new FixedTimeProvider(now));
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    svc.InspectAsync(storeA.Id, actorId, returnId, new InspectReturnCommand([new InspectReturnItemInput(returnItemId, ReturnItemDisposition.Restockable, prodB1VarId)]), IfMatchPrecondition.FromStrongTags([receivedVersion])));
+            }
+
+            // Concurrent inspection race: only one may succeed and restock once
+            async Task<bool> TryInspectAsync()
+            {
+                await using var db = _fixture.CreateDbContext();
+                var svc = new CustomerReturnService(db, new FixedTimeProvider(now));
+                try
+                {
+                    await svc.InspectAsync(storeA.Id, actorId, returnId, new InspectReturnCommand([new InspectReturnItemInput(returnItemId, ReturnItemDisposition.Restockable, prodA1VarId)]), IfMatchPrecondition.FromStrongTags([receivedVersion]));
+                    return true;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or DbUpdateConcurrencyException or RetailFlow.Application.Orders.OrderPreconditionException)
+                {
+                    return false;
+                }
+            }
+
+            var outcomes = await Task.WhenAll(TryInspectAsync(), TryInspectAsync());
+            Assert.Equal(1, outcomes.Count(x => x));
+            Assert.Equal(1, outcomes.Count(x => !x));
+
+            await using (var verifyDb = _fixture.CreateDbContext())
+            {
+                var inv = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeA.Id && i.VariantId == prodA1VarId);
+                Assert.Equal(6, inv.OnHand); // 5 + 1 restocked exactly once
+            }
+        }
+        finally
+        {
+            await CleanupAsync([storeA.Id, storeB.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Returns_GetReturnsAndGetById_EnrichesRequiresRestockTarget_OnlyForConvertedSimpleProducts()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 19, 13, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Enrich Store", $"ret-enr-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var cat = Category.Create(Guid.NewGuid(), store.Id, "Enrich Cat", $"ret-enr-cat-{suffix}", true, 1);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+        var simpleProd = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Still Simple", 10m, settings, Jod, ProductStatus.Published, now, sku: $"ES-{suffix}");
+        var convProd = Product.Create(Guid.NewGuid(), store.Id, cat.Id, "Converted Prod", 10m, settings, Jod, ProductStatus.Published, now, sku: $"EC-{suffix}");
+        var simpleInv = InventoryItem.Create(Guid.NewGuid(), store.Id, simpleProd.Id, 5, 0);
+        var convInv = InventoryItem.Create(Guid.NewGuid(), store.Id, convProd.Id, 4, 0);
+        var actorId = Guid.NewGuid();
+        var orderId = Guid.NewGuid();
+        var oiSimpleId = Guid.NewGuid();
+        var oiConvId = Guid.NewGuid();
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                seedDb.Categories.Add(cat);
+                seedDb.Products.AddRange(simpleProd, convProd);
+                seedDb.InventoryItems.AddRange(simpleInv, convInv);
+                await seedDb.SaveChangesAsync();
+
+                await seedDb.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone)
+                    VALUES ({orderId}, {store.Id}, {Guid.NewGuid()}, {$"RF-ENR-{suffix}"}, {1}, {(int)OrderStatus.Confirmed}, {(int)FulfillmentStatus.Delivered}, {(int)PaymentStatus.Collected}, {"JOD"}, {20m}, {0m}, {20m}, {now}, {now.AddHours(1)}, {"+962790000355"});
+
+                    INSERT INTO dbo.OrderItems (Id, StoreId, OrderId, ProductId, ProductName, UnitPrice, Quantity, LineTotal, InventoryReservationStatus)
+                    VALUES ({oiSimpleId}, {store.Id}, {orderId}, {simpleProd.Id}, {"Still Simple"}, {10m}, {1}, {10m}, {(int)InventoryReservationStatus.Committed}),
+                           ({oiConvId}, {store.Id}, {orderId}, {convProd.Id}, {"Converted Prod"}, {10m}, {1}, {10m}, {(int)InventoryReservationStatus.Committed});
+                    """);
+            }
+
+            await using (var convDb = _fixture.CreateDbContext())
+            {
+                var tracked = await convDb.Products.SingleAsync(p => p.Id == convProd.Id);
+                var catalog = new MerchantCatalogService(convDb, new FixedTimeProvider(now));
+                await catalog.SaveProductVariantsAsync(
+                    store.Id,
+                    convProd.Id,
+                    new SaveProductVariantsCommand(
+                        true,
+                        [new ProductOptionInput("Size", 0)],
+                        [
+                            new SaveProductVariantInput(null, $"ECS-{suffix}", 10m, true, 0, 2, [new ProductVariantOptionValueInput("Size", "S")]),
+                            new SaveProductVariantInput(null, $"ECM-{suffix}", 10m, true, 1, 2, [new ProductVariantOptionValueInput("Size", "M")])
+                        ]),
+                    IfMatchPrecondition.FromStrongTags([Convert.ToBase64String(tracked.RowVersion)]),
+                    CancellationToken.None,
+                    actorId);
+            }
+
+            Guid returnId;
+            await using (var retDb = _fixture.CreateDbContext())
+            {
+                var svc = new CustomerReturnService(retDb, new FixedTimeProvider(now));
+                var created = await svc.CreateReturnAsync(
+                    store.Id,
+                    new CreateCustomerReturnCommand(orderId, "Check enrichment", [new CreateReturnItemInput(oiSimpleId, 1), new CreateReturnItemInput(oiConvId, 1)]));
+                returnId = created.Id;
+                var approved = await svc.ApproveAsync(store.Id, returnId, IfMatchPrecondition.FromStrongTags([created.Version]));
+                await svc.MarkReceivedAsync(store.Id, returnId, IfMatchPrecondition.FromStrongTags([approved!.Version]));
+            }
+
+            await using (var readDb = _fixture.CreateDbContext())
+            {
+                var svc = new CustomerReturnService(readDb, new FixedTimeProvider(now));
+                var paged = await svc.GetReturnsAsync(store.Id, null, 1, 20);
+                var single = await svc.GetReturnByIdAsync(store.Id, returnId);
+
+                foreach (var dto in new[] { Assert.Single(paged.Items), single! })
+                {
+                    var simpleDto = dto.Items.Single(i => i.ProductId == simpleProd.Id);
+                    Assert.False(simpleDto.RequiresRestockTarget);
+                    Assert.Empty(simpleDto.AvailableRestockTargets!);
+
+                    var convDto = dto.Items.Single(i => i.ProductId == convProd.Id);
+                    Assert.True(convDto.RequiresRestockTarget);
+                    Assert.Equal(2, convDto.AvailableRestockTargets!.Count);
+                }
+            }
         }
         finally
         {

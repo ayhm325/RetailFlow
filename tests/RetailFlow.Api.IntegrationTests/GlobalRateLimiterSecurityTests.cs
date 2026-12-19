@@ -146,13 +146,16 @@ public sealed class GlobalRateLimiterSecurityTests : IClassFixture<CatalogSqlTes
             });
 
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
-        using var resp = await client.GetAsync("/api/stores/any-store/catalog/products");
+        using var resp = await client.PostAsJsonAsync("/api/stores/any-store/checkout", new { });
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
         var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("rate_limit_unavailable", json.GetProperty("code").GetString());
         Assert.DoesNotContain("127.0.0.1", json.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("6399", json.ToString(), StringComparison.Ordinal);
+
+        using var catalogResp = await client.GetAsync("/api/stores/any-store/catalog/products");
+        Assert.Equal(HttpStatusCode.NotFound, catalogResp.StatusCode);
     }
 
     [Fact]

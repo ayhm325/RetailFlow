@@ -19,6 +19,15 @@ public static class RetailFlowTelemetry
     public static readonly Counter<long> RateLimitRejections =
         SecurityMeter.CreateCounter<long>("retailflow.ratelimit.rejections", unit: "{request}");
 
+    public static readonly Counter<long> RateLimitDegradedFallbacks =
+        SecurityMeter.CreateCounter<long>("retailflow.ratelimit.degraded_fallbacks", unit: "{request}");
+
+    public static readonly Counter<long> RateLimitServiceUnavailable =
+        SecurityMeter.CreateCounter<long>("retailflow.ratelimit.service_unavailable", unit: "{request}");
+
+    public static readonly Histogram<double> RedisLimiterDurationMs =
+        SecurityMeter.CreateHistogram<double>("retailflow.redis.limiter.duration_ms", unit: "ms");
+
     public static readonly Counter<long> TenantBoundaryViolations =
         SecurityMeter.CreateCounter<long>("retailflow.tenant.violations", unit: "{request}");
 

@@ -668,6 +668,125 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
         Assert.Equal(42, rejected.RetryAfterSeconds);
     }
 
+    [Fact]
+    public async Task GlobalLimiter_WhenRedisDisconnected_IsolatesPublicCatalogAndStaticAssets_WhileKeepingAuthAndMutationsFailClosed()
+    {
+        using var factory = CreateEnvironmentFactory("Staging", new Dictionary<string, string?>
+        {
+            ["AllowedHosts"] = "localhost",
+            ["RETAILFLOW_CONNECTION"] = "Server=localhost;Database=RetailFlowTest;User Id=sa;Password=Test123!;Encrypt=True;TrustServerCertificate=False",
+            ["ConnectionStrings:RetailFlow"] = "Server=localhost;Database=RetailFlowTest;User Id=sa;Password=Test123!;Encrypt=True;TrustServerCertificate=False",
+            ["PlatformSecurity:RequireAdminInProduction"] = "false",
+            ["Email:RequireConfiguredInProduction"] = "false",
+            ["BreachedPassword:Enabled"] = "false",
+            ["RateLimiting:UseRedis"] = "true",
+            ["RateLimiting:RedisConnectionString"] = "127.0.0.1:6399,user=retailflow-test,password=integration-test-only,ssl=true,abortConnect=false,connectTimeout=100",
+            ["RateLimiting:HmacKeyBase64"] = TestDataProtectionCertHelper.TestEmailCooldownKeyBase64,
+            ["RateLimiting:PermitLimit"] = "10",
+            ["RateLimiting:DegradedPublicPermitLimit"] = "2",
+            ["RateLimiting:AuthPermitLimit"] = "5"
+        });
+
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+        // 1. Health live -> 200 OK
+        using var liveResp = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, liveResp.StatusCode);
+
+        // 2. Health ready -> 503 Service Unavailable
+        using var readyResp = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, readyResp.StatusCode);
+
+        // 3. Auth login -> must remain Fail-Closed (503)
+        using var authResp = await client.PostAsJsonAsync("/api/stores/nonexistent-store/auth/login", new { email = "a@b.c", password = "Password123456789!" });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, authResp.StatusCode);
+
+        // 4. Checkout mutation -> must remain Fail-Closed (503)
+        using var checkoutResp = await client.PostAsJsonAsync("/api/stores/nonexistent-store/checkout", new { });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, checkoutResp.StatusCode);
+
+        // 5. Public catalog GET -> Controlled Degraded Mode (passes rate limiter, not 503, and enforces DegradedPublicPermitLimit=2 -> 429 on 3rd)
+        using var catalogResp1 = await client.GetAsync("/api/stores/nonexistent-store/catalog/products");
+        Assert.NotEqual(HttpStatusCode.ServiceUnavailable, catalogResp1.StatusCode);
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, catalogResp1.StatusCode);
+
+        using var catalogResp2 = await client.GetAsync("/api/stores/nonexistent-store/catalog/products");
+        Assert.NotEqual(HttpStatusCode.ServiceUnavailable, catalogResp2.StatusCode);
+
+        using var catalogResp3 = await client.GetAsync("/api/stores/nonexistent-store/catalog/products");
+        Assert.Equal(HttpStatusCode.TooManyRequests, catalogResp3.StatusCode);
+
+        // 6. SPA Root / Static Assets -> must NOT fail with 503
+        using var rootResp = await client.GetAsync("/");
+        Assert.NotEqual(HttpStatusCode.ServiceUnavailable, rootResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task RedisAccountRateLimiter_CircuitBreaker_OpensOnConsecutiveFailures_ShortCircuits_AndRecoversAfterBreak()
+    {
+        var opts = new FakeOptionsMonitor<AccountRateLimitingOptions>(new AccountRateLimitingOptions
+        {
+            AccountAuthPermitLimit = 5,
+            AccountGlobalPermitLimit = 10,
+            WindowSeconds = 60,
+            HmacKeyBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64))
+        });
+
+        var isConnected = true;
+        var scriptCalls = 0;
+        var shouldThrow = true;
+        var dbProxy = FakeRedisDbProxy.Create(
+            () => Task.FromResult(TimeSpan.FromMilliseconds(1)),
+            () =>
+            {
+                Interlocked.Increment(ref scriptCalls);
+                if (shouldThrow)
+                {
+                    throw new RedisException("Simulated Redis failure");
+                }
+                return Task.FromResult(RedisResult.Create(new RedisValue[] { 1, 0 }));
+            });
+        var muxProxy = FakeMuxProxy.Create(() => isConnected, dbProxy);
+        var timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 12, 19, 13, 0, 0, TimeSpan.Zero));
+
+        using var limiter = new RedisAccountRateLimiter(muxProxy, opts, NullLogger<RedisAccountRateLimiter>.Instance, timeProvider);
+        Assert.Equal("Closed", limiter.CircuitState);
+
+        // 3 consecutive failures open the circuit
+        for (var i = 0; i < 3; i++)
+        {
+            await Assert.ThrowsAsync<RateLimitServiceUnavailableException>(() =>
+                limiter.TryAcquireHttpPartitionAsync("catalog:ip:1.2.3.4", 10, 60).AsTask());
+        }
+
+        Assert.Equal(3, scriptCalls);
+        Assert.Equal("Open", limiter.CircuitState);
+
+        // While Open, requests fail fast WITHOUT calling Redis
+        await Assert.ThrowsAsync<RateLimitServiceUnavailableException>(() =>
+            limiter.TryAcquireHttpPartitionAsync("catalog:ip:1.2.3.4", 10, 60).AsTask());
+        await Assert.ThrowsAsync<RateLimitServiceUnavailableException>(() =>
+            limiter.EnforceAsync("login", "demo", "user@retailflow.test", "1.2.3.4").AsTask());
+        Assert.Equal(3, scriptCalls);
+
+        // Advance past break duration (15s) -> HalfOpen probe succeeds and closes circuit
+        shouldThrow = false;
+        timeProvider.Advance(TimeSpan.FromSeconds(16));
+        Assert.Equal("HalfOpen", limiter.CircuitState);
+
+        var recovered = await limiter.TryAcquireHttpPartitionAsync("catalog:ip:1.2.3.4", 10, 60);
+        Assert.True(recovered.Allowed);
+        Assert.Equal(4, scriptCalls);
+        Assert.Equal("Closed", limiter.CircuitState);
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = utcNow;
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+        public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
+    }
+
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = environmentName;
