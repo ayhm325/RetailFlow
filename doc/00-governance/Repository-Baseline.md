@@ -1,44 +1,45 @@
 # خط أساس المستودع
 
-> **تحديث 2026-12-18 (Frontend snapshot):** أُعيد فحص `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`. يحتوي `web/src/` على `267` ملف مصدر، منها `60` ملف اختبار. نجح Frontend Quality Gates وPlaywright/Axe-Core shards في CI run `50124161484`؛ ونجحت وظائف CodeQL في run `50124161663`. هذا تحديث محدود إلى جرد الواجهة ودليل CI الحالي؛ بقية أعداد المستودع ونتائج CI الأقدم أدناه تبقى لقطة تاريخية من 2026-12-13 ولم يُعَدّ التحقق منها هنا.
+> **تحديث 2026-12-19 (Audit Sync):** أُعيد فحص المستودع على فرع `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (المبني على `main` @ `b8157c18579f682ca430f66e76ffbc5b9b8bac51`). تم تحديث جميع إحصاءات الملفات والترحيلات والحزم وملفات التشغيل والنشر لتعكس الشجرة الفعلية.
 
-**المرجع:** `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`، تاريخ التحديث `2026-12-18`.
+**المرجع:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`main` @ `b8157c18579f682ca430f66e76ffbc5b9b8bac51`)، تاريخ التحديث `2026-12-19`.
 
 ## ملخص التكوين
 
 | البند | ما شوهد في الشجرة |
 |---|---|
-| لغة المستودع الأساسية | C# |
+| لغة المستودع الأساسية | C# وTypeScript/React |
 | Target Framework | `net10.0` للمشاريع الأساسية |
 | SDK pin | `10.0.404` في `global.json` مع `rollForward: latestPatch` |
 | Product Host projects | `RetailFlow.Api`, `RetailFlow.Application`, `RetailFlow.Domain`, `RetailFlow.Infrastructure` |
-| Product test projects | `RetailFlow.Api.IntegrationTests`, `RetailFlow.Domain.UnitTests` |
+| Product test projects | `RetailFlow.Api.IntegrationTests`, `RetailFlow.Domain.UnitTests` (إضافة إلى `RetailFlow.E2E.Seeder` خارج `RetailFlow.slnx`) |
 | Persistence | EF Core SQL Server provider (`Microsoft.EntityFrameworkCore.SqlServer` `10.0.16`) |
 | Distributed Rate Limiting | `StackExchange.Redis` `3.5.0` (في `RetailFlow.Infrastructure.csproj`) |
-| Database في CI | SQL Server 2022 container |
-| API style | ASP.NET Core Minimal APIs |
-| Frontend source | React/TypeScript/Vite SPA تحت `web/` (بنية مبنية على الميزات `web/src/features/`، `267` ملف مصدر متعقباً في `web/src/` منها `60` ملف اختبار، وتجتاز `Frontend Quality Gates`: `typecheck`, `eslint`, `vitest`, `build`) |
-| Deployment manifests | لم يُعثر على Dockerfile/docker-compose أو deployment workflow مستقل |
+| Observability | `OpenTelemetry.Extensions.Hosting` `1.22.0`, `OpenTelemetry.Exporter.OpenTelemetryProtocol` `1.22.0`, `OpenTelemetry.Instrumentation.AspNetCore` `1.21.0` |
+| Database في CI | SQL Server 2022 container + Redis 8 TLS container (`redis-integration` و`frontend-e2e`) |
+| API style | ASP.NET Core Minimal APIs (`164` نقطة نهاية موزعة على 7 ملفات + `/health/*` و`/openapi/v1.json`) |
+| Frontend source | React `19.3.1` / TypeScript `5.9.3` / Vite `8.4.0` SPA تحت `web/` (`278` ملفاً في `web/src/` منها `64` ملف اختبار و`214` ملف مصدر، و`7` ملفات في `web/e2e/`) |
+| Deployment manifests | `Dockerfile` في الجذر + `deploy/docker-compose.prod.yml`, `deploy/.env.example`, `deploy/otel-collector-config.yaml`, `deploy/sql/init-least-privilege.sql`, `deploy/README.md` (قوالب جاهزة تتطلب التزويد الإنتاجي الحي) |
 | OpenAPI | `AddOpenApi` و`MapOpenApi` في Development فقط |
 
 ## إحصاء شجرة الملفات والاختبارات
 
-هذه أرقام متحققة من شجرة المستودع ونتائج البناء/الاختبار في Release عند baseline المحدد:
+هذه أرقام متحققة من شجرة المستودع الفعلية بتاريخ `2026-12-19`:
 
-- **Tracked files (`git ls-files`):** `763` ملفاً متعقباً (منها `84` ملفاً ضمن `doc/` و`8` ملفات ضمن `scripts/`).
+- **Tracked files (`git ls-files`):** `1021` ملفاً متعقباً (منها `129` ملفاً متعقباً بصيغة Markdown في `doc/` و`14` ملفاً في `scripts/`).
 - **مشاريع Product Host والاختبارات (في `RetailFlow.slnx`):** 6 مشاريع (`4` في `src/` و`2` في `tests/`).
-- **ملفات `src/`:**
-  - `RetailFlow.Domain`: `26` ملفاً
-  - `RetailFlow.Application`: `19` ملفاً
-  - `RetailFlow.Infrastructure`: `117` ملفاً (بما في ذلك `27` EF Core migrations + `27` designer files + `1` model snapshot ضمن `Persistence/Migrations/`)
-  - `RetailFlow.Api`: `31` ملفاً
-- **ملفات `tests/`:**
-  - `RetailFlow.Domain.UnitTests`: `9` ملفات (`59` اختباراً)
-  - `RetailFlow.Api.IntegrationTests`: `64` ملفاً (بما فيها `PublishedArtifactIntegrationTests.cs`؛ `545` اختبار شرائح + `1` اختبار `PublishedArtifactIntegrationTests`)
-  - `RetailFlow.E2E.Seeder` *(مضاف محلياً في `WP-QA-01`، خارج `RetailFlow.slnx`)*: `3` ملفات (`RetailFlow.E2E.Seeder.csproj`, `E2EDatabaseGuard.cs` بـ `7/7` اختبارات ذاتية، `Program.cs`) لبذر قواعد بيانات E2E المعزولة فقط (`RetailFlowE2E*` / `RetailFlowTest_<32-hex>` على loopback).
-  - `web/e2e/`: أضيف `e2e-env.ts` و`e2e-env.test.ts` (`10/10` اختبارات `node:test`) مع حراس رفض الإنتاج وبيئة معزولة.
+- **ملفات `src/` (باستثناء `bin/` و`obj/`):**
+  - `RetailFlow.Domain`: `34` ملفاً
+  - `RetailFlow.Application`: `30` ملفاً
+  - `RetailFlow.Infrastructure`: `180` ملفاً (`92` ملفاً غير migrations + `88` ملفاً ضمن `Persistence/Migrations/` تشمل `44` ترحيل EF Core + `43` designer + `1` model snapshot)
+  - `RetailFlow.Api`: `37` ملفاً
+- **ملفات `tests/` (باستثناء `bin/` و`obj/` و`TestResults/`):**
+  - `RetailFlow.Domain.UnitTests`: `10` ملفات (`8` ملفات اختبار `.cs`؛ اجتاز **`75/75`** اختباراً محلياً في `Release` بتاريخ `2026-12-19`)
+  - `RetailFlow.Api.IntegrationTests`: `94` ملفاً (`91` ملف `.cs`؛ تم التحقق محلياً من `SEC01_AuthRateLimiting` **`2/2`** ضد LocalDB في `Release` بتاريخ `2026-12-19`)
+  - `RetailFlow.E2E.Seeder` *(خارج `RetailFlow.slnx`)*: `3` ملفات (`RetailFlow.E2E.Seeder.csproj`, `E2EDatabaseGuard.cs`, `Program.cs`)
+  - `web/e2e/`: `7` ملفات (`5` ملفات `.spec.ts` + `e2e-env.ts` + `e2e-env.test.ts`)
 - **الحزم الأساسية (`*.csproj`):**
-  - `RetailFlow.Api`: `Microsoft.AspNetCore.OpenApi` (`10.0.16`), `Microsoft.EntityFrameworkCore.Design` (`10.0.16`)
+  - `RetailFlow.Api`: `Microsoft.AspNetCore.OpenApi` (`10.0.16`), `Microsoft.EntityFrameworkCore.Design` (`10.0.16`), `OpenTelemetry.Exporter.OpenTelemetryProtocol` (`1.22.0`), `OpenTelemetry.Extensions.Hosting` (`1.22.0`), `OpenTelemetry.Instrumentation.AspNetCore` (`1.21.0`)
   - `RetailFlow.Infrastructure`: `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` (`10.0.16`), `Microsoft.AspNetCore.Identity.EntityFrameworkCore` (`10.0.16`), `Microsoft.EntityFrameworkCore.SqlServer` (`10.0.16`), `StackExchange.Redis` (`3.5.0`)
   - `RetailFlow.Api.IntegrationTests`: `Microsoft.AspNetCore.Mvc.Testing` (`10.0.16`), `Microsoft.EntityFrameworkCore.SqlServer` (`10.0.16`), `Microsoft.NET.Test.Sdk` (`17.14.1`), `xunit` (`2.9.3`), `xunit.runner.visualstudio` (`3.1.4`)
   - `RetailFlow.Domain.UnitTests`: `Microsoft.NET.Test.Sdk` (`17.14.1`), `xunit` (`2.9.3`), `xunit.runner.visualstudio` (`3.1.4`)

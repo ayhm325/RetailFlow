@@ -868,11 +868,13 @@ public static class ProductHostExtensions
         var value = path.Value ?? string.Empty;
         return value.Contains("/auth/login", StringComparison.OrdinalIgnoreCase) ||
                value.Contains("/auth/register", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("/auth/accept-invitation", StringComparison.OrdinalIgnoreCase) ||
                value.Contains("/auth/forgot-password", StringComparison.OrdinalIgnoreCase) ||
                value.Contains("/auth/reset-password", StringComparison.OrdinalIgnoreCase) ||
                value.Contains("/auth/confirm-email", StringComparison.OrdinalIgnoreCase) ||
                value.Contains("/auth/resend-confirmation", StringComparison.OrdinalIgnoreCase) ||
-               value.Contains("/auth/2fa/", StringComparison.OrdinalIgnoreCase);
+               value.Contains("/auth/2fa/", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("/auth/mfa/", StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class RateLimitingOptions

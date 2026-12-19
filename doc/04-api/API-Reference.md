@@ -1,13 +1,13 @@
 # مرجع API المستخرج من Endpoint Mapping
 
 > [!NOTE]
-> **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Api/**`  
-> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+> **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Api/**` (`164` نقطة نهاية عبر 7 ملفات + `/health/*` و`/openapi/v1.json`)  
+> **التاريخ:** `2026-12-19` | **الفرع:** `feature/security-mfa-ratelimit-sync` | **Commit:** `b8df5c8`
 
 **Base path:** `/api`  
-**Authentication:** ASP.NET Core Cookie Authentication (`__Host-RetailFlow.Session` عبر `SqlSessionTicketStore` بمهلة 12 ساعة)، باستثناء المسارات العامة ومسارات الدخول/التسجيل/الاستعادة.  
-**Authorization Policies:** `Customer` (`AppRole.Customer`), `MerchantOwner` (`AppRole.MerchantOwner`), `PlatformAdminEnrollment` (`AppRole.PlatformAdmin`), `PlatformAdmin` (`AppRole.PlatformAdmin` + `mfa_enrolled=true` و`amr=mfa` عند تفعيل `RequireAdminMfa`).  
-**OpenAPI:** يُعرض عبر `MapOpenApi()` (`/openapi/v1.json`) في Development فقط؛ لا توجد OpenAPI artifact ثابتة في المستودع.
+**Authentication:** ASP.NET Core Cookie Authentication (`__Host-RetailFlow.Session` عبر `SqlSessionTicketStore` بمدد حسب الدور: `PlatformAdmin` 1h/8h، `MerchantOwner` 4h/24h، `Customer` 12h/7d)، باستثناء المسارات العامة ومسارات الدخول/التسجيل/الاستعادة وWebhook البريد.  
+**Authorization Policies:** `Customer` (`AppRole.Customer`), `MerchantOwner` (`AppRole.MerchantOwner` + `mfa_enrolled=true` و`amr=mfa` عند تفعيل `RequireMerchantMfa`), `PlatformAdminEnrollment` (`AppRole.PlatformAdmin`), `PlatformAdmin` (`AppRole.PlatformAdmin` + `mfa_enrolled=true` و`amr=mfa` عند تفعيل `RequireAdminMfa`).  
+**OpenAPI:** يُعرض عبر `MapOpenApi()` (`/openapi/v1.json`) في Development فقط؛ ويتم التحقق من المسارات الحرجة آلياً في `OpenApiContractInventoryTests`.
 
 ---
 
@@ -20,8 +20,11 @@ Group: `/api/stores/{slug}`، يحل `{slug}` إلى متجر `Active` عبر `S
 | GET | `/api/stores/{slug}` | هوية المتجر العامة وbranding وخيارات التوصيل/الاستلام | `200 OK` (`PublicStoreIdentityDto`) / `404` |
 | GET | `/api/stores/{slug}/delivery-zones` | مناطق التوصيل المفعّلة | `200 OK` (`PublicDeliveryZonesResponse`) / `404` |
 | GET | `/api/stores/{slug}/catalog/categories` | الفئات النشطة مع Parent/Child وحقول العرض ثنائية اللغة (`nameAr`, `iconKey`) | `200 OK` (`CatalogCategoriesResponse`) |
+| GET | `/api/stores/{slug}/catalog/brands` | العلامات التجارية النشطة في المتجر | `200 OK` (`IReadOnlyList<StoreBrandDto>`) |
+| GET | `/api/stores/{slug}/catalog/filters` | واجهات التصفية (facets) حسب الفئة الاختيارية | `200 OK` (`CatalogFilterFacetsDto`) |
 | GET | `/api/stores/{slug}/catalog/products` | قائمة المنتجات المنشورة مع ترقيم الصفحات | `200 OK` (`CatalogProductsResponse`) / `400` |
 | GET | `/api/stores/{slug}/catalog/products/{productId:guid}` | تفاصيل منتج `Published` | `200 OK` (`CatalogProductDetailsDto`) / `404` |
+| POST | `/api/stores/{slug}/orders/track` | تتبع طلب عام برقم الطلب ورقم الهاتف (`IAccountRateLimiter` `order_tracking`) | `200 OK` (`PublicOrderTrackingDto`) / `400` / `404` |
 
 `GET products` query parameters: `page` (default `1`), `pageSize` (default `20`, max `50`), `search` (max `100` chars), `categoryId`, `categorySlug`, `sort` (`newest|price_asc|price_desc|name_asc|name_desc`).
 
@@ -148,20 +151,29 @@ Group metadata: `IdentityScopeType.Platform` و`WithSensitiveNoStoreCacheControl
 |---|---|---|---|
 | GET | `/cart` | قراءة السلة وإرجاع `Version` و`ETag` | `200 OK` |
 | PUT | `/cart/items` | إضافة/تعديل كمية منتج (`Quantity > 0`، يدعم `If-Match`) | `200 OK` + `ETag` / `400` / `404` / `409` / `412` |
+| POST | `/cart/items/add` | إضافة كمية إلى السلة مع عدم تكرار العملية (`CartAddOperations`) | `200 OK` + `ETag` / `400` / `409` |
 | DELETE | `/cart/items/{productId:guid}` | حذف منتج من السلة (يدعم `If-Match`) | `200 OK` + `ETag` / `409` / `412` |
 | DELETE | `/cart` | إفراغ السلة (يدعم `If-Match`) | `204 No Content` / `409` / `412` |
 | POST | `/checkout` | تنفيذ Checkout مع header `Idempotency-Key` | `201 Created` / `200 OK` (Replay) / `400` / `409` / `422` |
 | GET | `/orders` | قائمة طلبات Customer الحالي (`?page=&pageSize=`) | `200 OK` (default `page=1`, `pageSize=20`) |
 | GET | `/orders/{orderId:guid}` | تفاصيل طلب يملكه Customer الحالي | `200 OK` / `404` |
 | POST | `/orders/{orderId:guid}/cancel` | إلغاء طلب `Pending` يملكه Customer (يدعم `If-Match`) | `200 OK` / `400` / `404` |
+| GET | `/saved-products/` | قائمة المنتجات المحفوظة للعميل | `200 OK` |
+| PUT | `/saved-products/{productId:guid}` | حفظ منتج في المفضلة | `200 OK` / `404` |
+| POST | `/saved-products/merge` | دمج منتجات محفوظة محلياً عند تسجيل الدخول | `200 OK` |
+| DELETE | `/saved-products/{productId:guid}` | إزالة منتج من المحفوظات | `200 OK` |
+| DELETE | `/saved-products/` | تفريغ المنتجات المحفوظة | `204 No Content` |
 
 ---
 
-## 6. Host Endpoints (`ProductHostExtensions`)
+## 6. Email Webhook & Host Endpoints (`EmailWebhookEndpoints`, `ProductHostExtensions`)
 
-| Method | Path | الغرض |
-|---|---|---|
-| GET | `/health/live` | فحص بقاء العملية فقط (`Predicate = _ => false`) |
-| GET | `/health/ready` | فحص الجاهزية للمكونات الموسومة `"ready"` (بما فيها SQL Server وEmailOutbox) |
-| GET | `/health/ready/details` | تفاصيل فحص الجاهزية بصيغة JSON |
-| GET | `/openapi/v1.json` | مستند OpenAPI (في Development فقط) |
+| Method | Path | الغرض | الحماية |
+|---|---|---|---|
+| POST | `/api/webhooks/email/brevo` | استقبال أحداث ارتداد/حظر البريد (`hard_bounce`, `spam`, `blocked`, `unsubscribed`) | `Authorization: Bearer <BrevoWebhookSecret>` (`FixedTimeEquals`) + `NoStore` |
+| GET/HEAD | `/health/live` | فحص بقاء العملية فقط (`Predicate = _ => false`) | عام (معفى من `GlobalLimiter`) |
+| GET/HEAD | `/health/ready` | فحص الجاهزية (`database`, `email_outbox`, `redis_rate_limiter`) | عام (محدود بـ IP) |
+| GET/HEAD | `/health/ready/details` | تفاصيل فحص الجاهزية بصيغة JSON | `PlatformAdmin` + `NoStore` |
+| GET | `/openapi/v1.json` | مستند OpenAPI | `Development` فقط |
+
+> **ملاحظة:** تغطي مجموعة `MerchantEndpoints` (`/api/stores/{slug}/merchant`, 87 نقطة نهاية) أيضاً مسارات: `GET /settings`, `PUT /badge-policy`, `GET/PUT /inventory-policy`, `GET /overview/summary`, `GET/POST /customers/*`, `GET/POST/PUT/DELETE /brands/*`, `POST /products/bulk-state`, `POST /products/export`, `PUT /products/{id}/variants*`, `GET /inventory/movements`, `POST /orders/search`, `/orders/saved-views/*`, `GET /orders/{id}/history`, `/notifications/*`, `/reports/{sales|orders|inventory}`, `/finance/*`, `/returns/*`, و`/stock-counts/*`، وجميعها محمية بسياسة `MerchantOwner` (مع MFA إلزامي خارج `Development`) و`StoreResolutionEndpointFilter` و`TenantClaimMatchEndpointFilter`. كما تغطي `AuthEndpoints` مسارات `/api/stores/{slug}/auth/accept-invitation` و`/mfa/challenge`, `/mfa/enroll/*`, `/mfa/verify`, `/mfa/cancel`.

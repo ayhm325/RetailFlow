@@ -36,21 +36,21 @@ RetailFlow.Application ───────────────► RetailFl
 
 ## 4. تنظيم المجال داخل التنفيذ
 
-- Stores: Store lifecycle, StoreSettings, tenancy context.
-- Catalog: Category, Product, ProductImage, public/merchant catalog services.
-- Inventory: InventoryItem and reservation semantics.
-- Identity: ASP.NET Core Identity (`RetailFlowIdentityUser`, `RetailFlowIdentityRole`, `ScopedUserStore`) و`SessionTicket` persistence.
-- Orders: Cart, CheckoutRequest, Order/OrderItem/History.
-- Fulfillment: DeliveryZone and fulfillment statuses.
-- Currencies: currency code and money precision rules.
+- **Stores:** `Store` lifecycle, `StoreSettings`, `DeliveryZone`, `StoreResolutionEndpointFilter`, tenancy context.
+- **Catalog & Merchandising:** `Category`, `Brand`, `Product`, `ProductOption`, `ProductVariant`, `ProductVariantOptionValue`, `ProductSpecification`, `ProductImage`, `ProductSkuRegistryEntry`, `CustomerSavedProduct`, public/merchant catalog services.
+- **Inventory & Stock Counts:** `InventoryItem` (reservations & `RowVersion`), `InventoryAdjustment`, `StockCountSession`, `StockCountLine` (per-item locks & observations).
+- **Identity, Auth & Email:** ASP.NET Core Identity (`RetailFlowIdentityUser`, `RetailFlowIdentityRole`, `ScopedUserStore`, `ScopedRoleStore`), `SessionTicket`, `MfaChallenge`, `MerchantInvitation`, `EmailCooldownReservation`, `EmailOutboxMessage`, `EmailSuppression`.
+- **Orders, Returns & Finance:** `Cart`, `CartItem`, `CartAddOperation`, `CheckoutRequest`, `Order`, `OrderItem`, `OrderStatusHistory`, `FulfillmentAttempt`, `FulfillmentAttemptItem`, `MerchantSavedOrderView`, `CustomerReturn`, `CustomerReturnItem`, `CodCollectionLedgerEntry` (append-only), `CashReconciliationSession`.
+- **Notifications & Reports:** `MerchantNotificationOutboxMessage`, `MerchantNotification`, `MerchantOverviewService`, `MerchantReportsService`.
+- **Currencies:** `Currency` code and money precision rules.
 
 ## 5. دورة الطلب
 
-`Program.cs` يسجل Product Host infrastructure ثم Infrastructure services، يبني التطبيق، يطبق `UseProductHostPipeline`، ثم يربط مجموعات Auth/Public Catalog/Merchant/Customer Orders/Platform Admin وعمليات Host.
+`Program.cs` يسجل Product Host infrastructure (`AddProductHostInfrastructure`) ثم Infrastructure services (`AddRetailFlowInfrastructure`)، يبني التطبيق، يطبق `UseProductHostPipeline`، ثم يربط مجموعات `MapAuthEndpoints`, `MapEmailWebhookEndpoints`, `MapPublicCatalogEndpoints`, `MapMerchantEndpoints`, `MapCustomerOrderEndpoints`, `MapCustomerSavedProductsEndpoints`, `MapPlatformAdminEndpoints`, و`MapProductHostEndpoints` (`/health/*` وSPA fallback).
 
 ## 6. قاعدة البيانات
 
-`RetailFlowDbContext` يضم DbSets للمتجر والإعدادات والعملة والفئات والمنتجات والصور والمخزون ومناطق التوصيل والمستخدمين والجلسات والسلة والطلبات وسجلات Checkout. يتم تحميل configurations تلقائياً من assembly.
+`RetailFlowDbContext` يضم **`41` خاصية `DbSet<T>`** (بما فيها `DataProtectionKeys` وجداول Identity) ويحمّل **`29` ملف إعداد Fluent API** تلقائياً من assembly عبر `44` ترحيل EF Core (`Persistence/Migrations/`).
 
 ## 7. ما لا يدخل في Product Host
 
@@ -58,11 +58,12 @@ RetailFlow.Application ───────────────► RetailFl
 
 ## 8. حدود المعمارية الحالية والهدف المستقبلي
 
-- **التنفيذ الحالي حسب أرشيف 2026-12-09:** يوجد React/TypeScript client تحت `web/`، و`ProductHostExtensions` يحتوي SPA fallback مشروطاً بوجود `wwwroot/index.html`. الأرشيف وحده لا يثبت pipeline الذي يبني الأصول وينشرها داخل Product Host أو سلوك Production.
-- **البنية المعتمدة (`ADR-007`):** استضافة React SPA داخل ASP.NET Core Product Host بنمط Same-Origin؛ راجع `web/` و`Frontend-Hosting-and-Routing-Contract.md` للتنفيذ الحالي، مع بقاء deployment evidence مطلوباً.
-- **العوامل الخلفية والصيانة:** يسجّل `ProductHostExtensions` أربع خدمات خلفية: `MaintenanceBackgroundService` (تحرير حجوزات المخزون المنتهية وتنظيف `CheckoutRequests` و`SessionTickets`)، `EmailOutboxBackgroundService` (معالجة رسائل `EmailOutbox` عبر `EmailOutboxProcessor`)، `EmailOutboxRetentionBackgroundService` (تنظيف `EmailOutbox` عبر `EmailOutboxRetentionProcessor`)، و`PlatformBootstrapHostedService` (تهيئة أول `PlatformAdmin`).
-- **تحديد المعدل الموزع (`Redis`):** يدعم `DependencyInjection.cs` و`RedisAccountRateLimiter` تحديد المعدل الموزع لكل حساب وحساب+IP عبر `StackExchange.Redis` (`3.5.0`) وسكربت Lua ذري بمفاتيح HMAC-SHA256، مع سياسة fail-closed (`503 Service Unavailable`) عند تعذر الاتصال بـ Redis في الإنتاج.
+- **الواجهة الأمامية (`web/`):** تطبيق React `19.3.1` / TypeScript / Vite SPA تحت `web/` (`278` ملفاً في `web/src/`، منها `64` ملف اختبار) يُبنى ويُنسخ إلى `wwwroot` في Product Host عبر `scripts/publish-product.ps1` و`Dockerfile` بنمط Same-Origin (`ADR-007`, `ADR-FE-001`)، مع SPA fallback في `ProductHostExtensions`.
+- **العوامل الخلفية (`6` Hosted Services):** يسجّل `ProductHostExtensions` كلاً من `MaintenanceBackgroundService`، `EmailOutboxBackgroundService`، `EmailOutboxRetentionBackgroundService`، `MerchantNotificationOutboxBackgroundService`، `PlatformBootstrapHostedService`، و`DataProtectionDiagnosticsHostedService` (عبر `DataProtectionSetup`).
+- **تحديد المعدل الموزع (`Redis`):** يدعم `DependencyInjection.cs` و`RedisAccountRateLimiter` و`RedisHttpPartitionRateLimiter` تحديد المعدل الموزع للحسابات ومسارات HTTP عبر `StackExchange.Redis` (`3.5.0`) وسكربت Lua ذري بمفاتيح HMAC-SHA256، مع سياسة fail-closed (`503 Service Unavailable`) عند تعذر الاتصال بـ Redis خارج `Development`.
+- **التكاملات الخارجية والمرصادية:** تكامل البريد عبر `SmtpEmailSender` أو `BrevoEmailSender` (`POST /api/webhooks/email/brevo`)، وفحص كلمات المرور عبر HIBP k-Anonymity، وتصدير OTLP (traces/metrics/security audit logs) عبر `ObservabilitySetup.cs`.
+- **البنية الحاوية (`Dockerfile` و`deploy/`):** تتوفر قوالب `Dockerfile` و`deploy/docker-compose.prod.yml` و`deploy/otel-collector-config.yaml` و`deploy/.env.example` في المستودع؛ لكنها قوالب غير مُزودة على بيئة إنتاج حية بعد.
 - **حدود المعاملات:** في `CheckoutService` يُحفظ الـ claim (`CheckoutRequest`) أولاً في `SaveChangesAsync` مستقل (مع Lease 60s)، ثم تنفذ بقية العملية (Order + Inventory + Cart + Claim completion) داخل معاملة `ReadCommitted` صريحة.
-- لا يظهر message broker خارجي، external payment adapter، أو object storage للصور، ولا توجد ملفات نشر IaC في الشجرة.
+- لا يظهر message broker خارجي أو بوابة دفع إلكتروني أو object storage خارجي للصور.
 
 هذه ملاحظات وصفية وليست توصية بأن النظام يجب أن يتبنى الخدمات الموزعة.

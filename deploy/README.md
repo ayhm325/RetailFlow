@@ -5,8 +5,8 @@
 `deploy/docker-compose.prod.yml` defines a hardened, TLS-enforced production stack:
 - **`retailflow-api`**: ASP.NET Core 10 Product Host (`Production` environment, `read_only` root filesystem, `no-new-privileges`, TLS Kestrel certificate, X.509 DataProtection key encryption at rest).
 - **`sqlserver`**: SQL Server 2022 with `Encrypt=True;TrustServerCertificate=False`.
-- **`redis`**: Redis 8 with `requirepass` and AOF persistence for distributed rate limiting (`RateLimiting__UseRedis=true`).
-- **`otel-collector`**: OpenTelemetry Collector sidecar receiving OTLP traces and security metrics (`RetailFlow.Api` / `RetailFlow.Security`).
+- **External Managed Redis**: `deploy/docker-compose.prod.yml` does not run an in-stack plaintext Redis container; it requires an external managed Redis endpoint with TLS (`ssl=true`) and a dedicated ACL user (not `default`) supplied via `REDIS_CONNECTION_STRING` (`RateLimiting__UseRedis=true`).
+- **`otel-collector`**: OpenTelemetry Collector sidecar receiving OTLP traces, metrics, and security audit logs and forwarding them to an HTTPS SIEM endpoint (`OTEL_SIEM_ENDPOINT`, `OTEL_SIEM_TOKEN`).
 
 ## 2. Pre-Launch & Least-Privilege SQL Identity Lifecycle (`WP-SEC-02`)
 

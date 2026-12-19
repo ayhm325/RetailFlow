@@ -53,7 +53,8 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
                     ["EmailOutbox:MinimumDispatchDelayMs"] = "100",
                     ["PlatformSecurity:RequireAdminInProduction"] = "false",
                     ["PlatformSecurity:RequireAdminMfa"] = "true",
-                    ["PlatformSecurity:RequireMerchantMfa"] = requireMerchantMfa ? "true" : "false"
+                    ["PlatformSecurity:RequireMerchantMfa"] = requireMerchantMfa ? "true" : "false",
+                    ["RateLimiting:AuthPermitLimit"] = "500"
                 };
                 TestDataProtectionCertHelper.ApplyTestCertificate(values);
                 TestRedisConfigurationHelper.ApplyTestRedisConfig(values);

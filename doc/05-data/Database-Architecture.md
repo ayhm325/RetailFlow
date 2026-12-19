@@ -1,13 +1,14 @@
 # معمارية قاعدة البيانات (Database Architecture)
 
 > [!NOTE]
-> **الحالة الموثقة:** Current / Implemented — مستخرج من `RetailFlowDbContext.cs` و`RetailFlowDbContextModelSnapshot.cs` و21 Migration  
-> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+> **الحالة الموثقة:** Current / Implemented — مستخرج من `RetailFlowDbContext.cs` (`41` خاصية `DbSet<T>`)، و`29` ملف Fluent API في `Configurations/`، و`44` Migration  
+> **التاريخ:** `2026-12-19` | **الفرع:** `feature/security-mfa-ratelimit-sync` | **Commit:** `b8df5c8`
 
 ## 1. التقنية والسياق
 
-يستخدم Product Host موفر EF Core SQL Server (`10.0.15`) مع `RetailFlowDbContext` الذي يضم **21 `DbSet`** بالإضافة إلى جداول ASP.NET Core Identity القياسية (`AspNetUsers`, `AspNetRoles`, `AspNetUserRoles`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserTokens`, `AspNetRoleClaims`).  
-تتواجد جميع الجداول في قاعدة بيانات واحدة يختارها `ConnectionStringResolver` عبر `RETAILFLOW_CONNECTION` أو `ConnectionStrings:RetailFlow` (مع fallback محلي في Development فقط).
+يستخدم Product Host موفر EF Core SQL Server (`10.0.16`) مع `RetailFlowDbContext` الذي يضم **`41` `DbSet`** بالإضافة إلى جداول ASP.NET Core Identity القياسية (`AspNetUsers`, `AspNetRoles`, `AspNetUserRoles`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserTokens`, `AspNetRoleClaims`).  
+تتواجد جميع الجداول في قاعدة بيانات واحدة يختارها `ConnectionStringResolver` عبر `RETAILFLOW_CONNECTION` أو `ConnectionStrings:RetailFlow` (مع fallback محلي في Development فقط، ومنع `TrustServerCertificate=True` مع `Mandatory` encryption خارج Development).
+تم توسيع النطاق في الترحيلات `28..44` ليشمل: `MerchantSavedOrderViews`, `MerchantNotifications`, `MerchantNotificationOutboxMessages`, `CodCollectionLedgerEntries` (append-only), `CashReconciliationSessions`, `CustomerReturns`, `CustomerReturnItems`, `StockCountSessions`, `StockCountLines`, `CustomerSavedProducts`, `ProductVariants`, `ProductOptions`, `ProductVariantOptionValues`, `ProductSkuRegistryEntries`, `CartAddOperations`, `EmailSuppressions` (انظر [`EF-Migrations.md`](./EF-Migrations.md)).
 
 ---
 
