@@ -1577,6 +1577,7 @@ export interface CustomerReturnItemDto {
   orderItemId: string;
   productId: string;
   variantId: string | null;
+  restockedVariantId?: string | null;
   productName: string;
   unitPrice: number;
   quantity: number;
@@ -1643,6 +1644,7 @@ export interface StockCountLineDto {
   id: string;
   productId: string;
   variantId: string | null;
+  restockedVariantId?: string | null;
   productName: string;
   sku: string | null;
   snapshotOnHand: number;

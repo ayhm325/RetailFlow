@@ -878,10 +878,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("StoreId", "OrderId", "OccurredAtUtc")
                         .HasDatabaseName("IX_CodCollectionLedger_StoreId_OrderId_OccurredAtUtc");
 
-                    b.ToTable("CodCollectionLedgerEntries", (string)null, t =>
-                        {
-                            t.UseSqlOutputClause(false);
-                        });
+                    b.ToTable("CodCollectionLedgerEntries", (string)null);
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Fulfillment.DeliveryZone", b =>
@@ -1285,12 +1284,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("StoreId", "InventoryAdjustmentId");
+
                     b.HasIndex("StoreId", "ProductId")
                         .IsUnique()
                         .HasDatabaseName("UX_StockCountLines_ActiveLease_Simple")
                         .HasFilter("[VariantId] IS NULL AND [HasActiveLease] = 1");
-
-                    b.HasIndex("StoreId", "InventoryAdjustmentId");
 
                     b.HasIndex("StoreId", "StockCountSessionId")
                         .HasDatabaseName("IX_StockCountLines_StoreId_SessionId");
@@ -2235,6 +2234,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("RestockedVariantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2251,6 +2253,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StoreId", "OrderItemId")
                         .HasDatabaseName("IX_CustomerReturnItems_StoreId_OrderItemId");
+
+                    b.HasIndex("StoreId", "ProductId", "RestockedVariantId");
 
                     b.HasIndex("StoreId", "ProductId", "VariantId");
 
@@ -2986,13 +2990,6 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_CodCollectionLedgerEntries_CashSessions_StoreId_CashSessionId");
 
-                    b.HasOne("RetailFlow.Domain.Finance.CodCollectionLedgerEntry", null)
-                        .WithMany()
-                        .HasForeignKey("StoreId", "ParentEntryId")
-                        .HasPrincipalKey("StoreId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK_CodCollectionLedgerEntries_Parent_StoreId_ParentEntryId");
-
                     b.HasOne("RetailFlow.Domain.Orders.Order", null)
                         .WithMany()
                         .HasForeignKey("StoreId", "OrderId")
@@ -3000,6 +2997,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_CodCollectionLedgerEntries_Orders_StoreId_OrderId");
+
+                    b.HasOne("RetailFlow.Domain.Finance.CodCollectionLedgerEntry", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ParentEntryId")
+                        .HasPrincipalKey("StoreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CodCollectionLedgerEntries_Parent_StoreId_ParentEntryId");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Fulfillment.DeliveryZone", b =>
@@ -3348,6 +3352,13 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_CustomerReturnItems_Products_StoreId_ProductId");
+
+                    b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId", "ProductId", "RestockedVariantId")
+                        .HasPrincipalKey("StoreId", "ProductId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CustomerReturnItems_RestockedVariants_StoreId_ProductId_RestockedVariantId");
 
                     b.HasOne("RetailFlow.Domain.Catalog.ProductVariant", null)
                         .WithMany()

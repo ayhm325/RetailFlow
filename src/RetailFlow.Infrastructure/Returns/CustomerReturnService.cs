@@ -266,17 +266,18 @@ public sealed class CustomerReturnService : ICustomerReturnService
 
         ifMatch.EnsureMatches(entity.RowVersion, "customer return");
         var dispositions = command.Items.ToDictionary(i => i.ReturnItemId, i => i.Disposition);
+        var targetVariants = command.Items.ToDictionary(i => i.ReturnItemId, i => i.TargetVariantId);
         var now = _timeProvider.GetUtcNow();
 
         if (_dbContext.Database.IsRelational())
         {
             await using var tx = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-            await ApplyInspectionAndRestockAsync(storeId, actorUserId, entity, orderNumber!, dispositions, now, cancellationToken);
+            await ApplyInspectionAndRestockAsync(storeId, actorUserId, entity, orderNumber!, dispositions, targetVariants, now, cancellationToken);
             await tx.CommitAsync(cancellationToken);
         }
         else
         {
-            await ApplyInspectionAndRestockAsync(storeId, actorUserId, entity, orderNumber!, dispositions, now, cancellationToken);
+            await ApplyInspectionAndRestockAsync(storeId, actorUserId, entity, orderNumber!, dispositions, targetVariants, now, cancellationToken);
         }
 
         return Map(entity, orderNumber!);
@@ -352,10 +353,22 @@ public sealed class CustomerReturnService : ICustomerReturnService
         CustomerReturn entity,
         string orderNumber,
         Dictionary<Guid, ReturnItemDisposition> dispositions,
+        Dictionary<Guid, Guid?> targetVariants,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         entity.RecordInspection(dispositions, now);
+
+        foreach (var nonRestockable in entity.Items.Where(i => i.Disposition != ReturnItemDisposition.Restockable))
+        {
+            if (targetVariants.TryGetValue(nonRestockable.Id, out var unexpectedTarget) && unexpectedTarget.HasValue)
+            {
+                throw new InvalidOperationException(
+                    $"TargetVariantId cannot be specified for non-restockable return item '{nonRestockable.Id}'.");
+            }
+
+            nonRestockable.SetRestockedVariantId(null);
+        }
 
         // Load all affected inventory rows in one query to avoid one inventory + lock query per return line.
         var restockableItems = entity.Items
@@ -364,14 +377,41 @@ public sealed class CustomerReturnService : ICustomerReturnService
 
         if (restockableItems.Count > 0)
         {
-            var simpleProductIds = restockableItems
-                .Where(item => item.VariantId is null)
-                .Select(item => item.ProductId)
+            var resolvedTargets = new List<(CustomerReturnItem Item, Guid? TargetVariantId)>(restockableItems.Count);
+            foreach (var item in restockableItems)
+            {
+                Guid? resolvedVariantId;
+                if (targetVariants.TryGetValue(item.Id, out var requestedTarget) && requestedTarget.HasValue)
+                {
+                    if (requestedTarget.Value == Guid.Empty)
+                    {
+                        throw new InvalidOperationException($"TargetVariantId cannot be empty for return item '{item.Id}'.");
+                    }
+
+                    if (item.VariantId.HasValue && requestedTarget.Value != item.VariantId.Value)
+                    {
+                        throw new InvalidOperationException(
+                            $"Return item '{item.Id}' is bound to variant '{item.VariantId.Value}' and cannot be restocked to a different variant.");
+                    }
+
+                    resolvedVariantId = requestedTarget.Value;
+                }
+                else
+                {
+                    resolvedVariantId = item.VariantId;
+                }
+
+                resolvedTargets.Add((item, resolvedVariantId));
+            }
+
+            var simpleProductIds = resolvedTargets
+                .Where(t => t.TargetVariantId is null)
+                .Select(t => t.Item.ProductId)
                 .Distinct()
                 .ToArray();
-            var variantIds = restockableItems
-                .Where(item => item.VariantId.HasValue)
-                .Select(item => item.VariantId!.Value)
+            var variantIds = resolvedTargets
+                .Where(t => t.TargetVariantId.HasValue)
+                .Select(t => t.TargetVariantId!.Value)
                 .Distinct()
                 .ToArray();
 
@@ -382,33 +422,43 @@ public sealed class CustomerReturnService : ICustomerReturnService
                 .ToListAsync(cancellationToken);
 
             var inventoryByTarget = inventoryItems.ToDictionary(i => (i.ProductId, i.VariantId));
-            var matchingItems = restockableItems
-                .Where(item => inventoryByTarget.ContainsKey((item.ProductId, item.VariantId)))
-                .ToList();
 
-            if (matchingItems.Count > 0)
+            foreach (var (item, targetVariantId) in resolvedTargets)
             {
-                await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
-                    _dbContext,
-                    storeId,
-                    matchingItems.Select(item => (item.ProductId, item.VariantId)),
-                    now,
-                    cancellationToken);
-
-                foreach (var item in matchingItems)
+                if (!inventoryByTarget.ContainsKey((item.ProductId, targetVariantId)))
                 {
-                    var invItem = inventoryByTarget[(item.ProductId, item.VariantId)];
-                    invItem.AdjustOnHand(item.Quantity);
-                    _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateManualAdjustment(
-                        Guid.NewGuid(),
-                        storeId,
-                        item.ProductId,
-                        item.Quantity,
-                        actorUserId,
-                        now,
-                        $"Restocked from customer return {entity.ReturnNumber} (Order {orderNumber})",
-                        item.VariantId));
+                    if (targetVariantId is null)
+                    {
+                        throw new InvalidOperationException(
+                            $"Cannot restock return item '{item.Id}' ('{item.ProductName}') without specifying a valid TargetVariantId because simple-product inventory is no longer active.");
+                    }
+
+                    throw new InvalidOperationException(
+                        $"Cannot restock return item '{item.Id}' ('{item.ProductName}'): no active inventory record exists for target variant '{targetVariantId}' in this store/product.");
                 }
+            }
+
+            await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
+                _dbContext,
+                storeId,
+                resolvedTargets.Select(t => (t.Item.ProductId, t.TargetVariantId)),
+                now,
+                cancellationToken);
+
+            foreach (var (item, targetVariantId) in resolvedTargets)
+            {
+                var invItem = inventoryByTarget[(item.ProductId, targetVariantId)];
+                invItem.AdjustOnHand(item.Quantity);
+                item.SetRestockedVariantId(targetVariantId);
+                _dbContext.InventoryAdjustments.Add(InventoryAdjustment.CreateManualAdjustment(
+                    Guid.NewGuid(),
+                    storeId,
+                    item.ProductId,
+                    item.Quantity,
+                    actorUserId,
+                    now,
+                    $"Restocked from customer return {entity.ReturnNumber} (Order {orderNumber})",
+                    targetVariantId));
             }
         }
 
@@ -462,6 +512,7 @@ public sealed class CustomerReturnService : ICustomerReturnService
                 i.ProductName,
                 i.UnitPrice,
                 i.Quantity,
-                i.Disposition)).ToList(),
+                i.Disposition,
+                i.RestockedVariantId)).ToList(),
             Convert.ToBase64String(r.RowVersion));
 }
