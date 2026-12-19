@@ -3,6 +3,11 @@ using RetailFlow.Domain.Returns;
 
 namespace RetailFlow.Application.Returns;
 
+public sealed record RestockTargetVariantDto(
+    Guid VariantId,
+    string? Sku,
+    string OptionSummary);
+
 public sealed record CustomerReturnItemDto(
     Guid Id,
     Guid OrderItemId,
@@ -12,7 +17,9 @@ public sealed record CustomerReturnItemDto(
     decimal UnitPrice,
     int Quantity,
     ReturnItemDisposition Disposition,
-    Guid? RestockedVariantId = null);
+    Guid? RestockedVariantId = null,
+    bool RequiresRestockTarget = false,
+    IReadOnlyList<RestockTargetVariantDto>? AvailableRestockTargets = null);
 
 public sealed record CustomerReturnDto(
     Guid Id,

@@ -55,8 +55,13 @@ public sealed class CustomerReturnService : ICustomerReturnService
             .Take(safePageSize)
             .ToListAsync(cancellationToken);
 
+        var enrichment = await LoadRestockEnrichmentAsync(
+            storeId,
+            rows.Select(x => x.Return).ToList(),
+            cancellationToken);
+
         return new PagedCustomerReturnsResponse(
-            rows.Select(x => Map(x.Return, x.OrderNumber)).ToList(),
+            rows.Select(x => Map(x.Return, x.OrderNumber, enrichment)).ToList(),
             totalCount,
             safePage,
             safePageSize,
@@ -75,7 +80,13 @@ public sealed class CustomerReturnService : ICustomerReturnService
             select new { Return = r, o.OrderNumber })
             .SingleOrDefaultAsync(cancellationToken);
 
-        return row is null ? null : Map(row.Return, row.OrderNumber);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var enrichment = await LoadRestockEnrichmentAsync(storeId, [row.Return], cancellationToken);
+        return Map(row.Return, row.OrderNumber, enrichment);
     }
 
     public async Task<CustomerReturnDto> CreateReturnAsync(
@@ -487,7 +498,64 @@ public sealed class CustomerReturnService : ICustomerReturnService
         return (entity, orderNumber);
     }
 
-    private static CustomerReturnDto Map(CustomerReturn r, string orderNumber) =>
+    private async Task<RestockEnrichment> LoadRestockEnrichmentAsync(
+        Guid storeId,
+        IReadOnlyList<CustomerReturn> returns,
+        CancellationToken cancellationToken)
+    {
+        var candidateProductIds = returns
+            .Where(r => r.Status is ReturnRequestStatus.Requested or ReturnRequestStatus.Approved or ReturnRequestStatus.Received)
+            .SelectMany(r => r.Items)
+            .Where(i => i.VariantId is null)
+            .Select(i => i.ProductId)
+            .Distinct()
+            .ToArray();
+
+        if (candidateProductIds.Length == 0)
+        {
+            return RestockEnrichment.Empty;
+        }
+
+        var activeSimpleProductIds = await _dbContext.InventoryItems
+            .AsNoTracking()
+            .Where(i => i.StoreId == storeId && i.VariantId == null && candidateProductIds.Contains(i.ProductId))
+            .Select(i => i.ProductId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var activeSimpleSet = activeSimpleProductIds.ToHashSet();
+        var convertedProductIds = candidateProductIds.Where(id => !activeSimpleSet.Contains(id)).ToArray();
+
+        if (convertedProductIds.Length == 0)
+        {
+            return RestockEnrichment.Empty;
+        }
+
+        var variantRows = await (
+            from v in _dbContext.ProductVariants.AsNoTracking()
+            join inv in _dbContext.InventoryItems.AsNoTracking()
+                on new { v.StoreId, v.ProductId, VariantId = (Guid?)v.Id }
+                equals new { inv.StoreId, inv.ProductId, inv.VariantId }
+            where v.StoreId == storeId && convertedProductIds.Contains(v.ProductId)
+            orderby v.SortOrder, v.Id
+            select new { v.ProductId, Target = new RestockTargetVariantDto(v.Id, v.Sku, v.OptionSummary) })
+            .ToListAsync(cancellationToken);
+
+        var targetsByProduct = variantRows
+            .GroupBy(x => x.ProductId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<RestockTargetVariantDto>)g.Select(x => x.Target).ToList());
+
+        return new RestockEnrichment(convertedProductIds.ToHashSet(), targetsByProduct);
+    }
+
+    private sealed record RestockEnrichment(
+        HashSet<Guid> ConvertedSimpleProductIds,
+        Dictionary<Guid, IReadOnlyList<RestockTargetVariantDto>> TargetsByProduct)
+    {
+        public static readonly RestockEnrichment Empty = new([], []);
+    }
+
+    private static CustomerReturnDto Map(CustomerReturn r, string orderNumber, RestockEnrichment? enrichment = null) =>
         new(
             r.Id,
             r.OrderId,
@@ -504,15 +572,27 @@ public sealed class CustomerReturnService : ICustomerReturnService
             r.CreatedAtUtc,
             r.UpdatedAtUtc,
             r.CompletedAtUtc,
-            r.Items.Select(i => new CustomerReturnItemDto(
-                i.Id,
-                i.OrderItemId,
-                i.ProductId,
-                i.VariantId,
-                i.ProductName,
-                i.UnitPrice,
-                i.Quantity,
-                i.Disposition,
-                i.RestockedVariantId)).ToList(),
+            r.Items.Select(i =>
+            {
+                var needsTarget = enrichment is not null &&
+                    r.Status is ReturnRequestStatus.Requested or ReturnRequestStatus.Approved or ReturnRequestStatus.Received &&
+                    i.VariantId is null &&
+                    enrichment.ConvertedSimpleProductIds.Contains(i.ProductId);
+                var targets = needsTarget && enrichment!.TargetsByProduct.TryGetValue(i.ProductId, out var list)
+                    ? list
+                    : Array.Empty<RestockTargetVariantDto>();
+                return new CustomerReturnItemDto(
+                    i.Id,
+                    i.OrderItemId,
+                    i.ProductId,
+                    i.VariantId,
+                    i.ProductName,
+                    i.UnitPrice,
+                    i.Quantity,
+                    i.Disposition,
+                    i.RestockedVariantId,
+                    needsTarget,
+                    targets);
+            }).ToList(),
             Convert.ToBase64String(r.RowVersion));
 }

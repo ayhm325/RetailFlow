@@ -950,7 +950,11 @@ export const merchantApi = {
   inspectReturn: (
     slug: string,
     returnId: string,
-    items: Array<{ returnItemId: string; disposition: ReturnItemDisposition }>,
+    items: Array<{
+      returnItemId: string;
+      disposition: ReturnItemDisposition;
+      targetVariantId?: string | null;
+    }>,
     version: string
   ) =>
     apiRequest<CustomerReturnDto>(`/api/stores/${enc(slug)}/merchant/returns/${enc(returnId)}/inspect`, {

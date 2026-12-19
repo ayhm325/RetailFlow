@@ -991,4 +991,127 @@ test.describe('WP-MD-CI-01 CSP Nonce & Header Accessible Name Regression', () =>
 
     await monitors.assertClean();
   });
+
+  test('completes historical converted return restock target workflow in merchant returns UI', async ({
+    page,
+  }) => {
+    const monitors = await attachRuntimeMonitors(page);
+    await ensureMerchantSession(page);
+
+    let capturedInspectBody: unknown = null;
+    await page.route(`**/api/stores/${STORE_SLUG}/merchant/returns*`, async route => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: [
+              {
+                id: 'ret-e2e-conv',
+                orderId: 'ord-e2e-conv',
+                orderNumber: 'RF-E2E-CONV',
+                customerId: 'cust-e2e-1',
+                returnNumber: 'RET-E2E-CONV',
+                status: 4,
+                reason: 'Size mismatch',
+                rejectionReason: null,
+                currencyCode: 'JOD',
+                eligibleRefundAmount: 25,
+                refundStatus: 2,
+                refundReference: null,
+                createdAtUtc: '2026-12-19T00:00:00Z',
+                updatedAtUtc: '2026-12-19T00:00:00Z',
+                completedAtUtc: null,
+                items: [
+                  {
+                    id: 'ri-e2e-1',
+                    orderItemId: 'oi-e2e-1',
+                    productId: 'prod-e2e-1',
+                    variantId: null,
+                    restockedVariantId: null,
+                    requiresRestockTarget: true,
+                    availableRestockTargets: [
+                      { variantId: 'var-e2e-s', sku: 'CONV-S', optionSummary: 'Size: S' },
+                      { variantId: 'var-e2e-m', sku: 'CONV-M', optionSummary: 'Size: M' },
+                    ],
+                    productName: 'Converted Tee E2E',
+                    unitPrice: 25,
+                    quantity: 1,
+                    disposition: 0,
+                  },
+                ],
+                version: 'v-e2e-1',
+              },
+            ],
+            totalCount: 1,
+            page: 1,
+            pageSize: 20,
+            totalPages: 1,
+          }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.route(`**/api/stores/${STORE_SLUG}/merchant/returns/ret-e2e-conv/inspect`, async route => {
+      capturedInspectBody = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'ret-e2e-conv',
+          orderId: 'ord-e2e-conv',
+          orderNumber: 'RF-E2E-CONV',
+          customerId: 'cust-e2e-1',
+          returnNumber: 'RET-E2E-CONV',
+          status: 5,
+          reason: 'Size mismatch',
+          rejectionReason: null,
+          currencyCode: 'JOD',
+          eligibleRefundAmount: 25,
+          refundStatus: 2,
+          refundReference: null,
+          createdAtUtc: '2026-12-19T00:00:00Z',
+          updatedAtUtc: '2026-12-19T00:00:00Z',
+          completedAtUtc: null,
+          items: [
+            {
+              id: 'ri-e2e-1',
+              orderItemId: 'oi-e2e-1',
+              productId: 'prod-e2e-1',
+              variantId: null,
+              restockedVariantId: 'var-e2e-s',
+              requiresRestockTarget: false,
+              availableRestockTargets: [],
+              productName: 'Converted Tee E2E',
+              unitPrice: 25,
+              quantity: 1,
+              disposition: 1,
+            },
+          ],
+          version: 'v-e2e-2',
+        }),
+      });
+    });
+
+    await page.goto(`/s/${STORE_SLUG}/merchant/returns`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('RET-E2E-CONV')).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: /Inspect Items|فحص وتحديد المصير/ }).click();
+
+    const targetSelect = page.getByRole('combobox', { name: /Converted Tee E2E.*(Restock Target|وجهة إعادة التخزين)/ });
+    await expect(targetSelect).toBeVisible();
+    const saveBtn = page.getByRole('button', { name: /Save Inspection|اعتماد الفحص/ });
+    await expect(saveBtn).toBeDisabled();
+
+    await targetSelect.selectOption('var-e2e-s');
+    await expect(saveBtn).toBeEnabled();
+    await saveBtn.click();
+
+    await expect.poll(() => capturedInspectBody).toEqual({
+      items: [{ returnItemId: 'ri-e2e-1', disposition: 1, targetVariantId: 'var-e2e-s' }],
+    });
+
+    await monitors.assertClean();
+  });
 });

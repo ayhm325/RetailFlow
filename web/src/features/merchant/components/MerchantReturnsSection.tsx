@@ -44,6 +44,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
 
   const [inspectTarget, setInspectTarget] = useState<CustomerReturnDto | null>(null);
   const [dispositions, setDispositions] = useState<Record<string, ReturnItemDisposition>>({});
+  const [targetVariants, setTargetVariants] = useState<Record<string, string>>({});
   const [refundTarget, setRefundTarget] = useState<CustomerReturnDto | null>(null);
   const [refundRef, setRefundRef] = useState('');
 
@@ -94,22 +95,36 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
     }
   };
 
+  const missingRequiredRestockTarget = Boolean(
+    inspectTarget?.items.some(i => {
+      const disp = dispositions[i.id] ?? ReturnItemDisposition.Restockable;
+      return disp === ReturnItemDisposition.Restockable && i.requiresRestockTarget && !targetVariants[i.id];
+    })
+  );
+
   const handleInspectSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!inspectTarget) return;
+    if (!inspectTarget || missingRequiredRestockTarget) return;
     const ok = await runAction(inspectTarget.id, () =>
       merchantApi.inspectReturn(
         slug,
         inspectTarget.id,
-        inspectTarget.items.map(i => ({
-          returnItemId: i.id,
-          disposition: dispositions[i.id] ?? ReturnItemDisposition.Restockable,
-        })),
+        inspectTarget.items.map(i => {
+          const disp = dispositions[i.id] ?? ReturnItemDisposition.Restockable;
+          const selectedTarget =
+            disp === ReturnItemDisposition.Restockable && i.requiresRestockTarget
+              ? targetVariants[i.id]
+              : undefined;
+          return selectedTarget
+            ? { returnItemId: i.id, disposition: disp, targetVariantId: selectedTarget }
+            : { returnItemId: i.id, disposition: disp };
+        }),
         inspectTarget.version
       )
     );
     if (ok) {
       setInspectTarget(null);
+      setTargetVariants({});
     }
   };
 
@@ -307,6 +322,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                               init[i.id] = ReturnItemDisposition.Restockable;
                             });
                             setDispositions(init);
+                            setTargetVariants({});
                             setInspectTarget(ret);
                           }}
                         >
@@ -378,34 +394,92 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
             <DialogDescription>{inspectTarget?.returnNumber}</DialogDescription>
           </DialogHeader>
           <form onSubmit={e => void handleInspectSubmit(e)} className="space-y-3">
-            {inspectTarget?.items.map(item => (
-              <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
-                <span>
-                  {item.productName} × {item.quantity}
-                </span>
-                <select
-                  aria-label={item.productName}
-                  value={String(dispositions[item.id] ?? ReturnItemDisposition.Restockable)}
-                  onChange={e =>
-                    setDispositions(prev => ({
-                      ...prev,
-                      [item.id]: Number(e.target.value) as ReturnItemDisposition,
-                    }))
-                  }
-                  className="h-8 rounded border border-input bg-card px-2 text-xs"
-                >
-                  <option value={ReturnItemDisposition.Restockable}>{isAr ? 'صالح لإعادة التخزين' : 'Restockable'}</option>
-                  <option value={ReturnItemDisposition.Damaged}>{isAr ? 'تالف' : 'Damaged'}</option>
-                  <option value={ReturnItemDisposition.Unsellable}>{isAr ? 'غير صالح للبيع' : 'Unsellable'}</option>
-                  <option value={ReturnItemDisposition.Quarantined}>{isAr ? 'محجور للفحص' : 'Quarantined'}</option>
-                </select>
-              </div>
-            ))}
+            {inspectTarget?.items.map(item => {
+              const currentDisposition = dispositions[item.id] ?? ReturnItemDisposition.Restockable;
+              const needsTargetSelect =
+                Boolean(item.requiresRestockTarget) &&
+                currentDisposition === ReturnItemDisposition.Restockable;
+              const availableTargets = item.availableRestockTargets ?? [];
+
+              return (
+                <div key={item.id} className="space-y-2 rounded-lg border border-border/60 p-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">
+                      {item.productName} × {item.quantity}
+                    </span>
+                    <select
+                      aria-label={item.productName}
+                      value={String(currentDisposition)}
+                      onChange={e => {
+                        const nextDisp = Number(e.target.value) as ReturnItemDisposition;
+                        setDispositions(prev => ({
+                          ...prev,
+                          [item.id]: nextDisp,
+                        }));
+                        if (nextDisp !== ReturnItemDisposition.Restockable) {
+                          setTargetVariants(prev => {
+                            if (!(item.id in prev)) return prev;
+                            const next = { ...prev };
+                            delete next[item.id];
+                            return next;
+                          });
+                        }
+                      }}
+                      className="h-8 rounded border border-input bg-card px-2 text-xs"
+                    >
+                      <option value={ReturnItemDisposition.Restockable}>{isAr ? 'صالح لإعادة التخزين' : 'Restockable'}</option>
+                      <option value={ReturnItemDisposition.Damaged}>{isAr ? 'تالف' : 'Damaged'}</option>
+                      <option value={ReturnItemDisposition.Unsellable}>{isAr ? 'غير صالح للبيع' : 'Unsellable'}</option>
+                      <option value={ReturnItemDisposition.Quarantined}>{isAr ? 'محجور للفحص' : 'Quarantined'}</option>
+                    </select>
+                  </div>
+
+                  {needsTargetSelect && (
+                    <div className="space-y-1">
+                      <Label htmlFor={`ret-target-${item.id}`} className="text-[11px] text-muted-foreground">
+                        {isAr ? 'وجهة إعادة التخزين (المتغير المستهدف)' : 'Restock Target Variant'}
+                      </Label>
+                      {availableTargets.length === 0 ? (
+                        <p role="alert" className="text-[11px] text-[var(--merchant-danger)]">
+                          {isAr
+                            ? 'لا توجد متغيرات نشطة بمخزون لإعادة التخزين. اختر حالة أخرى أو أضف مخزوناً للمتغير.'
+                            : 'No active variants with inventory are available for restock. Choose another disposition.'}
+                        </p>
+                      ) : (
+                        <select
+                          id={`ret-target-${item.id}`}
+                          aria-label={`${item.productName} — ${isAr ? 'وجهة إعادة التخزين' : 'Restock Target Variant'}`}
+                          value={targetVariants[item.id] ?? ''}
+                          onChange={e =>
+                            setTargetVariants(prev => ({
+                              ...prev,
+                              [item.id]: e.target.value,
+                            }))
+                          }
+                          required
+                          className="h-8 w-full rounded border border-input bg-card px-2 text-xs"
+                        >
+                          <option value="">
+                            {isAr ? 'اختر المتغير لإعادة التخزين...' : 'Select restock target variant...'}
+                          </option>
+                          {availableTargets.map(target => (
+                            <option key={target.variantId} value={target.variantId}>
+                              {target.optionSummary}
+                              {target.sku ? ` (${target.sku})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setInspectTarget(null)}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" disabled={busyId !== null}>
+              <Button type="submit" disabled={busyId !== null || missingRequiredRestockTarget}>
                 {isAr ? 'اعتماد الفحص' : 'Save Inspection'}
               </Button>
             </DialogFooter>
