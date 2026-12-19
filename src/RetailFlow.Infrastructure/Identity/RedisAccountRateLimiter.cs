@@ -91,36 +91,39 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
 
         EnsureCircuitAllowsExecution(out var isHalfOpenProbe);
 
-        if (_multiplexer is null || !_multiplexer.IsConnected)
-        {
-            RecordCircuitFailure(isHalfOpenProbe);
-            _logger.LogError("Audit: DistributedRateLimiterUnavailable Operation={Operation} Scope={Scope} Reason=NotConnected", operation, scopeKey);
-            throw new RateLimitServiceUnavailableException();
-        }
-
-        var current = _options.CurrentValue;
-        var ipLimit = Math.Max(1, current.AccountAuthPermitLimit);
-        var globalLimit = Math.Max(Math.Max(1, current.AccountGlobalPermitLimit), ipLimit);
-        var windowMs = Math.Max(1, current.WindowSeconds) * 1000L;
-        var nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-
-        var normalizedAccount = accountIdentifier.Trim().ToLowerInvariant();
-        var hmacAccount = ComputeHmacTag($"{operation}:{scopeKey}:{normalizedAccount}");
-        var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? "unknown" : clientIp.Trim();
-        var hmacIp = ComputeHmacTag($"client-ip:{normalizedIp}");
-
-        // Never persist raw client IP addresses in Redis key names.
-        var ipKey = (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{hmacIp}";
-        var globalKey = (RedisKey)$"rl:acct:{operation}:{scopeKey}:{hmacAccount}";
-
+        var probeCompleted = false;
         try
         {
+            if (_multiplexer is null || !_multiplexer.IsConnected)
+            {
+                RecordCircuitFailure(isHalfOpenProbe);
+                probeCompleted = true;
+                _logger.LogError("Audit: DistributedRateLimiterUnavailable Operation={Operation} Scope={Scope} Reason=NotConnected", operation, scopeKey);
+                throw new RateLimitServiceUnavailableException();
+            }
+
+            var current = _options.CurrentValue;
+            var ipLimit = Math.Max(1, current.AccountAuthPermitLimit);
+            var globalLimit = Math.Max(Math.Max(1, current.AccountGlobalPermitLimit), ipLimit);
+            var windowMs = Math.Max(1, current.WindowSeconds) * 1000L;
+            var nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+
+            var normalizedAccount = accountIdentifier.Trim().ToLowerInvariant();
+            var hmacAccount = ComputeHmacTag($"{operation}:{scopeKey}:{normalizedAccount}");
+            var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? "unknown" : clientIp.Trim();
+            var hmacIp = ComputeHmacTag($"client-ip:{normalizedIp}");
+
+            // Never persist raw client IP addresses in Redis key names.
+            var ipKey = (RedisKey)$"rl:acct_ip:{operation}:{scopeKey}:{hmacAccount}:{hmacIp}";
+            var globalKey = (RedisKey)$"rl:acct:{operation}:{scopeKey}:{hmacAccount}";
+
             var db = _multiplexer.GetDatabase();
 
             var ipResult = await EvaluateWindowAsync(db, ipKey, nowMs, windowMs, ipLimit).WaitAsync(OperationTimeout, cancellationToken);
             if (!ipResult.Allowed)
             {
                 RecordCircuitSuccess(isHalfOpenProbe);
+                probeCompleted = true;
                 _logger.LogWarning("Audit: AccountIpRateLimitExceeded Operation={Operation} Scope={Scope}", operation, scopeKey);
                 throw new RateLimitExceededException(ipResult.RetryAfterSeconds);
             }
@@ -129,21 +132,35 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
             if (!globalResult.Allowed)
             {
                 RecordCircuitSuccess(isHalfOpenProbe);
+                probeCompleted = true;
                 _logger.LogWarning("Audit: AccountRateLimitExceeded Operation={Operation} Scope={Scope}", operation, scopeKey);
                 throw new RateLimitExceededException(globalResult.RetryAfterSeconds);
             }
 
             RecordCircuitSuccess(isHalfOpenProbe);
+            probeCompleted = true;
         }
         catch (RateLimitExceededException)
+        {
+            throw;
+        }
+        catch (RateLimitServiceUnavailableException)
         {
             throw;
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
             RecordCircuitFailure(isHalfOpenProbe);
+            probeCompleted = true;
             _logger.LogError(ex, "Audit: DistributedRateLimiterUnavailable Operation={Operation} Scope={Scope}", operation, scopeKey);
             throw new RateLimitServiceUnavailableException(innerException: ex);
+        }
+        finally
+        {
+            if (isHalfOpenProbe && !probeCompleted)
+            {
+                ReleaseHalfOpenProbe();
+            }
         }
     }
 
@@ -183,31 +200,46 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         EnsureCircuitAllowsExecution(out var isHalfOpenProbe);
 
-        if (_multiplexer is null || !_multiplexer.IsConnected)
-        {
-            RecordCircuitFailure(isHalfOpenProbe);
-            _logger.LogError("Audit: DistributedHttpRateLimiterUnavailable Reason=NotConnected");
-            throw new RateLimitServiceUnavailableException();
-        }
-
-        var safeLimit = Math.Max(1, permitLimit);
-        var windowMs = Math.Max(1, windowSeconds) * 1000L;
-        var nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-        var hmacPartition = ComputeHmacTag($"http:{partitionKey}");
-        var key = (RedisKey)$"rl:http:{hmacPartition}";
-
+        var probeCompleted = false;
         try
         {
+            if (_multiplexer is null || !_multiplexer.IsConnected)
+            {
+                RecordCircuitFailure(isHalfOpenProbe);
+                probeCompleted = true;
+                _logger.LogError("Audit: DistributedHttpRateLimiterUnavailable Reason=NotConnected");
+                throw new RateLimitServiceUnavailableException();
+            }
+
+            var safeLimit = Math.Max(1, permitLimit);
+            var windowMs = Math.Max(1, windowSeconds) * 1000L;
+            var nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+            var hmacPartition = ComputeHmacTag($"http:{partitionKey}");
+            var key = (RedisKey)$"rl:http:{hmacPartition}";
+
             var db = _multiplexer.GetDatabase();
             var result = await EvaluateWindowAsync(db, key, nowMs, windowMs, safeLimit).WaitAsync(OperationTimeout, cancellationToken);
             RecordCircuitSuccess(isHalfOpenProbe);
+            probeCompleted = true;
             return result;
+        }
+        catch (RateLimitServiceUnavailableException)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
             RecordCircuitFailure(isHalfOpenProbe);
+            probeCompleted = true;
             _logger.LogError(ex, "Audit: DistributedHttpRateLimiterUnavailable");
             throw new RateLimitServiceUnavailableException(innerException: ex);
+        }
+        finally
+        {
+            if (isHalfOpenProbe && !probeCompleted)
+            {
+                ReleaseHalfOpenProbe();
+            }
         }
     }
 
@@ -234,6 +266,14 @@ public sealed class RedisAccountRateLimiter : IAccountRateLimiter, IDisposable
 
             _halfOpenProbeInFlight = true;
             isHalfOpenProbe = true;
+        }
+    }
+
+    private void ReleaseHalfOpenProbe()
+    {
+        lock (_circuitLock)
+        {
+            _halfOpenProbeInFlight = false;
         }
     }
 

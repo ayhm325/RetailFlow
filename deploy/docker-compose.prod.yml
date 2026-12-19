@@ -73,7 +73,7 @@ services:
     depends_on:
       sqlserver:
         condition: service_healthy
-    user: "0:0"
+    user: "10001:0"
     entrypoint: ["/bin/bash", "/scripts/ops/backup-scheduler.sh"]
     environment:
       SQL_HOST: sqlserver
