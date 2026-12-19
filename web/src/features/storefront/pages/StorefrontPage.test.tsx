@@ -241,7 +241,7 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const { container } = render(
+    const { container, rerender } = render(
       <StrictMode>
         <AppPreferencesContext.Provider value={arPrefs}>
           <StorefrontPage slug="nexacore" store={nexaStore} user={null} onNavigate={() => {}} />
@@ -274,6 +274,25 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     expect(fetchMock.mock.calls.filter(([input]) =>
       String(input) === '/api/stores/nexacore/catalog/brands'
     )).toHaveLength(1);
+
+    // Updating the public store DTO without changing the tenant identity must not
+    // reload the home deals or brands. The page depends on the derived store kind,
+    // not the object identity of the entire DTO.
+    rerender(
+      <StrictMode>
+        <AppPreferencesContext.Provider value={arPrefs}>
+          <StorefrontPage slug="nexacore" store={{ ...nexaStore }} user={null} onNavigate={() => {}} />
+        </AppPreferencesContext.Provider>
+      </StrictMode>
+    );
+    await waitFor(() => expect(container.querySelector('#rf-nexa-deals')).toBeInTheDocument());
+    expect(fetchMock.mock.calls.filter(([input]) =>
+      String(input).startsWith('/api/stores/nexacore/catalog/products?')
+    )).toHaveLength(2);
+    expect(fetchMock.mock.calls.filter(([input]) =>
+      String(input) === '/api/stores/nexacore/catalog/brands'
+    )).toHaveLength(1);
+
     const categoriesSection = container.querySelector<HTMLElement>('#rf-nexa-categories')!;
     expect(within(categoriesSection).getAllByRole('button', { name: /كروت الشاشة/ })).toHaveLength(1);
     expect(within(categoriesSection).queryByRole('button', { name: /اللابتوبات/ })).not.toBeInTheDocument();
