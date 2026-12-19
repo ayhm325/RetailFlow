@@ -223,7 +223,22 @@ This bounds the product include to simple-product inventory rows instead of tran
 
 **Regression:** `MerchantProductVariantsSqlIntegrationTests` runs `CartService.GetCartAsync` through a command interceptor on SQL Server and verifies both the filtered query and the cart DTO.
 
-## 14. Additional source-level candidates — not changed without workload evidence
+## 14. PERF-14 — Merchant notification inbox count aggregation
+
+**Finding:** `MerchantNotificationInboxService.GetInboxAsync` issued two separate SQL `COUNT` queries (unread and filter-specific total) before fetching the bounded page.
+
+**Implementation on `feature/performance-notification-inbox-counts`:**
+
+- Compute unread and read totals together in one grouped SQL aggregate.
+- Derive `TotalCount` from the requested filter without another database round-trip.
+- Keep the page query separate and bounded by the existing page size, deterministic `CreatedAtUtc` + `Id` ordering, store ID, and recipient user ID.
+- No schema/index/cache/API DTO changes.
+
+This reduces the inbox read path from three SQL reader round-trips to two (one aggregate and one page query). The SQL integration regression asserts the two-command contract for all, unread-only, and read-only views, including the counts and returned items.
+
+**Verification:** Pending RetailFlow CI and SQL Server integration on this branch. The query-count reduction is structurally asserted; no end-to-end latency percentage is claimed without representative load measurements.
+
+## 15. Additional source-level candidates — not changed without workload evidence
 
 These are not currently labelled as confirmed bottlenecks.
 
@@ -236,7 +251,7 @@ These are not currently labelled as confirmed bottlenecks.
 | P2 | `StockCountService` | Reconciliation previously read one inventory row per approved count line; the batch read is now implemented on PERF-03 and awaits SQL regression validation. | Validate mixed simple/variant sessions and active-lease/concurrency regressions in SQL integration. |
 | P2 | Notification outbox race recovery | Normal path is batched; rare concurrent unique-key races retain a per-recipient retry guard. | Measure race frequency and contention before making race handling more complex. |
 
-## 15. Measurement and database tuning rules
+## 16. Measurement and database tuning rules
 
 - Use EF Core command interception/logging to observe command count and duration in controlled tests.
 - Use SQL Server Query Store for frequent/resource-intensive query identification, plan history, runtime statistics, and wait categories.
@@ -249,7 +264,7 @@ These are not currently labelled as confirmed bottlenecks.
 
 **Governance:** This workstream contributes to the repository's existing `GAP-018` Performance & Load validation gap in `doc/07-quality/Testing-Strategy.md`. It does **not** close GAP-018. Representative k6/load execution, Query Store baselines, actual execution plans, pagination-scale checks, and production-like P95/P99 latency measurements remain open until an authorized staging environment and representative dataset are available.
 
-## 16. Official references
+## 17. Official references
 
 - Microsoft Learn — [Efficient Querying (EF Core)](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying): N+1 behavior, projection, bounded result sets, pagination, and related-data loading.
 - Microsoft Learn — [EF Core Interceptors](https://learn.microsoft.com/en-us/ef/core/logging-events-diagnostics/interceptors): relational command interception and diagnostics.

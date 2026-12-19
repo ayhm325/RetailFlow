@@ -33,8 +33,25 @@ public sealed class MerchantNotificationInboxService : IMerchantNotificationInbo
             .AsNoTracking()
             .Where(n => n.StoreId == storeId && n.RecipientUserId == recipientUserId);
 
-        var unreadCount = await baseQuery.CountAsync(n => !n.IsRead, cancellationToken);
+        // Compute unread and read totals in one grouped SQL aggregate. The previous
+        // implementation issued two separate COUNT round-trips before loading the page.
+        var counts = await baseQuery
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                UnreadCount = group.Count(notification => !notification.IsRead),
+                ReadCount = group.Count(notification => notification.IsRead)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
 
+        var unreadCount = counts?.UnreadCount ?? 0;
+        var readCount = counts?.ReadCount ?? 0;
+        var totalCount = unreadOnly switch
+        {
+            true => unreadCount,
+            false => readCount,
+            null => unreadCount + readCount
+        };
         var filtered = unreadOnly switch
         {
             true => baseQuery.Where(n => !n.IsRead),
@@ -42,7 +59,6 @@ public sealed class MerchantNotificationInboxService : IMerchantNotificationInbo
             null => baseQuery
         };
 
-        var totalCount = await filtered.CountAsync(cancellationToken);
         var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)safePageSize);
 
         var rows = await filtered

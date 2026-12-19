@@ -226,6 +226,41 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
                 Assert.NotNull(marked);
                 Assert.True(marked!.IsRead);
                 Assert.Equal(0, await inboxService.GetUnreadCountAsync(storeA.Id, owner1Id));
+
+                // Inbox totals are served by one aggregate query plus one bounded page query,
+                // for each filter mode. This protects the intended two-round-trip contract.
+                var inboxQueryCounter = new NotificationInboxQueryCounter();
+                var measuredOptions = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                    .UseSqlServer(_fixture.ConnectionString)
+                    .AddInterceptors(inboxQueryCounter)
+                    .Options;
+                await using (var measuredDb = new RetailFlowDbContext(measuredOptions))
+                {
+                    var measuredInbox = new MerchantNotificationInboxService(measuredDb);
+
+                    var allNotifications = await measuredInbox.GetInboxAsync(
+                        storeA.Id, owner1Id, null, page: 1, pageSize: 20);
+                    Assert.Equal(1, allNotifications.TotalCount);
+                    Assert.Equal(0, allNotifications.UnreadCount);
+                    Assert.Single(allNotifications.Items);
+                    Assert.Equal(2, inboxQueryCounter.NotificationReadCommands);
+
+                    inboxQueryCounter.Reset();
+                    var unreadNotifications = await measuredInbox.GetInboxAsync(
+                        storeA.Id, owner1Id, true, page: 1, pageSize: 20);
+                    Assert.Equal(0, unreadNotifications.TotalCount);
+                    Assert.Equal(0, unreadNotifications.UnreadCount);
+                    Assert.Empty(unreadNotifications.Items);
+                    Assert.Equal(2, inboxQueryCounter.NotificationReadCommands);
+
+                    inboxQueryCounter.Reset();
+                    var readNotifications = await measuredInbox.GetInboxAsync(
+                        storeA.Id, owner1Id, false, page: 1, pageSize: 20);
+                    Assert.Equal(1, readNotifications.TotalCount);
+                    Assert.Equal(0, readNotifications.UnreadCount);
+                    Assert.Single(readNotifications.Items);
+                    Assert.Equal(2, inboxQueryCounter.NotificationReadCommands);
+                }
             }
         }
         finally
@@ -476,6 +511,8 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
     private sealed class NotificationInboxQueryCounter : DbCommandInterceptor
     {
         public int NotificationReadCommands { get; private set; }
+
+        public void Reset() => NotificationReadCommands = 0;
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
