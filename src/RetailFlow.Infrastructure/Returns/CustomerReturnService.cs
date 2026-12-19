@@ -294,10 +294,19 @@ public sealed class CustomerReturnService : ICustomerReturnService
         var (entity, orderNumber) = await LoadTrackedReturnAsync(storeId, returnId, cancellationToken);
         if (entity is null) return null;
 
-        // Idempotent replay when already completed with same idempotency key
+        var idempotencyKey = command.IdempotencyKey.Trim();
+        var refundReference = command.RefundReference.Trim();
+
+        // A replay is valid only when the complete external refund request matches.
         if (entity.RefundStatus == ReturnRefundStatus.Completed &&
-            string.Equals(entity.RefundIdempotencyKey, command.IdempotencyKey.Trim(), StringComparison.Ordinal))
+            string.Equals(entity.RefundIdempotencyKey, idempotencyKey, StringComparison.Ordinal))
         {
+            if (!string.Equals(entity.RefundReference, refundReference, StringComparison.Ordinal))
+            {
+                throw new IdempotencyPayloadMismatchException(
+                    "Idempotency-Key was already used with a different COD refund reference.");
+            }
+
             return Map(entity, orderNumber!);
         }
 
@@ -315,7 +324,7 @@ public sealed class CustomerReturnService : ICustomerReturnService
         }
 
         var now = _timeProvider.GetUtcNow();
-        entity.RecordManualCodRefund(command.RefundReference, command.IdempotencyKey, now);
+        entity.RecordManualCodRefund(refundReference, idempotencyKey, now);
 
         var ledgerId = Guid.NewGuid();
         var reversalRef = $"REF-{entity.ReturnNumber}-{ledgerId.ToString("N")[..6].ToUpperInvariant()}";
@@ -329,9 +338,9 @@ public sealed class CustomerReturnService : ICustomerReturnService
             order.CurrencyCode,
             reversalRef,
             actorUserId,
-            $"Manual COD refund for return {entity.ReturnNumber}: {command.RefundReference.Trim()}",
+            $"Manual COD refund for return {entity.ReturnNumber}: {refundReference}",
             now,
-            $"ret-refund:{entity.Id:N}:{command.IdempotencyKey.Trim()}"));
+            $"ret-refund:{entity.Id:N}:{idempotencyKey}"));
 
         await _dbContext.SaveChangesAsync(cancellationToken);
         return Map(entity, orderNumber!);
@@ -379,7 +388,7 @@ public sealed class CustomerReturnService : ICustomerReturnService
 
             if (matchingItems.Count > 0)
             {
-                await InventoryCountLockGuard.EnsureNoActiveCountLockAsync(
+                await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
                     _dbContext,
                     storeId,
                     matchingItems.Select(item => (item.ProductId, item.VariantId)),

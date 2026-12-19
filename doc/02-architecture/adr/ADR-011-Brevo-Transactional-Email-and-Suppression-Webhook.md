@@ -17,6 +17,8 @@
    - فشل مغلق (`503`) عند غياب `Email:BrevoWebhookSecret`.
    - التحقق من `Authorization: Bearer <secret>` بمقارنة ثابتة الزمن (`CryptographicOperations.FixedTimeEquals`) وإرجاع `401` عند الفشل.
    - معالجة أحداث `hard_bounce`, `spam`, `blocked`, `unsubscribed` بشكل متكرر آمن (Idempotent) وزيادة مقياس `retailflow.email.delivery_failures`.
+   - **عدم إخفاء أخطاء الاستمرارية:** تُعامل فقط مخالفة المفتاح الأساسي `PK_EmailSuppressions` الناتجة عن Webhook متزامن كحالة Idempotent؛ أي خطأ حفظ آخر يجب أن يفشل الطلب حتى لا يُرسل `200` قبل ضمان حفظ الحجب.
+   - **تزامن إدراج الحجب:** عند اكتشاف إدراج متزامن، يُعاد تحميل السجل الفائز وتحديث بيانات الحدث؛ وإذا لم يظهر السجل بعد خطأ المفتاح الأساسي، يُعاد رمي الخطأ ولا يتم إقرار الحدث.
 
 ## 3. البدائل المدروسة
 * **الاعتماد على SMTP فقط:** لا يوفر تتبعاً برمجياً للارتداد والشكاوى (`Bounce/Complaint Suppression`).

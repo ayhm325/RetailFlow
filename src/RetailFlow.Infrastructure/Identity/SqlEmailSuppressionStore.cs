@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 using RetailFlow.Application.Identity;
@@ -64,17 +65,35 @@ internal sealed class SqlEmailSuppressionStore : IEmailSuppressionStore
         {
             await _dbContext.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (IsEmailSuppressionUniqueViolation(ex))
         {
-            // Handle concurrent webhook delivery idempotently.
+            // Only the primary-key race is idempotent. Other persistence failures must
+            // propagate so the webhook is not acknowledged before suppression is durable.
             _dbContext.ChangeTracker.Clear();
             var concurrent = await _dbContext.EmailSuppressions
                 .SingleOrDefaultAsync(x => x.RecipientKeyHash == keyHash, cancellationToken);
-            if (concurrent is not null)
+            if (concurrent is null)
             {
-                concurrent.UpdateEvent(eventType, messageId, reason, nowUtc);
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                throw;
+            }
+
+            concurrent.UpdateEvent(eventType, messageId, reason, nowUtc);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private static bool IsEmailSuppressionUniqueViolation(DbUpdateException exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException sqlException &&
+                sqlException.Number is 2601 or 2627 &&
+                sqlException.Message.Contains("PK_EmailSuppressions", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
             }
         }
+
+        return false;
     }
 }

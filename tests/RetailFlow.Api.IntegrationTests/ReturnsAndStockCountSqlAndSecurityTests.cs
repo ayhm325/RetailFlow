@@ -12,6 +12,7 @@ using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
 using RetailFlow.Domain.Returns;
 using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Catalog;
 using RetailFlow.Infrastructure.Inventory;
 using RetailFlow.Infrastructure.Persistence;
 using RetailFlow.Infrastructure.Returns;
@@ -131,6 +132,14 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 new RecordManualCodRefundCommand("CASH-RCPT-1", "ref-key-1"),
                 IfMatchPrecondition.FromVersion(refunded.Version));
             Assert.Equal(ReturnRefundStatus.Completed, replay!.RefundStatus);
+
+            await Assert.ThrowsAsync<IdempotencyPayloadMismatchException>(() =>
+                svc.RecordManualCodRefundAsync(
+                    store.Id,
+                    actorId,
+                    created.Id,
+                    new RecordManualCodRefundCommand("CASH-RCPT-2", "ref-key-1"),
+                    IfMatchPrecondition.FromVersion(replay.Version)));
 
             var reversals = await db.CodCollectionLedgerEntries
                 .Where(e => e.StoreId == store.Id && e.OrderId == orderId && e.EntryType == CodLedgerEntryType.Reversal)
@@ -587,6 +596,204 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
     }
 
     [Fact]
+    public async Task Sql_InventoryMutation_WaitsForSharedItemLock_AndRespectsActiveStockCountLease()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Inventory Lock Store", $"inv-lock-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Inventory Lock Category", $"inv-lock-cat-{suffix}", true, 1);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+        var product = Product.Create(Guid.NewGuid(), store.Id, category.Id, "Lockable Item", 8m, settings, Jod, ProductStatus.Published, now, sku: $"ILK-{suffix}");
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                seedDb.Categories.Add(category);
+                seedDb.Products.Add(product);
+                seedDb.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, 10, 0));
+                await seedDb.SaveChangesAsync();
+            }
+
+            string initialVersion;
+            await using (var readDb = _fixture.CreateDbContext())
+            {
+                var inventory = await readDb.InventoryItems.SingleAsync(item => item.StoreId == store.Id && item.ProductId == product.Id);
+                initialVersion = Convert.ToBase64String(inventory.RowVersion);
+            }
+
+            await using (var lockDb = _fixture.CreateDbContext())
+            await using (var lockTransaction = await lockDb.Database.BeginTransactionAsync())
+            {
+                await InventoryCountLockGuard.AcquireInventoryItemLocksAsync(
+                    lockDb,
+                    store.Id,
+                    [(product.Id, (Guid?)null)],
+                    CancellationToken.None);
+
+                var lockCommandStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                    .UseSqlServer(_fixture.ConnectionString)
+                    .AddInterceptors(new ApplicationLockCommandSignalInterceptor(lockCommandStarted))
+                    .Options;
+                var mutationTask = Task.Run(async () =>
+                {
+                    await using var mutationDb = new RetailFlowDbContext(options);
+                    var service = new MerchantCatalogService(mutationDb, new FixedTimeProvider(now));
+                    return await service.SetInventoryOnHandAsync(
+                        store.Id,
+                        product.Id,
+                        12,
+                        IfMatchPrecondition.FromVersion(initialVersion),
+                        CancellationToken.None);
+                });
+
+                // Signal after the writer submits the exact app-lock SQL command, before SQL Server executes it.
+                await lockCommandStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.False(mutationTask.IsCompleted);
+
+                await lockTransaction.CommitAsync();
+                var newVersion = await mutationTask.WaitAsync(TimeSpan.FromSeconds(15));
+                Assert.False(string.IsNullOrWhiteSpace(newVersion));
+            }
+
+            StockCountSessionDto countedSession;
+            await using (var countDb = _fixture.CreateDbContext())
+            {
+                var countService = new StockCountService(countDb, new FixedTimeProvider(now));
+                countedSession = await countService.CreateSessionAsync(
+                    store.Id,
+                    Guid.NewGuid(),
+                    new CreateStockCountCommand($"CNT-INV-{suffix}", null, [product.Id]));
+                var line = countedSession.Lines.Single();
+
+                var begun = await countService.BeginLineCountAsync(
+                    store.Id,
+                    Guid.NewGuid(),
+                    countedSession.Id,
+                    line.Id,
+                    IfMatchPrecondition.FromVersion(countedSession.Version));
+                Assert.True(begun!.Lines.Single().HasActiveLease);
+            }
+
+            string currentVersion;
+            await using (var readDb = _fixture.CreateDbContext())
+            {
+                var inventory = await readDb.InventoryItems.SingleAsync(item => item.StoreId == store.Id && item.ProductId == product.Id);
+                Assert.Equal(12, inventory.OnHand);
+                currentVersion = Convert.ToBase64String(inventory.RowVersion);
+            }
+
+            await using (var mutationDb = _fixture.CreateDbContext())
+            {
+                var service = new MerchantCatalogService(mutationDb, new FixedTimeProvider(now));
+                await Assert.ThrowsAsync<InventoryCountLockActiveException>(() =>
+                    service.SetInventoryOnHandAsync(
+                        store.Id,
+                        product.Id,
+                        15,
+                        IfMatchPrecondition.FromVersion(currentVersion),
+                        CancellationToken.None));
+            }
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var persistedInventory = await verifyDb.InventoryItems.SingleAsync(item => item.StoreId == store.Id && item.ProductId == product.Id);
+            Assert.Equal(12, persistedInventory.OnHand);
+            Assert.Equal(1, await verifyDb.InventoryAdjustments.CountAsync(adjustment =>
+                adjustment.StoreId == store.Id && adjustment.ProductId == product.Id));
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task Sql_Concurrent_BeginCount_ForSameInventoryItem_AllowsOnlyOneActiveLease()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 19, 11, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Concurrent Count Store", $"cc-lock-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var category = Category.Create(Guid.NewGuid(), store.Id, "Concurrent Count Category", $"cc-cat-{suffix}", true, 1);
+        var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", true, false);
+        var product = Product.Create(Guid.NewGuid(), store.Id, category.Id, "Counted Once Item", 9m, settings, Jod, ProductStatus.Published, now, sku: $"CCL-{suffix}");
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                seedDb.Categories.Add(category);
+                seedDb.Products.Add(product);
+                seedDb.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, 7, 0));
+                await seedDb.SaveChangesAsync();
+            }
+
+            StockCountSessionDto sessionA;
+            StockCountSessionDto sessionB;
+            await using (var dbA = _fixture.CreateDbContext())
+            {
+                sessionA = await new StockCountService(dbA, new FixedTimeProvider(now))
+                    .CreateSessionAsync(store.Id, Guid.NewGuid(),
+                        new CreateStockCountCommand($"CNT-A-{suffix}", null, [product.Id]));
+            }
+            await using (var dbB = _fixture.CreateDbContext())
+            {
+                sessionB = await new StockCountService(dbB, new FixedTimeProvider(now))
+                    .CreateSessionAsync(store.Id, Guid.NewGuid(),
+                        new CreateStockCountCommand($"CNT-B-{suffix}", null, [product.Id]));
+            }
+
+            var actorA = Guid.NewGuid();
+            var actorB = Guid.NewGuid();
+
+            async Task<bool> TryBeginAsync(StockCountSessionDto session, Guid actorId)
+            {
+                await using var db = _fixture.CreateDbContext();
+                var service = new StockCountService(db, new FixedTimeProvider(now));
+                try
+                {
+                    await service.BeginLineCountAsync(
+                        store.Id,
+                        actorId,
+                        session.Id,
+                        session.Lines.Single().Id,
+                        IfMatchPrecondition.FromVersion(session.Version));
+                    return true;
+                }
+                catch (InventoryCountLockActiveException)
+                {
+                    return false;
+                }
+            }
+
+            var outcomes = await Task.WhenAll(
+                TryBeginAsync(sessionA, actorA),
+                TryBeginAsync(sessionB, actorB));
+
+            Assert.Single(outcomes, outcome => outcome);
+            Assert.Single(outcomes, outcome => !outcome);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var activeLeases = await verifyDb.StockCountLines
+                .AsNoTracking()
+                .Where(line => line.StoreId == store.Id &&
+                               line.ProductId == product.Id &&
+                               line.HasActiveLease &&
+                               line.LeaseExpiresAtUtc > now)
+                .ToListAsync();
+            Assert.Single(activeLeases);
+        }
+        finally
+        {
+            await CleanupAsync([store.Id]);
+        }
+    }
+
+    [Fact]
     public async Task Sql_TenantScopedForeignKey_Rejects_CustomerReturn_Pointing_To_AnotherStoresOrder()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
@@ -828,6 +1035,24 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
         finally
         {
             await CleanupAsync([store.Id]);
+        }
+    }
+
+    private sealed class ApplicationLockCommandSignalInterceptor(
+        TaskCompletionSource<bool> signal) : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("sp_getapplock", StringComparison.OrdinalIgnoreCase))
+            {
+                signal.TrySetResult(true);
+            }
+
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 

@@ -21,7 +21,7 @@
 | `409` | `order_state_conflict`, `order_concurrency_conflict`, `inventory_reservation_conflict`, `inventory_concurrency_conflict`, `cart_concurrency_conflict`, `checkout_concurrent_in_flight`, `checkout_concurrency_conflict`, `session_renewal_conflict`, `identity_conflict`, `store_conflict`, `concurrency_conflict`, `unique_constraint_conflict` | تعارض حالة الطلب، تعارض تزامن (`RowVersion` / `DbUpdateConcurrencyException`)، مخزون محجوز أقل من `OnHand`، تضارب مفتاح فريد SQL (`2601`/`2627`)، أو وجود جلسة نشطة عند التسجيل/الدخول |
 | `412` | `cart_concurrency_conflict`, `order_precondition_failed` | عدم تطابق `If-Match` على Cart أو Order (أو تعارض `OrderPreconditionException` مع `IsMissingPrecondition = false`) |
 | `413` | `payload_too_large` | تجاوز حد حجم الطلب (`DefaultMaxRequestBodyBytes = 1,048,576` bytes / 1 MiB) |
-| `422` | `checkout_payload_mismatch`, `checkout_business_rule_failed`, `order_retry_payload_mismatch` | إعادة استخدام `Idempotency-Key` بحمولة مختلفة أو فشل قاعدة عمل في Checkout |
+| `422` | `checkout_payload_mismatch`, `checkout_business_rule_failed`, `order_retry_payload_mismatch`, `idempotency_payload_mismatch` | إعادة استخدام `Idempotency-Key` بحمولة مختلفة في Checkout أو إعادة محاولة التوصيل أو عمليات COD adjustment/refund |
 | `428` | `precondition_required` | غياب ترويسة `If-Match` المطلوبة لعمليات دورة حياة الطلب (`OrderPreconditionException` مع `IsMissingPrecondition = true`) |
 | `429` | `rate_limit_exceeded` (مع header `Retry-After` عند توفره) | تجاوز حد المعدل في `RateLimiter` أو `IAccountRateLimiter` (`RateLimitExceededException`) |
 | `499` | — | إلغاء الطلب من العميل (`OperationCanceledException` عندما `HttpContext.RequestAborted.IsCancellationRequested == true`) |

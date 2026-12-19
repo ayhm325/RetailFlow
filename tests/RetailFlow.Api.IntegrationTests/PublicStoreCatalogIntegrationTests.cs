@@ -105,6 +105,116 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
     }
 
     [Fact]
+    public async Task CustomerSavedProducts_ConcurrentMerges_RespectOwnerQuotaAndAreIdempotent()
+    {
+        var suffix = NewSuffix();
+        var (store, settings) = CreateStoreWithSettings(
+            $"Saved Products Store {suffix}",
+            $"saved-products-{suffix}",
+            StoreType.OnlineOnly,
+            StoreStatus.Active,
+            Jod);
+        var category = Category.Create(
+            Guid.NewGuid(),
+            store.Id,
+            "Saved Products",
+            $"saved-products-cat-{suffix}",
+            isActive: true,
+            sortOrder: 1);
+        var products = Enumerable.Range(0, 103)
+            .Select(index => Product.Create(
+                Guid.NewGuid(),
+                store.Id,
+                category.Id,
+                $"Saved Product {index}",
+                5m + index,
+                settings,
+                Jod,
+                ProductStatus.Published,
+                DateTimeOffset.UtcNow,
+                sku: $"SAVED-{suffix}-{index}"))
+            .ToArray();
+        var customerId = Guid.NewGuid();
+        var duplicateCustomerId = Guid.NewGuid();
+
+        try
+        {
+            await using (var seedDb = _fixture.CreateDbContext())
+            {
+                seedDb.Stores.Add(store);
+                seedDb.StoreSettings.Add(settings);
+                seedDb.Categories.Add(category);
+                seedDb.Products.AddRange(products);
+                seedDb.CustomerSavedProducts.AddRange(products
+                    .Take(99)
+                    .Select((product, index) => CustomerSavedProduct.Create(
+                        store.Id,
+                        customerId,
+                        product.Id,
+                        DateTimeOffset.UtcNow.AddSeconds(-index))));
+                await seedDb.SaveChangesAsync();
+            }
+
+            var storeContext = new StoreRequestContext(
+                store.Id,
+                store.Name,
+                store.Slug,
+                store.StoreType,
+                settings.CurrencyCode);
+
+            async Task<IReadOnlyList<CatalogProductSummaryDto>> MergeAsync(
+                Guid targetCustomerId,
+                IReadOnlyList<Guid> ids)
+            {
+                await using var db = _fixture.CreateDbContext();
+                var service = new CustomerSavedProductService(db, TimeProvider.System);
+                return await service.MergeSavedProductsAsync(
+                    storeContext,
+                    targetCustomerId,
+                    ids,
+                    CancellationToken.None);
+            }
+
+            var quotaRace = await Task.WhenAll(
+                MergeAsync(customerId, [products[99].Id, products[100].Id]),
+                MergeAsync(customerId, [products[101].Id, products[102].Id]));
+
+            await using (var verifyDb = _fixture.CreateDbContext())
+            {
+                var savedIds = await verifyDb.CustomerSavedProducts
+                    .AsNoTracking()
+                    .Where(item => item.StoreId == store.Id && item.CustomerId == customerId)
+                    .Select(item => item.ProductId)
+                    .ToListAsync();
+
+                Assert.Equal(100, savedIds.Count);
+                Assert.Single(savedIds.Intersect(products.Skip(99).Select(product => product.Id)));
+                Assert.All(quotaRace, result => Assert.Equal(100, result.Count));
+            }
+
+            var duplicateSave = await Task.WhenAll(
+                MergeAsync(duplicateCustomerId, [products[102].Id]),
+                MergeAsync(duplicateCustomerId, [products[102].Id]));
+
+            await using (var verifyDb = _fixture.CreateDbContext())
+            {
+                var duplicateRows = await verifyDb.CustomerSavedProducts
+                    .AsNoTracking()
+                    .CountAsync(item =>
+                        item.StoreId == store.Id &&
+                        item.CustomerId == duplicateCustomerId &&
+                        item.ProductId == products[102].Id);
+                Assert.Equal(1, duplicateRows);
+                Assert.All(duplicateSave, result => Assert.Single(result));
+            }
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(store.Id);
+        }
+    }
+
+    [Fact]
     public async Task StorefrontCatalog_ReturnsNestedCategoriesBrandsDiscountsAndSpecifications()
     {
         var suffix = NewSuffix();

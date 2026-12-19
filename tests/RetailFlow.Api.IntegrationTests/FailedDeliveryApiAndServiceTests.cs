@@ -257,6 +257,10 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
             mismatchRetryReq.Content = JsonContent.Create(new { Note = "Different note" });
             using var mismatchRetryResp = await merchantClient.SendAsync(mismatchRetryReq);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, mismatchRetryResp.StatusCode);
+            using (var mismatchProblem = await JsonDocument.ParseAsync(await mismatchRetryResp.Content.ReadAsStreamAsync()))
+            {
+                Assert.Equal("order_retry_payload_mismatch", mismatchProblem.RootElement.GetProperty("code").GetString());
+            }
 
             // 6. Dispatch Attempt 2 (AttemptNumber=2), then Cancel post-dispatch -> ReturnPending!
             using var disp2Resp = await merchantClient.PostAsJsonAsync(
