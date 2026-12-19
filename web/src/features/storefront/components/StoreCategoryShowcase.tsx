@@ -6,8 +6,6 @@ import type { CatalogCategoryDto } from '@/api/contracts';
 
 interface StoreCategoryShowcaseProps {
   categories: CatalogCategoryDto[];
-  /** NexaCore only: one randomly chosen product image URL per category id. */
-  categoryImages?: Record<string, string>;
   isAr: boolean;
   isNexaCore?: boolean;
   onSelect: (categorySlug: string) => void;
@@ -16,7 +14,6 @@ interface StoreCategoryShowcaseProps {
 
 export function StoreCategoryShowcase({
   categories,
-  categoryImages = {},
   isAr,
   isNexaCore = false,
   onSelect,
@@ -71,7 +68,9 @@ export function StoreCategoryShowcase({
         <div id="rf-category-showcase-grid" ref={trackRef} className="rf-category-showcase__grid">
         {visibleCategories.map((category, index) => {
           const CategoryIcon = isNexaCore ? getCategoryIcon(category.name, category.slug) : Shapes;
-          const categoryImageUrl = isNexaCore ? categoryImages[category.id] : undefined;
+          const categoryImageUrl = isNexaCore
+            ? category.imageUrl || category.featuredProductImageUrl
+            : undefined;
           const categoryName = <span className="rf-category-showcase__name">{isAr ? category.nameAr || category.name : category.name}</span>;
           const symbol = (
             <span className="rf-category-showcase__symbol" aria-hidden="true">
