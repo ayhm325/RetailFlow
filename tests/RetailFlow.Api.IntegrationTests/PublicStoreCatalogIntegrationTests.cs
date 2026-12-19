@@ -228,6 +228,8 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             description: "AMD B650 ATX motherboard", sku: $"ASUS-{suffix}", brandId: brand.Id,
             compareAtPrice: 219.000m, isFeatured: true, warranty: "2 years");
         var inventory = InventoryItem.Create(Guid.NewGuid(), store.Id, product.Id, onHand: 8, reserved: 1);
+        var image = ProductImage.Create(Guid.NewGuid(), store.Id, product.Id,
+            "https://cdn.example.com/asus-b650.webp", sortOrder: 0, altText: "ASUS TUF B650-PLUS");
         var specification = ProductSpecification.Create(Guid.NewGuid(), store.Id, product.Id,
             "Processor Compatibility", "Socket", "AM5", 1);
 
@@ -239,6 +241,7 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             db.Brands.Add(brand);
             db.Products.Add(product);
             db.InventoryItems.Add(inventory);
+            db.ProductImages.Add(image);
             db.ProductSpecifications.Add(specification);
             await db.SaveChangesAsync();
         }
@@ -253,6 +256,10 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
             Assert.Equal(motherboards.Id, categories.Categories.Single(item => item.Id == amdBoards.Id).ParentCategoryId);
             Assert.Equal(1, categories.Categories.Single(item => item.Id == motherboards.Id).ProductCount);
             Assert.Equal(1, categories.Categories.Single(item => item.Id == amdBoards.Id).ProductCount);
+            Assert.Equal(image.ImageUrl,
+                categories.Categories.Single(item => item.Id == motherboards.Id).FeaturedProductImageUrl);
+            Assert.Equal(image.ImageUrl,
+                categories.Categories.Single(item => item.Id == amdBoards.Id).FeaturedProductImageUrl);
 
             var brands = await client.GetFromJsonAsync<IReadOnlyList<StoreBrandDto>>(
                 $"/api/stores/{store.Slug}/catalog/brands", JsonOptions);
