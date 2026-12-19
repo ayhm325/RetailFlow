@@ -570,6 +570,8 @@ jobs:
           RateLimiting__HmacKeyBase64="$E2E_RATE_LIMIT_HMAC_KEY" \
           RateLimiting__PermitLimit=5000 \
           RateLimiting__AuthPermitLimit=5000 \
+          RateLimiting__AccountAuthPermitLimit=5000 \
+          RateLimiting__AccountGlobalPermitLimit=5000 \
           PlatformSecurity__RequireAdminMfa=true \
           PlatformSecurity__RequireMerchantMfa=true \
           BreachedPassword__Enabled=false \
