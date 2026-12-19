@@ -253,8 +253,7 @@ describe('storePublicApi.getProducts in-flight request coalescing', () => {
   });
 
   it('does not coalesce product requests with different query parameters', async () => {
-    const pending = deferred<Response>();
-    const fetchMock = vi.fn(() => pending.promise);
+    const fetchMock = vi.fn(async () => jsonResponse(emptyProducts));
     vi.stubGlobal('fetch', fetchMock);
 
     const firstRequest = storePublicApi.getProducts('cedar', params);
@@ -264,7 +263,6 @@ describe('storePublicApi.getProducts in-flight request coalescing', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    pending.resolve(jsonResponse(emptyProducts));
     await expect(Promise.all([firstRequest, secondRequest])).resolves.toEqual([
       emptyProducts,
       emptyProducts,
