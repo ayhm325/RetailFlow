@@ -1019,8 +1019,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
 
             var outcomes = await Task.WhenAll(TryCreateReturnAsync(), TryCreateReturnAsync());
 
-            Assert.Single(outcomes.Where(created => created));
-            Assert.Single(outcomes.Where(created => !created));
+            Assert.Single(outcomes, created => created);
+            Assert.Single(outcomes, created => !created);
 
             await using var verifyDb = _fixture.CreateDbContext();
             var persistedReturns = await (
