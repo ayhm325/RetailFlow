@@ -82,8 +82,9 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   });
 
   const isNexaCore = isNexaCoreStore(store, slug);
+  const activeRandomSeed = sort === 'random' ? randomSeed : undefined;
 
-  const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${sort === 'random' ? randomSeed : 0}|${reloadTick}`;
+  const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${activeRandomSeed ?? 0}|${reloadTick}`;
   const loading = settledKey !== queryKey;
   const catalogStatus = loading
     ? 'loading'
@@ -141,7 +142,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
           search: search || undefined,
           categorySlug: categorySlug === 'all' ? undefined : categorySlug,
           sort,
-          seed: sort === 'random' ? randomSeed : undefined,
+          seed: activeRandomSeed,
         },
         controller.signal
       )
@@ -163,7 +164,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
         if (!controller.signal.aborted) setSettledKey(queryKey);
       });
     return () => controller.abort();
-  }, [slug, page, search, categorySlug, sort, reloadTick, queryKey]);
+  }, [slug, page, search, categorySlug, sort, activeRandomSeed, reloadTick, queryKey]);
 
   const handleAddToCart = async (productId: string) => {
     const productSummary = products?.items.find(item => item.id === productId) ?? dealProducts.find(item => item.id === productId);
