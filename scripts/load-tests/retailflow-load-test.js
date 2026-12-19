@@ -2,43 +2,69 @@ import http from 'k6/http';
 import { check } from 'k6';
 
 // RetailFlow storefront bootstrap and public catalog baseline (GAP-018).
-// The storefront scenario mirrors the public reads performed when NexaCore loads:
-// store identity, categories, brands, discounted products, and the main product rail.
+// The homepage scenario mirrors the independent reads used by NexaCore:
+// identity, categories, brands, discounted products, and the main product rail.
+// A second scenario exercises delivery zones and catalog facets without inflating
+// the modeled homepage request count.
 //
 // Usage:
 //   k6 run -e BASE_URL=https://localhost:5001 -e STORE_SLUG=nexacore scripts/load-tests/retailflow-load-test.js
 //
 // Optional:
-//   -e PAGE_LOADS_PER_MINUTE=10 (default; 5 requests per page load = 50 requests/minute)
+//   -e PAGE_LOADS_PER_MINUTE=8 (default; 5 requests per page load)
+//   -e CATALOG_READS_PER_MINUTE=12 (default; alternates filters and delivery zones)
 //   -e DURATION=3m
-//   -e PRODUCT_ID=<published-product-guid> to include a product detail read.
+//   -e PRODUCT_ID=<published-product-guid> to include product detail reads.
 //
-// Keep the default request rate below the configured per-IP public catalog budget.
-// Increase PAGE_LOADS_PER_MINUTE deliberately when running a controlled rate-limit
-// exercise; a failed 429 threshold is then an expected signal, not a performance pass.
+// Default total load is 52 public requests/minute per test IP (40 homepage + 12
+// ancillary reads), below the documented 120 requests/60s default HTTP budget.
+// Increase rates deliberately for a controlled capacity/rate-limit exercise.
 
 const BASE_URL = __ENV.BASE_URL || 'https://localhost:5001';
 const STORE_SLUG = __ENV.STORE_SLUG || 'nexacore';
 const PRODUCT_ID = __ENV.PRODUCT_ID || '';
-const PAGE_LOADS_PER_MINUTE = Number(__ENV.PAGE_LOADS_PER_MINUTE || 10);
+const PAGE_LOADS_PER_MINUTE = Number(__ENV.PAGE_LOADS_PER_MINUTE || 8);
+const CATALOG_READS_PER_MINUTE = Number(__ENV.CATALOG_READS_PER_MINUTE || 12);
 const DURATION = __ENV.DURATION || '3m';
 
-if (!Number.isInteger(PAGE_LOADS_PER_MINUTE) || PAGE_LOADS_PER_MINUTE < 1) {
-  throw new Error('PAGE_LOADS_PER_MINUTE must be a positive integer.');
+for (const [name, rate] of [
+  ['PAGE_LOADS_PER_MINUTE', PAGE_LOADS_PER_MINUTE],
+  ['CATALOG_READS_PER_MINUTE', CATALOG_READS_PER_MINUTE],
+]) {
+  if (!Number.isInteger(rate) || rate < 1) {
+    throw new Error(`${name} must be a positive integer.`);
+  }
 }
 
 const STORE_API = `${BASE_URL}/api/stores/${encodeURIComponent(STORE_SLUG)}`;
+const CATALOG_READ_ROUTES = [
+  { name: 'delivery.zones', path: '/delivery-zones' },
+  { name: 'catalog.filters', path: '/catalog/filters' },
+  ...(PRODUCT_ID
+    ? [{ name: 'catalog.product-detail', path: `/catalog/products/${encodeURIComponent(PRODUCT_ID)}` }]
+    : []),
+];
 
 export const options = {
   insecureSkipTLSVerify: true,
   scenarios: {
     storefront_homepage: {
       executor: 'constant-arrival-rate',
+      exec: 'storefrontHome',
       rate: PAGE_LOADS_PER_MINUTE,
       timeUnit: '1m',
       duration: DURATION,
       preAllocatedVUs: Math.max(2, Math.ceil(PAGE_LOADS_PER_MINUTE / 5)),
       maxVUs: Math.max(10, PAGE_LOADS_PER_MINUTE),
+    },
+    catalog_read_surface: {
+      executor: 'constant-arrival-rate',
+      exec: 'catalogReadSurface',
+      rate: CATALOG_READS_PER_MINUTE,
+      timeUnit: '1m',
+      duration: DURATION,
+      preAllocatedVUs: Math.max(2, Math.ceil(CATALOG_READS_PER_MINUTE / 5)),
+      maxVUs: Math.max(10, CATALOG_READS_PER_MINUTE),
     },
   },
   thresholds: {
@@ -47,7 +73,7 @@ export const options = {
   },
 };
 
-export default function () {
+export function storefrontHome() {
   const seed = __ITER + 1;
   const requests = [
     ['GET', STORE_API, null, { tags: { name: 'store.identity', group: 'storefront-homepage' } }],
@@ -61,17 +87,6 @@ export default function () {
     }],
   ];
 
-  if (PRODUCT_ID) {
-    requests.push([
-      'GET',
-      `${STORE_API}/catalog/products/${encodeURIComponent(PRODUCT_ID)}`,
-      null,
-      { tags: { name: 'catalog.product-detail', group: 'storefront-homepage' } },
-    ]);
-  }
-
-  // Send the same independent reads concurrently, as a browser does during
-  // initial page composition. This exposes request bursts and shared-IP limits.
   const responses = http.batch(requests);
   const routeNames = requests.map(request => request[3].tags.name);
 
@@ -82,4 +97,20 @@ export default function () {
       [`${routeName} is not rate limited`]: result => result.status !== 429,
     });
   });
+}
+
+export function catalogReadSurface() {
+  const route = CATALOG_READ_ROUTES[__ITER % CATALOG_READ_ROUTES.length];
+  const response = http.get(`${STORE_API}${route.path}`, {
+    tags: { name: route.name, group: 'catalog-read-surface' },
+  });
+
+  check(response, {
+    [`${route.name} status is 200`]: result => result.status === 200,
+    [`${route.name} is not rate limited`]: result => result.status !== 429,
+  });
+}
+
+export default function () {
+  storefrontHome();
 }
