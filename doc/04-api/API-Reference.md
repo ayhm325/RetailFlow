@@ -26,7 +26,7 @@ Group: `/api/stores/{slug}`، يحل `{slug}` إلى متجر `Active` عبر `S
 | GET | `/api/stores/{slug}/catalog/products/{productId:guid}` | تفاصيل منتج `Published` | `200 OK` (`CatalogProductDetailsDto`) / `404` |
 | POST | `/api/stores/{slug}/orders/track` | تتبع طلب عام برقم الطلب ورقم الهاتف (`IAccountRateLimiter` `order_tracking`) | `200 OK` (`PublicOrderTrackingDto`) / `400` / `404` |
 
-`Each `CatalogCategoryDto` can include `imageUrl` (merchant-supplied category artwork) and `featuredProductImageUrl` (a deterministic representative image from a published product in that category). For root categories, the representative image may come from a visible descendant category. This lets storefront category tiles render without issuing one product-list request per category.
+Each `CatalogCategoryDto` can include `imageUrl` (merchant-supplied category artwork) and `featuredProductImageUrl` (a deterministic representative image from a published product in that category). For root categories, the representative image may come from a visible descendant category. This lets storefront category tiles render without issuing one product-list request per category.
 
 `GET products` query parameters: `page` (default `1`), `pageSize` (default `20`, max `50`), `search` (max `100` chars), `categoryId`, `categorySlug`, `sort` (`newest|price_asc|price_desc|name_asc|name_desc`).
 
