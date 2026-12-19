@@ -730,77 +730,182 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
 .rf-app-shell--nexacore .rf-nexa-brands__grid {
   padding: 1rem .75rem 1.5rem;
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-ruby-specular {
-  overflow: hidden;
-  width: 8.6rem;
-  min-width: 8.6rem;
-  height: 8.6rem;
-  min-height: 8.6rem;
-  aspect-ratio: 1 / 1;
-  padding: .7rem .6rem;
-  border: 1.5px solid rgba(255, 120, 132, .52);
+/* NexaCore category item: name label above a floating product image on a porcelain stage. */
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-category-showcase__tile--nexa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .6rem;
+  overflow: visible;
+  width: 9.4rem;
+  min-width: 9.4rem;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-category-showcase__tile--nexa::after {
+  display: none;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-category-showcase__tile--nexa:focus-visible {
+  outline: none;
+}
+/* Stage: soft porcelain disc with a hidden brand ring that sweeps in on hover and a floor shadow. */
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 9.4rem;
+  height: 9.4rem;
   border-radius: 9999px;
-  background: radial-gradient(circle at 32% 26%, rgba(255, 120, 132, .45) 0%, rgba(218, 14, 34, .92) 30%, rgba(140, 6, 20, .97) 68%, rgba(60, 0, 8, .99) 100%);
+  background:
+    radial-gradient(circle at 50% 28%, #ffffff 0%, #fbfcfd 45%, #eef1f5 100%);
   box-shadow:
-    0 12px 24px -6px rgba(130, 6, 20, .46),
-    0 4px 10px -2px rgba(45, 0, 6, .32),
-    inset 0 2px 6px rgba(255, 220, 224, .52),
-    inset 0 -8px 16px rgba(45, 0, 6, .62);
+    0 1px 0 rgba(255, 255, 255, .9) inset,
+    0 -10px 22px rgba(24, 37, 54, .06) inset,
+    0 0 0 1px rgba(24, 37, 54, .06),
+    0 18px 32px -20px rgba(24, 37, 54, .45);
+  transition: transform .45s cubic-bezier(.2, .8, .2, 1), box-shadow .45s ease;
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-ruby-specular::after {
-  display: block;
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(from 210deg, transparent 0deg, rgba(200, 16, 46, .0) 40deg, #ff4d63 140deg, #c8102e 220deg, rgba(200, 16, 46, 0) 320deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transform: rotate(-90deg);
+  transition: opacity .35s ease, transform .9s cubic-bezier(.2, .8, .2, 1);
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-ruby-specular:hover,
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-ruby-specular:focus-visible {
-  border-color: rgba(255, 195, 200, .85);
-  background: radial-gradient(circle at 32% 26%, rgba(255, 120, 132, .45) 0%, rgba(218, 14, 34, .92) 30%, rgba(140, 6, 20, .97) 68%, rgba(60, 0, 8, .99) 100%);
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -.95rem;
+  z-index: -2;
+  width: 64%;
+  height: .7rem;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(24, 37, 54, .28) 0%, rgba(24, 37, 54, 0) 70%);
+  transform: translateX(-50%);
+  transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .45s ease;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage,
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage {
+  transform: translateY(-6px);
   box-shadow:
-    0 16px 30px -6px rgba(175, 10, 28, .55),
-    0 0 18px rgba(239, 68, 68, .35),
-    inset 0 2px 8px rgba(255, 235, 238, .68),
-    inset 0 -8px 16px rgba(55, 0, 8, .62);
-  transform: translateY(-4px) scale(1.04);
+    0 1px 0 rgba(255, 255, 255, .9) inset,
+    0 -10px 22px rgba(24, 37, 54, .05) inset,
+    0 0 0 1px rgba(200, 16, 46, .08),
+    0 26px 40px -22px rgba(200, 16, 46, .45);
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage::before,
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage::before {
+  opacity: 1;
+  transform: rotate(150deg);
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage::after {
+  opacity: .6;
+  transform: translateX(-50%) translateY(6px) scaleX(.8);
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage {
+  outline: 3px solid rgba(200, 16, 46, .4);
+  outline-offset: 6px;
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol {
-  width: 3.15rem;
-  height: 3.15rem;
+  position: relative;
+  inset: auto;
+  display: grid;
+  place-items: center;
+  width: 78%;
+  height: 78%;
   padding: 0;
-  border-radius: 9999px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
-  color: #ffffff;
+  color: #c8102e;
   box-shadow: none;
-  filter: drop-shadow(0 2px 5px rgba(40, 0, 5, .45));
+  filter: none;
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol svg {
-  width: 2.75rem;
-  height: 2.75rem;
-  color: #ffffff;
-  filter: drop-shadow(0 2px 6px rgba(35, 0, 5, .55));
+  width: 3.4rem;
+  height: 3.4rem;
+  color: #c8102e;
+  filter: drop-shadow(0 6px 10px rgba(200, 16, 46, .22));
+  transition: transform .45s cubic-bezier(.2, .8, .2, 1);
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol img {
   width: 100%;
   height: 100%;
-  padding: .2rem;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, .94);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   object-fit: contain;
-  mix-blend-mode: normal;
+  mix-blend-mode: multiply;
+  box-shadow: none;
+  filter: drop-shadow(0 10px 12px rgba(24, 37, 54, .18));
+  transition: transform .45s cubic-bezier(.2, .8, .2, 1), filter .45s ease;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__symbol img,
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__symbol svg {
+  transform: translateY(-4px) scale(1.1) rotate(-3deg);
+  filter: drop-shadow(0 16px 14px rgba(24, 37, 54, .22));
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__name {
-  max-width: 88%;
-  color: #f8fafc;
-  font-size: .72rem;
-  font-weight: 750;
-  line-height: 1.2;
-}
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__subtitle {
-  max-width: 82%;
+  position: relative;
+  max-width: 100%;
   overflow: hidden;
-  color: rgba(148, 163, 184, .92);
-  font-size: .58rem;
-  line-height: 1.15;
+  padding-bottom: .4rem;
+  color: #202938;
+  font-size: .9rem;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  line-height: 1.25;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color .25s ease;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__name::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1.3rem;
+  height: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #ff4d63, #c8102e);
+  transform: translateX(-50%);
+  transition: width .35s cubic-bezier(.2, .8, .2, 1);
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__name {
+  color: #c8102e;
+}
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__name::after {
+  width: 70%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage,
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::before,
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol img,
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol svg {
+    transition: none;
+    transform: none !important;
+  }
 }
 .rf-app-shell--nexacore .rf-nexa-campaign {
   min-height: clamp(12rem, 16vw, 16rem);
@@ -1334,22 +1439,22 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   .rf-app-shell--nexacore .rf-nexa-hero { min-height: 23rem; }
   .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__heading { align-items: flex-start; }
   .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid { gap: .48rem; }
-  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile {
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-category-showcase__tile--nexa {
     width: 100%;
     min-width: 0;
-    height: auto;
-    min-height: 0;
-    aspect-ratio: 1 / 1;
-    padding: .5rem .35rem;
+    gap: .4rem;
   }
-  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol {
-    width: 2.5rem;
-    height: 2.5rem;
-    padding: .28rem;
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+  }
+  .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__name {
+    font-size: .74rem;
   }
   .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__symbol svg {
-    width: 1.95rem;
-    height: 1.95rem;
+    width: 2.2rem;
+    height: 2.2rem;
   }
   .rf-app-shell--nexacore .rf-nexa-brand-tile,
   .rf-app-shell--nexacore .rf-nexa-brand-tile.rf-ruby-specular {

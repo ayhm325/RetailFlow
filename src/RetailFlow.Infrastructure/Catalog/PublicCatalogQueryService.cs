@@ -58,12 +58,71 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
 
         var aggregateCounts = CalculateCategorySubtreeCounts(categories, directCounts);
 
+        // Select one representative image per populated category in a single SQL query.
+        // Root departments use the best candidate from their visible descendants.
+        var imageCandidates = new List<CategoryImageCandidate>();
+        var productCategoryIds = directCounts.Keys.ToArray();
+        if (productCategoryIds.Length > 0)
+        {
+            var selectedImages = await _dbContext.Products.AsNoTracking()
+                .Where(product => product.StoreId == store.StoreId &&
+                    product.Status == ProductStatus.Published &&
+                    productCategoryIds.Contains(product.CategoryId) &&
+                    product.Images.Any())
+                .Select(product => new
+                {
+                    product.Id,
+                    product.CategoryId,
+                    product.IsFeatured,
+                    product.CreatedAtUtc,
+                    ImageUrl = product.Images
+                        .OrderBy(image => image.SortOrder)
+                        .ThenBy(image => image.Id)
+                        .Select(image => image.ImageUrl)
+                        .FirstOrDefault()
+                })
+                .Where(candidate => candidate.ImageUrl != null)
+                .GroupBy(candidate => candidate.CategoryId)
+                .Select(group => group
+                    .OrderByDescending(candidate => candidate.IsFeatured)
+                    .ThenByDescending(candidate => candidate.CreatedAtUtc)
+                    .ThenBy(candidate => candidate.Id)
+                    .First())
+                .ToListAsync(cancellationToken);
+
+            imageCandidates = selectedImages
+                .Select(candidate => new CategoryImageCandidate(
+                    candidate.CategoryId,
+                    candidate.Id,
+                    candidate.IsFeatured,
+                    candidate.CreatedAtUtc,
+                    candidate.ImageUrl!))
+                .ToList();
+        }
+
+        var imagesByCategory = imageCandidates
+            .ToDictionary(candidate => candidate.CategoryId, candidate => candidate.ImageUrl);
+        var rootCategoryById = BuildRootCategoryMap(categories);
+        var imagesByRootCategory = imageCandidates
+            .Where(candidate => rootCategoryById.ContainsKey(candidate.CategoryId))
+            .GroupBy(candidate => rootCategoryById[candidate.CategoryId])
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .OrderByDescending(candidate => candidate.IsFeatured)
+                    .ThenByDescending(candidate => candidate.CreatedAtUtc)
+                    .ThenBy(candidate => candidate.ProductId)
+                    .First().ImageUrl);
+
         var items = categories
             .OrderBy(category => category.SortOrder).ThenBy(category => category.Name).ThenBy(category => category.Id)
             .Select(category => new CatalogCategoryDto(
                 category.Id, category.Name, category.Slug, category.SortOrder, category.ParentCategoryId,
                 category.Description, category.ImageUrl, aggregateCounts.GetValueOrDefault(category.Id),
-                category.NameAr, category.IconKey))
+                category.NameAr, category.IconKey,
+                category.ParentCategoryId is null
+                    ? imagesByRootCategory.GetValueOrDefault(category.Id)
+                    : imagesByCategory.GetValueOrDefault(category.Id)))
             .ToList();
         return new CatalogCategoriesResponse(store.StoreName, store.StoreSlug, items);
     }
@@ -135,10 +194,11 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
     public async Task<CatalogFilterFacetsDto> GetFilterFacetsAsync(StoreRequestContext store, string? categorySlug, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var products = await BuildBaseQueryAsync(store, cancellationToken);
+        var visibleCategories = await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken);
+        var products = BuildBaseQuery(store, visibleCategories);
         if (!string.IsNullOrWhiteSpace(categorySlug))
         {
-            var categoryIds = await GetCategoryAndDescendantIdsAsync(store.StoreId, categorySlug, cancellationToken);
+            var categoryIds = GetCategoryAndDescendantIds(visibleCategories, categorySlug);
             products = products.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
@@ -207,14 +267,15 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(query);
-        var productsQuery = await BuildBaseQueryAsync(store, cancellationToken);
+        var visibleCategories = await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken);
+        var productsQuery = BuildBaseQuery(store, visibleCategories);
 
         if (query.CategoryId.HasValue)
             productsQuery = productsQuery.Where(p => p.CategoryId == query.CategoryId.Value);
 
         if (!string.IsNullOrWhiteSpace(query.CategorySlug))
         {
-            var categoryIds = await GetCategoryAndDescendantIdsAsync(store.StoreId, query.CategorySlug, cancellationToken);
+            var categoryIds = GetCategoryAndDescendantIds(visibleCategories, query.CategorySlug);
             productsQuery = productsQuery.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
@@ -421,34 +482,46 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         };
     }
 
-    private async Task<IQueryable<Product>> BuildBaseQueryAsync(StoreRequestContext store, CancellationToken cancellationToken)
+    private IQueryable<Product> BuildBaseQuery(
+        StoreRequestContext store,
+        IReadOnlyList<CategoryNode> visibleCategories)
     {
-        var visibleCategoryIds = (await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken))
-            .Select(category => category.Id).ToArray();
+        var visibleCategoryIds = visibleCategories.Select(category => category.Id).ToArray();
         return _dbContext.Products.AsNoTracking()
             .Where(p => p.StoreId == store.StoreId && p.Status == ProductStatus.Published &&
                 visibleCategoryIds.Contains(p.CategoryId));
     }
 
-    private async Task<Guid[]> GetCategoryAndDescendantIdsAsync(Guid storeId, string categorySlug, CancellationToken cancellationToken)
+    private static Guid[] GetCategoryAndDescendantIds(
+        IReadOnlyList<CategoryNode> categories,
+        string categorySlug)
     {
-        var categories = await LoadVisibleCategoryNodesAsync(storeId, cancellationToken);
-        var root = categories.SingleOrDefault(category => category.Slug == categorySlug.Trim().ToLowerInvariant());
+        var root = categories.SingleOrDefault(category =>
+            category.Slug == categorySlug.Trim().ToLowerInvariant());
         if (root is null) return [];
-        var childrenByParent = categories.Where(category => category.ParentCategoryId.HasValue)
+
+        var childrenByParent = categories
+            .Where(category => category.ParentCategoryId.HasValue)
             .GroupBy(category => category.ParentCategoryId!.Value)
             .ToDictionary(group => group.Key, group => group.Select(category => category.Id).ToArray());
         var result = new List<Guid>();
         var pending = new Stack<Guid>();
         pending.Push(root.Id);
         var visited = new HashSet<Guid>();
+
         while (pending.TryPop(out var current))
         {
             if (!visited.Add(current)) continue;
             result.Add(current);
             if (childrenByParent.TryGetValue(current, out var children))
-                foreach (var child in children) pending.Push(child);
+            {
+                foreach (var child in children)
+                {
+                    pending.Push(child);
+                }
+            }
         }
+
         return result.ToArray();
     }
 
@@ -478,6 +551,34 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
 
     internal sealed record CategoryNode(Guid Id, string Name, string Slug, int SortOrder,
         Guid? ParentCategoryId, string? Description, string? ImageUrl, string? NameAr, string? IconKey, bool IsActive);
+
+    private sealed record CategoryImageCandidate(
+        Guid CategoryId, Guid ProductId, bool IsFeatured, DateTimeOffset CreatedAtUtc, string ImageUrl);
+
+    private static Dictionary<Guid, Guid> BuildRootCategoryMap(IReadOnlyList<CategoryNode> categories)
+    {
+        var childrenByParent = categories
+            .Where(category => category.ParentCategoryId.HasValue)
+            .GroupBy(category => category.ParentCategoryId!.Value)
+            .ToDictionary(group => group.Key, group => group.Select(category => category.Id).ToArray());
+        var rootByCategoryId = new Dictionary<Guid, Guid>(categories.Count);
+
+        foreach (var root in categories.Where(category => !category.ParentCategoryId.HasValue))
+        {
+            var pending = new Stack<Guid>();
+            pending.Push(root.Id);
+            while (pending.TryPop(out var categoryId))
+            {
+                if (!rootByCategoryId.TryAdd(categoryId, root.Id)) continue;
+                if (childrenByParent.TryGetValue(categoryId, out var children))
+                {
+                    foreach (var childId in children) pending.Push(childId);
+                }
+            }
+        }
+
+        return rootByCategoryId;
+    }
 
     private async Task<IReadOnlyList<CatalogFacetValueDto>> GetSpecificationFacetsAsync(
         IQueryable<Product> products, string facet, CancellationToken cancellationToken)

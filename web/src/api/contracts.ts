@@ -219,6 +219,7 @@ export interface CatalogCategoryDto {
   productCount?: number;
   nameAr?: string | null;
   iconKey?: string | null;
+  featuredProductImageUrl?: string | null;
 }
 
 export interface StoreBrandDto {

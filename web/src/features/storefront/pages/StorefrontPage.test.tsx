@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoreType, type PublicStoreIdentityDto } from '@/api/contracts';
@@ -205,8 +206,8 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
       if (url === '/api/stores/nexacore/catalog/categories') {
         return jsonRes({
           categories: [
-            { id: 'gpu', name: 'كروت الشاشة', slug: 'graphics-cards', sortOrder: 1 },
-            { id: 'laptop', name: 'اللابتوبات', slug: 'laptops', sortOrder: 2 },
+            { id: 'gpu', name: 'كروت الشاشة', slug: 'graphics-cards', sortOrder: 1, productCount: 1, featuredProductImageUrl: '/images/demo-gpu.png' },
+            { id: 'laptop', name: 'اللابتوبات', slug: 'laptops', sortOrder: 2, productCount: 0 },
           ],
         });
       }
@@ -240,10 +241,12 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const { container } = render(
-      <AppPreferencesContext.Provider value={arPrefs}>
-        <StorefrontPage slug="nexacore" store={nexaStore} user={null} onNavigate={() => {}} />
-      </AppPreferencesContext.Provider>
+    const { container, rerender } = render(
+      <StrictMode>
+        <AppPreferencesContext.Provider value={arPrefs}>
+          <StorefrontPage slug="nexacore" store={nexaStore} user={null} onNavigate={() => {}} />
+        </AppPreferencesContext.Provider>
+      </StrictMode>
     );
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'ارتقِ بتجربتك التقنية مع NexaCore' })).toBeInTheDocument());
@@ -257,7 +260,45 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     const arrivalsSection = container.querySelector<HTMLElement>('#rf-nexa-arrivals');
     expect(arrivalsSection).toBeInTheDocument();
     expect(within(arrivalsSection!).getByRole('button', { name: 'أضف للسلة' })).toBeInTheDocument();
-    expect(container.querySelector('.rf-category-showcase__symbol img')).toHaveAttribute('src', '/images/demo-gpu.png');
+    await waitFor(() => expect(container.querySelector('.rf-category-showcase__symbol img')).toHaveAttribute('src', '/images/demo-gpu.png'));
+    const productListRequests = fetchMock.mock.calls.filter(([input]) =>
+      String(input).startsWith('/api/stores/nexacore/catalog/products?')
+    );
+    // Only the main listing and deals rail should load products. Category imagery
+    // is supplied by the categories response, not a product request per category.
+    expect(productListRequests).toHaveLength(2);
+    expect(productListRequests.some(([input]) => String(input).includes('categorySlug='))).toBe(false);
+    expect(fetchMock.mock.calls.filter(([input]) =>
+      String(input) === '/api/stores/nexacore/catalog/categories'
+    )).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([input]) =>
+      String(input) === '/api/stores/nexacore/catalog/brands'
+    )).toHaveLength(1);
+
+    // Updating the public store DTO without changing the tenant identity must not
+    // reload the home deals or brands. The page depends on the derived store kind,
+    // not the object identity of the entire DTO.
+    rerender(
+      <StrictMode>
+        <AppPreferencesContext.Provider value={arPrefs}>
+          <StorefrontPage slug="nexacore" store={{ ...nexaStore }} user={null} onNavigate={() => {}} />
+        </AppPreferencesContext.Provider>
+      </StrictMode>
+    );
+    await waitFor(() => expect(container.querySelector('#rf-nexa-deals')).toBeInTheDocument());
+    expect(fetchMock.mock.calls.filter(([input]) =>
+      String(input).startsWith('/api/stores/nexacore/catalog/products?')
+    )).toHaveLength(2);
+    expect(fetchMock.mock.calls.filter(([input]) =>
+      String(input) === '/api/stores/nexacore/catalog/brands'
+    )).toHaveLength(1);
+
+    const categoriesSection = container.querySelector<HTMLElement>('#rf-nexa-categories')!;
+    expect(within(categoriesSection).getAllByRole('button', { name: /كروت الشاشة/ })).toHaveLength(1);
+    expect(within(categoriesSection).queryByRole('button', { name: /اللابتوبات/ })).not.toBeInTheDocument();
+    expect(categoriesSection.querySelector('.rf-category-showcase__subtitle')).not.toBeInTheDocument();
+    const tile = categoriesSection.querySelector('.rf-category-showcase__tile')!;
+    expect(tile.firstElementChild).toHaveClass('rf-category-showcase__name');
     await waitFor(() => {
       expect(container.querySelector('#rf-nexa-deals')).toBeInTheDocument();
       expect(container.querySelector('#rf-nexa-brands')).toBeInTheDocument();
@@ -340,7 +381,7 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
       if (url === '/api/stores/nexacore/catalog/categories') {
         return jsonRes({
           categories: [
-            { id: 'storage', name: 'Storage', nameAr: 'Storage', slug: 'storage', sortOrder: 1 },
+            { id: 'storage', name: 'Storage', nameAr: 'Storage', slug: 'storage', sortOrder: 1, productCount: 2 },
           ],
         });
       }

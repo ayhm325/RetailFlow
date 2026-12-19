@@ -2,30 +2,10 @@ import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, LayoutGrid, Shapes } from 'lucide-react';
 import { getCategoryIcon } from '@/features/storefront/components/category-icon';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
-import { useSpecularRim } from '@/lib/use-specular-rim';
-import type { CatalogCategoryDto, CatalogProductSummaryDto } from '@/api/contracts';
-
-const categoryEnglishLabels: Record<string, string> = {
-  motherboard: 'Motherboards', motherboards: 'Motherboards',
-  ram: 'RAM', memory: 'RAM',
-  storage: 'SSD / HDD', ssd: 'SSD / HDD', 'ssd-hdd': 'SSD / HDD',
-  cooling: 'Cooling', cooler: 'Cooling',
-  networking: 'Networking', network: 'Networking', routers: 'Networking',
-  accessories: 'Accessories', peripherals: 'Accessories', 'accessories-peripherals': 'Accessories',
-  cpus: 'CPUs', cpu: 'CPUs', processors: 'CPUs',
-  'graphics-cards': 'Graphics Cards', gpu: 'Graphics Cards',
-  'pc-builds': 'PC Builds', desktops: 'PC Builds',
-  laptops: 'Laptops',
-};
-
-function getCategoryEnglishLabel(slug: string): string {
-  const normalized = slug.trim().toLowerCase();
-  return categoryEnglishLabels[normalized] ?? normalized.replace(/[-_]+/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
-}
+import type { CatalogCategoryDto } from '@/api/contracts';
 
 interface StoreCategoryShowcaseProps {
   categories: CatalogCategoryDto[];
-  products?: CatalogProductSummaryDto[];
   isAr: boolean;
   isNexaCore?: boolean;
   onSelect: (categorySlug: string) => void;
@@ -34,7 +14,6 @@ interface StoreCategoryShowcaseProps {
 
 export function StoreCategoryShowcase({
   categories,
-  products = [],
   isAr,
   isNexaCore = false,
   onSelect,
@@ -42,9 +21,10 @@ export function StoreCategoryShowcase({
 }: StoreCategoryShowcaseProps) {
   const [showAll, setShowAll] = useState(false);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  useSpecularRim(trackRef, '.rf-ruby-specular', isNexaCore && categories.length > 0);
-  if (categories.length === 0) return null;
-  const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
+  // NexaCore hides categories that have no published products (productCount includes subcategories).
+  const shownCategories = isNexaCore ? categories.filter(category => (category.productCount ?? 0) > 0) : categories;
+  if (shownCategories.length === 0) return null;
+  const sortedCategories = [...shownCategories].sort((a, b) => a.sortOrder - b.sortOrder);
   const visibleLimit = isNexaCore ? sortedCategories.length : 8;
   const visibleCategories = showAll ? sortedCategories : sortedCategories.slice(0, visibleLimit);
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
@@ -88,22 +68,28 @@ export function StoreCategoryShowcase({
         <div id="rf-category-showcase-grid" ref={trackRef} className="rf-category-showcase__grid">
         {visibleCategories.map((category, index) => {
           const CategoryIcon = isNexaCore ? getCategoryIcon(category.name, category.slug) : Shapes;
-          const categoryProduct = products.find(product => (product.categoryId === category.id || product.categorySlug === category.slug) && Boolean(product.primaryImageUrl));
+          const categoryImageUrl = isNexaCore
+            ? category.imageUrl || category.featuredProductImageUrl
+            : undefined;
+          const categoryName = <span className="rf-category-showcase__name">{isAr ? category.nameAr || category.name : category.name}</span>;
+          const symbol = (
+            <span className="rf-category-showcase__symbol" aria-hidden="true">
+              {categoryImageUrl
+                ? <img src={categoryImageUrl} alt="" loading="lazy" />
+                : <CategoryIcon className={isNexaCore ? 'size-11' : 'size-5'} strokeWidth={isNexaCore ? 2.1 : 1.8} />}
+            </span>
+          );
           return (
             <button
               key={category.id}
               type="button"
-              className={`rf-category-showcase__tile rf-category-showcase__tile--${index % 3}${isNexaCore ? ' rf-ruby-specular' : ''}`}
+              className={`rf-category-showcase__tile rf-category-showcase__tile--${index % 3}${isNexaCore ? ' rf-category-showcase__tile--nexa' : ''}`}
               onClick={() => onSelect(category.slug)}
             >
               {!isNexaCore && <span className="rf-category-showcase__index">{String(index + 1).padStart(2, '0')}</span>}
-              <span className="rf-category-showcase__symbol" aria-hidden="true">
-                {isNexaCore && categoryProduct?.primaryImageUrl
-                  ? <img src={categoryProduct.primaryImageUrl} alt="" loading="lazy" />
-                  : <CategoryIcon className={isNexaCore ? 'size-11' : 'size-5'} strokeWidth={isNexaCore ? 2.1 : 1.8} />}
-              </span>
-              <span className="rf-category-showcase__name">{isAr ? category.nameAr || category.name : category.name}</span>
-              {isNexaCore && <span className="rf-category-showcase__subtitle">{getCategoryEnglishLabel(category.slug)}</span>}
+              {isNexaCore && categoryName}
+              {isNexaCore ? <span className="rf-category-showcase__stage">{symbol}</span> : symbol}
+              {!isNexaCore && categoryName}
               {!isNexaCore && <span className="rf-category-showcase__arrow"><ArrowIcon className="size-4" aria-hidden="true" /></span>}
             </button>
           );
