@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { isNexaCoreStore } from '@/lib/store-brand';
+import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 import { PortalPage } from '@/features/portal/pages/PortalPage';
 import { useStoreSession } from '@/state/store-session';
 import { useSpaRouter } from './router';
@@ -59,6 +60,40 @@ const StoreCommercePages = lazy(() =>
 const ProductDetailsPage = lazy(() =>
   import('@/features/storefront/pages/ProductDetailsPage').then(m => ({ default: m.ProductDetailsPage }))
 );
+
+function NotFoundView({
+  path,
+  isAr,
+  onNavigate,
+}: {
+  path: string;
+  isAr: boolean;
+  onNavigate: (to: string) => void;
+}) {
+  usePlatformConsoleTheme();
+  return (
+    <main className="mx-auto flex min-h-[calc(100vh-88px)] max-w-lg items-center justify-center p-4 sm:p-6">
+      <Card className="w-full overflow-hidden pt-0 shadow-[var(--shadow-raised)]">
+        <CardHeader className="rf-admin-hero rounded-none border-0 border-b border-white/10 py-6">
+          <span className="rf-admin-hero__eyebrow text-[11px] font-semibold tracking-wider uppercase">
+            404 — RetailFlow Console
+          </span>
+          <CardTitle className="text-xl text-white">
+            {isAr ? 'الصفحة غير موجودة' : 'Page Not Found'}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4 pt-5">
+          <p className="rounded-[var(--radius-control)] border border-border bg-well px-3 py-2 text-sm text-muted-foreground">
+            <bdi dir="ltr">{path}</bdi>
+          </p>
+          <Button className="w-full" onClick={() => onNavigate('/')}>
+            {isAr ? 'العودة إلى الرئيسية' : 'Back to Home'}
+          </Button>
+        </CardContent>
+      </Card>
+    </main>
+  );
+}
 
 function AppShell() {
   const { isAr } = useAppPreferences();
@@ -288,21 +323,7 @@ function AppShell() {
         </RouteErrorBoundary>
 
         {route.kind === 'not-found' && (
-          <main className="mx-auto max-w-lg p-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>{isAr ? 'الصفحة غير موجودة' : 'Page Not Found'}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="text-sm text-muted-foreground">
-                  <bdi dir="ltr">{route.path}</bdi>
-                </p>
-                <Button onClick={() => navigate('/')}>
-                  {isAr ? 'العودة إلى الرئيسية' : 'Back to Home'}
-                </Button>
-              </CardContent>
-            </Card>
-          </main>
+          <NotFoundView path={route.path} isAr={isAr} onNavigate={navigate} />
         )}
       </div>
 

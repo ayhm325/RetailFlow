@@ -33,6 +33,7 @@ import { useHeaderCommerceSummary } from '../hooks/useHeaderCommerceSummary';
 import { getHeaderCategoryName, getNexaCoreNavigationFallback } from '../view-models/header-navigation';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { useSpecularRim } from '@/lib/use-specular-rim';
+import { parseRoute } from '../router';
 
 const Silk = lazy(() => import('@/components/Silk'));
 
@@ -395,16 +396,25 @@ export function AppHeader({
   };
 
   if (!slug) {
+    const routeKind = parseRoute(activePath).kind;
+    const isPlatformConsole = routeKind === 'platform';
     return (
-      <header className="rf-app-header rf-app-header--minimal sticky top-0 z-40 border-b px-4 py-3 text-[var(--sidebar-fg)] sm:px-6">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+      <header className="rf-app-header rf-app-header--minimal rf-app-header--console sticky top-0 z-40 border-b px-4 py-3 text-[var(--sidebar-fg)] sm:px-6">
+        <span className="rf-console-header__aurora" aria-hidden="true" />
+        <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-4">
           <a href="/" onClick={event => followLocalLink(event, '/', onNavigate, closeFloatingUi)} className="inline-flex items-center gap-2.5 rounded-xl font-bold tracking-tight">
-            <span className="flex size-9 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[var(--specular-rim)]"><Store className="size-4" /></span>
+            <span className="rf-console-header__mark flex size-9 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[var(--specular-rim)]"><Store className="size-4" /></span>
             RetailFlow
+            {isPlatformConsole && (
+              <span className="rf-console-header__badge hidden sm:inline-flex">
+                <span className="rf-console-header__pulse" aria-hidden="true" />
+                {isAr ? 'وحدة تحكم المنصة' : 'Platform Console'}
+              </span>
+            )}
           </a>
           <div className="flex items-center gap-2">
             <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" />
-            <a href="/platform" onClick={event => followLocalLink(event, '/platform', onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">{isAr ? 'بوابة المنصة' : 'Platform portal'}</a>
+            <a href="/platform" onClick={event => followLocalLink(event, '/platform', onNavigate, closeFloatingUi)} aria-current={isPlatformConsole ? 'page' : undefined} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">{isAr ? 'بوابة المنصة' : 'Platform portal'}</a>
           </div>
         </div>
       </header>
@@ -412,11 +422,13 @@ export function AppHeader({
   }
 
   if (minimal && slug) {
+    const useConsoleChrome = parseRoute(activePath).kind !== 'merchant';
     return (
-      <header className="rf-app-header rf-app-header--minimal sticky top-0 z-40 border-b px-4 py-3 text-[var(--sidebar-fg)] sm:px-6">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+      <header className={`rf-app-header rf-app-header--minimal sticky top-0 z-40 border-b px-4 py-3 text-[var(--sidebar-fg)] sm:px-6 ${useConsoleChrome ? 'rf-app-header--console' : ''}`}>
+        {useConsoleChrome && <span className="rf-console-header__aurora" aria-hidden="true" />}
+        <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-4">
           <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className="inline-flex items-center gap-2.5 rounded-xl font-bold tracking-tight">
-            <span className="flex size-9 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[var(--specular-rim)]">
+            <span className={`${useConsoleChrome ? 'rf-console-header__mark ' : ''}flex size-9 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[var(--specular-rim)]`}>
               {showLogo ? <img src={store!.logoUrl!} alt="" className="size-6 rounded object-contain" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-4" />}
             </span>
             <span>{store?.storeName ?? slug}</span>
