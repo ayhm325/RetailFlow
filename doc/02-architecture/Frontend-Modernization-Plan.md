@@ -12,7 +12,7 @@ Modernize the existing frontend without changing its business behavior, API cont
 
 This is not a visual redesign. Existing Arabic RTL and English LTR behavior, merchant workflows, storefront presentation, responsive layouts, keyboard behavior, and reduced-motion support are compatibility requirements.
 
-**Non-scope:** Backend/domain changes, database changes, API contract changes, authentication/session redesign, new frontend frameworks, new runtime dependencies, and production deployment.
+**Non-scope:** Broad Backend/domain redesign, new persistence entities, authentication/session redesign, new frontend frameworks, new runtime dependencies, and production deployment. A narrowly scoped additive `FeaturedProductImageUrl` projection on the public category read model is included in this work package only because it removes per-category product-list requests; it does not change authorization or mutation contracts.
 
 ## 2. Verified baseline
 
