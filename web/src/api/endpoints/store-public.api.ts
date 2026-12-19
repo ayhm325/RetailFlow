@@ -171,10 +171,11 @@ export const storePublicApi = {
     if (params.onSale !== undefined) query.set('onSale', String(params.onSale));
     if (params.featuredOnly !== undefined) query.set('featuredOnly', String(params.featuredOnly));
     const qs = query.toString();
-    const path = `/api/stores/${enc(slug)}/catalog/products${qs ? `?${qs}` : ''}`;
+    const normalizedSlug = storeRequestKey(slug);
+    const path = `/api/stores/${enc(normalizedSlug)}/catalog/products${qs ? `?${qs}` : ''}`;
     return coalesceInFlightRequest(
       inFlightProducts,
-      `${storeRequestKey(slug)}:${path}`,
+      `${normalizedSlug}:${path}`,
       signal,
       transportSignal => apiRequest<CatalogProductsResponse>(path, { signal: transportSignal }),
     );
