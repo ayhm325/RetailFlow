@@ -73,6 +73,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const compared = useCompareProducts(slug);
   const [dealProducts, setDealProducts] = useState<CatalogProductSummaryDto[]>([]);
   const [brands, setBrands] = useState<StoreBrandDto[]>([]);
+  const [categoryImages, setCategoryImages] = useState<Record<string, string>>({});
   const [compareNotice, setCompareNotice] = useState<string | null>(null);
   const catalogSectionRef = useRef<HTMLDivElement | null>(null);
   const recentTrackRef = useRef<HTMLDivElement | null>(null);
@@ -127,6 +128,26 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
     });
     return () => controller.abort();
   }, [slug, store]);
+
+  useEffect(() => {
+    if (!isNexaCoreStore(store, slug)) return;
+    const targets = categories.filter(category => !category.parentCategoryId && (category.productCount ?? 0) > 0);
+    if (targets.length === 0) return;
+    const controller = new AbortController();
+    const seed = Math.floor(Math.random() * 1_000_000_000) + 1;
+    Promise.all(targets.map(category =>
+      storePublicApi
+        .getProducts(slug, { page: 1, pageSize: 12, categorySlug: category.slug, sort: 'random', seed }, controller.signal)
+        .then(res => [category.id, res.items.find(item => item.primaryImageUrl)?.primaryImageUrl] as const)
+        .catch(() => [category.id, undefined] as const)
+    )).then(entries => {
+      if (controller.signal.aborted) return;
+      const images: Record<string, string> = {};
+      entries.forEach(([id, url]) => { if (url) images[id] = url; });
+      setCategoryImages(images);
+    });
+    return () => controller.abort();
+  }, [categories, slug, store]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -313,7 +334,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       {showHomeSections && categories.length > 0 && (
         <StoreCategoryShowcase
           categories={rootCategories}
-          products={products?.items ?? []}
+          categoryImages={categoryImages}
           isAr={isAr}
           isNexaCore={isNexaCore}
           onSelect={nextSlug => {

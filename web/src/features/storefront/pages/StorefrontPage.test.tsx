@@ -205,8 +205,8 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
       if (url === '/api/stores/nexacore/catalog/categories') {
         return jsonRes({
           categories: [
-            { id: 'gpu', name: 'كروت الشاشة', slug: 'graphics-cards', sortOrder: 1 },
-            { id: 'laptop', name: 'اللابتوبات', slug: 'laptops', sortOrder: 2 },
+            { id: 'gpu', name: 'كروت الشاشة', slug: 'graphics-cards', sortOrder: 1, productCount: 1 },
+            { id: 'laptop', name: 'اللابتوبات', slug: 'laptops', sortOrder: 2, productCount: 0 },
           ],
         });
       }
@@ -257,7 +257,14 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     const arrivalsSection = container.querySelector<HTMLElement>('#rf-nexa-arrivals');
     expect(arrivalsSection).toBeInTheDocument();
     expect(within(arrivalsSection!).getByRole('button', { name: 'أضف للسلة' })).toBeInTheDocument();
-    expect(container.querySelector('.rf-category-showcase__symbol img')).toHaveAttribute('src', '/images/demo-gpu.png');
+    await waitFor(() => expect(container.querySelector('.rf-category-showcase__symbol img')).toHaveAttribute('src', '/images/demo-gpu.png'));
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('categorySlug=graphics-cards') && String(input).includes('sort=random'))).toBe(true);
+    const categoriesSection = container.querySelector<HTMLElement>('#rf-nexa-categories')!;
+    expect(within(categoriesSection).getAllByRole('button', { name: /كروت الشاشة/ })).toHaveLength(1);
+    expect(within(categoriesSection).queryByRole('button', { name: /اللابتوبات/ })).not.toBeInTheDocument();
+    expect(categoriesSection.querySelector('.rf-category-showcase__subtitle')).not.toBeInTheDocument();
+    const tile = categoriesSection.querySelector('.rf-category-showcase__tile')!;
+    expect(tile.firstElementChild).toHaveClass('rf-category-showcase__name');
     await waitFor(() => {
       expect(container.querySelector('#rf-nexa-deals')).toBeInTheDocument();
       expect(container.querySelector('#rf-nexa-brands')).toBeInTheDocument();
@@ -340,7 +347,7 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
       if (url === '/api/stores/nexacore/catalog/categories') {
         return jsonRes({
           categories: [
-            { id: 'storage', name: 'Storage', nameAr: 'Storage', slug: 'storage', sortOrder: 1 },
+            { id: 'storage', name: 'Storage', nameAr: 'Storage', slug: 'storage', sortOrder: 1, productCount: 2 },
           ],
         });
       }
