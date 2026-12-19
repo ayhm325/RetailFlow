@@ -116,10 +116,13 @@ async function assertFooterFlow(page: import('@playwright/test').Page, context: 
 }
 
 test.describe('Application layout, dynamic page height, footer flow, and responsive sizing', () => {
-  test('keeps all representative store pages and merchant workspace within responsive layout bounds', async ({ page }) => {
-    test.setTimeout(180_000);
+  test.describe.configure({ mode: 'parallel' });
 
-    for (const route of ROUTES) {
+  for (const route of ROUTES) {
+    test(`keeps ${route.name} within responsive layout bounds across viewports`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+
       await page.setViewportSize({ width: VIEWPORTS[0].width, height: VIEWPORTS[0].height });
       await page.goto(route.path, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.rf-app-shell')).toBeVisible();
@@ -138,8 +141,8 @@ test.describe('Application layout, dynamic page height, footer flow, and respons
           await expect(page.locator('.rf-store-footer')).toHaveCount(0);
         }
       }
-    }
-  });
+    });
+  }
 
 
   test('reserves end-of-page space for the fixed comparison tray', async ({ page }) => {

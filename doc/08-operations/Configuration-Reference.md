@@ -60,7 +60,7 @@
 **آلية اختيار المحدّد في `DependencyInjection.cs` (`REDIS-WP-01`):**
 - **خارج `Development` (`Staging`, `Production`, وأي بيئة غير `Development`):** `RedisAccountRateLimiter` إلزامي ولا يُسمح إطلاقاً بـ `InMemoryAccountRateLimiter`. يفشل الإقلاع إذا كان `RateLimiting:UseRedis=false` أو غابت/تعطلت صيغة سلسلة اتصال Redis أو غاب `RateLimiting:HmacKeyBase64`. يُستخدم `AbortOnConnectFail=false` لإعادة الاتصال التلقائي، ويفشل التشغيل مغلقاً (`503 rate_limit_unavailable`) عند انقطاع Redis.
 - **في `Development`:** يُستخدم `InMemoryAccountRateLimiter` ما لم يكن `RateLimiting:UseRedis=true` أو وُجدت سلسلة اتصال Redis (مع إمكانية التعطيل الصريح عبر `RateLimiting:UseRedis=false`).
-- *(ملاحظة معمارية: `GlobalLimiter` HTTP في `ProductHostExtensions.cs` يظل `PartitionedRateLimiter` في الذاكرة لكل Instance.)*
+- *(ملاحظة معمارية: `GlobalLimiter` HTTP في `ProductHostExtensions.cs` يستخدم `RedisHttpPartitionRateLimiter` عبر Redis عندما يكون متصلاً أو خارج `Development`، ويفشل مغلقاً `503` عند انقطاعه؛ بينما يستخدم محددات الذاكرة المحلية في `Development` دون Redis.)*
 
 ## 4. Breached Password Check (`BreachedPassword` / HIBP)
 
@@ -83,6 +83,7 @@
 | `Email:FromAddress` | عنوان مرسل صالح ومسجل/متحقق لدى Brevo عند استخدامه | عنوان `From` للرسائل |
 | `Email:FromName` | `RetailFlow` | الاسم الظاهر للمرسل |
 | `Email:BrevoApiKey` | اختياري في `Development`؛ إلزامي في `Production` عند `Provider=Brevo` | مفتاح Brevo API؛ سرّ يجب تمريره عبر User Secrets أو متغيرات البيئة/Secret Manager، ويحظر حفظه في Git أو تسجيله في Logs |
+| `Email:BrevoWebhookSecret` | اختياري في `Development`؛ مطلوب لتفعيل `POST /api/webhooks/email/brevo` | سر مصادقة Bearer token لـ Webhook حظر البريد (يفشل مغلقاً بـ `503` عند غيابه و`401` عند عدم تطابقه عبر `FixedTimeEquals`) |
 | `Email:TimeoutSeconds` | `15` (النطاق `1..120`) | مهلة طلب HTTPS إلى Brevo أو مهلة إرسال SMTP |
 | `Email:SmtpHost` / `SmtpPort` / `EnableSsl` / `Username` / `Password` | `SmtpPort`: `587` (`1..65535`)، `EnableSsl`: `true` | تستخدم فقط عند `Provider=Smtp`؛ يجب توفير `Username` و`Password` معاً عند استخدام مصادقة SMTP، ويفرض `EnableSsl=true` في `Production` |
 | `Email:RequireConfiguredInProduction` | `true` | يفشل startup (fail-closed) عند غياب إعدادات المزود المختار أو `PublicBaseUrl` أو عنوان المرسل الصالح |
@@ -107,7 +108,7 @@
 | `EmailCooldown:FingerprintKeyBase64` | مفتاح HMAC-SHA256 (`64` بايت Base64) لبصمات `EmailCooldownReservations`؛ **إلزامي** وموحد عبر جميع النسخ خارج `Development` عبر `ValidateOnStart()`، وفي `Development` فقط يستخدم بديلاً حتمياً مع تحذير بدء التشغيل (`ADR-008`) |
 | `EmailCooldown:CleanupBatchSize` / `MaxCleanupBatchesPerSweep` | الافتراضي `500` صف/دفعة (`1..500`) و`10` دفعات/جولة (`1..10`) |
 | `EmailCooldown:PasswordReset` / `EmailCooldown:EmailConfirmation` (`PerAccountSeconds`, `PerRecipientSeconds`) | الافتراضي `60` ثانية ضمن النطاق `1..1800` |
-| `PlatformSecurity:RequireAdminMfa` | الافتراضي `true`؛ يمنع `PlatformAdmin` غير المسجّل أو غير المتحقق بـ MFA من `/api/platform/stores/*` وعمليات إدارة MFA الحساسة، ويرفض بدء التشغيل خارج `Development` إذا عُيّن إلى `false` عبر `PlatformSecurityOptionsValidator` |
+| `PlatformSecurity:RequireAdminMfa` / `PlatformSecurity:RequireMerchantMfa` | الافتراضي `true` لكليهما؛ يفرض MFA على `PlatformAdmin` و`MerchantOwner`، ويرفض بدء التشغيل خارج `Development` إذا عُيّن أي منهما إلى `false` عبر `PlatformSecurityOptionsValidator` |
 | `DataProtection:CertificatePath` / `CertificatePassword` / `CertificateThumbprint` | شهادة X.509 لتشفير مفاتيح Data Protection في SQL Server (`DataProtectionSetup.cs`) |
 | `DataProtection:PreviousCertificates` | قائمة شهادات سابقة لفك تشفير المفاتيح التاريخية أثناء تدوير الشهادة |
 | `DataProtection:DefaultKeyLifetimeDays` | الافتراضي `90` (مقيد بين `7` و`365`) |
@@ -116,7 +117,7 @@
 
 ## 6. Cookie / Session
 
-قيمة `12` ساعة و`SlidingExpiration = true` واسم الكوكي `__Host-RetailFlow.Session` محددة برمجياً في `ProductHostExtensions.cs` وليست مفاتيح مقروءة من config الحالي.
+اسم الكوكي `__Host-RetailFlow.Session` و`SlidingExpiration = true` محددان برمجياً في `ProductHostExtensions.cs`، بينما تُضبط مدد الجلسات (Idle / Absolute) حسب الدور في `SqlSessionTicketStore.cs`: `PlatformAdmin` (`1h` / `8h`)، `MerchantOwner` (`4h` / `24h`)، `Customer` (`12h` / `7d`)، وليست مفاتيح مقروءة من config الحالي.
 
 ## 7. Secrets
 

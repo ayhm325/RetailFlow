@@ -1,12 +1,12 @@
 # EF Core Migrations
 
 > [!NOTE]
-> **الحالة الموثقة:** Current / Implemented — `27` Migration في `src/RetailFlow.Infrastructure/Persistence/Migrations/`  
-> **التاريخ:** `2026-12-13` | **الفرع:** `main` | **Commit:** `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4`
+> **الحالة الموثقة:** Current / Implemented — `44` Migration في `src/RetailFlow.Infrastructure/Persistence/Migrations/` (`88` ملفاً تشمل `43` `.Designer.cs` و`1` `RetailFlowDbContextModelSnapshot.cs`)  
+> **التاريخ:** `2026-12-19` | **الفرع:** `feature/security-mfa-ratelimit-sync` | **Commit:** `b8df5c8` (`main` @ `b8157c1`)
 
 ---
 
-## 1. التسلسل الزمني الكامل للـ Migrations (27 ملفاً)
+## 1. التسلسل الزمني الكامل للـ Migrations (44 ملفاً)
 
 | # | اسم الملف (Exact Migration Name) | الغرض المرصود |
 |---|---|---|
@@ -37,6 +37,23 @@
 | 25 | `20261209220000_AddStorefrontCatalogCapabilities.cs` | إضافة `NameAr`, `IconKey` للفئات وفهارس العرض والتصفية للكتالوج العام |
 | 26 | `20261209233500_AddOrderCustomerPhoneForPublicTracking.cs` | إضافة `CustomerPhone` إلى `Orders` لدعم تتبع الطلبات العامة (`TrackPublicOrderAsync`) |
 | 27 | `20261213080241_AddMfaChallenges.cs` | إنشاء جدول `MfaChallenges` وفهارسه لدعم تحديات MFA القائمة على التوكن لـ `MerchantOwner` |
+| 28 | `20261213133721_AddStoreBadgePolicy.cs` | إضافة إعدادات سياسة الشارات (`BadgePolicy`) في `StoreSettings` |
+| 29 | `20261214224634_AddInventoryLedgerAndLowStockThreshold.cs` | إضافة سجل حركات المخزون وحد التنبيه لانخفاض المخزون |
+| 30 | `20261215104330_AddProductVariants.cs` | إنشاء جداول `ProductOptions`, `ProductVariants`, `ProductVariantOptionValues` |
+| 31 | `20261215123408_AddProductSkuRegistry.cs` | إنشاء جدول `ProductSkuRegistryEntries` لضمان تفرد SKU داخل المتجر |
+| 32 | `20261215134833_EnforceUniqueProductImageSortOrder.cs` | فرض فهرس فريد لترتيب صور المنتج (`ProductImages`) |
+| 33 | `20261215135257_BackfillProductSkuRegistry.cs` | تعبئة تاريخية لجدول `ProductSkuRegistryEntries` |
+| 34 | `20261215140314_RecordCartAddIdempotency.cs` | إنشاء جدول `CartAddOperations` لدعم عدم تكرار إضافة عناصر السلة |
+| 35 | `20261216100625_Brevo_AddEmailSuppressions.cs` | إنشاء جدول `EmailSuppressions` لحفظ بصمات الحظر والارتداد (Brevo) |
+| 36 | `20261216161717_AddMerchantSavedOrderViews.cs` | إنشاء جدول `MerchantSavedOrderViews` لحفظ طرق عرض الطلبات للتاجر |
+| 37 | `20261216164850_AddMerchantNotifications.cs` | إنشاء جداول `MerchantNotifications` و`MerchantNotificationOutboxMessages` |
+| 38 | `20261216171139_AddFinancialLedgerAndSessions.cs` | إنشاء جداول `CodCollectionLedgerEntries` و`CashReconciliationSessions` |
+| 39 | `20261216171419_AddReturnsAndRefunds.cs` | إنشاء جداول `CustomerReturns` و`CustomerReturnItems` |
+| 40 | `20261216171534_AddStockCountSessions.cs` | إنشاء جداول `StockCountSessions` و`StockCountLines` |
+| 41 | `20261216175202_AddCustomerSavedProducts.cs` | إنشاء جدول `CustomerSavedProducts` لقائمة مفضلة العميل |
+| 42 | `20261216233258_AddPerItemStockCountLockAndObservation.cs` | إضافة أقفال الملاحظة على مستوى البند في `StockCountLines` (`ADR-013`) |
+| 43 | `20261218110000_EnforceTenantScopedForeignKeys.cs` | تشديد المفاتيح الأجنبية المركبة المعزولة حسب المستأجر (`StoreId`) |
+| 44 | `20261218140000_EnforceCodLedgerAppendOnly.cs` | فرض قيود Append-Only (منع التعديل/الحذف عبر Triggers) على `CodCollectionLedgerEntries` |
 
 كل migration لها ملف `.Designer.cs` مقابل، ويوجد `RetailFlowDbContextModelSnapshot.cs`.
 

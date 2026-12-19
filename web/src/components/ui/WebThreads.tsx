@@ -641,10 +641,17 @@ export default function WebThreads({
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
+    const scheduleFrame = () => {
+      if (state.raf === 0) {
+        state.raf = requestAnimationFrame(tick);
+      }
+    };
+
     const tick = (now: number) => {
-      state.raf = requestAnimationFrame(tick);
+      state.raf = 0;
       if (!state.visible || document.hidden) {
         state.last = now;
+        scheduleFrame();
         return;
       }
       const s = settingsRef.current;
@@ -669,6 +676,7 @@ export default function WebThreads({
 
       resize();
       render(reduced);
+      scheduleFrame();
     };
 
     const local = (event: PointerEvent) => {
@@ -717,13 +725,14 @@ export default function WebThreads({
     visibility.observe(container);
     const sizes = new ResizeObserver(() => {
       state.quiet = 0;
+      scheduleFrame();
     });
     sizes.observe(container);
     resize();
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown);
     document.documentElement.addEventListener('pointerleave', onLeave);
-    state.raf = requestAnimationFrame(tick);
+    scheduleFrame();
 
     return () => {
       cancelAnimationFrame(state.raf);

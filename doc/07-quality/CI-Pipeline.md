@@ -1,43 +1,38 @@
 # GitHub Actions CI & Supply Chain Security Pipelines
 
-**آخر تحديث:** `2026-12-13` | **المرجع:** `main` @ `cef779c090f41db5b8f3c4068c9a9863ffa6cdb4`
+**آخر تحديث:** `2026-12-19` | **المرجع:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`main` @ `b8157c1`)
 
-**ملفات Workflows والمساعدات:**
+**ملفات Workflows والمساعدات الفعلية:**
 - `.github/workflows/ci.yml` — `RetailFlow CI`
-- `scripts/ci-shard-filters.sh` — تعريف فلاتر الشرائح الثلاث (`SHARD1_FILTER`, `SHARD2_FILTER`, `SHARD3_FILTER`)
-- `.github/workflows/security-supply-chain.yml` — `Supply Chain Security`
+- `.github/workflows/security-controls.yml` — `RetailFlow Security and Supply Chain` (السير النشط الموصى به مع GitHub CodeQL Default Setup)
+- `.github/workflows/security-supply-chain.yml` — `Supply Chain Security` (ملاحظة: ما زال موجوداً في `.github/workflows/` ويتشارك نفس `concurrency.group: supply-chain-${{ github.ref }}` مع `security-controls.yml`)
+- `.github/workflows/mirror-redis-image.yml` — `Mirror CI Redis Image to GHCR`
+- `scripts/ci-shard-filters.sh` و`scripts/ci-test-shard-partition.py` — توزيع الشرائح والتحقق من تغطية الاختبارات
 
 ## 1. Triggers, Permissions & Concurrency
 
-كلا الملفين يُفعّل عند:
-- `push` إلى `main` أو `feature/**`.
-- `pull_request` إلى `main`.
-- `workflow_dispatch`.
+- **`ci.yml` و`security-controls.yml`:** يُفعَّلان عند `push` إلى `main` و`feature/**` و`security/**`، وعند `pull_request` على جميع الفروع (`'**'`)، و`workflow_dispatch`.
+- **`security-supply-chain.yml`:** يُفعَّل عند `push` إلى `main` و`feature/**`، وعند `pull_request` على جميع الفروع (`'**'`)، و`workflow_dispatch`.
 
-الصلاحيات الافتراضية `contents: read` (مع رفع `security-events: write` و`actions: read` لـ `codeql` فقط)، ومجموعات التزامن `ci-${{ github.ref }}` و`supply-chain-${{ github.ref }}` مع `cancel-in-progress: true`.
+الصلاحيات الافتراضية `contents: read` (مع رفع `security-events: write` و`actions: read` لـ `codeql` في `security-supply-chain.yml` فقط)، ومجموعات التزامن `ci-${{ github.ref }}` و`supply-chain-${{ github.ref }}` مع `cancel-in-progress: true`.
 
 ## 2. مخطط المسارين (CI & Supply Chain Security)
 
 ```mermaid
 flowchart LR
-    T["Trigger: push (main, feature/**), PR (main), workflow_dispatch"] --> CI_Build["ci.yml: build-and-test"]
+    T["Trigger: push (main, feature/**, security/**), PR (**), workflow_dispatch"] --> CI_Build["ci.yml: build-and-test"]
     T --> CI_Shards["ci.yml: integration-shards (matrix 1..3)"]
+    T --> CI_Redis["ci.yml: redis-integration (Redis 8 TLS)"]
     T --> FE_QG["ci.yml: frontend-quality-gates"]
-    FE_QG --> FE_E2E["ci.yml: frontend-e2e (Playwright)"]
-    T --> SC["security-supply-chain.yml"]
-
-    subgraph CI_Build_Steps["build-and-test (ubuntu-24.04)"]
-        C1["Checkout & Serena Guard"] --> C2["SQL Server 2022 Container"]
-        C2 --> C3["Setup .NET & Restore Locked (10.0.16)"]
-        C3 --> C4["Build Product Host & NuGet Vuln Scan"]
-        C4 --> C5["Build Spikes & Apply 27 EF Migrations"]
-        C5 --> C6["Domain Unit Tests (59) + Shard Coverage Guard"]
-        C6 --> C7["IdentitySpike, SessionTransportSpike & Playwright Tests"]
-    end
-
-    subgraph CI_Shard_Steps["integration-shards (3 Parallel Runners)"]
-        M1["Each shard: own SQL Server 2022 + scripts/ci-shard-filters.sh"] --> M2["dotnet test --blame-hang-timeout 60s -- xUnit.ParallelizeTestCollections=false"]
-    end
+    FE_QG --> FE_E2E["ci.yml: frontend-e2e (Playwright matrix 1..3)"]
+    CI_Build --> WIN["ci.yml: windows-powershell-51-publish"]
+    CI_Shards --> WIN
+    FE_QG --> WIN
+    WIN --> PUB["ci.yml: publish-product-artifact"]
+    PUB --> GATE["ci.yml: release-gate"]
+    CI_Redis --> GATE
+    FE_E2E --> GATE
+    T --> SC["security-controls.yml / security-supply-chain.yml"]
 ```
 
 ## 3. تفاصيل `ci.yml`
@@ -58,22 +53,17 @@ flowchart LR
 - ينفذ `dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj --configuration Release --no-build --blame-hang-timeout 60s --filter "$FILTER" -- xUnit.ParallelizeTestCollections=false`.
 - يرفع diagnostics خاصة بكل Shard عند `always()` (`ci-integration-shard-<n>-diagnostics`).
 
-### ج. `frontend-quality-gates` و`frontend-e2e`
+### ج. `redis-integration`, `frontend-quality-gates`, `frontend-e2e`, `publish-product-artifact`, و`release-gate`
+- `redis-integration`: يشغّل حاويتي SQL Server 2022 وRedis 8 TLS (`scripts/ci-start-redis-tls.sh`)، ويطبّق الترحيلات، وينفذ اختبارات `Category=LiveRedis` في `RetailFlow.Api.IntegrationTests`.
 - `frontend-quality-gates`: `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` داخل `web/`.
-- `frontend-e2e`: يعتمد على `frontend-quality-gates` ويعمل افتراضياً (`if: ${{ vars.PLAYWRIGHT_E2E_ENABLED != 'false' }}`) على `ubuntu-24.04` (بمهلة `25m` وصلاحيات `contents: read` ودون أي `secrets.*` مطلوبة). يطلق حاويتي SQL Server 2022 (`retailflow-e2e-sql`) وRedis 8 المثبت بالبصمة (`@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030`)، ويبني حزمة المنتج عبر `./scripts/publish-product.ps1`، ويولد شهادة TLS/DataProtection وأسرار تشغيل مؤقتة محجوبة بـ `::add-mask::`، ويشغل `RetailFlow.E2E.Seeder` (`--self-test` ثم البذر المعزول)، ويطلق `RetailFlow.Api.dll` في وضع `Production` على `https://127.0.0.1:56062` مع فحص `/health/ready`، ثم ينفذ `npm run e2e` ويرفع `frontend-e2e-diagnostics` وينظف الحاويات والعملية والشهادة في `if: always()`.
+- `frontend-e2e`: يعتمد على `frontend-quality-gates` ويعمل **إلزامياً بدون شرط تخطي** على مصفوفة من 3 شرائح (`matrix.shard: [1, 2, 3]`) على `ubuntu-24.04` (بمهلة `25m` وصلاحيات `contents: read`). يطلق حاويتي SQL Server 2022 (`retailflow-e2e-sql`) وRedis 8 TLS (`retailflow-e2e-redis`)، ويبني حزمة المنتج عبر `./scripts/publish-product.ps1`، ويولد شهادة TLS/DataProtection وأسرار تشغيل مؤقتة، ويشغل `RetailFlow.E2E.Seeder`، ويطلق `RetailFlow.Api.dll` في وضع `Production` على `https://127.0.0.1:56062` مع فحص `/health/ready`، ثم ينفذ `npx playwright test --shard=${{ matrix.shard }}/3` ويرفع `frontend-e2e-shard-${{ matrix.shard }}-diagnostics` (`retention-days: 14`).
+- `windows-powershell-51-publish` و`publish-product-artifact` و`release-gate`: يتحققان من توافق النشر على Windows PowerShell 5.1 وتجميع artifact الإنتاج ونجاح `PublishedArtifactIntegrationTests`، ثم تتحقق `release-gate` من نجاح جميع الوظائف السبع.
 
-> **آخر تحقق فعلي في CI:** Run `49094358173` (`2026-12-13`، `7m 27s`) اجتاز `build-and-test` (`2m 52s`) و`frontend-quality-gates` (`49s`) والـ 3 `integration-shards` (`5m 7s`, `4m 27s`, `7m 27s`) بنجاح كامل.
-> **تحقق `WP-QA-01` المحلي (`2026-12-14`):** اجتازت حزمة E2E الكاملة المعزولة (`20/20` Playwright + Axe-Core، `182/182` Vitest، `10/10` `e2e-env.test.ts`، `7/7` `E2EDatabaseGuard`) محلياً؛ ويبقى تشغيل وظيفة `frontend-e2e` المحدّثة في GitHub Actions معلقاً حتى رفع PR.
+## 4. تفاصيل `security-controls.yml` و`security-supply-chain.yml` (على `ubuntu-24.04`)
 
-## 4. تفاصيل `security-supply-chain.yml` (على `ubuntu-24.04`)
-
-- `secret-scan`: فحص الأسرار عبر `gitleaks/gitleaks-action@v3.0.0` (Node 24) مع `fetch-depth: 0`، ومثبت على full commit SHA.
-- `sbom`: استعادة `RetailFlow.slnx --locked-mode` وتوليد CycloneDX JSON (`retailflow-product-sbom.cdx.json`) لمجلد `src` عبر `anchore/sbom-action@v0.24.4` (Node 24، مثبت على SHA كامل). تم تعطيل رفع الـ artifact وإرفاق release assets من داخل Anchore، ثم يرفع `actions/upload-artifact@v7.0.2` الملف كـ artifact منفصل؛ بذلك لا يحتاج job إلى `contents: write`.
-- `web-sbom`: Node.js 24 + `npm audit --audit-level=high` على `web/package-lock.json` ثم `@cyclonedx/cyclonedx-npm@7.0.1 --package-lock-only --validate` ورفع `retailflow-web-sbom-cyclonedx`. لا ينفذ هذا job `npm ci` أو تثبيت dependencies الخاصة بالتطبيق؛ يجلب أداة CycloneDX بإصدار مثبت عبر `npx` ويضبط `npm_config_ignore_scripts=true` لتعطيل lifecycle scripts أثناء جلب الأداة.
-- `codeql`: تحليل SAST لـ C# عبر `github/codeql-action@v4.39.5` (full commit SHA pinned) ببناء `RetailFlow.slnx --configuration Release --no-restore`.
-- `codeql-web`: تحليل منفصل بلغة `javascript-typescript` عبر `github/codeql-action@v4.39.5` (full commit SHA pinned) مع `build-mode: none` دون تثبيت dependencies؛ يعتمد على تحليل الملفات المصدرية ولا يحتاج إلى تشغيل package lifecycle scripts.
-- يستخدم `actions/checkout@v7.0.1` (`3d3c42e5aac5ba805825da76410c181273ba90b1`)، و`actions/setup-dotnet@v6.1.0` (`0f4a354dd5547a28c70b7853dbd95d5b67886e73`)، و`actions/setup-node@v7.2.0` (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`)، و`actions/upload-artifact@v7.0.2` (`cf430e030ddbb5b0abf93d22962f4752f3646cd9`)، و`gitleaks/gitleaks-action@v3.0.0` (`e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e`)، و`anchore/sbom-action@v0.24.4` (`dfcb83b97731532d72be422cbc51ee64adb6fd56`)؛ جميعها مثبتة على full commit SHA. CodeQL Action `v4.39.5` مثبت على `915412ff23e8b7659517e607487dbeae018f2934`، وDependency Review `v5.0.1` مثبت على `bbc44d14a204704ccc493733616cd1e93a0321ec`. يجب إبقاء التحديثات الأمنية ضمن Dependabot أو مراجعة دورية لأن تثبيت SHA لا يتحرك تلقائيًا.
-- `dependency-review`: يعمل على `pull_request` فقط عبر `actions/dependency-review-action@v5.0.1`.
+- **`security-controls.yml` (`RetailFlow Security and Supply Chain`):** يشغّل `secret-scan` (`gitleaks-action@v3.0.0`)، و`sbom` (`anchore/sbom-action@v0.24.4` على `src/`)، و`web-sbom` (`npm audit --audit-level=high` + `npm sbom --sbom-format=cyclonedx --package-lock-only` + سكربت التحقق من البنية)، و`dependency-review` (على PR)، و`security-gate` (على PR). يتعمد حذف وظائف CodeQL SARIF لأن GitHub CodeQL Default Setup مفعّل على المستودع.
+- **`security-supply-chain.yml`:** يضم نفس الفحوصات بالإضافة إلى وظيفتي `codeql` (C#) و`codeql-web` (JS/TS) و`web-sbom` عبر `@cyclonedx/cyclonedx-npm@7.0.1`. (تنبيه هندسي: يتشارك هذا الملف نفس `concurrency.group: supply-chain-${{ github.ref }}` مع `security-controls.yml`، مما قد يسبب إلغاء متبادل عند التشغيل المتزامن).
+- جميع الـ Actions مثبتة على full commit SHA.
 
 ## 5. ما لا يفعله الـ workflows الحالية
 
@@ -81,10 +71,8 @@ flowchart LR
 - لا يوجد DAST أو smoke test لبيئة Production فعلية.
 - لا يوجد artifact منشور لملف OpenAPI.
 - لا يوجد `dotnet format --verify-no-changes` gate في `ci.yml`.
-- لا يشغل CI خادم Redis حي لاختبارات `RedisAccountRateLimiter` (الاختبارات تستخدم المسار المهيأ في الاختبارات).
 - `npm audit --audit-level=high` يغلق CI عند وجود advisory High/Critical؛ لا يثبت خلو الاعتماديات من الثغرات غير المعروفة أو سلامة Registry نفسها.
 - إعداد CodeQL/SBOM في المصدر لا يثبت نجاح تشغيل هذه الوظائف؛ يلزم التحقق من أحدث GitHub Actions run بعد رفع التغييرات.
-- أُضيفت بنية `frontend-e2e` المعزولة في `.github/workflows/ci.yml` (`WP-QA-01`، مع `if: ${{ vars.PLAYWRIGHT_E2E_ENABLED != 'false' }}`)، ويبقى التحقق الفعلي من تشغيلها داخل GitHub Actions معلقاً حتى رفع التغييرات.
 
 لا تستخدم هذا الملف للقول إن آخر CI نجح؛ هو وصف Workflow source.
 

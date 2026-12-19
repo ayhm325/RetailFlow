@@ -7,8 +7,8 @@
 - **`sqlserver`**: SQL Server 2022 with `Encrypt=True;TrustServerCertificate=False` and `RECOVERY FULL` (`deploy/sql/init-least-privilege.sql`).
 - **`sql-backup`**: Automated backup scheduler sidecar (`scripts/ops/backup-scheduler.sh`, `scripts/ops/backup-sql.sh`, `scripts/ops/retention-sql.sh`) executing `FULL` (daily), `DIFF` (every 6h), and `LOG` (every 15m) backups with `CHECKSUM`, `COMPRESSION`, `RESTORE VERIFYONLY`, `RESTORE HEADERONLY` LSN metadata manifests, durable scheduler state (`schedule_state.env`), exponential-backoff off-site retries without duplicate backups, chain-safe retention, and atomic Prometheus textfile metrics (`/var/opt/mssql/backup/metrics/*.prom`).
 - **`backup-metrics-exporter`**: `prom/node-exporter:v1.9.1` (`--collector.textfile`) exposing backup/chain/offsite metrics internally on `retailflow-net:9100` (no public host port), scraped by `otel-collector`'s `prometheus` receiver into the OTLP/SIEM `metrics` pipeline (`deploy/otel-collector-config.yaml`).
-- **`redis`**: Redis 8 with `requirepass` and AOF persistence for distributed rate limiting (`RateLimiting__UseRedis=true`).
-- **`otel-collector`**: OpenTelemetry Collector sidecar receiving OTLP traces and security metrics (`RetailFlow.Api` / `RetailFlow.Security`).
+- **External Managed Redis**: `deploy/docker-compose.prod.yml` does not run an in-stack plaintext Redis container; it requires an external managed Redis endpoint with TLS (`ssl=true`) and a dedicated ACL user (not `default`) supplied via `REDIS_CONNECTION_STRING` (`RateLimiting__UseRedis=true`).
+- **`otel-collector`**: OpenTelemetry Collector sidecar receiving OTLP traces, metrics, and security audit logs and forwarding them to an HTTPS SIEM endpoint (`OTEL_SIEM_ENDPOINT`, `OTEL_SIEM_TOKEN`).
 
 ## 2. Pre-Launch & Least-Privilege SQL Identity Lifecycle (`WP-SEC-02`)
 

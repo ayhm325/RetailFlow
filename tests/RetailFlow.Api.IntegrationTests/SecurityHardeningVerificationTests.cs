@@ -80,6 +80,28 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
     }
 
     [Fact]
+    public async Task SEC01_AuthRateLimiting_CoversMfaChallengeAndAcceptInvitationEndpoints()
+    {
+        await using var factory = CreateProductionFactory(permitLimit: 100, authPermitLimit: 2);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://retail.example.com"),
+            AllowAutoRedirect = false
+        });
+        client.DefaultRequestHeaders.Add("X-CSRF", "1");
+
+        // 1st and 2nd requests consume AuthPermitLimit=2 (404 for unknown slug, still counted by auth limiter)
+        using var r1 = await client.PostAsJsonAsync("/api/stores/unknown-rl-mfa/auth/mfa/verify", new VerifyMfaChallengeCommand("000000"));
+        using var r2 = await client.PostAsJsonAsync("/api/stores/unknown-rl-mfa/auth/accept-invitation", new AcceptMerchantInvitationCommand("tok", "Merchant", "Str0ngPassphrase!1"));
+        Assert.Equal(HttpStatusCode.NotFound, r1.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, r2.StatusCode);
+
+        // 3rd sensitive MFA enrollment request MUST be throttled with 429 (not allowed up to PermitLimit=100)
+        using var r3 = await client.PostAsJsonAsync("/api/stores/unknown-rl-mfa/auth/mfa/enroll/verify", new EnableTwoFactorCommand("000000"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, r3.StatusCode);
+    }
+
+    [Fact]
     public async Task SEC09_SecurityResponseHeaders_IncludeCspForApiAndPermissionsPolicy()
     {
         await using var factory = CreateProductionFactory();

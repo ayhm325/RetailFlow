@@ -1,27 +1,29 @@
 # استراتيجية الاختبار
 
-**آخر تحديث للمراجعة:** `2026-12-09` | **المصدر:** `RetailFlow-Audit.zip` (لا يحتوي `.git`؛ لا يمكن نسبة هذا الأرشيف إلى branch/commit SHA).
+**آخر تحديث للمراجعة:** `2026-12-19` | **المرجع:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`main` @ `b8157c1`)
 
-> أعداد الاختبارات ونتائج التشغيل المحلية/CI المذكورة أدناه هي لقطات تاريخية من المصدر المشار إليه داخل كل فقرة، وليست نتائج تشغيل للأرشيف الحالي. أضيفت/عدّلت اختبارات Health authorization/rate limiting و`If-Match`، لكنها تنتظر التنفيذ على بيئة .NET SDK وSQL Server متوافقة. راجع [Security-Implementation-Update-2026-12-09.md](../06-security/Security-Implementation-Update-2026-12-09.md) للتغييرات الأمنية الحالية.
+> تم تحديث أعداد الملفات والاختبارات في هذه الوثيقة لتعكس الشجرة الفعلية في `2026-12-19`. لا تعني نجاحات الاختبارات المحلية أو في CI جاهزية الإنتاج التشغيلية.
 
 ## 1. طبقات الاختبار الموجودة
 
 ### Domain Unit Tests
 
-المشروع `tests/RetailFlow.Domain.UnitTests` يستخدم xUnit ويضم 4 ملفات اختبار (`BackendGapDomainTests.cs`، `DomainInvariantsTests.cs`، `FailedDeliveryLifecycleDomainTests.cs`، `OrderDomainTests.cs`) بإجمالي **29 اختباراً** تغطي Domain invariants، تحولات الطلبات، ودورة حياة التسليم الفاشل.
+المشروع `tests/RetailFlow.Domain.UnitTests` يستخدم xUnit ويضم **`8` ملفات اختبار `.cs`** (`10` ملفات إجمالاً مع `.csproj` و`packages.lock.json`) تغطي Domain invariants، تحولات الطلبات، ودورة حياة التسليم الفاشل، والكتالوج والنظرة العامة والمخزون.
 
-- **آخر تحقق محلي (Release):** `29/29` ناجح.
+- **آخر تحقق محلي (`2026-12-19`, `Release`):** **`75/75`** ناجح (`0` فشل، `0` تخطي).
 
 ### API Integration Tests
 
-المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **55 ملف `.cs`** (ملفات الاختبارات التكاملية ومساعداتها مثل `DisposableSqlTestDatabase.cs` و`TestDataProtectionCertHelper.cs`) بإجمالي **490 اختباراً**.
+المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`91` ملف `.cs`** (`94` ملفاً إجمالاً مع `.csproj` و`packages.lock.json` و`xunit.runner.json`).
 
-تشمل التغطية الحالية: startup/health (`/health/live`, `/health/ready`, `/health/ready/details`) وOpenAPI، security headers، host filtering، forwarded headers، exception handling، SPA fallback semantics، catalog وpagination وtenancy، delivery zones، store lifecycle، auth/CSRF، BOLA، rate limiting (بما في ذلك اختبارات `SecCode03RateLimitingTests`)، breached password checks (`SecCode05RBreachedPasswordTests`)، commerce flow، idempotency، reservation timeout، Email Outbox وretention (`F06EmailOutboxTests`, `F06EmailOutboxRetentionTests`)، وtelemetry redaction (`Gap015TelemetryRedactionTests`).
+تشمل التغطية الحالية: startup/health، OpenAPI contract inventory، security headers، host filtering، forwarded headers، exception handling، SPA fallback، catalog/variants/brands، saved products، delivery zones، store lifecycle، auth/MFA/CSRF، BOLA/BFLA/BOPLA، rate limiting (بما فيها اختبارات `Category=LiveRedis` و`SEC01_AuthRateLimiting`)، breached password checks، checkout idempotency، Email Outbox & Brevo webhook، returns، stock counts، financial ledger، وtelemetry redaction.
 
-- **آخر تحقق محلي متسلسل (Release):** عند التشغيل التسلسلي (`-- xUnit.ParallelizeTestCollections=false`) مقابل SQL Server `localhost`، نجح **489/490** مع فشل عابر واحد (`InvalidOperationException` في SQL) في الاختبار `Concurrent_Retry_WithDifferentIdempotencyKeys_ProducesSingleActiveAttempt`، والذي نجح **1/1** عند إعادة التشغيل المستهدفة.
-- **ملاحظة الاستقرار والبيئة المحلية:**
-  - تشغيل التجميعات بالتوازي (parallel collection run) تسبب سابقاً في انهيار `testhost`.
-  - خادم Redis الحي غير متاح محلياً (`live Redis server is unavailable locally`)؛ في بيئة `Development` يعتمد `DependencyInjection.cs` على `InMemoryAccountRateLimiter` ما لم يُفعّل Redis صراحةً عبر `RateLimiting:UseRedis=true` أو سلسلة اتصال Redis.
+- **آخر تحقق مستهدف محلي (`2026-12-19`, `Release` ضد LocalDB `MSSQLLocalDB`):** نجح **`2/2`** في `SEC01_AuthRateLimiting` (`SEC01_AuthRateLimiting_CoversRegisterResendAndConfirmEndpoints` و`SEC01_AuthRateLimiting_CoversMfaChallengeAndAcceptInvitationEndpoints`). بقية الشرائح لم تُشغّل في هذه الجلسة وتُنفذ عبر 3 شرائح متوازية + `redis-integration` في CI.
+
+### Frontend Unit, Component & Browser E2E Tests
+
+- **Vitest (`web/src/`):** **`64` ملف اختبار** (`*.test.*` / `*.spec.*`) ضمن `web/src/`؛ اجتاز `npm --prefix web run typecheck` و`npm --prefix web run lint` محلياً في `2026-12-19`.
+- **Playwright E2E & Axe-Core (`web/e2e/`):** **`7` ملفات** (`5` ملفات `.spec.ts` + `e2e-env.ts` + `e2e-env.test.ts`) مع `tests/RetailFlow.E2E.Seeder/`، وتعمل في CI كوظيفة إلزامية على 3 شرائح (`frontend-e2e`).
 
 ### Experiments tests
 
@@ -56,8 +58,8 @@ dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTest
 
 - **Performance & Load:** query plans/index usage، pagination limits، N+1 profiling، load tests (`GAP-018`).
 - **API:** contract tests شاملة لكل malformed/oversized body وunexpected content types.
-- **Browser E2E للمنتج:** في `WP-QA-01` (`2026-12-14`)، أُعدّت بيئة E2E معزولة بالكامل (`tests/RetailFlow.E2E.Seeder/` مع `E2EDatabaseGuard`، و`web/e2e/e2e-env.ts`، وتشغيل Product Host في وضع `Production` مع SQL Server وRedis 8 وحاويات/أسرار مؤقتة في `ci.yml` بشرط `PLAYWRIGHT_E2E_ENABLED != 'false'`). تم التحقق محلياً (`20/20` Playwright + Axe-Core و`182/182` Vitest)، بينما يظل التحقق على GitHub Actions معلقاً حتى رفع PR.
-- **Operational Resilience & Live Redis:** SQL outage recovery drills، backup/restore drills (`GAP-011`)، واختبار تكامل Redis حي في بيئة ممثلة للإنتاج.
+- **Browser E2E للمنتج:** في `WP-QA-01` أُعدّت بيئة E2E معزولة بالكامل (`tests/RetailFlow.E2E.Seeder/` مع `E2EDatabaseGuard`، و`web/e2e/e2e-env.ts`، وتشغيل Product Host في وضع `Production` مع SQL Server وRedis 8 TLS). أصبحت وظيفة `frontend-e2e` إلزامية في `ci.yml` عبر 3 شرائح.
+- **Operational Resilience & Live Production Redis:** SQL outage recovery drills، backup/restore drills (`GAP-011`)، واختبار تكامل Redis مُدار في بيئة ممثلة للإنتاج (حيث يغطي `redis-integration` في CI حاوية Redis 8 TLS مؤقتة فقط).
 
 ## 5. تفسير نتائج الاختبار
 

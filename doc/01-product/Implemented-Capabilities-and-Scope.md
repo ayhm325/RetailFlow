@@ -26,9 +26,16 @@
 | OBS-020 | Email Outbox موثوق في SQL Server مع معالجة خلفية، احتفاظ (`Retention`)، وCooldown ذري في SQL | Implemented | `EmailOutboxProcessor`, `EmailOutboxRetentionProcessor`, `SqlEmailCooldownStore` |
 | OBS-021 | تتبع الطلبات العامة (`POST /api/stores/{slug}/orders/track`) برقم الطلب ورقم الهاتف (`FixedTimeEquals`) مع Rate Limiting لكل رقم طلب | Implemented | `CustomerOrderEndpoints`, `OrderService.TrackPublicOrderAsync` |
 | OBS-022 | واجهة React/TypeScript SPA تحت `web/` (المتجر، السلة، الدفع، طلبات العميل، لوحة التاجر، تدفق MFA للتاجر، وإدارة المنصة) | Implemented & Quality-Gated | `web/src/features/*`, `web/src/app/*`, `web/e2e/*` |
+| OBS-023 | العلامات التجارية (`Brands`)، متغيرات المنتجات (`ProductVariants`)، سجل SKU، العمليات الجماعية، وتصدير CSV مع حماية Formula Injection | Implemented | `MerchantEndpoints`, `MerchantCatalogService`, `CsvExportSanitizer` |
+| OBS-024 | المنتجات المحفوظة للعميل (`CustomerSavedProducts`) ومزامنة السلة/المحفوظات | Implemented | `CustomerSavedProductsEndpoints`, `CustomerSavedProductService` |
+| OBS-025 | دليل العملاء للتاجر، مركز الإشعارات الدائم (`MerchantNotificationOutbox`)، وتقارير المبيعات والطلبات والمخزون | Implemented | `MerchantEndpoints`, `MerchantOverviewService`, `MerchantNotificationInboxService`, `MerchantReportsService` |
+| OBS-026 | الدفتر المالي للـ COD (`CodCollectionLedgerEntries` append-only) وجلسات المطابقة النقدية (`CashReconciliationSessions`) | Implemented | `MerchantEndpoints`, `FinancialOperationsService` |
+| OBS-027 | المرتجعات والاسترداد النقدي (`CustomerReturns`) وجلسات الجرد الدوري للمخزون (`StockCountSessions`) مع أقفال كل بند | Implemented | `MerchantEndpoints`, `CustomerReturnService`, `StockCountService` |
+| OBS-028 | مزود البريد `BrevoEmailSender` وWebhook حظر البريد `POST /api/webhooks/email/brevo` (`EmailSuppressions`) | Implemented | `BrevoEmailSender`, `EmailWebhookEndpoints`, `SqlEmailSuppressionStore` |
+| OBS-029 | قوالب النشر الحاوي والمراقبة (`Dockerfile`, `deploy/docker-compose.prod.yml`, `ObservabilitySetup` OTLP) | Implemented in Repo (Live Provisioning Pending) | `Dockerfile`, `deploy/docker-compose.prod.yml`, `ObservabilitySetup` |
 
 ## خارج النطاق المثبت (Post-MVP / Future)
 
-لم يظهر في Product Host عند baseline الحالي (`main` @ `cef779c`): بوابة دفع إلكتروني، استرجاع/Refund، رسوم/ضرائب، كوبونات، شحن مع شركات خارجية، إدارة إرجاع، تعدد مستودعات، تقارير محاسبية، Passkeys/FIDO2، أو نشر Production حي (Docker/Azure manifests).
+لم يظهر في Product Host عند baseline الحالي (`feature/security-mfa-ratelimit-sync` @ `b8df5c8`): بوابة دفع إلكتروني، رسوم/ضرائب معقدة، كوبونات، شحن مع شركات خارجية، SMS، تعدد مستودعات، Passkeys/FIDO2، أو نشر Production حي مُدار على خوادم إنتاجية.
 
 وجود مفاهيم في Roadmap أو في `experiments/` لا يغير حالة هذه القائمة. يجب إضافة كل قدرة جديدة إلى هذا الجدول بعد ربطها بـ endpoint وخدمة واختبار.
