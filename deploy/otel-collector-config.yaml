@@ -5,6 +5,13 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: retailflow-backup-metrics
+          scrape_interval: 30s
+          static_configs:
+            - targets: ['backup-metrics-exporter:9100']
 
 processors:
   batch:
@@ -38,7 +45,7 @@ service:
       processors: [batch]
       exporters: [otlphttp/siem]
     metrics:
-      receivers: [otlp]
+      receivers: [otlp, prometheus]
       processors: [batch]
       exporters: [otlphttp/siem]
     logs:

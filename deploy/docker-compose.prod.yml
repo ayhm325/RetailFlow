@@ -88,12 +88,30 @@ services:
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
       BACKUP_LOG_RETENTION_DAYS: ${BACKUP_LOG_RETENTION_DAYS:-7}
       BACKUP_CERT_NAME: ${BACKUP_CERT_NAME:-}
-      REQUIRE_BACKUP_ENCRYPTION: ${REQUIRE_BACKUP_ENCRYPTION:-false}
+      REQUIRE_BACKUP_ENCRYPTION: ${REQUIRE_BACKUP_ENCRYPTION:-true}
       BACKUP_OFFSITE_COMMAND: ${BACKUP_OFFSITE_COMMAND:-}
-      REQUIRE_OFFSITE_BACKUP: ${REQUIRE_OFFSITE_BACKUP:-false}
+      REQUIRE_OFFSITE_BACKUP: ${REQUIRE_OFFSITE_BACKUP:-true}
     volumes:
       - ../scripts/ops:/scripts/ops:ro
       - sql-backups:/var/opt/mssql/backup
+    networks:
+      - retailflow-net
+
+  backup-metrics-exporter:
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    depends_on:
+      sql-backup:
+        condition: service_started
+    command:
+      - "--collector.disable-defaults"
+      - "--collector.textfile"
+      - "--collector.textfile.directory=/var/opt/mssql/backup/metrics"
+    volumes:
+      - sql-backups:/var/opt/mssql/backup:ro
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
     networks:
       - retailflow-net
 
