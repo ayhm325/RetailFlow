@@ -60,7 +60,8 @@ public sealed record CatalogProductsQuery(
 public sealed record CatalogCategoryDto(
     Guid Id, string Name, string Slug, int SortOrder,
     Guid? ParentCategoryId = null, string? Description = null, string? ImageUrl = null, int ProductCount = 0,
-    string? NameAr = null, string? IconKey = null);
+    string? NameAr = null, string? IconKey = null,
+    string? FeaturedProductImageUrl = null);
 
 public sealed record CatalogCategoriesResponse(string StoreName, string StoreSlug, IReadOnlyList<CatalogCategoryDto> Categories);
 public sealed record StoreBrandDto(Guid Id, string Name, string Slug, string? LogoUrl, string? Description, int ProductCount);
