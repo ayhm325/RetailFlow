@@ -4,7 +4,8 @@
 
 `deploy/docker-compose.prod.yml` defines a hardened, TLS-enforced production stack:
 - **`retailflow-api`**: ASP.NET Core 10 Product Host (`Production` environment, `read_only` root filesystem, `no-new-privileges`, TLS Kestrel certificate, X.509 DataProtection key encryption at rest).
-- **`sqlserver`**: SQL Server 2022 with `Encrypt=True;TrustServerCertificate=False`.
+- **`sqlserver`**: SQL Server 2022 with `Encrypt=True;TrustServerCertificate=False` and `RECOVERY FULL` (`deploy/sql/init-least-privilege.sql`).
+- **`sql-backup`**: Automated backup scheduler sidecar (`scripts/ops/backup-scheduler.sh` + `scripts/ops/backup-sql.sh`) executing `FULL` (daily), `DIFF` (every 6h), and `LOG` (every 15m) backups with `CHECKSUM`, `COMPRESSION`, `RESTORE VERIFYONLY`, configurable retention, optional server-certificate backup encryption (`BACKUP_CERT_NAME`), fail-closed off-site upload hook (`BACKUP_OFFSITE_COMMAND`), and Prometheus-style status metrics (`/var/opt/mssql/backup/metrics/*.prom`).
 - **`redis`**: Redis 8 with `requirepass` and AOF persistence for distributed rate limiting (`RateLimiting__UseRedis=true`).
 - **`otel-collector`**: OpenTelemetry Collector sidecar receiving OTLP traces and security metrics (`RetailFlow.Api` / `RetailFlow.Security`).
 
@@ -21,13 +22,13 @@
    `dotnet ef database update --project src/RetailFlow.Infrastructure --startup-project src/RetailFlow.Api --connection "Server=...;Database=RetailFlowProduct;User Id=retailflow_migrator;Password=...;Encrypt=True;TrustServerCertificate=False"`
 6. Verify `/health/live` and `/health/ready` return `200 OK`.
 
-## 3. Backup & Restore Drill Procedure
+## 3. Automated Backup & Restore Drill Procedure
 
-1. **Database Backup:**
-   ```bash
-   docker compose -f deploy/docker-compose.prod.yml exec sqlserver /opt/mssql-tools18/bin/sqlcmd \
-     -S localhost -U sa -P "$SQL_SA_PASSWORD" -No \
-     -Q "BACKUP DATABASE [RetailFlowProduct] TO DISK = '/var/opt/mssql/backup/RetailFlowProduct_$(date +%F).bak' WITH CHECKSUM, INIT;"
-   ```
-2. **DataProtection Certificate Backup:** Store `dataprotection.pfx` and its passphrase in an offline HSM/Key Vault (required to decrypt persisted `DataProtectionKeys` and `SqlSessionTicketStore` sessions after restore).
-3. **Restore Verification:** Restore the `.bak` file into an isolated staging SQL instance with `RESTORE VERIFYONLY` + `RESTORE DATABASE`, boot `retailflow-api` against it with `dataprotection.pfx`, and verify `/health/ready` and existing session decryption.
+1. **Automated Schedule (`sql-backup` sidecar):**
+   - `FULL`: every `86400s` (24h), retained `BACKUP_RETENTION_DAYS` (default 14 days).
+   - `DIFF`: every `21600s` (6h), retained `BACKUP_RETENTION_DAYS`.
+   - `LOG`: every `900s` (15m), retained `BACKUP_LOG_RETENTION_DAYS` (default 7 days).
+   - Every backup runs `WITH CHECKSUM, COMPRESSION, INIT` followed by `RESTORE VERIFYONLY ... WITH CHECKSUM`.
+   - **Off-site & Encryption Gates:** Set `BACKUP_OFFSITE_COMMAND` + `REQUIRE_OFFSITE_BACKUP=true` and `BACKUP_CERT_NAME` + `REQUIRE_BACKUP_ENCRYPTION=true` in production `.env`; missing or failing off-site upload fails the backup job (`exit != 0`) and records `retailflow_backup_last_status = 0`.
+2. **DataProtection Certificate Backup:** Store `dataprotection.pfx`, all `PreviousCertificates`, and their passphrases in an offline HSM/Key Vault (required to decrypt persisted `DataProtectionKeys` and `SqlSessionTicketStore` sessions after restore).
+3. **Automated Isolated Restore Drill:** Run `scripts/ops/Invoke-SqlRestoreDrill.ps1` against a non-production SQL Server instance to verify the `FULL -> DIFF -> LOG` restore chain, schema (`__EFMigrationsHistory`), and data integrity, or manually execute `RESTORE VERIFYONLY` + `RESTORE DATABASE ... WITH NORECOVERY/RECOVERY` and boot `retailflow-api` with `dataprotection.pfx` to verify `/health/ready` and session decryption.

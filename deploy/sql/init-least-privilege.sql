@@ -29,6 +29,9 @@ BEGIN
 END
 GO
 
+ALTER DATABASE [RetailFlowProduct] SET RECOVERY FULL;
+GO
+
 USE [RetailFlowProduct];
 GO
 

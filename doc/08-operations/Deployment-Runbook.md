@@ -22,7 +22,7 @@
 - [ ] تثبيت commit المراد نشره ونتائج CI (`ci.yml` و`security-supply-chain.yml`) عليه.
 - [ ] بناء Release artifact من نفس commit (`dotnet restore RetailFlow.slnx --locked-mode` + `dotnet build --configuration Release`).
 - [ ] مراجعة EF Core migrations/SQL script (`RetailFlowDbContext`) ومخاطر data migration.
-- [ ] أخذ backup صالح واختبار restore قبل تطبيق أي migration.
+- [ ] مراجعة وتفعيل جدولة النسخ الاحتياطي الآلي (`sql-backup` sidecar: `FULL`/`DIFF`/`LOG` + `CHECKSUM` + `RESTORE VERIFYONLY`)، وتزويد `BACKUP_OFFSITE_COMMAND` (`REQUIRE_OFFSITE_BACKUP=true`) و`BACKUP_CERT_NAME` (`REQUIRE_BACKUP_ENCRYPTION=true`) واعتماد `RPO`/`RTO`، وتنفيذ `scripts/ops/Invoke-SqlRestoreDrill.ps1` على بيئة معزولة.
 - [ ] ضبط `RETAILFLOW_CONNECTION` (أو `ConnectionStrings:RetailFlow`) من secret store.
 - [ ] توفير Redis مُدار عبر TLS، مع named ACL user محدود بمفاتيح `rl:*` وأوامر `RedisAccountRateLimiter` المطلوبة، وضبط `REDIS_CONNECTION_STRING` و`RateLimiting:HmacKeyBase64` الموحد عبر النسخ؛ والتحقق من TLS hostname/CA والاتصال الفعلي والـ failover متعدد الـ Instances.
 - [ ] ضبط `AllowedHosts` بقيم hosts دقيقة.

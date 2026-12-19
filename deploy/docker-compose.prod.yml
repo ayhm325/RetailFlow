@@ -67,6 +67,36 @@ services:
     networks:
       - retailflow-net
 
+  sql-backup:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    user: "0:0"
+    entrypoint: ["/bin/bash", "/scripts/ops/backup-scheduler.sh"]
+    environment:
+      SQL_HOST: sqlserver
+      SQL_PORT: "1433"
+      SQL_DB: RetailFlowProduct
+      SQL_BACKUP_USER: ${SQL_BACKUP_USER:-retailflow_backup}
+      SQL_BACKUP_PASSWORD: ${SQL_BACKUP_PASSWORD:?Set SQL_BACKUP_PASSWORD}
+      SQL_TRUST_CERT: "false"
+      BACKUP_FULL_INTERVAL_SECONDS: ${BACKUP_FULL_INTERVAL_SECONDS:-86400}
+      BACKUP_DIFF_INTERVAL_SECONDS: ${BACKUP_DIFF_INTERVAL_SECONDS:-21600}
+      BACKUP_LOG_INTERVAL_SECONDS: ${BACKUP_LOG_INTERVAL_SECONDS:-900}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_LOG_RETENTION_DAYS: ${BACKUP_LOG_RETENTION_DAYS:-7}
+      BACKUP_CERT_NAME: ${BACKUP_CERT_NAME:-}
+      REQUIRE_BACKUP_ENCRYPTION: ${REQUIRE_BACKUP_ENCRYPTION:-false}
+      BACKUP_OFFSITE_COMMAND: ${BACKUP_OFFSITE_COMMAND:-}
+      REQUIRE_OFFSITE_BACKUP: ${REQUIRE_OFFSITE_BACKUP:-false}
+    volumes:
+      - ../scripts/ops:/scripts/ops:ro
+      - sql-backups:/var/opt/mssql/backup
+    networks:
+      - retailflow-net
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.122.1
     restart: unless-stopped
