@@ -112,18 +112,24 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
             Assert.Equal(HttpStatusCode.NotFound, okResp.StatusCode);
         }
 
-        // Scenario C: Interrupt Redis connectivity -> must fail closed with HTTP 503 (no in-memory fallback)
+        // Scenario C: Interrupt Redis connectivity -> sensitive auth endpoint must fail closed with HTTP 503,
+        // while public catalog GET enters Controlled Degraded Mode (no 503 outage).
         proxy.StopAndDropConnections();
         for (var i = 0; i < 20 && limiter.IsConnected; i++)
         {
             await Task.Delay(100);
         }
 
-        using (var disconnectedResp = await client.GetAsync($"/api/stores/down-{Guid.NewGuid():N}/catalog/products"))
+        using (var disconnectedAuthResp = await client.PostAsJsonAsync($"/api/stores/down-{Guid.NewGuid():N}/auth/login", new { email = "a@b.c", password = "Password123456789!" }))
         {
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, disconnectedResp.StatusCode);
-            var json = await disconnectedResp.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, disconnectedAuthResp.StatusCode);
+            var json = await disconnectedAuthResp.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("rate_limit_unavailable", json.GetProperty("code").GetString());
+        }
+
+        using (var disconnectedCatalogResp = await client.GetAsync($"/api/stores/down-{Guid.NewGuid():N}/catalog/products"))
+        {
+            Assert.NotEqual(HttpStatusCode.ServiceUnavailable, disconnectedCatalogResp.StatusCode);
         }
 
         // Scenario D: Restore Redis -> recovers without restarting the API host
@@ -133,8 +139,8 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
         {
             if (limiter.IsConnected)
             {
-                using var probe = await client.GetAsync($"/api/stores/rec-{Guid.NewGuid():N}/catalog/products");
-                if (probe.StatusCode == HttpStatusCode.NotFound)
+                using var probe = await client.PostAsJsonAsync($"/api/stores/rec-{Guid.NewGuid():N}/auth/login", new { email = "a@b.c", password = "Password123456789!" });
+                if (probe.StatusCode != HttpStatusCode.ServiceUnavailable)
                 {
                     recovered = true;
                     break;
@@ -184,7 +190,7 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
         await using var factory = CreateProductionRedisFactory(conn, permitLimit: 10);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
-        using var resp = await client.GetAsync($"/api/stores/timeout-{Guid.NewGuid():N}/catalog/products");
+        using var resp = await client.PostAsJsonAsync($"/api/stores/timeout-{Guid.NewGuid():N}/auth/login", new { email = "a@b.c", password = "Password123456789!" });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
         var json = await resp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("rate_limit_unavailable", json.GetProperty("code").GetString());
