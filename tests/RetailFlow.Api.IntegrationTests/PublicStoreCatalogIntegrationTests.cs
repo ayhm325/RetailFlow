@@ -1747,6 +1747,82 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
         }
     }
 
+    [Fact]
+    public void VisibleCategoryResolver_MemoizesAncestorChains_AndPreservesVisibilityRules()
+    {
+        var rootId = Guid.NewGuid();
+        var childId = Guid.NewGuid();
+        var grandchildId = Guid.NewGuid();
+        var inactiveParentId = Guid.NewGuid();
+        var hiddenChildId = Guid.NewGuid();
+        var missingParentId = Guid.NewGuid();
+        var missingChildId = Guid.NewGuid();
+        var cycleAId = Guid.NewGuid();
+        var cycleBId = Guid.NewGuid();
+        var cycleChildId = Guid.NewGuid();
+
+        var categories = new List<PublicCatalogQueryService.CategoryNode>
+        {
+            new(rootId, "Root", "root", 0, null, null, null, null, null, true),
+            new(childId, "Child", "child", 1, rootId, null, null, null, null, true),
+            new(grandchildId, "Grandchild", "grandchild", 2, childId, null, null, null, null, true),
+            new(inactiveParentId, "Inactive", "inactive", 3, null, null, null, null, null, false),
+            new(hiddenChildId, "Hidden child", "hidden-child", 4, inactiveParentId, null, null, null, null, true),
+            new(missingChildId, "Missing parent", "missing-parent", 5, missingParentId, null, null, null, null, true),
+            new(cycleAId, "Cycle A", "cycle-a", 6, cycleBId, null, null, null, null, true),
+            new(cycleBId, "Cycle B", "cycle-b", 7, cycleAId, null, null, null, null, true),
+            new(cycleChildId, "Cycle child", "cycle-child", 8, cycleAId, null, null, null, null, true)
+        };
+
+        // A deep active branch verifies the resolver is iterative and handles hierarchies
+        // deeper than the separate saved-products traversal limit.
+        var deepNodeIds = new List<Guid>();
+        Guid? parentId = null;
+        for (var index = 0; index < 256; index++)
+        {
+            var id = Guid.NewGuid();
+            deepNodeIds.Add(id);
+            categories.Add(new PublicCatalogQueryService.CategoryNode(id, $"Deep {index}", $"deep-{index}", index, parentId, null, null, null, null, true));
+            parentId = id;
+        }
+
+        var visible = PublicCatalogQueryService.ResolveVisibleCategoryNodes(categories);
+        var visibleIds = visible.Select(category => category.Id).ToHashSet();
+
+        Assert.Contains(rootId, visibleIds);
+        Assert.Contains(childId, visibleIds);
+        Assert.Contains(grandchildId, visibleIds);
+        Assert.DoesNotContain(inactiveParentId, visibleIds);
+        Assert.DoesNotContain(hiddenChildId, visibleIds);
+        Assert.DoesNotContain(missingChildId, visibleIds);
+        var sharedVisibleIds = CategoryHierarchyResolver.ResolveVisibleCategoryIds(
+            categories.Select(category => new CategoryHierarchyNode(
+                category.Id, category.ParentCategoryId, category.IsActive)).ToArray());
+        Assert.True(visibleIds.SetEquals(sharedVisibleIds));
+        Assert.DoesNotContain(cycleAId, visibleIds);
+        Assert.DoesNotContain(cycleBId, visibleIds);
+        Assert.DoesNotContain(cycleChildId, visibleIds);
+        Assert.All(deepNodeIds, id => Assert.Contains(id, visibleIds));
+        Assert.Equal(3 + deepNodeIds.Count, visible.Count);
+
+        var directCounts = new Dictionary<Guid, int>
+        {
+            [rootId] = 1,
+            [childId] = 2,
+            [grandchildId] = 3
+        };
+        foreach (var id in deepNodeIds)
+        {
+            directCounts[id] = 1;
+        }
+
+        var subtreeCounts = PublicCatalogQueryService.CalculateCategorySubtreeCounts(visible, directCounts);
+        Assert.Equal(6, subtreeCounts[rootId]);
+        Assert.Equal(5, subtreeCounts[childId]);
+        Assert.Equal(3, subtreeCounts[grandchildId]);
+        Assert.Equal(256, subtreeCounts[deepNodeIds[0]]);
+    }
+
     private static string NewSuffix() => Guid.NewGuid().ToString("N")[..8];
 }
 

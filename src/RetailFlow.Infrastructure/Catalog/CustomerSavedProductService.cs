@@ -155,34 +155,10 @@ public sealed class CustomerSavedProductService : ICustomerSavedProductService
     {
         var categories = await _dbContext.Categories.AsNoTracking()
             .Where(c => c.StoreId == storeId)
-            .Select(c => new { c.Id, c.ParentCategoryId, c.IsActive })
+            .Select(c => new CategoryHierarchyNode(c.Id, c.ParentCategoryId, c.IsActive))
             .ToListAsync(cancellationToken);
 
-        var byId = categories.ToDictionary(c => c.Id);
-        var visible = new List<Guid>(categories.Count);
-        foreach (var category in categories)
-        {
-            var current = category;
-            var isVisible = true;
-            var depth = 0;
-            while (current is not null && depth++ < 32)
-            {
-                if (!current.IsActive)
-                {
-                    isVisible = false;
-                    break;
-                }
-                if (!current.ParentCategoryId.HasValue) break;
-                current = byId.TryGetValue(current.ParentCategoryId.Value, out var parent) ? parent : null;
-                if (current is null)
-                {
-                    isVisible = false;
-                    break;
-                }
-            }
-            if (isVisible) visible.Add(category.Id);
-        }
-
-        return visible.ToArray();
+        // Use the same tenant-scoped active-ancestor and cycle rules as the public catalog.
+        return CategoryHierarchyResolver.ResolveVisibleCategoryIds(categories).ToArray();
     }
 }

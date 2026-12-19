@@ -85,7 +85,7 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
                 builder.ConfigureServices(services =>
                 {
                     services.RemoveAll<IRetailFlowEmailSender>();
-                    services.AddSingleton(sender);
+                    services.AddSingleton<IRetailFlowEmailSender>(sender);
                 });
             });
     }
