@@ -24,6 +24,7 @@
 
 - **Vitest (`web/src/`):** **`64` ملف اختبار** (`*.test.*` / `*.spec.*`) ضمن `web/src/`؛ اجتاز `npm --prefix web run typecheck` و`npm --prefix web run lint` محلياً في `2026-12-19`.
 - **Playwright E2E & Axe-Core (`web/e2e/`):** **`7` ملفات** (`5` ملفات `.spec.ts` + `e2e-env.ts` + `e2e-env.test.ts`) مع `tests/RetailFlow.E2E.Seeder/`، وتعمل في CI كوظيفة إلزامية على 3 شرائح (`frontend-e2e`).
+- **NexaCore homepage request regression:** `StorefrontPage.test.tsx` mounts the storefront under React `StrictMode` and asserts that category tiles use representative image metadata rather than issuing a product-list request per category. `PublicStoreCatalogIntegrationTests` verifies representative images for both a child category and its root department. These tests are regression coverage; their passing status must be confirmed by the CI run for the implementation commit.
 
 ### Experiments tests
 
