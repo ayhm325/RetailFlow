@@ -124,8 +124,8 @@ cleanup_and_metrics() {
     JOB_SUCCEEDED=0
     echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"backup_job_failed\",\"mode\":\"${MODE}\",\"database\":\"${SQL_DB}\",\"exit_code\":${exit_code}}" >&2
   fi
-  write_metrics || true
   if [[ ${LOCK_ACQUIRED} -eq 1 ]]; then
+    write_metrics || true
     rmdir "${LOCK_DIR}" 2>/dev/null || true
   fi
   exit "${exit_code}"
@@ -293,7 +293,7 @@ esac
 "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -P "${SQL_PASS}" -d master -b ${TRUST_FLAG} -Q "${TSQL}"
 "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -P "${SQL_PASS}" -d master -b ${TRUST_FLAG} -Q "RESTORE VERIFYONLY FROM DISK = N'${OUT_FILE}' WITH CHECKSUM;"
 
-HEADER_LINE="$("${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -P "${SQL_PASS}" -d master -h -1 -W -s "|" -Q "SET NOCOUNT ON; RESTORE HEADERONLY FROM DISK = N'${OUT_FILE}';" 2>/dev/null | head -n 1 || true)"
+HEADER_LINE="$("${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -P "${SQL_PASS}" -d msdb -h -1 -W -s "|" -Q "SET NOCOUNT ON; SELECT TOP (1) [type], CAST([first_lsn] AS VARCHAR(40)), CAST([last_lsn] AS VARCHAR(40)), CAST([checkpoint_lsn] AS VARCHAR(40)), CAST([database_backup_lsn] AS VARCHAR(40)) FROM dbo.backupset WHERE [database_name] = N'${SQL_DB}' ORDER BY [backup_set_id] DESC;" 2>/dev/null | head -n 1 || true)"
 IFS='|' read -r H_BTYPE H_FIRST_LSN H_LAST_LSN H_CKPT_LSN H_BASE_LSN _ <<< "${HEADER_LINE}"
 
 LAST_SIZE_BYTES=0

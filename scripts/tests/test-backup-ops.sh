@@ -58,15 +58,9 @@ if [[ "${QUERY}" == *"BACKUP DATABASE"* || "${QUERY}" == *"BACKUP LOG"* ]]; then
   echo "MOCK_SQL_BACKUP:${QUERY}" > "${DISK_PATH}"
 fi
 
-if [[ "${QUERY}" == *"RESTORE HEADERONLY"* ]]; then
-  # Output pipe-delimited header row: BackupType|FirstLSN|LastLSN|CheckpointLSN|DatabaseBackupLSN
-  if [[ "${QUERY}" == *"_FULL_"* ]]; then
-    echo "1|1000|1010|1005|0"
-  elif [[ "${QUERY}" == *"_DIFF_"* ]]; then
-    echo "5|2000|2010|2005|1005"
-  else
-    echo "2|3000|3010|1005|1005"
-  fi
+if [[ "${QUERY}" == *"dbo.backupset"* ]]; then
+  # Output pipe-delimited msdb.dbo.backupset row: type|first_lsn|last_lsn|checkpoint_lsn|database_backup_lsn
+  echo "D|1000|1010|1005|0"
 fi
 EOSQL
 chmod +x "${MOCK_BIN}/sqlcmd"
