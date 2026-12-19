@@ -1,42 +1,47 @@
 # مخططات المعمارية والتدفقات
 
-المخططات التالية تصف المسارات الظاهرة في Product Host عند baseline الحالي (`2026-12-04`). تم استخدام C4 للمكونات الثابتة، وFlowcharts/Sequence/State diagrams للتدفقات والسلوك.
+> **الحالة:** `Current` — يعكس التنفيذ الفعلي على `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`2026-12-19`).
+
+المخططات التالية تصف المسارات الظاهرة في Product Host والواجهة الأمامية `web/` عند المرجع الحالي (`2026-12-19`). تم استخدام C4 للمكونات الثابتة، وFlowcharts/Sequence diagrams للتدفقات والسلوك.
 
 ## System Context (C4 Level 1)
 
 ```mermaid
 flowchart LR
-  C["Customer / Browser Client"]
-  M["Merchant Owner / Browser Client"]
-  P["Platform Admin / Browser Client"]
-  RF["RetailFlow Product Host (ASP.NET Core Minimal API)"]
-  DB[("SQL Server (RetailFlowDbContext)")]
-  RD[("Redis (Distributed Rate Limiter)")]
+  C["Customer (React SPA / Browser)"]
+  M["Merchant Owner (React SPA / Browser)"]
+  P["Platform Admin (React SPA / Browser)"]
+  RF["RetailFlow Product Host (ASP.NET Core 10 + wwwroot SPA)"]
+  DB[("SQL Server (41 DbSets, 44 Migrations)")]
+  RD[("Redis (Lua Rate Limiter)")]
   HIBP["HIBP Pwned Passwords API (k-Anonymity)"]
-  SMTP["Email Delivery (IRetailFlowEmailSender / SMTP)"]
-  C -->|"HTTP + Cookie"| RF
-  M -->|"HTTP + Cookie"| RF
-  P -->|"HTTP + Cookie"| RF
-  RF -->|"EF Core"| DB
-  RF -->|"Lua Sliding Window"| RD
+  MAIL["Email Provider (Brevo HTTPS API / SMTP)"]
+  OTEL["OTel Collector -> SIEM (OTLP)"]
+  C -->|"HTTPS + __Host Cookie + X-CSRF"| RF
+  M -->|"HTTPS + __Host Cookie + MFA + X-CSRF"| RF
+  P -->|"HTTPS + __Host Cookie + MFA + X-CSRF"| RF
+  RF -->|"EF Core 10"| DB
+  RF -->|"Lua Sliding Window (HMAC keys)"| RD
   RF -->|"HTTPS Range Prefix (5 chars)"| HIBP
-  RF -->|"Async Outbox Worker"| SMTP
+  RF -->|"Async EmailOutbox"| MAIL
+  MAIL -->|"POST /api/webhooks/email/brevo"| RF
+  RF -->|"Traces / Metrics / Security Logs"| OTEL
 ```
-
-لا يُرسم Frontend مستقل لأن شجرة هذا commit لا تحتوي تطبيق Client منفصل.
 
 ## Container / Layered Architecture (C4 Level 2)
 
 ```mermaid
 flowchart TB
-  subgraph Host["RetailFlow Product Host (.NET 10)"]
-    API["RetailFlow.Api (HTTP Endpoints, Middleware, HealthChecks, Workers)"]
+  subgraph Host["RetailFlow Product Host (.NET 10 + Same-Origin SPA)"]
+    SPA["web/ React 19 SPA (wwwroot)"]
+    API["RetailFlow.Api (164 Endpoints, Middleware, HealthChecks, 6 Hosted Services)"]
     APP["RetailFlow.Application (Contracts, DTOs, Service Interfaces)"]
     DOM["RetailFlow.Domain (Entities, Enums, Invariants)"]
-    INF["RetailFlow.Infrastructure (EF Core, Identity, Redis, EmailOutbox, DI)"]
+    INF["RetailFlow.Infrastructure (EF Core, Identity, Redis, EmailOutbox, Brevo/SMTP, DI)"]
   end
   SQL[("SQL Server 2022")]
-  REDIS[("Redis")]
+  REDIS[("Redis 8 TLS")]
+  SPA -->|"Same-Origin /api/* + X-CSRF: 1"| API
   API --> APP
   API --> INF
   APP --> DOM

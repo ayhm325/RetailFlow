@@ -17,7 +17,12 @@
 | [ADR-007](./ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md) | Commercial MVP scope, Same-Origin React target & COD | Accepted (2026-11-26) |
 | [ADR-008](./ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md) | SQL-backed email cooldown & atomic recipient reservation | Owner Decision Implemented — Pending Final Sign-off |
 | [ADR-009](./ADR-009-Durable-SQL-Email-Outbox.md) | Durable SQL-backed transactional email outbox (F-06 & F06-OPS-01) | Accepted (2026-11-29) — Independently Reviewed & Approved for Integration |
-| [ADR-010](./ADR-010-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md) | Same-origin SPA custom-header CSRF amendment (amends ADR-007) | Proposed — owner review required |
+| [ADR-010](./ADR-010-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md) | Same-origin SPA custom-header CSRF amendment (amends ADR-007) | Proposed — owner review required *(تنبيه: رقم مكرر مع ADR-010 أدناه)* |
+| [ADR-010 (Brevo)](./ADR-010-Brevo-Transactional-Email-Provider.md) | Brevo transactional email provider integration | Accepted for initial integration; production activation pending *(رقم مكرر — يُوصى بتسوية الترقيم لاحقاً دون كسر المراجع)* |
+| [ADR-011 (Electronics)](./ADR-011-Electronics-Storefront-Template.md) | Electronics storefront template | Accepted (2026-12-09) *(تنبيه: رقم مكرر مع ADR-011 أدناه)* |
+| [ADR-011 (Brevo Webhook)](./ADR-011-Brevo-Transactional-Email-and-Suppression-Webhook.md) | Brevo transactional email & suppression webhook | Proposed — owner review required *(رقم مكرر)* |
+| [ADR-012](./ADR-012-API-Versioning-and-OpenAPI-Contract-Gate.md) | API versioning & OpenAPI contract gate | Proposed — contract gate tests implemented |
+| [ADR-013](./ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md) | Per-item stock count lock and observation | Implemented & verified in `StockCountService` |
 | [ADR-FE-001](./ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md) | React application boundary and same-origin hosting | **Accepted — Owner Approved (2026-12-13); WP-HOST-01 implementation verified by post-sync CI and uploaded publish artifact** |
 | [ADR-FE-002](./ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md) | API contract ownership and TypeScript generation | Proposed — owner review required |
 | [ADR-FE-003](./ADR-FE-003-Browser-Session-and-CSRF-Integration.md) | Browser session and CSRF integration | Proposed — owner review required |
@@ -29,16 +34,16 @@
 
 ## الربط مع قرارات مالك المنتج للمرحلة الثانية (`Stage-2-Owner-Decisions`)
 
-تُستكمل قرارات البنية الأساسية (`ADR-001`–`ADR-009`) بسجل قرارات المرحلة الثانية في [`doc/06-security/Stage-2-Owner-Decisions.md`](../../06-security/Stage-2-Owner-Decisions.md)، حيث نُفذت الضوابط البرمجية التالية من `D-01`–`D-07` في Product Host بينما تبقى القرارات التشغيلية/المزودين/الاستضافة مفتوحة حتى جاهزية الإنتاج:
+تُستكمل قرارات البنية الأساسية (`ADR-001`–`ADR-013`) بسجل قرارات المرحلة الثانية في [`doc/06-security/Stage-2-Owner-Decisions.md`](../../06-security/Stage-2-Owner-Decisions.md)، حيث نُفذت الضوابط البرمجية التالية من `D-01`–`D-07` في Product Host بينما تبقى القرارات التشغيلية/المزودين/الاستضافة مفتوحة حتى جاهزية الإنتاج:
 
 | Decision ID | الموضوع | الارتباط بـ ADRs | الحالة التنفيذية الحالية في الكود |
 |---|---|---|---|
-| `D-01` | Rate Limiting Architecture (Redis fail-closed + HMAC) | `ADR-001`, `ADR-004` | Implemented (`RedisAccountRateLimiter`, Lua script, `503` fail-closed); إعدادات الإنتاج/WAF مؤجلة |
+| `D-01` | Rate Limiting Architecture (Redis fail-closed + HMAC) | `ADR-001`, `ADR-004` | Implemented (`RedisAccountRateLimiter`, `RedisHttpPartitionRateLimiter`, Lua script, `503` fail-closed); إعدادات الإنتاج/WAF مؤجلة |
 | `D-02` | Password Policy (`15..128` Runes, `NFC`, HIBP `k-Anonymity`) | `ADR-006` | Implemented (`RetailFlowPasswordValidator`, `HibpCompromisedPasswordChecker`, `5s` timeout) |
 | `D-03` | Confirmed Email & Account Lifecycle | `ADR-006`, `ADR-008`, `ADR-009` | Implemented (`RequireConfirmedEmail = true`, `EmailOutbox`) |
 | `D-04` | Public Registration Non-Disclosure (`200 OK`) | `ADR-006` | Implemented (`AuthEndpoints.RegisterCustomerAsync` -> `200 OK`) |
-| `D-05` | MFA & Passkeys Direction | `ADR-006` | TOTP لـ `PlatformAdmin` منفذ؛ Passkeys/WebAuthn مؤجلة لـ PoC |
-| `D-06` | Email Delivery Provider (`IRetailFlowEmailSender` / Outbox) | `ADR-008`, `ADR-009` | `EmailOutbox` منفذ؛ اختيار مزود البريد الإنتاجي مؤجل |
+| `D-05` | MFA & Passkeys Direction | `ADR-006` | TOTP لـ `PlatformAdmin` و`MerchantOwner` منفذ ومفروض خارج `Development`؛ Passkeys/WebAuthn وCustomer MFA مؤجلة |
+| `D-06` | Email Delivery Provider (`IRetailFlowEmailSender` / Outbox) | `ADR-008`, `ADR-009`, `ADR-010`, `ADR-011` | `EmailOutbox`, `SmtpEmailSender`, `BrevoEmailSender` وWebhook الحظر منفذة؛ تفعيل مفاتيح الإنتاج وDNS مؤجل |
 | `D-07` | Production Infrastructure & SQL Server Security | `ADR-002`, `ADR-004` | `CorrelationIdMiddleware` و`EmailOutboxHealthCheck` وتدقيق التاجر منفذة؛ بنية الإنتاج/TDE/KMS مؤجلة |
 
 ## متى نضيف ADR؟

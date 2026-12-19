@@ -8,7 +8,10 @@ This document describes the current feature-oriented source layout. It is an org
 src/
 ├── api/                    # HTTP client, DTO contracts, endpoint adapters
 ├── app/
-│   ├── components/AppHeader.tsx # Shell header composes cross-feature state
+│   ├── App.tsx             # Root application shell and route rendering
+│   ├── components/         # Shell composition (e.g., AppHeader.tsx)
+│   ├── hooks/              # App-level shell hooks
+│   ├── view-models/        # App-level view models
 │   └── router.tsx          # SPA URL parsing and route state
 ├── components/
 │   ├── shared/             # Cross-feature application UI (footer, banners)
@@ -44,7 +47,7 @@ The intended dependency direction is:
 4. Shared components and `lib` must not import feature pages or route composition from `app`. Shared navigation event behavior therefore lives in `lib/navigation.ts`; the route parser remains in `app/router.tsx`.
 5. `api` remains the only frontend boundary for backend contracts and HTTP operations. Do not duplicate DTOs in features.
 
-Cross-feature dependencies are deliberately narrow and flow through feature entrypoints (`features/*/index.ts`): `storefront` uses the public cart actions and catalog cache; `cart` and `customer-orders` use catalog image-cache data; `app` composes storefront/cart state for the global header. There are no feature-to-feature cycles. Keep internal implementation files private to their owning feature.
+Cross-feature dependencies are deliberately narrow and currently flow through barrel entrypoints (`features/{cart,catalog,storefront}/index.ts`; other feature folders do not currently expose `index.ts`): `storefront` uses the public cart actions and catalog cache; `cart` and `customer-orders` use catalog image-cache data; `app` composes storefront/cart state for the global header. There are no feature-to-feature cycles. Keep internal implementation files private to their owning feature.
 
 ## Feature ownership
 
@@ -65,7 +68,7 @@ App-wide store session and cross-surface cart update events remain under `state/
 
 `styles/index.css` is the sole global style entrypoint. It imports tokens and shared component styles first, the ordered `retailflow.css` aggregator second, and NexaCore tenant layers last. The old 5,439-line `retailflow.css` source was divided into 18 contiguous CSS modules. Their concatenation was verified byte-for-byte against the source archive (SHA-256 `8ebb225fa2c88bec44b4f35804a1911d7a8688a56a54ad67efd33680afb5167b`). The import sequence intentionally preserves the original cascade; do not reorder modules casually.
 
-NexaCore layers are now under `styles/themes/nexacore/` and retain their previous order: `refresh`, `nexacore-layout`, `commerce-polish`, then `white-shell-polish`. Avoid adding a new global override at the end as a first response; prefer updating the owning feature/theme module.
+NexaCore layers are now under `styles/themes/nexacore/` (`14` CSS files total): `index.css` imports `refresh`, `nexacore-layout`, `commerce-polish`, and `white-shell-polish` in order, while the remaining `10` theme modules are imported inside `retailflow.css`. Avoid adding a new global override at the end as a first response; prefer updating the owning feature/theme module.
 
 ## Tests
 
