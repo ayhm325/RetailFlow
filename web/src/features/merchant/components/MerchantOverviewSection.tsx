@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   ArrowRight,
   Banknote,
@@ -16,7 +16,7 @@ import {
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
-import Silk from '@/components/Silk';
+import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -36,6 +36,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { useDeferredVisualEffects } from '@/lib/use-deferred-visual-effects';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import { useMerchantOverviewData } from '../hooks/useMerchantOverviewData';
 import { getFulfillmentModeLabel } from './merchant-labels';
@@ -48,6 +49,8 @@ import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
 import { SectionErrorState } from './MerchantFeedbackBanners';
 
+const Silk = lazy(() => import('@/components/Silk'));
+
 export function MerchantOverviewSection({
   slug,
   store,
@@ -58,6 +61,7 @@ export function MerchantOverviewSection({
   onNavigate: (to: string) => void;
 }) {
   const { isAr, locale } = useAppPreferences();
+  const visualEffectsReady = useDeferredVisualEffects();
   const {
     preset,
     setPreset,
@@ -164,26 +168,32 @@ export function MerchantOverviewSection({
       {/* 1. Compact Overview Hero Header */}
       <section data-slot="merchant-page-header" className="rf-merchant-hero p-3.5 sm:px-5 sm:py-3.5">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
-          <Silk
-            color="#183D2E"
-            sheenColor="#35B985"
-            speed={2.4}
-            scale={1.2}
-            rotation={0.12}
-            sheen={0.32}
-            depth={0.5}
-            glow={0.18}
-            noiseIntensity={0.9}
-            mouseInteraction={true}
-            clickRipple={true}
-            intro={false}
-            ripple={1}
-            wave={1}
-            variation={1}
-            interactionStrength={0.8}
-            fade={0}
-            lightMode={false}
-          />
+          {visualEffectsReady ? (
+            <OptionalVisualEffectBoundary>
+              <Suspense fallback={null}>
+                <Silk
+                  color="#183D2E"
+                  sheenColor="#35B985"
+                  speed={2.4}
+                  scale={1.2}
+                  rotation={0.12}
+                  sheen={0.32}
+                  depth={0.5}
+                  glow={0.18}
+                  noiseIntensity={0.9}
+                  mouseInteraction={true}
+                  clickRipple={true}
+                  intro={false}
+                  ripple={1}
+                  wave={1}
+                  variation={1}
+                  interactionStrength={0.8}
+                  fade={0}
+                  lightMode={false}
+                />
+              </Suspense>
+            </OptionalVisualEffectBoundary>
+          ) : null}
           <div className="absolute inset-0 bg-gradient-to-r from-[#101512]/70 via-[#101512]/55 to-[#101512]/75" />
         </div>
         <div className="relative z-10 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
