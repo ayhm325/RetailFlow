@@ -194,10 +194,11 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
     public async Task<CatalogFilterFacetsDto> GetFilterFacetsAsync(StoreRequestContext store, string? categorySlug, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var products = await BuildBaseQueryAsync(store, cancellationToken);
+        var visibleCategories = await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken);
+        var products = BuildBaseQuery(store, visibleCategories);
         if (!string.IsNullOrWhiteSpace(categorySlug))
         {
-            var categoryIds = await GetCategoryAndDescendantIdsAsync(store.StoreId, categorySlug, cancellationToken);
+            var categoryIds = GetCategoryAndDescendantIds(visibleCategories, categorySlug);
             products = products.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
@@ -266,14 +267,15 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(query);
-        var productsQuery = await BuildBaseQueryAsync(store, cancellationToken);
+        var visibleCategories = await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken);
+        var productsQuery = BuildBaseQuery(store, visibleCategories);
 
         if (query.CategoryId.HasValue)
             productsQuery = productsQuery.Where(p => p.CategoryId == query.CategoryId.Value);
 
         if (!string.IsNullOrWhiteSpace(query.CategorySlug))
         {
-            var categoryIds = await GetCategoryAndDescendantIdsAsync(store.StoreId, query.CategorySlug, cancellationToken);
+            var categoryIds = GetCategoryAndDescendantIds(visibleCategories, query.CategorySlug);
             productsQuery = productsQuery.Where(p => categoryIds.Contains(p.CategoryId));
         }
 
@@ -480,34 +482,46 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
         };
     }
 
-    private async Task<IQueryable<Product>> BuildBaseQueryAsync(StoreRequestContext store, CancellationToken cancellationToken)
+    private IQueryable<Product> BuildBaseQuery(
+        StoreRequestContext store,
+        IReadOnlyList<CategoryNode> visibleCategories)
     {
-        var visibleCategoryIds = (await LoadVisibleCategoryNodesAsync(store.StoreId, cancellationToken))
-            .Select(category => category.Id).ToArray();
+        var visibleCategoryIds = visibleCategories.Select(category => category.Id).ToArray();
         return _dbContext.Products.AsNoTracking()
             .Where(p => p.StoreId == store.StoreId && p.Status == ProductStatus.Published &&
                 visibleCategoryIds.Contains(p.CategoryId));
     }
 
-    private async Task<Guid[]> GetCategoryAndDescendantIdsAsync(Guid storeId, string categorySlug, CancellationToken cancellationToken)
+    private static Guid[] GetCategoryAndDescendantIds(
+        IReadOnlyList<CategoryNode> categories,
+        string categorySlug)
     {
-        var categories = await LoadVisibleCategoryNodesAsync(storeId, cancellationToken);
-        var root = categories.SingleOrDefault(category => category.Slug == categorySlug.Trim().ToLowerInvariant());
+        var root = categories.SingleOrDefault(category =>
+            category.Slug == categorySlug.Trim().ToLowerInvariant());
         if (root is null) return [];
-        var childrenByParent = categories.Where(category => category.ParentCategoryId.HasValue)
+
+        var childrenByParent = categories
+            .Where(category => category.ParentCategoryId.HasValue)
             .GroupBy(category => category.ParentCategoryId!.Value)
             .ToDictionary(group => group.Key, group => group.Select(category => category.Id).ToArray());
         var result = new List<Guid>();
         var pending = new Stack<Guid>();
         pending.Push(root.Id);
         var visited = new HashSet<Guid>();
+
         while (pending.TryPop(out var current))
         {
             if (!visited.Add(current)) continue;
             result.Add(current);
             if (childrenByParent.TryGetValue(current, out var children))
-                foreach (var child in children) pending.Push(child);
+            {
+                foreach (var child in children)
+                {
+                    pending.Push(child);
+                }
+            }
         }
+
         return result.ToArray();
     }
 
