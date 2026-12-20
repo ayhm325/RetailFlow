@@ -50,7 +50,7 @@ var config = new ConfigurationBuilder()
 
 // Persist a probe with the E2E Seeder's Data Protection registration, then prove that
 // a fresh Product Host service provider can decrypt it from the SQL-backed key ring.
-const dataProtectionProbePurpose = "RetailFlow.E2E.SeederToProductHostCompatibility.v1";
+const string dataProtectionProbePurpose = "RetailFlow.E2E.SeederToProductHostCompatibility.v1";
 var dataProtectionProbe = Guid.NewGuid().ToString("N");
 string protectedDataProtectionProbe;
 
