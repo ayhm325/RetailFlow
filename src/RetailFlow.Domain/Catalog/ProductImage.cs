@@ -56,11 +56,7 @@ public sealed class ProductImage
             throw new ArgumentException($"ImageUrl cannot exceed {MaxImageUrlLength} characters.", nameof(imageUrl));
         }
 
-        if (!Uri.TryCreate(trimmedUrl, UriKind.Absolute, out var parsedUri) ||
-            (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new ArgumentException("ImageUrl must be an absolute HTTP or HTTPS URL.", nameof(imageUrl));
-        }
+        trimmedUrl = CatalogImageUrl.Validate(trimmedUrl, nameof(imageUrl), "ImageUrl");
 
         if (sortOrder < 0)
         {

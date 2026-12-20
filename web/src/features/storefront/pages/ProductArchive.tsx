@@ -31,6 +31,7 @@ import { ProductDetailsDialog } from '@/features/storefront/components/ProductDe
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useDocumentMeta } from '@/lib/document-meta';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { useSavedProducts } from '@/features/storefront/state/saved-products';
 import { useCompareProducts } from '@/features/storefront/state/compare-products';
@@ -220,6 +221,11 @@ export default function ProductArchive({
       : view === 'deals' ? (isAr ? 'عروض الأسعار المخفّضة والمنتجات التي تشملها الحملات الحالية.' : 'Special prices and products included in current promotions.')
         : view === 'new-arrivals' ? (isAr ? 'أحدث الإضافات إلى كتالوج المتجر.' : 'The latest additions to the store catalog.')
           : (isAr ? 'استعرض الكتالوج الكامل واستخدم الفلاتر للوصول إلى المنتج المناسب.' : 'Browse the complete catalog and use filters to find the right product.');
+
+  useDocumentMeta({
+    title: `${title} | ${store?.storeName ?? slug}`,
+    description,
+  });
 
   const toggleFilter = (key: FilterKey, value: string) => {
     setPage(1);

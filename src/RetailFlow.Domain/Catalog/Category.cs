@@ -88,10 +88,6 @@ public sealed class Category
     private static string? NormalizeHttpUrl(string? value, string parameter)
     {
         var normalized = Normalize(value, 1000, parameter);
-        if (normalized is null) return null;
-        if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-            throw new ArgumentException("ImageUrl must be an absolute HTTP or HTTPS URL.", parameter);
-        return normalized;
+        return normalized is null ? null : CatalogImageUrl.Validate(normalized, parameter, "ImageUrl");
     }
 }
