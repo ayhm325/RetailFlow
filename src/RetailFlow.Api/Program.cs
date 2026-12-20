@@ -22,6 +22,7 @@ app.UseProductHostPipeline();
 app.MapAuthEndpoints();
 app.MapEmailWebhookEndpoints();
 app.MapPublicCatalogEndpoints();
+app.MapStorefrontSeoEndpoints();
 app.MapMerchantEndpoints();
 app.MapCustomerOrderEndpoints();
 app.MapCustomerSavedProductsEndpoints();

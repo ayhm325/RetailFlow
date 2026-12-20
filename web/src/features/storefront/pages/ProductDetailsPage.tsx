@@ -17,6 +17,7 @@ import {
   Truck,
   XCircle,
 } from 'lucide-react';
+import { useDocumentMeta } from '@/lib/document-meta';
 import type { ApiError } from '@/api/client';
 import type {
   AuthenticatedUserDto,
@@ -222,15 +223,14 @@ export function ProductDetailsPage({
     return () => controller.abort();
   }, [slug, detail]);
 
-  useEffect(() => {
-    if (!detail) return;
-    const previousTitle = document.title;
-    const title = `${detail.name} | ${store?.storeName ?? 'Store'}`;
-    document.title = title;
-    return () => {
-      document.title = previousTitle;
-    };
-  }, [detail, store?.storeName]);
+  useDocumentMeta({
+    title: detail ? `${detail.name} | ${store?.storeName ?? 'Store'}` : undefined,
+    description: detail?.description
+      ? detail.description.replace(/\s+/g, ' ').trim().slice(0, 160)
+      : detail
+        ? `${detail.name} — ${store?.storeName ?? slug}`
+        : undefined,
+  });
 
   const addToCart = async (productId: string, requestedQuantity = 1) => {
     const productSummary = detail && productId === detail.id

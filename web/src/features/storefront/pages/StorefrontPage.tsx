@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Heart, History, Package, RotateCcw, Store, Truck } from 'lucide-react';
+import { useDocumentMeta } from '@/lib/document-meta';
 import type { ApiError } from '@/api/client';
 import type {
   AuthenticatedUserDto,
@@ -84,6 +85,17 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   const isNexaCore = isNexaCoreStore(store, slug);
   const showHomeSections = !search.trim() && categorySlug === 'all' && page === 1;
   const activeRandomSeed = sort === 'random' ? randomSeed : undefined;
+
+  useDocumentMeta({
+    title: store?.storeName
+      ? `${store.storeName}${isAr ? ' — المتجر الإلكتروني' : ' — Online Store'}`
+      : undefined,
+    description: store?.storeName
+      ? isAr
+        ? `تصفح المنتجات والأقسام والعروض في متجر ${store.storeName}.`
+        : `Shop products, categories, and deals online at ${store.storeName}.`
+      : undefined,
+  });
 
   const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${activeRandomSeed ?? 0}|${reloadTick}`;
   const loading = settledKey !== queryKey;

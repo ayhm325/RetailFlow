@@ -17,6 +17,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using RetailFlow.Api.Auth;
+using RetailFlow.Api.Catalog;
 using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Identity;
@@ -765,6 +766,9 @@ public static class ProductHostExtensions
         await using var stream = indexFile.CreateReadStream();
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
         var html = await reader.ReadToEndAsync(context.RequestAborted);
+
+        var metadata = await StorefrontSeoEndpoints.ResolveHtmlMetadataAsync(context, context.RequestAborted);
+        html = StorefrontSeoEndpoints.InjectMetadataIntoHtml(html, metadata);
 
         if (context.Items.TryGetValue("RetailFlow.CspNonce", out var nonceObj) &&
             nonceObj is string cspNonce &&
