@@ -169,7 +169,14 @@ export BACKUP_DIR="${RET_DIR}"
 export BACKUP_RETENTION_DAYS="14"
 export REQUIRE_OFFSITE_BACKUP="false"
 export RETENTION_DRY_RUN="false"
-"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+set +e
+"${OPS_DIR}/retention-sql.sh" > "${TMP_ROOT}/retention-test.log" 2>&1
+RETENTION_TEST_EXIT=$?
+set -e
+if [[ "${RETENTION_TEST_EXIT}" -ne 0 ]]; then
+  cat "${TMP_ROOT}/retention-test.log" >&2
+fi
+assert_eq "0" "$([[ ${RETENTION_TEST_EXIT} -eq 0 ]] && echo 0 || echo 1)" "Test 4: chain-aware retention completed successfully"
 
 assert_eq "0" "$([[ -f "${RET_DIR}/full/old_full.bak" ]] && echo 1 || echo 0)" "Test 4a: superseded expired FULL deleted"
 assert_file_exists "${RET_DIR}/full/base_full.bak" "Test 4b: FULL base referenced by retained DIFF is PROTECTED"
