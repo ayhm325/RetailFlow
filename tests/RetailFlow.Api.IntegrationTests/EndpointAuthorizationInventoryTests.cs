@@ -103,6 +103,8 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
         Assert.NotEmpty(routeEndpoints);
 
         var seenAnonymousRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPlatformAuthRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenAuthenticatedStoreAuthRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unexpectedAnonymous = new List<string>();
         var missingHttpMethods = new List<string>();
         var policyViolations = new List<string>();
@@ -197,6 +199,7 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                 }
                 else if (ExpectedPlatformAuthPolicies.TryGetValue(key, out var expectedPlatformPolicy))
                 {
+                    seenPlatformAuthRoutes.Add(key);
                     if (!hasAuth || !policies.Contains(expectedPlatformPolicy) || hasAllowAnonymous)
                     {
                         policyViolations.Add($"{key} must require policy '{expectedPlatformPolicy}' and must not allow anonymous access.");
@@ -204,6 +207,7 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                 }
                 else if (ExpectedAuthenticatedStoreAuthRoutes.Contains(key))
                 {
+                    seenAuthenticatedStoreAuthRoutes.Add(key);
                     if (!hasAuth || hasAllowAnonymous)
                     {
                         policyViolations.Add($"{key} must require authentication and must not allow anonymous access.");
@@ -245,6 +249,14 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
             .Except(seenAnonymousRoutes, StringComparer.OrdinalIgnoreCase)
             .OrderBy(static x => x, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        var stalePlatformAuth = ExpectedPlatformAuthPolicies.Keys
+            .Except(seenPlatformAuthRoutes, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static x => x, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var staleStoreAuth = ExpectedAuthenticatedStoreAuthRoutes
+            .Except(seenAuthenticatedStoreAuthRoutes, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static x => x, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
         Assert.True(healthDetailsFound, "Expected /health/ready/details endpoint to be mapped.");
         Assert.True(apiRouteCount >= 80, $"Expected full API inventory (>= 80 operations), found {apiRouteCount}.");
@@ -257,6 +269,12 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
         Assert.True(
             staleAnonymous.Length == 0,
             $"Stale entries in ExpectedAnonymousApiRoutes:\n{string.Join('\n', staleAnonymous)}");
+        Assert.True(
+            stalePlatformAuth.Length == 0,
+            $"Stale entries in ExpectedPlatformAuthPolicies:\n{string.Join('\n', stalePlatformAuth)}");
+        Assert.True(
+            staleStoreAuth.Length == 0,
+            $"Stale entries in ExpectedAuthenticatedStoreAuthRoutes:\n{string.Join('\n', staleStoreAuth)}");
         Assert.True(
             unclassifiedRoutes.Count == 0,
             $"Authenticated API endpoints without an explicit expected policy classification:\n{string.Join('\n', unclassifiedRoutes.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase))}");
