@@ -1,5 +1,9 @@
 # فهرس وثائق الأمن — RetailFlow (`doc/06-security/`)
 
+## Current execution record — 2026-12-20
+
+The latest bounded security work package is [SEC-BACKUP-01 — Backup Metadata, File Boundary & Retention Hardening](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md). It records the actual code changes on `feature/security-backup-integrity-phase1`, PoC boundary, CI evidence, and remaining production gates. The tested code tree at `7e924efedd7be00bf3ea6565fc6ee64828a99abf` passed [RetailFlow CI #815](https://github.com/ayhm325/RetailFlow/actions/runs/50602625905). This is a feature-branch verification, not a merge to main or production sign-off.
+
 ## Current execution record — 2026-12-18
 
 راجع [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md) لمعرفة ما نُفذ على فرع التحصين، نتائج CI الفعلية، وما بقي من أدلة Production وGitHub settings. حالة المشروع ما زالت **Not Ready for Production Security Sign-off** حتى اكتمال تلك البوابات.
@@ -16,6 +20,7 @@
 | الوثيقة | الغرض |
 |---|---|
 | [Security-Assessment-and-Remediation-Plan.md](./Security-Assessment-and-Remediation-Plan.md) | التقييم الأمني المرجعي وخطة المعالجة (`R-01`–`R-15`) |
+| [SEC-BACKUP-01-Implementation-Record-2026-12-20.md](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md) | تنفيذ تحصين Manifest/State ومسارات النسخ والـ Retention ودليل CI والنواقص التشغيلية |
 | [Security-Sign-Off.md](./Security-Sign-Off.md) | بوابة الاعتماد الأمني وحالة الجاهزية للإنتاج (`Not Ready for Production Security Sign-off`) |
 | [Security-Architecture.md](./Security-Architecture.md) | معمارية الأمن والهوية ومخططات التدفق وحدود الثقة |
 | [Security-Test-Matrix.md](./Security-Test-Matrix.md) | مصفوفة الاختبارات الأمنية ونتائج التنفيذ الفعلية |

@@ -8,6 +8,16 @@
 
 > **قاعدة الاستخدام:** هذا هو سجل التخطيط الأمني المرجعي للحالة التي تمت مراجعتها على main في التاريخ أعلاه. لا يعني أن كل نتيجة ثغرة مستغلة. كل بند يحدد نوع الدليل: نقص في الكود، أو نقص تحقق، أو اعتماد تشغيلي، أو تحسين. لا يُغلق أي بند لمجرد إضافة كود؛ الإغلاق يحتاج اختبارًا مناسبًا ودليلًا على البيئة التي ينطبق عليها الضابط.
 
+## Current execution addendum — 2026-12-20 (SEC-BACKUP-01)
+
+The bounded `SEC-BACKUP-01` code remediation is recorded in [SEC-BACKUP-01-Implementation-Record-2026-12-20.md](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md). On the synchronized feature-branch code tree `7e924efedd7be00bf3ea6565fc6ee64828a99abf`, RetailFlow CI #815 completed successfully. The backup-specific gate passed **30/30 assertions**; the full run also passed Product Host Build/Unit/Spike, all three SQL integration shards (**742 total**), Redis Integration, Frontend Quality Gates, all three Playwright/Axe-Core shards (**131 total**), Windows PowerShell 5.1 publish compatibility, and publish-artifact HTTP verification.
+
+The implementation removes shell execution of Manifest/state data, constrains Manifest-controlled paths, serializes retention with backup/off-site operations, makes new FULL/DIFF backups fail closed on invalid metadata, emits a Manifest-validation metric, and passes the `sqlcmd` password using `SQLCMDPASSWORD`.
+
+This is **not** a full security reassessment and does not supersede historical ASVS counts. Production Backup encryption certificate provisioning, SQL Server TLS/CA trust, off-site immutability and restore evidence, RPO/RTO, the shared-volume writer trust boundary, the LOG retention configuration mismatch, and independent security assurance remain open.
+
+**Current decision remains `Not Ready for Production Security Sign-off`.**
+
 ## Current execution addendum — 2026-12-18
 
 The active implementation work is recorded in [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md). This addendum supersedes prior stale workflow/Redis/OTLP findings where explicitly stated; it does not supersede historical ASVS counts or claim a new ASVS audit.

@@ -3,6 +3,14 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
+## Current hardening status — 2026-12-20 (SEC-BACKUP-01; not a release sign-off)
+
+- **Current feature branch:** `feature/security-backup-integrity-phase1`; code verification commit `7e924efedd7be00bf3ea6565fc6ee64828a99abf`, synchronized with `main` @ `99a4c1344fa677273d40edb8790da53b192f6522`.
+- **Verification:** RetailFlow CI #815 completed successfully on the code commit. Backup Operations Security & Integrity passed `30/30`; SQL Integration passed `742/742`; Playwright/Axe-Core passed `131/131`; Product Host, Redis, Frontend Quality, Windows PowerShell 5.1, and publish-artifact HTTP verification succeeded.
+- **Security/Supply Chain:** Gitleaks, .NET/Web SBOM, and npm audit passed. Dependency Review and the PR-only Security Gate were skipped on the push event; do not interpret those skipped jobs as successful PR checks.
+- **Code finding addressed:** Manifest and schedule-state files are parsed as bounded data, not sourced as shell; Manifest paths are constrained, retention shares the backup lock and preflights all records, and invalid metadata prevents new FULL/DIFF backups while the validation metric is exposed. See [SEC-BACKUP-01](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md).
+- **Decision:** **Not Ready for Production Security Sign-Off.** Shared-volume metadata authenticity, SQL backup certificate/Database Master Key provisioning, SQL Server TLS/CA trust, off-site immutability, live restore/RPO/RTO evidence, retention-policy decision, external penetration testing, and full ASVS 5.0.0 Level 2 reassessment remain open. No production deployment is authorized by this record.
+
 ## Current hardening status — 2026-12-18 (work branch; not a release sign-off)
 
 - **Review baseline:** `main` @ `b219b3da5294e64010a5dc8ea5e889f9aecef8aa`; work branch `security/production-security-hardening-2026-12`.
