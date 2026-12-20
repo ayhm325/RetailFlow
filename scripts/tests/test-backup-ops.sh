@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -eEuo pipefail
+trap 'rc=$?; printf "ERROR: backup test harness aborted at line %s (exit %s): %s\\n" "${BASH_LINENO[0]:-unknown}" "$rc" "$BASH_COMMAND" >&2' ERR
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OPS_DIR="${REPO_ROOT}/scripts/ops"
