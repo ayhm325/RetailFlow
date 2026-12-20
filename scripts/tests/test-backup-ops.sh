@@ -249,7 +249,7 @@ set -e
 BACKUP_CALLS_AFTER="$(grep -c "BACKUP DATABASE" "${MOCK_LOG}" || true)"
 assert_eq "6" "${INVALID_MANIFEST_BACKUP_RC}" "Test 5f: invalid manifest blocks FULL backup with fail-closed exit"
 assert_eq "${BACKUP_CALLS_BEFORE}" "${BACKUP_CALLS_AFTER}" "Test 5g: invalid manifest prevents any new SQL backup command"
-assert_eq "0" "$(grep -E '^retailflow_backup_manifest_validation_status\\{database=' "${SEC_BACKUP_DIR}/metrics/backup_full.prom" | awk '{print $2}' || true)" "Test 5h: invalid manifest state is exposed in backup metrics"
+assert_eq "0" "$(grep -F 'retailflow_backup_manifest_validation_status{database=' "${SEC_BACKUP_DIR}/metrics/backup_full.prom" | awk '{print $2}' || true)" "Test 5h: invalid manifest state is exposed in backup metrics"
 rm -f "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
 
 # Test 6: Retention refuses a manifest path outside BACKUP_DIR before deleting anything.
