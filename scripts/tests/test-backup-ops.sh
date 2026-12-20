@@ -222,6 +222,25 @@ SEC_RET_DIR="${TMP_ROOT}/security-retention"
 OUTSIDE_FILE="${TMP_ROOT}/must-not-delete.txt"
 mkdir -p "${SEC_RET_DIR}/full" "${SEC_RET_DIR}/diff" "${SEC_RET_DIR}/log" "${SEC_RET_DIR}/manifest" "${SEC_RET_DIR}/metrics"
 printf 'keep me\n' > "${OUTSIDE_FILE}"
+# A valid expired backup would normally be eligible for deletion. It must remain
+# untouched when any other manifest fails the preflight.
+EXPIRED_BACKUP="${SEC_RET_DIR}/full/expired-valid.bak"
+printf 'old backup\n' > "${EXPIRED_BACKUP}"
+cat > "${SEC_RET_DIR}/manifest/valid-expired.manifest" <<EOF
+backup_id=valid-expired
+database=RetailFlowTest
+backup_type=FULL
+file_path=${EXPIRED_BACKUP}
+size_bytes=12
+sha256=0000000000000000000000000000000000000000000000000000000000000000
+completed_epoch=$(( $(date -u +%s) - 20 * 86400 ))
+checkpoint_lsn=100
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+retry_count=0
+next_retry_epoch=0
+EOF
 cat > "${SEC_RET_DIR}/manifest/path-traversal.manifest" <<EOF
 backup_id=path-traversal
 backup_type=FULL
@@ -239,6 +258,7 @@ RETENTION_RC=$?
 set -e
 assert_eq "1" "$([[ ${RETENTION_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 6a: retention rejects paths outside managed backup directories"
 assert_file_exists "${OUTSIDE_FILE}" "Test 6b: retention does not delete files outside BACKUP_DIR"
+assert_file_exists "${EXPIRED_BACKUP}" "Test 6c: invalid manifest blocks all retention deletions before the sweep"
 
 # Test 7: Retention must not run while another backup operation owns the shared lock.
 LOCKED_RET_DIR="${TMP_ROOT}/locked-retention"
@@ -260,7 +280,7 @@ assert_eq "0" "$(rf_is_safe_integer "1000000000000" >/dev/null 2>&1 && echo 1 ||
 
 # Test 9: sqlcmd credentials are not passed using the insecure -P argument.
 SQLCMD_ARGUMENT_LEAK="$(grep -E -- '(^|[[:space:]])-P([[:space:]]|$)' "${MOCK_LOG}" || true)"
-assert_eq "" "${SQLCMD_ARGUMENT_LEAK}" "Test 8: sqlcmd password is not exposed in command arguments"
+assert_eq "" "${SQLCMD_ARGUMENT_LEAK}" "Test 9: sqlcmd password is not exposed in command arguments"
 
 echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"
 if [[ "${FAIL_COUNT}" -gt 0 ]]; then
