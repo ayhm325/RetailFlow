@@ -8,6 +8,8 @@
 
 > هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` مع تحقق التنفيذ على `b15fa46db6898122cc3c7f97a42ddf466245e01e`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
+> **Security execution update — 2026-12-20:** The current security code review baseline is `main` @ `99a4c134`; the `SEC-BACKUP-01` code verification commit is `7e924ef` on `feature/security-backup-integrity-phase1`. See [the implementation record](./06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md). The older WP-HOST-01 release metadata and other historical snapshots below are retained as historical records; they are not current repository baselines.
+
 ## كيف تستخدم الحزمة؟
 
 **خطة تحديث الواجهة الأمامية:** ابدأ من [Frontend Engineering Modernization Plan](./02-architecture/Frontend-Modernization-Plan.md) لمراجعة خط أساس `web/`، والنتائج المؤكدة، وحزم العمل، وضوابط عدم كسر وظائف وتصميم المتجر ولوحة التاجر.

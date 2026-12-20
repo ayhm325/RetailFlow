@@ -1,5 +1,7 @@
 # خط أساس المستودع
 
+> **Reconciliation notice — 2026-12-20:** The current repository main head is `99a4c1344fa677273d40edb8790da53b192f6522`. The bounded security work package `SEC-BACKUP-01` was implemented and CI-verified on feature-branch code commit `7e924efedd7be00bf3ea6565fc6ee64828a99abf`; its implementation record is [SEC-BACKUP-01](../06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md). The file counts, migration counts, and package inventory below remain the historical `2026-12-19` snapshot and were **not** recomputed as part of this security work package. Do not interpret the newer SHA reference as a full baseline refresh.
+
 > **تحديث 2026-12-19 (Audit Sync):** أُعيد فحص المستودع على فرع `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (المبني على `main` @ `b8157c18579f682ca430f66e76ffbc5b9b8bac51`). تم تحديث جميع إحصاءات الملفات والترحيلات والحزم وملفات التشغيل والنشر لتعكس الشجرة الفعلية.
 
 **المرجع:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`main` @ `b8157c18579f682ca430f66e76ffbc5b9b8bac51`)، تاريخ التحديث `2026-12-19`.

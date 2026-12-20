@@ -9,7 +9,7 @@ The latest bounded security work package is [SEC-BACKUP-01 — Backup Metadata, 
 راجع [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md) لمعرفة ما نُفذ على فرع التحصين، نتائج CI الفعلية، وما بقي من أدلة Production وGitHub settings. حالة المشروع ما زالت **Not Ready for Production Security Sign-off** حتى اكتمال تلك البوابات.
 
 
-**آخر مصالحة مع الكود الفعلي:** `2026-12-19` (على فرع `feature/security-mfa-ratelimit-sync` @ `b8df5c8`، المبني على `main` @ `b8157c1`)
+**آخر مصالحة مع الكود الفعلي:** `2026-12-20` — `main` @ `99a4c134`؛ حزمة `SEC-BACKUP-01` على `feature/security-backup-integrity-phase1`، code verification @ `7e924ef`، وتوثيق @ `80f8cee`. لا تعني هذه المصالحة إعادة احتساب أرقام ASVS التاريخية.
 
 > **قاعدة القراءة:** الكود والاختبارات الفعلية في `src/` و`tests/` و`web/` و`.github/workflows/` هي المرجع التنفيذي. الوثائق في القسم (1) تعكس الوضع الحالي والمحدّث، بينما تبقى وثائق القسم (3) سجلات تاريخية محفوظة للأثر التدقيقي مع تنبيه مصالحة في أعلى كل منها.
 
