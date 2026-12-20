@@ -3,13 +3,13 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
+> **مصالحة مع `main` @ `7e1295a` (2026-12-20):** تمت مراجعة `ProductHostExtensions.cs` و`LiveRedisGlobalRateLimiterTests.cs` فعليًا؛ `GlobalLimiter` **لم يعد** محليًا فقط عند تفعيل Redis، بل يستخدم `RedisHttpPartitionRateLimiter` بثلاثة مفاتيح تقسيم (تُخفى بـ `HMAC-SHA256` في Redis): **`auth:ip:{ip}`** لمسارات المصادقة الحساسة، و**`catalog:ip:{ip}`** لقراءة الكتالوج العامة (مع وضع تدهور متحكم به عند انقطاع Redis)، و**`global:ip:{ip}`** لبقية مسارات الـ API (عبر `BuildRateLimitPartitionKey`). كما يُستثنى `/health/live`، وتبقى مسارات `/health*` والأصول الثابتة (`static:ip:{ip}`) محددة محليًا في الذاكرة. في `LiveRedisGlobalRateLimiterTests`، يثبت `LiveRedis_TwoApiInstances_ShareGlobalPartition_AndBlockArbitrarySlugs` مشاركة **`catalog:ip:{ip}`**، ويثبت `LiveRedis_TwoApiInstances_ShareGlobalIpPartition_ForNonAuthNonCatalogRoutes` مشاركة **`global:ip:{ip}`**. ما يزال مفتوحًا: اختبار عمليتين/حاويتين منفصلتين تمامًا على مستوى OS/Container في Staging، وإعداد `KnownProxies`/`KnownNetworks` الفعلية وEdge/WAF، وحصص per-store/per-user المتخصصة.
+
 **المعرف:** `SEC-CODE-03` (استكمال `SEC-01` — راجع قرار المالك `D-01` في [Stage-2-Owner-Decisions.md](./Stage-2-Owner-Decisions.md))  
 **الطبقة (Tier):** `Tier 3 — Security / Architecture / Data Integrity`  
-**المستودع / الفرع:** `ayhm325/RetailFlow` — `feature/redis-wp-01-distributed-rate-limiting`\
-**Base SHA (`origin/main`):** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9`\
-**Current HEAD SHA:** `2bb6129b15a85c220e0bc3cd4b3b55456c7e43e9` *(يضم تعديلات `REDIS-WP-01` غير الملتزم بها في شجرة العمل)*\
-**تاريخ التحديث:** `2026-12-16` (`REDIS-WP-01` + `WP-SEC-C`)\
-**الحالة:** **`REDIS-WP-01: CLOSED — APPROVED` | `WP-02: CLOSED — CI VERIFIED` | `WP-SEC-C: IMPLEMENTED & TESTED LOCALLY`** *(تم تحديث `RedisAccountRateLimiter` لإخفاء IP ببصمة `HMAC-SHA256` في `rl:acct_ip` وإضافة `TryAcquireHttpPartitionAsync` + `RedisHttpPartitionRateLimiter` في `ProductHostExtensions.cs` لتوزيع `GlobalLimiter` على Redis عند تفعيله، مع إبقاء `/health/live` معفى و`/health/ready` محلياً لضمان إرجاع `503` من `RedisRateLimiterHealthCheck`. وتبقى `KnownProxies` وEdge/WAF واختبارات الحمل والتحقق من نشر متعدد العمليات/العُقد أعمالًا تشغيلية منفصلة).*
+**المستودع / الفرع:** `ayhm325/RetailFlow` — `security/redis-global-limiter-proof` (مبني على `main` @ `c0f531d`)  
+**تاريخ التحديث:** `2026-12-20` (مصالحة توثيقية مع التنفيذ الفعلي و`LiveRedisGlobalRateLimiterTests`)  
+**الحالة:** **`REDIS-WP-01: CLOSED — APPROVED` | `WP-02: CLOSED — CI VERIFIED` | `WP-SEC-C: IMPLEMENTED & VERIFIED IN LIVE REDIS TESTS`** *(تبقى `KnownProxies`/`KnownNetworks` الإنتاجية، Edge/WAF، اختبارات الحمل، والتحقق من حاويتين/عقدتين مستقلتين في Staging أعمالًا تشغيلية منفصلة).*
 
 ---
 
@@ -24,11 +24,11 @@
      - `Development`: يُسمح باستخدام `InMemoryAccountRateLimiter` وفق الإعدادات المعتمدة، ويمكن تفعيل Redis صراحةً عبر `RateLimiting:UseRedis=true` أو تزويد سلسلة اتصال.
      - كل بيئة خارج `Development` (`Staging`، `Production`، وأي بيئة أخرى): **Redis إلزامي** و**لا يُسمح باستخدام `InMemoryAccountRateLimiter`**؛ يفشل الإقلاع (`ValidateOnStart()`) إذا ضُبط `RateLimiting:UseRedis=false` أو غابت/تعطلت صيغة سلسلة الاتصال (`RateLimiting:RedisConnectionString` / `ConnectionStrings:Redis`) أو غاب `RateLimiting:HmacKeyBase64` (`>= 32` بايت Base64).
    - **دورة حياة الاتصال والجاهزية (`RedisRateLimiterHealthCheck`):** يُسجّل `ConnectionMultiplexer` كـ singleton مشترك مع `AbortOnConnectFail = false` لإعادة الاتصال التلقائي دون إعادة تشغيل؛ وتفشل نقاط `/health/ready` و`/health/ready/details` (`503 Unhealthy`) إذا كان المجمّع مفصولاً أو فشل `PING` المحدود زمنياً، بينما يبقى `/health/live` مستقلاً عن Redis.
-   - **حدود التحقق:** بالإضافة إلى اختبارات المحاكاة، أُضيفت اختبارات تكامل فعلية مع Redis حي (`LiveRedisRateLimitingTests` و`LiveRedisOutageAndRecoveryTests`). اختبارات المضيفين المستقلين تستخدم `WebApplicationFactory` منفصلًا وDI providers وmultiplexers منفصلة مع Redis مشترك؛ لكنها تعمل داخل العملية المحلية نفسها، ولا تثبت نشرًا متعدد العمليات أو عقد إنتاجية. يظل `GlobalLimiter` في `ProductHostExtensions.cs` محليًا لكل عملية/Instance (`In-Memory`).
-2. **IP-Based Fixed Window Rate Limiter** ([ProductHostExtensions.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs)):
-   - `PartitionedRateLimiter` في الذاكرة لكل App Instance.
+   - **حدود التحقق:** بالإضافة إلى اختبارات المحاكاة، توجد اختبارات تكامل فعلية مع Redis حي (`LiveRedisRateLimitingTests` و`LiveRedisGlobalRateLimiterTests`، ضمن `[Trait("Category", "LiveRedis")]`). في `LiveRedisGlobalRateLimiterTests`: يثبت `LiveRedis_TwoApiInstances_ShareGlobalPartition_AndBlockArbitrarySlugs` مشاركة **`catalog:ip:{ip}`** (عبر مسارات الكتالوج بـ slugs عشوائية)، ويثبت `LiveRedis_TwoApiInstances_ShareGlobalIpPartition_ForNonAuthNonCatalogRoutes` مشاركة **`global:ip:{ip}`** (عبر مسارات غير مصادقة وغير كتالوج)، ويثبت `LiveRedis_DisconnectMidOperation_Returns503_AndRecoversOnReconnectWithoutRestart` و`LiveRedis_UnavailableRedisEndpoint_FailsClosedWith503` الفشل المغلق `503 rate_limit_unavailable` على مسارات المصادقة مع وضع التدهور المتحكم به لقراءة الكتالوج والتعافي التلقائي دون إعادة تشغيل. **تظل حدود الإثبات:** التشغيل داخل عملية الاختبار نفسها لا يثبت نشرًا متعدد العمليات/الحاويات أو عقد إنتاجية.
+2. **Global HTTP/IP Rate Limiter (`RedisHttpPartitionRateLimiter` عند تفعيل Redis، و`In-Memory` فقط في `Development` بدون Redis)** ([ProductHostExtensions.cs](file:///c:/Users/ayhm325/source/RetailFlow/src/RetailFlow.Api/Hosting/ProductHostExtensions.cs)):
+   - في البيئات خارج `Development` (وعند تفعيل Redis)، يستخدم `options.GlobalLimiter` صنف `RedisHttpPartitionRateLimiter` الذي يمرر الطلبات إلى `RedisAccountRateLimiter.TryAcquireHttpPartitionAsync(...)` بحصص مشتركة في Redis (تُخفى المفاتيح بـ `HMAC-SHA256`).
    - `PermitLimit = 120`، `AuthPermitLimit = 20`، `WindowSeconds = 60`، `QueueLimit = 0`.
-   - يُقسم المسارات `/api/stores/{slug}/...` على `store:{slug}:ip:{ip}` (مع بادئة `auth:` للمسارات الحساسة)، وبقية المسارات على `global:ip:{ip}`، ويستثني `/health*`.
+   - مفاتيح التقسيم الفعلية: **`auth:ip:{ip}`** لمسارات المصادقة الحساسة (`IsSensitiveAuthPath`)، و**`catalog:ip:{ip}`** لقراءة الكتالوج العامة (`IsPublicCatalogReadPath`)، و**`global:ip:{ip}`** لبقية مسارات API (`BuildRateLimitPartitionKey`) — ولا يجزّئ أيًّا منها حسب `slug` غير موثوق. يُستثنى `/health/live`، بينما تبقى مسارات `/health*` (`health-ready:ip:{ip}`) والأصول الثابتة/SPA (`static:ip:{ip}`) محددة محليًا في الذاكرة.
 3. **Identity Account Lockout** ([DependencyInjection.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/DependencyInjection.cs#L89-L91)):
    - قفل الحساب بعد `5` محاولات كلمة مرور فاشلة لمدة `15` دقيقة (`MaxFailedAccessAttempts = 5`, `DefaultLockoutTimeSpan = 15m`)، وقفل MFA بعد `5` محاولات TOTP/Recovery فاشلة لمدة `15` دقيقة في [AuthService.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/AuthService.cs).
 4. **Email Cooldown & Durable Outbox (`WP-SEC01-C` / `F-06`)** ([SqlEmailCooldownStore.cs](file:///c:/Users/ayhm3/source/RetailFlow/src/RetailFlow.Infrastructure/Identity/SqlEmailCooldownStore.cs)):
@@ -40,17 +40,18 @@
 
 ## 2. الفجوة المثبتة وتغطية المسارات (Proven Gap & Endpoint Coverage)
 
-| المسار الفعلي | الحماية الحالية | الفجوة المثبتة |
+| المسار الفعلي | الحماية الحالية | الفجوة المتبقية |
 |---|---|---|
-| `POST /api/stores/{slug}/auth/login` | `AuthPermitLimit=20/60s` لكل `IP` + Identity Lockout `5/15m` (`lockoutOnFailure: true`) | قفل الحساب موجود مسبقاً؛ الفجوة المتبقية هي غياب `KnownProxies`/`KnownNetworks` وطبقة Edge/WAF والحدود الموزعة ضد Credential Stuffing واستنزاف PBKDF2 عبر IPs متعددة *(لا يُكرَّر عداد SQL lockout)* |
-| `POST /api/platform/auth/login` | `AuthPermitLimit=20/60s` لكل `IP` + Identity Lockout `5/15m` + MFA Lockout (`5/15m` ذري في SQL) | نفس الفجوة في Edge/WAF والحدود الموزعة و`KnownProxies` عبر Instances *(لا يُكرَّر عداد SQL lockout)* |
-| `POST /api/stores/{slug}/auth/register` | `AuthPermitLimit=20/60s` لكل `IP` | لا يوجد حد موزع؛ عرضة لتسجيل آلي من بوتات متعددة الـ IPs |
-| `POST /api/stores/{slug}/auth/forgot-password` و`/api/platform/auth/forgot-password` | `AuthPermitLimit=20/60s` لكل `IP` + SQL `EmailCooldown` (`60s`) | مغطى للحسابات الموجودة؛ الحسابات غير الموجودة تعتمد على `IP` limiter المحلي وEdge/WAF وغياب حد موزع |
-| `POST /api/stores/{slug}/auth/reset-password` و`/api/platform/auth/reset-password` | `AuthPermitLimit=20/60s` لكل `IP` فقط | لا يوجد throttling موزع مستقل لكل حساب ولكل IP لمنع تخمين التوكن عبر IPs متعددة |
-| `POST /api/stores/{slug}/auth/confirm-email` | `AuthPermitLimit=20/60s` لكل `IP` فقط | لا يوجد throttling موزع لحماية التحقق من التوكن عبر IPs متعددة |
-| `POST /api/stores/{slug}/auth/resend-confirmation` | `AuthPermitLimit=20/60s` لكل `IP` + SQL `EmailCooldown` (`60s`) | مغطى بـ `EmailCooldown`، وينقصه حد موزع عبر Instances لكل حساب ولكل IP |
-| `POST /api/stores/{slug}/auth/2fa/*` و`/api/platform/auth/2fa/*` | `AuthPermitLimit=20/60s` لكل `IP` + MFA Lockout `5/15m` (SQL ذري عبر `ExecuteUpdateAsync`) | قفل MFA موجود مسبقاً؛ الفجوة المتبقية هي غياب `KnownProxies` وحدود IP موزعة وEdge/WAF عبر Instances *(لا يُكرَّر عداد SQL lockout)* |
-| واجهات المتاجر (`Store APIs`) | `PermitLimit=120/60s` لكل `IP` بالذاكرة | غياب حصص موزعة لكل متجر ولكل مستخدم ولكل endpoint بحسب كلفة العملية |
+| `POST /api/stores/{slug}/auth/login` | Redis `auth:ip:{ip}` (`AuthPermitLimit=20/60s`) + Redis `rl:acct`/`rl:acct_ip` + Identity Lockout `5/15m` | غياب `KnownProxies`/`KnownNetworks` الفعلية وطبقة Edge/WAF واختبار حاويتين منفصلتين في Staging |
+| `POST /api/platform/auth/login` | Redis `auth:ip:{ip}` (`AuthPermitLimit=20/60s`) + Redis `rl:acct`/`rl:acct_ip` + Identity Lockout `5/15m` + MFA Lockout (`5/15m`) | نفس الفجوة في Edge/WAF و`KnownProxies` واختبار حاويتين منفصلتين في Staging |
+| `POST /api/stores/{slug}/auth/register` | Redis `auth:ip:{ip}` (`AuthPermitLimit=20/60s`) + Redis `AccountRateLimiter` | غياب `KnownProxies`/`KnownNetworks` الفعلية وطبقة Edge/WAF ضد البوتات متعددة الـ IPs |
+| `POST /api/stores/{slug}/auth/forgot-password` و`/api/platform/auth/forgot-password` | Redis `auth:ip:{ip}` (`AuthPermitLimit=20/60s`) + Redis `AccountRateLimiter` + SQL `EmailCooldown` (`60s`) | غياب `KnownProxies`/`KnownNetworks` الفعلية وEdge/WAF |
+| `POST /api/stores/{slug}/auth/reset-password` و`/api/platform/auth/reset-password` | Redis `auth:ip:{ip}` (`AuthPermitLimit=20/60s`) + Redis `AccountRateLimiter` | غياب `KnownProxies`/`KnownNetworks` الفعلية وEdge/WAF |
+| `POST /api/stores/{slug}/auth/confirm-email` | Redis `auth:ip:{ip}` (`AuthPermitLimit=20/60s`) + Redis `AccountRateLimiter` | غياب `KnownProxies`/`KnownNetworks` الفعلية وEdge/WAF |
+| `POST /api/stores/{slug}/auth/resend-confirmation` | Redis `auth:ip:{ip}` (`AuthPermitLimit=20/60s`) + Redis `AccountRateLimiter` + SQL `EmailCooldown` (`60s`) | غياب `KnownProxies`/`KnownNetworks` الفعلية وEdge/WAF |
+| `POST /api/stores/{slug}/auth/2fa/*` و`/api/platform/auth/2fa/*` | Redis `auth:ip:{ip}` (`AuthPermitLimit=20/60s`) + MFA Lockout `5/15m` (SQL ذري) | غياب `KnownProxies`/`KnownNetworks` الفعلية وEdge/WAF |
+| قراءة الكتالوج العامة (`Public Catalog GET`) | Redis `catalog:ip:{ip}` (`PermitLimit=120/60s`) + وضع تدهور متحكم به عند انقطاع Redis | غياب `KnownProxies`/`KnownNetworks` الفعلية وEdge/WAF وقياس الحمل |
+| بقية واجهات المتاجر والمنصة (`Store & Platform APIs`) | Redis `global:ip:{ip}` (`PermitLimit=120/60s`) | غياب حصص موزعة متخصصة لكل متجر ولكل مستخدم ولكل endpoint بحسب كلفة العملية |
 
 ---
 
@@ -69,9 +70,9 @@
 1. **Edge Protection:** CDN/WAF وحماية DDoS وضوابط IP وأتمتة على مستوى الشبكة (اختيار المزود مؤجل لحين معرفة بنية الاستضافة).
 2. **Application-Level Protection:** سياسات ASP.NET Core Rate Limiting مخصصة لكل endpoint لحماية موارد التطبيق المحلية والتزامن، **مع حظر اعتبار العدادات المحلية في الذاكرة إنفاذاً موزعاً عالمياً**.
 3. **Distributed Rate Limiting:** عدادات مشتركة عبر App Instances:
-   - **العدادات الموزعة المدعومة بـ Redis هي التوجه التنفيذي المفضل.**
-   - يُعد **API Gateway مُدار / خدمة تحديد معدل مشتركة** بديلاً معمارياً مقبولاً.
-   - يتطلب اختيار التقنية النهائي التحقق من التوافق مع الاستضافة، والتوافر، والتكلفة التشغيلية، وسلوك الفشل، و**PoC للأداء** *(لم يُختر Redis كمزود إنتاجي نهائي بعد)*.
+   - **تم اعتماد Redis في الكود كآلية Distributed Rate Limiting للتطبيق** (مفروضة خارج `Development` في `AccountRateLimitingOptionsValidator` و`GlobalLimiter`).
+   - يُعد **API Gateway مُدار / خدمة تحديد معدل مشتركة** بديلاً معمارياً مكافئاً مستقبلاً على مستوى الشبكة.
+   - **قرار تشغيلي منفصل لا يزال مفتوحاً:** اختيار مزود Redis المُدار وبنية استضافته وتكلفته ومستوى توافره في بيئة `Production` الفعلية.
 4. **Identity & Business-Level Protection:**
    - إبقاء `ASP.NET Core Identity Lockout` (`5/15m`) وعداد فشل MFA في SQL (`5/15m`) دون إضافة عدادات SQL مكررة لـ `login` أو `MFA`.
    - إضافة ضوابط مكملة للتسجيل، واستعادة كلمة المرور، وتأكيد البريد/إعادة الإرسال، وواجهات الأعمال المناسبة.
@@ -124,11 +125,13 @@
 
 ### ب. حالة التنفيذ والتحقق المتبقية (Implementation & Verification Status)
 - **منفذ في الكود (`REDIS-WP-01`):** `RedisAccountRateLimiter` (`StackExchange.Redis` `3.5.0`، سكربت Lua ذري لنافذة منزلقة مع TTL، مفاتيح `HMAC-SHA256`، `Retry-After`، فشل مغلق `503`، `AbortOnConnectFail=false` لإعادة الاتصال التلقائي)، وفرض Redis و`HmacKeyBase64` ومنع `UseRedis=false` في `Staging`/`Production`/غير `Development` عبر `AccountRateLimitingOptionsValidator`، و`RedisRateLimiterHealthCheck` ضمن `/health/ready` (`/health/live` معفى)؛ و`InMemoryAccountRateLimiter` محصور بـ `Development` (وبالاختبارات المعزولة عبر `UseInMemoryRateLimiterForTestOnly` في مشروع الاختبارات فقط).
-- **معلق للتحقق التشغيلي والقيود المتبقية:** (1) التحقق في نشر فعلي متعدد العمليات/العُقد، إذ إن اختبارات المضيفين المستقلين نُفذت داخل عملية الاختبار نفسها؛ (2) `GlobalLimiter` (`PartitionedRateLimiter`) في `ProductHostExtensions.cs` ما زال محليًا لكل عملية/Instance (`In-Memory`) ويُتابع كقرار منفصل؛ (3) ضبط `KnownProxies`/`KnownNetworks` في بيئة الاستضافة؛ (4) طبقة Edge/CDN/WAF؛ (5) اختبارات الحمل `P95`/`P99` و`GAP-018` وتدوير مفاتيح `HMAC`.
+- **معلق للتحقق التشغيلي والقيود المتبقية:** (1) التحقق في نشر فعلي متعدد العمليات/العُقد (عمليتين/حاويتين منفصلتين)، إذ إن اختبارات `LiveRedisGlobalRateLimiterTests` نُفذت داخل عملية الاختبار نفسها؛ (2) حصص موزعة متخصصة لكل متجر/مستخدم/عملية مكلفة (حاليًا التوزيع عبر Redis يشمل `auth:ip` و`catalog:ip` و`global:ip` و`AccountRateLimiter`)؛ (3) ضبط `KnownProxies`/`KnownNetworks` في بيئة الاستضافة؛ (4) طبقة Edge/CDN/WAF؛ (5) اختبارات الحمل `P95`/`P99` و`GAP-018` وتدوير مفاتيح `HMAC`.
 
 ---
 
 ## 7. سجل الإغلاق والاعتماد الرسمي — REDIS-WP-01 (Formal Closure & Approval Record)
+
+> **ملاحظة سجل تاريخي:** يعكس القسمان 7 و8 حالة الإغلاق السابقة لدمج `WP-SEC-C`. لاحقًا تم تحديث `GlobalLimiter` في `ProductHostExtensions.cs` لاستخدام `RedisHttpPartitionRateLimiter` (`auth:ip` و`catalog:ip` و`global:ip`) خارج `Development`؛ راجع المصالحة في أعلى الوثيقة والقسمَين 1 و2 للحالة الحالية.
 
 ### أ. حالة الاعتماد (Approval Status)
 - **Work Package:** `REDIS-WP-01 — Distributed Rate Limiting Enforcement & Production Readiness`
