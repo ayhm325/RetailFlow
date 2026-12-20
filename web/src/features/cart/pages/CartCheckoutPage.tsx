@@ -25,7 +25,9 @@ import {
   completeCheckoutOperation,
   getOrCreatePendingCheckoutOperation,
   getPendingCheckoutOperation,
+  isPendingCheckoutExpired,
   releaseRejectedCheckoutOperation,
+  type PendingCheckoutOperation,
 } from '../state/checkout-operation';
 import { clearGuestCart, ensureGuestCartMergeOperationIds, readGuestCart, useGuestCart } from '../state/guest-cart';
 import { GuestCartCheckoutPage } from '@/features/cart/pages/GuestCartCheckoutPage';
@@ -53,6 +55,10 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const hasSelectedModeRef = useRef(false);
+  const checkoutScopeKey = user ? `${slug.trim().toLowerCase()}:${user.userId}` : null;
+  const [, setPendingOperationRevision] = useState(0);
+  const pendingOperation = checkoutScopeKey ? getPendingCheckoutOperation(checkoutScopeKey) : null;
+  const pendingOperationExpired = pendingOperation ? isPendingCheckoutExpired(pendingOperation) : false;
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -85,9 +91,6 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
         }
         if (controller.signal.aborted) return;
         setCart(mergedCart);
-        if (mergedCart.items.length === 0 && !submittingRef.current) {
-          completeCheckoutOperation(`${slug}:${user.userId}`);
-        }
         setZones(z.zones);
         setZoneId(prev => prev || z.zones[0]?.id || '');
         if (!hasSelectedModeRef.current && (!(store?.deliveryEnabled ?? true) || z.zones.length === 0) && store?.pickupEnabled) {
@@ -178,36 +181,16 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
     }
   };
 
-  const handleCheckout = async (e: FormEvent) => {
-    e.preventDefault();
-    if (submittingRef.current || submitting || !cart || cart.items.length === 0 || hasUnavailableItems) return;
-
-    const checkoutScopeKey = `${slug}:${user.userId}`;
-    const existingPending = getPendingCheckoutOperation(checkoutScopeKey);
-
-    if (!existingPending) {
-      const phoneDigits = customerPhone.replace(/[^\p{Decimal_Number}]/gu, '');
-      if (phoneDigits.length < 7 || phoneDigits.length > 15) {
-        setPhoneError(isAr ? 'أدخل رقم هاتف صحيحاً لاستخدامه في التواصل وتتبع الطلب.' : 'Enter a valid phone number for order contact and tracking.');
-        return;
-      }
-      setPhoneError(null);
-      if (fulfillmentMode === FulfillmentMode.Delivery && (!deliveryAvailable || !zoneId || !address.trim())) {
-        const msg = isAr
-          ? 'اختر منطقة توصيل صالحة وأدخل العنوان الكامل.'
-          : 'Select an active delivery zone and enter a delivery address.';
-        setAddressError(msg);
-        return;
-      }
-      setAddressError(null);
+  const executeCheckoutOperation = async (operation: PendingCheckoutOperation) => {
+    if (!checkoutScopeKey || submittingRef.current) return;
+    if (isPendingCheckoutExpired(operation)) {
+      setError(
+        isAr
+          ? 'انتهت نافذة استعادة محاولة إتمام الطلب السابقة. يرجى التحقق من صفحة طلباتي قبل بدء طلب جديد لتجنب التكرار.'
+          : 'The recovery window for your previous checkout attempt has expired. Please check My Orders before starting a new checkout to avoid duplicate orders.'
+      );
+      return;
     }
-
-    const operation = existingPending ?? getOrCreatePendingCheckoutOperation(checkoutScopeKey, {
-      fulfillmentMode,
-      deliveryZoneId: fulfillmentMode === FulfillmentMode.Delivery ? zoneId : null,
-      deliveryAddress: fulfillmentMode === FulfillmentMode.Delivery ? address.trim() : null,
-      customerPhone: customerPhone.trim(),
-    });
 
     submittingRef.current = true;
     setSubmitting(true);
@@ -220,18 +203,58 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
         operation.idempotencyKey
       );
       completeCheckoutOperation(checkoutScopeKey);
+      setPendingOperationRevision(r => r + 1);
       notifyCartUpdated(slug);
       onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(created.id)}?confirmed=1`);
     } catch (err) {
       setError(err as ApiError);
       const released = releaseRejectedCheckoutOperation(checkoutScopeKey, err);
       if (released) {
+        setPendingOperationRevision(r => r + 1);
         setReloadTick(t => t + 1);
       }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
     }
+  };
+
+  const handleCheckout = async (e: FormEvent) => {
+    e.preventDefault();
+    if (submittingRef.current || submitting || !checkoutScopeKey) return;
+
+    const existingPending = pendingOperation ?? getPendingCheckoutOperation(checkoutScopeKey);
+    if (existingPending) {
+      setPendingOperationRevision(r => r + 1);
+      await executeCheckoutOperation(existingPending);
+      return;
+    }
+
+    if (!cart || cart.items.length === 0 || hasUnavailableItems) return;
+
+    const phoneDigits = customerPhone.replace(/[^\p{Decimal_Number}]/gu, '');
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setPhoneError(isAr ? 'أدخل رقم هاتف صحيحاً لاستخدامه في التواصل وتتبع الطلب.' : 'Enter a valid phone number for order contact and tracking.');
+      return;
+    }
+    setPhoneError(null);
+    if (fulfillmentMode === FulfillmentMode.Delivery && (!deliveryAvailable || !zoneId || !address.trim())) {
+      const msg = isAr
+        ? 'اختر منطقة توصيل صالحة وأدخل العنوان الكامل.'
+        : 'Select an active delivery zone and enter a delivery address.';
+      setAddressError(msg);
+      return;
+    }
+    setAddressError(null);
+
+    const operation = getOrCreatePendingCheckoutOperation(checkoutScopeKey, {
+      fulfillmentMode,
+      deliveryZoneId: fulfillmentMode === FulfillmentMode.Delivery ? zoneId : null,
+      deliveryAddress: fulfillmentMode === FulfillmentMode.Delivery ? address.trim() : null,
+      customerPhone: customerPhone.trim(),
+    });
+    setPendingOperationRevision(r => r + 1);
+    await executeCheckoutOperation(operation);
   };
 
   const totalUnits = cart ? cart.items.reduce((acc, i) => acc + i.quantity, 0) : 0;
@@ -267,7 +290,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
       </div>
 
       <ApiErrorBanner error={error} />
-      {error && (
+      {error && !(isEmpty && pendingOperation) && (
         <div>
           <Button
             size="sm"
@@ -304,6 +327,75 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
             <Skeleton className="h-96 w-full rounded-[var(--radius-card)]" />
           </div>
         </div>
+      ) : isEmpty && pendingOperation ? (
+        <Card className="border-warn-ink/30 bg-card" role="status" aria-live="polite">
+          <CardHeader>
+            <div className="flex items-center gap-2 text-warn-ink">
+              <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+              <CardTitle>
+                {pendingOperationExpired
+                  ? (isAr ? 'انتهت صلاحية محاولة الاستعادة السابقة' : 'Previous Recovery Window Expired')
+                  : (isAr ? 'محاولة إتمام طلب قيد الاستعادة' : 'Previous Checkout Attempt Needs Verification')}
+              </CardTitle>
+            </div>
+            <CardDescription>
+              {pendingOperationExpired
+                ? (isAr
+                    ? 'انتهت نافذة الاستعادة الآمنة لمحاولة إتمام الطلب السابقة. يرجى التحقق من صفحة طلباتي أولاً قبل تجاهل المحاولة أو بدء طلب جديد.'
+                    : 'The safe recovery window for your previous checkout attempt has expired. Please check My Orders before dismissing this attempt or starting a new order.')
+                : (isAr
+                    ? 'لم نستلم تأكيداً من الخادم لمحاولة إتمام الطلب السابقة، وتبدو سلتك فارغة الآن لأن الطلب قد يكون قد تم تسجيله بالفعل. أعد المحاولة بنفس العملية المحفوظة للتحقق واستعادة الطلب دون إنشاء طلب مكرر.'
+                    : 'Confirmation for your previous checkout attempt was not received, and your cart appears empty because the order may already have been placed. Retry the saved operation to safely recover your order without creating a duplicate.')}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-3">
+            {!pendingOperationExpired ? (
+              <Button
+                type="button"
+                disabled={submitting}
+                onClick={() => void executeCheckoutOperation(pendingOperation)}
+              >
+                {submitting
+                  ? (isAr ? 'جارٍ التحقق...' : 'Checking Order...')
+                  : (isAr ? 'إعادة المحاولة واستعادة الطلب' : 'Retry / Recover Order Status')}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submitting}
+                onClick={() => {
+                  if (!checkoutScopeKey) return;
+                  completeCheckoutOperation(checkoutScopeKey);
+                  setPendingOperationRevision(r => r + 1);
+                  setError(null);
+                }}
+              >
+                {isAr ? 'تجاهل المحاولة المنتهية' : 'Dismiss Expired Attempt'}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={submitting}
+              onClick={() => {
+                setError(null);
+                setReloadTick(t => t + 1);
+              }}
+            >
+              <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
+              {isAr ? 'تحديث السلة' : 'Refresh Cart'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={submitting}
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/orders`)}
+            >
+              {isAr ? 'عرض طلباتي' : 'View My Orders'}
+            </Button>
+          </CardContent>
+        </Card>
       ) : isEmpty ? (
         <CartEmptyState
           isAr={isAr}
@@ -370,6 +462,37 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
           </section>
 
           <section aria-label={step === 'cart' ? (isAr ? 'ملخص السلة' : 'Cart summary') : (isAr ? 'نموذج إتمام الطلب' : 'Checkout form')} className="rf-checkout-panel-shell lg:col-span-5">
+            {pendingOperation && (
+              <div role="status" aria-live="polite" className="mb-3 flex flex-wrap items-start justify-between gap-2.5 rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-4 py-3 text-sm text-warn-ink">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {pendingOperationExpired
+                      ? (isAr
+                          ? 'انتهت نافذة الاستعادة الآمنة للمحاولة السابقة. يرجى مراجعة صفحة طلباتي قبل تجاهل المحاولة أو بدء طلب جديد.'
+                          : 'The safe recovery window for the previous attempt has expired. Please check My Orders before dismissing it or starting a new order.')
+                      : (isAr
+                          ? 'نتيجة المحاولة السابقة غير مؤكدة. سيتم إعادة إرسال نفس تفاصيل الطلب المحفوظة عند الضغط على زر التأكيد لمنع تكرار الطلب.'
+                          : 'The outcome of your previous checkout attempt is unconfirmed. Submitting again will replay the exact saved request to prevent duplicate orders.')}
+                  </span>
+                </div>
+                {pendingOperationExpired && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      if (!checkoutScopeKey) return;
+                      completeCheckoutOperation(checkoutScopeKey);
+                      setPendingOperationRevision(r => r + 1);
+                      setError(null);
+                    }}
+                  >
+                    {isAr ? 'تجاهل المحاولة المنتهية' : 'Dismiss Expired Attempt'}
+                  </Button>
+                )}
+              </div>
+            )}
             {step === 'checkout' ? (
               <CheckoutPanel cart={cart} store={store} zones={zones} fulfillmentMode={fulfillmentMode} onFulfillmentModeChange={mode => { hasSelectedModeRef.current = true; setFulfillmentMode(mode); setAddressError(null); }} zoneId={zoneId} onZoneIdChange={setZoneId} address={address} onAddressChange={val => { setAddress(val); if (addressError && val.trim()) setAddressError(null); }} addressError={addressError} customerPhone={customerPhone} onCustomerPhoneChange={val => { setCustomerPhone(val); if (phoneError && val.replace(/[^\p{Decimal_Number}]/gu, '').length >= 7) setPhoneError(null); }} phoneError={phoneError} submitting={submitting} hasUnavailableItems={hasUnavailableItems} isAr={isAr} locale={locale} onSubmit={handleCheckout} />
             ) : (

@@ -1,5 +1,13 @@
 import { ApiError } from '@/api/client';
-import type { FulfillmentMode } from '@/api/contracts';
+import { FulfillmentMode } from '@/api/contracts';
+
+/**
+ * Conservative client-side safety window kept strictly below the backend's
+ * 24-hour CheckoutRequest.DefaultRetentionDuration so an expired key is never
+ * silently replayed in a way that could create a duplicate order.
+ */
+export const MAX_PENDING_CHECKOUT_AGE_MS = 23 * 60 * 60 * 1000;
+const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 
 export interface CheckoutPayload {
   fulfillmentMode: FulfillmentMode;
@@ -11,10 +19,54 @@ export interface CheckoutPayload {
 export interface PendingCheckoutOperation {
   readonly idempotencyKey: string;
   readonly payload: CheckoutPayload;
+  readonly createdAtUtc: string;
 }
 
 const pendingCheckoutOperations = new Map<string, PendingCheckoutOperation>();
 const storageKey = (scopeKey: string) => `retailflow.checkout-operation.v1:${scopeKey}`;
+
+function isValidFulfillmentMode(value: unknown): value is FulfillmentMode {
+  return value === FulfillmentMode.Delivery || value === FulfillmentMode.Pickup;
+}
+
+function isOptionalNullableString(value: unknown): value is string | null | undefined {
+  return value === undefined || value === null || typeof value === 'string';
+}
+
+function isValidPendingCheckoutOperation(value: unknown): value is PendingCheckoutOperation {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<PendingCheckoutOperation>;
+  if (
+    typeof candidate.idempotencyKey !== 'string' ||
+    candidate.idempotencyKey.trim().length === 0 ||
+    candidate.idempotencyKey.trim().length > MAX_IDEMPOTENCY_KEY_LENGTH
+  ) {
+    return false;
+  }
+  if (!candidate.payload || typeof candidate.payload !== 'object') return false;
+  const payload = candidate.payload as unknown as Record<string, unknown>;
+  if (!isValidFulfillmentMode(payload.fulfillmentMode)) return false;
+  if (
+    !isOptionalNullableString(payload.deliveryZoneId) ||
+    !isOptionalNullableString(payload.deliveryAddress) ||
+    !isOptionalNullableString(payload.customerPhone)
+  ) {
+    return false;
+  }
+  if (typeof candidate.createdAtUtc !== 'string' || Number.isNaN(Date.parse(candidate.createdAtUtc))) {
+    return false;
+  }
+  return true;
+}
+
+export function isPendingCheckoutExpired(
+  operation: PendingCheckoutOperation,
+  nowMs: number = Date.now()
+): boolean {
+  const createdMs = Date.parse(operation.createdAtUtc);
+  if (Number.isNaN(createdMs)) return true;
+  return nowMs - createdMs >= MAX_PENDING_CHECKOUT_AGE_MS;
+}
 
 export function getPendingCheckoutOperation(scopeKey: string): PendingCheckoutOperation | null {
   const cached = pendingCheckoutOperations.get(scopeKey);
@@ -23,17 +75,22 @@ export function getPendingCheckoutOperation(scopeKey: string): PendingCheckoutOp
   try {
     const raw = sessionStorage.getItem(storageKey(scopeKey));
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as PendingCheckoutOperation;
-    if (
-      parsed &&
-      typeof parsed.idempotencyKey === 'string' &&
-      parsed.idempotencyKey.trim().length > 0 &&
-      parsed.payload &&
-      typeof parsed.payload === 'object'
-    ) {
-      pendingCheckoutOperations.set(scopeKey, parsed);
-      return parsed;
+    const parsed: unknown = JSON.parse(raw);
+    if (isValidPendingCheckoutOperation(parsed)) {
+      const normalized: PendingCheckoutOperation = {
+        idempotencyKey: parsed.idempotencyKey.trim(),
+        payload: {
+          fulfillmentMode: parsed.payload.fulfillmentMode,
+          deliveryZoneId: parsed.payload.deliveryZoneId ?? null,
+          deliveryAddress: parsed.payload.deliveryAddress ?? null,
+          customerPhone: parsed.payload.customerPhone ?? null,
+        },
+        createdAtUtc: parsed.createdAtUtc,
+      };
+      pendingCheckoutOperations.set(scopeKey, normalized);
+      return normalized;
     }
+    sessionStorage.removeItem(storageKey(scopeKey));
   } catch {
     /* sessionStorage may be unavailable or corrupted */
   }
@@ -53,6 +110,7 @@ export function getOrCreatePendingCheckoutOperation(
   const operation: PendingCheckoutOperation = {
     idempotencyKey: crypto.randomUUID(),
     payload: { ...payload },
+    createdAtUtc: new Date().toISOString(),
   };
   pendingCheckoutOperations.set(scopeKey, operation);
   try {
@@ -79,7 +137,14 @@ export function isAmbiguousCheckoutError(error: unknown): boolean {
   if (error.code === 'checkout_concurrent_in_flight') {
     return true;
   }
-  return error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
+  return (
+    error.status === 0 ||
+    error.status === 401 ||
+    error.status === 403 ||
+    error.status === 408 ||
+    error.status === 429 ||
+    error.status >= 500
+  );
 }
 
 export function releaseRejectedCheckoutOperation(scopeKey: string, error: unknown): boolean {
