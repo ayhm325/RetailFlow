@@ -91,12 +91,13 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
         using var clientB = factoryB.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
         // Non-auth, non-public-catalog API routes hit BuildRateLimitPartitionKey -> global:ip:unknown.
+        // Unauthenticated requests must pass GlobalLimiter and reach Authorization (401 Unauthorized).
         using (var r1 = await clientA.GetAsync("/api/platform/stores"))
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, r1.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, r1.StatusCode);
         using (var r2 = await clientB.GetAsync("/api/platform/overview"))
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, r2.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, r2.StatusCode);
         using (var r3 = await clientA.GetAsync("/api/platform/stores"))
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, r3.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, r3.StatusCode);
 
         // 4th request on instance B must hit 429 because the global:ip partition is shared in Redis.
         using var throttled = await clientB.GetAsync("/api/platform/overview");
