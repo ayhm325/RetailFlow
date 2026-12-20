@@ -607,6 +607,37 @@ jobs:
         working-directory: web
         run: npx playwright test --shard=${{ matrix.shard }}/3
 
+      - name: Collect sanitized Product Host runtime diagnostics
+        if: always()
+        run: |
+          if [ -f /tmp/retailflow-e2e-host.log ]; then
+            python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          source = Path("/tmp/retailflow-e2e-host.log")
+          target = Path("web/test-results/product-host-runtime.log")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          content = source.read_text(encoding="utf-8", errors="replace")
+          secret_names = (
+              "RETAILFLOW_E2E_SQL_CONNECTION",
+              "E2E_REDIS_CONNECTION_STRING",
+              "RETAILFLOW_TEST_REDIS_CONNECTION",
+              "E2E_CERT_PASSWORD",
+              "E2E_CUSTOMER_PASSWORD",
+              "E2E_MERCHANT_PASSWORD",
+              "E2E_EMAIL_COOLDOWN_KEY",
+              "E2E_RATE_LIMIT_HMAC_KEY",
+              "E2E_MERCHANT_TOTP_SECRET",
+          )
+          for name in secret_names:
+              value = os.environ.get(name)
+              if value:
+                  content = content.replace(value, "[REDACTED]")
+          target.write_text(content, encoding="utf-8")
+          PY
+          fi
+
       - name: Upload Playwright report and traces
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -43,7 +43,7 @@ public sealed class DataProtectionPreviousCertificateOptions
     public string? CertificateThumbprint { get; set; }
 }
 
-internal static class DataProtectionSetup
+public static class DataProtectionSetup
 {
     public static IServiceCollection AddRetailFlowDataProtection(
         this IServiceCollection services,

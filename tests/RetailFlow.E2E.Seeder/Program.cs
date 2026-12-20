@@ -3,7 +3,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using System.Security.Cryptography.X509Certificates;
+using Microsoft.Extensions.Hosting;
+using RetailFlow.Api.Hosting;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Fulfillment;
 using RetailFlow.Domain.Identity;
@@ -34,22 +35,6 @@ var merchantTotpSecret = ValidateTotpSecret(RequireEnv("E2E_MERCHANT_TOTP_SECRET
 
 var dataProtectionCertificatePath = RequireEnv("DataProtection__CertificatePath");
 var dataProtectionCertificatePassword = RequireEnv("DataProtection__CertificatePassword");
-using var dataProtectionCertificate = X509CertificateLoader.LoadPkcs12FromFile(
-    dataProtectionCertificatePath,
-    dataProtectionCertificatePassword,
-    X509KeyStorageFlags.EphemeralKeySet);
-if (!dataProtectionCertificate.HasPrivateKey)
-{
-    throw new InvalidOperationException("The E2E Data Protection certificate must contain its private key.");
-}
-
-var certificateNotBefore = new DateTimeOffset(dataProtectionCertificate.NotBefore.ToUniversalTime(), TimeSpan.Zero);
-var certificateNotAfter = new DateTimeOffset(dataProtectionCertificate.NotAfter.ToUniversalTime(), TimeSpan.Zero);
-if (DateTimeOffset.UtcNow < certificateNotBefore || DateTimeOffset.UtcNow > certificateNotAfter)
-{
-    throw new InvalidOperationException("The E2E Data Protection certificate is outside its validity window.");
-}
-
 var config = new ConfigurationBuilder()
     .AddInMemoryCollection(new Dictionary<string, string?>
     {
@@ -57,24 +42,44 @@ var config = new ConfigurationBuilder()
         ["ConnectionStrings:RetailFlow"] = validatedConn,
         ["Email:RequireConfiguredInProduction"] = "false",
         ["RateLimiting:UseRedis"] = "false",
-        ["BreachedPassword:Enabled"] = "false"
+        ["BreachedPassword:Enabled"] = "false",
+        ["DataProtection:CertificatePath"] = dataProtectionCertificatePath,
+        ["DataProtection:CertificatePassword"] = dataProtectionCertificatePassword
     })
     .Build();
 
-var services = new ServiceCollection();
-services.AddLogging();
-services.AddSingleton<IConfiguration>(config);
-services.AddDataProtection()
-    .SetApplicationName("RetailFlow")
-    .PersistKeysToDbContext<RetailFlowDbContext>()
-    .ProtectKeysWithCertificate(dataProtectionCertificate);
-services.AddRetailFlowInfrastructure(config, isDevelopment: true);
+// Persist a probe with the E2E Seeder's Data Protection registration, then prove that
+// a fresh Product Host service provider can decrypt it from the SQL-backed key ring.
+const dataProtectionProbePurpose = "RetailFlow.E2E.SeederToProductHostCompatibility.v1";
+var dataProtectionProbe = Guid.NewGuid().ToString("N");
+string protectedDataProtectionProbe;
 
-await using var provider = services.BuildServiceProvider();
+await using (var seederProvider = BuildE2EServiceProvider(config, useProductHostComposition: false))
+{
+    await using var seederScope = seederProvider.CreateAsyncScope();
+    var seederDb = seederScope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+    await seederDb.Database.MigrateAsync();
+
+    var seederDataProtection = seederScope.ServiceProvider
+        .GetRequiredService<IDataProtectionProvider>()
+        .CreateProtector(dataProtectionProbePurpose);
+    protectedDataProtectionProbe = seederDataProtection.Protect(dataProtectionProbe);
+}
+
+await using var provider = BuildE2EServiceProvider(config, useProductHostComposition: true);
+var productHostDataProtection = provider.GetRequiredService<IDataProtectionProvider>()
+    .CreateProtector(dataProtectionProbePurpose);
+var unprotectedProbe = productHostDataProtection.Unprotect(protectedDataProtectionProbe);
+if (!string.Equals(unprotectedProbe, dataProtectionProbe, StringComparison.Ordinal))
+{
+    throw new InvalidOperationException(
+        "Product Host Data Protection could not round-trip a key persisted by the E2E Seeder registration.");
+}
+
+Console.WriteLine("E2E Data Protection Seeder-to-Product-Host compatibility check passed.");
+
 await using var scope = provider.CreateAsyncScope();
-
 var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
-await db.Database.MigrateAsync();
 
 var now = DateTimeOffset.UtcNow;
 var currency = await db.Currencies.FirstAsync(c => c.Code == "JOD");
@@ -148,6 +153,38 @@ await ConfigureMerchantMfaAsync(userManager, db, merchantUser, merchantTotpSecre
 
 Console.WriteLine($"E2E seed completed for stores '{storeSlug}' and '{storeBSlug}'.");
 return 0;
+
+static ServiceProvider BuildE2EServiceProvider(
+    IConfiguration configuration,
+    bool useProductHostComposition)
+{
+    var hostBuilder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+    {
+        EnvironmentName = Environments.Production
+    });
+    hostBuilder.Configuration.AddConfiguration(configuration);
+
+    if (useProductHostComposition)
+    {
+        hostBuilder.Services.AddProductHostInfrastructure(
+            hostBuilder.Configuration,
+            hostBuilder.Environment);
+    }
+    else
+    {
+        hostBuilder.Services.AddRetailFlowDataProtection(
+            hostBuilder.Configuration,
+            hostBuilder.Environment);
+    }
+
+    // The seeder only needs SQL/Identity services; keep its infrastructure dependencies isolated.
+    hostBuilder.Services.AddRetailFlowInfrastructure(
+        hostBuilder.Configuration,
+        isDevelopment: true);
+
+    return hostBuilder.Services.BuildServiceProvider(
+        new ServiceProviderOptions { ValidateScopes = true });
+}
 
 static string RequireEnv(string name)
 {
