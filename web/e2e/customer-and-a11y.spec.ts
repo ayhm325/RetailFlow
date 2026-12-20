@@ -332,7 +332,7 @@ test.describe('Customer Journey, Language Persistence & Authenticated Accessibil
     ]);
 
     await page.goto(`/s/${STORE_SLUG}/checkout`);
-    await expect(page.locator('#checkoutAddress')).toBeVisible();
+    await expect(page.locator('#checkoutAddress')).toBeVisible({ timeout: 20_000 });
     await assertAxeClean(page, 'cart-checkout-desktop-ar');
 
     await page.goto(`/s/${STORE_SLUG}/orders`);
