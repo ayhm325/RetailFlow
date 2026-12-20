@@ -609,6 +609,7 @@ jobs:
 
       - name: Collect sanitized Product Host runtime diagnostics
         if: always()
+        working-directory: web
         run: |
           if [ -f /tmp/retailflow-e2e-host.log ]; then
             python3 - <<'PY'
