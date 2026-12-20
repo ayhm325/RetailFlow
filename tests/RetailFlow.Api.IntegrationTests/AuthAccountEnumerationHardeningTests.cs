@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 using RetailFlow.Application.Identity;
@@ -31,6 +32,15 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Currency Jod = Currency.Create("JOD", "400", 3);
+
+    private sealed class NotCompromisedPasswordChecker : ICompromisedPasswordChecker
+    {
+        public Task<CompromisedPasswordCheckOutcome> CheckAsync(
+            string normalizedPassword,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(CompromisedPasswordCheckOutcome.NotCompromised);
+    }
+
 
     private readonly CatalogSqlTestFixture _fixture;
 
@@ -62,6 +72,13 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                builder.ConfigureServices(services =>
+                {
+                    // This suite verifies account enumeration and MFA behavior, not the external HIBP contract.
+                    // Keep it deterministic; HIBP availability/failure behavior is covered by D02HibpEndToEndTests.
+                    services.RemoveAll<ICompromisedPasswordChecker>();
+                    services.AddSingleton<ICompromisedPasswordChecker, NotCompromisedPasswordChecker>();
+                });
             });
     }
 
