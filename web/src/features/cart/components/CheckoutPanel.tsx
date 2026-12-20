@@ -38,6 +38,7 @@ interface CheckoutPanelProps {
   phoneError: string | null;
   submitting: boolean;
   locked?: boolean;
+  submitDisabled?: boolean;
   hasUnavailableItems: boolean;
   isAr: boolean;
   locale: string;
@@ -60,6 +61,7 @@ export function CheckoutPanel({
   phoneError,
   submitting,
   locked = false,
+  submitDisabled = false,
   hasUnavailableItems,
   isAr,
   locale,
@@ -359,6 +361,7 @@ export function CheckoutPanel({
             className="w-full"
             disabled={
               submitting ||
+              submitDisabled ||
               (!locked && (
                 !cart ||
                 cart.items.length === 0 ||

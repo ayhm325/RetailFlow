@@ -99,7 +99,7 @@ test('WP-01C: recovers pending checkout from browser sessionStorage after real p
     const response = await route.fetch();
     const html = await response.text();
     if (html.includes('name="csp-nonce"')) {
-      return route.fulfill({ response, body: html });
+      return route.continue();
     }
     const withNonce = html.replace(
       '</head>',

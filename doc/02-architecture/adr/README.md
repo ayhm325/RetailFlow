@@ -23,6 +23,7 @@
 | [ADR-011 (Brevo Webhook)](./ADR-011-Brevo-Transactional-Email-and-Suppression-Webhook.md) | Brevo transactional email & suppression webhook | Proposed — owner review required *(رقم مكرر)* |
 | [ADR-012](./ADR-012-API-Versioning-and-OpenAPI-Contract-Gate.md) | API versioning & OpenAPI contract gate | Proposed — contract gate tests implemented |
 | [ADR-013](./ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md) | Per-item stock count lock and observation | Implemented & verified in `StockCountService` |
+| [ADR-014](./ADR-014-Permanent-Completed-Checkout-Idempotency.md) | Permanent completed checkout idempotency | **Accepted — Owner-Directed Decision (2026-12-20); partially supersedes `AUD-004`/`ADR-005` completed-key reclaim** |
 | [ADR-FE-001](./ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md) | React application boundary and same-origin hosting | **Accepted — Owner Approved (2026-12-13); WP-HOST-01 implementation verified by post-sync CI and uploaded publish artifact** |
 | [ADR-FE-002](./ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md) | API contract ownership and TypeScript generation | Proposed — owner review required |
 | [ADR-FE-003](./ADR-FE-003-Browser-Session-and-CSRF-Integration.md) | Browser session and CSRF integration | Proposed — owner review required |

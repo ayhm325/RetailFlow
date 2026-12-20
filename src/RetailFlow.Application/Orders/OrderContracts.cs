@@ -51,7 +51,8 @@ public enum CheckoutResolutionStatus
     Completed = 1,
     InProgress = 2,
     DefinitivelyNotCommitted = 3,
-    Unresolved = 4
+    Unresolved = 4,
+    SafeToRetrySameOperation = 5
 }
 
 public sealed record ResolveCheckoutCommand(string IdempotencyKey);

@@ -167,6 +167,92 @@ public sealed class DurableCheckoutResolutionTests : IClassFixture<CatalogSqlTes
         }
     }
 
+    [Fact]
+    public async Task ResolveCheckoutAsync_DistinguishesExpiredInProgressLease_AndNeverReclaimsLegacyCompletedRow()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 20, 14, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Resolve Shop", $"res-{suffix}", StoreType.Physical, StoreStatus.Active, now);
+        var customerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var staleKey = $"stale-{suffix}";
+        var legacyCompletedKey = $"legacy-{suffix}";
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", false, true);
+            var category = Category.Create(Guid.NewGuid(), store.Id, "Cat", $"res-cat-{suffix}", true, 1);
+            var product = Product.Create(productId, store.Id, category.Id, "Resolve Item", 10m, settings, Jod, ProductStatus.Published, now, sku: $"RES-{suffix}");
+            var cart = Cart.Create(Guid.NewGuid(), store.Id, customerId, now);
+            var cartItem = CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, productId, 1);
+
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.Add(category);
+            db.Products.Add(product);
+            db.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), store.Id, productId, 10, 0));
+            db.Carts.Add(cart);
+            db.CartItems.Add(cartItem);
+            await db.SaveChangesAsync();
+        }
+
+        var scopeFactory = CreateScopeFactory();
+        try
+        {
+            // Seed an expired InProgress claim (no Order committed)
+            var staleClaim = CheckoutRequest.Claim(Guid.NewGuid(), store.Id, customerId, staleKey, new string('B', 64), now.AddMinutes(-5));
+            await using (var db = _fixture.CreateDbContext())
+            {
+                db.CheckoutRequests.Add(staleClaim);
+                await db.SaveChangesAsync();
+            }
+
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now));
+                var resolved = await svc.ResolveCheckoutAsync(store.Id, customerId, staleKey, CancellationToken.None);
+                Assert.Equal(CheckoutResolutionStatus.SafeToRetrySameOperation, resolved.Status);
+                Assert.Null(resolved.Order);
+            }
+
+            // Create a real Order, then simulate a legacy row where Order.CheckoutIdempotencyKey is NULL
+            // and CheckoutRequest is Completed + expired -> must NEVER be reclaimed!
+            var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null, "0791234567");
+            Guid legacyOrderId;
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now));
+                var created = await svc.CheckoutAsync(store.Id, customerId, legacyCompletedKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Created, created.Status);
+                legacyOrderId = created.Order!.Id;
+
+                // Clear Order.CheckoutIdempotencyKey to simulate an un-backfilled legacy row, and expire CheckoutRequest
+                await db.Orders
+                    .Where(o => o.Id == legacyOrderId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.CheckoutIdempotencyKey, (string?)null)
+                        .SetProperty(o => o.CheckoutRequestHash, (string?)null));
+                await db.CheckoutRequests
+                    .Where(r => r.StoreId == store.Id && r.IdempotencyKey == legacyCompletedKey)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.ExpiresAtUtc, now.AddMinutes(-1)));
+            }
+
+            // Even after expiry, CheckoutAsync must NOT reclaim the completed CheckoutRequest!
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now.AddHours(25)));
+                var replayed = await svc.CheckoutAsync(store.Id, customerId, legacyCompletedKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Replayed, replayed.Status);
+                Assert.Equal(legacyOrderId, replayed.Order!.Id);
+                Assert.Equal(1, await db.Orders.CountAsync(o => o.StoreId == store.Id));
+            }
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync([store.Id]);
+        }
+    }
+
     private IServiceScopeFactory CreateScopeFactory()
     {
         var services = new ServiceCollection();

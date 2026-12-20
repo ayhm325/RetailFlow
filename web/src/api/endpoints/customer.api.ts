@@ -55,7 +55,7 @@ export const customerApi = {
 
   resolveCheckout: (slug: string, idempotencyKey: string) =>
     apiRequest<{
-      status: 1 | 2 | 3 | 4;
+      status: 1 | 2 | 3 | 4 | 5;
       order?: OrderDto | null;
       detail?: string | null;
     }>(`/api/stores/${enc(slug)}/checkout/resolve`, {

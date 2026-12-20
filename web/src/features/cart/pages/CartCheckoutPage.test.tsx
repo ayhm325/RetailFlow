@@ -939,4 +939,78 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Re-check Storage' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Clear Cart' })).not.toBeDisabled());
   });
+
+  it('WP-01H: SafeToRetrySameOperation (status 5) unlocks exact replay of expired operation with original key and payload', async () => {
+    sessionStorage.clear();
+    const expiredKey = 'expired-safe-retry-key';
+    const savedPayload = {
+      fulfillmentMode: FulfillmentMode.Delivery,
+      deliveryZoneId: 'z1',
+      deliveryAddress: 'Rainbow St 44',
+      customerPhone: '0791234567',
+    };
+    sessionStorage.setItem(
+      'retailflow.checkout-operation.v1:cedar:cust-1',
+      JSON.stringify({
+        idempotencyKey: expiredKey,
+        payload: savedPayload,
+        createdAtUtc: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+      })
+    );
+
+    const onNavigate = vi.fn();
+    const checkoutCalls: Array<{ key: string | null; body: unknown }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/cart') return jsonRes(baseCart);
+      if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [{ id: 'z1', name: 'Abdoun', flatFee: 2.0 }] });
+      if (url === '/api/stores/cedar/checkout/resolve' && init?.method === 'POST') {
+        return jsonRes({ status: 5, order: null, detail: 'Lease expired safely.' });
+      }
+      if (url === '/api/stores/cedar/checkout' && init?.method === 'POST') {
+        const headers = new Headers(init?.headers);
+        checkoutCalls.push({ key: headers.get('Idempotency-Key'), body: JSON.parse(String(init?.body)) });
+        return jsonRes({
+          id: 'ord-safe-retry-1',
+          storeId: 'store-1',
+          customerId: 'cust-1',
+          orderNumber: 'ORD-SR1',
+          fulfillmentMode: FulfillmentMode.Delivery,
+          orderStatus: 1,
+          fulfillmentStatus: 1,
+          paymentStatus: 1,
+          currencyCode: 'JOD',
+          subtotal: 20,
+          deliveryFee: 2,
+          total: 22,
+          createdAtUtc: new Date().toISOString(),
+          reservationExpiresAtUtc: new Date().toISOString(),
+          items: [],
+        }, 201);
+      }
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={onNavigate} step="checkout" />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check Order Status on Server' })).toBeInTheDocument());
+    // Before server verification, main submit button is disabled for expired operation
+    expect(screen.getByRole('button', { name: 'Place Order (COD)' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check Order Status on Server' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry Saved Operation' })).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry Saved Operation' }));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/s/cedar/orders/ord-safe-retry-1?confirmed=1'));
+
+    expect(checkoutCalls).toHaveLength(1);
+    expect(checkoutCalls[0].key).toBe(expiredKey);
+    expect(checkoutCalls[0].body).toEqual(savedPayload);
+    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).toBeNull();
+  });
 });

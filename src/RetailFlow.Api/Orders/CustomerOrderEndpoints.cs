@@ -333,7 +333,6 @@ public static class CustomerOrderEndpoints
             return TypedResults.Ok(resolved);
         })
         .WithName("ResolveCustomerCheckout")
-        .Produces<CheckoutResolutionResult>(StatusCodes.Status200OK)
         .ProducesValidationProblem(StatusCodes.Status400BadRequest);
 
         group.MapGet("/orders", async Task<IResult> (

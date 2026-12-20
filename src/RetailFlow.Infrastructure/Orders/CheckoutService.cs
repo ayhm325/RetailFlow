@@ -713,6 +713,14 @@ public sealed class CheckoutService : ICheckoutService
                 "The checkout operation is still in progress.");
         }
 
+        if (request.Status == CheckoutRequestStatus.InProgress && request.LeaseExpiresAtUtc <= now && !request.OrderId.HasValue)
+        {
+            return new CheckoutResolutionResult(
+                CheckoutResolutionStatus.SafeToRetrySameOperation,
+                null,
+                "The previous checkout attempt's lease expired without a committed order. It is safe to retry the exact same operation.");
+        }
+
         if (request.Status == CheckoutRequestStatus.Failed && !request.OrderId.HasValue && request.ExpiresAtUtc > now)
         {
             return new CheckoutResolutionResult(
@@ -845,8 +853,10 @@ public sealed class CheckoutService : ICheckoutService
                     return (null, new CheckoutResult(CheckoutOutcomeStatus.ConcurrentInFlight, null, "Duplicate checkout in flight."));
                 }
 
-                // Expired Retention with no active Lease -> Atomic Reclaim as a new logical generation
-                if (existing.ExpiresAtUtc <= now &&
+                // Expired Retention for non-completed rows with no active Lease -> Atomic Reclaim as a new logical generation.
+                // Per ADR-014, Completed rows MUST NEVER be reclaimed even after transient retention expires.
+                if (existing.Status != CheckoutRequestStatus.Completed &&
+                    existing.ExpiresAtUtc <= now &&
                     (existing.Status != CheckoutRequestStatus.InProgress || existing.LeaseExpiresAtUtc <= now))
                 {
                     var newLease = now.Add(CheckoutRequest.DefaultLeaseDuration);
@@ -856,6 +866,7 @@ public sealed class CheckoutService : ICheckoutService
                         .Where(r =>
                             r.Id == existing.Id &&
                             r.ClaimToken == existing.ClaimToken &&
+                            r.Status != CheckoutRequestStatus.Completed &&
                             r.ExpiresAtUtc <= now &&
                             (r.Status != CheckoutRequestStatus.InProgress || r.LeaseExpiresAtUtc <= now))
                         .ExecuteUpdateAsync(
