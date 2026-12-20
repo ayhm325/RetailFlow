@@ -17,6 +17,7 @@ import {
   Truck,
   XCircle,
 } from 'lucide-react';
+import { useCompactViewport } from '@/lib/use-compact-viewport';
 import { useDocumentMeta } from '@/lib/document-meta';
 import type { ApiError } from '@/api/client';
 import type {
@@ -223,6 +224,7 @@ export function ProductDetailsPage({
     return () => controller.abort();
   }, [slug, detail]);
 
+  const isCompactViewport = useCompactViewport();
   useDocumentMeta({
     title: detail ? `${detail.name} | ${store?.storeName ?? 'Store'}` : undefined,
     description: detail?.description
@@ -605,25 +607,27 @@ export function ProductDetailsPage({
             </CardContent>
           </Card>
 
-          <div
-            className="rf-product-sticky-cta"
-            role="region"
-            aria-label={isAr ? 'إضافة سريعة للسلة' : 'Quick add to cart'}
-          >
-            <div className="rf-product-sticky-cta__price">
-              <strong>{formatMoneyAmount(effectivePrice, locale, detail.currencyCode)}</strong>
-              <bdi dir="ltr">{detail.currencyCode}</bdi>
-            </div>
-            <Button
-              type="button"
-              className="h-11 flex-1 gap-2 text-sm font-bold"
-              disabled={!canAddToCart || Boolean(addingProductId)}
-              onClick={() => void addToCart(detail.id, selectedQuantity)}
+          {isCompactViewport && (
+            <div
+              className="rf-product-sticky-cta"
+              role="region"
+              aria-label={isAr ? 'إضافة سريعة للسلة' : 'Quick add to cart'}
             >
-              <ShoppingBag className="size-4" aria-hidden="true" />
-              {addingProductId === detail.id ? (isAr ? 'جارٍ الإضافة...' : 'Adding...') : (isAr ? 'أضف إلى السلة' : 'Add to cart')}
-            </Button>
-          </div>
+              <div className="rf-product-sticky-cta__price">
+                <strong>{formatMoneyAmount(effectivePrice, locale, detail.currencyCode)}</strong>
+                <bdi dir="ltr">{detail.currencyCode}</bdi>
+              </div>
+              <Button
+                type="button"
+                className="h-11 flex-1 gap-2 text-sm font-bold"
+                disabled={!canAddToCart || Boolean(addingProductId)}
+                onClick={() => void addToCart(detail.id, selectedQuantity)}
+              >
+                <ShoppingBag className="size-4" aria-hidden="true" />
+                {addingProductId === detail.id ? (isAr ? 'جارٍ الإضافة...' : 'Adding...') : (isAr ? 'أضف إلى السلة' : 'Add to cart')}
+              </Button>
+            </div>
+          )}
         </>
       ) : error ? (
         <Card>
