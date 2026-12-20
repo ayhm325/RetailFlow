@@ -19,12 +19,14 @@ Group: `/api/stores/{slug}`، يحل `{slug}` إلى متجر `Active` عبر `S
 |---|---|---|---|
 | GET | `/api/stores/{slug}` | هوية المتجر العامة وbranding وخيارات التوصيل/الاستلام | `200 OK` (`PublicStoreIdentityDto`) / `404` |
 | GET | `/api/stores/{slug}/delivery-zones` | مناطق التوصيل المفعّلة | `200 OK` (`PublicDeliveryZonesResponse`) / `404` |
-| GET | `/api/stores/{slug}/catalog/categories` | الفئات النشطة مع Parent/Child وحقول العرض ثنائية اللغة (`nameAr`, `iconKey`) | `200 OK` (`CatalogCategoriesResponse`) |
+| GET | `/api/stores/{slug}/catalog/categories` | الفئات النشطة مع Parent/Child وحقول العرض ثنائية اللغة وصورة منتج ممثلة (`nameAr`, `iconKey`, `featuredProductImageUrl`) | `200 OK` (`CatalogCategoriesResponse`) |
 | GET | `/api/stores/{slug}/catalog/brands` | العلامات التجارية النشطة في المتجر | `200 OK` (`IReadOnlyList<StoreBrandDto>`) |
 | GET | `/api/stores/{slug}/catalog/filters` | واجهات التصفية (facets) حسب الفئة الاختيارية | `200 OK` (`CatalogFilterFacetsDto`) |
 | GET | `/api/stores/{slug}/catalog/products` | قائمة المنتجات المنشورة مع ترقيم الصفحات | `200 OK` (`CatalogProductsResponse`) / `400` |
 | GET | `/api/stores/{slug}/catalog/products/{productId:guid}` | تفاصيل منتج `Published` | `200 OK` (`CatalogProductDetailsDto`) / `404` |
 | POST | `/api/stores/{slug}/orders/track` | تتبع طلب عام برقم الطلب ورقم الهاتف (`IAccountRateLimiter` `order_tracking`) | `200 OK` (`PublicOrderTrackingDto`) / `400` / `404` |
+
+Each `CatalogCategoryDto` can include `imageUrl` (merchant-supplied category artwork) and `featuredProductImageUrl` (a deterministic representative image from a published product in that category). For root categories, the representative image may come from a visible descendant category. This lets storefront category tiles render without issuing one product-list request per category.
 
 `GET products` query parameters: `page` (default `1`), `pageSize` (default `20`, max `50`), `search` (max `100` chars), `categoryId`, `categorySlug`, `sort` (`newest|price_asc|price_desc|name_asc|name_desc`).
 

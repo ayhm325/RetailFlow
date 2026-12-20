@@ -19,6 +19,7 @@ interface InFlightRequest<T> {
 
 const inFlightCategories = new Map<string, InFlightRequest<CatalogCategoriesResponse>>();
 const inFlightBrands = new Map<string, InFlightRequest<StoreBrandDto[]>>();
+const inFlightProducts = new Map<string, InFlightRequest<CatalogProductsResponse>>();
 
 function getOrCreateInFlightRequest<T>(
   requests: Map<string, InFlightRequest<T>>,
@@ -67,8 +68,14 @@ function coalesceInFlightRequest<T>(
       sharedRequest.subscribers -= 1;
 
       if (sharedRequest.subscribers === 0 && requests.get(cacheKey) === sharedRequest) {
-        requests.delete(cacheKey);
-        sharedRequest.controller.abort();
+        // StrictMode may immediately re-run an Effect after cleanup. Defer
+        // transport cancellation so the replacement subscriber can rejoin.
+        queueMicrotask(() => {
+          if (sharedRequest.subscribers === 0 && requests.get(cacheKey) === sharedRequest) {
+            requests.delete(cacheKey);
+            sharedRequest.controller.abort();
+          }
+        });
       }
     };
 
@@ -164,9 +171,13 @@ export const storePublicApi = {
     if (params.onSale !== undefined) query.set('onSale', String(params.onSale));
     if (params.featuredOnly !== undefined) query.set('featuredOnly', String(params.featuredOnly));
     const qs = query.toString();
-    return apiRequest<CatalogProductsResponse>(
-      `/api/stores/${enc(slug)}/catalog/products${qs ? `?${qs}` : ''}`,
-      { signal }
+    const normalizedSlug = storeRequestKey(slug);
+    const path = `/api/stores/${enc(normalizedSlug)}/catalog/products${qs ? `?${qs}` : ''}`;
+    return coalesceInFlightRequest(
+      inFlightProducts,
+      `${normalizedSlug}:${path}`,
+      signal,
+      transportSignal => apiRequest<CatalogProductsResponse>(path, { signal: transportSignal }),
     );
   },
 

@@ -164,3 +164,108 @@ describe('storePublicApi.getCategories in-flight request coalescing', () => {
     expect(transportSignal?.aborted).toBe(true);
   });
 });
+
+describe('storePublicApi.getProducts in-flight request coalescing', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const params = {
+    page: 1,
+    pageSize: 15,
+    categorySlug: 'storage',
+    sort: 'random' as const,
+    seed: 42,
+  };
+
+  const emptyProducts = {
+    page: 1,
+    pageSize: 15,
+    totalCount: 0,
+    totalPages: 0,
+    items: [],
+  };
+
+  it('shares an identical product query and keeps the transport alive while one consumer remains', async () => {
+    const pending = deferred<Response>();
+    let callCount = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe(
+        '/api/stores/cedar/catalog/products?page=1&pageSize=15&categorySlug=storage&sort=random&seed=42'
+      );
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      callCount += 1;
+      return callCount === 1
+        ? pending.promise
+        : Promise.resolve(jsonResponse(emptyProducts));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+    const firstRequest = storePublicApi.getProducts('cedar', params, firstController.signal);
+    const secondRequest = storePublicApi.getProducts('CEDAR', params, secondController.signal);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const transportSignal = fetchMock.mock.calls[0]?.[1]?.signal;
+
+    firstController.abort();
+    await expect(firstRequest).rejects.toMatchObject({ name: 'AbortError' });
+    expect(transportSignal?.aborted).toBe(false);
+
+    pending.resolve(jsonResponse(emptyProducts));
+    await expect(secondRequest).resolves.toEqual(emptyProducts);
+
+    // Coalescing is in-flight only; a later call must be able to observe fresh data.
+    await expect(storePublicApi.getProducts('cedar', params)).resolves.toEqual(emptyProducts);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows the replacement StrictMode effect to rejoin before deferred transport cancellation', async () => {
+    const pending = deferred<Response>();
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain('/api/stores/cedar/catalog/products?');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return pending.promise;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstController = new AbortController();
+    const firstRequest = storePublicApi.getProducts('cedar', params, firstController.signal);
+    const firstRejected = expect(firstRequest).rejects.toMatchObject({ name: 'AbortError' });
+    const transportSignal = fetchMock.mock.calls[0]?.[1]?.signal;
+
+    // React StrictMode performs cleanup and replacement setup in the same effect
+    // replay. The shared transport must not be cancelled between those subscribers.
+    firstController.abort();
+    const replacementController = new AbortController();
+    const replacementRequest = storePublicApi.getProducts('cedar', params, replacementController.signal);
+
+    await firstRejected;
+    await Promise.resolve();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(transportSignal?.aborted).toBe(false);
+
+    pending.resolve(jsonResponse(emptyProducts));
+    await expect(replacementRequest).resolves.toEqual(emptyProducts);
+  });
+
+  it('does not coalesce product requests with different query parameters', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(emptyProducts));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const firstRequest = storePublicApi.getProducts('cedar', params);
+    const secondRequest = storePublicApi.getProducts('cedar', {
+      ...params,
+      categorySlug: 'graphics-cards',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(Promise.all([firstRequest, secondRequest])).resolves.toEqual([
+      emptyProducts,
+      emptyProducts,
+    ]);
+  });
+});
