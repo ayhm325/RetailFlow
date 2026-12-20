@@ -270,7 +270,20 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
     test(`audits public ${route.name} with axe-core in RTL & LTR`, async ({ page }) => {
       // Keep each route's two full axe scans isolated and independently rerunnable.
       test.setTimeout(90_000);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       const monitors = await attachRuntimeMonitors(page);
+
+      const ensureDirection = async (direction: 'rtl' | 'ltr') => {
+        const html = page.locator('html');
+        if ((await html.getAttribute('dir')) === direction) {
+          return;
+        }
+        const languageButton = page.locator('#btnLang');
+        await expect(languageButton).toBeVisible();
+        await expect(languageButton).toBeEnabled();
+        await languageButton.click();
+        await expect(html).toHaveAttribute('dir', direction);
+      };
 
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(route.path, { waitUntil: 'domcontentloaded' });
@@ -281,20 +294,19 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
         });
       }
 
-      await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+      await ensureDirection('rtl');
       const rtlAxe = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze();
       expect(rtlAxe.violations, `RTL axe violations on ${route.path}`).toEqual([]);
 
-      await page.locator('#btnLang').click();
-      await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+      await ensureDirection('ltr');
       const ltrAxe = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze();
       expect(ltrAxe.violations, `LTR axe violations on ${route.path}`).toEqual([]);
 
-      await page.locator('#btnLang').click();
+      await ensureDirection('rtl');
       await page.setViewportSize({ width: 360, height: 800 });
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth

@@ -85,6 +85,7 @@ const COMMITTED_ORDER = {
 };
 
 test('WP-01C: recovers pending checkout from browser sessionStorage after real page.reload() with empty cart', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   page.on('console', msg => {
     if (msg.type() === 'error') console.error('[browser console error]', msg.text());
   });
@@ -184,6 +185,18 @@ test('WP-01C: recovers pending checkout from browser sessionStorage after real p
   // Backend now returns EMPTY cart; recovery card MUST appear instead of empty-cart state
   const recoverBtn = page.getByRole('button', { name: /Retry \/ Recover Order Status|إعادة المحاولة واستعادة الطلب/i });
   await expect(recoverBtn).toBeVisible();
+
+  // Prove no decorative overlay intercepts the recovery button center
+  const box = await recoverBtn.boundingBox();
+  expect(box).not.toBeNull();
+  const hitBelongsToButton = await page.evaluate(
+    ({ x, y }) => {
+      const target = document.elementFromPoint(x, y);
+      return Boolean(target?.closest('button[data-slot="button"]'));
+    },
+    { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
+  );
+  expect(hitBelongsToButton).toBe(true);
 
   await recoverBtn.click();
   await expect(page).toHaveURL(new RegExp(`/s/${SLUG}/orders/${COMMITTED_ORDER.id}\\?confirmed=1`));
