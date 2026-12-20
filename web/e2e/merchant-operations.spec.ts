@@ -199,8 +199,6 @@ async function loginAsMerchant(page: Page) {
 }
 
 test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery', () => {
-  test.describe.configure({ mode: 'serial' });
-
   test('serves per-request CSP nonce without unsafe-inline and runs Radix Dialog & Select with 0 CSP violations', async ({
     page,
   }) => {
@@ -252,6 +250,7 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
   test('displays tenant-mismatch recovery banner when navigating from Store A to Store B', async ({
     page,
   }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const monitors = await attachRuntimeMonitors(page);
     await loginAsMerchant(page);
 

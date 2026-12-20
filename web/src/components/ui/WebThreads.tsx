@@ -669,6 +669,13 @@ export default function WebThreads({
       const still = s.paused || reduced;
       const transient =
         state.surges.length > 0 || (s.intro && !reduced && state.clock - state.introAt < introLength(s)) || focusing;
+      if (still && !transient) {
+        state.seen = s;
+        state.quiet = 1;
+        resize();
+        render(reduced);
+        return;
+      }
       if (state.seen !== s || transient || !still) state.quiet = 0;
       else state.quiet += 1;
       state.seen = s;
