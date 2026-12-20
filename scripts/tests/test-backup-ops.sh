@@ -317,6 +317,99 @@ assert_eq "0" "$(rf_is_safe_integer "1000000000000" >/dev/null 2>&1 && echo 1 ||
 SQLCMD_ARGUMENT_LEAK="$(grep -E -- '(^|[[:space:]])-P([[:space:]]|$)' "${MOCK_LOG}" || true)"
 assert_eq "" "${SQLCMD_ARGUMENT_LEAK}" "Test 9: sqlcmd password is not exposed in command arguments"
 
+# Test 10: Separate BACKUP_LOG_RETENTION_DAYS applies to superseded LOG backups without breaking active chains.
+LOG_RET_DIR="${TMP_ROOT}/log-retention"
+mkdir -p "${LOG_RET_DIR}/full" "${LOG_RET_DIR}/diff" "${LOG_RET_DIR}/log" "${LOG_RET_DIR}/manifest" "${LOG_RET_DIR}/metrics"
+TEN_DAYS_AGO=$((NOW_TS - 10 * 86400))
+THREE_DAYS_AGO=$((NOW_TS - 3 * 86400))
+TWELVE_DAYS_AGO=$((NOW_TS - 12 * 86400))
+FIVE_DAYS_AGO=$((NOW_TS - 5 * 86400))
+
+# Superseded FULL (12d old) -> retained because BACKUP_RETENTION_DAYS=14
+touch "${LOG_RET_DIR}/full/superseded_full.bak"
+cat > "${LOG_RET_DIR}/manifest/01_superseded_full.manifest" <<EOF
+backup_id=01_superseded_full
+backup_type=FULL
+file_path=${LOG_RET_DIR}/full/superseded_full.bak
+completed_epoch=${TWELVE_DAYS_AGO}
+checkpoint_lsn=100
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+# Superseded DIFF (10d old) -> retained because BACKUP_RETENTION_DAYS=14
+touch "${LOG_RET_DIR}/diff/superseded_diff.bak"
+cat > "${LOG_RET_DIR}/manifest/02_superseded_diff.manifest" <<EOF
+backup_id=02_superseded_diff
+backup_type=DIFF
+file_path=${LOG_RET_DIR}/diff/superseded_diff.bak
+completed_epoch=${TEN_DAYS_AGO}
+checkpoint_lsn=150
+database_backup_lsn=100
+local_verified=true
+offsite_status=verified
+EOF
+
+# Superseded LOG (10d old, before latest FULL) -> DELETED because BACKUP_LOG_RETENTION_DAYS=7
+touch "${LOG_RET_DIR}/log/expired_log.trn"
+cat > "${LOG_RET_DIR}/manifest/03_expired_log.manifest" <<EOF
+backup_id=03_expired_log
+backup_type=LOG
+file_path=${LOG_RET_DIR}/log/expired_log.trn
+completed_epoch=${TEN_DAYS_AGO}
+checkpoint_lsn=160
+database_backup_lsn=100
+local_verified=true
+offsite_status=verified
+EOF
+
+# Latest FULL (5d old) -> PROTECTED as active recovery chain base
+touch "${LOG_RET_DIR}/full/latest_full.bak"
+cat > "${LOG_RET_DIR}/manifest/04_latest_full.manifest" <<EOF
+backup_id=04_latest_full
+backup_type=FULL
+file_path=${LOG_RET_DIR}/full/latest_full.bak
+completed_epoch=${FIVE_DAYS_AGO}
+checkpoint_lsn=200
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+# Active-chain LOG (3d old, after latest FULL) -> PROTECTED
+touch "${LOG_RET_DIR}/log/recent_log.trn"
+cat > "${LOG_RET_DIR}/manifest/05_recent_log.manifest" <<EOF
+backup_id=05_recent_log
+backup_type=LOG
+file_path=${LOG_RET_DIR}/log/recent_log.trn
+completed_epoch=${THREE_DAYS_AGO}
+checkpoint_lsn=210
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+export BACKUP_DIR="${LOG_RET_DIR}"
+export BACKUP_RETENTION_DAYS="14"
+export BACKUP_LOG_RETENTION_DAYS="7"
+export REQUIRE_OFFSITE_BACKUP="false"
+export RETENTION_DRY_RUN="false"
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+assert_eq "0" "$([[ -f "${LOG_RET_DIR}/log/expired_log.trn" ]] && echo 1 || echo 0)" "Test 10a: superseded LOG older than BACKUP_LOG_RETENTION_DAYS is deleted"
+assert_file_exists "${LOG_RET_DIR}/diff/superseded_diff.bak" "Test 10b: DIFF within BACKUP_RETENTION_DAYS is retained"
+assert_file_exists "${LOG_RET_DIR}/full/superseded_full.bak" "Test 10c: FULL within BACKUP_RETENTION_DAYS is retained"
+assert_file_exists "${LOG_RET_DIR}/log/recent_log.trn" "Test 10d: recent active-chain LOG is retained"
+
+# Test 10e: Invalid BACKUP_LOG_RETENTION_DAYS fails closed.
+export BACKUP_LOG_RETENTION_DAYS="0"
+set +e
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+BAD_LOG_RET_RC=$?
+set -e
+assert_eq "1" "$([[ ${BAD_LOG_RET_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 10e: invalid BACKUP_LOG_RETENTION_DAYS fails closed"
+unset BACKUP_LOG_RETENTION_DAYS
+
 echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"
 if [[ "${FAIL_COUNT}" -gt 0 ]]; then
   exit 1

@@ -7,9 +7,19 @@ source "${SCRIPT_DIR}/backup-state-lib.sh"
 BACKUP_DIR="${BACKUP_DIR:-/var/opt/mssql/backup}"
 METRICS_DIR="${METRICS_DIR:-${BACKUP_DIR}/metrics}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
+LOG_RETENTION_DAYS="${BACKUP_LOG_RETENTION_DAYS:-${RETENTION_DAYS}}"
 REQUIRE_OFFSITE_BACKUP="${REQUIRE_OFFSITE_BACKUP:-false}"
 DRY_RUN="${RETENTION_DRY_RUN:-false}"
 SQL_DB="${SQL_DB:-RetailFlowProduct}"
+
+if ! rf_is_safe_integer "$RETENTION_DAYS" || (( RETENTION_DAYS < 1 )); then
+  echo "ERROR: BACKUP_RETENTION_DAYS must be a positive canonical integer." >&2
+  exit 1
+fi
+if ! rf_is_safe_integer "$LOG_RETENTION_DAYS" || (( LOG_RETENTION_DAYS < 1 )); then
+  echo "ERROR: BACKUP_LOG_RETENTION_DAYS must be a positive canonical integer." >&2
+  exit 1
+fi
 
 mkdir -p "${BACKUP_DIR}/manifest" "${BACKUP_DIR}/locks" "${METRICS_DIR}"
 BACKUP_DIR="$(realpath -e -- "${BACKUP_DIR}")"
@@ -43,6 +53,7 @@ fi
 
 NOW_EPOCH="$(date -u +%s)"
 CUTOFF_EPOCH=$((NOW_EPOCH - RETENTION_DAYS * 86400))
+LOG_CUTOFF_EPOCH=$((NOW_EPOCH - LOG_RETENTION_DAYS * 86400))
 CHAIN_VALID=1
 
 write_chain_metric() {
@@ -125,7 +136,11 @@ if [[ "$LATEST_FULL_INDEX" -lt 0 ]]; then CHAIN_VALID=0; fi
 declare -A PROTECTED_FULL_CKPTS=()
 if [[ -n "$LATEST_FULL_CKPT" ]]; then PROTECTED_FULL_CKPTS["$LATEST_FULL_CKPT"]=1; fi
 for i in "${!MANIFESTS[@]}"; do
-  if (( COMPLETED_EPOCHS[$i] >= CUTOFF_EPOCH )) ||
+  item_cutoff="$CUTOFF_EPOCH"
+  if [[ "${BACKUP_TYPES[$i]}" == "LOG" ]]; then
+    item_cutoff="$LOG_CUTOFF_EPOCH"
+  fi
+  if (( COMPLETED_EPOCHS[$i] >= item_cutoff )) ||
      [[ "$REQUIRE_OFFSITE_BACKUP" == "true" && "${OFFSITE_STATUSES[$i]}" == "pending" ]]; then
     base_lsn="${DATABASE_BACKUP_LSNS[$i]}"
     if [[ -n "$base_lsn" && "$base_lsn" != "0" ]]; then PROTECTED_FULL_CKPTS["$base_lsn"]=1; fi
@@ -142,10 +157,15 @@ for i in "${!MANIFESTS[@]}"; do
   backup_file="${BACKUP_FILES[$i]}"
   backup_id="${BACKUP_IDS[$i]}"
 
+  item_cutoff="$CUTOFF_EPOCH"
+  if [[ "$backup_type" == "LOG" ]]; then
+    item_cutoff="$LOG_CUTOFF_EPOCH"
+  fi
+
   if [[ "$REQUIRE_OFFSITE_BACKUP" == "true" && "$offsite_status" == "pending" ]]; then continue; fi
   if [[ "$i" == "$LATEST_FULL_INDEX" ]]; then continue; fi
   if (( completed_epoch > LATEST_FULL_EPOCH )); then continue; fi
-  if (( completed_epoch >= CUTOFF_EPOCH )); then continue; fi
+  if (( completed_epoch >= item_cutoff )); then continue; fi
   if [[ "$backup_type" == "FULL" && -n "$checkpoint_lsn" && -n "${PROTECTED_FULL_CKPTS[$checkpoint_lsn]:-}" ]]; then continue; fi
 
   if [[ "$DRY_RUN" == "true" ]]; then

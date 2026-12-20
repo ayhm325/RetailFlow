@@ -3,13 +3,18 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
-## Current hardening status — 2026-12-20 (SEC-BACKUP-01; not a release sign-off)
+## Current hardening status — 2026-12-20 (SEC-BACKUP-01 merged; hygiene fixes on work branch; not a release sign-off)
 
-- **Current feature branch:** `feature/security-backup-integrity-phase1`; code verification commit `7e924efedd7be00bf3ea6565fc6ee64828a99abf`, synchronized with `main` @ `99a4c1344fa677273d40edb8790da53b192f6522`.
-- **Verification:** RetailFlow CI #815 completed successfully on the code commit. Backup Operations Security & Integrity passed `30/30`; SQL Integration passed `742/742`; Playwright/Axe-Core passed `131/131`; Product Host, Redis, Frontend Quality, Windows PowerShell 5.1, and publish-artifact HTTP verification succeeded.
-- **Security/Supply Chain:** Gitleaks, .NET/Web SBOM, and npm audit passed. Dependency Review and the PR-only Security Gate were skipped on the push event; do not interpret those skipped jobs as successful PR checks.
-- **Code finding addressed:** Manifest and schedule-state files are parsed as bounded data, not sourced as shell; Manifest paths are constrained, retention shares the backup lock and preflights all records, and invalid metadata prevents new FULL/DIFF backups while the validation metric is exposed. See [SEC-BACKUP-01](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md).
-- **Decision:** **Not Ready for Production Security Sign-Off.** Shared-volume metadata authenticity, SQL backup certificate/Database Master Key provisioning, SQL Server TLS/CA trust, off-site immutability, live restore/RPO/RTO evidence, retention-policy decision, external penetration testing, and full ASVS 5.0.0 Level 2 reassessment remain open. No production deployment is authorized by this record.
+- **Merged `main` baseline:** `c0f531d8500f70be92768b1e7ebb41c9cec822d6` (PR #77 merged `SEC-BACKUP-01` / `feature/security-backup-integrity-phase1`).
+- **CI on `main` @ `c0f531d`:** [RetailFlow CI #50607218695](https://github.com/ayhm325/RetailFlow/actions/runs/50607218695) succeeded (Backup Ops, .NET, SQL Integration, Redis, Frontend, Playwright/Axe-Core, publish verification). [Security & Supply Chain #50607218696](https://github.com/ayhm325/RetailFlow/actions/runs/50607218696) succeeded for Gitleaks, .NET/Web SBOM, and npm audit; Dependency Review and PR-only Security Gate were skipped because the event was `push`.
+- **Follow-up code hygiene branch (`security/code-hygiene-2026-12`, not merged yet):**
+  - `scripts/ops/retention-sql.sh`: enforces separate `BACKUP_LOG_RETENTION_DAYS` (with validation and active-chain protection) alongside `BACKUP_RETENTION_DAYS`; covered by Test 10 in `scripts/tests/test-backup-ops.sh`.
+  - `deploy/docker-compose.prod.yml`: SQL Server healthcheck switched from `sqlcmd -P` to `SQLCMDPASSWORD`.
+  - `deploy/sql/init-least-privilege.sql`: documents Microsoft Learn KB 4502458 rationale for retaining `GRANT CREATE DATABASE` on `retailflow_backup` while `RESTORE VERIFYONLY` runs under the same identity.
+  - **Open in code/supply-chain:** `Dockerfile` base-image digest pinning (requires registry digest lookup), CodeQL Default Setup language verification in GitHub settings, and `main` ruleset review.
+- **Local verification on `security/code-hygiene-2026-12`:** `bash -n` passed (`0`). `test-backup-ops.sh` passed `34/35` on Windows Git Bash (all new Test `10a–10e` assertions passed; Test `5e` failed locally only because Windows `ln -s` does not create a POSIX symlink without symlink privileges — must be confirmed on Linux CI).
+- **Code finding addressed (SEC-BACKUP-01):** Manifest and schedule-state files are parsed as bounded data, not sourced as shell; Manifest paths are constrained, retention shares the backup lock and preflights all records, and invalid metadata prevents new FULL/DIFF backups while the validation metric is exposed. See [SEC-BACKUP-01](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md).
+- **Decision:** **Not Ready for Production Security Sign-Off.** Shared-volume metadata authenticity, SQL backup certificate/Database Master Key provisioning, SQL Server TLS/CA trust, Data Protection certificate custody/recovery, off-site immutability, live restore/RPO/RTO evidence, SIEM ingestion/alerting, external penetration testing, and full ASVS 5.0.0 Level 2 reassessment remain open. No production deployment is authorized by this record.
 
 ## Current hardening status — 2026-12-18 (work branch; not a release sign-off)
 
