@@ -618,6 +618,114 @@ set -e
 assert_eq "1" "$([[ ${GAP_RET_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 11f: active LOG LSN gap fails closed"
 assert_file_exists "${GAP_RET_DIR}/full/expired_superseded.bak" "Test 11g: LSN gap blocks all retention deletions"
 assert_eq "0" "$(grep -F 'retailflow_backup_chain_validation_status{database=' "${GAP_RET_DIR}/metrics/backup_chain.prom" | awk '{print $2}' || true)" "Test 11h: LSN gap exposes chain validation metric=0"
+
+# Test 11i-11j: Disconnected LSN cycle / reversed range fails closed.
+CYCLE_RET_DIR="${TMP_ROOT}/cycle-retention"
+mkdir -p "${CYCLE_RET_DIR}/full" "${CYCLE_RET_DIR}/diff" "${CYCLE_RET_DIR}/log" "${CYCLE_RET_DIR}/manifest" "${CYCLE_RET_DIR}/metrics"
+
+touch "${CYCLE_RET_DIR}/full/cycle_full.bak"
+cat > "${CYCLE_RET_DIR}/manifest/01_cycle_full.manifest" <<EOF
+backup_id=01_cycle_full
+backup_type=FULL
+file_path=${CYCLE_RET_DIR}/full/cycle_full.bak
+completed_epoch=${TEN_DAYS_AGO}
+first_lsn=200
+last_lsn=205
+checkpoint_lsn=200
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${CYCLE_RET_DIR}/log/cycle_a.trn"
+cat > "${CYCLE_RET_DIR}/manifest/02_cycle_a.manifest" <<EOF
+backup_id=02_cycle_a
+backup_type=LOG
+file_path=${CYCLE_RET_DIR}/log/cycle_a.trn
+completed_epoch=${NINE_DAYS_AGO}
+first_lsn=220
+last_lsn=230
+checkpoint_lsn=200
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${CYCLE_RET_DIR}/log/cycle_b.trn"
+cat > "${CYCLE_RET_DIR}/manifest/03_cycle_b.manifest" <<EOF
+backup_id=03_cycle_b
+backup_type=LOG
+file_path=${CYCLE_RET_DIR}/log/cycle_b.trn
+completed_epoch=${ONE_DAY_AGO}
+first_lsn=230
+last_lsn=220
+checkpoint_lsn=200
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+export BACKUP_DIR="${CYCLE_RET_DIR}"
+set +e
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+CYCLE_RET_RC=$?
+set -e
+assert_eq "1" "$([[ ${CYCLE_RET_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 11i: reversed/cyclic active LOG LSNs fail closed"
+assert_eq "0" "$(grep -F 'retailflow_backup_chain_validation_status{database=' "${CYCLE_RET_DIR}/metrics/backup_chain.prom" | awk '{print $2}' || true)" "Test 11j: reversed/cyclic LSN exposes chain validation metric=0"
+
+# Test 11k: 40-digit large LSN chain validates cleanly without integer overflow.
+BIG_LSN_DIR="${TMP_ROOT}/big-lsn-retention"
+mkdir -p "${BIG_LSN_DIR}/full" "${BIG_LSN_DIR}/diff" "${BIG_LSN_DIR}/log" "${BIG_LSN_DIR}/manifest" "${BIG_LSN_DIR}/metrics"
+L_FULL_FIRST="1000000000000000000000000000000000000200"
+L_FULL_LAST="1000000000000000000000000000000000000205"
+L_LOG1_LAST="1000000000000000000000000000000000000210"
+L_LOG2_LAST="1000000000000000000000000000000000000220"
+
+touch "${BIG_LSN_DIR}/full/big_full.bak"
+cat > "${BIG_LSN_DIR}/manifest/01_big_full.manifest" <<EOF
+backup_id=01_big_full
+backup_type=FULL
+file_path=${BIG_LSN_DIR}/full/big_full.bak
+completed_epoch=${TEN_DAYS_AGO}
+first_lsn=${L_FULL_FIRST}
+last_lsn=${L_FULL_LAST}
+checkpoint_lsn=${L_FULL_FIRST}
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${BIG_LSN_DIR}/log/big_log_1.trn"
+cat > "${BIG_LSN_DIR}/manifest/02_big_log_1.manifest" <<EOF
+backup_id=02_big_log_1
+backup_type=LOG
+file_path=${BIG_LSN_DIR}/log/big_log_1.trn
+completed_epoch=${NINE_DAYS_AGO}
+first_lsn=${L_FULL_FIRST}
+last_lsn=${L_LOG1_LAST}
+checkpoint_lsn=${L_FULL_FIRST}
+database_backup_lsn=${L_FULL_FIRST}
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${BIG_LSN_DIR}/log/big_log_2.trn"
+cat > "${BIG_LSN_DIR}/manifest/03_big_log_2.manifest" <<EOF
+backup_id=03_big_log_2
+backup_type=LOG
+file_path=${BIG_LSN_DIR}/log/big_log_2.trn
+completed_epoch=${ONE_DAY_AGO}
+first_lsn=${L_LOG1_LAST}
+last_lsn=${L_LOG2_LAST}
+checkpoint_lsn=${L_FULL_FIRST}
+database_backup_lsn=${L_FULL_FIRST}
+local_verified=true
+offsite_status=verified
+EOF
+
+export BACKUP_DIR="${BIG_LSN_DIR}"
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+assert_eq "1" "$(grep -F 'retailflow_backup_chain_validation_status{database=' "${BIG_LSN_DIR}/metrics/backup_chain.prom" | awk '{print $2}' || true)" "Test 11k: 40-digit LSN chain validates cleanly"
 unset BACKUP_LOG_RETENTION_DAYS
 
 echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"

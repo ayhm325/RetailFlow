@@ -157,37 +157,59 @@ if [[ "$CHAIN_VALID" -ne 1 ]]; then write_chain_metric 0; exit 1; fi
 
 LATEST_FULL_LAST_LSN="${LAST_LSNS[$LATEST_FULL_INDEX]}"
 
-# Verify LOG chain continuity for the active recovery chain when LSN bounds are present.
-declare -A ACTIVE_LOG_LAST_LSNS=()
+# Verify active LOG chain integrity: forward LSN bounds (first_lsn <= last_lsn) and
+# reachability from LATEST_FULL so gaps, reversed ranges, and disconnected cycles fail closed.
+declare -a ACTIVE_LOG_REACHABLE=()
 for i in "${!MANIFESTS[@]}"; do
-  if [[ "${BACKUP_TYPES[$i]}" == "LOG" ]] &&
-     (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )) &&
-     [[ "${LAST_LSNS[$i]}" != "0" ]]; then
-    ACTIVE_LOG_LAST_LSNS["${LAST_LSNS[$i]}"]=1
-  fi
-done
-for i in "${!MANIFESTS[@]}"; do
+  ACTIVE_LOG_REACHABLE[$i]=0
   if [[ "${BACKUP_TYPES[$i]}" == "LOG" ]] &&
      (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )) &&
      [[ "${FIRST_LSNS[$i]}" != "0" && "${LAST_LSNS[$i]}" != "0" ]]; then
     f_lsn="${FIRST_LSNS[$i]}"
     l_lsn="${LAST_LSNS[$i]}"
-    links_to_prev_log=0
-    if [[ -n "${ACTIVE_LOG_LAST_LSNS[$f_lsn]:-}" ]]; then
-      links_to_prev_log=1
-    fi
-    links_to_latest_full=0
-    if [[ "${DATABASE_BACKUP_LSNS[$i]}" == "$LATEST_FULL_CKPT" ]]; then
-      if [[ "$LATEST_FULL_LAST_LSN" == "0" ]] ||
-         ( lsn_le "$f_lsn" "$LATEST_FULL_LAST_LSN" && lsn_le "$LATEST_FULL_LAST_LSN" "$l_lsn" ); then
-        links_to_latest_full=1
-      fi
-    fi
-    if [[ "$links_to_prev_log" -eq 0 && "$links_to_latest_full" -eq 0 ]]; then
-      echo "ERROR: Active LOG recovery chain gap detected at ${BACKUP_IDS[$i]} (first_lsn=${f_lsn}); retention deletion is blocked." >&2
+    if ! lsn_le "$f_lsn" "$l_lsn"; then
+      echo "ERROR: Reversed LOG LSN range detected at ${BACKUP_IDS[$i]} (first_lsn=${f_lsn} > last_lsn=${l_lsn}); retention deletion is blocked." >&2
       CHAIN_VALID=0
       break
     fi
+    if [[ "${DATABASE_BACKUP_LSNS[$i]}" == "$LATEST_FULL_CKPT" ]]; then
+      if [[ "$LATEST_FULL_LAST_LSN" == "0" ]] ||
+         ( lsn_le "$f_lsn" "$LATEST_FULL_LAST_LSN" && lsn_le "$LATEST_FULL_LAST_LSN" "$l_lsn" ); then
+        ACTIVE_LOG_REACHABLE[$i]=1
+      fi
+    fi
+  fi
+done
+if [[ "$CHAIN_VALID" -ne 1 ]]; then write_chain_metric 0; exit 1; fi
+
+reach_changed=1
+while [[ "$reach_changed" -eq 1 ]]; do
+  reach_changed=0
+  for i in "${!MANIFESTS[@]}"; do
+    [[ "${BACKUP_TYPES[$i]}" == "LOG" ]] || continue
+    (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )) || continue
+    [[ "${FIRST_LSNS[$i]}" != "0" && "${LAST_LSNS[$i]}" != "0" ]] || continue
+    [[ "${ACTIVE_LOG_REACHABLE[$i]}" -eq 0 ]] || continue
+    f_lsn="${FIRST_LSNS[$i]}"
+    for j in "${!MANIFESTS[@]}"; do
+      if [[ "$j" -ne "$i" && "${ACTIVE_LOG_REACHABLE[$j]}" -eq 1 && "${LAST_LSNS[$j]}" == "$f_lsn" ]] &&
+         (( COMPLETED_EPOCHS[$j] <= COMPLETED_EPOCHS[$i] )); then
+        ACTIVE_LOG_REACHABLE[$i]=1
+        reach_changed=1
+        break
+      fi
+    done
+  done
+done
+
+for i in "${!MANIFESTS[@]}"; do
+  if [[ "${BACKUP_TYPES[$i]}" == "LOG" ]] &&
+     (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )) &&
+     [[ "${FIRST_LSNS[$i]}" != "0" && "${LAST_LSNS[$i]}" != "0" ]] &&
+     [[ "${ACTIVE_LOG_REACHABLE[$i]}" -eq 0 ]]; then
+    echo "ERROR: Active LOG recovery chain gap or disconnected cycle detected at ${BACKUP_IDS[$i]} (first_lsn=${FIRST_LSNS[$i]}); retention deletion is blocked." >&2
+    CHAIN_VALID=0
+    break
   fi
 done
 if [[ "$CHAIN_VALID" -ne 1 ]]; then write_chain_metric 0; exit 1; fi
