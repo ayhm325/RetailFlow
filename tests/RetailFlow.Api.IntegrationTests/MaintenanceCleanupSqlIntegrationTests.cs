@@ -55,11 +55,11 @@ public sealed class MaintenanceCleanupSqlIntegrationTests : IClassFixture<Catalo
             Assert.Equal(
                 1,
                 await verifyDb.SessionTickets.CountAsync(x =>
-                    x.Key.StartsWith($"{prefix}-expired-", StringComparison.Ordinal)));
+                    x.Key.StartsWith($"{prefix}-expired-")));
             Assert.Equal(
                 1,
                 await verifyDb.SessionTickets.CountAsync(x =>
-                    x.Key.StartsWith($"{prefix}-future-future-", StringComparison.Ordinal)));
+                    x.Key.StartsWith($"{prefix}-future-future-")));
         }
         finally
         {
