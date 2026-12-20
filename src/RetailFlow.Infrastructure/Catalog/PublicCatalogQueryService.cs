@@ -58,8 +58,9 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
 
         var aggregateCounts = CalculateCategorySubtreeCounts(categories, directCounts);
 
-        // Select one representative image per populated category in a single SQL query.
-        // Root departments use the best candidate from their visible descendants.
+        // Load representative product primary images per populated category in a single SQL query.
+        // Root departments aggregate distinct candidates from their visible descendants.
+        const int maxCategoryImageCandidates = 12;
         var imageCandidates = new List<CategoryImageCandidate>();
         var productCategoryIds = directCounts.Keys.ToArray();
         if (productCategoryIds.Length > 0)
@@ -82,12 +83,9 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                         .FirstOrDefault()
                 })
                 .Where(candidate => candidate.ImageUrl != null)
-                .GroupBy(candidate => candidate.CategoryId)
-                .Select(group => group
-                    .OrderByDescending(candidate => candidate.IsFeatured)
-                    .ThenByDescending(candidate => candidate.CreatedAtUtc)
-                    .ThenBy(candidate => candidate.Id)
-                    .First())
+                .OrderByDescending(candidate => candidate.IsFeatured)
+                .ThenByDescending(candidate => candidate.CreatedAtUtc)
+                .ThenBy(candidate => candidate.Id)
                 .ToListAsync(cancellationToken);
 
             imageCandidates = selectedImages
@@ -100,29 +98,44 @@ public sealed class PublicCatalogQueryService : IPublicCatalogQueryService
                 .ToList();
         }
 
-        var imagesByCategory = imageCandidates
-            .ToDictionary(candidate => candidate.CategoryId, candidate => candidate.ImageUrl);
+        var imageUrlsByCategory = imageCandidates
+            .GroupBy(candidate => candidate.CategoryId)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<string>)group
+                    .Select(candidate => candidate.ImageUrl)
+                    .Distinct(StringComparer.Ordinal)
+                    .Take(maxCategoryImageCandidates)
+                    .ToArray());
         var rootCategoryById = BuildRootCategoryMap(categories);
-        var imagesByRootCategory = imageCandidates
+        var imageUrlsByRootCategory = imageCandidates
             .Where(candidate => rootCategoryById.ContainsKey(candidate.CategoryId))
             .GroupBy(candidate => rootCategoryById[candidate.CategoryId])
             .ToDictionary(
                 group => group.Key,
-                group => group
+                group => (IReadOnlyList<string>)group
                     .OrderByDescending(candidate => candidate.IsFeatured)
                     .ThenByDescending(candidate => candidate.CreatedAtUtc)
                     .ThenBy(candidate => candidate.ProductId)
-                    .First().ImageUrl);
+                    .Select(candidate => candidate.ImageUrl)
+                    .Distinct(StringComparer.Ordinal)
+                    .Take(maxCategoryImageCandidates)
+                    .ToArray());
 
         var items = categories
             .OrderBy(category => category.SortOrder).ThenBy(category => category.Name).ThenBy(category => category.Id)
-            .Select(category => new CatalogCategoryDto(
-                category.Id, category.Name, category.Slug, category.SortOrder, category.ParentCategoryId,
-                category.Description, category.ImageUrl, aggregateCounts.GetValueOrDefault(category.Id),
-                category.NameAr, category.IconKey,
-                category.ParentCategoryId is null
-                    ? imagesByRootCategory.GetValueOrDefault(category.Id)
-                    : imagesByCategory.GetValueOrDefault(category.Id)))
+            .Select(category =>
+            {
+                var candidateUrls = category.ParentCategoryId is null
+                    ? imageUrlsByRootCategory.GetValueOrDefault(category.Id)
+                    : imageUrlsByCategory.GetValueOrDefault(category.Id);
+                return new CatalogCategoryDto(
+                    category.Id, category.Name, category.Slug, category.SortOrder, category.ParentCategoryId,
+                    category.Description, category.ImageUrl, aggregateCounts.GetValueOrDefault(category.Id),
+                    category.NameAr, category.IconKey,
+                    candidateUrls is { Count: > 0 } ? candidateUrls[0] : null,
+                    candidateUrls);
+            })
             .ToList();
         return new CatalogCategoriesResponse(store.StoreName, store.StoreSlug, items);
     }

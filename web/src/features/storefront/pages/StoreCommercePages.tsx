@@ -1,3 +1,4 @@
+import { useDocumentMeta } from '@/lib/document-meta';
 import { lazy, useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
@@ -194,6 +195,10 @@ function TrackOrderPage({ slug, isAr, onNavigate }: { slug: string; isAr: boolea
 
 function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string; view: 'about' | 'return-policy' | 'privacy-policy' | 'terms'; isAr: boolean; store: PublicStoreIdentityDto | null; onNavigate: (to: string) => void }) {
   const page = PAGE_COPY[view];
+  useDocumentMeta({
+    title: `${isAr ? page.ar : page.en} | ${store?.storeName ?? slug}`,
+    description: isAr ? page.descriptionAr : page.descriptionEn,
+  });
   const sections: Record<typeof view, Array<{ titleEn: string; titleAr: string; bodyEn: string; bodyAr: string }>> = {
     about: [
       {
@@ -279,10 +284,22 @@ function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string
         bodyAr: 'تُحمى جلسات الدخول والعمليات الحساسة بتشفير الاتصال (HTTPS) وحماية CSRF وضوابط صلاحيات صارمة، كما تُعالج بيانات الدفع حصريًا عبر القنوات المعتمدة ولا تُخزّن أو تُعرض كنص مكشوف.',
       },
       {
+        titleEn: 'Cookies & browser storage',
+        titleAr: 'ملفات تعريف الارتباط والتخزين المحلي',
+        bodyEn: 'This store uses only strictly necessary cookies for authentication sessions, CSRF protection, and account security (including MFA verification). No third-party advertising or cross-site analytics tracking cookies are used. Browser local storage is used strictly for your guest cart, saved/compared items, recently viewed products, and language preference.',
+        bodyAr: 'يستخدم المتجر ملفات تعريف الارتباط الضرورية فقط لإدارة جلسة الدخول وحماية CSRF والتحقق الأمني (بما في ذلك التحقق الثنائي MFA)، ولا يستخدم حالياً أي ملفات تتبّع أو إعلانات لطرف ثالث. يُستخدم التخزين المحلي في المتصفح فقط لسلة الزائر وقوائم المفضلة والمقارنة والمنتجات التي شاهدتها مؤخراً وتفضيل اللغة.',
+      },
+      {
+        titleEn: 'Store isolation & retention',
+        titleAr: 'عزل بيانات المتاجر وفترة الاحتفاظ',
+        bodyEn: 'Your customer data is isolated within the store you interact with and is not shared with other merchants on the platform. Order and account records are retained only as long as needed to fulfil orders, handle returns/warranties, satisfy operational security requirements, or comply with applicable record-keeping obligations.',
+        bodyAr: 'تُعزل بياناتك داخل نطاق المتجر الذي تتعامل معه ولا تُشارك مع متاجر أخرى على المنصة. ويُحتفظ بسجلات الطلبات والحساب للمدة اللازمة فقط لتنفيذ الطلبات ومعالجة الإرجاع والضمان ومتطلبات الأمان والالتزامات النظامية المطبقة.',
+      },
+      {
         titleEn: 'Your rights & data requests',
         titleAr: 'حقوقك والتحكم في بياناتك',
-        bodyEn: 'You may review your order history from your account or request corrections to your contact details at any time by reaching out through the store’s official contact channels, subject to identity verification.',
-        bodyAr: 'يمكنك مراجعة سجل طلباتك من حسابك في أي وقت، أو التواصل معنا عبر قنوات المتجر الرسمية لتحديث بياناتك أو الاستفسار عنها بعد التحقق من الهوية.',
+        bodyEn: 'You may review your order history from your account or request corrections to your contact details at any time by reaching out through the store’s official contact channels, subject to identity verification. Final store-specific legal and contact disclosures should be confirmed by the store owner.',
+        bodyAr: 'يمكنك مراجعة سجل طلباتك من حسابك في أي وقت، أو التواصل معنا عبر قنوات المتجر الرسمية لتحديث بياناتك أو الاستفسار عنها بعد التحقق من الهوية. يُرجى اعتماد البيانات القانونية والتواصل النهائية الخاصة بالمتجر من قِبل صاحب المتجر.',
       },
     ],
     terms: [
@@ -305,10 +322,16 @@ function InformationPage({ slug, view, isAr, store, onNavigate }: { slug: string
         bodyAr: 'يتحمل العميل مسؤولية الحفاظ على سرية بيانات دخوله وتقديم معلومات تواصل وتوصيل صحيحة. ويُحظر أي استخدام غير مشروع للموقع أو محاولة إساءة استخدام الطلبات أو تجاوز حدود الأمان.',
       },
       {
-        titleEn: 'Warranties & governing terms',
-        titleAr: 'الضمان والأحكام العامة',
-        bodyEn: 'Products carry the warranty terms stated on their detail page or manufacturer documentation. Store-specific delivery, return, and privacy policies form an integral part of these terms.',
-        bodyAr: 'تخضع المنتجات لشروط الضمان الموضحة في صفحة كل منتج أو وثائق الشركة المصنّعة، وتُعد سياسات التوصيل والإرجاع والخصوصية جزءًا مكملًا لهذه الشروط والأحكام.',
+        titleEn: 'Delivery, Cash on Delivery & cancellation',
+        titleAr: 'التوصيل والدفع عند الاستلام والإلغاء',
+        bodyEn: 'Delivery availability and flat zone fees are shown during checkout before order submission. Where Cash on Delivery (COD) is offered, payment is due upon receipt. Cancellation eligibility depends on the order status and the store’s active fulfilment policy.',
+        bodyAr: 'تظهر خيارات التوصيل ورسوم المناطق بوضوح عند إتمام الطلب قبل التأكيد. وفي الطلبات التي تدعم الدفع عند الاستلام (COD)، يُسدّد المبلغ عند الاستلام. وتخضع إمكانية الإلغاء لحالة الطلب وسياسة التجهيز المعتمدة لدى المتجر.',
+      },
+      {
+        titleEn: 'Warranties, liability & policy updates',
+        titleAr: 'الضمان وحدود المسؤولية وتحديث الشروط',
+        bodyEn: 'Products carry the warranty terms stated on their detail page or manufacturer documentation. Store-specific delivery, return, and privacy policies form an integral part of these terms. The store owner is responsible for confirming any jurisdiction-specific legal disclosures, tax registration details, or final policy amendments.',
+        bodyAr: 'تخضع المنتجات لشروط الضمان الموضحة في صفحة كل منتج أو وثائق الشركة المصنّعة، وتُعد سياسات التوصيل والإرجاع والخصوصية جزءًا مكملًا لهذه الشروط والأحكام. ويتولى صاحب المتجر اعتماد أي إفصاحات قانونية أو بيانات ضريبية أو تعديلات خاصة بالاختصاص القضائي المعتمد.',
       },
     ],
   };

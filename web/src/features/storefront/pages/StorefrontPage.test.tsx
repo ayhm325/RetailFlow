@@ -413,4 +413,48 @@ describe('DES-01 StorefrontPage & ProductImage', () => {
     expect(onNavigate).toHaveBeenCalledWith('/s/nexacore?category=storage');
   });
 
+  it('skips NexaCore home-only deals and brands requests on filtered category views', async () => {
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url === '/api/stores/nexacore/catalog/categories') {
+        return jsonRes({
+          categories: [
+            { id: 'storage', name: 'Storage', nameAr: 'Storage', slug: 'storage', sortOrder: 1, productCount: 2 },
+          ],
+        });
+      }
+      if (url.startsWith('/api/stores/nexacore/catalog/products?')) {
+        return jsonRes({
+          page: 1,
+          pageSize: 15,
+          totalCount: 0,
+          totalPages: 1,
+          items: [],
+        });
+      }
+      throw new Error(`Unexpected home-only request on filtered view: ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={arPrefs}>
+        <StorefrontPage
+          slug="nexacore"
+          store={nexaStore}
+          user={null}
+          onNavigate={vi.fn()}
+          locationSearch="?category=storage"
+        />
+      </AppPreferencesContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(requestedUrls.some(url => url.includes('categorySlug=storage'))).toBe(true);
+    });
+    expect(requestedUrls.some(url => url.includes('/catalog/brands'))).toBe(false);
+    expect(requestedUrls.some(url => url.includes('onSale=true'))).toBe(false);
+  });
+
 });

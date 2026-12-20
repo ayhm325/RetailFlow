@@ -692,7 +692,7 @@ export function MerchantSettingsSection({
                       setLogoUrl(e.target.value);
                       setLogoFailed(false);
                     }}
-                    placeholder="/images/logo.png"
+                    placeholder="https://cdn.example.com/logo.png"
                   />
                 </div>
               </div>
