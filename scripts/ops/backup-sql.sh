@@ -267,7 +267,6 @@ retry_pending_offsite() {
   if [[ ${any_failed} -ne 0 ]]; then return 3; fi
   return 0
 }
-}
 
 if [[ "${MODE}" == "RETRY_OFFSITE" ]]; then
   retry_pending_offsite
