@@ -241,7 +241,7 @@ offsite_status=verified
 retry_count=0
 next_retry_epoch=0
 EOF
-cat > "${SEC_RET_DIR}/manifest/path-traversal.manifest" <<EOF
+cat > "${SEC_RET_DIR}/manifest/z-path-traversal.manifest" <<EOF
 backup_id=path-traversal
 backup_type=FULL
 file_path=${OUTSIDE_FILE}
