@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Xml.Linq;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -152,60 +151,57 @@ public static partial class StorefrontSeoEndpoints
     internal static async Task<(string Xml, int UrlCount, bool Truncated)> BuildBoundedSitemapXmlAsync(
         string origin,
         RetailFlowDbContext dbContext,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int maxUrls = MaxSitemapUrls,
+        int maxUtf8Bytes = MaxSitemapUtf8Bytes)
     {
-        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-        var urlSet = new XElement(ns + "urlset");
-        var urlCount = 0;
-        var estimatedBytes = 160; // XML declaration + urlset open/close wrapper
-        var truncated = false;
-
-        bool TryAddBoundedUrl(string loc)
-        {
-            var entryBytes = Encoding.UTF8.GetByteCount(loc) + 28; // <url><loc>...</loc></url>
-            if (urlCount >= MaxSitemapUrls || (estimatedBytes + entryBytes) > MaxSitemapUtf8Bytes)
-            {
-                truncated = true;
-                return false;
-            }
-            AddUrl(urlSet, ns, loc);
-            urlCount++;
-            estimatedBytes += entryBytes;
-            return true;
-        }
-
         var activeStores = await dbContext.Stores.AsNoTracking()
             .Where(s => s.Status == StoreStatus.Active)
             .Select(s => new { s.Id, s.Slug })
             .OrderBy(s => s.Slug)
-            .Take(MaxSitemapUrls)
+            .Take(maxUrls + 1)
             .ToListAsync(cancellationToken);
+
+        var candidateUrls = new List<string>();
+        var truncatedByQuery = false;
 
         foreach (var store in activeStores)
         {
             var encodedSlug = Uri.EscapeDataString(store.Slug);
             var storeBase = $"{origin}/s/{encodedSlug}";
-            if (!TryAddBoundedUrl(storeBase) ||
-                !TryAddBoundedUrl($"{storeBase}/shop") ||
-                !TryAddBoundedUrl($"{storeBase}/categories") ||
-                !TryAddBoundedUrl($"{storeBase}/brands") ||
-                !TryAddBoundedUrl($"{storeBase}/deals") ||
-                !TryAddBoundedUrl($"{storeBase}/new-arrivals") ||
-                !TryAddBoundedUrl($"{storeBase}/about") ||
-                !TryAddBoundedUrl($"{storeBase}/return-policy") ||
-                !TryAddBoundedUrl($"{storeBase}/privacy-policy") ||
-                !TryAddBoundedUrl($"{storeBase}/terms"))
+            foreach (var storeUrl in new[]
+            {
+                storeBase,
+                $"{storeBase}/shop",
+                $"{storeBase}/categories",
+                $"{storeBase}/brands",
+                $"{storeBase}/deals",
+                $"{storeBase}/new-arrivals",
+                $"{storeBase}/about",
+                $"{storeBase}/return-policy",
+                $"{storeBase}/privacy-policy",
+                $"{storeBase}/terms",
+            })
+            {
+                if (candidateUrls.Count >= maxUrls)
+                {
+                    truncatedByQuery = true;
+                    break;
+                }
+                candidateUrls.Add(storeUrl);
+            }
+            if (truncatedByQuery)
             {
                 break;
             }
         }
 
-        if (!truncated && activeStores.Count > 0)
+        if (!truncatedByQuery && activeStores.Count > 0)
         {
             var storeSlugById = activeStores.ToDictionary(s => s.Id, s => Uri.EscapeDataString(s.Slug));
             var activeStoreIds = storeSlugById.Keys.ToArray();
 
-            var remainingForCategories = MaxSitemapUrls - urlCount;
+            var remainingForCategories = maxUrls - candidateUrls.Count;
             if (remainingForCategories > 0)
             {
                 var categories = await dbContext.Categories.AsNoTracking()
@@ -217,18 +213,24 @@ public static partial class StorefrontSeoEndpoints
                     .Take(remainingForCategories + 1)
                     .ToListAsync(cancellationToken);
 
-                foreach (var category in categories)
+                if (categories.Count > remainingForCategories)
                 {
-                    if (!TryAddBoundedUrl($"{origin}/s/{storeSlugById[category.StoreId]}/category/{Uri.EscapeDataString(category.Slug)}"))
-                    {
-                        break;
-                    }
+                    truncatedByQuery = true;
+                }
+                foreach (var category in categories.Take(remainingForCategories))
+                {
+                    candidateUrls.Add($"{origin}/s/{storeSlugById[category.StoreId]}/category/{Uri.EscapeDataString(category.Slug)}");
                 }
             }
-
-            if (!truncated)
+            else if (await dbContext.Categories.AsNoTracking()
+                .AnyAsync(c => activeStoreIds.Contains(c.StoreId) && c.IsActive, cancellationToken))
             {
-                var remainingForProducts = MaxSitemapUrls - urlCount;
+                truncatedByQuery = true;
+            }
+
+            if (!truncatedByQuery)
+            {
+                var remainingForProducts = maxUrls - candidateUrls.Count;
                 if (remainingForProducts > 0)
                 {
                     var products = await dbContext.Products.AsNoTracking()
@@ -238,20 +240,71 @@ public static partial class StorefrontSeoEndpoints
                         .Take(remainingForProducts + 1)
                         .ToListAsync(cancellationToken);
 
-                    foreach (var product in products)
+                    if (products.Count > remainingForProducts)
                     {
-                        if (!TryAddBoundedUrl($"{origin}/s/{storeSlugById[product.StoreId]}/products/{product.Id}"))
-                        {
-                            break;
-                        }
+                        truncatedByQuery = true;
                     }
+                    foreach (var product in products.Take(remainingForProducts))
+                    {
+                        candidateUrls.Add($"{origin}/s/{storeSlugById[product.StoreId]}/products/{product.Id}");
+                    }
+                }
+                else if (await dbContext.Products.AsNoTracking()
+                    .AnyAsync(p => activeStoreIds.Contains(p.StoreId) && p.Status == ProductStatus.Published, cancellationToken))
+                {
+                    truncatedByQuery = true;
                 }
             }
         }
 
-        var document = new XDocument(new XDeclaration("1.0", "utf-8", null), urlSet);
-        return (document.ToString(SaveOptions.DisableFormatting), urlCount, truncated);
+        var (xml, urlCount, truncatedBySerializer) = BuildBoundedSitemapXmlFromUrls(candidateUrls, maxUrls, maxUtf8Bytes);
+        return (xml, urlCount, truncatedByQuery || truncatedBySerializer);
     }
+
+    internal static (string Xml, int UrlCount, bool Truncated) BuildBoundedSitemapXmlFromUrls(
+        IEnumerable<string> urls,
+        int maxUrls = MaxSitemapUrls,
+        int maxUtf8Bytes = MaxSitemapUtf8Bytes)
+    {
+        ArgumentNullException.ThrowIfNull(urls);
+
+        const string xmlHeader = "<?xml version=\"1.0\" encoding=\"utf-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">";
+        const string xmlFooter = "</urlset>";
+        var headerFooterBytes = Encoding.UTF8.GetByteCount(xmlHeader) + Encoding.UTF8.GetByteCount(xmlFooter);
+
+        var body = new StringBuilder(xmlHeader);
+        var currentBytes = headerFooterBytes;
+        var urlCount = 0;
+        var truncated = false;
+
+        foreach (var loc in urls)
+        {
+            var escapedLoc = SecurityElementEscape(loc);
+            var entry = $"<url><loc>{escapedLoc}</loc></url>";
+            var entryBytes = Encoding.UTF8.GetByteCount(entry);
+
+            if (urlCount >= maxUrls || (currentBytes + entryBytes) > maxUtf8Bytes)
+            {
+                truncated = true;
+                break;
+            }
+
+            body.Append(entry);
+            currentBytes += entryBytes;
+            urlCount++;
+        }
+
+        body.Append(xmlFooter);
+        return (body.ToString(), urlCount, truncated);
+    }
+
+    private static string SecurityElementEscape(string value) =>
+        value
+            .Replace("&", "&amp;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal)
+            .Replace(">", "&gt;", StringComparison.Ordinal)
+            .Replace("\"", "&quot;", StringComparison.Ordinal)
+            .Replace("'", "&apos;", StringComparison.Ordinal);
 
     internal static async Task<HtmlMetadata> ResolveHtmlMetadataAsync(
         HttpContext httpContext,
@@ -480,11 +533,6 @@ public static partial class StorefrontSeoEndpoints
         payload["offers"] = offer;
 
         return JsonSerializer.Serialize(payload);
-    }
-
-    private static void AddUrl(XElement urlSet, XNamespace ns, string loc)
-    {
-        urlSet.Add(new XElement(ns + "url", new XElement(ns + "loc", loc)));
     }
 
     private static string BuildRequestOrigin(HttpRequest request)

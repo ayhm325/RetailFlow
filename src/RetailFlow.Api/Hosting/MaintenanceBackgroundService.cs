@@ -105,14 +105,11 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             },
             cancellationToken);
 
-        var deletedCartAddOps = await RunIsolatedTaskAsync(
-            "DeleteExpiredCartAddOperations",
-            async sp =>
-            {
-                var db = sp.GetRequiredService<RetailFlowDbContext>();
-                return await DeleteExpiredCartAddOperationsAsync(db, now - CartAddOperationRetention, cancellationToken);
-            },
-            cancellationToken);
+        // WP-02C HOLD: Automatic deletion of CartAddOperations is intentionally disabled until
+        // the client/server retry-lifetime contract is established. The frontend stores operationId
+        // in sessionStorage without expiry (web/src/features/cart/state/cart-add-operation.ts), so
+        // deleting deduplication rows while a tab remains open would allow duplicate quantity adds.
+        var deletedCartAddOps = 0;
 
         if (releasedOrders > 0 || deletedCheckoutRequests > 0 || deletedTickets > 0 || deletedMfaChallenges > 0 || deletedCooldowns > 0 || deletedCartAddOps > 0)
         {
