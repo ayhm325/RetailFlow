@@ -21,6 +21,16 @@ public static partial class StorefrontSeoEndpoints
     private const string DefaultTitle = "RetailFlow — Commerce Workspace";
     private const string DefaultDescription = "RetailFlow — a bilingual commerce storefront and merchant operations workspace.";
 
+    // Sitemaps.org protocol limits: 50,000 URLs and 50 MB (52,428,800 bytes) uncompressed per file.
+    internal const int MaxSitemapUrls = 50_000;
+    internal const int MaxSitemapUtf8Bytes = 50 * 1024 * 1024;
+    private static readonly TimeSpan SitemapCacheDuration = TimeSpan.FromMinutes(5);
+    private const int MaxSitemapCacheOrigins = 4;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CachedSitemap> SitemapCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly SemaphoreSlim SitemapCacheLock = new(1, 1);
+
+    private sealed record CachedSitemap(string Xml, DateTimeOffset ExpiresAtUtc);
+
     private static readonly string[] PrivateStoreSegments =
     [
         "merchant",
@@ -75,65 +85,172 @@ public static partial class StorefrontSeoEndpoints
     private static async Task<IResult> GetSitemapXmlAsync(
         HttpContext httpContext,
         RetailFlowDbContext dbContext,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var origin = BuildRequestOrigin(httpContext.Request);
+        var now = DateTimeOffset.UtcNow;
+
+        if (SitemapCache.TryGetValue(origin, out var cached) && cached.ExpiresAtUtc > now)
+        {
+            httpContext.Response.Headers.CacheControl = "public, max-age=300, stale-while-revalidate=600";
+            return TypedResults.Text(cached.Xml, "application/xml; charset=utf-8");
+        }
+
+        await SitemapCacheLock.WaitAsync(cancellationToken);
+        try
+        {
+            now = DateTimeOffset.UtcNow;
+            if (SitemapCache.TryGetValue(origin, out cached) && cached.ExpiresAtUtc > now)
+            {
+                httpContext.Response.Headers.CacheControl = "public, max-age=300, stale-while-revalidate=600";
+                return TypedResults.Text(cached.Xml, "application/xml; charset=utf-8");
+            }
+
+            var (xml, urlCount, truncated) = await BuildBoundedSitemapXmlAsync(origin, dbContext, cancellationToken);
+            if (truncated)
+            {
+                loggerFactory.CreateLogger("StorefrontSeoEndpoints")
+                    .LogWarning(
+                        "Sitemap reached protocol limit for Origin={Origin}: UrlCount={UrlCount}, MaxUrls={MaxUrls}, MaxBytes={MaxBytes}. Consider partitioning with a sitemap index.",
+                        origin,
+                        urlCount,
+                        MaxSitemapUrls,
+                        MaxSitemapUtf8Bytes);
+            }
+
+            if (SitemapCache.Count >= MaxSitemapCacheOrigins && !SitemapCache.ContainsKey(origin))
+            {
+                // Evict expired entries first, then oldest entry if still at capacity.
+                foreach (var kv in SitemapCache)
+                {
+                    if (kv.Value.ExpiresAtUtc <= now)
+                    {
+                        SitemapCache.TryRemove(kv.Key, out _);
+                    }
+                }
+                if (SitemapCache.Count >= MaxSitemapCacheOrigins)
+                {
+                    var oldestKey = SitemapCache.OrderBy(kv => kv.Value.ExpiresAtUtc).Select(kv => kv.Key).FirstOrDefault();
+                    if (oldestKey is not null)
+                    {
+                        SitemapCache.TryRemove(oldestKey, out _);
+                    }
+                }
+            }
+            SitemapCache[origin] = new CachedSitemap(xml, now.Add(SitemapCacheDuration));
+
+            httpContext.Response.Headers.CacheControl = "public, max-age=300, stale-while-revalidate=600";
+            return TypedResults.Text(xml, "application/xml; charset=utf-8");
+        }
+        finally
+        {
+            SitemapCacheLock.Release();
+        }
+    }
+
+    internal static async Task<(string Xml, int UrlCount, bool Truncated)> BuildBoundedSitemapXmlAsync(
+        string origin,
+        RetailFlowDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
         XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
         var urlSet = new XElement(ns + "urlset");
+        var urlCount = 0;
+        var estimatedBytes = 160; // XML declaration + urlset open/close wrapper
+        var truncated = false;
+
+        bool TryAddBoundedUrl(string loc)
+        {
+            var entryBytes = Encoding.UTF8.GetByteCount(loc) + 28; // <url><loc>...</loc></url>
+            if (urlCount >= MaxSitemapUrls || (estimatedBytes + entryBytes) > MaxSitemapUtf8Bytes)
+            {
+                truncated = true;
+                return false;
+            }
+            AddUrl(urlSet, ns, loc);
+            urlCount++;
+            estimatedBytes += entryBytes;
+            return true;
+        }
 
         var activeStores = await dbContext.Stores.AsNoTracking()
             .Where(s => s.Status == StoreStatus.Active)
             .Select(s => new { s.Id, s.Slug })
             .OrderBy(s => s.Slug)
+            .Take(MaxSitemapUrls)
             .ToListAsync(cancellationToken);
 
         foreach (var store in activeStores)
         {
             var encodedSlug = Uri.EscapeDataString(store.Slug);
             var storeBase = $"{origin}/s/{encodedSlug}";
-            AddUrl(urlSet, ns, storeBase);
-            AddUrl(urlSet, ns, $"{storeBase}/shop");
-            AddUrl(urlSet, ns, $"{storeBase}/categories");
-            AddUrl(urlSet, ns, $"{storeBase}/brands");
-            AddUrl(urlSet, ns, $"{storeBase}/deals");
-            AddUrl(urlSet, ns, $"{storeBase}/new-arrivals");
-            AddUrl(urlSet, ns, $"{storeBase}/about");
-            AddUrl(urlSet, ns, $"{storeBase}/return-policy");
-            AddUrl(urlSet, ns, $"{storeBase}/privacy-policy");
-            AddUrl(urlSet, ns, $"{storeBase}/terms");
+            if (!TryAddBoundedUrl(storeBase) ||
+                !TryAddBoundedUrl($"{storeBase}/shop") ||
+                !TryAddBoundedUrl($"{storeBase}/categories") ||
+                !TryAddBoundedUrl($"{storeBase}/brands") ||
+                !TryAddBoundedUrl($"{storeBase}/deals") ||
+                !TryAddBoundedUrl($"{storeBase}/new-arrivals") ||
+                !TryAddBoundedUrl($"{storeBase}/about") ||
+                !TryAddBoundedUrl($"{storeBase}/return-policy") ||
+                !TryAddBoundedUrl($"{storeBase}/privacy-policy") ||
+                !TryAddBoundedUrl($"{storeBase}/terms"))
+            {
+                break;
+            }
         }
 
-        if (activeStores.Count > 0)
+        if (!truncated && activeStores.Count > 0)
         {
             var storeSlugById = activeStores.ToDictionary(s => s.Id, s => Uri.EscapeDataString(s.Slug));
             var activeStoreIds = storeSlugById.Keys.ToArray();
 
-            var categories = await dbContext.Categories.AsNoTracking()
-                .Where(c => activeStoreIds.Contains(c.StoreId) && c.IsActive)
-                .Select(c => new { c.StoreId, c.Slug })
-                .OrderBy(c => c.Slug)
-                .ToListAsync(cancellationToken);
-
-            foreach (var category in categories)
+            var remainingForCategories = MaxSitemapUrls - urlCount;
+            if (remainingForCategories > 0)
             {
-                AddUrl(urlSet, ns, $"{origin}/s/{storeSlugById[category.StoreId]}/category/{Uri.EscapeDataString(category.Slug)}");
+                var categories = await dbContext.Categories.AsNoTracking()
+                    .Where(c => activeStoreIds.Contains(c.StoreId) && c.IsActive)
+                    .Select(c => new { c.StoreId, c.Id, c.Slug })
+                    .OrderBy(c => c.Slug)
+                    .ThenBy(c => c.StoreId)
+                    .ThenBy(c => c.Id)
+                    .Take(remainingForCategories + 1)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var category in categories)
+                {
+                    if (!TryAddBoundedUrl($"{origin}/s/{storeSlugById[category.StoreId]}/category/{Uri.EscapeDataString(category.Slug)}"))
+                    {
+                        break;
+                    }
+                }
             }
 
-            var products = await dbContext.Products.AsNoTracking()
-                .Where(p => activeStoreIds.Contains(p.StoreId) && p.Status == ProductStatus.Published)
-                .Select(p => new { p.StoreId, p.Id })
-                .OrderBy(p => p.Id)
-                .ToListAsync(cancellationToken);
-
-            foreach (var product in products)
+            if (!truncated)
             {
-                AddUrl(urlSet, ns, $"{origin}/s/{storeSlugById[product.StoreId]}/products/{product.Id}");
+                var remainingForProducts = MaxSitemapUrls - urlCount;
+                if (remainingForProducts > 0)
+                {
+                    var products = await dbContext.Products.AsNoTracking()
+                        .Where(p => activeStoreIds.Contains(p.StoreId) && p.Status == ProductStatus.Published)
+                        .Select(p => new { p.StoreId, p.Id })
+                        .OrderBy(p => p.Id)
+                        .Take(remainingForProducts + 1)
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var product in products)
+                    {
+                        if (!TryAddBoundedUrl($"{origin}/s/{storeSlugById[product.StoreId]}/products/{product.Id}"))
+                        {
+                            break;
+                        }
+                    }
+                }
             }
         }
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), urlSet);
-        httpContext.Response.Headers.CacheControl = "public, max-age=300, stale-while-revalidate=600";
-        return TypedResults.Text(document.ToString(SaveOptions.DisableFormatting), "application/xml; charset=utf-8");
+        return (document.ToString(SaveOptions.DisableFormatting), urlCount, truncated);
     }
 
     internal static async Task<HtmlMetadata> ResolveHtmlMetadataAsync(

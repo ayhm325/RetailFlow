@@ -240,7 +240,7 @@ public sealed class CartService : ICartService
                 if (addQuantity)
                 {
                     _dbContext.CartAddOperations.Add(CartAddOperation.Create(
-                        storeId, customerId, operationId!.Value, command.ProductId, command.VariantId, command.Quantity));
+                        storeId, customerId, operationId!.Value, command.ProductId, command.VariantId, command.Quantity, now));
                 }
 
                 await _dbContext.SaveChangesAsync(ct);
