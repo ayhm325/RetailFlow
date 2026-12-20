@@ -217,7 +217,12 @@ retry_pending_offsite() {
   now_epoch="$(date -u +%s)"
   local any_failed=0 m
   for m in "${MANIFEST_DIR}"/*.manifest; do
-    [[ -f "${m}" && ! -L "${m}" ]] || continue
+    [[ -e "${m}" || -L "${m}" ]] || continue
+    if [[ -L "${m}" || ! -f "${m}" ]]; then
+      echo "{\\"ts\\":\\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\\",\\"level\\":\\"ERROR\\",\\"event\\":\\"offsite_manifest_path_rejected\\"}" >&2
+      any_failed=1
+      continue
+    fi
     if ! rf_load_backup_manifest "${m}"; then
       echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"offsite_manifest_rejected\"}" >&2
       any_failed=1

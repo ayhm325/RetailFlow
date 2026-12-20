@@ -213,6 +213,16 @@ assert_eq "0" "$([[ -e "${MANIFEST_MARKER}" ]] && echo 1 || echo 0)" "Test 5b: m
 
 STATE_MARKER="${TMP_ROOT}/schedule-command-executed"
 rm -f "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+
+# Test 5g: RETRY_OFFSITE fails on symlink metadata instead of silently skipping it.
+ln -s "${SEC_BACKUP_DIR}/state/schedule_state.env" "${SEC_BACKUP_DIR}/manifest/linked.manifest"
+set +e
+"${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
+SYMLINK_MANIFEST_RC=$?
+set -e
+assert_eq "1" "$([[ ${SYMLINK_MANIFEST_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 5g: retry rejects symlink manifests"
+assert_eq "1" "$([[ -L "${SEC_BACKUP_DIR}/manifest/linked.manifest" ]] && echo 1 || echo 0)" "Test 5h: retry does not follow or remove the symlink manifest"
+rm -f "${SEC_BACKUP_DIR}/manifest/linked.manifest"
 printf 'LAST_FULL_EPOCH=0\nprobe=$(touch "%s")\n' "${STATE_MARKER}" > "${SEC_BACKUP_DIR}/state/schedule_state.env"
 "${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
 assert_eq "0" "$([[ -e "${STATE_MARKER}" ]] && echo 1 || echo 0)" "Test 5c: schedule state data is never executed"
