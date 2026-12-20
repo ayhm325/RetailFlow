@@ -508,6 +508,20 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"
   border-radius: var(--radius-control);
 }
 
+.rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], input, textarea),
+.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], input, textarea),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], input, textarea) {
+  user-select: text;
+  caret-color: #34d399;
+}
+
+.rf-merchant-shell ::selection,
+.rf-merchant-portal ::selection,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] ::selection {
+  background: rgba(52, 211, 153, 0.42);
+  color: #ffffff;
+}
+
 .rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder,
 .rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder,
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder {
