@@ -54,7 +54,6 @@ source "${SCRIPT_DIR}/backup-state-lib.sh"
 JOB_SUCCEEDED=0
 LAST_SIZE_BYTES=0
 OFFSITE_LAST_STATUS=1
-BACKUP_MANIFESTS_VALID=1
 LOCK_ACQUIRED=0
 
 atomic_write() {
@@ -67,13 +66,13 @@ atomic_write() {
 
 count_pending_offsite() {
   local count=0
+  local invalid=0
   local m status backup_type local_verified
-  BACKUP_MANIFESTS_VALID=1
 
   for m in "${MANIFEST_DIR}"/*.manifest; do
     [[ -e "${m}" || -L "${m}" ]] || continue
     if [[ -L "${m}" || ! -f "${m}" ]] || ! rf_load_backup_manifest "${m}"; then
-      BACKUP_MANIFESTS_VALID=0
+      invalid=1
       continue
     fi
 
@@ -84,7 +83,7 @@ count_pending_offsite() {
     if [[ ( "$status" != "pending" && "$status" != "verified" && "$status" != "not_required" ) ||
           ( "$backup_type" != "FULL" && "$backup_type" != "DIFF" && "$backup_type" != "LOG" ) ||
           "$local_verified" != "true" ]]; then
-      BACKUP_MANIFESTS_VALID=0
+      invalid=1
       continue
     fi
 
@@ -94,6 +93,10 @@ count_pending_offsite() {
   done
 
   echo "${count}"
+  if [[ "$invalid" -eq 1 ]]; then
+    return 1
+  fi
+  return 0
 }
 
 write_metrics() {
@@ -103,8 +106,11 @@ write_metrics() {
   local mode_lower
   mode_lower="$(echo "${MODE}" | tr '[:upper:]' '[:lower:]')"
   local pending_count manifest_validation_status
-  pending_count="$(count_pending_offsite)"
-  manifest_validation_status="$BACKUP_MANIFESTS_VALID"
+  if pending_count="$(count_pending_offsite)"; then
+    manifest_validation_status=1
+  else
+    manifest_validation_status=0
+  fi
 
   local state_file="${STATE_DIR}/schedule_state.env"
   local last_full=0 last_diff=0 last_log=0 last_offsite=0
@@ -317,8 +323,12 @@ elif [[ "${REQUIRE_BACKUP_ENCRYPTION}" == "true" ]]; then
 fi
 
 # Disk safety gate for FULL/DIFF when pending offsite uploads accumulate (never block LOG chain)
-PENDING_NOW="$(count_pending_offsite)"
-if [[ "${MODE}" != "LOG" && "${BACKUP_MANIFESTS_VALID}" -ne 1 ]]; then
+if PENDING_NOW="$(count_pending_offsite)"; then
+  MANIFEST_VALIDATION_STATUS=1
+else
+  MANIFEST_VALIDATION_STATUS=0
+fi
+if [[ "${MODE}" != "LOG" && "${MANIFEST_VALIDATION_STATUS}" -ne 1 ]]; then
   echo "ERROR: Backup manifest validation failed; refusing new ${MODE} backup." >&2
   exit 6
 fi
