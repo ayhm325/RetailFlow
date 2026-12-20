@@ -2,14 +2,14 @@
 
 ## Current execution record — 2026-12-20
 
-The latest bounded security work package is [SEC-BACKUP-01 — Backup Metadata, File Boundary & Retention Hardening](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md). It records the actual code changes on `feature/security-backup-integrity-phase1`, PoC boundary, CI evidence, and remaining production gates. The tested code tree at `7e924efedd7be00bf3ea6565fc6ee64828a99abf` passed [RetailFlow CI #815](https://github.com/ayhm325/RetailFlow/actions/runs/50602625905). This is a feature-branch verification, not a merge to main or production sign-off.
+The latest bounded security work package is [SEC-BACKUP-01 — Backup Metadata, File Boundary & Retention Hardening](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md). It was merged into `main` at `c0f531d8500f70be92768b1e7ebb41c9cec822d6` (PR #77), where [RetailFlow CI #50607218695](https://github.com/ayhm325/RetailFlow/actions/runs/50607218695) and [Security & Supply Chain #50607218696](https://github.com/ayhm325/RetailFlow/actions/runs/50607218696) completed successfully for push-triggered jobs. Follow-up code hygiene fixes (`BACKUP_LOG_RETENTION_DAYS`, `SQLCMDPASSWORD` in SQL Server healthcheck, and `GRANT CREATE DATABASE` rationale) are on branch `security/code-hygiene-2026-12` (not merged yet, not a production sign-off).
 
 ## Current execution record — 2026-12-18
 
 راجع [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md) لمعرفة ما نُفذ على فرع التحصين، نتائج CI الفعلية، وما بقي من أدلة Production وGitHub settings. حالة المشروع ما زالت **Not Ready for Production Security Sign-off** حتى اكتمال تلك البوابات.
 
 
-**آخر مصالحة مع الكود الفعلي:** `2026-12-20` — `main` @ `99a4c134`؛ حزمة `SEC-BACKUP-01` على `feature/security-backup-integrity-phase1`، code verification @ `7e924ef`، وتوثيق @ `80f8cee`. لا تعني هذه المصالحة إعادة احتساب أرقام ASVS التاريخية.
+**آخر مصالحة مع الكود الفعلي:** `2026-12-20` — `main` @ `c0f531d` (PR #77 مدمج، `SEC-BACKUP-01`)؛ فرع الإصلاحات السريعة `security/code-hygiene-2026-12` مبني عليه (غير مدمج بعد). لا تعني هذه المصالحة إعادة احتساب أرقام ASVS التاريخية.
 
 > **قاعدة القراءة:** الكود والاختبارات الفعلية في `src/` و`tests/` و`web/` و`.github/workflows/` هي المرجع التنفيذي. الوثائق في القسم (1) تعكس الوضع الحالي والمحدّث، بينما تبقى وثائق القسم (3) سجلات تاريخية محفوظة للأثر التدقيقي مع تنبيه مصالحة في أعلى كل منها.
 

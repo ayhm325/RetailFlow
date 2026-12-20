@@ -78,6 +78,9 @@ ALTER ROLE [db_backupoperator] ADD MEMBER [retailflow_backup];
 GO
 
 -- Allow retailflow_backup to run RESTORE VERIFYONLY WITH CHECKSUM without sysadmin/dbcreator.
+-- Per Microsoft SQL Server documentation (KB 4502458 / RESTORE statements), SQL Server 2008+
+-- requires CREATE DATABASE permission for RESTORE VERIFYONLY and HEADERONLY.
+-- Keep until verification is moved to a separate dedicated verifier identity/instance.
 USE [master];
 GO
 

@@ -7,9 +7,19 @@ source "${SCRIPT_DIR}/backup-state-lib.sh"
 BACKUP_DIR="${BACKUP_DIR:-/var/opt/mssql/backup}"
 METRICS_DIR="${METRICS_DIR:-${BACKUP_DIR}/metrics}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
+LOG_RETENTION_DAYS="${BACKUP_LOG_RETENTION_DAYS:-${RETENTION_DAYS}}"
 REQUIRE_OFFSITE_BACKUP="${REQUIRE_OFFSITE_BACKUP:-false}"
 DRY_RUN="${RETENTION_DRY_RUN:-false}"
 SQL_DB="${SQL_DB:-RetailFlowProduct}"
+
+if ! rf_is_safe_integer "$RETENTION_DAYS" || (( RETENTION_DAYS < 1 )); then
+  echo "ERROR: BACKUP_RETENTION_DAYS must be a positive canonical integer." >&2
+  exit 1
+fi
+if ! rf_is_safe_integer "$LOG_RETENTION_DAYS" || (( LOG_RETENTION_DAYS < 1 )); then
+  echo "ERROR: BACKUP_LOG_RETENTION_DAYS must be a positive canonical integer." >&2
+  exit 1
+fi
 
 mkdir -p "${BACKUP_DIR}/manifest" "${BACKUP_DIR}/locks" "${METRICS_DIR}"
 BACKUP_DIR="$(realpath -e -- "${BACKUP_DIR}")"
@@ -43,6 +53,7 @@ fi
 
 NOW_EPOCH="$(date -u +%s)"
 CUTOFF_EPOCH=$((NOW_EPOCH - RETENTION_DAYS * 86400))
+LOG_CUTOFF_EPOCH=$((NOW_EPOCH - LOG_RETENTION_DAYS * 86400))
 CHAIN_VALID=1
 
 write_chain_metric() {
@@ -64,7 +75,22 @@ if [[ ${#MANIFESTS[@]} -eq 0 ]]; then
 fi
 
 declare -a BACKUP_IDS=() BACKUP_TYPES=() COMPLETED_EPOCHS=() CHECKPOINT_LSNS=()
-declare -a DATABASE_BACKUP_LSNS=() OFFSITE_STATUSES=() BACKUP_FILES=()
+declare -a FIRST_LSNS=() LAST_LSNS=() DATABASE_BACKUP_LSNS=() OFFSITE_STATUSES=() BACKUP_FILES=()
+
+normalize_lsn() {
+  local v="$1"
+  v="${v#"${v%%[!0]*}"}"
+  echo "${v:-0}"
+}
+
+lsn_le() {
+  local a b
+  a="$(normalize_lsn "$1")"
+  b="$(normalize_lsn "$2")"
+  if (( ${#a} < ${#b} )); then return 0; fi
+  if (( ${#a} > ${#b} )); then return 1; fi
+  [[ "$a" < "$b" || "$a" == "$b" ]]
+}
 
 # Validate every record and path before the first deletion (fail closed).
 for m in "${MANIFESTS[@]}"; do
@@ -77,6 +103,8 @@ for m in "${MANIFESTS[@]}"; do
   backup_type="${RF_BACKUP_RECORD[backup_type]:-}"
   completed_epoch="${RF_BACKUP_RECORD[completed_epoch]:-}"
   checkpoint_lsn="${RF_BACKUP_RECORD[checkpoint_lsn]:-0}"
+  first_lsn="${RF_BACKUP_RECORD[first_lsn]:-0}"
+  last_lsn="${RF_BACKUP_RECORD[last_lsn]:-0}"
   database_backup_lsn="${RF_BACKUP_RECORD[database_backup_lsn]:-0}"
   offsite_status="${RF_BACKUP_RECORD[offsite_status]:-}"
   file_path="${RF_BACKUP_RECORD[file_path]:-}"
@@ -85,6 +113,8 @@ for m in "${MANIFESTS[@]}"; do
   if [[ ! "$backup_id" =~ ^[A-Za-z0-9._-]{1,128}$ ]] ||
      ! rf_is_safe_integer "$completed_epoch" ||
      [[ ! "$checkpoint_lsn" =~ ^[0-9]{1,40}$ ]] ||
+     [[ ! "$first_lsn" =~ ^[0-9]{1,40}$ ]] ||
+     [[ ! "$last_lsn" =~ ^[0-9]{1,40}$ ]] ||
      [[ ! "$database_backup_lsn" =~ ^[0-9]{1,40}$ ]] ||
      [[ "$backup_type" != "FULL" && "$backup_type" != "DIFF" && "$backup_type" != "LOG" ]] ||
      [[ "$offsite_status" != "pending" && "$offsite_status" != "verified" && "$offsite_status" != "not_required" ]] ||
@@ -102,8 +132,10 @@ for m in "${MANIFESTS[@]}"; do
   BACKUP_IDS+=("$backup_id")
   BACKUP_TYPES+=("$backup_type")
   COMPLETED_EPOCHS+=("$completed_epoch")
-  CHECKPOINT_LSNS+=("$checkpoint_lsn")
-  DATABASE_BACKUP_LSNS+=("$database_backup_lsn")
+  CHECKPOINT_LSNS+=("$(normalize_lsn "$checkpoint_lsn")")
+  FIRST_LSNS+=("$(normalize_lsn "$first_lsn")")
+  LAST_LSNS+=("$(normalize_lsn "$last_lsn")")
+  DATABASE_BACKUP_LSNS+=("$(normalize_lsn "$database_backup_lsn")")
   OFFSITE_STATUSES+=("$offsite_status")
   BACKUP_FILES+=("$resolved_file")
 done
@@ -121,32 +153,134 @@ for i in "${!MANIFESTS[@]}"; do
   fi
 done
 if [[ "$LATEST_FULL_INDEX" -lt 0 ]]; then CHAIN_VALID=0; fi
+if [[ "$CHAIN_VALID" -ne 1 ]]; then write_chain_metric 0; exit 1; fi
 
-declare -A PROTECTED_FULL_CKPTS=()
-if [[ -n "$LATEST_FULL_CKPT" ]]; then PROTECTED_FULL_CKPTS["$LATEST_FULL_CKPT"]=1; fi
+LATEST_FULL_LAST_LSN="${LAST_LSNS[$LATEST_FULL_INDEX]}"
+
+# Verify active LOG chain integrity: forward LSN bounds (first_lsn <= last_lsn) and
+# reachability from LATEST_FULL so gaps, reversed ranges, and disconnected cycles fail closed.
+declare -a ACTIVE_LOG_REACHABLE=()
 for i in "${!MANIFESTS[@]}"; do
-  if (( COMPLETED_EPOCHS[$i] >= CUTOFF_EPOCH )) ||
-     [[ "$REQUIRE_OFFSITE_BACKUP" == "true" && "${OFFSITE_STATUSES[$i]}" == "pending" ]]; then
-    base_lsn="${DATABASE_BACKUP_LSNS[$i]}"
-    if [[ -n "$base_lsn" && "$base_lsn" != "0" ]]; then PROTECTED_FULL_CKPTS["$base_lsn"]=1; fi
+  ACTIVE_LOG_REACHABLE[$i]=0
+  if [[ "${BACKUP_TYPES[$i]}" == "LOG" ]] &&
+     (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )) &&
+     [[ "${FIRST_LSNS[$i]}" != "0" && "${LAST_LSNS[$i]}" != "0" ]]; then
+    f_lsn="${FIRST_LSNS[$i]}"
+    l_lsn="${LAST_LSNS[$i]}"
+    if ! lsn_le "$f_lsn" "$l_lsn"; then
+      echo "ERROR: Reversed LOG LSN range detected at ${BACKUP_IDS[$i]} (first_lsn=${f_lsn} > last_lsn=${l_lsn}); retention deletion is blocked." >&2
+      CHAIN_VALID=0
+      break
+    fi
+    if [[ "${DATABASE_BACKUP_LSNS[$i]}" == "$LATEST_FULL_CKPT" ]]; then
+      if [[ "$LATEST_FULL_LAST_LSN" == "0" ]] ||
+         ( lsn_le "$f_lsn" "$LATEST_FULL_LAST_LSN" && lsn_le "$LATEST_FULL_LAST_LSN" "$l_lsn" ); then
+        ACTIVE_LOG_REACHABLE[$i]=1
+      fi
+    fi
   fi
 done
 if [[ "$CHAIN_VALID" -ne 1 ]]; then write_chain_metric 0; exit 1; fi
 
+reach_changed=1
+while [[ "$reach_changed" -eq 1 ]]; do
+  reach_changed=0
+  for i in "${!MANIFESTS[@]}"; do
+    [[ "${BACKUP_TYPES[$i]}" == "LOG" ]] || continue
+    (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )) || continue
+    [[ "${FIRST_LSNS[$i]}" != "0" && "${LAST_LSNS[$i]}" != "0" ]] || continue
+    [[ "${ACTIVE_LOG_REACHABLE[$i]}" -eq 0 ]] || continue
+    f_lsn="${FIRST_LSNS[$i]}"
+    for j in "${!MANIFESTS[@]}"; do
+      if [[ "$j" -ne "$i" && "${ACTIVE_LOG_REACHABLE[$j]}" -eq 1 && "${LAST_LSNS[$j]}" == "$f_lsn" ]] &&
+         (( COMPLETED_EPOCHS[$j] <= COMPLETED_EPOCHS[$i] )); then
+        ACTIVE_LOG_REACHABLE[$i]=1
+        reach_changed=1
+        break
+      fi
+    done
+  done
+done
+
+for i in "${!MANIFESTS[@]}"; do
+  if [[ "${BACKUP_TYPES[$i]}" == "LOG" ]] &&
+     (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )) &&
+     [[ "${FIRST_LSNS[$i]}" != "0" && "${LAST_LSNS[$i]}" != "0" ]] &&
+     [[ "${ACTIVE_LOG_REACHABLE[$i]}" -eq 0 ]]; then
+    echo "ERROR: Active LOG recovery chain gap or disconnected cycle detected at ${BACKUP_IDS[$i]} (first_lsn=${FIRST_LSNS[$i]}); retention deletion is blocked." >&2
+    CHAIN_VALID=0
+    break
+  fi
+done
+if [[ "$CHAIN_VALID" -ne 1 ]]; then write_chain_metric 0; exit 1; fi
+
+# Seed protected set: pending offsite, latest FULL, active chain, and items inside their retention window.
+declare -a PROTECTED=()
+for i in "${!MANIFESTS[@]}"; do
+  PROTECTED[$i]=0
+  item_cutoff="$CUTOFF_EPOCH"
+  if [[ "${BACKUP_TYPES[$i]}" == "LOG" ]]; then
+    item_cutoff="$LOG_CUTOFF_EPOCH"
+  fi
+  if [[ "$REQUIRE_OFFSITE_BACKUP" == "true" && "${OFFSITE_STATUSES[$i]}" == "pending" ]]; then
+    PROTECTED[$i]=1
+  elif [[ "$i" == "$LATEST_FULL_INDEX" ]]; then
+    PROTECTED[$i]=1
+  elif (( COMPLETED_EPOCHS[$i] > LATEST_FULL_EPOCH )); then
+    PROTECTED[$i]=1
+  elif [[ "${BACKUP_TYPES[$i]}" == "LOG" ]] && (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )); then
+    PROTECTED[$i]=1
+  elif (( COMPLETED_EPOCHS[$i] >= item_cutoff )); then
+    PROTECTED[$i]=1
+  fi
+done
+
+# Transitively protect FULL bases and predecessor LOG backups required by any protected backup.
+changed=1
+while [[ "$changed" -eq 1 ]]; do
+  changed=0
+  for i in "${!MANIFESTS[@]}"; do
+    [[ "${PROTECTED[$i]}" -eq 1 ]] || continue
+    base_lsn="${DATABASE_BACKUP_LSNS[$i]}"
+    if [[ "$base_lsn" != "0" ]]; then
+      for j in "${!MANIFESTS[@]}"; do
+        if [[ "${PROTECTED[$j]}" -eq 0 && "${BACKUP_TYPES[$j]}" == "FULL" && "${CHECKPOINT_LSNS[$j]}" == "$base_lsn" ]]; then
+          PROTECTED[$j]=1
+          changed=1
+        fi
+      done
+    fi
+    if [[ "${BACKUP_TYPES[$i]}" == "LOG" ]]; then
+      f_lsn="${FIRST_LSNS[$i]}"
+      if [[ "$f_lsn" != "0" ]]; then
+        for j in "${!MANIFESTS[@]}"; do
+          if [[ "$j" -ne "$i" && "${PROTECTED[$j]}" -eq 0 && "${BACKUP_TYPES[$j]}" == "LOG" && "${LAST_LSNS[$j]}" == "$f_lsn" ]]; then
+            PROTECTED[$j]=1
+            changed=1
+          fi
+        done
+      elif [[ "$base_lsn" != "0" ]]; then
+        # Conservative fallback when legacy manifests omit first_lsn/last_lsn.
+        for j in "${!MANIFESTS[@]}"; do
+          if [[ "$j" -ne "$i" && "${PROTECTED[$j]}" -eq 0 && "${BACKUP_TYPES[$j]}" == "LOG" &&
+                "${DATABASE_BACKUP_LSNS[$j]}" == "$base_lsn" &&
+                "${FIRST_LSNS[$j]}" == "0" && "${LAST_LSNS[$j]}" == "0" ]] &&
+             (( COMPLETED_EPOCHS[$j] <= COMPLETED_EPOCHS[$i] )); then
+            PROTECTED[$j]=1
+            changed=1
+          fi
+        done
+      fi
+    fi
+  done
+done
+
 for i in "${!MANIFESTS[@]}"; do
   manifest_path="${MANIFESTS[$i]}"
-  backup_type="${BACKUP_TYPES[$i]}"
-  completed_epoch="${COMPLETED_EPOCHS[$i]}"
-  checkpoint_lsn="${CHECKPOINT_LSNS[$i]}"
-  offsite_status="${OFFSITE_STATUSES[$i]}"
   backup_file="${BACKUP_FILES[$i]}"
   backup_id="${BACKUP_IDS[$i]}"
 
-  if [[ "$REQUIRE_OFFSITE_BACKUP" == "true" && "$offsite_status" == "pending" ]]; then continue; fi
-  if [[ "$i" == "$LATEST_FULL_INDEX" ]]; then continue; fi
-  if (( completed_epoch > LATEST_FULL_EPOCH )); then continue; fi
-  if (( completed_epoch >= CUTOFF_EPOCH )); then continue; fi
-  if [[ "$backup_type" == "FULL" && -n "$checkpoint_lsn" && -n "${PROTECTED_FULL_CKPTS[$checkpoint_lsn]:-}" ]]; then continue; fi
+  if [[ "${PROTECTED[$i]}" -eq 1 ]]; then continue; fi
 
   if [[ "$DRY_RUN" == "true" ]]; then
     echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"INFO\",\"event\":\"retention_dry_run_would_delete\",\"backup_id\":\"$backup_id\",\"reason\":\"expired_superseded_chain\"}"
