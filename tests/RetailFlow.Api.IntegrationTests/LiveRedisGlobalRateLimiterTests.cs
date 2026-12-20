@@ -80,6 +80,31 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
     }
 
     [Fact]
+    public async Task LiveRedis_TwoApiInstances_ShareGlobalIpPartition_ForNonAuthNonCatalogRoutes()
+    {
+        var conn = $"{_redisFixture.ConnectionString},abortConnect=false";
+        var isolatedHmacKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        await using var factoryA = CreateProductionRedisFactory(conn, permitLimit: 3, hmacKeyBase64: isolatedHmacKey);
+        await using var factoryB = CreateProductionRedisFactory(conn, permitLimit: 3, hmacKeyBase64: isolatedHmacKey);
+
+        using var clientA = factoryA.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        using var clientB = factoryB.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+        // Non-auth, non-public-catalog API routes hit BuildRateLimitPartitionKey -> global:ip:unknown.
+        using (var r1 = await clientA.GetAsync("/api/platform/stores"))
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, r1.StatusCode);
+        using (var r2 = await clientB.GetAsync("/api/platform/overview"))
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, r2.StatusCode);
+        using (var r3 = await clientA.GetAsync("/api/platform/stores"))
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, r3.StatusCode);
+
+        // 4th request on instance B must hit 429 because the global:ip partition is shared in Redis.
+        using var throttled = await clientB.GetAsync("/api/platform/overview");
+        Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
+        Assert.True(throttled.Headers.TryGetValues("Retry-After", out _));
+    }
+
+    [Fact]
     public async Task LiveRedis_DisconnectMidOperation_Returns503_AndRecoversOnReconnectWithoutRestart()
     {
         var redisParts = _redisFixture.ConnectionString.Split(',')[0].Split(':');
