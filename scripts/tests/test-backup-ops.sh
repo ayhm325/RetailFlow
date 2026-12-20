@@ -410,6 +410,216 @@ set -e
 assert_eq "1" "$([[ ${BAD_LOG_RET_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 10e: invalid BACKUP_LOG_RETENTION_DAYS fails closed"
 unset BACKUP_LOG_RETENTION_DAYS
 
+# Test 11a-11c: Active chain LOG backups older than BACKUP_LOG_RETENTION_DAYS are retained
+# when latest FULL is older than BACKUP_LOG_RETENTION_DAYS.
+CHAIN_RET_DIR="${TMP_ROOT}/chain-retention"
+mkdir -p "${CHAIN_RET_DIR}/full" "${CHAIN_RET_DIR}/diff" "${CHAIN_RET_DIR}/log" "${CHAIN_RET_DIR}/manifest" "${CHAIN_RET_DIR}/metrics"
+NINE_DAYS_AGO=$((NOW_TS - 9 * 86400))
+EIGHT_DAYS_AGO=$((NOW_TS - 8 * 86400))
+ONE_DAY_AGO=$((NOW_TS - 1 * 86400))
+
+touch "${CHAIN_RET_DIR}/full/active_full_10d.bak"
+cat > "${CHAIN_RET_DIR}/manifest/01_active_full.manifest" <<EOF
+backup_id=01_active_full
+backup_type=FULL
+file_path=${CHAIN_RET_DIR}/full/active_full_10d.bak
+completed_epoch=${TEN_DAYS_AGO}
+first_lsn=200
+last_lsn=205
+checkpoint_lsn=200
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${CHAIN_RET_DIR}/log/active_log_9d.trn"
+cat > "${CHAIN_RET_DIR}/manifest/02_active_log_9d.manifest" <<EOF
+backup_id=02_active_log_9d
+backup_type=LOG
+file_path=${CHAIN_RET_DIR}/log/active_log_9d.trn
+completed_epoch=${NINE_DAYS_AGO}
+first_lsn=200
+last_lsn=210
+checkpoint_lsn=200
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${CHAIN_RET_DIR}/log/active_log_8d.trn"
+cat > "${CHAIN_RET_DIR}/manifest/03_active_log_8d.manifest" <<EOF
+backup_id=03_active_log_8d
+backup_type=LOG
+file_path=${CHAIN_RET_DIR}/log/active_log_8d.trn
+completed_epoch=${EIGHT_DAYS_AGO}
+first_lsn=210
+last_lsn=220
+checkpoint_lsn=200
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${CHAIN_RET_DIR}/log/active_log_1d.trn"
+cat > "${CHAIN_RET_DIR}/manifest/04_active_log_1d.manifest" <<EOF
+backup_id=04_active_log_1d
+backup_type=LOG
+file_path=${CHAIN_RET_DIR}/log/active_log_1d.trn
+completed_epoch=${ONE_DAY_AGO}
+first_lsn=220
+last_lsn=230
+checkpoint_lsn=200
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+export BACKUP_DIR="${CHAIN_RET_DIR}"
+export BACKUP_RETENTION_DAYS="14"
+export BACKUP_LOG_RETENTION_DAYS="7"
+export REQUIRE_OFFSITE_BACKUP="false"
+export RETENTION_DRY_RUN="false"
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+assert_file_exists "${CHAIN_RET_DIR}/full/active_full_10d.bak" "Test 11a: 10-day-old active FULL is retained"
+assert_file_exists "${CHAIN_RET_DIR}/log/active_log_9d.trn" "Test 11b: 9-day-old active-chain LOG is retained despite 7-day log retention"
+assert_file_exists "${CHAIN_RET_DIR}/log/active_log_8d.trn" "Test 11c: 8-day-old active-chain LOG is retained despite 7-day log retention"
+
+# Test 11d-11e: Transitive predecessor LOG in a superseded chain is protected when a newer LOG is retained.
+TRANS_RET_DIR="${TMP_ROOT}/transitive-log-retention"
+mkdir -p "${TRANS_RET_DIR}/full" "${TRANS_RET_DIR}/diff" "${TRANS_RET_DIR}/log" "${TRANS_RET_DIR}/manifest" "${TRANS_RET_DIR}/metrics"
+SIX_DAYS_AGO=$((NOW_TS - 6 * 86400))
+
+touch "${TRANS_RET_DIR}/full/old_full.bak"
+cat > "${TRANS_RET_DIR}/manifest/01_old_full.manifest" <<EOF
+backup_id=01_old_full
+backup_type=FULL
+file_path=${TRANS_RET_DIR}/full/old_full.bak
+completed_epoch=${TWELVE_DAYS_AGO}
+first_lsn=100
+last_lsn=105
+checkpoint_lsn=100
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${TRANS_RET_DIR}/log/old_pred_log_9d.trn"
+cat > "${TRANS_RET_DIR}/manifest/02_old_pred_log.manifest" <<EOF
+backup_id=02_old_pred_log
+backup_type=LOG
+file_path=${TRANS_RET_DIR}/log/old_pred_log_9d.trn
+completed_epoch=${NINE_DAYS_AGO}
+first_lsn=100
+last_lsn=110
+checkpoint_lsn=100
+database_backup_lsn=100
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${TRANS_RET_DIR}/log/kept_log_6d.trn"
+cat > "${TRANS_RET_DIR}/manifest/03_kept_log.manifest" <<EOF
+backup_id=03_kept_log
+backup_type=LOG
+file_path=${TRANS_RET_DIR}/log/kept_log_6d.trn
+completed_epoch=${SIX_DAYS_AGO}
+first_lsn=110
+last_lsn=120
+checkpoint_lsn=100
+database_backup_lsn=100
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${TRANS_RET_DIR}/full/latest_full.bak"
+cat > "${TRANS_RET_DIR}/manifest/04_latest_full.manifest" <<EOF
+backup_id=04_latest_full
+backup_type=FULL
+file_path=${TRANS_RET_DIR}/full/latest_full.bak
+completed_epoch=${FIVE_DAYS_AGO}
+first_lsn=200
+last_lsn=205
+checkpoint_lsn=200
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+export BACKUP_DIR="${TRANS_RET_DIR}"
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+assert_file_exists "${TRANS_RET_DIR}/log/old_pred_log_9d.trn" "Test 11d: predecessor LOG required by retained LOG is transitively protected"
+assert_file_exists "${TRANS_RET_DIR}/full/old_full.bak" "Test 11e: base FULL required by transitively protected LOG is retained"
+
+# Test 11f-11g: LSN gap in the active recovery chain fails closed and blocks deletions.
+GAP_RET_DIR="${TMP_ROOT}/gap-retention"
+mkdir -p "${GAP_RET_DIR}/full" "${GAP_RET_DIR}/diff" "${GAP_RET_DIR}/log" "${GAP_RET_DIR}/manifest" "${GAP_RET_DIR}/metrics"
+
+touch "${GAP_RET_DIR}/full/expired_superseded.bak"
+cat > "${GAP_RET_DIR}/manifest/00_expired.manifest" <<EOF
+backup_id=00_expired
+backup_type=FULL
+file_path=${GAP_RET_DIR}/full/expired_superseded.bak
+completed_epoch=${OLD_TS}
+first_lsn=10
+last_lsn=15
+checkpoint_lsn=10
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${GAP_RET_DIR}/full/gap_full.bak"
+cat > "${GAP_RET_DIR}/manifest/01_gap_full.manifest" <<EOF
+backup_id=01_gap_full
+backup_type=FULL
+file_path=${GAP_RET_DIR}/full/gap_full.bak
+completed_epoch=${TEN_DAYS_AGO}
+first_lsn=200
+last_lsn=205
+checkpoint_lsn=200
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${GAP_RET_DIR}/log/gap_log_1.trn"
+cat > "${GAP_RET_DIR}/manifest/02_gap_log_1.manifest" <<EOF
+backup_id=02_gap_log_1
+backup_type=LOG
+file_path=${GAP_RET_DIR}/log/gap_log_1.trn
+completed_epoch=${NINE_DAYS_AGO}
+first_lsn=200
+last_lsn=210
+checkpoint_lsn=200
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+touch "${GAP_RET_DIR}/log/gap_log_3.trn"
+cat > "${GAP_RET_DIR}/manifest/03_gap_log_3.manifest" <<EOF
+backup_id=03_gap_log_3
+backup_type=LOG
+file_path=${GAP_RET_DIR}/log/gap_log_3.trn
+completed_epoch=${ONE_DAY_AGO}
+first_lsn=220
+last_lsn=230
+checkpoint_lsn=200
+database_backup_lsn=200
+local_verified=true
+offsite_status=verified
+EOF
+
+export BACKUP_DIR="${GAP_RET_DIR}"
+set +e
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+GAP_RET_RC=$?
+set -e
+assert_eq "1" "$([[ ${GAP_RET_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 11f: active LOG LSN gap fails closed"
+assert_file_exists "${GAP_RET_DIR}/full/expired_superseded.bak" "Test 11g: LSN gap blocks all retention deletions"
+assert_eq "0" "$(grep -F 'retailflow_backup_chain_validation_status{database=' "${GAP_RET_DIR}/metrics/backup_chain.prom" | awk '{print $2}' || true)" "Test 11h: LSN gap exposes chain validation metric=0"
+unset BACKUP_LOG_RETENTION_DAYS
+
 echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"
 if [[ "${FAIL_COUNT}" -gt 0 ]]; then
   exit 1
