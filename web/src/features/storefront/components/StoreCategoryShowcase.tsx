@@ -1,8 +1,47 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentType } from 'react';
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, LayoutGrid, Shapes } from 'lucide-react';
 import { getCategoryIcon } from '@/features/storefront/components/category-icon';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import type { CatalogCategoryDto } from '@/api/contracts';
+
+type CategoryIconComponent = ComponentType<{ className?: string; strokeWidth?: number }>;
+
+function getCategoryImageCandidates(category: CatalogCategoryDto): string[] {
+  const candidates: string[] = [];
+  for (const rawUrl of [category.imageUrl, category.featuredProductImageUrl]) {
+    const url = rawUrl?.trim();
+    if (url && !candidates.includes(url)) {
+      candidates.push(url);
+    }
+  }
+  return candidates;
+}
+
+function CategoryShowcaseArtwork({
+  candidates,
+  isNexaCore,
+  CategoryIcon,
+}: {
+  candidates: string[];
+  isNexaCore: boolean;
+  CategoryIcon: CategoryIconComponent;
+}) {
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  const currentUrl = candidates[candidateIndex];
+
+  if (!currentUrl) {
+    return <CategoryIcon className={isNexaCore ? 'size-11' : 'size-5'} strokeWidth={isNexaCore ? 2.1 : 1.8} />;
+  }
+
+  return (
+    <img
+      src={currentUrl}
+      alt=""
+      loading="lazy"
+      onError={() => setCandidateIndex(index => index + 1)}
+    />
+  );
+}
 
 interface StoreCategoryShowcaseProps {
   categories: CatalogCategoryDto[];
@@ -68,15 +107,16 @@ export function StoreCategoryShowcase({
         <div id="rf-category-showcase-grid" ref={trackRef} className="rf-category-showcase__grid">
         {visibleCategories.map((category, index) => {
           const CategoryIcon = isNexaCore ? getCategoryIcon(category.name, category.slug) : Shapes;
-          const categoryImageUrl = isNexaCore
-            ? category.imageUrl || category.featuredProductImageUrl
-            : undefined;
+          const imageCandidates = isNexaCore ? getCategoryImageCandidates(category) : [];
           const categoryName = <span className="rf-category-showcase__name">{isAr ? category.nameAr || category.name : category.name}</span>;
           const symbol = (
             <span className="rf-category-showcase__symbol" aria-hidden="true">
-              {categoryImageUrl
-                ? <img src={categoryImageUrl} alt="" loading="lazy" />
-                : <CategoryIcon className={isNexaCore ? 'size-11' : 'size-5'} strokeWidth={isNexaCore ? 2.1 : 1.8} />}
+              <CategoryShowcaseArtwork
+                key={imageCandidates.join('\n')}
+                candidates={imageCandidates}
+                isNexaCore={isNexaCore}
+                CategoryIcon={CategoryIcon}
+              />
             </span>
           );
           return (
