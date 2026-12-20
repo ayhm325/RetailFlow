@@ -1,109 +1,137 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-# RetailFlow Chain-Aware SQL Server Backup Retention Script (WS-02)
-# Never deletes individual Full/Diff/Log files blindly by mtime.
-# Preserves:
-#   1. Any backup with offsite_status=pending (when REQUIRE_OFFSITE_BACKUP=true)
-#   2. The latest complete, verified recovery chain (FULL + dependent DIFF + subsequent LOGs)
-#   3. Any FULL base still referenced by retained DIFF or LOG backups within retention window
+# Backup manifests are untrusted data; parse them with the fixed helper, never source them.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/backup-state-lib.sh"
 
 BACKUP_DIR="${BACKUP_DIR:-/var/opt/mssql/backup}"
-MANIFEST_DIR="${BACKUP_DIR}/manifest"
 METRICS_DIR="${METRICS_DIR:-${BACKUP_DIR}/metrics}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 REQUIRE_OFFSITE_BACKUP="${REQUIRE_OFFSITE_BACKUP:-false}"
 DRY_RUN="${RETENTION_DRY_RUN:-false}"
 SQL_DB="${SQL_DB:-RetailFlowProduct}"
 
-mkdir -p "${MANIFEST_DIR}" "${METRICS_DIR}"
+mkdir -p "${BACKUP_DIR}/manifest" "${METRICS_DIR}"
+BACKUP_DIR="$(realpath -e -- "${BACKUP_DIR}")"
+MANIFEST_DIR="${BACKUP_DIR}/manifest"
+METRICS_DIR="$(realpath -e -- "${METRICS_DIR}")"
+if [[ ! -d "$MANIFEST_DIR" || -L "$MANIFEST_DIR" ]]; then
+  echo "ERROR: Manifest directory must be a real directory, not a symlink." >&2
+  exit 1
+fi
 
 NOW_EPOCH="$(date -u +%s)"
 CUTOFF_EPOCH=$((NOW_EPOCH - RETENTION_DAYS * 86400))
 CHAIN_VALID=1
 
-mapfile -t MANIFESTS < <(find "${MANIFEST_DIR}" -maxdepth 1 -type f -name "*.manifest" | sort)
+write_chain_metric() {
+  local status="$1"
+  local tmp="${METRICS_DIR}/backup_chain.prom.tmp.$$"
+  printf '# HELP retailflow_backup_chain_validation_status 1 if backup chain is valid, 0 otherwise\n# TYPE retailflow_backup_chain_validation_status gauge\nretailflow_backup_chain_validation_status{database="%s"} %d\n' "$SQL_DB" "$status" > "$tmp"
+  mv -f -- "$tmp" "${METRICS_DIR}/backup_chain.prom"
+}
 
+if find "$MANIFEST_DIR" -maxdepth 1 -type l -name '*.manifest' -print -quit | grep -q .; then
+  echo "ERROR: Symlink manifest detected; retention deletion is blocked." >&2
+  write_chain_metric 0
+  exit 1
+fi
+mapfile -t MANIFESTS < <(find "$MANIFEST_DIR" -maxdepth 1 -type f -name '*.manifest' | sort)
 if [[ ${#MANIFESTS[@]} -eq 0 ]]; then
-  printf '# HELP retailflow_backup_chain_validation_status 1 if backup chain is valid, 0 otherwise\n# TYPE retailflow_backup_chain_validation_status gauge\nretailflow_backup_chain_validation_status{database="%s"} 1\n' "${SQL_DB}" > "${METRICS_DIR}/backup_chain.prom.tmp.$$"
-  mv -f "${METRICS_DIR}/backup_chain.prom.tmp.$$" "${METRICS_DIR}/backup_chain.prom"
+  write_chain_metric 1
   exit 0
 fi
 
-# Find the latest verified FULL backup to protect the active recovery chain regardless of age
-LATEST_FULL_MANIFEST=""
+declare -a BACKUP_IDS=() BACKUP_TYPES=() COMPLETED_EPOCHS=() CHECKPOINT_LSNS=()
+declare -a DATABASE_BACKUP_LSNS=() OFFSITE_STATUSES=() BACKUP_FILES=()
+
+# Validate every record and path before the first deletion (fail closed).
+for m in "${MANIFESTS[@]}"; do
+  if ! rf_load_backup_manifest "$m"; then
+    echo "ERROR: Invalid backup manifest; retention deletion is blocked." >&2
+    CHAIN_VALID=0
+    break
+  fi
+  backup_id="${RF_BACKUP_RECORD[backup_id]:-}"
+  backup_type="${RF_BACKUP_RECORD[backup_type]:-}"
+  completed_epoch="${RF_BACKUP_RECORD[completed_epoch]:-}"
+  checkpoint_lsn="${RF_BACKUP_RECORD[checkpoint_lsn]:-0}"
+  database_backup_lsn="${RF_BACKUP_RECORD[database_backup_lsn]:-0}"
+  offsite_status="${RF_BACKUP_RECORD[offsite_status]:-}"
+  file_path="${RF_BACKUP_RECORD[file_path]:-}"
+  local_verified="${RF_BACKUP_RECORD[local_verified]:-}"
+
+  if [[ ! "$backup_id" =~ ^[A-Za-z0-9._-]{1,128}$ ]] ||
+     ! rf_is_safe_integer "$completed_epoch" ||
+     [[ ! "$checkpoint_lsn" =~ ^[0-9]{1,40}$ ]] ||
+     [[ ! "$database_backup_lsn" =~ ^[0-9]{1,40}$ ]] ||
+     [[ "$backup_type" != "FULL" && "$backup_type" != "DIFF" && "$backup_type" != "LOG" ]] ||
+     [[ "$offsite_status" != "pending" && "$offsite_status" != "verified" && "$offsite_status" != "not_required" ]] ||
+     [[ "$local_verified" != "true" ]]; then
+    echo "ERROR: Invalid backup manifest metadata; retention deletion is blocked." >&2
+    CHAIN_VALID=0
+    break
+  fi
+  if ! resolved_file="$(rf_resolve_backup_file "$BACKUP_DIR" "$file_path" "$backup_type")"; then
+    echo "ERROR: Backup manifest path is outside managed backup directories; retention deletion is blocked." >&2
+    CHAIN_VALID=0
+    break
+  fi
+
+  BACKUP_IDS+=("$backup_id")
+  BACKUP_TYPES+=("$backup_type")
+  COMPLETED_EPOCHS+=("$completed_epoch")
+  CHECKPOINT_LSNS+=("$checkpoint_lsn")
+  DATABASE_BACKUP_LSNS+=("$database_backup_lsn")
+  OFFSITE_STATUSES+=("$offsite_status")
+  BACKUP_FILES+=("$resolved_file")
+done
+
+if [[ "$CHAIN_VALID" -ne 1 ]]; then write_chain_metric 0; exit 1; fi
+
+LATEST_FULL_INDEX=-1
 LATEST_FULL_EPOCH=0
 LATEST_FULL_CKPT=""
-
-for m in "${MANIFESTS[@]}"; do
-  local_verified="" backup_type="" completed_epoch=0 checkpoint_lsn=""
-  # shellcheck disable=SC1090
-  source "${m}"
-  if [[ "${backup_type}" == "FULL" && "${local_verified}" == "true" ]]; then
-    if (( completed_epoch >= LATEST_FULL_EPOCH )); then
-      LATEST_FULL_EPOCH="${completed_epoch}"
-      LATEST_FULL_MANIFEST="${m}"
-      LATEST_FULL_CKPT="${checkpoint_lsn}"
-    fi
+for i in "${!MANIFESTS[@]}"; do
+  if [[ "${BACKUP_TYPES[$i]}" == "FULL" ]] && (( COMPLETED_EPOCHS[$i] >= LATEST_FULL_EPOCH )); then
+    LATEST_FULL_EPOCH="${COMPLETED_EPOCHS[$i]}"
+    LATEST_FULL_INDEX="$i"
+    LATEST_FULL_CKPT="${CHECKPOINT_LSNS[$i]}"
   fi
 done
+if [[ "$LATEST_FULL_INDEX" -lt 0 ]]; then CHAIN_VALID=0; fi
 
-if [[ -z "${LATEST_FULL_MANIFEST}" ]]; then
-  CHAIN_VALID=0
-fi
-
-# Collect all protected CheckpointLSNs (any FULL base within retention window or latest active chain)
-declare -A PROTECTED_FULL_CKPTS
-if [[ -n "${LATEST_FULL_CKPT}" ]]; then
-  PROTECTED_FULL_CKPTS["${LATEST_FULL_CKPT}"]=1
-fi
-
-for m in "${MANIFESTS[@]}"; do
-  backup_type="" completed_epoch=0 database_backup_lsn="" offsite_status=""
-  # shellcheck disable=SC1090
-  source "${m}"
-  if (( completed_epoch >= CUTOFF_EPOCH )) || [[ "${REQUIRE_OFFSITE_BACKUP}" == "true" && "${offsite_status}" == "pending" ]]; then
-    if [[ -n "${database_backup_lsn}" && "${database_backup_lsn}" != "0" ]]; then
-      PROTECTED_FULL_CKPTS["${database_backup_lsn}"]=1
-    fi
+declare -A PROTECTED_FULL_CKPTS=()
+if [[ -n "$LATEST_FULL_CKPT" ]]; then PROTECTED_FULL_CKPTS["$LATEST_FULL_CKPT"]=1; fi
+for i in "${!MANIFESTS[@]}"; do
+  if (( COMPLETED_EPOCHS[$i] >= CUTOFF_EPOCH )) ||
+     [[ "$REQUIRE_OFFSITE_BACKUP" == "true" && "${OFFSITE_STATUSES[$i]}" == "pending" ]]; then
+    base_lsn="${DATABASE_BACKUP_LSNS[$i]}"
+    if [[ -n "$base_lsn" && "$base_lsn" != "0" ]]; then PROTECTED_FULL_CKPTS["$base_lsn"]=1; fi
   fi
 done
+if [[ "$CHAIN_VALID" -ne 1 ]]; then write_chain_metric 0; exit 1; fi
 
-for m in "${MANIFESTS[@]}"; do
-  backup_type="" completed_epoch=0 checkpoint_lsn="" database_backup_lsn="" offsite_status="" file_path="" backup_id=""
-  # shellcheck disable=SC1090
-  source "${m}"
+for i in "${!MANIFESTS[@]}"; do
+  manifest_path="${MANIFESTS[$i]}"
+  backup_type="${BACKUP_TYPES[$i]}"
+  completed_epoch="${COMPLETED_EPOCHS[$i]}"
+  checkpoint_lsn="${CHECKPOINT_LSNS[$i]}"
+  offsite_status="${OFFSITE_STATUSES[$i]}"
+  backup_file="${BACKUP_FILES[$i]}"
+  backup_id="${BACKUP_IDS[$i]}"
 
-  # Rule 1: Protect pending offsite uploads
-  if [[ "${REQUIRE_OFFSITE_BACKUP}" == "true" && "${offsite_status}" == "pending" ]]; then
-    continue
-  fi
+  if [[ "$REQUIRE_OFFSITE_BACKUP" == "true" && "$offsite_status" == "pending" ]]; then continue; fi
+  if [[ "$i" == "$LATEST_FULL_INDEX" ]]; then continue; fi
+  if (( completed_epoch > LATEST_FULL_EPOCH )); then continue; fi
+  if (( completed_epoch >= CUTOFF_EPOCH )); then continue; fi
+  if [[ "$backup_type" == "FULL" && -n "$checkpoint_lsn" && -n "${PROTECTED_FULL_CKPTS[$checkpoint_lsn]:-}" ]]; then continue; fi
 
-  # Rule 2: Protect latest known good FULL and any backup within the latest chain
-  if [[ "${m}" == "${LATEST_FULL_MANIFEST}" ]]; then
-    continue
-  fi
-  if [[ -n "${LATEST_FULL_EPOCH}" ]] && (( completed_epoch > LATEST_FULL_EPOCH )); then
-    continue
-  fi
-
-  # Rule 3: Protect anything inside the retention window
-  if (( completed_epoch >= CUTOFF_EPOCH )); then
-    continue
-  fi
-
-  # Rule 4: Protect FULL base if any retained DIFF/LOG references its CheckpointLSN
-  if [[ "${backup_type}" == "FULL" && -n "${checkpoint_lsn}" && -n "${PROTECTED_FULL_CKPTS[${checkpoint_lsn}]:-}" ]]; then
-    continue
-  fi
-
-  if [[ "${DRY_RUN}" == "true" ]]; then
-    echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"INFO\",\"event\":\"retention_dry_run_would_delete\",\"backup_id\":\"${backup_id}\",\"reason\":\"expired_superseded_chain\"}"
+  if [[ "$DRY_RUN" == "true" ]]; then
+    echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"INFO\",\"event\":\"retention_dry_run_would_delete\",\"backup_id\":\"$backup_id\",\"reason\":\"expired_superseded_chain\"}"
   else
-    rm -f "${file_path}" "${m}"
-    echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"INFO\",\"event\":\"retention_deleted\",\"backup_id\":\"${backup_id}\",\"reason\":\"expired_superseded_chain\"}"
+    rm -f -- "$backup_file" "$manifest_path"
+    echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"INFO\",\"event\":\"retention_deleted\",\"backup_id\":\"$backup_id\",\"reason\":\"expired_superseded_chain\"}"
   fi
 done
-
-printf '# HELP retailflow_backup_chain_validation_status 1 if backup chain is valid, 0 otherwise\n# TYPE retailflow_backup_chain_validation_status gauge\nretailflow_backup_chain_validation_status{database="%s"} %d\n' "${SQL_DB}" "${CHAIN_VALID}" > "${METRICS_DIR}/backup_chain.prom.tmp.$$"
-mv -f "${METRICS_DIR}/backup_chain.prom.tmp.$$" "${METRICS_DIR}/backup_chain.prom"
+write_chain_metric "$CHAIN_VALID"

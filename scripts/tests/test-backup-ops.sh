@@ -175,6 +175,67 @@ assert_eq "0" "$([[ -f "${RET_DIR}/full/old_full.bak" ]] && echo 1 || echo 0)" "
 assert_file_exists "${RET_DIR}/full/base_full.bak" "Test 4b: FULL base referenced by retained DIFF is PROTECTED"
 assert_file_exists "${RET_DIR}/diff/recent_diff.bak" "Test 4c: recent DIFF is PROTECTED"
 
+
+# Test 5: Manifest and schedule-state metadata are data, never executable shell input.
+SEC_BACKUP_DIR="${TMP_ROOT}/security-backup"
+mkdir -p "${SEC_BACKUP_DIR}/manifest" "${SEC_BACKUP_DIR}/state" "${SEC_BACKUP_DIR}/metrics" "${SEC_BACKUP_DIR}/full" "${SEC_BACKUP_DIR}/diff" "${SEC_BACKUP_DIR}/log"
+MANIFEST_MARKER="${TMP_ROOT}/manifest-command-executed"
+cat > "${SEC_BACKUP_DIR}/manifest/malicious.manifest" <<EOF
+backup_id=malicious
+database=RetailFlowTest
+backup_type=FULL
+file_path=${SEC_BACKUP_DIR}/full/nonexistent.bak
+sha256=0000000000000000000000000000000000000000000000000000000000000000
+local_verified=true
+offsite_status=pending
+retry_count=0
+next_retry_epoch=0
+EOF
+printf 'probe=$(touch "%s")\n' "${MANIFEST_MARKER}" >> "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+
+export BACKUP_DIR="${SEC_BACKUP_DIR}"
+export BACKUP_OFFSITE_COMMAND=""
+export REQUIRE_OFFSITE_BACKUP="false"
+set +e
+"${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
+MANIFEST_RC=$?
+set -e
+assert_eq "1" "$([[ ${MANIFEST_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 5a: malformed manifest is rejected"
+assert_eq "0" "$([[ -e "${MANIFEST_MARKER}" ]] && echo 1 || echo 0)" "Test 5b: manifest data is never executed"
+
+STATE_MARKER="${TMP_ROOT}/schedule-command-executed"
+rm -f "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+printf 'LAST_FULL_EPOCH=0\nprobe=$(touch "%s")\n' "${STATE_MARKER}" > "${SEC_BACKUP_DIR}/state/schedule_state.env"
+"${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
+assert_eq "0" "$([[ -e "${STATE_MARKER}" ]] && echo 1 || echo 0)" "Test 5c: schedule state data is never executed"
+
+# Test 6: Retention refuses a manifest path outside BACKUP_DIR before deleting anything.
+SEC_RET_DIR="${TMP_ROOT}/security-retention"
+OUTSIDE_FILE="${TMP_ROOT}/must-not-delete.txt"
+mkdir -p "${SEC_RET_DIR}/full" "${SEC_RET_DIR}/diff" "${SEC_RET_DIR}/log" "${SEC_RET_DIR}/manifest" "${SEC_RET_DIR}/metrics"
+printf 'keep me\n' > "${OUTSIDE_FILE}"
+cat > "${SEC_RET_DIR}/manifest/path-traversal.manifest" <<EOF
+backup_id=path-traversal
+backup_type=FULL
+file_path=${OUTSIDE_FILE}
+completed_epoch=$(( $(date -u +%s) - 20 * 86400 ))
+checkpoint_lsn=100
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+export BACKUP_DIR="${SEC_RET_DIR}"
+set +e
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+RETENTION_RC=$?
+set -e
+assert_eq "1" "$([[ ${RETENTION_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 6a: retention rejects paths outside managed backup directories"
+assert_file_exists "${OUTSIDE_FILE}" "Test 6b: retention does not delete files outside BACKUP_DIR"
+
+# Test 7: sqlcmd credentials are not passed using the insecure -P argument.
+SQLCMD_ARGUMENT_LEAK="$(grep -E -- '(^|[[:space:]])-P([[:space:]]|$)' "${MOCK_LOG}" || true)"
+assert_eq "" "${SQLCMD_ARGUMENT_LEAK}" "Test 7: sqlcmd password is not exposed in command arguments"
+
 echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"
 if [[ "${FAIL_COUNT}" -gt 0 ]]; then
   exit 1
