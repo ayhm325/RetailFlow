@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import WebThreads from '@/components/ui/WebThreads';
 
 const COMPACT_QUERY = '(max-width: 700px)';
+const ATMOSPHERE_COLORS = ['#CF2638', '#FF5E7E', '#E945F5', '#5227FF'];
 
 function getCompactViewport(): boolean {
   return typeof window !== 'undefined'
@@ -32,7 +33,7 @@ export function StorefrontAtmosphere() {
     <div className="rf-store-atmosphere" aria-hidden="true" data-testid="storefront-atmosphere">
       <WebThreads
         className="rf-store-atmosphere__canvas"
-        colors={['#CF2638', '#FF5E7E', '#E945F5', '#5227FF']}
+        colors={ATMOSPHERE_COLORS}
         coreColor="#FFFFFF"
         threadCount={compact ? 4 : 6}
         spread={0.18}
