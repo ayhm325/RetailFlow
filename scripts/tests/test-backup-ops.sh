@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -eEuo pipefail
+trap 'rc=$?; case $- in *e*) printf "ERROR: backup test harness failed (exit %s): %s\\n" "$rc" "$BASH_COMMAND" >&2 ;; esac' ERR
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OPS_DIR="${REPO_ROOT}/scripts/ops"
@@ -169,11 +170,152 @@ export BACKUP_DIR="${RET_DIR}"
 export BACKUP_RETENTION_DAYS="14"
 export REQUIRE_OFFSITE_BACKUP="false"
 export RETENTION_DRY_RUN="false"
-"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+set +e
+"${OPS_DIR}/retention-sql.sh" > "${TMP_ROOT}/retention-test.log" 2>&1
+RETENTION_TEST_EXIT=$?
+set -e
+if [[ "${RETENTION_TEST_EXIT}" -ne 0 ]]; then
+  cat "${TMP_ROOT}/retention-test.log" >&2
+fi
+assert_eq "0" "$([[ ${RETENTION_TEST_EXIT} -eq 0 ]] && echo 0 || echo 1)" "Test 4: chain-aware retention completed successfully"
 
 assert_eq "0" "$([[ -f "${RET_DIR}/full/old_full.bak" ]] && echo 1 || echo 0)" "Test 4a: superseded expired FULL deleted"
 assert_file_exists "${RET_DIR}/full/base_full.bak" "Test 4b: FULL base referenced by retained DIFF is PROTECTED"
 assert_file_exists "${RET_DIR}/diff/recent_diff.bak" "Test 4c: recent DIFF is PROTECTED"
+
+
+# Test 5: Manifest and schedule-state metadata are data, never executable shell input.
+SEC_BACKUP_DIR="${TMP_ROOT}/security-backup"
+mkdir -p "${SEC_BACKUP_DIR}/manifest" "${SEC_BACKUP_DIR}/state" "${SEC_BACKUP_DIR}/metrics" "${SEC_BACKUP_DIR}/full" "${SEC_BACKUP_DIR}/diff" "${SEC_BACKUP_DIR}/log"
+MANIFEST_MARKER="${TMP_ROOT}/manifest-command-executed"
+cat > "${SEC_BACKUP_DIR}/manifest/malicious.manifest" <<EOF
+backup_id=malicious
+database=RetailFlowTest
+backup_type=FULL
+file_path=${SEC_BACKUP_DIR}/full/nonexistent.bak
+sha256=0000000000000000000000000000000000000000000000000000000000000000
+local_verified=true
+offsite_status=pending
+retry_count=0
+next_retry_epoch=0
+EOF
+printf 'probe=$(touch "%s")\n' "${MANIFEST_MARKER}" >> "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+
+export BACKUP_DIR="${SEC_BACKUP_DIR}"
+export BACKUP_OFFSITE_COMMAND=""
+export REQUIRE_OFFSITE_BACKUP="false"
+set +e
+"${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
+MANIFEST_RC=$?
+set -e
+assert_eq "1" "$([[ ${MANIFEST_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 5a: malformed manifest is rejected"
+assert_eq "0" "$([[ -e "${MANIFEST_MARKER}" ]] && echo 1 || echo 0)" "Test 5b: manifest data is never executed"
+rm -f "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+
+STATE_MARKER="${TMP_ROOT}/schedule-command-executed"
+printf 'LAST_FULL_EPOCH=0\nprobe=$(touch "%s")\n' "${STATE_MARKER}" > "${SEC_BACKUP_DIR}/state/schedule_state.env"
+"${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
+assert_eq "0" "$([[ -e "${STATE_MARKER}" ]] && echo 1 || echo 0)" "Test 5c: schedule state data is never executed"
+
+# Test 5d: RETRY_OFFSITE fails on a symlink manifest instead of silently skipping it.
+ln -s "${SEC_BACKUP_DIR}/state/schedule_state.env" "${SEC_BACKUP_DIR}/manifest/linked.manifest"
+set +e
+"${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
+SYMLINK_MANIFEST_RC=$?
+set -e
+assert_eq "1" "$([[ ${SYMLINK_MANIFEST_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 5d: retry rejects symlink manifests"
+assert_eq "1" "$([[ -L "${SEC_BACKUP_DIR}/manifest/linked.manifest" ]] && echo 1 || echo 0)" "Test 5e: retry does not follow or remove the symlink manifest"
+rm -f "${SEC_BACKUP_DIR}/manifest/linked.manifest"
+
+# Test 5f: corrupt manifest metadata blocks new FULL/DIFF backups before sqlcmd runs.
+cat > "${SEC_BACKUP_DIR}/manifest/malicious.manifest" <<EOF
+backup_id=malicious
+database=RetailFlowTest
+backup_type=FULL
+file_path=${SEC_BACKUP_DIR}/full/nonexistent.bak
+sha256=0000000000000000000000000000000000000000000000000000000000000000
+local_verified=true
+offsite_status=pending
+retry_count=0
+next_retry_epoch=0
+EOF
+printf 'probe=$(touch "%s")\n' "${MANIFEST_MARKER}" >> "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+export REQUIRE_BACKUP_ENCRYPTION="false"
+BACKUP_CALLS_BEFORE="$(grep -c "BACKUP DATABASE" "${MOCK_LOG}" || true)"
+set +e
+"${OPS_DIR}/backup-sql.sh" FULL >/dev/null 2>&1
+INVALID_MANIFEST_BACKUP_RC=$?
+set -e
+BACKUP_CALLS_AFTER="$(grep -c "BACKUP DATABASE" "${MOCK_LOG}" || true)"
+assert_eq "6" "${INVALID_MANIFEST_BACKUP_RC}" "Test 5f: invalid manifest blocks FULL backup with fail-closed exit"
+assert_eq "${BACKUP_CALLS_BEFORE}" "${BACKUP_CALLS_AFTER}" "Test 5g: invalid manifest prevents any new SQL backup command"
+assert_eq "0" "$(grep -F 'retailflow_backup_manifest_validation_status{database=' "${SEC_BACKUP_DIR}/metrics/backup_full.prom" | awk '{print $2}' || true)" "Test 5h: invalid manifest state is exposed in backup metrics"
+rm -f "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+
+# Test 6: Retention refuses a manifest path outside BACKUP_DIR before deleting anything.
+SEC_RET_DIR="${TMP_ROOT}/security-retention"
+OUTSIDE_FILE="${TMP_ROOT}/must-not-delete.txt"
+mkdir -p "${SEC_RET_DIR}/full" "${SEC_RET_DIR}/diff" "${SEC_RET_DIR}/log" "${SEC_RET_DIR}/manifest" "${SEC_RET_DIR}/metrics"
+printf 'keep me\n' > "${OUTSIDE_FILE}"
+# A valid expired backup would normally be eligible for deletion. It must remain
+# untouched when any other manifest fails the preflight.
+EXPIRED_BACKUP="${SEC_RET_DIR}/full/expired-valid.bak"
+printf 'old backup\n' > "${EXPIRED_BACKUP}"
+cat > "${SEC_RET_DIR}/manifest/valid-expired.manifest" <<EOF
+backup_id=valid-expired
+database=RetailFlowTest
+backup_type=FULL
+file_path=${EXPIRED_BACKUP}
+size_bytes=12
+sha256=0000000000000000000000000000000000000000000000000000000000000000
+completed_epoch=$(( $(date -u +%s) - 20 * 86400 ))
+checkpoint_lsn=100
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+retry_count=0
+next_retry_epoch=0
+EOF
+cat > "${SEC_RET_DIR}/manifest/z-path-traversal.manifest" <<EOF
+backup_id=path-traversal
+backup_type=FULL
+file_path=${OUTSIDE_FILE}
+completed_epoch=$(( $(date -u +%s) - 20 * 86400 ))
+checkpoint_lsn=100
+database_backup_lsn=0
+local_verified=true
+offsite_status=verified
+EOF
+export BACKUP_DIR="${SEC_RET_DIR}"
+set +e
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+RETENTION_RC=$?
+set -e
+assert_eq "1" "$([[ ${RETENTION_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 6a: retention rejects paths outside managed backup directories"
+assert_file_exists "${OUTSIDE_FILE}" "Test 6b: retention does not delete files outside BACKUP_DIR"
+assert_file_exists "${EXPIRED_BACKUP}" "Test 6c: invalid manifest blocks all retention deletions before the sweep"
+
+# Test 7: Retention must not run while another backup operation owns the shared lock.
+LOCKED_RET_DIR="${TMP_ROOT}/locked-retention"
+mkdir -p "${LOCKED_RET_DIR}/manifest" "${LOCKED_RET_DIR}/full" "${LOCKED_RET_DIR}/diff" "${LOCKED_RET_DIR}/log" "${LOCKED_RET_DIR}/metrics" "${LOCKED_RET_DIR}/locks/backup.lock"
+export BACKUP_DIR="${LOCKED_RET_DIR}"
+set +e
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+LOCKED_RET_RC=$?
+set -e
+assert_eq "4" "${LOCKED_RET_RC}" "Test 7a: retention exits safely when backup lock is already held"
+assert_eq "1" "$([[ -d "${LOCKED_RET_DIR}/locks/backup.lock" ]] && echo 1 || echo 0)" "Test 7b: retention never removes another process's lock"
+
+# Test 8: numeric metadata uses canonical decimal notation (no Bash octal ambiguity).
+source "${OPS_DIR}/backup-state-lib.sh"
+assert_eq "0" "$(rf_is_safe_integer "08" >/dev/null 2>&1 && echo 1 || echo 0)" "Test 8a: leading-zero numeric values are rejected"
+assert_eq "1" "$(rf_is_safe_integer "0" >/dev/null 2>&1 && echo 1 || echo 0)" "Test 8b: canonical zero is accepted"
+assert_eq "1" "$(rf_is_safe_integer "1700000000" >/dev/null 2>&1 && echo 1 || echo 0)" "Test 8c: canonical decimal timestamps are accepted"
+assert_eq "0" "$(rf_is_safe_integer "1000000000000" >/dev/null 2>&1 && echo 1 || echo 0)" "Test 8d: oversized numeric values are rejected"
+
+# Test 9: sqlcmd credentials are not passed using the insecure -P argument.
+SQLCMD_ARGUMENT_LEAK="$(grep -E -- '(^|[[:space:]])-P([[:space:]]|$)' "${MOCK_LOG}" || true)"
+assert_eq "" "${SQLCMD_ARGUMENT_LEAK}" "Test 9: sqlcmd password is not exposed in command arguments"
 
 echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"
 if [[ "${FAIL_COUNT}" -gt 0 ]]; then

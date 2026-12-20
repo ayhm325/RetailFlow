@@ -11,6 +11,7 @@ set -euo pipefail
 #   - Atomic Prometheus textfile metrics (.tmp -> mv) distinguishing attempt vs success
 
 MODE="${1:-${BACKUP_TYPE:-FULL}}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SQL_HOST="${SQL_HOST:-sqlserver}"
 SQL_PORT="${SQL_PORT:-1433}"
 SQL_DB="${SQL_DB:-RetailFlowProduct}"
@@ -37,6 +38,18 @@ TIMESTAMP_UTC="$(date -u +%Y%m%dT%H%M%SZ)"
 START_EPOCH="$(date -u +%s)"
 
 mkdir -p "${BACKUP_DIR}/full" "${BACKUP_DIR}/diff" "${BACKUP_DIR}/log" "${MANIFEST_DIR}" "${STATE_DIR}" "${METRICS_DIR}" "${BACKUP_DIR}/locks"
+BACKUP_DIR="$(realpath -e -- "${BACKUP_DIR}")"
+MANIFEST_DIR="${BACKUP_DIR}/manifest"
+STATE_DIR="${BACKUP_DIR}/state"
+LOCK_DIR="${BACKUP_DIR}/locks/backup.lock"
+METRICS_DIR="$(realpath -e -- "${METRICS_DIR}")"
+for managed_dir in full diff log manifest state locks; do
+  if [[ ! -d "${BACKUP_DIR}/${managed_dir}" || -L "${BACKUP_DIR}/${managed_dir}" ]]; then
+    echo "ERROR: Managed backup directory '${managed_dir}' must be a real directory, not a symlink." >&2
+    exit 2
+  fi
+done
+source "${SCRIPT_DIR}/backup-state-lib.sh"
 
 JOB_SUCCEEDED=0
 LAST_SIZE_BYTES=0
@@ -53,14 +66,37 @@ atomic_write() {
 
 count_pending_offsite() {
   local count=0
-  local m
+  local invalid=0
+  local m status backup_type local_verified
+
   for m in "${MANIFEST_DIR}"/*.manifest; do
-    [[ -f "${m}" ]] || continue
-    if grep -q '^offsite_status=pending$' "${m}" 2>/dev/null; then
+    [[ -e "${m}" || -L "${m}" ]] || continue
+    if [[ -L "${m}" || ! -f "${m}" ]] || ! rf_load_backup_manifest "${m}"; then
+      invalid=1
+      continue
+    fi
+
+    status="${RF_BACKUP_RECORD[offsite_status]:-}"
+    backup_type="${RF_BACKUP_RECORD[backup_type]:-}"
+    local_verified="${RF_BACKUP_RECORD[local_verified]:-}"
+
+    if [[ ( "$status" != "pending" && "$status" != "verified" && "$status" != "not_required" ) ||
+          ( "$backup_type" != "FULL" && "$backup_type" != "DIFF" && "$backup_type" != "LOG" ) ||
+          "$local_verified" != "true" ]]; then
+      invalid=1
+      continue
+    fi
+
+    if [[ "$status" == "pending" ]]; then
       count=$((count + 1))
     fi
   done
+
   echo "${count}"
+  if [[ "$invalid" -eq 1 ]]; then
+    return 1
+  fi
+  return 0
 }
 
 write_metrics() {
@@ -69,18 +105,29 @@ write_metrics() {
   local duration=$((end_epoch - START_EPOCH))
   local mode_lower
   mode_lower="$(echo "${MODE}" | tr '[:upper:]' '[:lower:]')"
-  local pending_count
-  pending_count="$(count_pending_offsite)"
+  local pending_count manifest_validation_status
+  if pending_count="$(count_pending_offsite)"; then
+    manifest_validation_status=1
+  else
+    manifest_validation_status=0
+  fi
 
   local state_file="${STATE_DIR}/schedule_state.env"
   local last_full=0 last_diff=0 last_log=0 last_offsite=0
   if [[ -f "${state_file}" ]]; then
-    # shellcheck disable=SC1090
-    source "${state_file}" || true
-    last_full="${LAST_FULL_EPOCH:-0}"
-    last_diff="${LAST_DIFF_EPOCH:-0}"
-    last_log="${LAST_LOG_EPOCH:-0}"
-    last_offsite="${LAST_OFFSITE_SUCCESS_EPOCH:-0}"
+    if rf_load_backup_schedule_state "${state_file}"; then
+      last_full="${RF_BACKUP_RECORD[LAST_FULL_EPOCH]:-0}"
+      last_diff="${RF_BACKUP_RECORD[LAST_DIFF_EPOCH]:-0}"
+      last_log="${RF_BACKUP_RECORD[LAST_LOG_EPOCH]:-0}"
+      last_offsite="${RF_BACKUP_RECORD[LAST_OFFSITE_SUCCESS_EPOCH]:-0}"
+      if ! rf_is_safe_integer "$last_full" || ! rf_is_safe_integer "$last_diff" ||
+         ! rf_is_safe_integer "$last_log" || ! rf_is_safe_integer "$last_offsite"; then
+        echo "Invalid numeric backup schedule state; metrics use zero timestamps." >&2
+        last_full=0; last_diff=0; last_log=0; last_offsite=0
+      fi
+    else
+      echo "Rejected invalid backup schedule state while writing metrics." >&2
+    fi
   fi
 
   local metrics_payload
@@ -113,7 +160,10 @@ retailflow_backup_offsite_upload_status{database=\"${SQL_DB}\"} ${OFFSITE_LAST_S
 retailflow_backup_offsite_last_success_timestamp_seconds{database=\"${SQL_DB}\"} ${last_offsite}
 # HELP retailflow_backup_pending_offsite_count Count of locally verified backups pending offsite upload
 # TYPE retailflow_backup_pending_offsite_count gauge
-retailflow_backup_pending_offsite_count{database=\"${SQL_DB}\"} ${pending_count}"
+retailflow_backup_pending_offsite_count{database=\"${SQL_DB}\"} ${pending_count}
+# HELP retailflow_backup_manifest_validation_status 1 if all backup manifests are structurally valid, 0 otherwise
+# TYPE retailflow_backup_manifest_validation_status gauge
+retailflow_backup_manifest_validation_status{database=\"${SQL_DB}\"} ${manifest_validation_status}"
 
   atomic_write "${METRICS_DIR}/backup_${mode_lower}.prom" "${metrics_payload}"
 }
@@ -165,30 +215,51 @@ update_manifest_field() {
 retry_pending_offsite() {
   local now_epoch
   now_epoch="$(date -u +%s)"
-  local any_failed=0
-  local m
-
+  local any_failed=0 m
   for m in "${MANIFEST_DIR}"/*.manifest; do
-    [[ -f "${m}" ]] || continue
-    local offsite_status="" file_path="" sha256="" backup_type="" retry_count=0 next_retry_epoch=0
-    # shellcheck disable=SC1090
-    source "${m}"
-    [[ "${offsite_status}" == "pending" ]] || continue
-
-    if (( now_epoch < next_retry_epoch )); then
+    [[ -e "${m}" || -L "${m}" ]] || continue
+    if [[ -L "${m}" || ! -f "${m}" ]]; then
+      echo "Rejected symlink or non-regular backup manifest." >&2
+      any_failed=1
+      continue
+    fi
+    if ! rf_load_backup_manifest "${m}"; then
+      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"offsite_manifest_rejected\"}" >&2
+      any_failed=1
       continue
     fi
 
-    if [[ ! -f "${file_path}" ]]; then
-      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"offsite_missing_local_file\",\"manifest\":\"${m}\"}" >&2
+    local offsite_status="${RF_BACKUP_RECORD[offsite_status]:-}"
+    local file_path="${RF_BACKUP_RECORD[file_path]:-}"
+    local sha256="${RF_BACKUP_RECORD[sha256]:-}"
+    local backup_type="${RF_BACKUP_RECORD[backup_type]:-}"
+    local retry_count="${RF_BACKUP_RECORD[retry_count]:-0}"
+    local next_retry_epoch="${RF_BACKUP_RECORD[next_retry_epoch]:-0}"
+    local resolved_file_path=""
+    [[ "$offsite_status" == "pending" ]] || continue
+
+    if ! rf_is_safe_integer "$next_retry_epoch" || ! rf_is_safe_integer "$retry_count"; then
+      echo "Rejected invalid retry metadata in backup manifest." >&2
+      any_failed=1
+      continue
+    fi
+    if (( now_epoch < next_retry_epoch )); then continue; fi
+
+    if ! resolved_file_path="$(rf_resolve_backup_file "${BACKUP_DIR}" "$file_path" "$backup_type")"; then
+      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"offsite_backup_path_rejected\"}" >&2
+      any_failed=1
+      continue
+    fi
+    if [[ ! "$sha256" =~ ^[[:xdigit:]]{64}$ ]]; then
+      echo "Rejected invalid SHA-256 value in backup manifest." >&2
       any_failed=1
       continue
     fi
 
     local actual_sha
-    actual_sha="$(sha256sum "${file_path}" | awk '{print $1}')"
-    if [[ "${actual_sha}" != "${sha256}" ]]; then
-      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"offsite_checksum_mismatch\",\"manifest\":\"${m}\"}" >&2
+    actual_sha="$(sha256sum "$resolved_file_path" | awk '{print $1}')"
+    if [[ "$actual_sha" != "$sha256" ]]; then
+      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"offsite_checksum_mismatch\",\"manifest\":\"${m}\}" >&2
       update_manifest_field "${m}" "last_failure_category" "checksum_mismatch"
       any_failed=1
       continue
@@ -204,36 +275,31 @@ retry_pending_offsite() {
       continue
     fi
 
-    export BACKUP_FILE_PATH="${file_path}"
-    export BACKUP_TYPE="${backup_type}"
-    export BACKUP_SHA256="${sha256}"
+    export BACKUP_FILE_PATH="$resolved_file_path"
+    export BACKUP_TYPE="$backup_type"
+    export BACKUP_SHA256="$sha256"
     if bash -c "${BACKUP_OFFSITE_COMMAND}"; then
       update_manifest_field "${m}" "offsite_status" "verified"
       update_manifest_field "${m}" "last_failure_category" "none"
       update_schedule_state "LAST_OFFSITE_SUCCESS_EPOCH" "$(date -u +%s)"
       OFFSITE_LAST_STATUS=1
-      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"INFO\",\"event\":\"offsite_upload_verified\",\"file\":\"${file_path}\"}"
+      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"INFO\",\"event\":\"offsite_upload_verified\",\"file\":\"$resolved_file_path\"}"
     else
       local next_retry_count=$((retry_count + 1))
       local exp=$((1 << (next_retry_count > 6 ? 6 : next_retry_count)))
       local backoff=$((RETRY_BASE_SECONDS * exp))
-      if (( backoff > MAX_RETRY_BACKOFF_SECONDS )); then
-        backoff="${MAX_RETRY_BACKOFF_SECONDS}"
-      fi
+      if (( backoff > MAX_RETRY_BACKOFF_SECONDS )); then backoff="${MAX_RETRY_BACKOFF_SECONDS}"; fi
       local jitter=$((RETRY_BASE_SECONDS > 0 ? RANDOM % 30 : 0))
       local next_ts=$((now_epoch + backoff + jitter))
-      update_manifest_field "${m}" "retry_count" "${next_retry_count}"
-      update_manifest_field "${m}" "next_retry_epoch" "${next_ts}"
+      update_manifest_field "${m}" "retry_count" "$next_retry_count"
+      update_manifest_field "${m}" "next_retry_epoch" "$next_ts"
       update_manifest_field "${m}" "last_failure_category" "upload_failed"
       OFFSITE_LAST_STATUS=0
       any_failed=1
-      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"WARN\",\"event\":\"offsite_upload_failed_scheduled_retry\",\"file\":\"${file_path}\",\"retry_count\":${next_retry_count},\"next_retry_epoch\":${next_ts}}" >&2
+      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"WARN\",\"event\":\"offsite_upload_failed_scheduled_retry\",\"file\":\"$resolved_file_path\",\"retry_count\":$next_retry_count,\"next_retry_epoch\":$next_ts}" >&2
     fi
   done
-
-  if [[ ${any_failed} -ne 0 ]]; then
-    return 3
-  fi
+  if [[ ${any_failed} -ne 0 ]]; then return 3; fi
   return 0
 }
 
@@ -262,7 +328,15 @@ elif [[ "${REQUIRE_BACKUP_ENCRYPTION}" == "true" ]]; then
 fi
 
 # Disk safety gate for FULL/DIFF when pending offsite uploads accumulate (never block LOG chain)
-PENDING_NOW="$(count_pending_offsite)"
+if PENDING_NOW="$(count_pending_offsite)"; then
+  MANIFEST_VALIDATION_STATUS=1
+else
+  MANIFEST_VALIDATION_STATUS=0
+fi
+if [[ "${MODE}" != "LOG" && "${MANIFEST_VALIDATION_STATUS}" -ne 1 ]]; then
+  echo "ERROR: Backup manifest validation failed; refusing new ${MODE} backup." >&2
+  exit 6
+fi
 if [[ "${MODE}" != "LOG" ]] && (( PENDING_NOW >= MAX_PENDING_OFFSITE )); then
   echo "ERROR: Pending offsite uploads (${PENDING_NOW}) reached safety threshold (${MAX_PENDING_OFFSITE}); refusing new ${MODE} backup." >&2
   exit 5
@@ -290,10 +364,10 @@ case "${MODE}" in
     ;;
 esac
 
-"${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -P "${SQL_PASS}" -d master -b ${TRUST_FLAG} -Q "${TSQL}"
-"${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -P "${SQL_PASS}" -d master -b ${TRUST_FLAG} -Q "RESTORE VERIFYONLY FROM DISK = N'${OUT_FILE}' WITH CHECKSUM;"
+SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d master -b ${TRUST_FLAG} -Q "${TSQL}"
+SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d master -b ${TRUST_FLAG} -Q "RESTORE VERIFYONLY FROM DISK = N'${OUT_FILE}' WITH CHECKSUM;"
 
-HEADER_LINE="$("${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -P "${SQL_PASS}" -d msdb -h -1 -W -s "|" -Q "SET NOCOUNT ON; SELECT TOP (1) [type], CAST([first_lsn] AS VARCHAR(40)), CAST([last_lsn] AS VARCHAR(40)), CAST([checkpoint_lsn] AS VARCHAR(40)), CAST([database_backup_lsn] AS VARCHAR(40)) FROM dbo.backupset WHERE [database_name] = N'${SQL_DB}' ORDER BY [backup_set_id] DESC;" 2>/dev/null | head -n 1 || true)"
+HEADER_LINE="$(SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d msdb -h -1 -W -s "|" -Q "SET NOCOUNT ON; SELECT TOP (1) [type], CAST([first_lsn] AS VARCHAR(40)), CAST([last_lsn] AS VARCHAR(40)), CAST([checkpoint_lsn] AS VARCHAR(40)), CAST([database_backup_lsn] AS VARCHAR(40)) FROM dbo.backupset WHERE [database_name] = N'${SQL_DB}' ORDER BY [backup_set_id] DESC;" 2>/dev/null | head -n 1 || true)"
 IFS='|' read -r H_BTYPE H_FIRST_LSN H_LAST_LSN H_CKPT_LSN H_BASE_LSN _ <<< "${HEADER_LINE}"
 
 LAST_SIZE_BYTES=0

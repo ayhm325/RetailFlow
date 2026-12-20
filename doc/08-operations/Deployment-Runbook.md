@@ -1,7 +1,21 @@
 # Runbook النشر — Product Host
 
-**آخر تحديث:** `2026-12-19` | **المصدر:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8`  
+**آخر تحديث:** `2026-12-20` | **المصدر:** `main` @ `99a4c134`؛ SEC-BACKUP-01 feature branch code @ `7e924ef`  
 **الحالة:** Deployment remains gated on real production services and operational evidence.
+
+## SEC-BACKUP-01 — Backup Script Controls (Code Verified; Production Pending)
+
+The current backup scripts treat Manifest and schedule-state files as untrusted data. The fixed helper allowlists fields and bounds record size; Manifest-controlled paths must resolve to an existing regular file in the expected backup-type directory. Retention performs an all-record preflight before deletion and takes the same `backup.lock` as backup/off-site retry. Invalid Manifest state is surfaced through `retailflow_backup_manifest_validation_status`; new FULL/DIFF operations fail closed, while LOG mode may continue to preserve the SQL transaction-log chain. `sqlcmd` receives its password via `SQLCMDPASSWORD`, not `-P`.
+
+CI evidence: [RetailFlow CI #815](https://github.com/ayhm325/RetailFlow/actions/runs/50602625905) on code SHA `7e924ef`; Backup Operations `30/30`. This verifies the repository test harness only. It does not prove production backup-certificate provisioning, a real off-site upload, immutable retention, or a live restore.
+
+**Operational caveats:**
+- SQL Server and the backup sidecar currently mount the same `sql-backups` volume. A compromised writer with access to that volume could alter metadata; parsing/path validation does not cryptographically authenticate the manifest.
+- `BACKUP_LOG_RETENTION_DAYS` is present in Compose/.env but the retention script currently uses `BACKUP_RETENTION_DAYS`. Do not change retention windows until RPO/RTO and recovery-chain requirements are approved.
+- SQL Server 2022 Linux TLS server-certificate configuration and CA trust must be completed for the API and backup sidecar. Do not enable `TrustServerCertificate=True` as a workaround.
+- The SQL backup encryption certificate/Database Master Key and secure private-key recovery must be provisioned before relying on `REQUIRE_BACKUP_ENCRYPTION=true`.
+
+See [SEC-BACKUP-01 implementation record](../06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md) for detailed evidence and official references.
 
 ## 1. ما نعرفه
 
