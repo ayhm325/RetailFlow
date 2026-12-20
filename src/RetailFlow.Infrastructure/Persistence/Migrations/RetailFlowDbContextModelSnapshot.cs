@@ -1615,7 +1615,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<string>("IdempotencyKey")
                         .IsRequired()
                         .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<DateTimeOffset>("LastAttemptAtUtc")
                         .HasColumnType("datetimeoffset(3)");
@@ -1896,7 +1897,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("CheckoutIdempotencyKey")
                         .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<string>("CheckoutRequestHash")
                         .HasMaxLength(64)

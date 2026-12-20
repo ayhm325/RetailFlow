@@ -16,7 +16,7 @@ internal sealed class CheckoutRequestConfiguration : IEntityTypeConfiguration<Ch
         builder.HasKey(x => x.Id);
         builder.Property(x => x.StoreId).IsRequired();
         builder.Property(x => x.CustomerId).IsRequired();
-        builder.Property(x => x.IdempotencyKey).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.IdempotencyKey).HasMaxLength(128).UseCollation("Latin1_General_100_BIN2").IsRequired();
         builder.Property(x => x.RequestHash).HasColumnType("char(64)").IsRequired();
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
         builder.Property(x => x.ClaimToken).IsRequired();

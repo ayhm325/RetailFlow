@@ -157,7 +157,7 @@ public sealed class MaintenanceBackgroundService : BackgroundService
                                   o.StoreId == r.StoreId &&
                                   o.CustomerId == r.CustomerId &&
                                   o.CheckoutIdempotencyKey == r.IdempotencyKey &&
-                                  o.CheckoutRequestHash != null))))
+                                  o.CheckoutRequestHash == r.RequestHash))))
                 .OrderBy(r => r.ExpiresAtUtc)
                 .ThenBy(r => r.Id)
                 .Select(r => r.Id)
@@ -180,7 +180,7 @@ public sealed class MaintenanceBackgroundService : BackgroundService
                                   o.StoreId == r.StoreId &&
                                   o.CustomerId == r.CustomerId &&
                                   o.CheckoutIdempotencyKey == r.IdempotencyKey &&
-                                  o.CheckoutRequestHash != null))))
+                                  o.CheckoutRequestHash == r.RequestHash))))
                 .ExecuteDeleteAsync(cancellationToken);
 
             totalDeleted += deleted;

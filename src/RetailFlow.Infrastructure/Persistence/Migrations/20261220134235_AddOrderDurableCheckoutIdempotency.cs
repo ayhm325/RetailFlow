@@ -29,41 +29,43 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
             // Duplicate (StoreId, CustomerId, IdempotencyKey) rows, if any, are excluded
             // so legacy anomalies never corrupt the filtered unique index.
             migrationBuilder.Sql("""
-                WITH Eligible AS (
-                    SELECT
-                        cr.StoreId,
-                        cr.CustomerId,
-                        cr.OrderId,
-                        cr.IdempotencyKey,
-                        cr.RequestHash,
-                        ROW_NUMBER() OVER (
-                            PARTITION BY cr.StoreId, cr.CustomerId, cr.IdempotencyKey
-                            ORDER BY cr.CompletedAtUtc DESC, cr.CreatedAtUtc DESC, cr.Id DESC
-                        ) AS KeyRank,
-                        ROW_NUMBER() OVER (
-                            PARTITION BY cr.OrderId
-                            ORDER BY cr.CompletedAtUtc DESC, cr.CreatedAtUtc DESC, cr.Id DESC
-                        ) AS OrderRank
-                    FROM dbo.CheckoutRequests cr
-                    WHERE cr.Status = 2
-                      AND cr.OrderId IS NOT NULL
-                      AND cr.IdempotencyKey IS NOT NULL
-                      AND LEN(LTRIM(RTRIM(cr.IdempotencyKey))) BETWEEN 1 AND 128
-                      AND cr.RequestHash IS NOT NULL
-                      AND LEN(cr.RequestHash) = 64
-                )
-                UPDATE o
-                SET
-                    o.CheckoutIdempotencyKey = e.IdempotencyKey,
-                    o.CheckoutRequestHash = e.RequestHash
-                FROM dbo.Orders o
-                INNER JOIN Eligible e
-                    ON o.StoreId = e.StoreId
-                   AND o.CustomerId = e.CustomerId
-                   AND o.Id = e.OrderId
-                WHERE e.KeyRank = 1
-                  AND e.OrderRank = 1
-                  AND o.CheckoutIdempotencyKey IS NULL;
+                EXEC(N'
+                    WITH Eligible AS (
+                        SELECT
+                            cr.StoreId,
+                            cr.CustomerId,
+                            cr.OrderId,
+                            cr.IdempotencyKey,
+                            cr.RequestHash,
+                            ROW_NUMBER() OVER (
+                                PARTITION BY cr.StoreId, cr.CustomerId, cr.IdempotencyKey
+                                ORDER BY cr.CompletedAtUtc DESC, cr.CreatedAtUtc DESC, cr.Id DESC
+                            ) AS KeyRank,
+                            ROW_NUMBER() OVER (
+                                PARTITION BY cr.OrderId
+                                ORDER BY cr.CompletedAtUtc DESC, cr.CreatedAtUtc DESC, cr.Id DESC
+                            ) AS OrderRank
+                        FROM dbo.CheckoutRequests cr
+                        WHERE cr.Status = 2
+                          AND cr.OrderId IS NOT NULL
+                          AND cr.IdempotencyKey IS NOT NULL
+                          AND LEN(LTRIM(RTRIM(cr.IdempotencyKey))) BETWEEN 1 AND 128
+                          AND cr.RequestHash IS NOT NULL
+                          AND LEN(cr.RequestHash) = 64
+                    )
+                    UPDATE o
+                    SET
+                        o.CheckoutIdempotencyKey = e.IdempotencyKey,
+                        o.CheckoutRequestHash = e.RequestHash
+                    FROM dbo.Orders o
+                    INNER JOIN Eligible e
+                        ON o.StoreId = e.StoreId
+                       AND o.CustomerId = e.CustomerId
+                       AND o.Id = e.OrderId
+                    WHERE e.KeyRank = 1
+                      AND e.OrderRank = 1
+                      AND o.CheckoutIdempotencyKey IS NULL;
+                ');
                 """);
 
             migrationBuilder.CreateIndex(

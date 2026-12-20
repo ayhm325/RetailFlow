@@ -42,7 +42,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.DeliveryZoneName).HasMaxLength(200);
         builder.Property(x => x.DeliveryAddress).HasMaxLength(500);
         builder.Property(x => x.CancellationReason).HasMaxLength(500);
-        builder.Property(x => x.CheckoutIdempotencyKey).HasMaxLength(128).IsRequired(false);
+        builder.Property(x => x.CheckoutIdempotencyKey).HasMaxLength(128).UseCollation("Latin1_General_100_BIN2").IsRequired(false);
         builder.Property(x => x.CheckoutRequestHash).HasColumnType("char(64)").HasMaxLength(64).IsRequired(false);
         builder.Property(x => x.CreatedAtUtc).HasColumnType("datetimeoffset(3)").IsRequired();
         builder.Property(x => x.ReservationExpiresAtUtc).HasColumnType("datetimeoffset(3)").IsRequired();

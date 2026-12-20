@@ -263,6 +263,7 @@ public sealed class DurableCheckoutResolutionTests : IClassFixture<CatalogSqlTes
         var productId = Guid.NewGuid();
         var durableKey = $"cln-durable-{suffix}";
         var legacyKey = $"cln-legacy-{suffix}";
+        var mismatchedHashKey = $"cln-mismatch-{suffix}";
         var failedKey = $"cln-failed-{suffix}";
 
         await using (var db = _fixture.CreateDbContext())
@@ -318,6 +319,20 @@ public sealed class DurableCheckoutResolutionTests : IClassFixture<CatalogSqlTes
                         .SetProperty(o => o.CheckoutIdempotencyKey, (string?)null)
                         .SetProperty(o => o.CheckoutRequestHash, (string?)null));
 
+                // 2b. Completed with NON-NULL but MISMATCHED Order.CheckoutRequestHash (MUST be preserved!)
+                var mismatchCustomerId = Guid.NewGuid();
+                var mismatchCart = Cart.Create(Guid.NewGuid(), store.Id, mismatchCustomerId, now);
+                var mismatchCartItem = CartItem.Create(Guid.NewGuid(), store.Id, mismatchCart.Id, productId, 1);
+                db.Carts.Add(mismatchCart);
+                db.CartItems.Add(mismatchCartItem);
+                await db.SaveChangesAsync();
+
+                var mismatchCreated = await svc.CheckoutAsync(store.Id, mismatchCustomerId, mismatchedHashKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Created, mismatchCreated.Status);
+                await db.Orders
+                    .Where(o => o.Id == mismatchCreated.Order!.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(o => o.CheckoutRequestHash, new string('F', 64)));
+
                 // 3. Expired Failed non-completed claim (eligible for cleanup)
                 var failed = CheckoutRequest.Claim(Guid.NewGuid(), store.Id, customerId, failedKey, new string('C', 64), now);
                 failed.MarkFailed(422);
@@ -349,9 +364,97 @@ public sealed class DurableCheckoutResolutionTests : IClassFixture<CatalogSqlTes
                     .Select(r => r.IdempotencyKey)
                     .ToListAsync();
 
-                Assert.DoesNotContain(durableKey, remainingKeys); // Safe to delete — durable identity exists on Order
-                Assert.DoesNotContain(failedKey, remainingKeys);  // Safe to delete — non-completed failed claim
-                Assert.Contains(legacyKey, remainingKeys);        // MUST be preserved — last remaining proof!
+                Assert.DoesNotContain(durableKey, remainingKeys);     // Safe to delete — durable identity & hash match Order
+                Assert.DoesNotContain(failedKey, remainingKeys);      // Safe to delete — non-completed failed claim
+                Assert.Contains(legacyKey, remainingKeys);            // MUST be preserved — NULL durable identity
+                Assert.Contains(mismatchedHashKey, remainingKeys);    // MUST be preserved — hash mismatch!
+            }
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync([store.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task IdempotencyKey_BinaryCollation_TreatsCaseDifferentKeysAsDistinct_AndReplaysExactMatch()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 20, 14, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Case Shop", $"case-{suffix}", StoreType.Physical, StoreStatus.Active, now);
+        var customerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var upperKey = $"Order-Key-ABC-{suffix}";
+        var lowerKey = $"order-key-abc-{suffix}";
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", false, true);
+            var category = Category.Create(Guid.NewGuid(), store.Id, "Cat", $"case-cat-{suffix}", true, 1);
+            var product = Product.Create(productId, store.Id, category.Id, "Case Item", 10m, settings, Jod, ProductStatus.Published, now, sku: $"CAS-{suffix}");
+            var cart = Cart.Create(Guid.NewGuid(), store.Id, customerId, now);
+            var cartItem = CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, productId, 1);
+
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.Add(category);
+            db.Products.Add(product);
+            db.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), store.Id, productId, 10, 0));
+            db.Carts.Add(cart);
+            db.CartItems.Add(cartItem);
+            await db.SaveChangesAsync();
+        }
+
+        var scopeFactory = CreateScopeFactory();
+        var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null, "0791234567");
+
+        try
+        {
+            // 1. First request with uppercase key creates Order 1
+            Guid order1Id;
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now));
+                var r1 = await svc.CheckoutAsync(store.Id, customerId, upperKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Created, r1.Status);
+                order1Id = r1.Order!.Id;
+
+                // 2. Exact match replays Order 1
+                var r1Replay = await svc.CheckoutAsync(store.Id, customerId, upperKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Replayed, r1Replay.Status);
+                Assert.Equal(order1Id, r1Replay.Order!.Id);
+            }
+
+            // Re-populate cart for the second, case-distinct key
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var cart = await db.Carts.Include(c => c.Items).SingleAsync(c => c.StoreId == store.Id && c.CustomerId == customerId);
+                db.CartItems.Add(CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, productId, 1));
+                await db.SaveChangesAsync();
+            }
+
+            // 3. Different-casing key MUST be treated as a distinct operation (no collision!)
+            Guid order2Id;
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now));
+                var r2 = await svc.CheckoutAsync(store.Id, customerId, lowerKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Created, r2.Status);
+                order2Id = r2.Order!.Id;
+                Assert.NotEqual(order1Id, order2Id);
+
+                // Both keys exist independently in SQL Server
+                var persistedKeys = await db.Orders
+                    .AsNoTracking()
+                    .Where(o => o.StoreId == store.Id && o.CustomerId == customerId)
+                    .Select(o => o.CheckoutIdempotencyKey)
+                    .ToListAsync();
+                Assert.Contains(upperKey, persistedKeys);
+                Assert.Contains(lowerKey, persistedKeys);
+                Assert.Equal(2, persistedKeys.Count);
+
+                var inv = await db.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == store.Id && i.ProductId == productId);
+                Assert.Equal(2, inv.Reserved);
             }
         }
         finally

@@ -54,10 +54,13 @@ The project owner directs the following authoritative contract:
    - `DefinitivelyNotCommitted` (3) — failed before commit within retention
    - `Unresolved` (4) — missing row, broken `Completed` reference, or unprovable legacy state
    - `SafeToRetrySameOperation` (5) — expired `InProgress` lease with no committed `Order`; safe to retry the same key/payload under claim fencing.
-6. **Key scope, representation, and collation:**
+6. **Key scope, representation, and exact binary collation:**
    - Scope is `(StoreId, CustomerId, Idempotency-Key)`.
    - Frontend generates keys with `crypto.randomUUID()` (high-entropy, no PII).
-   - SQL Server default collation (`SQL_Latin1_General_CP1_CI_AS`) is case-insensitive, while `CheckoutIdempotencyKey` equality in C# replay/hash checks uses exact `StringComparison.Ordinal`. The API contract treats UUIDs (lowercase hex) and opaque keys as trimmed strings up to 128 characters. Moving to binary collation (`Latin1_General_100_BIN2`) or SHA-256 key digest storage is noted as a future hardening option if mixed-case third-party client keys are ever introduced; no schema change is performed here to avoid speculative complexity.
+   - Both `Orders.CheckoutIdempotencyKey` and `CheckoutRequests.IdempotencyKey` explicitly use SQL Server binary collation `Latin1_General_100_BIN2` (via migration `20261220143421_UseBinaryCollationForCheckoutIdempotencyKeys`), aligning SQL Server equality and unique-index enforcement with C# `StringComparison.Ordinal` exact opaque-key semantics.
+   - `Order-Key-ABC` and `order-key-abc` are therefore treated as distinct opaque keys across application lookups, SQL queries, and unique indexes.
+7. **Legacy completed-row cleanup safety:**
+   - `MaintenanceBackgroundService.DeleteExpiredCheckoutRequestsAsync` deletes an expired `Completed` `CheckoutRequest` row **only** when a matching durable `Order` exists with identical `Id`, `StoreId`, `CustomerId`, `CheckoutIdempotencyKey` (`Latin1_General_100_BIN2`), and exact `CheckoutRequestHash == RequestHash`. This full predicate is repeated in both candidate selection and `ExecuteDeleteAsync`. Un-backfilled or hash-mismatched legacy `Completed` rows are preserved as evidence.
 
 ## Consequences & Risks
 
