@@ -192,7 +192,7 @@ public sealed class CheckoutIdempotencyExpirationTests : IClassFixture<CatalogSq
     }
 
     [Fact]
-    public async Task CoreRetention_CompletedBeginsAtCompletion_ExactBoundaryReclaims_AndPreservesPersistedId()
+    public async Task CoreRetention_CompletedOrderIsPermanentlyReplayable_AndDoesNotReclaimAfter24h()
     {
         var (store, prod, _, customerId) = await SeedStoreAndCartAsync(onHand: 20, cartQty: 2);
 
@@ -250,31 +250,58 @@ public sealed class CheckoutIdempotencyExpirationTests : IClassFixture<CatalogSq
                 Assert.Equal(CheckoutOutcomeStatus.PayloadMismatch, mismatch.Status);
             }
 
-            // Re-populate cart and advance to EXACT boundary ExpiresAtUtc == now -> Atomic Reclaim succeeds using originalClaimId!
+            // Advance to EXACT boundary ExpiresAtUtc == now with empty cart -> Completed key MUST replay original Order (ADR-014)!
+            tp.SetUtcNow(t0.AddSeconds(30).AddHours(24));
+            await using (var dbReplayAfterExpiry = _fixture.CreateDbContext())
+            {
+                var svcReplayAfterExpiry = new CheckoutService(dbReplayAfterExpiry, scopeFactory, NullLogger<CheckoutService>.Instance, tp);
+                var replayed = await svcReplayAfterExpiry.CheckoutAsync(store.Id, customerId, key, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Replayed, replayed.Status);
+                Assert.Equal(originalOrderId, replayed.Order!.Id);
+            }
+
+            // Re-populate cart with DIFFERENT quantity (3 instead of 2) and reuse completed key past 24h -> PayloadMismatch (never reclaims!)
             await using (var scopeCart = _fixture.CreateAsyncScope())
             {
                 await scopeCart.ServiceProvider.GetRequiredService<ICartService>()
                     .UpsertItemAsync(store.Id, customerId, new UpsertCartItemCommand(prod.Id, 3), CancellationToken.None);
             }
 
-            tp.SetUtcNow(t0.AddSeconds(30).AddHours(24));
-            await using (var dbReclaim = _fixture.CreateDbContext())
+            await using (var dbMismatchAfterExpiry = _fixture.CreateDbContext())
             {
-                var svcReclaim = new CheckoutService(dbReclaim, scopeFactory, NullLogger<CheckoutService>.Instance, tp);
-                var reclaimed = await svcReclaim.CheckoutAsync(store.Id, customerId, key, cmd, CancellationToken.None);
-                Assert.Equal(CheckoutOutcomeStatus.Created, reclaimed.Status);
-                Assert.NotEqual(originalOrderId, reclaimed.Order!.Id);
-                Assert.Empty(dbReclaim.ChangeTracker.Entries<CheckoutRequest>());
+                var svcMismatchAfterExpiry = new CheckoutService(dbMismatchAfterExpiry, scopeFactory, NullLogger<CheckoutService>.Instance, tp);
+                var mismatchAfterExpiry = await svcMismatchAfterExpiry.CheckoutAsync(
+                    store.Id,
+                    customerId,
+                    key,
+                    cmd,
+                    CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.PayloadMismatch, mismatchAfterExpiry.Status);
+            }
+
+            // Re-populate cart with matching quantity (2) -> still replays original Order (ADR-014)!
+            await using (var scopeCartMatch = _fixture.CreateAsyncScope())
+            {
+                await scopeCartMatch.ServiceProvider.GetRequiredService<ICartService>()
+                    .UpsertItemAsync(store.Id, customerId, new UpsertCartItemCommand(prod.Id, 2), CancellationToken.None);
+            }
+
+            await using (var dbReplayWithCart = _fixture.CreateDbContext())
+            {
+                var svcReplayWithCart = new CheckoutService(dbReplayWithCart, scopeFactory, NullLogger<CheckoutService>.Instance, tp);
+                var replayedWithCart = await svcReplayWithCart.CheckoutAsync(store.Id, customerId, key, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Replayed, replayedWithCart.Status);
+                Assert.Equal(originalOrderId, replayedWithCart.Order!.Id);
             }
 
             await using (var finalDb = _fixture.CreateDbContext())
             {
                 var rows = await finalDb.CheckoutRequests.AsNoTracking().Where(r => r.StoreId == store.Id && r.IdempotencyKey == key).ToListAsync();
                 Assert.Single(rows);
-                Assert.Equal(originalClaimId, rows[0].Id); // Persisted ID preserved!
-                Assert.Equal(2, await finalDb.Orders.CountAsync(o => o.StoreId == store.Id));
+                Assert.Equal(originalClaimId, rows[0].Id);
+                Assert.Equal(1, await finalDb.Orders.CountAsync(o => o.StoreId == store.Id));
                 var inv = await finalDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prod.Id);
-                Assert.Equal(5, inv.Reserved); // 2 + 3
+                Assert.Equal(2, inv.Reserved); // Original order only — never duplicated!
             }
         }
         finally
@@ -542,7 +569,7 @@ public sealed class CheckoutIdempotencyExpirationTests : IClassFixture<CatalogSq
     }
 
     [Fact]
-    public async Task HttpPostCheckout_ExpiredKey_ReclaimsAtomically_Returns201_AndPreservesRowId()
+    public async Task HttpPostCheckout_ExpiredCompletedKey_ReplaysOriginalOrder_AndDoesNotCreateDuplicate()
     {
         var (store, prod, _, _) = await SeedStoreAndCartAsync(onHand: 20, cartQty: 2);
         using var client = _fixture.CreateHttpsClient();
@@ -593,25 +620,39 @@ public sealed class CheckoutIdempotencyExpirationTests : IClassFixture<CatalogSq
                     .ExecuteUpdateAsync(s => s.SetProperty(r => r.ExpiresAtUtc, DateTimeOffset.UtcNow.AddMinutes(-1)));
             }
 
+            // Re-populate cart with DIFFERENT quantity (3 instead of 2) -> PayloadMismatch (422), never creates duplicate Order!
             using var cart2Resp = await client.PutAsJsonAsync(
                 $"/api/stores/{store.Slug}/cart/items",
                 new UpsertCartItemCommand(prod.Id, 3));
             Assert.Equal(HttpStatusCode.OK, cart2Resp.StatusCode);
 
-            using var reclaimReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/checkout");
-            reclaimReq.Headers.Add("Idempotency-Key", key);
-            reclaimReq.Content = JsonContent.Create(cmd);
-            using var reclaimResp = await client.SendAsync(reclaimReq);
-            Assert.Equal(HttpStatusCode.Created, reclaimResp.StatusCode);
-            var reclaimedOrder = await reclaimResp.Content.ReadFromJsonAsync<OrderDto>();
-            Assert.NotNull(reclaimedOrder);
-            Assert.NotEqual(firstOrder.Id, reclaimedOrder!.Id);
+            using var mismatchReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/checkout");
+            mismatchReq.Headers.Add("Idempotency-Key", key);
+            mismatchReq.Content = JsonContent.Create(cmd);
+            using var mismatchResp = await client.SendAsync(mismatchReq);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, mismatchResp.StatusCode);
+
+            // Re-populate cart with matching quantity (2) -> replays original Order (200 OK)!
+            using var cartMatchResp = await client.PutAsJsonAsync(
+                $"/api/stores/{store.Slug}/cart/items",
+                new UpsertCartItemCommand(prod.Id, 2));
+            Assert.Equal(HttpStatusCode.OK, cartMatchResp.StatusCode);
+
+            using var afterExpiryReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{store.Slug}/checkout");
+            afterExpiryReq.Headers.Add("Idempotency-Key", key);
+            afterExpiryReq.Content = JsonContent.Create(cmd);
+            using var afterExpiryResp = await client.SendAsync(afterExpiryReq);
+            Assert.Equal(HttpStatusCode.OK, afterExpiryResp.StatusCode);
+            var afterExpiryOrder = await afterExpiryResp.Content.ReadFromJsonAsync<OrderDto>();
+            Assert.NotNull(afterExpiryOrder);
+            Assert.Equal(firstOrder.Id, afterExpiryOrder!.Id);
 
             await using var verifyDb = _fixture.CreateDbContext();
             var rows = await verifyDb.CheckoutRequests.AsNoTracking().Where(r => r.StoreId == store.Id && r.IdempotencyKey == key).ToListAsync();
             Assert.Single(rows);
             Assert.Equal(originalClaimId, rows[0].Id);
-            Assert.Equal(reclaimedOrder.Id, rows[0].OrderId);
+            Assert.Equal(firstOrder.Id, rows[0].OrderId);
+            Assert.Equal(1, await verifyDb.Orders.CountAsync(o => o.StoreId == store.Id));
         }
         finally
         {

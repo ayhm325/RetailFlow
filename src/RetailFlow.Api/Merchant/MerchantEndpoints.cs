@@ -1982,6 +1982,7 @@ public static class MerchantEndpoints
         group.MapPost("/returns", async Task<IResult> (
             CreateCustomerReturnCommand command,
             HttpContext httpContext,
+            HttpRequest httpRequest,
             HttpResponse response,
             ClaimsPrincipal user,
             IStoreRequestContextAccessor accessor,
@@ -1989,9 +1990,18 @@ public static class MerchantEndpoints
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
+            var rawKey = httpRequest.Headers["Idempotency-Key"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(rawKey) || rawKey.Trim().Length > Domain.Returns.CustomerReturn.MaxIdempotencyKeyLength)
+            {
+                return ValidationError(
+                    httpContext,
+                    "Idempotency-Key",
+                    $"Idempotency-Key header is required and must be at most {Domain.Returns.CustomerReturn.MaxIdempotencyKeyLength} characters.");
+            }
+
             try
             {
-                var created = await returnService.CreateReturnAsync(accessor.Current!.StoreId, command, ct);
+                var created = await returnService.CreateReturnAsync(accessor.Current!.StoreId, command, rawKey.Trim(), ct);
                 loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
                     .LogInformation(
                         "Audit: CustomerReturnRequested StoreId={StoreId} ReturnId={ReturnId} OrderId={OrderId} ActorId={ActorId}",

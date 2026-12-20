@@ -11,7 +11,12 @@ public sealed class CustomerReturnConfiguration : IEntityTypeConfiguration<Custo
 {
     public void Configure(EntityTypeBuilder<CustomerReturn> builder)
     {
-        builder.ToTable("CustomerReturns");
+        builder.ToTable("CustomerReturns", t =>
+        {
+            t.HasCheckConstraint("CK_CustomerReturns_Status", "[Status] IN (1, 2, 3, 4, 5, 6)");
+            t.HasCheckConstraint("CK_CustomerReturns_RefundStatus", "[RefundStatus] IN (1, 2, 3, 4, 5, 6)");
+            t.HasCheckConstraint("CK_CustomerReturns_EligibleRefundAmount_NonNegative", "[EligibleRefundAmount] >= 0");
+        });
 
         builder.HasKey(r => r.Id);
         builder.HasAlternateKey(r => new { r.StoreId, r.Id })
@@ -29,6 +34,8 @@ public sealed class CustomerReturnConfiguration : IEntityTypeConfiguration<Custo
         builder.Property(r => r.RefundStatus).HasConversion<byte>().IsRequired();
         builder.Property(r => r.RefundReference).HasMaxLength(100).IsRequired(false);
         builder.Property(r => r.RefundIdempotencyKey).HasMaxLength(100).IsRequired(false);
+        builder.Property(r => r.CreateIdempotencyKey).HasMaxLength(CustomerReturn.MaxIdempotencyKeyLength).IsRequired(false);
+        builder.Property(r => r.CreateRequestHash).HasColumnType("char(64)").HasMaxLength(64).IsRequired(false);
         builder.Property(r => r.CreatedAtUtc).IsRequired();
         builder.Property(r => r.UpdatedAtUtc).IsRequired();
         builder.Property(r => r.CompletedAtUtc).IsRequired(false);
@@ -59,6 +66,11 @@ public sealed class CustomerReturnConfiguration : IEntityTypeConfiguration<Custo
 
         builder.HasIndex(r => new { r.StoreId, r.OrderId, r.CreatedAtUtc })
             .HasDatabaseName("IX_CustomerReturns_StoreId_OrderId_CreatedAtUtc");
+
+        builder.HasIndex(r => new { r.StoreId, r.OrderId, r.CreateIdempotencyKey })
+            .IsUnique()
+            .HasFilter("[CreateIdempotencyKey] IS NOT NULL")
+            .HasDatabaseName("UX_CustomerReturns_StoreId_OrderId_CreateIdempotencyKey");
     }
 }
 
@@ -69,6 +81,8 @@ public sealed class CustomerReturnItemConfiguration : IEntityTypeConfiguration<C
         builder.ToTable("CustomerReturnItems", t =>
         {
             t.HasCheckConstraint("CK_CustomerReturnItems_Quantity_Positive", "[Quantity] >= 1");
+            t.HasCheckConstraint("CK_CustomerReturnItems_UnitPrice_NonNegative", "[UnitPrice] >= 0");
+            t.HasCheckConstraint("CK_CustomerReturnItems_Disposition", "[Disposition] IN (0, 1, 2, 3, 4)");
         });
 
         builder.HasKey(i => i.Id);

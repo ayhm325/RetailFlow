@@ -38,6 +38,8 @@ public sealed class Order
     public string? DeliveryZoneName { get; private set; }
     public string? DeliveryAddress { get; private set; }
     public string? CancellationReason { get; private set; }
+    public string? CheckoutIdempotencyKey { get; private set; }
+    public string? CheckoutRequestHash { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset ReservationExpiresAtUtc { get; private set; }
     public int Version { get; private set; }
@@ -89,7 +91,9 @@ public sealed class Order
         string? deliveryZoneName,
         string? deliveryAddress,
         DateTimeOffset createdAtUtc,
-        string? customerPhone = null)
+        string? customerPhone = null,
+        string? checkoutIdempotencyKey = null,
+        string? checkoutRequestHash = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("Order id cannot be empty.", nameof(id));
         ArgumentNullException.ThrowIfNull(store);
@@ -98,6 +102,15 @@ public sealed class Order
         if (customerId == Guid.Empty) throw new ArgumentException("CustomerId cannot be empty.", nameof(customerId));
         if (string.IsNullOrWhiteSpace(orderNumber)) throw new ArgumentException("OrderNumber is required.", nameof(orderNumber));
         if (customerPhone is not null && customerPhone.Trim().Length > 24) throw new ArgumentException("CustomerPhone cannot exceed 24 characters.", nameof(customerPhone));
+        string? normalizedCheckoutKey = null;
+        if (checkoutIdempotencyKey is not null)
+        {
+            normalizedCheckoutKey = checkoutIdempotencyKey.Trim();
+            if (normalizedCheckoutKey.Length == 0 || normalizedCheckoutKey.Length > 128)
+            {
+                throw new ArgumentException("CheckoutIdempotencyKey must be between 1 and 128 characters.", nameof(checkoutIdempotencyKey));
+            }
+        }
         ArgumentNullException.ThrowIfNull(items);
         if (items.Count == 0) throw new ArgumentException("Order must contain at least one item.", nameof(items));
 
@@ -169,7 +182,9 @@ public sealed class Order
             Total = total,
             DeliveryZoneId = fulfillmentMode == FulfillmentMode.Delivery ? deliveryZoneId : null,
             DeliveryZoneName = fulfillmentMode == FulfillmentMode.Delivery ? deliveryZoneName?.Trim() : null,
-            DeliveryAddress = fulfillmentMode == FulfillmentMode.Delivery ? deliveryAddress?.Trim() : null,
+            DeliveryAddress = fulfillmentMode == FulfillmentMode.Delivery ? deliveryAddress!.Trim() : null,
+            CheckoutIdempotencyKey = normalizedCheckoutKey,
+            CheckoutRequestHash = checkoutRequestHash,
             CreatedAtUtc = createdAtUtc,
             ReservationExpiresAtUtc = createdAtUtc.AddMinutes(ReservationTimeoutMinutes)
         };

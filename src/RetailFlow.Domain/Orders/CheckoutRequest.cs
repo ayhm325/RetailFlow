@@ -1,8 +1,9 @@
 namespace RetailFlow.Domain.Orders;
 
 /// <summary>
-/// Atomic Checkout Idempotency record per ADR-0006 (Accepted 2026-11-26),
-/// separating short Processing Lease (LeaseExpiresAtUtc + ClaimToken) from 24h Idempotency Retention (ExpiresAtUtc).
+/// Transient Checkout Idempotency record per ADR-005 and ADR-014,
+/// separating short Processing Lease (LeaseExpiresAtUtc + ClaimToken) from 24h non-completed
+/// Idempotency Retention (ExpiresAtUtc). Completed orders carry permanent identity on Order.
 /// </summary>
 public sealed class CheckoutRequest
 {

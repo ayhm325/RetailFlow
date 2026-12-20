@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DeliveryFailureCategory,
@@ -276,5 +276,104 @@ describe('DES-04 MerchantOrderRecoveryPanel', () => {
       </AppPreferencesContext.Provider>
     );
     expect(screen.queryByText('Exception & Recovery Operations')).not.toBeInTheDocument();
+  });
+
+  it('WP-02: guards two synchronous Confirm Retry clicks inside one act() and reuses key across 503 and network errors', async () => {
+    const attempts: Array<{ key: string | null; body: unknown }> = [];
+    let resolveFirst: ((res: Response) => void) | null = null;
+    const onOrderUpdated = vi.fn();
+
+    const makeRetryableOrder = (attemptId: string, version: string) =>
+      makeFailedOrder({
+        version,
+        fulfillmentAttempts: [
+          {
+            id: attemptId,
+            attemptNumber: 1,
+            status: FulfillmentAttemptStatus.Failed,
+            isActive: false,
+            preparedAtUtc: '2026-12-08T00:10:00Z',
+            dispatchedAtUtc: null,
+            deliveredAtUtc: null,
+            failedAtUtc: '2026-12-08T00:30:00Z',
+            cancelledAtUtc: null,
+            failureReasonCode: DeliveryFailureReasonCode.CustomerUnavailable,
+            failureCategory: DeliveryFailureCategory.Temporary,
+            failureNote: null,
+            resolvedAtUtc: null,
+            resolvedByUserId: null,
+            resolutionNote: null,
+            items: [],
+          },
+        ],
+      });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/stores/cedar/merchant/delivery-zones') return jsonRes([]);
+        if (url === '/api/stores/cedar/merchant/orders/ord-1/delivery/retry') {
+          const headers = new Headers(init?.headers);
+          attempts.push({ key: headers.get('Idempotency-Key'), body: JSON.parse(String(init?.body ?? '{}')) });
+          if (attempts.length === 1) {
+            return new Promise<Response>(resolve => {
+              resolveFirst = resolve;
+            });
+          }
+          if (attempts.length === 2) throw new TypeError('Failed to fetch');
+          if (attempts.length === 3) {
+            return jsonRes(makeRetryableOrder('att-1', 'v6'));
+          }
+          return jsonRes(makeRetryableOrder('att-2', 'v7'));
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      })
+    );
+
+    const { rerender } = render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantOrderRecoveryPanel slug="cedar" order={makeRetryableOrder('att-1', 'v5')} onOrderUpdated={onOrderUpdated} />
+      </AppPreferencesContext.Provider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Initiate Delivery Retry' }));
+    const confirmBtn = screen.getByRole('button', { name: 'Confirm Retry' });
+
+    act(() => {
+      fireEvent.click(confirmBtn);
+      fireEvent.click(confirmBtn);
+    });
+    expect(attempts).toHaveLength(1);
+
+    resolveFirst!(jsonRes({ title: 'Service Unavailable', status: 503 }, 503));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Retry' })).not.toBeDisabled());
+
+    // Network failure retry
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Retry' }));
+    await waitFor(() => expect(attempts).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm Retry' })).not.toBeDisabled());
+
+    // Successful replay
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Retry' }));
+    await waitFor(() => expect(attempts).toHaveLength(3));
+    await waitFor(() => expect(screen.getByText('Delivery retry initiated.')).toBeInTheDocument());
+
+    expect(attempts[0].key).toBeTruthy();
+    expect(attempts[1].key).toBe(attempts[0].key);
+    expect(attempts[2].key).toBe(attempts[0].key);
+    expect(attempts[1].body).toEqual(attempts[0].body);
+    expect(attempts[2].body).toEqual(attempts[0].body);
+
+    // New failed attempt gets a new key
+    rerender(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <MerchantOrderRecoveryPanel slug="cedar" order={makeRetryableOrder('att-2', 'v6')} onOrderUpdated={onOrderUpdated} />
+      </AppPreferencesContext.Provider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Initiate Delivery Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Retry' }));
+    await waitFor(() => expect(attempts).toHaveLength(4));
+    expect(attempts[3].key).not.toBe(attempts[0].key);
   });
 });

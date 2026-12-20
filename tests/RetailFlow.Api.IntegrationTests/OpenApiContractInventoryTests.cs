@@ -41,6 +41,7 @@ public sealed class OpenApiContractInventoryTests : IClassFixture<CatalogSqlTest
             ["/api/stores/{slug}/catalog/products"] = ["get"],
             ["/api/stores/{slug}/cart"] = ["get"],
             ["/api/stores/{slug}/checkout"] = ["post"],
+            ["/api/stores/{slug}/checkout/resolve"] = ["post"],
             ["/api/stores/{slug}/merchant/orders"] = ["get"],
             ["/api/stores/{slug}/merchant/products"] = ["get", "post"],
             ["/api/platform/stores"] = ["get", "post"]
@@ -55,6 +56,32 @@ public sealed class OpenApiContractInventoryTests : IClassFixture<CatalogSqlTest
                     pathItem.TryGetProperty(method, out _),
                     $"Expected HTTP method '{method.ToUpperInvariant()}' on OpenAPI path '{path}'.");
             }
+        }
+
+        // Verify POST /api/stores/{slug}/checkout/resolve exposes a typed 200 OK JSON schema (AC-25)
+        var resolvePost = paths.GetProperty("/api/stores/{slug}/checkout/resolve").GetProperty("post");
+        var resolve200 = resolvePost.GetProperty("responses").GetProperty("200");
+        var resolveSchema = resolve200.GetProperty("content").GetProperty("application/json").GetProperty("schema");
+        Assert.True(
+            resolveSchema.TryGetProperty("$ref", out var refProp) ||
+            resolveSchema.TryGetProperty("properties", out _),
+            "Expected POST /api/stores/{slug}/checkout/resolve 200 response schema to be typed.");
+        if (resolveSchema.TryGetProperty("$ref", out refProp))
+        {
+            Assert.Contains("CheckoutResolutionResult", refProp.GetString(), StringComparison.Ordinal);
+            var schemaName = refProp.GetString()!.Split('/').Last();
+            var componentSchema = doc.RootElement.GetProperty("components").GetProperty("schemas").GetProperty(schemaName);
+            var props = componentSchema.GetProperty("properties");
+            Assert.True(props.TryGetProperty("status", out _));
+            Assert.True(props.TryGetProperty("order", out _));
+            Assert.True(props.TryGetProperty("detail", out _));
+        }
+        else
+        {
+            var props = resolveSchema.GetProperty("properties");
+            Assert.True(props.TryGetProperty("status", out _));
+            Assert.True(props.TryGetProperty("order", out _));
+            Assert.True(props.TryGetProperty("detail", out _));
         }
     }
 }

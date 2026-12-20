@@ -37,6 +37,8 @@ interface CheckoutPanelProps {
   onCustomerPhoneChange: (value: string) => void;
   phoneError: string | null;
   submitting: boolean;
+  locked?: boolean;
+  submitDisabled?: boolean;
   hasUnavailableItems: boolean;
   isAr: boolean;
   locale: string;
@@ -58,6 +60,8 @@ export function CheckoutPanel({
   onCustomerPhoneChange,
   phoneError,
   submitting,
+  locked = false,
+  submitDisabled = false,
   hasUnavailableItems,
   isAr,
   locale,
@@ -95,6 +99,7 @@ export function CheckoutPanel({
                 autoComplete="tel"
                 dir="ltr"
                 value={customerPhone}
+                disabled={locked || submitting}
                 onChange={event => onCustomerPhoneChange(event.target.value)}
                 placeholder="+962 7X XXX XXXX"
                 aria-invalid={Boolean(phoneError)}
@@ -120,7 +125,7 @@ export function CheckoutPanel({
                 type="button"
                 role="radio"
                 aria-checked={fulfillmentMode === FulfillmentMode.Delivery}
-                disabled={!deliveryAvailable}
+                disabled={locked || submitting || !deliveryAvailable}
                 onClick={() => onFulfillmentModeChange(FulfillmentMode.Delivery)}
                 className={cn(
                   'flex cursor-pointer flex-col items-start gap-1.5 rounded-[var(--radius-control)] border p-3 text-start transition-colors outline-none',
@@ -146,7 +151,7 @@ export function CheckoutPanel({
                 type="button"
                 role="radio"
                 aria-checked={fulfillmentMode === FulfillmentMode.Pickup}
-                disabled={!pickupAvailable}
+                disabled={locked || submitting || !pickupAvailable}
                 onClick={() => onFulfillmentModeChange(FulfillmentMode.Pickup)}
                 className={cn(
                   'flex cursor-pointer flex-col items-start gap-1.5 rounded-[var(--radius-control)] border p-3 text-start transition-colors outline-none',
@@ -197,7 +202,7 @@ export function CheckoutPanel({
               <div className="space-y-3.5">
                 <div className="space-y-1.5">
                   <Label htmlFor="checkoutZone">{isAr ? 'منطقة التوصيل' : 'Delivery Zone'}</Label>
-                  <Select value={zoneId} onValueChange={onZoneIdChange}>
+                  <Select value={zoneId} onValueChange={onZoneIdChange} disabled={locked || submitting}>
                     <SelectTrigger
                       id="checkoutZone"
                       aria-label={isAr ? 'منطقة التوصيل' : 'Delivery Zone'}
@@ -222,6 +227,7 @@ export function CheckoutPanel({
                   <Textarea
                     id="checkoutAddress"
                     value={address}
+                    disabled={locked || submitting}
                     onChange={e => onAddressChange(e.target.value)}
                     placeholder={
                       isAr
@@ -355,10 +361,13 @@ export function CheckoutPanel({
             className="w-full"
             disabled={
               submitting ||
-              !cart ||
-              cart.items.length === 0 ||
-              hasUnavailableItems ||
-              (fulfillmentMode === FulfillmentMode.Delivery && !deliveryAvailable)
+              submitDisabled ||
+              (!locked && (
+                !cart ||
+                cart.items.length === 0 ||
+                hasUnavailableItems ||
+                (fulfillmentMode === FulfillmentMode.Delivery && !deliveryAvailable)
+              ))
             }
           >
             {submitting

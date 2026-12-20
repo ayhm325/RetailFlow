@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -7,7 +7,7 @@ import {
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
-import type { ApiError } from '@/api/client';
+import { ApiError } from '@/api/client';
 import {
   DeliveryFailureCategory,
   FulfillmentAttemptStatus,
@@ -89,6 +89,8 @@ export function MerchantOrderRecoveryPanel({
   const [dispositions, setDispositions] = useState<Record<string, ReturnDisposition>>({});
   const [dispositionNotes, setDispositionNotes] = useState<Record<string, string>>({});
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const busyActionRef = useRef(false);
+  const pendingRetryRef = useRef<{ scopeKey: string; idempotencyKey: string; note: string | null } | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -205,7 +207,8 @@ export function MerchantOrderRecoveryPanel({
     successMessage: string,
     fn: () => Promise<OrderDto>
   ): Promise<boolean> => {
-    if (busyAction !== null) return false;
+    if (busyActionRef.current || busyAction !== null) return false;
+    busyActionRef.current = true;
     setBusyAction(actionKey);
     setValidationError(null);
     setError(null);
@@ -223,6 +226,7 @@ export function MerchantOrderRecoveryPanel({
       }
       return false;
     } finally {
+      busyActionRef.current = false;
       setBusyAction(null);
     }
   };
@@ -611,19 +615,83 @@ export function MerchantOrderRecoveryPanel({
             <Button
               disabled={busyAction !== null}
               onClick={async () => {
+                const retryScopeKey = `${slug}:${order.id}:${latestFailedAttempt?.id ?? 'none'}`;
+                const retryStorageKey = `retailflow.delivery-retry-operation.v1:${retryScopeKey}`;
+                let caughtError: unknown = null;
+                let hadError = false;
                 const ok = await runAction(
                   'retry',
                   isAr ? 'تم بدء محاولة توصيل جديدة.' : 'Delivery retry initiated.',
-                  () =>
-                    merchantApi.retryDelivery(
-                      slug,
-                      order.id,
-                      retryNote.trim() || null,
-                      crypto.randomUUID(),
-                      order.version
-                    )
+                  async () => {
+                    let op = pendingRetryRef.current?.scopeKey === retryScopeKey ? pendingRetryRef.current : null;
+                    if (!op) {
+                      try {
+                        const raw = sessionStorage.getItem(retryStorageKey);
+                        if (raw) {
+                          const parsed = JSON.parse(raw) as { scopeKey: string; idempotencyKey: string; note: string | null };
+                          if (parsed?.scopeKey === retryScopeKey && parsed.idempotencyKey) {
+                            op = parsed;
+                          }
+                        }
+                      } catch {
+                        /* sessionStorage may be restricted */
+                      }
+                    }
+                    if (!op) {
+                      op = {
+                        scopeKey: retryScopeKey,
+                        idempotencyKey: crypto.randomUUID(),
+                        note: retryNote.trim() || null,
+                      };
+                      pendingRetryRef.current = op;
+                      try {
+                        sessionStorage.setItem(retryStorageKey, JSON.stringify(op));
+                      } catch {
+                        /* sessionStorage may be restricted */
+                      }
+                    } else {
+                      pendingRetryRef.current = op;
+                    }
+
+                    try {
+                      return await merchantApi.retryDelivery(
+                        slug,
+                        order.id,
+                        op.note,
+                        op.idempotencyKey,
+                        order.version
+                      );
+                    } catch (err) {
+                      hadError = true;
+                      caughtError = err;
+                      throw err;
+                    }
+                  }
                 );
-                if (ok) setRetryConfirmOpen(false);
+                if (ok) {
+                  pendingRetryRef.current = null;
+                  try {
+                    sessionStorage.removeItem(retryStorageKey);
+                  } catch {
+                    /* sessionStorage may be restricted */
+                  }
+                  setRetryConfirmOpen(false);
+                } else if (
+                  hadError &&
+                  caughtError instanceof ApiError &&
+                  caughtError.code !== 'order_concurrency_conflict' &&
+                  caughtError.status > 0 &&
+                  caughtError.status < 500 &&
+                  caughtError.status !== 408 &&
+                  caughtError.status !== 429
+                ) {
+                  pendingRetryRef.current = null;
+                  try {
+                    sessionStorage.removeItem(retryStorageKey);
+                  } catch {
+                    /* sessionStorage may be restricted */
+                  }
+                }
               }}
             >
               {busyAction === 'retry'

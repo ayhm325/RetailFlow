@@ -82,7 +82,7 @@ export function GuestCartCheckoutPage({
               <CardContent className="divide-y divide-border/70 pt-4">
                 {cart.items.map(item => (
                   <CartItemRow
-                    key={item.productId}
+                    key={`${item.productId}:${item.variantId ?? 'simple'}`}
                     item={item}
                     currencyCode={cart.currencyCode}
                     imageUrl={productImages[item.productId]}

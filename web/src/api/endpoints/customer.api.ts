@@ -53,6 +53,16 @@ export const customerApi = {
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
 
+  resolveCheckout: (slug: string, idempotencyKey: string) =>
+    apiRequest<{
+      status: 1 | 2 | 3 | 4 | 5;
+      order?: OrderDto | null;
+      detail?: string | null;
+    }>(`/api/stores/${enc(slug)}/checkout/resolve`, {
+      method: 'POST',
+      body: { idempotencyKey },
+    }),
+
   getOrders: (slug: string, page = 1, pageSize = 20, signal?: AbortSignal) => {
     const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     return apiRequest<PagedOrdersResponse>(

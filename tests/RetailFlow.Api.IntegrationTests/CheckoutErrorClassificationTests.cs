@@ -183,6 +183,13 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
             CheckoutCommand command,
             CancellationToken cancellationToken) =>
             Task.FromException<CheckoutResult>(_exceptionToThrow);
+
+        public Task<CheckoutResolutionResult> ResolveCheckoutAsync(
+            Guid storeId,
+            Guid customerId,
+            string idempotencyKey,
+            CancellationToken cancellationToken) =>
+            Task.FromException<CheckoutResolutionResult>(_exceptionToThrow);
     }
 
     [Fact]

@@ -46,6 +46,22 @@ public sealed record CheckoutResult(
     OrderDto? Order,
     string? ErrorDetail = null);
 
+public enum CheckoutResolutionStatus
+{
+    Completed = 1,
+    InProgress = 2,
+    DefinitivelyNotCommitted = 3,
+    Unresolved = 4,
+    SafeToRetrySameOperation = 5
+}
+
+public sealed record ResolveCheckoutCommand(string IdempotencyKey);
+
+public sealed record CheckoutResolutionResult(
+    CheckoutResolutionStatus Status,
+    OrderDto? Order = null,
+    string? Detail = null);
+
 public sealed record OrderItemDto(
     Guid ProductId,
     string ProductName,
@@ -53,8 +69,8 @@ public sealed record OrderItemDto(
     decimal UnitPrice,
     int Quantity,
     decimal LineTotal,
-    InventoryReservationStatus ReservationStatus = InventoryReservationStatus.Active,
-    Guid OrderItemId = default,
+    InventoryReservationStatus ReservationStatus,
+    Guid OrderItemId,
     Guid? VariantId = null,
     string? VariantSummary = null);
 
@@ -205,6 +221,12 @@ public interface ICheckoutService
         Guid customerId,
         string idempotencyKey,
         CheckoutCommand command,
+        CancellationToken cancellationToken);
+
+    Task<CheckoutResolutionResult> ResolveCheckoutAsync(
+        Guid storeId,
+        Guid customerId,
+        string idempotencyKey,
         CancellationToken cancellationToken);
 }
 
