@@ -36,7 +36,7 @@ public sealed class MaintenanceCleanupSqlIntegrationTests : IClassFixture<Catalo
         try
         {
             await AddSessionTicketsAsync(store, user, prefix, 5_001, expiredAt, expiredAt);
-            await AddSessionTicketsAsync(store, user, $"{prefix}-future", 1, now.AddHours(1), now.AddHours(1));
+            await AddSessionTicketsAsync(store, user, prefix, 1, now.AddHours(1), now.AddHours(1));
 
             await using (var db = _fixture.CreateDbContext())
             {
@@ -59,7 +59,7 @@ public sealed class MaintenanceCleanupSqlIntegrationTests : IClassFixture<Catalo
             Assert.Equal(
                 1,
                 await verifyDb.SessionTickets.CountAsync(x =>
-                    x.Key.StartsWith($"{prefix}-future-future-")));
+                    x.Key.StartsWith($"{prefix}-future-")));
         }
         finally
         {
