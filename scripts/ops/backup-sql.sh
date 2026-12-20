@@ -219,7 +219,7 @@ retry_pending_offsite() {
   for m in "${MANIFEST_DIR}"/*.manifest; do
     [[ -e "${m}" || -L "${m}" ]] || continue
     if [[ -L "${m}" || ! -f "${m}" ]]; then
-      echo "{\\"ts\\":\\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\\",\\"level\\":\\"ERROR\\",\\"event\\":\\"offsite_manifest_path_rejected\\"}" >&2
+      echo "Rejected symlink or non-regular backup manifest." >&2
       any_failed=1
       continue
     fi
