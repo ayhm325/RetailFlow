@@ -15,7 +15,8 @@ public static class PublicCatalogEndpoints
         storeGroup.MapGet("/delivery-zones", GetDeliveryZonesAsync).WithName("GetPublicStoreDeliveryZones")
             .Produces<PublicDeliveryZonesResponse>(StatusCodes.Status200OK).ProducesProblem(StatusCodes.Status404NotFound);
 
-        var group = storeGroup.MapGroup("/catalog");
+        var group = storeGroup.MapGroup("/catalog")
+            .AddEndpointFilter(ApplyPublicCatalogCacheControlAsync);
         group.MapGet("/categories", GetCategoriesAsync).WithName("GetPublicStoreCategories")
             .Produces<CatalogCategoriesResponse>(StatusCodes.Status200OK);
         group.MapGet("/brands", GetBrandsAsync).WithName("GetPublicStoreBrands")
@@ -114,6 +115,22 @@ public static class PublicCatalogEndpoints
             ? TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, title: "Product not found",
                 detail: "The requested product was not found in this store.")
             : TypedResults.Ok(product);
+    }
+
+    private static async ValueTask<object?> ApplyPublicCatalogCacheControlAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next)
+    {
+        var result = await next(context);
+        var httpContext = context.HttpContext;
+        if (HttpMethods.IsGet(httpContext.Request.Method) &&
+            result is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK } &&
+            !httpContext.Response.Headers.ContainsKey("Cache-Control"))
+        {
+            httpContext.Response.Headers.CacheControl = "public, max-age=30, stale-while-revalidate=60";
+        }
+
+        return result;
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

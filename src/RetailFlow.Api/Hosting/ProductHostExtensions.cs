@@ -17,6 +17,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using RetailFlow.Api.Auth;
+using RetailFlow.Api.Catalog;
 using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Infrastructure.Identity;
@@ -508,9 +509,18 @@ public static class ProductHostExtensions
             {
                 var cspNonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
                 context.Items["RetailFlow.CspNonce"] = cspNonce;
+                var configuredImageOrigins = (app.Configuration["Security:CspImageOrigins"] ?? string.Empty)
+                    .Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(origin => Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+                                     string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                var imgSrcDirective = configuredImageOrigins.Length > 0
+                    ? $"img-src 'self' data: {string.Join(' ', configuredImageOrigins)}"
+                    : "img-src 'self' data: https:";
                 context.Response.Headers.TryAdd(
                     "Content-Security-Policy",
-                    $"default-src 'self'; style-src 'self' 'nonce-{cspNonce}'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+                    $"default-src 'self'; {imgSrcDirective}; style-src 'self' 'nonce-{cspNonce}'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
             }
             await next();
         });
@@ -766,9 +776,15 @@ public static class ProductHostExtensions
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
         var html = await reader.ReadToEndAsync(context.RequestAborted);
 
-        if (context.Items.TryGetValue("RetailFlow.CspNonce", out var nonceObj) &&
-            nonceObj is string cspNonce &&
-            !string.IsNullOrWhiteSpace(cspNonce))
+        var cspNonce = context.Items.TryGetValue("RetailFlow.CspNonce", out var nonceObj) &&
+                       nonceObj is string value &&
+                       !string.IsNullOrWhiteSpace(value)
+            ? value
+            : null;
+        var metadata = await StorefrontSeoEndpoints.ResolveHtmlMetadataAsync(context, context.RequestAborted);
+        html = StorefrontSeoEndpoints.InjectMetadataIntoHtml(html, metadata, cspNonce);
+
+        if (cspNonce is not null)
         {
             var metaTag = $"<meta name=\"csp-nonce\" content=\"{System.Net.WebUtility.HtmlEncode(cspNonce)}\" />";
             var headCloseIndex = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);

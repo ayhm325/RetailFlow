@@ -529,6 +529,7 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
             Assert.Equal("no-store", resp1.Headers.CacheControl?.ToString());
             var csp1 = resp1.Headers.GetValues("Content-Security-Policy").Single();
             Assert.DoesNotContain("unsafe-inline", csp1, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("img-src 'self' data: https:;", csp1, StringComparison.Ordinal);
             Assert.Contains("style-src 'self' 'nonce-", csp1, StringComparison.Ordinal);
             var html1 = await resp1.Content.ReadAsStringAsync();
             var match1 = System.Text.RegularExpressions.Regex.Match(html1, "<meta name=\"csp-nonce\" content=\"([^\"]+)\"");

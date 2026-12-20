@@ -756,14 +756,16 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-category-showcase__tile--nexa:focus-visible {
   outline: none;
 }
-/* Stage: soft porcelain disc with a hidden brand ring that sweeps in on hover and a floor shadow. */
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage {
+/* Shared porcelain disc stage (categories & brands) with hover ring and floor shadow. */
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage,
+.rf-app-shell--nexacore .rf-nexa-brand-tile__stage {
   position: relative;
   isolation: isolate;
   display: grid;
   place-items: center;
   width: 9.4rem;
   height: 9.4rem;
+  aspect-ratio: 1 / 1;
   border-radius: 9999px;
   background:
     radial-gradient(circle at 50% 28%, #ffffff 0%, #fbfcfd 45%, #eef1f5 100%);
@@ -774,7 +776,8 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
     0 18px 32px -20px rgba(24, 37, 54, .45);
   transition: transform .45s cubic-bezier(.2, .8, .2, 1), box-shadow .45s ease;
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::before {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::before,
+.rf-app-shell--nexacore .rf-nexa-brand-tile__stage::before {
   content: "";
   position: absolute;
   inset: -4px;
@@ -790,7 +793,8 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   transform: rotate(-90deg);
   transition: opacity .35s ease, transform .9s cubic-bezier(.2, .8, .2, 1);
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::after {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::after,
+.rf-app-shell--nexacore .rf-nexa-brand-tile__stage::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -804,7 +808,9 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .45s ease;
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage,
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage {
   transform: translateY(-6px);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, .9) inset,
@@ -813,15 +819,19 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
     0 26px 40px -22px rgba(200, 16, 46, .45);
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage::before,
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage::before {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage::before,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage::before,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage::before {
   opacity: 1;
   transform: rotate(150deg);
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage::after {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage::after,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage::after {
   opacity: .6;
   transform: translateX(-50%) translateY(6px) scaleX(.8);
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage {
   outline: 3px solid rgba(200, 16, 46, .4);
   outline-offset: 6px;
 }
@@ -832,10 +842,12 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   place-items: center;
   width: 78%;
   height: 78%;
+  aspect-ratio: 1 / 1;
   padding: 0;
+  overflow: hidden;
   border: 0;
-  border-radius: 0;
-  background: transparent;
+  border-radius: 50%;
+  background: #ffffff;
   color: #c8102e;
   box-shadow: none;
   filter: none;
@@ -855,7 +867,7 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   border-radius: 0;
   background: transparent;
   object-fit: contain;
-  mix-blend-mode: multiply;
+  object-position: center;
   box-shadow: none;
   filter: drop-shadow(0 10px 12px rgba(24, 37, 54, .18));
   transition: transform .45s cubic-bezier(.2, .8, .2, 1), filter .45s ease;
@@ -947,41 +959,52 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   font-weight: 700;
 }
 .rf-app-shell--nexacore .rf-nexa-brands__viewport {
-  padding-block: .15rem .35rem;
+  padding-block: .65rem 1.35rem;
 }
-.rf-app-shell--nexacore .rf-nexa-brand-tile.rf-ruby-specular {
-  overflow: hidden;
+.rf-app-shell--nexacore .rf-nexa-brand-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   width: 8.6rem;
   min-width: 8.6rem;
-  height: 8.6rem;
-  min-height: 8.6rem;
-  aspect-ratio: 1 / 1;
-  padding: .65rem;
-  gap: .42rem;
-  border: var(--ruby-border);
-  border-radius: 9999px;
-  background: var(--ruby-bg);
-  color: #ffffff;
-  box-shadow: var(--ruby-shadow);
+  height: auto;
+  min-height: 0;
+  padding: .35rem .25rem;
+  gap: .62rem;
+  border: 0;
+  border-radius: 1rem;
+  background: transparent;
+  color: #182536;
+  box-shadow: none;
+  transition: transform .35s cubic-bezier(.2, .8, .2, 1);
 }
-.rf-app-shell--nexacore .rf-nexa-brand-tile.rf-ruby-specular:hover,
-.rf-app-shell--nexacore .rf-nexa-brand-tile.rf-ruby-specular:focus-visible {
-  border-color: rgba(255, 195, 200, .85);
-  background: var(--ruby-bg);
-  box-shadow: var(--ruby-hover-shadow);
-  transform: var(--ruby-hover-transform, translateY(-4px) scale(1.04));
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.rf-app-shell--nexacore .rf-nexa-brand-tile__stage {
+  width: 7.4rem;
+  height: 7.4rem;
+}
+.rf-app-shell--nexacore .rf-nexa-brand-tile__stage::after {
+  bottom: -.85rem;
+  height: .65rem;
 }
 .rf-app-shell--nexacore .rf-nexa-brand-tile__logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 4.55rem;
-  height: 4.55rem;
+  display: grid;
+  place-items: center;
+  width: 78%;
+  height: 78%;
+  aspect-ratio: 1 / 1;
   flex: 0 0 auto;
-  padding: .72rem;
-  border-radius: 9999px;
+  padding: .65rem;
+  border: 0;
+  border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, .24);
+  box-shadow: none;
   overflow: hidden;
 }
 .rf-app-shell--nexacore .rf-nexa-brand-tile__logo img {
@@ -992,25 +1015,32 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   max-height: 100%;
   object-fit: contain;
   object-position: center;
+  transition: transform .45s cubic-bezier(.2, .8, .2, 1);
+}
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__logo img {
+  transform: translateY(-2px) scale(1.08);
 }
 .rf-app-shell--nexacore .rf-nexa-brand-tile__logo strong {
-  color: #1e293b;
-  font-size: .88rem;
+  color: #182536;
+  font-size: .82rem;
   font-weight: 850;
+  text-align: center;
+  line-height: 1.2;
 }
 .rf-app-shell--nexacore .rf-nexa-brand-tile small {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: .16rem .6rem;
-  border: 1px solid rgba(255, 255, 255, .24);
+  border: 1px solid rgba(24, 37, 54, .08);
   border-radius: 9999px;
-  background: rgba(15, 23, 42, .36);
-  color: #ffffff;
-  font-size: .75rem;
-  font-weight: 800;
+  background: #ffffff;
+  color: #475467;
+  font-size: .74rem;
+  font-weight: 700;
   line-height: 1.3;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  text-shadow: none;
+  box-shadow: 0 2px 6px rgba(24, 37, 54, .06);
 }
 .rf-app-shell--nexacore .rf-recently-viewed__viewport,
 .rf-app-shell--nexacore .rf-nexa-deals__viewport,
@@ -1456,20 +1486,21 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
     width: 2.2rem;
     height: 2.2rem;
   }
-  .rf-app-shell--nexacore .rf-nexa-brand-tile,
-  .rf-app-shell--nexacore .rf-nexa-brand-tile.rf-ruby-specular {
-    width: 7.4rem;
-    min-width: 7.4rem;
-    height: 7.4rem;
-    min-height: 7.4rem;
-    padding: .5rem;
-    gap: .32rem;
+  .rf-app-shell--nexacore .rf-nexa-brand-tile {
+    width: 6.8rem;
+    min-width: 6.8rem;
+    padding: .25rem .15rem;
+    gap: .45rem;
+  }
+  .rf-app-shell--nexacore .rf-nexa-brand-tile__stage {
+    width: 6rem;
+    height: 6rem;
   }
   .rf-app-shell--nexacore .rf-nexa-brand-tile__logo {
-    width: 3.9rem;
-    height: 3.9rem;
-    padding: .62rem;
-    border-radius: 9999px;
+    width: 78%;
+    height: 78%;
+    padding: .45rem;
+    border-radius: 50%;
   }
   .rf-app-shell--nexacore .rf-nexa-brand-tile small {
     font-size: .68rem;
@@ -1569,5 +1600,43 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   .rf-product-dialog__glare,
   .rf-product-dialog__rim {
     display: none;
+  }
+}
+.rf-product-sticky-cta {
+  display: none;
+}
+@media (max-width: 768px) {
+  .rf-product-sticky-cta {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(24, 37, 54, .12);
+    background: rgba(255, 255, 255, .96);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 -8px 24px rgba(24, 37, 54, .1);
+  }
+  .rf-product-sticky-cta__price {
+    display: flex;
+    align-items: baseline;
+    gap: .25rem;
+    color: #182536;
+    white-space: nowrap;
+  }
+  .rf-product-sticky-cta__price strong {
+    font-size: 1.05rem;
+    font-weight: 800;
+  }
+  .rf-product-sticky-cta__price bdi {
+    font-size: .72rem;
+    font-weight: 700;
+    color: #475467;
+  }
+  .rf-app-shell:has(.rf-product-sticky-cta) main {
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
   }
 }
