@@ -616,7 +616,7 @@ jobs:
           from pathlib import Path
 
           source = Path("/tmp/retailflow-e2e-host.log")
-          target = Path("web/test-results/product-host-runtime.log")
+          target = Path("test-results/product-host-runtime.log")
           target.parent.mkdir(parents=True, exist_ok=True)
           content = source.read_text(encoding="utf-8", errors="replace")
           secret_names = (
