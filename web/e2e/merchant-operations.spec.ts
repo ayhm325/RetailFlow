@@ -141,7 +141,22 @@ async function loginAsMerchant(page: Page) {
   await page.goto(`/s/${STORE_SLUG}/auth`);
   await page.locator('#loginEmail').fill(MERCHANT_EMAIL);
   await page.locator('#loginPassword').fill(MERCHANT_PASSWORD);
+
+  const loginResponsePromise = page.waitForResponse(
+    response =>
+      response.url().includes(`/api/stores/${STORE_SLUG}/auth/login`) &&
+      response.request().method() === 'POST',
+    { timeout: 15_000 },
+  );
   await page.locator('form button[type="submit"]').first().click();
+  const loginResponse = await loginResponsePromise;
+  if (!loginResponse.ok()) {
+    const responseBody = await loginResponse.text();
+    const correlationId = loginResponse.headers()['x-correlation-id'] ?? 'unavailable';
+    throw new Error(
+      `Seeded merchant login failed with HTTP ${loginResponse.status()} (correlationId=${correlationId}): ${responseBody}`,
+    );
+  }
 
   const enrollInput = page.locator('#enroll-totp-0');
   const verifyInput = page.locator('#verify-totp-0');
