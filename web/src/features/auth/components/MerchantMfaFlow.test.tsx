@@ -84,6 +84,9 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
 
     const codeInput = screen.getByLabelText('6-digit verification code');
     fireEvent.paste(codeInput, { clipboardData: { getData: () => '000000' } });
+    await waitFor(() => {
+      expect(screen.getByText('6 of 6 digits entered')).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole('button', { name: /Verify and Activate MFA/i }));
 
     await waitFor(() => {
@@ -94,6 +97,9 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
     });
 
     fireEvent.paste(codeInput, { clipboardData: { getData: () => '123456' } });
+    await waitFor(() => {
+      expect(screen.getByText('6 of 6 digits entered')).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole('button', { name: /Verify and Activate MFA/i }));
 
     await waitFor(() => {
