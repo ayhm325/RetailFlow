@@ -23,10 +23,11 @@ import { readProductImageCache } from '@/features/catalog';
 import { notifyCartUpdated } from '@/state/store-events';
 import {
   completeCheckoutOperation,
-  getOrCreatePendingCheckoutOperation,
-  getPendingCheckoutOperation,
   isPendingCheckoutExpired,
+  loadPendingCheckoutOperation,
+  persistOrReusePendingCheckoutOperation,
   releaseRejectedCheckoutOperation,
+  type PendingCheckoutLoadResult,
   type PendingCheckoutOperation,
 } from '../state/checkout-operation';
 import { clearGuestCart, ensureGuestCartMergeOperationIds, readGuestCart, useGuestCart } from '../state/guest-cart';
@@ -56,9 +57,31 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   const submittingRef = useRef(false);
   const hasSelectedModeRef = useRef(false);
   const checkoutScopeKey = user ? `${slug.trim().toLowerCase()}:${user.userId}` : null;
-  const [, setPendingOperationRevision] = useState(0);
-  const pendingOperation = checkoutScopeKey ? getPendingCheckoutOperation(checkoutScopeKey) : null;
+  const [pendingStateByScope, setPendingStateByScope] = useState<{
+    scopeKey: string | null;
+    result: PendingCheckoutLoadResult;
+  }>(() => ({
+    scopeKey: checkoutScopeKey,
+    result: checkoutScopeKey ? loadPendingCheckoutOperation(checkoutScopeKey) : { status: 'none' },
+  }));
+
+  const currentPendingState: PendingCheckoutLoadResult =
+    pendingStateByScope.scopeKey === checkoutScopeKey
+      ? pendingStateByScope.result
+      : checkoutScopeKey
+        ? loadPendingCheckoutOperation(checkoutScopeKey)
+        : { status: 'none' };
+
+  const pendingOperation =
+    currentPendingState.status === 'pending' ? currentPendingState.operation : null;
   const pendingOperationExpired = pendingOperation ? isPendingCheckoutExpired(pendingOperation) : false;
+  const hasCorruptedPending = currentPendingState.status === 'corrupted';
+  const hasStorageUnavailable = currentPendingState.status === 'storage_unavailable';
+  const hasUnresolvedCheckout = Boolean(pendingOperation) || hasCorruptedPending;
+
+  const setPendingState = (result: PendingCheckoutLoadResult) => {
+    setPendingStateByScope({ scopeKey: checkoutScopeKey, result });
+  };
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -126,7 +149,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   const deliveryAvailable = (store?.deliveryEnabled ?? true) && zones.length > 0;
 
   const handleUpdateQuantity = async (productId: string, nextQuantity: number, variantId?: string | null) => {
-    if (!cart || nextQuantity < 1 || !Number.isInteger(nextQuantity)) return;
+    if (!cart || hasUnresolvedCheckout || nextQuantity < 1 || !Number.isInteger(nextQuantity)) return;
     const itemKey = `${productId}:${variantId ?? 'simple'}`;
     setBusyItemId(itemKey);
     setError(null);
@@ -149,6 +172,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   };
 
   const handleRemoveItem = async (productId: string, variantId?: string | null) => {
+    if (hasUnresolvedCheckout) return;
     const itemKey = `${productId}:${variantId ?? 'simple'}`;
     setBusyItemId(itemKey);
     setError(null);
@@ -166,6 +190,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   };
 
   const handleClearCart = async () => {
+    if (hasUnresolvedCheckout) return;
     setClearing(true);
     setError(null);
     setFeedback(null);
@@ -203,14 +228,14 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
         operation.idempotencyKey
       );
       completeCheckoutOperation(checkoutScopeKey);
-      setPendingOperationRevision(r => r + 1);
+      setPendingState({ status: 'none' });
       notifyCartUpdated(slug);
       onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(created.id)}?confirmed=1`);
     } catch (err) {
       setError(err as ApiError);
       const released = releaseRejectedCheckoutOperation(checkoutScopeKey, err);
       if (released) {
-        setPendingOperationRevision(r => r + 1);
+        setPendingState({ status: 'none' });
         setReloadTick(t => t + 1);
       }
     } finally {
@@ -223,10 +248,28 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
     e.preventDefault();
     if (submittingRef.current || submitting || !checkoutScopeKey) return;
 
-    const existingPending = pendingOperation ?? getPendingCheckoutOperation(checkoutScopeKey);
-    if (existingPending) {
-      setPendingOperationRevision(r => r + 1);
-      await executeCheckoutOperation(existingPending);
+    const latestState = loadPendingCheckoutOperation(checkoutScopeKey);
+    if (latestState.status === 'pending') {
+      setPendingState(latestState);
+      await executeCheckoutOperation(latestState.operation);
+      return;
+    }
+    if (latestState.status === 'corrupted') {
+      setPendingState(latestState);
+      setError(
+        isAr
+          ? 'تم اكتشاف بيانات غير صالحة لمحاولة إتمام طلب سابقة. تم إيقاف إنشاء طلب جديد لمنع التكرار؛ يرجى مراجعة صفحة طلباتي أولاً.'
+          : 'Corrupted recovery data was detected for a previous checkout attempt. New checkouts are blocked to prevent duplicates; please check My Orders first.'
+      );
+      return;
+    }
+    if (latestState.status === 'storage_unavailable') {
+      setPendingState(latestState);
+      setError(
+        isAr
+          ? 'تعذّر حفظ بيانات استعادة الطلب في هذا المتصفح، لذلك لم يتم إرسال الطلب حفاظاً على سلامتك من التكرار. فعّل تخزين الجلسة وأعد المحاولة.'
+          : 'Could not durably save checkout recovery state in this browser, so your order was not sent to prevent duplicates. Enable session storage and try again.'
+      );
       return;
     }
 
@@ -247,14 +290,27 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
     }
     setAddressError(null);
 
-    const operation = getOrCreatePendingCheckoutOperation(checkoutScopeKey, {
+    const persisted = persistOrReusePendingCheckoutOperation(checkoutScopeKey, {
       fulfillmentMode,
       deliveryZoneId: fulfillmentMode === FulfillmentMode.Delivery ? zoneId : null,
       deliveryAddress: fulfillmentMode === FulfillmentMode.Delivery ? address.trim() : null,
       customerPhone: customerPhone.trim(),
     });
-    setPendingOperationRevision(r => r + 1);
-    await executeCheckoutOperation(operation);
+    if (!persisted.ok) {
+      setPendingState(
+        persisted.reason === 'corrupted'
+          ? { status: 'corrupted' }
+          : { status: 'storage_unavailable' }
+      );
+      setError(
+        isAr
+          ? 'تعذّر حفظ بيانات استعادة الطلب في هذا المتصفح، لذلك لم يتم إرسال الطلب حفاظاً على سلامتك من التكرار.'
+          : 'Could not durably save checkout recovery state in this browser, so your order was not sent to prevent duplicates.'
+      );
+      return;
+    }
+    setPendingState({ status: 'pending', operation: persisted.operation });
+    await executeCheckoutOperation(persisted.operation);
   };
 
   const totalUnits = cart ? cart.items.reduce((acc, i) => acc + i.quantity, 0) : 0;
@@ -327,6 +383,33 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
             <Skeleton className="h-96 w-full rounded-[var(--radius-card)]" />
           </div>
         </div>
+      ) : isEmpty && hasCorruptedPending ? (
+        <Card className="border-destructive/30 bg-card" role="alert">
+          <CardHeader>
+            <div className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+              <CardTitle>
+                {isAr
+                  ? 'تعذّر التحقق من محاولة إتمام الطلب السابقة'
+                  : 'Previous Checkout Recovery Blocked'}
+              </CardTitle>
+            </div>
+            <CardDescription>
+              {isAr
+                ? 'تم العثور على سجل استعادة غير صالح في تخزين الجلسة. تم إيقاف بدء طلب جديد تلقائياً لمنع التكرار؛ يرجى مراجعة صفحة طلباتي أولاً.'
+                : 'A corrupted recovery record was found in session storage. Starting a new checkout is blocked to prevent duplicate orders; please check My Orders first.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/orders`)}
+            >
+              {isAr ? 'عرض طلباتي' : 'View My Orders'}
+            </Button>
+          </CardContent>
+        </Card>
       ) : isEmpty && pendingOperation ? (
         <Card className="border-warn-ink/30 bg-card" role="status" aria-live="polite">
           <CardHeader>
@@ -367,7 +450,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                 onClick={() => {
                   if (!checkoutScopeKey) return;
                   completeCheckoutOperation(checkoutScopeKey);
-                  setPendingOperationRevision(r => r + 1);
+                  setPendingState({ status: 'none' });
                   setError(null);
                 }}
               >
@@ -429,7 +512,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                   <CardDescription className="tabular-nums">{cart ? `${formatNumber(cart.items.length, locale)} ${isAr ? 'عناصر' : 'items'}` : ''}</CardDescription>
                 </div>
                 {cart && cart.items.length > 0 && (
-                  <Button type="button" size="sm" variant="ghost" disabled={clearing || busyItemId !== null} onClick={handleClearCart} className="text-foreground hover:text-destructive">
+                  <Button type="button" size="sm" variant="ghost" disabled={clearing || busyItemId !== null || hasUnresolvedCheckout} onClick={handleClearCart} className="text-foreground hover:text-destructive">
                     {clearing ? (isAr ? 'جارٍ الإفراغ...' : 'Clearing...') : (isAr ? 'إفراغ السلة' : 'Clear Cart')}
                   </Button>
                 )}
@@ -446,7 +529,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                       isAr={isAr}
                       locale={locale}
                       isBusy={busyItemId === itemKey}
-                      disabled={clearing || submitting || step === 'checkout'}
+                      disabled={clearing || submitting || step === 'checkout' || hasUnresolvedCheckout}
                       onUpdateQuantity={(pid, qty) => void handleUpdateQuantity(pid, qty, item.variantId)}
                       onRemove={pid => void handleRemoveItem(pid, item.variantId)}
                     />
@@ -462,6 +545,20 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
           </section>
 
           <section aria-label={step === 'cart' ? (isAr ? 'ملخص السلة' : 'Cart summary') : (isAr ? 'نموذج إتمام الطلب' : 'Checkout form')} className="rf-checkout-panel-shell lg:col-span-5">
+            {(hasCorruptedPending || hasStorageUnavailable) && !pendingOperation && (
+              <div role="alert" className="mb-3 flex items-start gap-2.5 rounded-[var(--radius-control)] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {hasCorruptedPending
+                    ? (isAr
+                        ? 'بيانات استعادة الطلب السابق غير صالحة. تم قفل السلة وإيقاف إتمام طلب جديد لمنع التكرار؛ يرجى مراجعة صفحة طلباتي.'
+                        : 'Recovery data for a previous checkout is corrupted. Cart edits and new checkouts are blocked to prevent duplicates; please check My Orders.')
+                    : (isAr
+                        ? 'تخزين الجلسة غير متاح في المتصفح؛ لن يتم إرسال طلب جديد حتى يتوفر تخزين آمن لاستعادة العملية.'
+                        : 'Browser session storage is unavailable; checkout cannot be submitted until durable recovery storage is available.')}
+                </span>
+              </div>
+            )}
             {pendingOperation && (
               <div role="status" aria-live="polite" className="mb-3 flex flex-wrap items-start justify-between gap-2.5 rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-4 py-3 text-sm text-warn-ink">
                 <div className="flex items-start gap-2.5">
@@ -472,8 +569,8 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                           ? 'انتهت نافذة الاستعادة الآمنة للمحاولة السابقة. يرجى مراجعة صفحة طلباتي قبل تجاهل المحاولة أو بدء طلب جديد.'
                           : 'The safe recovery window for the previous attempt has expired. Please check My Orders before dismissing it or starting a new order.')
                       : (isAr
-                          ? 'نتيجة المحاولة السابقة غير مؤكدة. سيتم إعادة إرسال نفس تفاصيل الطلب المحفوظة عند الضغط على زر التأكيد لمنع تكرار الطلب.'
-                          : 'The outcome of your previous checkout attempt is unconfirmed. Submitting again will replay the exact saved request to prevent duplicate orders.')}
+                          ? 'نتيجة المحاولة السابقة غير مؤكدة. تم قفل السلة وبيانات الطلب، وسيتم إعادة إرسال نفس التفاصيل المحفوظة لمنع تكرار الطلب.'
+                          : 'The outcome of your previous checkout attempt is unconfirmed. Cart and form edits are locked, and retrying will replay the exact saved request to prevent duplicate orders.')}
                   </span>
                 </div>
                 {pendingOperationExpired && (
@@ -484,7 +581,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                     onClick={() => {
                       if (!checkoutScopeKey) return;
                       completeCheckoutOperation(checkoutScopeKey);
-                      setPendingOperationRevision(r => r + 1);
+                      setPendingState({ status: 'none' });
                       setError(null);
                     }}
                   >
@@ -494,7 +591,27 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
               </div>
             )}
             {step === 'checkout' ? (
-              <CheckoutPanel cart={cart} store={store} zones={zones} fulfillmentMode={fulfillmentMode} onFulfillmentModeChange={mode => { hasSelectedModeRef.current = true; setFulfillmentMode(mode); setAddressError(null); }} zoneId={zoneId} onZoneIdChange={setZoneId} address={address} onAddressChange={val => { setAddress(val); if (addressError && val.trim()) setAddressError(null); }} addressError={addressError} customerPhone={customerPhone} onCustomerPhoneChange={val => { setCustomerPhone(val); if (phoneError && val.replace(/[^\p{Decimal_Number}]/gu, '').length >= 7) setPhoneError(null); }} phoneError={phoneError} submitting={submitting} hasUnavailableItems={hasUnavailableItems} isAr={isAr} locale={locale} onSubmit={handleCheckout} />
+              <CheckoutPanel
+                cart={cart}
+                store={store}
+                zones={zones}
+                fulfillmentMode={pendingOperation ? pendingOperation.payload.fulfillmentMode : fulfillmentMode}
+                onFulfillmentModeChange={mode => { hasSelectedModeRef.current = true; setFulfillmentMode(mode); setAddressError(null); }}
+                zoneId={pendingOperation ? (pendingOperation.payload.deliveryZoneId ?? '') : zoneId}
+                onZoneIdChange={setZoneId}
+                address={pendingOperation ? (pendingOperation.payload.deliveryAddress ?? '') : address}
+                onAddressChange={val => { setAddress(val); if (addressError && val.trim()) setAddressError(null); }}
+                addressError={addressError}
+                customerPhone={pendingOperation ? (pendingOperation.payload.customerPhone ?? '') : customerPhone}
+                onCustomerPhoneChange={val => { setCustomerPhone(val); if (phoneError && val.replace(/[^\p{Decimal_Number}]/gu, '').length >= 7) setPhoneError(null); }}
+                phoneError={phoneError}
+                submitting={submitting}
+                locked={hasUnresolvedCheckout}
+                hasUnavailableItems={hasUnavailableItems}
+                isAr={isAr}
+                locale={locale}
+                onSubmit={handleCheckout}
+              />
             ) : (
               <Card className="rf-cart-summary border-border bg-card">
                 <CardHeader className="border-b border-border/70"><CardTitle>{isAr ? 'ملخص الطلب' : 'Order summary'}</CardTitle></CardHeader>

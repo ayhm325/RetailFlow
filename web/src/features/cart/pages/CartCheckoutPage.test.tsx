@@ -627,7 +627,7 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
     expect(screen.queryByRole('button', { name: /Retry.*Recover Order/i })).not.toBeInTheDocument();
   });
 
-  it('WP-01: never substitutes new form values while a pending checkout operation is unresolved', async () => {
+  it('WP-01D: locks checkout form inputs and displays original immutable values while a pending checkout operation is unresolved', async () => {
     sessionStorage.clear();
     const attempts: Array<{ key: string | null; body: { customerPhone: string; deliveryAddress: string } }> = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -681,9 +681,11 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
     await waitFor(() => expect(attempts).toHaveLength(1));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Place Order (COD)' })).not.toBeDisabled());
 
-    // Attempt to mutate form values while outcome is unknown
-    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0799999999' } });
-    fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { value: 'MUTATED ADDRESS' } });
+    // All form fields must be disabled while unresolved!
+    expect(screen.getByLabelText('Contact Phone Number')).toBeDisabled();
+    expect(screen.getByLabelText('Delivery Address')).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Delivery' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Store Pickup' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
     await waitFor(() => expect(attempts).toHaveLength(2));
@@ -691,6 +693,138 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
     expect(attempts[1].key).toBe(attempts[0].key);
     expect(attempts[1].body.customerPhone).toBe('0791112233');
     expect(attempts[1].body.deliveryAddress).toBe('Original Address');
+  });
+
+  it('WP-01A/D: blocks Checkout HTTP dispatch when storage write throws QuotaExceededError and locks cart when corrupted', async () => {
+    sessionStorage.clear();
+    let checkoutCalls = 0;
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/cart') return jsonRes(baseCart);
+      if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [{ id: 'z1', name: 'Abdoun', flatFee: 2.0 }] });
+      if (url === '/api/stores/cedar/checkout' && init?.method === 'POST') {
+        checkoutCalls += 1;
+        return jsonRes({}, 200);
+      }
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const first = render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={() => {}} step="checkout" />
+      </AppPreferencesContext.Provider>
+    );
+    await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0791112233' } });
+    fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { value: 'Amman' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+
+    await waitFor(() => expect(screen.getByText(/Could not durably save checkout recovery state/i)).toBeInTheDocument());
+    expect(checkoutCalls).toBe(0);
+
+    first.unmount();
+    setItemSpy.mockRestore();
+
+    // Corrupted record locks cart mutations and blocks new checkout without erasing record
+    sessionStorage.setItem('retailflow.checkout-operation.v1:cedar:cust-1', '{corrupted-json');
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={() => {}} step="cart" />
+      </AppPreferencesContext.Provider>
+    );
+    await waitFor(() => expect(screen.getByText(/Recovery data for a previous checkout is corrupted/i)).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Clear Cart' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Increase quantity of Arabic Coffee' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove Arabic Coffee' })).toBeDisabled();
+    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).toBe('{corrupted-json');
+  });
+
+  it('WP-01E: retains pending operation across real HTTP 401 and 403 responses without auto-retry loop, then replays same key on recovery', async () => {
+    sessionStorage.clear();
+    const onNavigate = vi.fn();
+    const attempts: Array<{ key: string | null; body: unknown }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/cart') return jsonRes(baseCart);
+      if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [{ id: 'z1', name: 'Abdoun', flatFee: 2.0 }] });
+      if (url === '/api/stores/cedar/checkout' && init?.method === 'POST') {
+        const headers = new Headers(init?.headers);
+        attempts.push({ key: headers.get('Idempotency-Key'), body: JSON.parse(String(init?.body)) });
+        if (attempts.length === 1) return jsonRes({ title: 'Service Unavailable', status: 503 }, 503);
+        if (attempts.length === 2) return jsonRes({ title: 'Unauthorized', status: 401 }, 401);
+        if (attempts.length === 3) return jsonRes({ title: 'Forbidden', status: 403 }, 403);
+        return jsonRes({
+          id: 'ord-auth-recovered',
+          storeId: 'store-1',
+          customerId: 'cust-1',
+          orderNumber: 'ORD-AUTH',
+          fulfillmentMode: FulfillmentMode.Delivery,
+          orderStatus: 1,
+          fulfillmentStatus: 1,
+          paymentStatus: 1,
+          currencyCode: 'JOD',
+          subtotal: 9.0,
+          deliveryFee: 2.0,
+          total: 11.0,
+          deliveryZoneId: 'z1',
+          deliveryZoneName: 'Abdoun',
+          deliveryAddress: 'Amman Auth',
+          cancellationReason: null,
+          createdAtUtc: '2026-12-20T00:00:00Z',
+          reservationExpiresAtUtc: '2026-12-20T01:00:00Z',
+          items: [],
+          reservationSummary: 1,
+          version: 'v1',
+          fulfillmentAttempts: null,
+        });
+      }
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={onNavigate} step="checkout" />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0793334455' } });
+    fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { value: 'Amman Auth' } });
+
+    // 1. 503 -> retained
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(attempts).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place Order (COD)' })).not.toBeDisabled());
+    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).not.toBeNull();
+
+    // 2. Real HTTP 401 -> retained, no auto-retry
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(attempts).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place Order (COD)' })).not.toBeDisabled());
+    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).not.toBeNull();
+
+    // 3. Real HTTP 403 -> retained, no auto-retry
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(attempts).toHaveLength(3));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place Order (COD)' })).not.toBeDisabled());
+    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).not.toBeNull();
+
+    // 4. Recovery succeeds with exact same key & payload
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/s/cedar/orders/ord-auth-recovered?confirmed=1'));
+
+    expect(attempts).toHaveLength(4);
+    expect(attempts[1].key).toBe(attempts[0].key);
+    expect(attempts[2].key).toBe(attempts[0].key);
+    expect(attempts[3].key).toBe(attempts[0].key);
+    expect(attempts[3].body).toEqual(attempts[0].body);
+    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).toBeNull();
   });
 
   it('WP-01: retains pending operation on 401/403 and offers explicit dismissal (no silent replay) when expired past 23h', async () => {
