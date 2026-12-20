@@ -604,6 +604,26 @@ export function ProductDetailsPage({
               </Button>
             </CardContent>
           </Card>
+
+          <div
+            className="rf-product-sticky-cta"
+            role="region"
+            aria-label={isAr ? 'إضافة سريعة للسلة' : 'Quick add to cart'}
+          >
+            <div className="rf-product-sticky-cta__price">
+              <strong>{formatMoneyAmount(effectivePrice, locale, detail.currencyCode)}</strong>
+              <bdi dir="ltr">{detail.currencyCode}</bdi>
+            </div>
+            <Button
+              type="button"
+              className="h-11 flex-1 gap-2 text-sm font-bold"
+              disabled={!canAddToCart || Boolean(addingProductId)}
+              onClick={() => void addToCart(detail.id, selectedQuantity)}
+            >
+              <ShoppingBag className="size-4" aria-hidden="true" />
+              {addingProductId === detail.id ? (isAr ? 'جارٍ الإضافة...' : 'Adding...') : (isAr ? 'أضف إلى السلة' : 'Add to cart')}
+            </Button>
+          </div>
         </>
       ) : error ? (
         <Card>

@@ -1602,3 +1602,41 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
     display: none;
   }
 }
+.rf-product-sticky-cta {
+  display: none;
+}
+@media (max-width: 768px) {
+  .rf-product-sticky-cta {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(24, 37, 54, .12);
+    background: rgba(255, 255, 255, .96);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 -8px 24px rgba(24, 37, 54, .1);
+  }
+  .rf-product-sticky-cta__price {
+    display: flex;
+    align-items: baseline;
+    gap: .25rem;
+    color: #182536;
+    white-space: nowrap;
+  }
+  .rf-product-sticky-cta__price strong {
+    font-size: 1.05rem;
+    font-weight: 800;
+  }
+  .rf-product-sticky-cta__price bdi {
+    font-size: .72rem;
+    font-weight: 700;
+    color: #475467;
+  }
+  .rf-app-shell:has(.rf-product-sticky-cta) main {
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}

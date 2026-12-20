@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -194,12 +195,23 @@ public static partial class StorefrontSeoEndpoints
                 string.Equals(segments[2], "products", StringComparison.OrdinalIgnoreCase) &&
                 Guid.TryParse(segments[3], out var productId))
             {
+                var currencyCode = await dbContext.StoreSettings.AsNoTracking()
+                    .Where(ss => ss.StoreId == store.Id)
+                    .Select(ss => ss.Currency != null ? ss.Currency.Code : "JOD")
+                    .FirstOrDefaultAsync(cancellationToken) ?? "JOD";
+
                 var product = await dbContext.Products.AsNoTracking()
                     .Where(p => p.Id == productId && p.StoreId == store.Id && p.Status == ProductStatus.Published)
                     .Select(p => new
                     {
                         p.Name,
                         p.Description,
+                        p.Sku,
+                        p.Price,
+                        BrandName = p.Brand != null && p.Brand.IsActive ? p.Brand.Name : null,
+                        IsAvailable = p.HasVariants
+                            ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
+                            : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved),
                         ImageUrl = p.Images
                             .OrderBy(i => i.SortOrder)
                             .ThenBy(i => i.Id)
@@ -212,13 +224,25 @@ public static partial class StorefrontSeoEndpoints
                 {
                     var productDescription = TruncateDescription(product.Description)
                         ?? $"Browse {product.Name} at {store.Name}.";
+                    var imageUrl = SafeHttpsImageUrl(product.ImageUrl) ?? SafeHttpsImageUrl(store.LogoUrl);
+                    var jsonLd = BuildProductJsonLd(
+                        product.Name,
+                        productDescription,
+                        product.Sku,
+                        product.BrandName,
+                        imageUrl,
+                        canonicalUrl,
+                        product.Price,
+                        currencyCode,
+                        product.IsAvailable);
                     return new HtmlMetadata(
                         $"{product.Name} | {store.Name}",
                         productDescription,
                         null,
                         canonicalUrl,
                         "product",
-                        SafeHttpsImageUrl(product.ImageUrl) ?? SafeHttpsImageUrl(store.LogoUrl));
+                        imageUrl,
+                        jsonLd);
                 }
             }
 
@@ -236,7 +260,7 @@ public static partial class StorefrontSeoEndpoints
         }
     }
 
-    internal static string InjectMetadataIntoHtml(string html, HtmlMetadata metadata)
+    internal static string InjectMetadataIntoHtml(string html, HtmlMetadata metadata, string? cspNonce = null)
     {
         var encodedTitle = WebUtility.HtmlEncode(metadata.Title);
         var encodedDescription = WebUtility.HtmlEncode(metadata.Description);
@@ -279,10 +303,66 @@ public static partial class StorefrontSeoEndpoints
                 .AppendLine("\" />");
         }
 
+        if (!string.IsNullOrWhiteSpace(metadata.JsonLd))
+        {
+            var nonceAttr = !string.IsNullOrWhiteSpace(cspNonce)
+                ? $" nonce=\"{WebUtility.HtmlEncode(cspNonce)}\""
+                : string.Empty;
+            extraTags.Append("  <script type=\"application/ld+json\"")
+                .Append(nonceAttr)
+                .Append('>')
+                .Append(metadata.JsonLd.Replace("</", "<\\/", StringComparison.Ordinal))
+                .AppendLine("</script>");
+        }
+
         var headCloseIndex = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
         return headCloseIndex >= 0
             ? html.Insert(headCloseIndex, extraTags.ToString())
             : $"{extraTags}{html}";
+    }
+
+    private static string BuildProductJsonLd(
+        string name,
+        string description,
+        string? sku,
+        string? brandName,
+        string? imageUrl,
+        string? url,
+        decimal price,
+        string currencyCode,
+        bool isAvailable)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["@context"] = "https://schema.org",
+            ["@type"] = "Product",
+            ["name"] = name,
+            ["description"] = description,
+        };
+        if (!string.IsNullOrWhiteSpace(sku)) payload["sku"] = sku;
+        if (!string.IsNullOrWhiteSpace(imageUrl)) payload["image"] = new[] { imageUrl };
+        if (!string.IsNullOrWhiteSpace(brandName))
+        {
+            payload["brand"] = new Dictionary<string, string>
+            {
+                ["@type"] = "Brand",
+                ["name"] = brandName,
+            };
+        }
+
+        var offer = new Dictionary<string, object?>
+        {
+            ["@type"] = "Offer",
+            ["price"] = price.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
+            ["priceCurrency"] = currencyCode,
+            ["availability"] = isAvailable
+                ? "https://schema.org/InStock"
+                : "https://schema.org/OutOfStock",
+        };
+        if (!string.IsNullOrWhiteSpace(url)) offer["url"] = url;
+        payload["offers"] = offer;
+
+        return JsonSerializer.Serialize(payload);
     }
 
     private static void AddUrl(XElement urlSet, XNamespace ns, string loc)
@@ -336,5 +416,6 @@ public static partial class StorefrontSeoEndpoints
         string? Robots,
         string? CanonicalUrl,
         string OgType,
-        string? OgImageUrl);
+        string? OgImageUrl,
+        string? JsonLd = null);
 }
