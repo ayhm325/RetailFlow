@@ -11,10 +11,31 @@ REQUIRE_OFFSITE_BACKUP="${REQUIRE_OFFSITE_BACKUP:-false}"
 DRY_RUN="${RETENTION_DRY_RUN:-false}"
 SQL_DB="${SQL_DB:-RetailFlowProduct}"
 
-mkdir -p "${BACKUP_DIR}/manifest" "${METRICS_DIR}"
+mkdir -p "${BACKUP_DIR}/manifest" "${BACKUP_DIR}/locks" "${METRICS_DIR}"
 BACKUP_DIR="$(realpath -e -- "${BACKUP_DIR}")"
 MANIFEST_DIR="${BACKUP_DIR}/manifest"
+LOCK_DIR="${BACKUP_DIR}/locks/backup.lock"
 METRICS_DIR="$(realpath -e -- "${METRICS_DIR}")"
+if [[ ! -d "${BACKUP_DIR}/locks" || -L "${BACKUP_DIR}/locks" ]]; then
+  echo "ERROR: Backup locks directory must be a real directory." >&2
+  exit 1
+fi
+
+LOCK_ACQUIRED=0
+cleanup_retention_lock() {
+  local exit_code=$?
+  if [[ "$LOCK_ACQUIRED" -eq 1 ]]; then
+    rmdir "${LOCK_DIR}" 2>/dev/null || true
+  fi
+  return "$exit_code"
+}
+trap cleanup_retention_lock EXIT
+
+if ! mkdir "${LOCK_DIR}" 2>/dev/null; then
+  echo "Backup operation lock is already held; retention will not run concurrently." >&2
+  exit 4
+fi
+LOCK_ACQUIRED=1
 if [[ ! -d "$MANIFEST_DIR" || -L "$MANIFEST_DIR" ]]; then
   echo "ERROR: Manifest directory must be a real directory, not a symlink." >&2
   exit 1

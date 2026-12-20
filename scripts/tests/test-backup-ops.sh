@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eEuo pipefail
-trap 'rc=$?; printf "ERROR: backup test harness aborted at line %s (exit %s): %s\\n" "${BASH_LINENO[0]:-unknown}" "$rc" "$BASH_COMMAND" >&2' ERR
+trap 'rc=$?; case $- in *e*) printf "ERROR: backup test harness failed (exit %s): %s\\n" "$rc" "$BASH_COMMAND" >&2 ;; esac' ERR
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OPS_DIR="${REPO_ROOT}/scripts/ops"
@@ -240,9 +240,20 @@ set -e
 assert_eq "1" "$([[ ${RETENTION_RC} -ne 0 ]] && echo 1 || echo 0)" "Test 6a: retention rejects paths outside managed backup directories"
 assert_file_exists "${OUTSIDE_FILE}" "Test 6b: retention does not delete files outside BACKUP_DIR"
 
-# Test 7: sqlcmd credentials are not passed using the insecure -P argument.
+# Test 7: Retention must not run while another backup operation owns the shared lock.
+LOCKED_RET_DIR="${TMP_ROOT}/locked-retention"
+mkdir -p "${LOCKED_RET_DIR}/manifest" "${LOCKED_RET_DIR}/full" "${LOCKED_RET_DIR}/diff" "${LOCKED_RET_DIR}/log" "${LOCKED_RET_DIR}/metrics" "${LOCKED_RET_DIR}/locks/backup.lock"
+export BACKUP_DIR="${LOCKED_RET_DIR}"
+set +e
+"${OPS_DIR}/retention-sql.sh" >/dev/null 2>&1
+LOCKED_RET_RC=$?
+set -e
+assert_eq "4" "${LOCKED_RET_RC}" "Test 7a: retention exits safely when backup lock is already held"
+assert_eq "1" "$([[ -d "${LOCKED_RET_DIR}/locks/backup.lock" ]] && echo 1 || echo 0)" "Test 7b: retention never removes another process's lock"
+
+# Test 8: sqlcmd credentials are not passed using the insecure -P argument.
 SQLCMD_ARGUMENT_LEAK="$(grep -E -- '(^|[[:space:]])-P([[:space:]]|$)' "${MOCK_LOG}" || true)"
-assert_eq "" "${SQLCMD_ARGUMENT_LEAK}" "Test 7: sqlcmd password is not exposed in command arguments"
+assert_eq "" "${SQLCMD_ARGUMENT_LEAK}" "Test 8: sqlcmd password is not exposed in command arguments"
 
 echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"
 if [[ "${FAIL_COUNT}" -gt 0 ]]; then
