@@ -251,7 +251,14 @@ set -e
 assert_eq "4" "${LOCKED_RET_RC}" "Test 7a: retention exits safely when backup lock is already held"
 assert_eq "1" "$([[ -d "${LOCKED_RET_DIR}/locks/backup.lock" ]] && echo 1 || echo 0)" "Test 7b: retention never removes another process's lock"
 
-# Test 8: sqlcmd credentials are not passed using the insecure -P argument.
+# Test 8: numeric metadata uses canonical decimal notation (no Bash octal ambiguity).
+source "${OPS_DIR}/backup-state-lib.sh"
+assert_eq "0" "$([[ rf_is_safe_integer "08" ]] && echo 1 || echo 0)" "Test 8a: leading-zero numeric values are rejected"
+assert_eq "1" "$([[ rf_is_safe_integer "0" ]] && echo 1 || echo 0)" "Test 8b: canonical zero is accepted"
+assert_eq "1" "$([[ rf_is_safe_integer "1700000000" ]] && echo 1 || echo 0)" "Test 8c: canonical decimal timestamps are accepted"
+assert_eq "0" "$([[ rf_is_safe_integer "1000000000000" ]] && echo 1 || echo 0)" "Test 8d: oversized numeric values are rejected"
+
+# Test 9: sqlcmd credentials are not passed using the insecure -P argument.
 SQLCMD_ARGUMENT_LEAK="$(grep -E -- '(^|[[:space:]])-P([[:space:]]|$)' "${MOCK_LOG}" || true)"
 assert_eq "" "${SQLCMD_ARGUMENT_LEAK}" "Test 8: sqlcmd password is not exposed in command arguments"
 

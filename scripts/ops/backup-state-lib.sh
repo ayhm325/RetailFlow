@@ -2,7 +2,7 @@
 # Trusted parser and path validation for RetailFlow SQL backup operations.
 # State and manifest files are data, never executable shell programs.
 declare -gA RF_BACKUP_RECORD=()
-rf_is_safe_integer() { [[ ${1:-} =~ ^[0-9]{1,12}$ ]]; }
+rf_is_safe_integer() { [[ ${1:-} =~ ^(0|[1-9][0-9]{0,11})$ ]]; }
 
 rf_load_backup_record() {
   local file_path="${1:-}" record_kind="${2:-}" byte_count line key value line_count=0
