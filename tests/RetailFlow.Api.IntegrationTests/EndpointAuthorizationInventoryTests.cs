@@ -9,8 +9,8 @@ namespace RetailFlow.Api.IntegrationTests;
 
 /// <summary>
 /// Exhaustively inventories every mapped Product Host route via <see cref="EndpointDataSource"/>
-/// and enforces explicit authorization policies, identity scope metadata, and an exact
-/// allowlist of intentionally anonymous endpoints.
+/// and enforces explicit HTTP methods, expected authorization policies, no AllowAnonymous bypasses,
+/// identity scope metadata, and an exact allowlist of intentionally anonymous endpoints.
 /// </summary>
 public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogSqlTestFixture>
 {
@@ -53,6 +53,36 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
         "POST /api/webhooks/email/brevo"
     };
 
+    private static readonly Dictionary<string, string> ExpectedPlatformAuthPolicies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["POST /api/platform/auth/logout"] = "PlatformAdminEnrollment",
+        ["GET /api/platform/auth/me"] = "PlatformAdminEnrollment",
+        ["POST /api/platform/auth/change-password"] = "PlatformAdminEnrollment",
+        ["GET /api/platform/auth/sessions"] = "PlatformAdminEnrollment",
+        ["POST /api/platform/auth/sessions/revoke-all"] = "PlatformAdminEnrollment",
+        ["POST /api/platform/auth/2fa/setup"] = "PlatformAdminEnrollment",
+        ["POST /api/platform/auth/2fa/enable"] = "PlatformAdminEnrollment",
+        ["POST /api/platform/auth/2fa/replace/setup"] = "PlatformAdmin",
+        ["POST /api/platform/auth/2fa/replace/confirm"] = "PlatformAdmin",
+        ["POST /api/platform/auth/2fa/disable"] = "PlatformAdmin",
+        ["POST /api/platform/auth/2fa/recovery-codes"] = "PlatformAdmin"
+    };
+
+    private static readonly HashSet<string> ExpectedAuthenticatedStoreAuthRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "POST /api/stores/{slug}/auth/logout",
+        "GET /api/stores/{slug}/auth/me",
+        "POST /api/stores/{slug}/auth/change-password",
+        "GET /api/stores/{slug}/auth/sessions",
+        "POST /api/stores/{slug}/auth/sessions/revoke-all",
+        "POST /api/stores/{slug}/auth/2fa/setup",
+        "POST /api/stores/{slug}/auth/2fa/enable",
+        "POST /api/stores/{slug}/auth/2fa/replace/setup",
+        "POST /api/stores/{slug}/auth/2fa/replace/confirm",
+        "POST /api/stores/{slug}/auth/2fa/disable",
+        "POST /api/stores/{slug}/auth/2fa/recovery-codes"
+    };
+
     private readonly CatalogSqlTestFixture _fixture;
 
     public EndpointAuthorizationInventoryTests(CatalogSqlTestFixture fixture)
@@ -74,7 +104,9 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
 
         var seenAnonymousRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unexpectedAnonymous = new List<string>();
+        var missingHttpMethods = new List<string>();
         var policyViolations = new List<string>();
+        var unclassifiedRoutes = new List<string>();
         var scopeViolations = new List<string>();
         var mfaCsrfViolations = new List<string>();
         var apiRouteCount = 0;
@@ -98,15 +130,24 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
             if (string.Equals(pattern, "/health/ready/details", StringComparison.OrdinalIgnoreCase))
             {
                 healthDetailsFound = true;
-                if (!hasAuth || !policies.Contains("PlatformAdmin"))
+                // MapHealthChecks is method-agnostic by ASP.NET Core convention, so enforce
+                // PlatformAdmin and reject AllowAnonymous regardless of HTTP method.
+                if (!hasAuth || !policies.Contains("PlatformAdmin") || hasAllowAnonymous)
                 {
-                    policyViolations.Add($"GET {pattern} must require policy 'PlatformAdmin'.");
+                    policyViolations.Add($"{pattern} must require policy 'PlatformAdmin' and must not allow anonymous access.");
                 }
                 continue;
             }
 
             if (!pattern.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
             {
+                continue;
+            }
+
+            // In ASP.NET Core, missing or empty HttpMethodMetadata means the endpoint matches any HTTP verb.
+            if (httpMethods.Count == 0)
+            {
+                missingHttpMethods.Add(pattern);
                 continue;
             }
 
@@ -127,12 +168,12 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                     }
                 }
 
-                // Group policy invariants
+                // Explicit policy classification for every API route
                 if (pattern.StartsWith("/api/stores/{slug}/merchant", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!hasAuth || !policies.Contains("MerchantOwner"))
+                    if (!hasAuth || !policies.Contains("MerchantOwner") || hasAllowAnonymous)
                     {
-                        policyViolations.Add($"{key} must require policy 'MerchantOwner'.");
+                        policyViolations.Add($"{key} must require policy 'MerchantOwner' and must not allow anonymous access.");
                     }
                 }
                 else if (pattern.StartsWith("/api/stores/{slug}/saved-products", StringComparison.OrdinalIgnoreCase) ||
@@ -141,18 +182,36 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
                          (pattern.StartsWith("/api/stores/{slug}/orders", StringComparison.OrdinalIgnoreCase) &&
                           !string.Equals(key, "POST /api/stores/{slug}/orders/track", StringComparison.OrdinalIgnoreCase)))
                 {
-                    if (!hasAuth || !policies.Contains("Customer"))
+                    if (!hasAuth || !policies.Contains("Customer") || hasAllowAnonymous)
                     {
-                        policyViolations.Add($"{key} must require policy 'Customer'.");
+                        policyViolations.Add($"{key} must require policy 'Customer' and must not allow anonymous access.");
                     }
                 }
                 else if (pattern.StartsWith("/api/platform/", StringComparison.OrdinalIgnoreCase) &&
                          !pattern.StartsWith("/api/platform/auth/", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!hasAuth || !policies.Contains("PlatformAdmin"))
+                    if (!hasAuth || !policies.Contains("PlatformAdmin") || hasAllowAnonymous)
                     {
-                        policyViolations.Add($"{key} must require policy 'PlatformAdmin'.");
+                        policyViolations.Add($"{key} must require policy 'PlatformAdmin' and must not allow anonymous access.");
                     }
+                }
+                else if (ExpectedPlatformAuthPolicies.TryGetValue(key, out var expectedPlatformPolicy))
+                {
+                    if (!hasAuth || !policies.Contains(expectedPlatformPolicy) || hasAllowAnonymous)
+                    {
+                        policyViolations.Add($"{key} must require policy '{expectedPlatformPolicy}' and must not allow anonymous access.");
+                    }
+                }
+                else if (ExpectedAuthenticatedStoreAuthRoutes.Contains(key))
+                {
+                    if (!hasAuth || hasAllowAnonymous)
+                    {
+                        policyViolations.Add($"{key} must require authentication and must not allow anonymous access.");
+                    }
+                }
+                else if (!ExpectedAnonymousApiRoutes.Contains(key))
+                {
+                    unclassifiedRoutes.Add(key);
                 }
 
                 // Identity scope invariants on auth groups
@@ -190,11 +249,17 @@ public sealed class EndpointAuthorizationInventoryTests : IClassFixture<CatalogS
         Assert.True(healthDetailsFound, "Expected /health/ready/details endpoint to be mapped.");
         Assert.True(apiRouteCount >= 80, $"Expected full API inventory (>= 80 operations), found {apiRouteCount}.");
         Assert.True(
+            missingHttpMethods.Count == 0,
+            $"API or sensitive health endpoints missing explicit HTTP methods:\n{string.Join('\n', missingHttpMethods.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase))}");
+        Assert.True(
             unexpectedAnonymous.Count == 0,
             $"Unreviewed anonymous API endpoints found:\n{string.Join('\n', unexpectedAnonymous.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase))}");
         Assert.True(
             staleAnonymous.Length == 0,
             $"Stale entries in ExpectedAnonymousApiRoutes:\n{string.Join('\n', staleAnonymous)}");
+        Assert.True(
+            unclassifiedRoutes.Count == 0,
+            $"Authenticated API endpoints without an explicit expected policy classification:\n{string.Join('\n', unclassifiedRoutes.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase))}");
         Assert.True(
             policyViolations.Count == 0,
             $"Authorization policy violations found:\n{string.Join('\n', policyViolations)}");
