@@ -253,6 +253,113 @@ public sealed class DurableCheckoutResolutionTests : IClassFixture<CatalogSqlTes
         }
     }
 
+    [Fact]
+    public async Task MaintenanceCleanup_DeletesBackfilledCompletedAndExpiredFailed_ButPreservesUnbackfilledLegacyCompleted()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 20, 14, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Cleanup Shop", $"cln-{suffix}", StoreType.Physical, StoreStatus.Active, now);
+        var customerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var durableKey = $"cln-durable-{suffix}";
+        var legacyKey = $"cln-legacy-{suffix}";
+        var failedKey = $"cln-failed-{suffix}";
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var settings = StoreSettings.Create(Guid.NewGuid(), store, Jod, "Asia/Amman", false, true);
+            var category = Category.Create(Guid.NewGuid(), store.Id, "Cat", $"cln-cat-{suffix}", true, 1);
+            var product = Product.Create(productId, store.Id, category.Id, "Cleanup Item", 10m, settings, Jod, ProductStatus.Published, now, sku: $"CLN-{suffix}");
+            var cart = Cart.Create(Guid.NewGuid(), store.Id, customerId, now);
+            var cartItem = CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, productId, 1);
+
+            db.Stores.Add(store);
+            db.StoreSettings.Add(settings);
+            db.Categories.Add(category);
+            db.Products.Add(product);
+            db.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), store.Id, productId, 10, 0));
+            db.Carts.Add(cart);
+            db.CartItems.Add(cartItem);
+            await db.SaveChangesAsync();
+        }
+
+        var scopeFactory = CreateScopeFactory();
+        var cmd = new CheckoutCommand(FulfillmentMode.Pickup, null, null, "0791234567");
+
+        try
+        {
+            // 1. Completed + durable Order mapping (eligible for cleanup after expiry)
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now));
+                var created = await svc.CheckoutAsync(store.Id, customerId, durableKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Created, created.Status);
+            }
+
+            // 2. Legacy Completed + NULL Order.CheckoutIdempotencyKey (MUST be preserved as last proof!)
+            Guid legacyOrderId;
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var cart = Cart.Create(Guid.NewGuid(), store.Id, Guid.NewGuid(), now);
+                var otherCustomerId = cart.CustomerId;
+                var cartItem = CartItem.Create(Guid.NewGuid(), store.Id, cart.Id, productId, 1);
+                db.Carts.Add(cart);
+                db.CartItems.Add(cartItem);
+                await db.SaveChangesAsync();
+
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now));
+                var created = await svc.CheckoutAsync(store.Id, otherCustomerId, legacyKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Created, created.Status);
+                legacyOrderId = created.Order!.Id;
+
+                await db.Orders
+                    .Where(o => o.Id == legacyOrderId)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.CheckoutIdempotencyKey, (string?)null)
+                        .SetProperty(o => o.CheckoutRequestHash, (string?)null));
+
+                // 3. Expired Failed non-completed claim (eligible for cleanup)
+                var failed = CheckoutRequest.Claim(Guid.NewGuid(), store.Id, customerId, failedKey, new string('C', 64), now);
+                failed.MarkFailed(422);
+                db.CheckoutRequests.Add(failed);
+                await db.SaveChangesAsync();
+
+                // Expire all 3 CheckoutRequest rows
+                await db.CheckoutRequests
+                    .Where(r => r.StoreId == store.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.ExpiresAtUtc, now.AddMinutes(-1)));
+            }
+
+            // Execute real MaintenanceBackgroundService sweep
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddScoped<RetailFlowDbContext>(_ => _fixture.CreateDbContext());
+            var sp = services.BuildServiceProvider();
+            var worker = new RetailFlow.Api.Hosting.MaintenanceBackgroundService(
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<RetailFlow.Api.Hosting.MaintenanceBackgroundService>.Instance,
+                new FixedTimeProvider(now.AddHours(25)));
+            await worker.RunMaintenanceSweepAsync(CancellationToken.None);
+
+            await using (var verifyDb = _fixture.CreateDbContext())
+            {
+                var remainingKeys = await verifyDb.CheckoutRequests
+                    .AsNoTracking()
+                    .Where(r => r.StoreId == store.Id)
+                    .Select(r => r.IdempotencyKey)
+                    .ToListAsync();
+
+                Assert.DoesNotContain(durableKey, remainingKeys); // Safe to delete — durable identity exists on Order
+                Assert.DoesNotContain(failedKey, remainingKeys);  // Safe to delete — non-completed failed claim
+                Assert.Contains(legacyKey, remainingKeys);        // MUST be preserved — last remaining proof!
+            }
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync([store.Id]);
+        }
+    }
+
     private IServiceScopeFactory CreateScopeFactory()
     {
         var services = new ServiceCollection();

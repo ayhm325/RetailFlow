@@ -69,8 +69,8 @@ public sealed record OrderItemDto(
     decimal UnitPrice,
     int Quantity,
     decimal LineTotal,
-    InventoryReservationStatus ReservationStatus = InventoryReservationStatus.Active,
-    Guid OrderItemId = default,
+    InventoryReservationStatus ReservationStatus,
+    Guid OrderItemId,
     Guid? VariantId = null,
     string? VariantSummary = null);
 

@@ -149,7 +149,15 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             var candidateIds = await db.CheckoutRequests
                 .AsNoTracking()
                 .Where(r => r.ExpiresAtUtc <= now &&
-                            (r.Status != CheckoutRequestStatus.InProgress || r.LeaseExpiresAtUtc <= now))
+                            (r.Status != CheckoutRequestStatus.InProgress || r.LeaseExpiresAtUtc <= now) &&
+                            (r.Status != CheckoutRequestStatus.Completed ||
+                             (r.OrderId != null &&
+                              db.Orders.Any(o =>
+                                  o.Id == r.OrderId.Value &&
+                                  o.StoreId == r.StoreId &&
+                                  o.CustomerId == r.CustomerId &&
+                                  o.CheckoutIdempotencyKey == r.IdempotencyKey &&
+                                  o.CheckoutRequestHash != null))))
                 .OrderBy(r => r.ExpiresAtUtc)
                 .ThenBy(r => r.Id)
                 .Select(r => r.Id)
@@ -164,7 +172,15 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             var deleted = await db.CheckoutRequests
                 .Where(r => candidateIds.Contains(r.Id) &&
                             r.ExpiresAtUtc <= now &&
-                            (r.Status != CheckoutRequestStatus.InProgress || r.LeaseExpiresAtUtc <= now))
+                            (r.Status != CheckoutRequestStatus.InProgress || r.LeaseExpiresAtUtc <= now) &&
+                            (r.Status != CheckoutRequestStatus.Completed ||
+                             (r.OrderId != null &&
+                              db.Orders.Any(o =>
+                                  o.Id == r.OrderId.Value &&
+                                  o.StoreId == r.StoreId &&
+                                  o.CustomerId == r.CustomerId &&
+                                  o.CheckoutIdempotencyKey == r.IdempotencyKey &&
+                                  o.CheckoutRequestHash != null))))
                 .ExecuteDeleteAsync(cancellationToken);
 
             totalDeleted += deleted;
