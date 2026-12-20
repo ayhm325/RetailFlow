@@ -510,7 +510,7 @@ public static class ProductHostExtensions
                 context.Items["RetailFlow.CspNonce"] = cspNonce;
                 context.Response.Headers.TryAdd(
                     "Content-Security-Policy",
-                    $"default-src 'self'; style-src 'self' 'nonce-{cspNonce}'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+                    $"default-src 'self'; img-src 'self' data: https:; style-src 'self' 'nonce-{cspNonce}'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
             }
             await next();
         });

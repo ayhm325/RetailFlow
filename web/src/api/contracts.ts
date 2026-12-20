@@ -220,6 +220,7 @@ export interface CatalogCategoryDto {
   nameAr?: string | null;
   iconKey?: string | null;
   featuredProductImageUrl?: string | null;
+  productImageUrls?: string[] | null;
 }
 
 export interface StoreBrandDto {

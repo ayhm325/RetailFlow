@@ -15,7 +15,10 @@ function BrandLogoArtwork({ logoUrl, name }: { logoUrl: string | null | undefine
     <img
       src={url}
       alt={`${name} logo`}
+      width={96}
+      height={96}
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
     />
   );

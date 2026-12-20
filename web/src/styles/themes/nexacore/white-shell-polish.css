@@ -756,14 +756,16 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile.rf-category-showcase__tile--nexa:focus-visible {
   outline: none;
 }
-/* Stage: soft porcelain disc with a hidden brand ring that sweeps in on hover and a floor shadow. */
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage {
+/* Shared porcelain disc stage (categories & brands) with hover ring and floor shadow. */
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage,
+.rf-app-shell--nexacore .rf-nexa-brand-tile__stage {
   position: relative;
   isolation: isolate;
   display: grid;
   place-items: center;
   width: 9.4rem;
   height: 9.4rem;
+  aspect-ratio: 1 / 1;
   border-radius: 9999px;
   background:
     radial-gradient(circle at 50% 28%, #ffffff 0%, #fbfcfd 45%, #eef1f5 100%);
@@ -774,7 +776,8 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
     0 18px 32px -20px rgba(24, 37, 54, .45);
   transition: transform .45s cubic-bezier(.2, .8, .2, 1), box-shadow .45s ease;
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::before {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::before,
+.rf-app-shell--nexacore .rf-nexa-brand-tile__stage::before {
   content: "";
   position: absolute;
   inset: -4px;
@@ -790,7 +793,8 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   transform: rotate(-90deg);
   transition: opacity .35s ease, transform .9s cubic-bezier(.2, .8, .2, 1);
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::after {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__stage::after,
+.rf-app-shell--nexacore .rf-nexa-brand-tile__stage::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -804,7 +808,9 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .45s ease;
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage,
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage {
   transform: translateY(-6px);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, .9) inset,
@@ -813,15 +819,19 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
     0 26px 40px -22px rgba(200, 16, 46, .45);
 }
 .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage::before,
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage::before {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage::before,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage::before,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage::before {
   opacity: 1;
   transform: rotate(150deg);
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage::after {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:hover .rf-category-showcase__stage::after,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage::after {
   opacity: .6;
   transform: translateX(-50%) translateY(6px) scaleX(.8);
 }
-.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage {
+.rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__tile--nexa:focus-visible .rf-category-showcase__stage,
+.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage {
   outline: 3px solid rgba(200, 16, 46, .4);
   outline-offset: 6px;
 }
@@ -976,73 +986,12 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   box-shadow: none;
 }
 .rf-app-shell--nexacore .rf-nexa-brand-tile__stage {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  place-items: center;
   width: 7.4rem;
   height: 7.4rem;
-  aspect-ratio: 1 / 1;
-  border-radius: 9999px;
-  background:
-    radial-gradient(circle at 50% 28%, #ffffff 0%, #fbfcfd 45%, #eef1f5 100%);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, .9) inset,
-    0 -10px 22px rgba(24, 37, 54, .06) inset,
-    0 0 0 1px rgba(24, 37, 54, .06),
-    0 18px 32px -20px rgba(24, 37, 54, .45);
-  transition: transform .45s cubic-bezier(.2, .8, .2, 1), box-shadow .45s ease;
-}
-.rf-app-shell--nexacore .rf-nexa-brand-tile__stage::before {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  z-index: -1;
-  padding: 2px;
-  border-radius: inherit;
-  background: conic-gradient(from 210deg, transparent 0deg, rgba(200, 16, 46, .0) 40deg, #ff4d63 140deg, #c8102e 220deg, rgba(200, 16, 46, 0) 320deg, transparent 360deg);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  opacity: 0;
-  transform: rotate(-90deg);
-  transition: opacity .35s ease, transform .9s cubic-bezier(.2, .8, .2, 1);
 }
 .rf-app-shell--nexacore .rf-nexa-brand-tile__stage::after {
-  content: "";
-  position: absolute;
-  left: 50%;
   bottom: -.85rem;
-  z-index: -2;
-  width: 64%;
   height: .65rem;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(24, 37, 54, .24) 0%, rgba(24, 37, 54, 0) 70%);
-  transform: translateX(-50%);
-  transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .45s ease;
-}
-.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage,
-.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage {
-  transform: translateY(-6px);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, .9) inset,
-    0 -10px 22px rgba(24, 37, 54, .05) inset,
-    0 0 0 1px rgba(200, 16, 46, .08),
-    0 26px 40px -22px rgba(200, 16, 46, .45);
-}
-.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage::before,
-.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage::before {
-  opacity: 1;
-  transform: rotate(150deg);
-}
-.rf-app-shell--nexacore .rf-nexa-brand-tile:hover .rf-nexa-brand-tile__stage::after {
-  opacity: .6;
-  transform: translateX(-50%) translateY(6px) scaleX(.8);
-}
-.rf-app-shell--nexacore .rf-nexa-brand-tile:focus-visible .rf-nexa-brand-tile__stage {
-  outline: 3px solid rgba(200, 16, 46, .4);
-  outline-offset: 6px;
 }
 .rf-app-shell--nexacore .rf-nexa-brand-tile__logo {
   display: grid;

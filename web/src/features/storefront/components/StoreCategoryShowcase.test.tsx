@@ -172,4 +172,34 @@ describe('StoreCategoryShowcase image resilience', () => {
       'https://cdn.example.com/good.png',
     );
   });
+
+  it('picks a product image from productImageUrls and rotates to the next on error', () => {
+    const productUrls = [
+      'https://cdn.example.com/cpu-1.png',
+      'https://cdn.example.com/cpu-2.png',
+      'https://cdn.example.com/cpu-3.png',
+    ];
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const { container } = renderShowcase(
+        makeCategory({
+          imageUrl: 'https://cdn.example.com/category-override.png',
+          featuredProductImageUrl: productUrls[0],
+          productImageUrls: productUrls,
+        }),
+      );
+
+      const firstImg = container.querySelector('.rf-category-showcase__symbol img')!;
+      const firstSrc = firstImg.getAttribute('src')!;
+      expect(productUrls).toContain(firstSrc);
+
+      fireEvent.error(firstImg);
+      const secondImg = container.querySelector('.rf-category-showcase__symbol img')!;
+      const secondSrc = secondImg.getAttribute('src')!;
+      expect(productUrls).toContain(secondSrc);
+      expect(secondSrc).not.toBe(firstSrc);
+    } finally {
+      randomSpy.mockRestore();
+    }
+  });
 });

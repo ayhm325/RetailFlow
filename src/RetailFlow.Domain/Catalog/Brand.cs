@@ -79,10 +79,6 @@ public sealed class Brand
     private static string? NormalizeUrl(string? value)
     {
         var normalized = Normalize(value, MaxLogoUrlLength);
-        if (normalized is null) return null;
-        if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
-            throw new ArgumentException("LogoUrl must be an absolute HTTP or HTTPS URL.", nameof(value));
-        return normalized;
+        return normalized is null ? null : CatalogImageUrl.Validate(normalized, nameof(value), "LogoUrl");
     }
 }

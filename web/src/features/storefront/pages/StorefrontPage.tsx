@@ -82,6 +82,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   });
 
   const isNexaCore = isNexaCoreStore(store, slug);
+  const showHomeSections = !search.trim() && categorySlug === 'all' && page === 1;
   const activeRandomSeed = sort === 'random' ? randomSeed : undefined;
 
   const queryKey = `${slug}|${page}|${search}|${categorySlug}|${sort}|${activeRandomSeed ?? 0}|${reloadTick}`;
@@ -117,7 +118,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   }, [slug]);
 
   useEffect(() => {
-    if (!isNexaCore) return;
+    if (!isNexaCore || !showHomeSections) return;
     const controller = new AbortController();
     Promise.all([
       storePublicApi.getProducts(slug, { page: 1, pageSize: 10, onSale: true, sort: 'discount' }, controller.signal).catch(() => null),
@@ -129,7 +130,7 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
       (dealResult?.items ?? []).forEach(item => rememberProductImage(slug, item));
     });
     return () => controller.abort();
-  }, [slug, isNexaCore]);
+  }, [slug, isNexaCore, showHomeSections]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -250,7 +251,6 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
   };
 
   const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || sort !== 'newest');
-  const showHomeSections = !search.trim() && categorySlug === 'all' && page === 1;
   const showErrorBanner = !isNexaCore || !showHomeSections || !homeCatalogLoadFailed;
   const storeServices = store && (store.deliveryEnabled || store.pickupEnabled || store.contactPhone || store.contactEmail) ? (
     <section className="rf-store-benefits" aria-label={isAr ? 'معلومات وخدمات المتجر' : 'Store services'}>
