@@ -84,14 +84,16 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 new CreateCustomerReturnCommand(
                     orderId,
                     "Changed mind & chipped",
-                    [new CreateReturnItemInput(oi1Id, 1), new CreateReturnItemInput(oi2Id, 1)]));
+                    [new CreateReturnItemInput(oi1Id, 1), new CreateReturnItemInput(oi2Id, 1)]),
+                $"ret-create-{suffix}-1");
             Assert.Equal(25m, created.EligibleRefundAmount);
 
             // 2. Over-return prevented (attempting qty 2 when 1 already requested out of 2 ordered)
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 svc.CreateReturnAsync(
                     store.Id,
-                    new CreateCustomerReturnCommand(orderId, "Duplicate", [new CreateReturnItemInput(oi1Id, 2)])));
+                    new CreateCustomerReturnCommand(orderId, "Duplicate", [new CreateReturnItemInput(oi1Id, 2)]),
+                    $"ret-create-{suffix}-2"));
 
             // 3. Lifecycle: Approve -> Receive -> Inspect (p1 Restockable, p2 Damaged)
             var approved = await svc.ApproveAsync(store.Id, created.Id, IfMatchPrecondition.FromVersion(created.Version));
@@ -215,7 +217,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                     new CreateCustomerReturnCommand(
                         orderId,
                         "Batch inventory restock verification",
-                        orderItemIds.Select(id => new CreateReturnItemInput(id, 1)).ToArray()));
+                        orderItemIds.Select(id => new CreateReturnItemInput(id, 1)).ToArray()),
+                    $"ret-batch-{suffix}");
 
                 var approved = await setupService.ApproveAsync(
                     store.Id,
@@ -1008,7 +1011,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                         new CreateCustomerReturnCommand(
                             orderId,
                             "Concurrent return allocation test",
-                            [new CreateReturnItemInput(orderItemId, 1)]));
+                            [new CreateReturnItemInput(orderItemId, 1)]),
+                        $"ret-conc-{Guid.NewGuid():N}");
                     return true;
                 }
                 catch (InvalidOperationException)
@@ -1106,7 +1110,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 var returnService = new CustomerReturnService(retDb, new FixedTimeProvider(now));
                 var created = await returnService.CreateReturnAsync(
                     store.Id,
-                    new CreateCustomerReturnCommand(orderId, "Wrong size", [new CreateReturnItemInput(orderItemId, 2)]));
+                    new CreateCustomerReturnCommand(orderId, "Wrong size", [new CreateReturnItemInput(orderItemId, 2)]),
+                    $"ret-size-{suffix}");
                 returnId = created.Id;
                 returnItemId = created.Items.Single().Id;
 
@@ -1248,7 +1253,7 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
             await using (var retDb = _fixture.CreateDbContext())
             {
                 var svc = new CustomerReturnService(retDb, new FixedTimeProvider(now));
-                var created = await svc.CreateReturnAsync(storeA.Id, new CreateCustomerReturnCommand(orderId, "Partial return", [new CreateReturnItemInput(orderItemId, 1)]));
+                var created = await svc.CreateReturnAsync(storeA.Id, new CreateCustomerReturnCommand(orderId, "Partial return", [new CreateReturnItemInput(orderItemId, 1)]), $"ret-partial-{suffix}");
                 returnId = created.Id;
                 returnItemId = created.Items.Single().Id;
                 var approved = await svc.ApproveAsync(storeA.Id, returnId, IfMatchPrecondition.FromStrongTags([created.Version]));
@@ -1367,7 +1372,8 @@ public sealed class ReturnsAndStockCountSqlAndSecurityTests : IClassFixture<Cata
                 var svc = new CustomerReturnService(retDb, new FixedTimeProvider(now));
                 var created = await svc.CreateReturnAsync(
                     store.Id,
-                    new CreateCustomerReturnCommand(orderId, "Check enrichment", [new CreateReturnItemInput(oiSimpleId, 1), new CreateReturnItemInput(oiConvId, 1)]));
+                    new CreateCustomerReturnCommand(orderId, "Check enrichment", [new CreateReturnItemInput(oiSimpleId, 1), new CreateReturnItemInput(oiConvId, 1)]),
+                    $"ret-enrich-{suffix}");
                 returnId = created.Id;
                 var approved = await svc.ApproveAsync(store.Id, returnId, IfMatchPrecondition.FromStrongTags([created.Version]));
                 await svc.MarkReceivedAsync(store.Id, returnId, IfMatchPrecondition.FromStrongTags([approved!.Version]));

@@ -82,6 +82,7 @@ public interface ICustomerReturnService
     Task<CustomerReturnDto> CreateReturnAsync(
         Guid storeId,
         CreateCustomerReturnCommand command,
+        string idempotencyKey,
         CancellationToken cancellationToken = default);
 
     Task<CustomerReturnDto?> ApproveAsync(

@@ -33,6 +33,7 @@ public sealed class CustomerReturn
 {
     public const int MaxReturnNumberLength = 40;
     public const int MaxReasonLength = 500;
+    public const int MaxIdempotencyKeyLength = 128;
 
     private readonly List<CustomerReturnItem> _items = [];
 
@@ -57,6 +58,8 @@ public sealed class CustomerReturn
     public ReturnRefundStatus RefundStatus { get; private set; }
     public string? RefundReference { get; private set; }
     public string? RefundIdempotencyKey { get; private set; }
+    public string? CreateIdempotencyKey { get; private set; }
+    public string? CreateRequestHash { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
     public DateTimeOffset? CompletedAtUtc { get; private set; }
@@ -73,7 +76,9 @@ public sealed class CustomerReturn
         string reason,
         string currencyCode,
         IEnumerable<CustomerReturnItem> items,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        string? createIdempotencyKey = null,
+        string? createRequestHash = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("Id is required.", nameof(id));
         if (storeId == Guid.Empty) throw new ArgumentException("StoreId is required.", nameof(storeId));
@@ -89,6 +94,16 @@ public sealed class CustomerReturn
             throw new InvalidOperationException("At least one return item is required.");
         }
 
+        string? normalizedCreateKey = null;
+        if (createIdempotencyKey is not null)
+        {
+            normalizedCreateKey = createIdempotencyKey.Trim();
+            if (normalizedCreateKey.Length == 0 || normalizedCreateKey.Length > MaxIdempotencyKeyLength)
+            {
+                throw new ArgumentException($"Create idempotency key must be between 1 and {MaxIdempotencyKeyLength} characters.", nameof(createIdempotencyKey));
+            }
+        }
+
         var utc = nowUtc.ToUniversalTime();
         var entity = new CustomerReturn
         {
@@ -102,6 +117,8 @@ public sealed class CustomerReturn
             CurrencyCode = currencyCode.Trim().ToUpperInvariant(),
             EligibleRefundAmount = itemList.Sum(i => i.UnitPrice * i.Quantity),
             RefundStatus = ReturnRefundStatus.Requested,
+            CreateIdempotencyKey = normalizedCreateKey,
+            CreateRequestHash = createRequestHash,
             CreatedAtUtc = utc,
             UpdatedAtUtc = utc
         };

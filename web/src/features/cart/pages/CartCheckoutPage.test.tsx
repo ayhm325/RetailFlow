@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AppRole,
@@ -251,5 +251,231 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
 
     resolveCheckout!(jsonRes({ title: 'Insufficient inventory', status: 409 }, 409));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh Cart' })).toBeInTheDocument());
+  });
+
+  it('WP-01: guards two synchronous submit events inside one act()', async () => {
+    let resolveCheckout: ((res: Response) => void) | null = null;
+    let checkoutCalls = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/cart') return jsonRes(baseCart);
+      if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [{ id: 'z1', name: 'Abdoun', flatFee: 2.0 }] });
+      if (url === '/api/stores/cedar/checkout' && init?.method === 'POST') {
+        checkoutCalls += 1;
+        return new Promise<Response>(resolve => {
+          resolveCheckout = resolve;
+        });
+      }
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={() => {}} step="checkout" />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0791234567' } });
+    fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { value: 'Amman' } });
+
+    const form = screen.getByRole('button', { name: 'Place Order (COD)' }).closest('form')!;
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+
+    expect(checkoutCalls).toBe(1);
+    resolveCheckout!(jsonRes({ title: 'Failed', status: 503 }, 503));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place Order (COD)' })).not.toBeDisabled());
+  });
+
+  it('WP-01: retains same Idempotency-Key and payload across network error, 503, and checkout_concurrent_in_flight without clearing cart, then clears on replay success', async () => {
+    const onNavigate = vi.fn();
+    const attempts: Array<{ key: string | null; body: unknown }> = [];
+    let cartFetches = 0;
+
+    const createdOrder = {
+      id: 'ord-replay-1',
+      storeId: 'store-1',
+      customerId: 'cust-1',
+      orderNumber: 'ORD-R1',
+      fulfillmentMode: FulfillmentMode.Delivery,
+      orderStatus: 1,
+      fulfillmentStatus: 1,
+      paymentStatus: 1,
+      currencyCode: 'JOD',
+      subtotal: 9.0,
+      deliveryFee: 2.0,
+      total: 11.0,
+      deliveryZoneId: 'z1',
+      deliveryZoneName: 'Abdoun',
+      deliveryAddress: 'Amman St 1',
+      cancellationReason: null,
+      createdAtUtc: '2026-12-20T00:00:00Z',
+      reservationExpiresAtUtc: '2026-12-20T01:00:00Z',
+      items: [],
+      reservationSummary: 1,
+      version: 'v1',
+      fulfillmentAttempts: null,
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/cart') {
+        cartFetches += 1;
+        // Simulate server already committed and emptied cart on later fetches
+        return jsonRes(cartFetches === 1 ? baseCart : { ...baseCart, subtotal: 0, items: [] });
+      }
+      if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [{ id: 'z1', name: 'Abdoun', flatFee: 2.0 }] });
+      if (url === '/api/stores/cedar/checkout' && init?.method === 'POST') {
+        const headers = new Headers(init?.headers);
+        attempts.push({ key: headers.get('Idempotency-Key'), body: JSON.parse(String(init?.body)) });
+        if (attempts.length === 1) throw new TypeError('Failed to fetch');
+        if (attempts.length === 2) return jsonRes({ title: 'Service Unavailable', status: 503 }, 503);
+        if (attempts.length === 3) {
+          return jsonRes(
+            { title: 'Conflict', status: 409, code: 'checkout_concurrent_in_flight', detail: 'In progress' },
+            409
+          );
+        }
+        return jsonRes(createdOrder, 200);
+      }
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={onNavigate} step="checkout" />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0791234567' } });
+    fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { value: 'Amman St 1' } });
+
+    // 1. Network error
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place Order (COD)' })).not.toBeDisabled());
+    expect(screen.queryByText('Your cart is currently empty.')).not.toBeInTheDocument();
+    expect(cartFetches).toBe(1);
+
+    // 2. HTTP 503
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place Order (COD)' })).not.toBeDisabled());
+    expect(screen.queryByText('Your cart is currently empty.')).not.toBeInTheDocument();
+    expect(cartFetches).toBe(1);
+
+    // 3. checkout_concurrent_in_flight
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Place Order (COD)' })).not.toBeDisabled());
+    expect(screen.queryByText('Your cart is currently empty.')).not.toBeInTheDocument();
+    expect(cartFetches).toBe(1);
+
+    // 4. Successful replay
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/s/cedar/orders/ord-replay-1?confirmed=1'));
+
+    expect(attempts).toHaveLength(4);
+    expect(attempts[0].key).toBeTruthy();
+    expect(attempts[1].key).toBe(attempts[0].key);
+    expect(attempts[2].key).toBe(attempts[0].key);
+    expect(attempts[3].key).toBe(attempts[0].key);
+    expect(attempts[1].body).toEqual(attempts[0].body);
+    expect(attempts[2].body).toEqual(attempts[0].body);
+    expect(attempts[3].body).toEqual(attempts[0].body);
+  });
+
+  it('WP-01: definitive rejection releases pending key so corrected payload gets a new key', async () => {
+    const attempts: Array<{ key: string | null; body: { customerPhone: string } }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/cart') return jsonRes(baseCart);
+      if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [{ id: 'z1', name: 'Abdoun', flatFee: 2.0 }] });
+      if (url === '/api/stores/cedar/checkout' && init?.method === 'POST') {
+        const headers = new Headers(init?.headers);
+        attempts.push({ key: headers.get('Idempotency-Key'), body: JSON.parse(String(init?.body)) });
+        if (attempts.length === 1) {
+          return jsonRes(
+            { title: 'Validation Failed', status: 400, code: 'checkout_validation_failed', detail: 'Invalid phone' },
+            400
+          );
+        }
+        return jsonRes({
+          id: 'ord-new-1',
+          storeId: 'store-1',
+          customerId: 'cust-1',
+          orderNumber: 'ORD-N1',
+          fulfillmentMode: FulfillmentMode.Delivery,
+          orderStatus: 1,
+          fulfillmentStatus: 1,
+          paymentStatus: 1,
+          currencyCode: 'JOD',
+          subtotal: 9.0,
+          deliveryFee: 2.0,
+          total: 11.0,
+          deliveryZoneId: 'z1',
+          deliveryZoneName: 'Abdoun',
+          deliveryAddress: 'Amman St 1',
+          cancellationReason: null,
+          createdAtUtc: '2026-12-20T00:00:00Z',
+          reservationExpiresAtUtc: '2026-12-20T01:00:00Z',
+          items: [],
+          reservationSummary: 1,
+          version: 'v1',
+          fulfillmentAttempts: null,
+        });
+      }
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={() => {}} step="checkout" />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0791111111' } });
+    fireEvent.change(screen.getByLabelText('Delivery Address'), { target: { value: 'Amman St 1' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(attempts).toHaveLength(1));
+
+    await waitFor(() => expect(screen.getByLabelText('Contact Phone Number')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Contact Phone Number'), { target: { value: '0792222222' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Place Order (COD)' }));
+    await waitFor(() => expect(attempts).toHaveLength(2));
+
+    expect(attempts[1].key).not.toBe(attempts[0].key);
+    expect(attempts[1].body.customerPhone).toBe('0792222222');
+  });
+
+  it('WP-05B: defaults to Pickup when deliveryEnabled is false even when delivery zones exist', async () => {
+    const pickupOnlyStore: PublicStoreIdentityDto = {
+      ...sampleStore,
+      deliveryEnabled: false,
+      pickupEnabled: true,
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/cart') return jsonRes(baseCart);
+      if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [{ id: 'z1', name: 'Abdoun', flatFee: 2.0 }] });
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={pickupOnlyStore} user={sampleCustomer} onNavigate={() => {}} step="checkout" />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Arabic Coffee')).toBeInTheDocument());
+    expect(screen.getByRole('radio', { name: 'Store Pickup' })).toBeChecked();
   });
 });

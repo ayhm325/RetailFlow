@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using RetailFlow.Application.Common;
 using RetailFlow.Application.Returns;
@@ -92,14 +95,41 @@ public sealed class CustomerReturnService : ICustomerReturnService
     public async Task<CustomerReturnDto> CreateReturnAsync(
         Guid storeId,
         CreateCustomerReturnCommand command,
+        string idempotencyKey,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
+
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            throw new ArgumentException("Idempotency-Key header is required.", nameof(idempotencyKey));
+        }
+
+        var normalizedIdempotencyKey = idempotencyKey.Trim();
+        if (normalizedIdempotencyKey.Length > CustomerReturn.MaxIdempotencyKeyLength)
+        {
+            throw new ArgumentException(
+                $"Idempotency-Key header must not exceed {CustomerReturn.MaxIdempotencyKeyLength} characters.",
+                nameof(idempotencyKey));
+        }
 
         if (command.Items is null || command.Items.Count == 0)
         {
             throw new InvalidOperationException("At least one item is required for a return request.");
         }
+
+        var requestedByItem = new Dictionary<Guid, int>();
+        foreach (var req in command.Items)
+        {
+            if (req.Quantity <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(command.Items), "Return quantity must be positive.");
+            }
+            requestedByItem[req.OrderItemId] = checked(requestedByItem.GetValueOrDefault(req.OrderItemId) + req.Quantity);
+        }
+
+        var normalizedReason = command.Reason?.Trim() ?? string.Empty;
+        var requestHash = ComputeCreateReturnRequestHash(storeId, command.OrderId, normalizedReason, requestedByItem);
 
         // Serialize return creation per order. The existing quantity check is a read-then-insert
         // invariant; without a database lock two requests can both observe the same remaining
@@ -115,108 +145,205 @@ public sealed class CustomerReturnService : ICustomerReturnService
 
         await using var transactionScope = transaction;
 
-        if (transaction is not null)
+        try
         {
-            await _dbContext.Orders
-                .FromSqlInterpolated($"""
-                    SELECT * FROM dbo.Orders WITH (UPDLOCK, HOLDLOCK)
-                    WHERE StoreId = {storeId} AND Id = {command.OrderId}
-                    """)
+            if (transaction is not null)
+            {
+                await _dbContext.Orders
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM dbo.Orders WITH (UPDLOCK, HOLDLOCK)
+                        WHERE StoreId = {storeId} AND Id = {command.OrderId}
+                        """)
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(cancellationToken);
+            }
+
+            var order = await _dbContext.Orders
                 .AsNoTracking()
-                .SingleOrDefaultAsync(cancellationToken);
-        }
+                .Include(o => o.Items)
+                .SingleOrDefaultAsync(o => o.StoreId == storeId && o.Id == command.OrderId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Order '{command.OrderId}' was not found in store.");
 
-        var order = await _dbContext.Orders
-            .AsNoTracking()
-            .Include(o => o.Items)
-            .SingleOrDefaultAsync(o => o.StoreId == storeId && o.Id == command.OrderId, cancellationToken)
-            ?? throw new KeyNotFoundException($"Order '{command.OrderId}' was not found in store.");
+            // Replay lookup MUST occur before order eligibility and quantity-allocation checks
+            // so retries still replay cleanly even after the order's business state changed.
+            var existingReturn = await _dbContext.CustomerReturns
+                .AsNoTracking()
+                .Include(r => r.Items)
+                .SingleOrDefaultAsync(
+                    r => r.StoreId == storeId
+                         && r.OrderId == command.OrderId
+                         && r.CreateIdempotencyKey == normalizedIdempotencyKey,
+                    cancellationToken);
 
-        if (order.OrderStatus is not (OrderStatus.Confirmed or OrderStatus.Completed))
-        {
-            throw new InvalidOperationException($"Returns are only eligible for Confirmed or Completed orders (current: '{order.OrderStatus}').");
-        }
-
-        if (order.FulfillmentStatus is not (FulfillmentStatus.Delivered or FulfillmentStatus.PickedUp))
-        {
-            throw new InvalidOperationException($"Returns are only eligible after Delivered or PickedUp (current: '{order.FulfillmentStatus}').");
-        }
-
-        var orderItemMap = order.Items.ToDictionary(i => i.Id);
-        var requestedByItem = new Dictionary<Guid, int>();
-        foreach (var req in command.Items)
-        {
-            if (req.Quantity <= 0)
+            if (existingReturn is not null)
             {
-                throw new ArgumentOutOfRangeException(nameof(command.Items), "Return quantity must be positive.");
-            }
-            if (!orderItemMap.ContainsKey(req.OrderItemId))
-            {
-                throw new InvalidOperationException($"OrderItem '{req.OrderItemId}' does not belong to order '{order.OrderNumber}'.");
-            }
-            requestedByItem[req.OrderItemId] = requestedByItem.GetValueOrDefault(req.OrderItemId) + req.Quantity;
-        }
+                if (!string.Equals(existingReturn.CreateRequestHash, requestHash, StringComparison.Ordinal))
+                {
+                    throw new IdempotencyPayloadMismatchException(
+                        "Idempotency-Key was already used with a different return request payload.");
+                }
 
-        // Prevent over-return across all existing non-Rejected returns for the same order items.
-        var orderItemIds = requestedByItem.Keys.ToList();
-        var alreadyReturnedMap = await (
-            from ri in _dbContext.CustomerReturnItems.AsNoTracking()
-            join r in _dbContext.CustomerReturns.AsNoTracking() on ri.CustomerReturnId equals r.Id
-            where r.StoreId == storeId
-                  && r.OrderId == order.Id
-                  && r.Status != ReturnRequestStatus.Rejected
-                  && orderItemIds.Contains(ri.OrderItemId)
-            group ri by ri.OrderItemId into g
-            select new { OrderItemId = g.Key, Qty = g.Sum(x => x.Quantity) })
-            .ToDictionaryAsync(x => x.OrderItemId, x => x.Qty, cancellationToken);
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
 
-        var now = _timeProvider.GetUtcNow();
-        var returnId = Guid.NewGuid();
-        var returnNumber = $"RET-{order.OrderNumber}-{returnId.ToString("N")[..6].ToUpperInvariant()}";
-
-        var returnItems = new List<CustomerReturnItem>(requestedByItem.Count);
-        foreach (var (orderItemId, reqQty) in requestedByItem)
-        {
-            var oi = orderItemMap[orderItemId];
-            var already = alreadyReturnedMap.GetValueOrDefault(orderItemId);
-            if (already + reqQty > oi.Quantity)
-            {
-                throw new InvalidOperationException(
-                    $"Cannot return {reqQty} of '{oi.ProductName}'; already returned {already} of {oi.Quantity}.");
+                var replayEnrichment = await LoadRestockEnrichmentAsync(storeId, [existingReturn], cancellationToken);
+                return Map(existingReturn, order.OrderNumber, replayEnrichment);
             }
 
-            returnItems.Add(CustomerReturnItem.Create(
-                Guid.NewGuid(),
-                storeId,
+            if (order.OrderStatus is not (OrderStatus.Confirmed or OrderStatus.Completed))
+            {
+                throw new InvalidOperationException($"Returns are only eligible for Confirmed or Completed orders (current: '{order.OrderStatus}').");
+            }
+
+            if (order.FulfillmentStatus is not (FulfillmentStatus.Delivered or FulfillmentStatus.PickedUp))
+            {
+                throw new InvalidOperationException($"Returns are only eligible after Delivered or PickedUp (current: '{order.FulfillmentStatus}').");
+            }
+
+            var orderItemMap = order.Items.ToDictionary(i => i.Id);
+            foreach (var orderItemId in requestedByItem.Keys)
+            {
+                if (!orderItemMap.ContainsKey(orderItemId))
+                {
+                    throw new InvalidOperationException($"OrderItem '{orderItemId}' does not belong to order '{order.OrderNumber}'.");
+                }
+            }
+
+            // Prevent over-return across all existing non-Rejected returns for the same order items.
+            var orderItemIds = requestedByItem.Keys.ToList();
+            var alreadyReturnedMap = await (
+                from ri in _dbContext.CustomerReturnItems.AsNoTracking()
+                join r in _dbContext.CustomerReturns.AsNoTracking() on ri.CustomerReturnId equals r.Id
+                where r.StoreId == storeId
+                      && r.OrderId == order.Id
+                      && r.Status != ReturnRequestStatus.Rejected
+                      && orderItemIds.Contains(ri.OrderItemId)
+                group ri by ri.OrderItemId into g
+                select new { OrderItemId = g.Key, Qty = g.Sum(x => x.Quantity) })
+                .ToDictionaryAsync(x => x.OrderItemId, x => x.Qty, cancellationToken);
+
+            var now = _timeProvider.GetUtcNow();
+            var returnId = Guid.NewGuid();
+            var returnNumber = $"RET-{order.OrderNumber}-{returnId.ToString("N")[..6].ToUpperInvariant()}";
+
+            var returnItems = new List<CustomerReturnItem>(requestedByItem.Count);
+            foreach (var (orderItemId, reqQty) in requestedByItem)
+            {
+                var oi = orderItemMap[orderItemId];
+                var already = alreadyReturnedMap.GetValueOrDefault(orderItemId);
+                if (already + reqQty > oi.Quantity)
+                {
+                    throw new InvalidOperationException(
+                        $"Cannot return {reqQty} of '{oi.ProductName}'; already returned {already} of {oi.Quantity}.");
+                }
+
+                returnItems.Add(CustomerReturnItem.Create(
+                    Guid.NewGuid(),
+                    storeId,
+                    returnId,
+                    oi.Id,
+                    oi.ProductId,
+                    oi.VariantId,
+                    oi.ProductName,
+                    oi.UnitPrice,
+                    reqQty));
+            }
+
+            var entity = CustomerReturn.CreateRequest(
                 returnId,
-                oi.Id,
-                oi.ProductId,
-                oi.VariantId,
-                oi.ProductName,
-                oi.UnitPrice,
-                reqQty));
+                storeId,
+                order.Id,
+                order.CustomerId,
+                returnNumber,
+                normalizedReason,
+                order.CurrencyCode,
+                returnItems,
+                now,
+                normalizedIdempotencyKey,
+                requestHash);
+
+            _dbContext.CustomerReturns.Add(entity);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            return Map(entity, order.OrderNumber);
         }
-
-        var entity = CustomerReturn.CreateRequest(
-            returnId,
-            storeId,
-            order.Id,
-            order.CustomerId,
-            returnNumber,
-            command.Reason,
-            order.CurrencyCode,
-            returnItems,
-            now);
-
-        _dbContext.CustomerReturns.Add(entity);
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        if (transaction is not null)
+        catch (DbUpdateException ex) when (IsCreateIdempotencyUniqueViolation(ex))
         {
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                try
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                }
+                catch
+                {
+                    // Transaction may already be aborted by SQL Server.
+                }
+            }
+
+            _dbContext.ChangeTracker.Clear();
+
+            var winner = await (
+                from r in _dbContext.CustomerReturns.AsNoTracking().Include(x => x.Items)
+                join o in _dbContext.Orders.AsNoTracking() on r.OrderId equals o.Id
+                where r.StoreId == storeId
+                      && r.OrderId == command.OrderId
+                      && r.CreateIdempotencyKey == normalizedIdempotencyKey
+                select new { Return = r, o.OrderNumber })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (winner is null)
+            {
+                throw;
+            }
+
+            if (!string.Equals(winner.Return.CreateRequestHash, requestHash, StringComparison.Ordinal))
+            {
+                throw new IdempotencyPayloadMismatchException(
+                    "Idempotency-Key was already used with a different return request payload.");
+            }
+
+            var replayEnrichment = await LoadRestockEnrichmentAsync(storeId, [winner.Return], cancellationToken);
+            return Map(winner.Return, winner.OrderNumber, replayEnrichment);
+        }
+    }
+
+    private static string ComputeCreateReturnRequestHash(
+        Guid storeId,
+        Guid orderId,
+        string normalizedReason,
+        IReadOnlyDictionary<Guid, int> aggregatedItems)
+    {
+        var sb = new StringBuilder();
+        sb.Append(storeId.ToString("N")).Append('|');
+        sb.Append(orderId.ToString("N")).Append('|');
+        sb.Append(normalizedReason.Length).Append(':').Append(normalizedReason).Append('|');
+        foreach (var (orderItemId, quantity) in aggregatedItems.OrderBy(kvp => kvp.Key))
+        {
+            sb.Append(orderItemId.ToString("N")).Append(':').Append(quantity).Append(';');
         }
 
-        return Map(entity, order.OrderNumber);
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+        return Convert.ToHexString(hashBytes).ToLowerInvariant();
+    }
+
+    private static bool IsCreateIdempotencyUniqueViolation(DbUpdateException ex)
+    {
+        if (ex.InnerException is SqlException sqlEx
+            && (sqlEx.Number == 2601 || sqlEx.Number == 2627)
+            && sqlEx.Message.Contains("UX_CustomerReturns_StoreId_OrderId_CreateIdempotencyKey", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     public async Task<CustomerReturnDto?> ApproveAsync(

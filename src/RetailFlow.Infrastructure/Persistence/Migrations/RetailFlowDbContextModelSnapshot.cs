@@ -2136,6 +2136,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("CreateIdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CreateRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("char(64)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -2203,10 +2211,22 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_CustomerReturns_StoreId_ReturnNumber");
 
+                    b.HasIndex("StoreId", "OrderId", "CreateIdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomerReturns_StoreId_OrderId_CreateIdempotencyKey")
+                        .HasFilter("[CreateIdempotencyKey] IS NOT NULL");
+
                     b.HasIndex("StoreId", "OrderId", "CreatedAtUtc")
                         .HasDatabaseName("IX_CustomerReturns_StoreId_OrderId_CreatedAtUtc");
 
-                    b.ToTable("CustomerReturns", (string)null);
+                    b.ToTable("CustomerReturns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerReturns_EligibleRefundAmount_NonNegative", "[EligibleRefundAmount] >= 0");
+
+                            t.HasCheckConstraint("CK_CustomerReturns_RefundStatus", "[RefundStatus] IN (1, 2, 3, 4, 5, 6)");
+
+                            t.HasCheckConstraint("CK_CustomerReturns_Status", "[Status] IN (1, 2, 3, 4, 5, 6)");
+                        });
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Returns.CustomerReturnItem", b =>
@@ -2260,7 +2280,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.ToTable("CustomerReturnItems", null, t =>
                         {
+                            t.HasCheckConstraint("CK_CustomerReturnItems_Disposition", "[Disposition] IN (0, 1, 2, 3, 4)");
+
                             t.HasCheckConstraint("CK_CustomerReturnItems_Quantity_Positive", "[Quantity] >= 1");
+
+                            t.HasCheckConstraint("CK_CustomerReturnItems_UnitPrice_NonNegative", "[UnitPrice] >= 0");
                         });
                 });
 

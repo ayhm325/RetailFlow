@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, RotateCcw } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
@@ -21,6 +21,12 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { readProductImageCache } from '@/features/catalog';
 import { notifyCartUpdated } from '@/state/store-events';
+import {
+  completeCheckoutOperation,
+  getOrCreatePendingCheckoutOperation,
+  getPendingCheckoutOperation,
+  releaseRejectedCheckoutOperation,
+} from '../state/checkout-operation';
 import { clearGuestCart, ensureGuestCartMergeOperationIds, readGuestCart, useGuestCart } from '../state/guest-cart';
 import { GuestCartCheckoutPage } from '@/features/cart/pages/GuestCartCheckoutPage';
 
@@ -45,6 +51,8 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(user));
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const hasSelectedModeRef = useRef(false);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -77,9 +85,12 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
         }
         if (controller.signal.aborted) return;
         setCart(mergedCart);
+        if (mergedCart.items.length === 0 && !submittingRef.current) {
+          completeCheckoutOperation(`${slug}:${user.userId}`);
+        }
         setZones(z.zones);
         setZoneId(prev => prev || z.zones[0]?.id || '');
-        if (z.zones.length === 0 && store?.pickupEnabled) {
+        if (!hasSelectedModeRef.current && (!(store?.deliveryEnabled ?? true) || z.zones.length === 0) && store?.pickupEnabled) {
           setFulfillmentMode(FulfillmentMode.Pickup);
         }
         notifyCartUpdated(slug);
@@ -91,7 +102,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [slug, user, reloadTick, store?.pickupEnabled]);
+  }, [slug, user, reloadTick, store?.deliveryEnabled, store?.pickupEnabled]);
 
   if (!user) {
     return (
@@ -169,42 +180,56 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
 
   const handleCheckout = async (e: FormEvent) => {
     e.preventDefault();
-    if (submitting || !cart || cart.items.length === 0 || hasUnavailableItems) return;
-    const phoneDigits = customerPhone.replace(/[^\p{Decimal_Number}]/gu, '');
-    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
-      setPhoneError(isAr ? 'أدخل رقم هاتف صحيحاً لاستخدامه في التواصل وتتبع الطلب.' : 'Enter a valid phone number for order contact and tracking.');
-      return;
+    if (submittingRef.current || submitting || !cart || cart.items.length === 0 || hasUnavailableItems) return;
+
+    const checkoutScopeKey = `${slug}:${user.userId}`;
+    const existingPending = getPendingCheckoutOperation(checkoutScopeKey);
+
+    if (!existingPending) {
+      const phoneDigits = customerPhone.replace(/[^\p{Decimal_Number}]/gu, '');
+      if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+        setPhoneError(isAr ? 'أدخل رقم هاتف صحيحاً لاستخدامه في التواصل وتتبع الطلب.' : 'Enter a valid phone number for order contact and tracking.');
+        return;
+      }
+      setPhoneError(null);
+      if (fulfillmentMode === FulfillmentMode.Delivery && (!deliveryAvailable || !zoneId || !address.trim())) {
+        const msg = isAr
+          ? 'اختر منطقة توصيل صالحة وأدخل العنوان الكامل.'
+          : 'Select an active delivery zone and enter a delivery address.';
+        setAddressError(msg);
+        return;
+      }
+      setAddressError(null);
     }
-    setPhoneError(null);
-    if (fulfillmentMode === FulfillmentMode.Delivery && (!deliveryAvailable || !zoneId || !address.trim())) {
-      const msg = isAr
-        ? 'اختر منطقة توصيل صالحة وأدخل العنوان الكامل.'
-        : 'Select an active delivery zone and enter a delivery address.';
-      setAddressError(msg);
-      return;
-    }
-    setAddressError(null);
+
+    const operation = existingPending ?? getOrCreatePendingCheckoutOperation(checkoutScopeKey, {
+      fulfillmentMode,
+      deliveryZoneId: fulfillmentMode === FulfillmentMode.Delivery ? zoneId : null,
+      deliveryAddress: fulfillmentMode === FulfillmentMode.Delivery ? address.trim() : null,
+      customerPhone: customerPhone.trim(),
+    });
+
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     setFeedback(null);
     try {
-      const idempotencyKey = crypto.randomUUID();
       const created = await customerApi.checkout(
         slug,
-        {
-          fulfillmentMode,
-          deliveryZoneId: fulfillmentMode === FulfillmentMode.Delivery ? zoneId : null,
-          deliveryAddress: fulfillmentMode === FulfillmentMode.Delivery ? address.trim() : null,
-          customerPhone: customerPhone.trim(),
-        },
-        idempotencyKey
+        operation.payload,
+        operation.idempotencyKey
       );
+      completeCheckoutOperation(checkoutScopeKey);
       notifyCartUpdated(slug);
       onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(created.id)}?confirmed=1`);
     } catch (err) {
       setError(err as ApiError);
-      setReloadTick(t => t + 1);
+      const released = releaseRejectedCheckoutOperation(checkoutScopeKey, err);
+      if (released) {
+        setReloadTick(t => t + 1);
+      }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -346,7 +371,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
 
           <section aria-label={step === 'cart' ? (isAr ? 'ملخص السلة' : 'Cart summary') : (isAr ? 'نموذج إتمام الطلب' : 'Checkout form')} className="rf-checkout-panel-shell lg:col-span-5">
             {step === 'checkout' ? (
-              <CheckoutPanel cart={cart} store={store} zones={zones} fulfillmentMode={fulfillmentMode} onFulfillmentModeChange={mode => { setFulfillmentMode(mode); setAddressError(null); }} zoneId={zoneId} onZoneIdChange={setZoneId} address={address} onAddressChange={val => { setAddress(val); if (addressError && val.trim()) setAddressError(null); }} addressError={addressError} customerPhone={customerPhone} onCustomerPhoneChange={val => { setCustomerPhone(val); if (phoneError && val.replace(/[^\p{Decimal_Number}]/gu, '').length >= 7) setPhoneError(null); }} phoneError={phoneError} submitting={submitting} hasUnavailableItems={hasUnavailableItems} isAr={isAr} locale={locale} onSubmit={handleCheckout} />
+              <CheckoutPanel cart={cart} store={store} zones={zones} fulfillmentMode={fulfillmentMode} onFulfillmentModeChange={mode => { hasSelectedModeRef.current = true; setFulfillmentMode(mode); setAddressError(null); }} zoneId={zoneId} onZoneIdChange={setZoneId} address={address} onAddressChange={val => { setAddress(val); if (addressError && val.trim()) setAddressError(null); }} addressError={addressError} customerPhone={customerPhone} onCustomerPhoneChange={val => { setCustomerPhone(val); if (phoneError && val.replace(/[^\p{Decimal_Number}]/gu, '').length >= 7) setPhoneError(null); }} phoneError={phoneError} submitting={submitting} hasUnavailableItems={hasUnavailableItems} isAr={isAr} locale={locale} onSubmit={handleCheckout} />
             ) : (
               <Card className="rf-cart-summary border-border bg-card">
                 <CardHeader className="border-b border-border/70"><CardTitle>{isAr ? 'ملخص الطلب' : 'Order summary'}</CardTitle></CardHeader>

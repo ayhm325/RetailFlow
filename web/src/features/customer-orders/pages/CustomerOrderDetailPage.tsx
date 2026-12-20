@@ -391,11 +391,11 @@ export function CustomerOrderDetailPage({
                     </span>
                   </div>
                   <p className="pt-1 text-xs text-muted-foreground">
-                    {order.paymentStatus === PaymentStatus.Collected
-                      ? getPaymentStatusLabel(order.paymentStatus, isAr)
-                      : isAr
+                    {order.paymentStatus === PaymentStatus.Pending
+                      ? isAr
                         ? 'الدفع عند الاستلام (COD) — يُحصّل المبلغ عند التسليم.'
-                        : 'Cash on Delivery (COD) — collected upon fulfillment.'}
+                        : 'Cash on Delivery (COD) — collected upon fulfillment.'
+                      : getPaymentStatusLabel(order.paymentStatus, isAr)}
                   </p>
                 </CardContent>
               </Card>
