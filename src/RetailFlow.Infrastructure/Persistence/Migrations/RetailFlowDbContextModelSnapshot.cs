@@ -1894,6 +1894,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("CheckoutIdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CheckoutRequestHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("char(64)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset(3)");
 
@@ -1985,6 +1993,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.HasIndex("StoreId", "CreatedAtUtc", "Id")
                         .IsDescending(false, true, false)
                         .HasDatabaseName("IX_Orders_StoreId_CreatedAtUtc_Id");
+
+                    b.HasIndex("StoreId", "CustomerId", "CheckoutIdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Orders_StoreId_CustomerId_CheckoutIdempotencyKey")
+                        .HasFilter("[CheckoutIdempotencyKey] IS NOT NULL");
 
                     b.HasIndex("StoreId", "CustomerId", "CreatedAtUtc")
                         .HasDatabaseName("IX_Orders_StoreId_CustomerId_CreatedAtUtc");

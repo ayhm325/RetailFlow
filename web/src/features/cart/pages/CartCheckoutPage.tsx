@@ -77,7 +77,8 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
   const pendingOperationExpired = pendingOperation ? isPendingCheckoutExpired(pendingOperation) : false;
   const hasCorruptedPending = currentPendingState.status === 'corrupted';
   const hasStorageUnavailable = currentPendingState.status === 'storage_unavailable';
-  const hasUnresolvedCheckout = Boolean(pendingOperation) || hasCorruptedPending;
+  const hasUnresolvedCheckout = Boolean(pendingOperation) || hasCorruptedPending || hasStorageUnavailable;
+  const [cleanupFailurePending, setCleanupFailurePending] = useState(false);
 
   const setPendingState = (result: PendingCheckoutLoadResult) => {
     setPendingStateByScope({ scopeKey: checkoutScopeKey, result });
@@ -206,14 +207,72 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
     }
   };
 
+  const resolveExpiredOperationOnServer = async (operation: PendingCheckoutOperation) => {
+    if (!checkoutScopeKey || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const resolved = await customerApi.resolveCheckout(slug, operation.idempotencyKey);
+      if (resolved.status === 1 && resolved.order) {
+        const cleaned = completeCheckoutOperation(checkoutScopeKey);
+        if (cleaned) {
+          setPendingState({ status: 'none' });
+          setCleanupFailurePending(false);
+        } else {
+          setCleanupFailurePending(true);
+        }
+        notifyCartUpdated(slug);
+        onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(resolved.order.id)}?confirmed=1`);
+        return;
+      }
+      if (resolved.status === 3) {
+        const cleaned = completeCheckoutOperation(checkoutScopeKey);
+        if (cleaned) {
+          setPendingState({ status: 'none' });
+          setCleanupFailurePending(false);
+          setFeedback(
+            isAr
+              ? 'تأكد عدم تسجيل الطلب السابق؛ يمكنك الآن تعديل السلة وإجراء طلب جديد بأمان.'
+              : 'Confirmed that the previous checkout did not commit. You may safely place a new order.'
+          );
+          setReloadTick(t => t + 1);
+        } else {
+          setCleanupFailurePending(true);
+          setError(
+            isAr
+              ? 'تأكد عدم تسجيل الطلب السابق، لكن تعذّر مسح سجل الجلسة محلياً. أعد محاولة المسح قبل بدء طلب جديد.'
+              : 'The previous attempt did not commit, but clearing local session storage failed. Retry cleanup before starting a new order.'
+          );
+        }
+        return;
+      }
+      if (resolved.status === 2) {
+        setError(
+          isAr
+            ? 'لا تزال عملية إتمام الطلب السابقة قيد المعالجة لدى الخادم. يرجى الانتظار والمحاولة مجدداً دون بدء طلب جديد.'
+            : 'The previous checkout operation is still in progress on the server. Please wait and check again without starting a new order.'
+        );
+        return;
+      }
+      setError(
+        isAr
+          ? 'لم يتمكّن الخادم من إثبات مصير هذه العملية التاريخية بشكل قاطع. يرجى مراجعة صفحة طلباتي أو التواصل مع الدعم دون إنشاء طلب مكرر.'
+          : 'The server could not definitively prove the outcome of this historical operation. Please check My Orders or contact support before placing another order.'
+      );
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
   const executeCheckoutOperation = async (operation: PendingCheckoutOperation) => {
     if (!checkoutScopeKey || submittingRef.current) return;
     if (isPendingCheckoutExpired(operation)) {
-      setError(
-        isAr
-          ? 'انتهت نافذة استعادة محاولة إتمام الطلب السابقة. يرجى التحقق من صفحة طلباتي قبل بدء طلب جديد لتجنب التكرار.'
-          : 'The recovery window for your previous checkout attempt has expired. Please check My Orders before starting a new checkout to avoid duplicate orders.'
-      );
+      await resolveExpiredOperationOnServer(operation);
       return;
     }
 
@@ -227,8 +286,13 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
         operation.payload,
         operation.idempotencyKey
       );
-      completeCheckoutOperation(checkoutScopeKey);
-      setPendingState({ status: 'none' });
+      const cleaned = completeCheckoutOperation(checkoutScopeKey);
+      if (cleaned) {
+        setPendingState({ status: 'none' });
+        setCleanupFailurePending(false);
+      } else {
+        setCleanupFailurePending(true);
+      }
       notifyCartUpdated(slug);
       onNavigate(`/s/${encodeURIComponent(slug)}/orders/${encodeURIComponent(created.id)}?confirmed=1`);
     } catch (err) {
@@ -236,7 +300,20 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
       const released = releaseRejectedCheckoutOperation(checkoutScopeKey, err);
       if (released) {
         setPendingState({ status: 'none' });
+        setCleanupFailurePending(false);
         setReloadTick(t => t + 1);
+      } else if (
+        !(err instanceof Error && err.name === 'ApiError' && (err as ApiError).status >= 500) &&
+        err instanceof Error &&
+        err.name === 'ApiError' &&
+        (err as ApiError).status !== 0 &&
+        (err as ApiError).status !== 401 &&
+        (err as ApiError).status !== 403 &&
+        (err as ApiError).status !== 408 &&
+        (err as ApiError).status !== 429 &&
+        (err as ApiError).code !== 'checkout_concurrent_in_flight'
+      ) {
+        setCleanupFailurePending(true);
       }
     } finally {
       submittingRef.current = false;
@@ -447,14 +524,11 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                 type="button"
                 variant="outline"
                 disabled={submitting}
-                onClick={() => {
-                  if (!checkoutScopeKey) return;
-                  completeCheckoutOperation(checkoutScopeKey);
-                  setPendingState({ status: 'none' });
-                  setError(null);
-                }}
+                onClick={() => void resolveExpiredOperationOnServer(pendingOperation)}
               >
-                {isAr ? 'تجاهل المحاولة المنتهية' : 'Dismiss Expired Attempt'}
+                {submitting
+                  ? (isAr ? 'جارٍ التحقق...' : 'Checking Server...')
+                  : (isAr ? 'التحقق من حالة الطلب لدى الخادم' : 'Check Order Status on Server')}
               </Button>
             )}
             <Button
@@ -545,18 +619,40 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
           </section>
 
           <section aria-label={step === 'cart' ? (isAr ? 'ملخص السلة' : 'Cart summary') : (isAr ? 'نموذج إتمام الطلب' : 'Checkout form')} className="rf-checkout-panel-shell lg:col-span-5">
-            {(hasCorruptedPending || hasStorageUnavailable) && !pendingOperation && (
-              <div role="alert" className="mb-3 flex items-start gap-2.5 rounded-[var(--radius-control)] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {hasCorruptedPending
-                    ? (isAr
-                        ? 'بيانات استعادة الطلب السابق غير صالحة. تم قفل السلة وإيقاف إتمام طلب جديد لمنع التكرار؛ يرجى مراجعة صفحة طلباتي.'
-                        : 'Recovery data for a previous checkout is corrupted. Cart edits and new checkouts are blocked to prevent duplicates; please check My Orders.')
-                    : (isAr
-                        ? 'تخزين الجلسة غير متاح في المتصفح؛ لن يتم إرسال طلب جديد حتى يتوفر تخزين آمن لاستعادة العملية.'
-                        : 'Browser session storage is unavailable; checkout cannot be submitted until durable recovery storage is available.')}
-                </span>
+            {(hasCorruptedPending || hasStorageUnavailable || cleanupFailurePending) && !pendingOperation && (
+              <div role="alert" className="mb-3 flex flex-wrap items-start justify-between gap-2.5 rounded-[var(--radius-control)] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {hasCorruptedPending
+                      ? (isAr
+                          ? 'بيانات استعادة الطلب السابق غير صالحة. تم قفل السلة وإيقاف إتمام طلب جديد لمنع التكرار؛ يرجى مراجعة صفحة طلباتي.'
+                          : 'Recovery data for a previous checkout is corrupted. Cart edits and new checkouts are blocked to prevent duplicates; please check My Orders.')
+                      : cleanupFailurePending
+                        ? (isAr
+                            ? 'تعذّر مسح سجل العملية المحلية بعد حسم نتيجتها. أعد المحاولة قبل بدء طلب جديد.'
+                            : 'Failed to clear local recovery storage after resolving the previous attempt. Retry cleanup before placing a new order.')
+                        : (isAr
+                            ? 'تخزين الجلسة غير متاح في المتصفح؛ تم قفل السلة وإيقاف إتمام الطلب حتى يتوفر تخزين آمن لاستعادة العملية.'
+                            : 'Browser session storage is unavailable; cart edits and checkout are locked until durable recovery storage is available.')}
+                  </span>
+                </div>
+                {hasStorageUnavailable && checkoutScopeKey && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const next = loadPendingCheckoutOperation(checkoutScopeKey);
+                      setPendingState(next);
+                      if (next.status === 'none') {
+                        setError(null);
+                      }
+                    }}
+                  >
+                    {isAr ? 'إعادة فحص التخزين' : 'Re-check Storage'}
+                  </Button>
+                )}
               </div>
             )}
             {pendingOperation && (
@@ -566,8 +662,8 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                   <span>
                     {pendingOperationExpired
                       ? (isAr
-                          ? 'انتهت نافذة الاستعادة الآمنة للمحاولة السابقة. يرجى مراجعة صفحة طلباتي قبل تجاهل المحاولة أو بدء طلب جديد.'
-                          : 'The safe recovery window for the previous attempt has expired. Please check My Orders before dismissing it or starting a new order.')
+                          ? 'انتهت نافذة الاستعادة المحلية الآمنة للمحاولة السابقة. تحقّق من حالتها لدى الخادم قبل بدء أي طلب جديد.'
+                          : 'The conservative local retry window has elapsed. Check order status on the server before starting any new order.')
                       : (isAr
                           ? 'نتيجة المحاولة السابقة غير مؤكدة. تم قفل السلة وبيانات الطلب، وسيتم إعادة إرسال نفس التفاصيل المحفوظة لمنع تكرار الطلب.'
                           : 'The outcome of your previous checkout attempt is unconfirmed. Cart and form edits are locked, and retrying will replay the exact saved request to prevent duplicate orders.')}
@@ -578,14 +674,12 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
                     type="button"
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      if (!checkoutScopeKey) return;
-                      completeCheckoutOperation(checkoutScopeKey);
-                      setPendingState({ status: 'none' });
-                      setError(null);
-                    }}
+                    disabled={submitting}
+                    onClick={() => void resolveExpiredOperationOnServer(pendingOperation)}
                   >
-                    {isAr ? 'تجاهل المحاولة المنتهية' : 'Dismiss Expired Attempt'}
+                    {submitting
+                      ? (isAr ? 'جارٍ التحقق...' : 'Checking Server...')
+                      : (isAr ? 'التحقق من حالة الطلب لدى الخادم' : 'Check Order Status on Server')}
                   </Button>
                 )}
               </div>

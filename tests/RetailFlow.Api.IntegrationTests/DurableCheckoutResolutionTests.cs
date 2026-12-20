@@ -1,0 +1,181 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using RetailFlow.Application.Orders;
+using RetailFlow.Domain.Catalog;
+using RetailFlow.Domain.Currencies;
+using RetailFlow.Domain.Fulfillment;
+using RetailFlow.Domain.Inventory;
+using RetailFlow.Domain.Orders;
+using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Orders;
+using RetailFlow.Infrastructure.Persistence;
+using Xunit;
+
+namespace RetailFlow.Api.IntegrationTests;
+
+public sealed class DurableCheckoutResolutionTests : IClassFixture<CatalogSqlTestFixture>
+{
+    private static readonly Currency Jod = Currency.Create("JOD", "400", 3);
+    private readonly CatalogSqlTestFixture _fixture;
+
+    public DurableCheckoutResolutionTests(CatalogSqlTestFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task DurableCheckoutIdentity_SurvivesCheckoutRequestCleanup_AndEnforcesPayloadMismatchAndTenantIsolation()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 20, 14, 0, 0, TimeSpan.Zero);
+        var storeA = Store.Create(Guid.NewGuid(), "Durable A", $"dura-a-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var storeB = Store.Create(Guid.NewGuid(), "Durable B", $"dura-b-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var customerA = Guid.NewGuid();
+        var customerB = Guid.NewGuid();
+        var zoneId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var settingsA = StoreSettings.Create(Guid.NewGuid(), storeA, Jod, "Asia/Amman", true, false);
+            var settingsB = StoreSettings.Create(Guid.NewGuid(), storeB, Jod, "Asia/Amman", true, false);
+            var category = Category.Create(Guid.NewGuid(), storeA.Id, "Cat", $"dura-cat-{suffix}", true, 1);
+            var product = Product.Create(productId, storeA.Id, category.Id, "Durable Bean", 12m, settingsA, Jod, ProductStatus.Published, now, sku: $"DUR-{suffix}");
+            var zone = DeliveryZone.Create(zoneId, storeA.Id, "Abdoun", 2m, settingsA, Jod, now, true);
+            var cart = Cart.Create(Guid.NewGuid(), storeA.Id, customerA, now);
+            var cartItem = CartItem.Create(Guid.NewGuid(), storeA.Id, cart.Id, productId, 2);
+
+            db.Stores.AddRange(storeA, storeB);
+            db.StoreSettings.AddRange(settingsA, settingsB);
+            db.Categories.Add(category);
+            db.Products.Add(product);
+            db.InventoryItems.Add(InventoryItem.Create(Guid.NewGuid(), storeA.Id, productId, 10, 0));
+            db.DeliveryZones.Add(zone);
+            db.Carts.Add(cart);
+            db.CartItems.Add(cartItem);
+            await db.SaveChangesAsync();
+        }
+
+        var scopeFactory = CreateScopeFactory();
+        var idempotencyKey = $"durable-key-{suffix}";
+        var cmd = new CheckoutCommand(FulfillmentMode.Delivery, zoneId, "Rainbow St 50", "0791234567");
+
+        try
+        {
+            Guid orderId;
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now));
+                var result = await svc.CheckoutAsync(storeA.Id, customerA, idempotencyKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Created, result.Status);
+                Assert.NotNull(result.Order);
+                orderId = result.Order!.Id;
+
+                // Verify durable identity was persisted atomically on Orders
+                var persistedOrder = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId);
+                Assert.Equal(idempotencyKey, persistedOrder.CheckoutIdempotencyKey);
+                Assert.NotNull(persistedOrder.CheckoutRequestHash);
+                Assert.Equal(64, persistedOrder.CheckoutRequestHash!.Length);
+            }
+
+            // Simulate transient CheckoutRequests row expiry and deletion (cleanup job)
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var deleted = await db.CheckoutRequests
+                    .Where(r => r.StoreId == storeA.Id && r.CustomerId == customerA && r.IdempotencyKey == idempotencyKey)
+                    .ExecuteDeleteAsync();
+                Assert.Equal(1, deleted);
+            }
+
+            // 1. ResolveCheckoutAsync still returns Completed with original OrderId!
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now.AddHours(48)));
+                var resolved = await svc.ResolveCheckoutAsync(storeA.Id, customerA, idempotencyKey, CancellationToken.None);
+                Assert.Equal(CheckoutResolutionStatus.Completed, resolved.Status);
+                Assert.Equal(orderId, resolved.Order!.Id);
+
+                // 2. Cross-customer and cross-store isolation: MUST return Unresolved (never leak existence!)
+                var otherCustomer = await svc.ResolveCheckoutAsync(storeA.Id, customerB, idempotencyKey, CancellationToken.None);
+                Assert.Equal(CheckoutResolutionStatus.Unresolved, otherCustomer.Status);
+                Assert.Null(otherCustomer.Order);
+
+                var otherStore = await svc.ResolveCheckoutAsync(storeB.Id, customerA, idempotencyKey, CancellationToken.None);
+                Assert.Equal(CheckoutResolutionStatus.Unresolved, otherStore.Status);
+                Assert.Null(otherStore.Order);
+
+                // 3. Unknown/legacy missing key returns Unresolved (NEVER DefinitivelyNotCommitted)
+                var unknown = await svc.ResolveCheckoutAsync(storeA.Id, customerA, $"unknown-{suffix}", CancellationToken.None);
+                Assert.Equal(CheckoutResolutionStatus.Unresolved, unknown.Status);
+                Assert.Null(unknown.Order);
+            }
+
+            // 4. Replay CheckoutAsync AFTER cleanup with empty cart -> returns Replayed (same OrderId)
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now.AddHours(48)));
+                var replayed = await svc.CheckoutAsync(storeA.Id, customerA, idempotencyKey, cmd, CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.Replayed, replayed.Status);
+                Assert.Equal(orderId, replayed.Order!.Id);
+
+                // 5. Same key with DIFFERENT payload AFTER cleanup -> PayloadMismatch (no second order!)
+                var mismatched = await svc.CheckoutAsync(
+                    storeA.Id,
+                    customerA,
+                    idempotencyKey,
+                    cmd with { DeliveryAddress = "DIFFERENT ADDRESS" },
+                    CancellationToken.None);
+                Assert.Equal(CheckoutOutcomeStatus.PayloadMismatch, mismatched.Status);
+
+                // 6. Exactly 1 Order and 1 inventory reservation (Reserved == 2)
+                Assert.Equal(1, await db.Orders.CountAsync(o => o.StoreId == storeA.Id && o.CustomerId == customerA));
+                var inv = await db.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeA.Id && i.ProductId == productId);
+                Assert.Equal(2, inv.Reserved);
+            }
+
+            // 7. Concurrent replays after cleanup return same OrderId with 1 persisted Order
+            async Task<CheckoutResult> ConcurrentReplayAsync()
+            {
+                await using var db = _fixture.CreateDbContext();
+                var svc = new CheckoutService(db, scopeFactory, NullLogger<CheckoutService>.Instance, new FixedTimeProvider(now.AddHours(48)));
+                return await svc.CheckoutAsync(storeA.Id, customerA, idempotencyKey, cmd, CancellationToken.None);
+            }
+
+            var concurrentResults = await Task.WhenAll(ConcurrentReplayAsync(), ConcurrentReplayAsync());
+            Assert.All(concurrentResults, r =>
+            {
+                Assert.Equal(CheckoutOutcomeStatus.Replayed, r.Status);
+                Assert.Equal(orderId, r.Order!.Id);
+            });
+
+            // 8. Filtered unique index rejects duplicate (StoreId, CustomerId, CheckoutIdempotencyKey) at SQL level
+            await using (var db = _fixture.CreateDbContext())
+            {
+                var dupEx = await Assert.ThrowsAsync<SqlException>(() =>
+                    db.Database.ExecuteSqlInterpolatedAsync($"""
+                        INSERT INTO dbo.Orders (Id, StoreId, CustomerId, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode, Subtotal, DeliveryFee, Total, CreatedAtUtc, ReservationExpiresAtUtc, CustomerPhone, CheckoutIdempotencyKey, CheckoutRequestHash)
+                        VALUES ({Guid.NewGuid()}, {storeA.Id}, {customerA}, {$"RF-DUP-{suffix}"}, {1}, {(int)OrderStatus.Pending}, {(int)FulfillmentStatus.Unfulfilled}, {(int)PaymentStatus.Pending}, {"JOD"}, {10m}, {0m}, {10m}, {now}, {now.AddHours(1)}, {"0791234567"}, {idempotencyKey}, {new string('a', 64)});
+                        """));
+                Assert.True(dupEx.Number is 2601 or 2627, $"Expected unique index violation 2601/2627, got {dupEx.Number}");
+            }
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync([storeA.Id, storeB.Id]);
+        }
+    }
+
+    private IServiceScopeFactory CreateScopeFactory()
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<RetailFlowDbContext>(_ => _fixture.CreateDbContext());
+        return services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset fixedUtc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => fixedUtc;
+    }
+}

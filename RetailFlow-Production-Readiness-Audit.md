@@ -1,8 +1,7 @@
 # تدقيق الجاهزية للإنتاج والاعتمادية — RetailFlow
 
-> **نطاق الفحص:** فحص للقراءة فقط (Read-Only Evidence Audit) — لم يتم تعديل أي ملف في المستودع.  
-> **المرجع الفعلي:** فرع `main` @ `f638eff` (بعد دمج PR `#81` `security/code-hygiene-2026-12`، وشاملًا PR `#79` `security/redis-global-limiter-proof` وPR `#80` `security/endpoint-auth-inventory`).  
-> **التاريخ:** 2026-12-20  
+> **نطاق وتاريخ الوثيقة:** بدأت هذه الوثيقة كتدقيق قراءة فقط على `main` @ `f638eff` (2026-12-20)، ثم حُدّثت تدريجياً أثناء تنفيذ ومراجعة المرحلة الأولى على فرع `feature/phase1-data-integrity-idempotency` لتعكس الأدلة الفعلية والنتائج الموثّقة. لا تمثّل هذه الوثيقة شهادة جاهزية للإنتاج.  
+> **المرجع الحالي:** فرع `feature/phase1-data-integrity-idempotency` عند `4214d7a09ac10a0c43b370ec5da8b64958bd9634` (فوق `f8f241d` و`579dfde`، مبني على `main` @ `f638eff54cf0a2f2f4f6cc1dc6e93c79029f8a59`) + تعديلات محلية غير ملتزمة لتنفيذ **WP-01F/G/H**.  
 > **تنبيه منهجي:** التمييز هنا صارم بين ما هو **منفّذ في الكود (`Implemented`)**، وما هو **مطبق جزئياً (`Partially implemented`)**، وما هو **ناقص (`Missing`)**، وما هو **خطر أو معطوب (`Risk/Broken`)**. نجاح الاختبارات المحلية أو CI لا يُعدّ شهادة جاهزية إطلاق إنتاجي دون استيفاء بوابات التشغيل والبيئة الحية.
 
 ---
@@ -164,8 +163,15 @@
 
 - **الفرع الفعلي:** `feature/phase1-data-integrity-idempotency` (مبني على `main` @ `f638eff54cf0a2f2f4f6cc1dc6e93c79029f8a59`).
 - **الـ Commits المرفوعة على GitHub:** `579dfded343d33645f34a9f6af621c3b4c139213` ثم `f8f241dadb6b4d6a28025532ab7a7bda8736965d` (مطابق لـ `origin/feature/phase1-data-integrity-idempotency`).
-- **التعديلات التصحيحية المحلية الحالية فوق `f8f241d` (غير ملتزمة وغير مدفوعة):** **WP-01A..E** (`checkout-operation.ts`، `checkout-operation.test.ts`، `CheckoutPanel.tsx`، `CartCheckoutPage.tsx`، `CartCheckoutPage.test.tsx`، `web/e2e/checkout-recovery.spec.ts`).
-- **حالة المرحلة الأولى:** **`Partially Verified — Outstanding Findings`** (نجح اختبار المتصفح الحقيقي `page.reload()` وحزمة `vitest` الكاملة `314/314` محلياً وبلا أي ملاحظة Critical/Important من المراجع المستقل؛ تبقى التعديلات المحلية بحاجة Commit/Push وتشغيل CI، كما يبقى قرار آلية الاستعلام الموثوق من الخادم بعد انتهاء نافذة `24h` مفتوحاً، وفشل `Playwright Shard 1/3` في CI `50629608571` في اختبار `merchant-operations.spec.ts:270:5` خارج WP-01). لم يتم تعديل `RetailFlow_Engineering_Methodology_v1.5.md` ولم يتم الدمج في `main`.
+- **التعديلات المحلية الحالية فوق `4214d7a` (غير ملتزمة وغير مدفوعة):** **WP-01F** (`Order.CheckoutIdempotencyKey`, `Order.CheckoutRequestHash`, فهرس `UX_Orders_StoreId_CustomerId_CheckoutIdempotencyKey`, ترحيل `20261220134235_AddOrderDurableCheckoutIdempotency`, `CheckoutService.ResolveCheckoutAsync`, `POST /api/stores/{slug}/checkout/resolve`, `DurableCheckoutResolutionTests.cs`) + **WP-01G/H** (`hasStorageUnavailable` يقفل السلة والنموذج مع زر `Re-check Storage`، والتحقق من إعادة قراءة الحذف في `completeCheckoutOperation`، واستدعاء `resolveCheckout` عند تجاوز `23h`).
+- **تعارض عقد معماري مكتشف (Stop Condition — يتطلب قرار مالك المشروع):**
+  - **العقد الحالي المعتمد (`ADR-005`/`AUD-004`)**: يختبر `CheckoutIdempotencyExpirationTests.CoreRetention_CompletedBeginsAtCompletion_ExactBoundaryReclaims_AndPreservesPersistedId` (أسطر `260–278`) و`HttpPostCheckout_ExpiredKey_ReclaimsAtomically_Returns201_AndPreservesRowId` (أسطر `591–614`) أن إعادة استخدام نفس `Idempotency-Key` بعد مرور `24h` مع سلة جديدة **تُسترد ذرياً وتنشئ طلباً ثانياً (`201 Created`)**.
+  - **متطلب WP-01F الجديد**: يُلزم أن يبقى `Idempotency-Key` للطلب المكتمل مرتبطاً دائماً بنفس `Order` حتى بعد انتهاء `24h` وحذف `CheckoutRequest`.
+  - **النتيجة الفعلية (`task-541` على LocalDB):** اجتاز **`57/59`** اختباراً (شاملة `DurableCheckoutResolutionTests` و`EndpointAuthorizationInventoryTests` وجميع اختبارات WP-03/WP-04) وفشل فقط هذان الاختباران المعتمدان سابقاً؛ لم يتم إضعافهما أو تعديلهما التزاماً بسياسة الحوكمة (`AGENTS.md`).
+- **نتائج GitHub Actions على `4214d7a`:**
+  - `RetailFlow Security and Supply Chain` (`50631944837`): **Success** (`Dependency Review (PR)` و`Security Gate` `skipped` لأنه push وليس PR).
+  - `RetailFlow CI` (`50631944814`): كان `in_progress` — `Frontend Quality Gates` فشل مجدداً في الاختبار المتقلب الموجود أصلاً على `main` (`MerchantMfaFlow.test.tsx:87-88`، `313/314` ناجح)؛ `SQL Shards 1/2/3` قيد التشغيل وقت الفحص؛ `Redis 8` و`Backup Ops` و`Product Host Build/Unit/Spike` ناجحة.
+- **حالة المرحلة الأولى:** **`Blocked — Contract Conflict (ADR-005/AUD-004 vs WP-01F) & CI Failure`** حتى يحسم مالك المشروع الخيار بين تعديل `ADR-005`/`AUD-004` لربط المفتاح المكتمل بالطلب للأبد (الموصى به) أو الإبقاء على إعادة استخدام المفتاح بعد `24h`.
 
 | WP | الحالة | السبب الجذري | الملفات المتغيرة | التحقق (RED → GREEN + مراجعة مستقلة) | التراجع |
 |---|---|---|---|---|---|

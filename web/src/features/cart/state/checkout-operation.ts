@@ -236,9 +236,10 @@ export function completeCheckoutOperation(
     return false;
   }
 
+  const key = checkoutStorageKey(scopeKey);
   try {
-    storage.removeItem(checkoutStorageKey(scopeKey));
-    return true;
+    storage.removeItem(key);
+    return storage.getItem(key) === null;
   } catch {
     return false;
   }

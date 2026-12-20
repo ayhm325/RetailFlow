@@ -309,6 +309,33 @@ public static class CustomerOrderEndpoints
             };
         });
 
+        group.MapPost("/checkout/resolve", async Task<IResult> (
+            ResolveCheckoutCommand command,
+            ClaimsPrincipal user,
+            IStoreRequestContextAccessor accessor,
+            ICheckoutService checkoutService,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(command.IdempotencyKey) || command.IdempotencyKey.Trim().Length > 128)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["idempotencyKey"] = ["Idempotency-Key is required and must be at most 128 characters."]
+                });
+            }
+
+            var customerId = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var resolved = await checkoutService.ResolveCheckoutAsync(
+                accessor.Current!.StoreId,
+                customerId,
+                command.IdempotencyKey,
+                ct);
+            return TypedResults.Ok(resolved);
+        })
+        .WithName("ResolveCustomerCheckout")
+        .Produces<CheckoutResolutionResult>(StatusCodes.Status200OK)
+        .ProducesValidationProblem(StatusCodes.Status400BadRequest);
+
         group.MapGet("/orders", async Task<IResult> (
             int? page,
             int? pageSize,

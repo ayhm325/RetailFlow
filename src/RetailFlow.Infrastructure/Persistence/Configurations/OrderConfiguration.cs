@@ -42,6 +42,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.DeliveryZoneName).HasMaxLength(200);
         builder.Property(x => x.DeliveryAddress).HasMaxLength(500);
         builder.Property(x => x.CancellationReason).HasMaxLength(500);
+        builder.Property(x => x.CheckoutIdempotencyKey).HasMaxLength(128).IsRequired(false);
+        builder.Property(x => x.CheckoutRequestHash).HasColumnType("char(64)").HasMaxLength(64).IsRequired(false);
         builder.Property(x => x.CreatedAtUtc).HasColumnType("datetimeoffset(3)").IsRequired();
         builder.Property(x => x.ReservationExpiresAtUtc).HasColumnType("datetimeoffset(3)").IsRequired();
         builder.Property(x => x.Version).IsRequired().HasDefaultValue(0);
@@ -54,6 +56,11 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.HasIndex(x => new { x.StoreId, x.CustomerId, x.CreatedAtUtc })
             .HasDatabaseName("IX_Orders_StoreId_CustomerId_CreatedAtUtc");
+
+        builder.HasIndex(x => new { x.StoreId, x.CustomerId, x.CheckoutIdempotencyKey })
+            .IsUnique()
+            .HasFilter("[CheckoutIdempotencyKey] IS NOT NULL")
+            .HasDatabaseName("UX_Orders_StoreId_CustomerId_CheckoutIdempotencyKey");
 
         builder.HasIndex(x => new { x.StoreId, x.CreatedAtUtc, x.Id })
             .IsDescending(false, true, false)

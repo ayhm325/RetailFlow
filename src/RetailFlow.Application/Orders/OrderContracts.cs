@@ -46,6 +46,21 @@ public sealed record CheckoutResult(
     OrderDto? Order,
     string? ErrorDetail = null);
 
+public enum CheckoutResolutionStatus
+{
+    Completed = 1,
+    InProgress = 2,
+    DefinitivelyNotCommitted = 3,
+    Unresolved = 4
+}
+
+public sealed record ResolveCheckoutCommand(string IdempotencyKey);
+
+public sealed record CheckoutResolutionResult(
+    CheckoutResolutionStatus Status,
+    OrderDto? Order = null,
+    string? Detail = null);
+
 public sealed record OrderItemDto(
     Guid ProductId,
     string ProductName,
@@ -205,6 +220,12 @@ public interface ICheckoutService
         Guid customerId,
         string idempotencyKey,
         CheckoutCommand command,
+        CancellationToken cancellationToken);
+
+    Task<CheckoutResolutionResult> ResolveCheckoutAsync(
+        Guid storeId,
+        Guid customerId,
+        string idempotencyKey,
         CancellationToken cancellationToken);
 }
 

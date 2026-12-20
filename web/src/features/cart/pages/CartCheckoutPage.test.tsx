@@ -827,9 +827,12 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
     expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).toBeNull();
   });
 
-  it('WP-01: retains pending operation on 401/403 and offers explicit dismissal (no silent replay) when expired past 23h', async () => {
+  it('WP-01F: resolves expired pending operation via server endpoint (Unresolved stays locked; Completed navigates and clears)', async () => {
     sessionStorage.clear();
+    const onNavigate = vi.fn();
     const expiredKey = 'expired-key-1';
+    let resolveStep = 0;
+
     sessionStorage.setItem(
       'retailflow.checkout-operation.v1:cedar:cust-1',
       JSON.stringify({
@@ -844,9 +847,76 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
       })
     );
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/stores/cedar/cart') return jsonRes({ ...baseCart, subtotal: 0, items: [] });
+      if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [] });
+      if (url === '/api/stores/cedar/checkout/resolve' && init?.method === 'POST') {
+        resolveStep += 1;
+        expect(JSON.parse(String(init?.body))).toEqual({ idempotencyKey: expiredKey });
+        if (resolveStep === 1) {
+          return jsonRes({ status: 4, order: null, detail: 'Unresolved' });
+        }
+        return jsonRes({
+          status: 1,
+          order: {
+            id: 'ord-server-resolved-1',
+            storeId: 'store-1',
+            customerId: 'cust-1',
+            orderNumber: 'ORD-RES-1',
+            fulfillmentMode: FulfillmentMode.Delivery,
+            orderStatus: 1,
+            fulfillmentStatus: 1,
+            paymentStatus: 1,
+            currencyCode: 'JOD',
+            subtotal: 9.0,
+            deliveryFee: 2.0,
+            total: 11.0,
+            deliveryZoneId: 'z1',
+            deliveryZoneName: 'Abdoun',
+            deliveryAddress: 'Old Address',
+            cancellationReason: null,
+            createdAtUtc: '2026-12-19T00:00:00Z',
+            reservationExpiresAtUtc: '2026-12-20T00:00:00Z',
+            items: [],
+            reservationSummary: 1,
+            version: 'v1',
+            fulfillmentAttempts: null,
+          },
+        });
+      }
+      throw new Error(`Unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={onNavigate} step="checkout" />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Previous Recovery Window Expired')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Dismiss Expired Attempt' })).not.toBeInTheDocument();
+
+    // 1. Server returns Unresolved -> MUST stay locked and keep pending key
+    fireEvent.click(screen.getByRole('button', { name: 'Check Order Status on Server' }));
+    await waitFor(() => expect(screen.getByText(/could not definitively prove the outcome/i)).toBeInTheDocument());
+    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).not.toBeNull();
+
+    // 2. Server returns Completed -> navigates to original order and clears key
+    fireEvent.click(screen.getByRole('button', { name: 'Check Order Status on Server' }));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/s/cedar/orders/ord-server-resolved-1?confirmed=1'));
+    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).toBeNull();
+  });
+
+  it('WP-01G: locks cart mutations and shows Re-check Storage when sessionStorage is unavailable', async () => {
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/stores/cedar/cart') return jsonRes(baseCart);
       if (url === '/api/stores/cedar/delivery-zones') return jsonRes({ zones: [] });
       throw new Error(`Unexpected ${url}`);
     });
@@ -854,16 +924,19 @@ describe('STORE-FE-02 CartCheckoutPage', () => {
 
     render(
       <AppPreferencesContext.Provider value={enPrefs}>
-        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={() => {}} step="checkout" />
+        <CartCheckoutPage slug="cedar" store={sampleStore} user={sampleCustomer} onNavigate={() => {}} step="cart" />
       </AppPreferencesContext.Provider>
     );
 
-    await waitFor(() => expect(screen.getByText('Previous Recovery Window Expired')).toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: /Retry.*Recover Order/i })).not.toBeInTheDocument();
-    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).not.toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Re-check Storage' })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Clear Cart' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Increase quantity of Arabic Coffee' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove Arabic Coffee' })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Expired Attempt' }));
-    await waitFor(() => expect(screen.getByText('Your cart is currently empty.')).toBeInTheDocument());
-    expect(sessionStorage.getItem('retailflow.checkout-operation.v1:cedar:cust-1')).toBeNull();
+    // Restore storage and click Re-check -> unlocks cart
+    getItemSpy.mockRestore();
+    sessionStorage.clear();
+    fireEvent.click(screen.getByRole('button', { name: 'Re-check Storage' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Clear Cart' })).not.toBeDisabled());
   });
 });
