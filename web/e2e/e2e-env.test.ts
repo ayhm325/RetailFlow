@@ -91,6 +91,27 @@ test('getMerchantE2EConfig throws when merchant credentials or Store B slug are 
   );
 });
 
+test('getMerchantE2EConfig requires the exact seeded TOTP secret', () => {
+  const base = {
+    E2E_STORE_SLUG: 'cedar',
+    E2E_MERCHANT_EMAIL: 'merchant-e2e@cedar.test',
+    E2E_MERCHANT_PASSWORD: 'StrongTestPassword123!',
+    E2E_STORE_B_SLUG: 'olive',
+  };
+
+  assert.throws(
+    () => getMerchantE2EConfig(base),
+    /Missing required E2E environment variable: E2E_MERCHANT_TOTP_SECRET/,
+  );
+
+  const validTotpSecret = 'A'.repeat(32);
+  const config = getMerchantE2EConfig({
+    ...base,
+    E2E_MERCHANT_TOTP_SECRET: validTotpSecret,
+  });
+  assert.equal(config.totpSecret, validTotpSecret);
+});
+
 test('getStoreSlug throws in CI when E2E_STORE_SLUG is missing and defaults locally', () => {
   assert.equal(getStoreSlug({}), 'cedar');
   assert.throws(

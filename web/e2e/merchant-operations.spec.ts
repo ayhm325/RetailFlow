@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,29 +62,101 @@ async function attachRuntimeMonitors(page: Page) {
   };
 }
 
-let enrolledTotpSecret: string | null = null;
+// Keep the counter shared by Playwright workers in one CI run, but isolated from later reruns.
+const TOTP_RUN_ID =
+  process.env.E2E_TOTP_RUN_ID ??
+  process.env.GITHUB_RUN_ID ??
+  String(process.ppid);
+const TOTP_STEP_ID = createHash('sha256')
+  .update(`${TOTP_RUN_ID}:${STORE_SLUG}:${MERCHANT_EMAIL}:${MERCHANT_CONFIG.totpSecret}`)
+  .digest('hex')
+  .slice(0, 20);
+const TOTP_STEP_STATE_FILE = path.join(os.tmpdir(), `rf-e2e-merchant-totp-${TOTP_STEP_ID}.txt`);
+const TOTP_STEP_LOCK_FILE = `${TOTP_STEP_STATE_FILE}.lock`;
 let lastTotpStepUsed = -1;
 
-async function nextFreshTotp(secret: string): Promise<string> {
-  const currentStep = Math.floor(Date.now() / 1000 / 30);
-  const targetStep = currentStep <= lastTotpStepUsed ? lastTotpStepUsed + 1 : currentStep;
+async function reserveFreshTotpStep(): Promise<number> {
+  while (true) {
+    let lockDescriptor: number;
+    try {
+      lockDescriptor = fs.openSync(TOTP_STEP_LOCK_FILE, 'wx', 0o600);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EEXIST') throw error;
 
-  // TotpCryptoHelper.AllowedTimeStepDrift is 1; wait if targetStep would be > currentStep + 1.
-  while (Math.floor(Date.now() / 1000 / 30) < targetStep - 1) {
-    const nextWindowMs = (targetStep - 1) * 30 * 1000;
-    const waitMs = Math.max(100, nextWindowMs - Date.now() + 50);
-    await new Promise(resolve => setTimeout(resolve, Math.min(waitMs, 5_000)));
+      // Recover a lock left behind if a Playwright worker was terminated unexpectedly.
+      try {
+        const lockStats = fs.statSync(TOTP_STEP_LOCK_FILE);
+        if (Date.now() - lockStats.mtimeMs > 120_000) {
+          fs.unlinkSync(TOTP_STEP_LOCK_FILE);
+        }
+      } catch {
+        // Another worker released the lock while it was being inspected.
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 25));
+      continue;
+    }
+
+    let waitMilliseconds = 0;
+    try {
+      const currentStep = Math.floor(Date.now() / 30_000);
+      let persistedStep = -1;
+      try {
+        const parsed = Number(fs.readFileSync(TOTP_STEP_STATE_FILE, 'utf8').trim());
+        if (Number.isSafeInteger(parsed) && parsed >= 0) persistedStep = parsed;
+      } catch {
+        // First use in this isolated CI job.
+      }
+
+      const targetStep = Math.max(currentStep, lastTotpStepUsed + 1, persistedStep + 1);
+      if (targetStep <= currentStep + 1) {
+        // Persist only the counter (never the secret) so worker retries cannot reuse a TOTP step.
+        fs.writeFileSync(TOTP_STEP_STATE_FILE, String(targetStep), { encoding: 'utf8', mode: 0o600 });
+        lastTotpStepUsed = targetStep;
+        return targetStep;
+      }
+
+      // The API accepts at most one time step of drift. Wait until this reserved next step is valid.
+      waitMilliseconds = Math.max(50, (targetStep - 1) * 30_000 + 100 - Date.now());
+    } finally {
+      fs.closeSync(lockDescriptor);
+      try {
+        fs.unlinkSync(TOTP_STEP_LOCK_FILE);
+      } catch {
+        // Ignore cleanup if a stale-lock recovery already removed it.
+      }
+    }
+
+    await new Promise(resolve => setTimeout(resolve, waitMilliseconds));
   }
+}
 
-  lastTotpStepUsed = targetStep;
-  return computeTotp(secret, targetStep * 30 * 1000);
+async function nextFreshTotp(secret: string): Promise<string> {
+  const step = await reserveFreshTotpStep();
+  return computeTotp(secret, step * 30_000);
 }
 
 async function loginAsMerchant(page: Page) {
   await page.goto(`/s/${STORE_SLUG}/auth`);
   await page.locator('#loginEmail').fill(MERCHANT_EMAIL);
   await page.locator('#loginPassword').fill(MERCHANT_PASSWORD);
+
+  const loginResponsePromise = page.waitForResponse(
+    response =>
+      response.url().includes(`/api/stores/${STORE_SLUG}/auth/login`) &&
+      response.request().method() === 'POST',
+    { timeout: 15_000 },
+  );
   await page.locator('form button[type="submit"]').first().click();
+  const loginResponse = await loginResponsePromise;
+  if (!loginResponse.ok()) {
+    const responseBody = await loginResponse.text();
+    const correlationId = loginResponse.headers()['x-correlation-id'] ?? 'unavailable';
+    throw new Error(
+      `Seeded merchant login failed with HTTP ${loginResponse.status()} (correlationId=${correlationId}): ${responseBody}`,
+    );
+  }
 
   const enrollInput = page.locator('#enroll-totp-0');
   const verifyInput = page.locator('#verify-totp-0');
@@ -96,60 +169,33 @@ async function loginAsMerchant(page: Page) {
   ]);
 
   if (await enrollInput.isVisible()) {
-    const manualKeyLocator = page
-      .locator('p')
-      .filter({ hasText: /^[a-z2-7]{4}(?:\s+[a-z2-7]{4})+$/i })
-      .first();
-    await manualKeyLocator.waitFor({ state: 'visible', timeout: 15_000 });
-    const manualKeyText = await manualKeyLocator.textContent();
-    const cleanedSecret = (manualKeyText ?? '').replace(/\s+/g, '').trim();
-    if (!cleanedSecret) {
-      throw new Error('Merchant MFA enrollment screen did not render a manual TOTP key.');
-    }
-    enrolledTotpSecret = cleanedSecret;
-    await enrollInput.fill(await nextFreshTotp(cleanedSecret));
-    await page.locator('form button[type="submit"]').first().click();
-
-    const ackCheckbox = page.getByRole('checkbox');
-    await ackCheckbox.waitFor({ state: 'visible', timeout: 15_000 });
-    await ackCheckbox.check();
-    await page
-      .getByRole('button', { name: /Continue to Merchant Dashboard|المتابعة إلى لوحة التاجر/i })
-      .click();
-    await page.waitForURL(dashboardOrStoreUrl, { timeout: 15_000 });
-    return;
+    throw new Error(
+      'E2E merchant fixture is not MFA-enrolled. The database seeder must enable MFA using E2E_MERCHANT_TOTP_SECRET.',
+    );
   }
 
   if (await verifyInput.isVisible()) {
-    const secret = enrolledTotpSecret ?? MERCHANT_CONFIG.totpSecret;
-    if (!secret) {
-      throw new Error(
-        'Merchant MFA challenge appeared, but no TOTP secret is available.',
-      );
-    }
+    const secret = MERCHANT_CONFIG.totpSecret;
     await expect(verifyInput).toBeEditable({ timeout: 10_000 });
     await verifyInput.fill(await nextFreshTotp(secret));
-    await page.locator('form button[type="submit"]').first().click();
 
-    try {
-      await page.waitForURL(dashboardOrStoreUrl, { timeout: 10_000 });
-    } catch {
-      // If a previous Playwright worker consumed the current 30s TOTP step, wait for the next step and retry once.
-      if (await verifyInput.isVisible()) {
-        const nextStep = Math.floor(Date.now() / 1000 / 30) + 1;
-        const waitMs = Math.max(200, nextStep * 30 * 1000 - Date.now() + 150);
-        await new Promise(resolve => setTimeout(resolve, waitMs));
-        lastTotpStepUsed = nextStep;
-        await verifyInput.fill(computeTotp(secret, nextStep * 30 * 1000));
-        await Promise.all([
-          page.waitForURL(dashboardOrStoreUrl, { timeout: 20_000 }),
-          page.locator('form button[type="submit"]').first().click(),
-        ]);
-      } else {
-        await page.waitForURL(dashboardOrStoreUrl, { timeout: 15_000 });
-      }
+    const verificationResponsePromise = page.waitForResponse(
+      response =>
+        response.url().includes('/auth/mfa/verify') &&
+        response.request().method() === 'POST',
+      { timeout: 15_000 },
+    );
+    await page.locator('form button[type="submit"]').first().click();
+    const verificationResponse = await verificationResponsePromise;
+    if (!verificationResponse.ok()) {
+      const responseBody = await verificationResponse.text();
+      throw new Error(
+        `Seeded merchant MFA verification failed with HTTP ${verificationResponse.status()}: ${responseBody}`,
+      );
     }
   }
+
+  await page.waitForURL(dashboardOrStoreUrl, { timeout: 20_000 });
 }
 
 test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery', () => {
@@ -216,18 +262,20 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
     await monitors.assertClean();
   });
 
-  test('audits public Storefront, Store Auth, and Platform Console with axe-core in RTL & LTR', async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-    const monitors = await attachRuntimeMonitors(page);
-    const publicRoutes = [`/s/${STORE_SLUG}`, `/s/${STORE_SLUG}/auth`, '/platform'] as const;
+  for (const route of [
+    { name: 'Storefront', path: `/s/${STORE_SLUG}`, requiresCatalog: true },
+    { name: 'Store Auth', path: `/s/${STORE_SLUG}/auth`, requiresCatalog: false },
+    { name: 'Platform Console', path: '/platform', requiresCatalog: false },
+  ] as const) {
+    test(`audits public ${route.name} with axe-core in RTL & LTR`, async ({ page }) => {
+      // Keep each route's two full axe scans isolated and independently rerunnable.
+      test.setTimeout(90_000);
+      const monitors = await attachRuntimeMonitors(page);
 
-    for (const routePath of publicRoutes) {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(routePath, { waitUntil: 'domcontentloaded' });
+      await page.goto(route.path, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
-      if (routePath === `/s/${STORE_SLUG}`) {
+      if (route.requiresCatalog) {
         await expect(page.locator('#rf-product-list')).toHaveAttribute('data-catalog-status', 'ready', {
           timeout: 20_000,
         });
@@ -237,26 +285,25 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
       const rtlAxe = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze();
-      expect(rtlAxe.violations, `RTL axe violations on ${routePath}`).toEqual([]);
+      expect(rtlAxe.violations, `RTL axe violations on ${route.path}`).toEqual([]);
 
       await page.locator('#btnLang').click();
       await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
       const ltrAxe = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze();
-      expect(ltrAxe.violations, `LTR axe violations on ${routePath}`).toEqual([]);
+      expect(ltrAxe.violations, `LTR axe violations on ${route.path}`).toEqual([]);
 
       await page.locator('#btnLang').click();
-
       await page.setViewportSize({ width: 360, height: 800 });
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
       );
-      expect(overflow, `Horizontal overflow on ${routePath} at 360x800`).toBeLessThanOrEqual(0);
-    }
+      expect(overflow, `Horizontal overflow on ${route.path} at 360x800`).toBeLessThanOrEqual(0);
 
-    await monitors.assertClean();
-  });
+      await monitors.assertClean();
+    });
+  }
 });
 
 
