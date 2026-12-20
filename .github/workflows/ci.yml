@@ -20,6 +20,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  backup-ops-tests:
+    name: Backup Operations Security & Integrity Tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate backup shell syntax
+        run: |
+          bash -n scripts/ops/backup-state-lib.sh
+          bash -n scripts/ops/backup-sql.sh
+          bash -n scripts/ops/retention-sql.sh
+          bash -n scripts/ops/backup-scheduler.sh
+          bash -n scripts/tests/test-backup-ops.sh
+
+      - name: Run backup operations security regression tests
+        run: bash scripts/tests/test-backup-ops.sh
+
   build-and-test:
     name: Product Host Build, Unit & Spike Tests
     runs-on: ubuntu-24.04
@@ -815,6 +835,7 @@ jobs:
       - frontend-e2e
       - windows-powershell-51-publish
       - publish-product-artifact
+      - backup-ops-tests
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -828,10 +849,11 @@ jobs:
           FRONTEND_E2E: ${{ needs['frontend-e2e'].result }}
           WINDOWS_PUBLISH: ${{ needs['windows-powershell-51-publish'].result }}
           PUBLISH_ARTIFACT: ${{ needs['publish-product-artifact'].result }}
+          BACKUP_OPS: ${{ needs.backup-ops-tests.result }}
         run: |
           set -euo pipefail
           failed=0
-          for name in BUILD_AND_TEST SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT; do
+          for name in BUILD_AND_TEST SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT BACKUP_OPS; do
             result="${!name}"
             printf '%s: %s\n' "$name" "$result"
             if [[ "$result" != "success" ]]; then
