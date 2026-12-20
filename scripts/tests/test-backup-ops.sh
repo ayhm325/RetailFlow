@@ -217,6 +217,31 @@ printf 'LAST_FULL_EPOCH=0\nprobe=$(touch "%s")\n' "${STATE_MARKER}" > "${SEC_BAC
 "${OPS_DIR}/backup-sql.sh" RETRY_OFFSITE >/dev/null 2>&1
 assert_eq "0" "$([[ -e "${STATE_MARKER}" ]] && echo 1 || echo 0)" "Test 5c: schedule state data is never executed"
 
+# Test 5d: corrupt manifest metadata blocks new FULL/DIFF backups before sqlcmd runs.
+cat > "${SEC_BACKUP_DIR}/manifest/malicious.manifest" <<EOF
+backup_id=malicious
+database=RetailFlowTest
+backup_type=FULL
+file_path=${SEC_BACKUP_DIR}/full/nonexistent.bak
+sha256=0000000000000000000000000000000000000000000000000000000000000000
+local_verified=true
+offsite_status=pending
+retry_count=0
+next_retry_epoch=0
+EOF
+printf 'probe=$(touch "%s")\\n' "${MANIFEST_MARKER}" >> "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+export REQUIRE_BACKUP_ENCRYPTION="false"
+BACKUP_CALLS_BEFORE="$(grep -c "BACKUP DATABASE" "${MOCK_LOG}" || true)"
+set +e
+"${OPS_DIR}/backup-sql.sh" FULL >/dev/null 2>&1
+INVALID_MANIFEST_BACKUP_RC=$?
+set -e
+BACKUP_CALLS_AFTER="$(grep -c "BACKUP DATABASE" "${MOCK_LOG}" || true)"
+assert_eq "6" "${INVALID_MANIFEST_BACKUP_RC}" "Test 5d: invalid manifest blocks FULL backup with fail-closed exit"
+assert_eq "${BACKUP_CALLS_BEFORE}" "${BACKUP_CALLS_AFTER}" "Test 5e: invalid manifest prevents any new SQL backup command"
+assert_eq "0" "$(grep -E '^retailflow_backup_manifest_validation_status\\{database=' "${SEC_BACKUP_DIR}/metrics/backup_full.prom" | awk '{print $2}' || true)" "Test 5f: invalid manifest state is exposed in backup metrics"
+rm -f "${SEC_BACKUP_DIR}/manifest/malicious.manifest"
+
 # Test 6: Retention refuses a manifest path outside BACKUP_DIR before deleting anything.
 SEC_RET_DIR="${TMP_ROOT}/security-retention"
 OUTSIDE_FILE="${TMP_ROOT}/must-not-delete.txt"

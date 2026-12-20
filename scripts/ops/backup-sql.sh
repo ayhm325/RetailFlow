@@ -54,6 +54,7 @@ source "${SCRIPT_DIR}/backup-state-lib.sh"
 JOB_SUCCEEDED=0
 LAST_SIZE_BYTES=0
 OFFSITE_LAST_STATUS=1
+BACKUP_MANIFESTS_VALID=1
 LOCK_ACQUIRED=0
 
 atomic_write() {
@@ -66,13 +67,32 @@ atomic_write() {
 
 count_pending_offsite() {
   local count=0
-  local m
+  local m status backup_type local_verified
+  BACKUP_MANIFESTS_VALID=1
+
   for m in "${MANIFEST_DIR}"/*.manifest; do
-    [[ -f "${m}" && ! -L "${m}" ]] || continue
-    if rf_load_backup_manifest "${m}" && [[ "${RF_BACKUP_RECORD[offsite_status]:-}" == "pending" ]]; then
+    [[ -e "${m}" || -L "${m}" ]] || continue
+    if [[ -L "${m}" || ! -f "${m}" ]] || ! rf_load_backup_manifest "${m}"; then
+      BACKUP_MANIFESTS_VALID=0
+      continue
+    fi
+
+    status="${RF_BACKUP_RECORD[offsite_status]:-}"
+    backup_type="${RF_BACKUP_RECORD[backup_type]:-}"
+    local_verified="${RF_BACKUP_RECORD[local_verified]:-}"
+
+    if [[ ( "$status" != "pending" && "$status" != "verified" && "$status" != "not_required" ) ||
+          ( "$backup_type" != "FULL" && "$backup_type" != "DIFF" && "$backup_type" != "LOG" ) ||
+          "$local_verified" != "true" ]]; then
+      BACKUP_MANIFESTS_VALID=0
+      continue
+    fi
+
+    if [[ "$status" == "pending" ]]; then
       count=$((count + 1))
     fi
   done
+
   echo "${count}"
 }
 
@@ -82,8 +102,9 @@ write_metrics() {
   local duration=$((end_epoch - START_EPOCH))
   local mode_lower
   mode_lower="$(echo "${MODE}" | tr '[:upper:]' '[:lower:]')"
-  local pending_count
+  local pending_count manifest_validation_status
   pending_count="$(count_pending_offsite)"
+  manifest_validation_status="$BACKUP_MANIFESTS_VALID"
 
   local state_file="${STATE_DIR}/schedule_state.env"
   local last_full=0 last_diff=0 last_log=0 last_offsite=0
@@ -133,7 +154,10 @@ retailflow_backup_offsite_upload_status{database=\"${SQL_DB}\"} ${OFFSITE_LAST_S
 retailflow_backup_offsite_last_success_timestamp_seconds{database=\"${SQL_DB}\"} ${last_offsite}
 # HELP retailflow_backup_pending_offsite_count Count of locally verified backups pending offsite upload
 # TYPE retailflow_backup_pending_offsite_count gauge
-retailflow_backup_pending_offsite_count{database=\"${SQL_DB}\"} ${pending_count}"
+retailflow_backup_pending_offsite_count{database=\"${SQL_DB}\"} ${pending_count}
+# HELP retailflow_backup_manifest_validation_status 1 if all backup manifests are structurally valid, 0 otherwise
+# TYPE retailflow_backup_manifest_validation_status gauge
+retailflow_backup_manifest_validation_status{database=\"${SQL_DB}\"} ${manifest_validation_status}"
 
   atomic_write "${METRICS_DIR}/backup_${mode_lower}.prom" "${metrics_payload}"
 }
@@ -294,6 +318,10 @@ fi
 
 # Disk safety gate for FULL/DIFF when pending offsite uploads accumulate (never block LOG chain)
 PENDING_NOW="$(count_pending_offsite)"
+if [[ "${MODE}" != "LOG" && "${BACKUP_MANIFESTS_VALID}" -ne 1 ]]; then
+  echo "ERROR: Backup manifest validation failed; refusing new ${MODE} backup." >&2
+  exit 6
+fi
 if [[ "${MODE}" != "LOG" ]] && (( PENDING_NOW >= MAX_PENDING_OFFSITE )); then
   echo "ERROR: Pending offsite uploads (${PENDING_NOW}) reached safety threshold (${MAX_PENDING_OFFSITE}); refusing new ${MODE} backup." >&2
   exit 5
