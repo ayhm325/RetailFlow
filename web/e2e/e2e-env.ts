@@ -94,7 +94,7 @@ export function getMerchantE2EConfig(
     email: requireEnvVar('E2E_MERCHANT_EMAIL', env),
     password: requireEnvVar('E2E_MERCHANT_PASSWORD', env),
     storeBSlug: requireEnvVar('E2E_STORE_B_SLUG', env),
-    totpSecret: env.E2E_MERCHANT_TOTP_SECRET?.trim() || null,
+    totpSecret: requireEnvVar('E2E_MERCHANT_TOTP_SECRET', env),
   };
 }
 

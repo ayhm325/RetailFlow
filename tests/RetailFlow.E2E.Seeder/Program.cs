@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using System.Security.Cryptography.X509Certificates;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Fulfillment;
 using RetailFlow.Domain.Identity;
@@ -29,6 +30,25 @@ var customerEmail = RequireEnv("E2E_CUSTOMER_EMAIL");
 var customerPassword = RequireEnv("E2E_CUSTOMER_PASSWORD");
 var merchantEmail = RequireEnv("E2E_MERCHANT_EMAIL");
 var merchantPassword = RequireEnv("E2E_MERCHANT_PASSWORD");
+var merchantTotpSecret = ValidateTotpSecret(RequireEnv("E2E_MERCHANT_TOTP_SECRET"));
+
+var dataProtectionCertificatePath = RequireEnv("DataProtection__CertificatePath");
+var dataProtectionCertificatePassword = RequireEnv("DataProtection__CertificatePassword");
+using var dataProtectionCertificate = X509CertificateLoader.LoadPkcs12FromFile(
+    dataProtectionCertificatePath,
+    dataProtectionCertificatePassword,
+    X509KeyStorageFlags.EphemeralKeySet);
+if (!dataProtectionCertificate.HasPrivateKey)
+{
+    throw new InvalidOperationException("The E2E Data Protection certificate must contain its private key.");
+}
+
+var certificateNotBefore = new DateTimeOffset(dataProtectionCertificate.NotBefore.ToUniversalTime(), TimeSpan.Zero);
+var certificateNotAfter = new DateTimeOffset(dataProtectionCertificate.NotAfter.ToUniversalTime(), TimeSpan.Zero);
+if (DateTimeOffset.UtcNow < certificateNotBefore || DateTimeOffset.UtcNow > certificateNotAfter)
+{
+    throw new InvalidOperationException("The E2E Data Protection certificate is outside its validity window.");
+}
 
 var config = new ConfigurationBuilder()
     .AddInMemoryCollection(new Dictionary<string, string?>
@@ -46,7 +66,8 @@ services.AddLogging();
 services.AddSingleton<IConfiguration>(config);
 services.AddDataProtection()
     .SetApplicationName("RetailFlow")
-    .PersistKeysToDbContext<RetailFlowDbContext>();
+    .PersistKeysToDbContext<RetailFlowDbContext>()
+    .ProtectKeysWithCertificate(dataProtectionCertificate);
 services.AddRetailFlowInfrastructure(config, isDevelopment: true);
 
 await using var provider = services.BuildServiceProvider();
@@ -115,13 +136,15 @@ await EnsureStoreUserAsync(
     "E2E Customer",
     IdentityRoleNames.Customer);
 
-await EnsureStoreUserAsync(
+var merchantUser = await EnsureStoreUserAsync(
     userManager,
     storeA.Id,
     merchantEmail,
     merchantPassword,
     "E2E Merchant",
     IdentityRoleNames.MerchantOwner);
+
+await ConfigureMerchantMfaAsync(userManager, db, merchantUser, merchantTotpSecret);
 
 Console.WriteLine($"E2E seed completed for stores '{storeSlug}' and '{storeBSlug}'.");
 return 0;
@@ -156,7 +179,7 @@ static async Task EnsureRoleAsync(
     }
 }
 
-static async Task EnsureStoreUserAsync(
+static async Task<RetailFlowIdentityUser> EnsureStoreUserAsync(
     UserManager<RetailFlowIdentityUser> userManager,
     Guid storeId,
     string email,
@@ -175,7 +198,9 @@ static async Task EnsureStoreUserAsync(
             Email = email,
             EmailConfirmed = true,
             DisplayName = displayName,
-            IsActive = true
+            IsActive = true,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
         };
 
         var createResult = await userManager.CreateAsync(user, password);
@@ -183,13 +208,95 @@ static async Task EnsureStoreUserAsync(
         {
             throw new InvalidOperationException($"Failed to create {roleName} user: {string.Join(", ", createResult.Errors.Select(e => e.Description))}");
         }
+    }
+    else if (user.StoreId != storeId)
+    {
+        throw new InvalidOperationException($"E2E user '{email}' exists outside the expected store scope.");
+    }
 
+    if (!await userManager.IsInRoleAsync(user, roleName))
+    {
         var roleResult = await userManager.AddToRoleAsync(user, roleName);
         if (!roleResult.Succeeded)
         {
             throw new InvalidOperationException($"Failed to assign {roleName} role: {string.Join(", ", roleResult.Errors.Select(e => e.Description))}");
         }
     }
+
+    return user;
+}
+
+static async Task ConfigureMerchantMfaAsync(
+    UserManager<RetailFlowIdentityUser> userManager,
+    RetailFlowDbContext db,
+    RetailFlowIdentityUser merchant,
+    string totpSecret)
+{
+    // Set the secret through Identity so ScopedUserStore protects it at rest.
+    var tokenResult = await userManager.SetAuthenticationTokenAsync(
+        merchant,
+        "[AspNetUserStore]",
+        "AuthenticatorKey",
+        totpSecret);
+    if (!tokenResult.Succeeded)
+    {
+        throw new InvalidOperationException(
+            $"Failed to persist E2E merchant authenticator key: {string.Join(", ", tokenResult.Errors.Select(e => e.Description))}");
+    }
+
+    var enableResult = await userManager.SetTwoFactorEnabledAsync(merchant, true);
+    if (!enableResult.Succeeded)
+    {
+        throw new InvalidOperationException(
+            $"Failed to enable E2E merchant MFA: {string.Join(", ", enableResult.Errors.Select(e => e.Description))}");
+    }
+
+    merchant.IsActive = true;
+    merchant.EmailConfirmed = true;
+    merchant.MfaEnrollmentStatus = MfaEnrollmentStatus.Enabled;
+    merchant.MfaPendingExpiresAtUtc = null;
+    merchant.ProtectedPendingAuthenticatorKey = null;
+    merchant.AccessFailedCount = 0;
+    merchant.LockoutEnd = null;
+    merchant.MfaFailedAttempts = 0;
+    merchant.MfaLockoutEndUtc = null;
+    merchant.LastUsedTotpTimeStep = null;
+
+    var updateResult = await userManager.UpdateAsync(merchant);
+    if (!updateResult.Succeeded)
+    {
+        throw new InvalidOperationException(
+            $"Failed to persist E2E merchant MFA state: {string.Join(", ", updateResult.Errors.Select(e => e.Description))}");
+    }
+
+    // Verify the protected Identity token can be read back by AuthService's API.
+    var roundTrippedSecret = await userManager.GetAuthenticatorKeyAsync(merchant);
+    if (!string.Equals(roundTrippedSecret, totpSecret, StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException("E2E merchant authenticator key failed the Identity store round-trip check.");
+    }
+
+    await userManager.UpdateSecurityStampAsync(merchant);
+
+    // A previous failed attempt must not leave a pre-authentication challenge in a reused E2E database.
+    await db.MfaChallenges
+        .Where(challenge => challenge.UserId == merchant.Id)
+        .ExecuteDeleteAsync();
+
+    await db.SessionTickets.Where(ticket => ticket.UserId == merchant.Id).ExecuteDeleteAsync();
+}
+
+static string ValidateTotpSecret(string secret)
+{
+    var normalized = secret.Trim().Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+    const string base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    if (normalized.Length != 32 || normalized.Any(character => !base32Alphabet.Contains(character)))
+    {
+        throw new InvalidOperationException(
+            "E2E_MERCHANT_TOTP_SECRET must be a canonical 32-character Base32 value (20 secret bytes).");
+    }
+
+    return normalized;
 }
 
 static void RunSelfTests()
@@ -212,7 +319,14 @@ static void RunSelfTests()
         throw new Exception("Expected valid RetailFlowTest_ connection string.");
     }
 
-    Console.WriteLine("E2EDatabaseGuard self-tests passed (7/7).");
+    AssertThrows(() => ValidateTotpSecret("invalid-secret"), "invalid E2E TOTP secret");
+    var validTotpSecret = new string('A', 32);
+    if (ValidateTotpSecret(validTotpSecret) != validTotpSecret)
+    {
+        throw new Exception("Expected canonical Base32 E2E TOTP secret.");
+    }
+
+    Console.WriteLine("E2E seeder self-tests passed (9/9).");
 }
 
 static void AssertThrows(Action action, string label)

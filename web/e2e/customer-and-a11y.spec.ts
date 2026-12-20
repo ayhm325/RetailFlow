@@ -240,9 +240,14 @@ test.describe('Customer Journey, Language Persistence & Authenticated Accessibil
     // 3. Cart & COD Checkout
     await page.getByRole('link', { name: /السلة|Cart/i }).click();
     await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/cart$`));
-    await page.getByRole('button', { name: /الانتقال لإتمام الطلب|Proceed to Checkout/i }).click();
+    await expect(page.getByText('Cedar Craft Mug', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    const proceedToCheckout = page.getByRole('button', { name: /الانتقال لإتمام الطلب|Proceed to Checkout/i });
+    await expect(proceedToCheckout).toBeEnabled({ timeout: 20_000 });
+    await proceedToCheckout.click();
     await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/checkout$`));
-    await expect(page.locator('#checkoutAddress')).toBeVisible();
+    // Checkout rehydrates the authenticated cart and delivery zones after the route transition.
+    // Wait for the async cart + zones load rather than using Playwright's 5s default.
+    await expect(page.locator('#checkoutAddress')).toBeVisible({ timeout: 20_000 });
     await assertNoHorizontalOverflow(page, 'cart-checkout-desktop-ar');
 
     const zoneTrigger = page.locator('#checkoutZone');
