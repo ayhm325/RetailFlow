@@ -155,11 +155,10 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
                 {
                     await tx.RollbackAsync(cancellationToken);
                     _logger.LogWarning(
-                        "Audit: EmailCooldownLockFailed Purpose={Purpose} UserId={UserId} ReasonCode={ReasonCode} TraceId={TraceId}",
-                        purpose,
-                        userId,
+                        "Audit: EmailCooldownLockFailed ReasonCode={ReasonCode} TraceId={TraceId}",
                         $"AppLockResult_{lockResult}",
-                        traceId);
+                        traceId
+                    );
                     return EmailCooldownReservationOutcome.InfrastructureFailure;
                 }
             }
@@ -180,11 +179,10 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
             {
                 await tx.RollbackAsync(cancellationToken);
                 _logger.LogInformation(
-                    "Audit: EmailCooldownRejected Purpose={Purpose} Scope={Scope} UserId={UserId} ReasonCode=AccountCooldownActive TraceId={TraceId}",
-                    purpose,
+                    "Audit: EmailCooldownRejected Scope={Scope} ReasonCode=AccountCooldownActive TraceId={TraceId}",
                     EmailCooldownScope.Account,
-                    userId,
-                    traceId);
+                    traceId
+                );
                 return EmailCooldownReservationOutcome.RejectedByAccountCooldown;
             }
 
@@ -202,11 +200,10 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
             {
                 await tx.RollbackAsync(cancellationToken);
                 _logger.LogInformation(
-                    "Audit: EmailCooldownRejected Purpose={Purpose} Scope={Scope} UserId={UserId} ReasonCode=RecipientCooldownActive TraceId={TraceId}",
-                    purpose,
+                    "Audit: EmailCooldownRejected Scope={Scope} ReasonCode=RecipientCooldownActive TraceId={TraceId}",
                     EmailCooldownScope.Recipient,
-                    userId,
-                    traceId);
+                    traceId
+                );
                 return EmailCooldownReservationOutcome.RejectedByRecipientCooldown;
             }
 
@@ -226,10 +223,9 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
 
             await tx.CommitAsync(cancellationToken);
             _logger.LogInformation(
-                "Audit: EmailCooldownReserved Purpose={Purpose} UserId={UserId} TraceId={TraceId}",
-                purpose,
-                userId,
-                traceId);
+                "Audit: EmailCooldownReserved TraceId={TraceId}",
+                traceId
+            );
             return EmailCooldownReservationOutcome.Reserved;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -240,24 +236,22 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
         {
             var sqlErrorNumber = ExtractSqlErrorNumber(ex);
             _logger.LogWarning(
-                "Audit: EmailCooldownPersistenceFailed Purpose={Purpose} UserId={UserId} ReasonCode=DuplicateKeyRace SqlErrorNumber={SqlErrorNumber} ExceptionType={ExceptionType} TraceId={TraceId}",
-                purpose,
-                userId,
+                "Audit: EmailCooldownPersistenceFailed ReasonCode=DuplicateKeyRace SqlErrorNumber={SqlErrorNumber} ExceptionType={ExceptionType} TraceId={TraceId}",
                 sqlErrorNumber,
                 ex.GetType().Name,
-                traceId);
+                traceId
+            );
             return EmailCooldownReservationOutcome.InfrastructureFailure;
         }
         catch (Exception ex)
         {
             var sqlErrorNumber = ExtractSqlErrorNumber(ex);
             _logger.LogError(
-                "Audit: EmailCooldownPersistenceFailed Purpose={Purpose} UserId={UserId} ReasonCode=UnexpectedDatabaseError SqlErrorNumber={SqlErrorNumber} ExceptionType={ExceptionType} TraceId={TraceId}",
-                purpose,
-                userId,
+                "Audit: EmailCooldownPersistenceFailed ReasonCode=UnexpectedDatabaseError SqlErrorNumber={SqlErrorNumber} ExceptionType={ExceptionType} TraceId={TraceId}",
                 sqlErrorNumber,
                 ex.GetType().Name,
-                traceId);
+                traceId
+            );
             return EmailCooldownReservationOutcome.InfrastructureFailure;
         }
     }

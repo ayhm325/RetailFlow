@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ImageOff, Package } from 'lucide-react';
 import { cn } from 'cn';
+import { getSafeImageUrl } from '@/lib/url-safety';
 
 interface ProductImageProps {
   src: string | null | undefined;
@@ -30,7 +31,7 @@ export function ProductImage({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
 
-  const trimmed = src?.trim() || null;
+  const trimmed = getSafeImageUrl(src);
   const hasError = Boolean(trimmed && failedSrc === trimmed);
   const isLoaded = Boolean(trimmed && loadedSrc === trimmed);
 
