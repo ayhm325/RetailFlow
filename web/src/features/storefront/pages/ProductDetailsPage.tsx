@@ -63,6 +63,7 @@ function toProductSummary(detail: CatalogProductDetailsDto): CatalogProductSumma
     currencyCode: detail.currencyCode,
     primaryImageUrl: firstImage?.imageUrl ?? null,
     isAvailable: detail.isAvailable,
+    hasVariants: detail.hasVariants,
     brandName: detail.brandName,
     brandSlug: detail.brandSlug,
     regularPrice: detail.regularPrice,

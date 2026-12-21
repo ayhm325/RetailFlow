@@ -959,6 +959,24 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         return EncodeRowVersion(inventory.RowVersion);
     }
 
+    private async Task<bool> HasVariantReferencesAsync(
+        Guid storeId,
+        IReadOnlyCollection<Guid> variantIds,
+        CancellationToken cancellationToken)
+    {
+        if (variantIds.Count == 0)
+        {
+            return false;
+        }
+
+        return await _dbContext.OrderItems.AnyAsync(oi => oi.StoreId == storeId && oi.VariantId != null && variantIds.Contains(oi.VariantId.Value), cancellationToken) ||
+               await _dbContext.CartItems.AnyAsync(ci => ci.StoreId == storeId && ci.VariantId != null && variantIds.Contains(ci.VariantId.Value), cancellationToken) ||
+               await _dbContext.InventoryAdjustments.AnyAsync(ia => ia.StoreId == storeId && ia.VariantId != null && variantIds.Contains(ia.VariantId.Value), cancellationToken) ||
+               await _dbContext.CustomerReturnItems.AnyAsync(ri => ri.StoreId == storeId && ((ri.VariantId != null && variantIds.Contains(ri.VariantId.Value)) || (ri.RestockedVariantId != null && variantIds.Contains(ri.RestockedVariantId.Value))), cancellationToken) ||
+               await _dbContext.StockCountLines.AnyAsync(sl => sl.StoreId == storeId && sl.VariantId != null && variantIds.Contains(sl.VariantId.Value), cancellationToken) ||
+               await _dbContext.CartAddOperations.AnyAsync(op => op.StoreId == storeId && op.VariantId != null && variantIds.Contains(op.VariantId.Value), cancellationToken);
+    }
+
     public async Task<MerchantProductDto?> SaveProductVariantsAsync(
         Guid storeId,
         Guid productId,
@@ -1008,10 +1026,8 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                     throw new StoreOperationException("Cannot disable variants while any variant has active reservations.", isConflict: true);
                 }
 
-                var hasReferences = existingVariantIds.Count > 0 && (
-                    await _dbContext.OrderItems.AnyAsync(oi => oi.StoreId == storeId && oi.VariantId != null && existingVariantIds.Contains(oi.VariantId.Value), cancellationToken) ||
-                    await _dbContext.CartItems.AnyAsync(ci => ci.StoreId == storeId && ci.VariantId != null && existingVariantIds.Contains(ci.VariantId.Value), cancellationToken) ||
-                    await _dbContext.InventoryAdjustments.AnyAsync(ia => ia.StoreId == storeId && ia.VariantId != null && existingVariantIds.Contains(ia.VariantId.Value), cancellationToken));
+                var hasReferences = existingVariantIds.Count > 0 &&
+                    await HasVariantReferencesAsync(storeId, existingVariantIds, cancellationToken);
 
                 if (hasReferences)
                 {
@@ -1095,7 +1111,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
         }
 
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
-        var seenSkus = new HashSet<string>(StringComparer.Ordinal);
+        var seenSkus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var preparedVariants = new List<(SaveProductVariantInput Input, string CombinationKey, string OptionSummary, string? NormalizedSku)>(command.Variants.Count);
 
         foreach (var v in command.Variants)
@@ -1184,9 +1200,7 @@ public sealed class MerchantCatalogService : IMerchantCatalogService
                 throw new StoreOperationException("Cannot delete a variant that has active inventory reservations. Deactivate it instead.", isConflict: true);
             }
 
-            var referenced = await _dbContext.OrderItems.AnyAsync(oi => oi.StoreId == storeId && oi.VariantId != null && removeIds.Contains(oi.VariantId.Value), cancellationToken) ||
-                             await _dbContext.CartItems.AnyAsync(ci => ci.StoreId == storeId && ci.VariantId != null && removeIds.Contains(ci.VariantId.Value), cancellationToken) ||
-                             await _dbContext.InventoryAdjustments.AnyAsync(ia => ia.StoreId == storeId && ia.VariantId != null && removeIds.Contains(ia.VariantId.Value), cancellationToken);
+            var referenced = await HasVariantReferencesAsync(storeId, removeIds, cancellationToken);
 
             if (referenced)
             {
