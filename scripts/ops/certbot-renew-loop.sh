@@ -5,6 +5,16 @@ set -eu
 # Nginx detects certificate updates via its internal SHA-256 watcher and reloads safely.
 
 INTERVAL_SECONDS="${CERTBOT_RENEW_INTERVAL_SECONDS:-43200}"
+case "$INTERVAL_SECONDS" in
+    ''|*[!0-9]*|0*)
+        echo "ERROR: CERTBOT_RENEW_INTERVAL_SECONDS must be a positive integer >= 60." >&2
+        exit 1
+        ;;
+esac
+if [ "$INTERVAL_SECONDS" -lt 60 ]; then
+    echo "ERROR: CERTBOT_RENEW_INTERVAL_SECONDS must be a positive integer >= 60." >&2
+    exit 1
+fi
 STATUS_DIR="/var/lib/letsencrypt/status"
 STATUS_FILE="${STATUS_DIR}/renewal-status.env"
 mkdir -p "$STATUS_DIR"

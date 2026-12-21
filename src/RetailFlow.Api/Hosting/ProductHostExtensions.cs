@@ -612,7 +612,18 @@ public static class ProductHostExtensions
             await next();
         });
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = static ctx =>
+            {
+                // Vite emits content-hashed filenames under /assets/*; cache aggressively and safely.
+                // index.html is served via ServeSpaIndexHtmlAsync with Cache-Control: no-store.
+                if (ctx.Context.Request.Path.StartsWithSegments("/assets", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                }
+            },
+        });
 
         return app;
     }

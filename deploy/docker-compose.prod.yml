@@ -59,7 +59,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: retailflow-api:prod
+    image: retailflow-api:${IMAGE_TAG:-prod}
     restart: unless-stopped
     depends_on:
       sqlserver:
@@ -94,6 +94,7 @@ services:
       - "8080"
     volumes:
       - ./certs:/certs:ro
+      - ./certs/sql:/etc/retailflow-sql-ca:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -112,7 +113,7 @@ services:
       retailflow-net: {}
 
   sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04
     platform: linux/amd64
     restart: unless-stopped
     environment:
@@ -122,6 +123,8 @@ services:
     volumes:
       - sql-data:/var/opt/mssql
       - sql-backups:/var/opt/mssql/backup
+      - ./sql/mssql.conf:/var/opt/mssql/mssql.conf:ro
+      - ./certs/sql:/var/opt/mssql/sslcert:ro
     healthcheck:
       test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -No -Q \"SELECT 1\" || exit 1"]
       interval: 15s
@@ -131,7 +134,7 @@ services:
       - retailflow-net
 
   sql-backup:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04
     platform: linux/amd64
     restart: unless-stopped
     depends_on:
@@ -158,6 +161,7 @@ services:
     volumes:
       - ../scripts/ops:/scripts/ops:ro
       - sql-backups:/var/opt/mssql/backup
+      - ./certs/sql:/etc/retailflow-sql-ca:ro
     networks:
       - retailflow-net
       - edge-net

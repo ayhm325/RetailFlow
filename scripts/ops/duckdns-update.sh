@@ -11,8 +11,15 @@ if [[ -n "$ENV_FILE" ]]; then
         echo "ERROR: DUCKDNS_ENV_FILE not found: ${ENV_FILE}" >&2
         exit 1
     fi
-    while IFS='=' read -r key value; do
+    while IFS='=' read -r key value || [[ -n "$key" ]]; do
+        key="${key%$'\r'}"
+        value="${value%$'\r'}"
         [[ -z "$key" || "$key" == \#* ]] && continue
+        if [[ "$value" == \"*\" && "$value" == *\" && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        elif [[ "$value" == \'*\' && "$value" == *\' && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        fi
         case "$key" in
             DUCKDNS_SUBDOMAIN) [[ -z "${DUCKDNS_SUBDOMAIN:-}" ]] && DUCKDNS_SUBDOMAIN="$value" ;;
             DUCKDNS_TOKEN) [[ -z "${DUCKDNS_TOKEN:-}" ]] && DUCKDNS_TOKEN="$value" ;;
@@ -38,10 +45,24 @@ if [[ ! "$subdomain" =~ ^[A-Za-z0-9-]+$ ]]; then
     exit 1
 fi
 
-ip_param="${DUCKDNS_IP:-}"
-if [[ -n "$ip_param" && ! "$ip_param" =~ ^[0-9.]+$ ]]; then
-    echo "ERROR: Invalid IPv4 format for DUCKDNS_IP." >&2
+if [[ ! "$DUCKDNS_TOKEN" =~ ^[A-Za-z0-9-]+$ ]]; then
+    echo "ERROR: Invalid DUCKDNS_TOKEN format." >&2
     exit 1
+fi
+
+ip_param="${DUCKDNS_IP:-}"
+if [[ -n "$ip_param" ]]; then
+    if [[ ! "$ip_param" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+        echo "ERROR: Invalid IPv4 format for DUCKDNS_IP." >&2
+        exit 1
+    fi
+    IFS='.' read -r o1 o2 o3 o4 <<< "$ip_param"
+    for octet in "$o1" "$o2" "$o3" "$o4"; do
+        if (( 10#$octet > 255 )); then
+            echo "ERROR: Invalid IPv4 format for DUCKDNS_IP." >&2
+            exit 1
+        fi
+    done
 fi
 
 # Send URL through curl stdin config to prevent token exposure in /proc/<pid>/cmdline.

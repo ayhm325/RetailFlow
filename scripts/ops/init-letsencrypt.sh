@@ -30,8 +30,15 @@ done
 
 if [[ -f "$ENV_FILE" ]]; then
     # Read only PUBLIC_HOSTNAME and CERTBOT_EMAIL without executing arbitrary shell code.
-    while IFS='=' read -r key value; do
+    while IFS='=' read -r key value || [[ -n "$key" ]]; do
+        key="${key%$'\r'}"
+        value="${value%$'\r'}"
         [[ -z "$key" || "$key" == \#* ]] && continue
+        if [[ "$value" == \"*\" && "$value" == *\" && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        elif [[ "$value" == \'*\' && "$value" == *\' && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        fi
         case "$key" in
             PUBLIC_HOSTNAME) [[ -z "${PUBLIC_HOSTNAME:-}" ]] && PUBLIC_HOSTNAME="$value" ;;
             CERTBOT_EMAIL) [[ -z "${CERTBOT_EMAIL:-}" ]] && CERTBOT_EMAIL="$value" ;;
@@ -49,13 +56,13 @@ if [[ -z "${CERTBOT_EMAIL:-}" ]]; then
     exit 1
 fi
 
-if [[ ! "$PUBLIC_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+if [[ ! "$PUBLIC_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ || "$PUBLIC_HOSTNAME" == *..* ]]; then
     echo "ERROR: Invalid PUBLIC_HOSTNAME format: ${PUBLIC_HOSTNAME}" >&2
     exit 1
 fi
 
 echo "INFO: Ensuring Nginx is running for ACME HTTP-01 challenge on port 80..."
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d nginx
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps nginx
 
 CERTBOT_ARGS=(
     certonly

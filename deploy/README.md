@@ -19,8 +19,8 @@
    - **`retailflow_app` (`SQL_RUNTIME_USER` / `SQL_RUNTIME_PASSWORD`)**: Runtime identity used by `retailflow-api` (`SELECT, INSERT, UPDATE, DELETE` on `dbo` only; DDL explicitly denied). Never use `sa` in `RETAILFLOW_CONNECTION`.
    - **`retailflow_migrator`**: Out-of-band migration identity (`db_ddladmin` + `db_datareader` + `db_datawriter`), used only during deployment and never passed to `retailflow-api`.
    - **`retailflow_backup`**: Backup operator identity (`db_backupoperator`).
-3. Place `tls.pfx` and `dataprotection.pfx` in `deploy/certs/` with restricted host permissions (`0400`). If SQL Server uses a private/internal CA certificate (`TrustServerCertificate=False`), also mount the CA certificate and set `SSL_CERT_FILE` on `retailflow-api` so `.NET`/OpenSSL trusts the SQL TLS chain.
-4. On a fresh empty database with no `PlatformAdmin`, provide `PlatformAdmin__SeedEmail` and `PlatformAdmin__SeedPassword` out-of-band for initial bootstrap, then remove them after enrollment.
+3. Place `dataprotection.pfx` in `deploy/certs/` with restricted host permissions (`0400`). No `tls.pfx` is required for `retailflow-api` when running behind `nginx` (`ASPNETCORE_URLS=http://+:8080`, `HttpsRedirection__Enabled=false`; the standalone `Dockerfile` default remains `https://+:8443`). If SQL Server uses a private/internal CA certificate (`TrustServerCertificate=False`), also mount the CA certificate and set `SSL_CERT_FILE` on `retailflow-api` so `.NET`/OpenSSL trusts the SQL TLS chain.
+4. On a fresh empty database with no `PlatformAdmin`, provide `PlatformBootstrap__AdminEmail`, `PlatformBootstrap__AdminPassword`, and optionally `PlatformBootstrap__RequireAdminInProduction=true` out-of-band for initial bootstrap, then remove them after enrollment.
 5. Apply EF Core migrations using **`retailflow_migrator`** before starting traffic:
    `dotnet ef database update --project src/RetailFlow.Infrastructure --startup-project src/RetailFlow.Api --connection "Server=...;Database=RetailFlowProduct;User Id=retailflow_migrator;Password=...;Encrypt=True;TrustServerCertificate=False"`
 6. Verify `/health/live` and `/health/ready` return `200 OK`.
@@ -35,3 +35,27 @@
    - **Off-site & Encryption Gates:** Set `BACKUP_OFFSITE_COMMAND` + `REQUIRE_OFFSITE_BACKUP=true` and `BACKUP_CERT_NAME` + `REQUIRE_BACKUP_ENCRYPTION=true` in production `.env`; missing or failing off-site upload fails the backup job (`exit != 0`) and records `retailflow_backup_job_status = 0`.
 2. **DataProtection Certificate Backup:** Store `dataprotection.pfx`, all `PreviousCertificates`, and their passphrases in an offline HSM/Key Vault (required to decrypt persisted `DataProtectionKeys` and `SqlSessionTicketStore` sessions after restore).
 3. **Automated Isolated Restore Drill:** Run `scripts/ops/Invoke-SqlRestoreDrill.ps1` against a non-production SQL Server instance to verify the `FULL -> DIFF -> LOG` restore chain, schema (`__EFMigrationsHistory`), and data integrity, or manually execute `RESTORE VERIFYONLY` + `RESTORE DATABASE ... WITH NORECOVERY/RECOVERY` and boot `retailflow-api` with `dataprotection.pfx` to verify `/health/ready` and session decryption.
+4. **SQL Server TLS Provisioning (`P3-01`):** Place `mssql.pem` (full chain/server cert with SAN matching `sqlserver`) and `mssql.key` under `deploy/certs/sql/` owned by UID `10001` (`chmod 400`/`600`). `deploy/sql/mssql.conf` enforces `tlsprotocols = 1.2` and `forceencryption = 1`. If signed by a private CA, also place a combined CA bundle (system CAs + SQL CA) and set `SSL_CERT_FILE` on `retailflow-api` and `sql-backup` so both SQL TLS and outbound HTTPS (Brevo, Redis, SIEM) continue validating cleanly.
+5. **Backup Encryption & Off-site Upload (`P3-02`):** Run `deploy/sql/init-backup-encryption.sql` once as `sa` to create the `master` Database Master Key and `BACKUP_CERT_NAME` certificate, immediately back up `.cer` + `.pvk` to an offline HSM/Key Vault, and remove temporary copies from `/var/opt/mssql/backup`. Configure `BACKUP_OFFSITE_COMMAND` to upload backups/manifests atomically to immutable object storage (e.g., `aws s3 cp`, `azcopy copy`, or `rclone copy`) and keep `REQUIRE_OFFSITE_BACKUP=true` and `REQUIRE_BACKUP_ENCRYPTION=true`.
+
+## 4. Rollback Procedure (`P3-07`)
+
+Always build and tag images with the exact Git SHA before deploying:
+
+`IMAGE_TAG=<git-sha> docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml build retailflow-api`
+
+### A. Application-Only Rollback (Backward-Compatible Schema)
+1. Set `IMAGE_TAG=<previous-good-git-sha>` in `deploy/.env` (or export it).
+2. Restart only the API container: `IMAGE_TAG=<previous-good-git-sha> docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --no-deps retailflow-api`.
+3. Confirm `docker compose ps` shows `healthy`, and verify `/health/live` (`200 OK`) and `/health/ready` (`200 OK`).
+4. Run smoke checks: login, store resolution, catalog read, and logout.
+5. Retain `dataprotection.pfx` and all `PreviousCertificates` so existing encrypted session cookies and `DataProtectionKeys` remain readable.
+
+### B. Database Migration Compatibility & Recovery
+- Prefer **expand/contract** migrations so the previous application version remains compatible with the newly migrated schema.
+- **Do not** run destructive `Down()` migrations on Production without an approved recovery plan and verified pre-deployment backup.
+- If a migration corrupted data or left the database incompatible with the previous app image:
+  1. Put the edge proxy into maintenance/stop traffic to `retailflow-api`.
+  2. Restore the latest verified `FULL -> DIFF -> LOG` chain using the off-host backup encryption `.cer` + `.pvk` certificate (verify first with `RESTORE VERIFYONLY ... WITH CHECKSUM`).
+  3. Confirm `__EFMigrationsHistory` matches the target `IMAGE_TAG`.
+  4. Bring up `retailflow-api` with the matching `IMAGE_TAG` and run `/health/ready` + smoke checks before reopening traffic.

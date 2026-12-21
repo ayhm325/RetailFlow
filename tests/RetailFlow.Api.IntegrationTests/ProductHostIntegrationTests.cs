@@ -595,6 +595,35 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
         }
     }
 
+    [Fact]
+    public async Task HashedAssets_EmitImmutableCacheControl_WhileIndexRemainsNoStore()
+    {
+        var tempWebRoot = CreateTempWebRoot(withIndexHtml: true, withStaticAsset: false);
+        var assetsDir = Path.Combine(tempWebRoot, "assets");
+        Directory.CreateDirectory(assetsDir);
+        File.WriteAllText(Path.Combine(assetsDir, "index-abc12345.js"), "console.log('hashed-asset');");
+
+        try
+        {
+            await using var factory = CreateDevelopmentFactory(tempWebRoot);
+            using var client = CreateHttpsClient(factory, "localhost");
+
+            using var assetResp = await client.GetAsync("/assets/index-abc12345.js");
+            Assert.Equal(HttpStatusCode.OK, assetResp.StatusCode);
+            Assert.Equal("public, max-age=31536000, immutable", assetResp.Headers.CacheControl?.ToString());
+
+            using var indexReq = new HttpRequestMessage(HttpMethod.Get, "/");
+            indexReq.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/html"));
+            using var indexResp = await client.SendAsync(indexReq);
+            Assert.Equal(HttpStatusCode.OK, indexResp.StatusCode);
+            Assert.Equal("no-store", indexResp.Headers.CacheControl?.ToString());
+        }
+        finally
+        {
+            DeleteTempDirectory(tempWebRoot);
+        }
+    }
+
     private static void DeleteTempDirectory(string path)
     {
         if (Directory.Exists(path))
