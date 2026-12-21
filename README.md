@@ -40,7 +40,7 @@ RetailFlow/
 ├── scripts/                        # CI, publish, SQL/Redis startup, and k6 load test scripts
 ├── tools/                          # NexaCoreCatalogSeeder (dev only) and operating memory validator
 ├── experiments/                    # Isolated PoCs (IdentitySpike, SessionTransportSpike) — not Product Host
-├── doc/                            # Engineering documentation (179 tracked Markdown files)
+├── doc/                            # Engineering documentation (131 tracked Markdown files on main)
 ├── Dockerfile                      # 3-stage non-root production image (web-build -> dotnet-build -> aspnet:10.0)
 └── RetailFlow.slnx                 # Solution file (4 src + 2 test projects)
 ```
