@@ -3,7 +3,7 @@
 **آخر تحديث:** `2026-12-20` | **المصدر:** `main` @ `99a4c134`؛ SEC-BACKUP-01 feature branch code @ `7e924ef`  
 **الحالة:** Deployment remains gated on real production services and operational evidence.
 
-> **Current repository pointer (2026-12-22):** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`. The backup/security evidence below remains tied to the recorded implementation SHA and CI run; this pointer is not a fresh production deployment validation. Keep live certificates, managed Redis, SQL TLS, off-site backup, restore, RPO/RTO, and operator handoff as release gates.
+> **Current repository pointer (2026-12-22):** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`. The backup/security evidence below remains tied to the recorded implementation SHA and CI run; this pointer is not a fresh production deployment validation. Keep live certificates, managed Redis, SQL TLS, off-site backup, restore, RPO/RTO, and operator handoff as release gates.
 
 ## SEC-BACKUP-01 — Backup Script Controls (Code Verified; Production Pending)
 
