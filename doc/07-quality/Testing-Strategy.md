@@ -8,6 +8,8 @@
 
 ## 1. طبقات الاختبار الموجودة
 
+> **Latest source addition:** `tests/RetailFlow.Api.IntegrationTests/ElectronicsCatalogDefaultsTests.cs` is present on current `main` after PR #109 and is included in the 101-file integration-test count. This documentation synchronization did not run the integration suite; do not treat the new test as passed until a CI run reports a successful conclusion for the current head SHA.
+
 ### Domain Unit Tests
 
 المشروع `tests/RetailFlow.Domain.UnitTests` يستخدم xUnit ويضم **`9` ملفات اختبار `.cs`** (`11` ملفات إجمالاً مع `.csproj` و`packages.lock.json`) تغطي Domain invariants، تحولات الطلبات، ودورة حياة التسليم الفاشل، والكتالوج والنظرة العامة والمخزون.
