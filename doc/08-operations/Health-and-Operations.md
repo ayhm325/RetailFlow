@@ -4,6 +4,8 @@
 
 > هذا التحديث مبني على مصدر ZIP؛ لا يثبت تهيئة Load Balancer أو Kubernetes/Container Probes الفعلية.
 
+> **Current source pointer:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73` (`2026-12-22`). This document's runtime/proxy statements were last reconciled against its recorded source branch; this pointer update does not verify a live Load Balancer, reverse proxy, SIEM, or Production health probe. Recheck those items against the deployment commit and actual environment.
+
 ## 1. Health Endpoints (`ProductHostExtensions.cs`)
 
 | Endpoint | ما يفحصه | رمز الاستجابة | Authentication |
