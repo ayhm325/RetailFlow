@@ -27,19 +27,20 @@ The current Product Host already supports store-scoped commerce, catalog entitie
 1. RetailFlow's shared core will be vertical-neutral.
 2. Each Store will have a PrimaryVertical profile that supplies onboarding defaults, taxonomy suggestions, and capability defaults. The primary vertical is not a permanent restriction on which categories the merchant may sell.
 3. Vertical-specific behavior will be enabled through explicit capabilities/modules and will not be implemented as scattered checks on Store name, slug, or StoreType.
-4. Catalog will distinguish:
+4. Electronics starter taxonomy is optional, not a default for every new Store. Current store creation remains blank-by-default; if an operator explicitly provisions the electronics starter, it must be idempotent and additive-only and must never overwrite merchant customizations.
+5. Catalog will distinguish:
    - Attribute: a typed product/variant fact;
    - Option: a shopper-selectable dimension;
    - Variant: a valid sellable combination with its own sellable identity;
    - ProductGroup: an optional presentation grouping for distinct Products that should appear together.
-5. Platform-level attribute templates will be separate from active store-owned StoreAttributeDefinition rows. Every Product/Variant attribute value references a Store-scoped definition; nullable mixed-scope attribute ownership is rejected.
-6. Product.CategoryId remains the required primary category. Secondary category mappings, if required, are additive and must not duplicate the primary category.
-7. Product variants remain optional. Simple Products remain simple; no synthetic default Variant migration is required.
-8. A Variant must be able to own SKU/identifier, price and compare-at price, stock identity, variant-specific attributes, and variant media associations. Compare-at price inheritance must be explicit (inherit, override, or none).
-9. Store-owned catalog entities remain Store-scoped. Cross-store foreign-key relationships are invalid.
-10. Store remains the current tenant/isolation boundary. Current merchant users and invitations are Store-scoped. Defer MerchantAccount/Organization and StoreMembership until cross-store membership, ownership, or billing is confirmed; keep StoreId on operational data.
-11. Keep ProductId required on InventoryItem. VariantId NULL means simple-product stock; non-NULL means the variant belonging to that same Store/Product. Multi-location inventory is deferred to a coordinated work package.
-12. Implementation must follow the staged target model in [Target Data Model and ERD](../../05-data/Target-Data-Model-and-ERD.md), the [Commerce Data Model Review](../../05-data/Commerce-Data-Model-Review-and-Decision-Register.md), and the [Commerce Reference Architecture Study](../Commerce-Reference-Architecture-Study.md).
+6. Platform-level attribute templates will be separate from active store-owned StoreAttributeDefinition rows. Every Product/Variant attribute value references a Store-scoped definition; nullable mixed-scope attribute ownership is rejected.
+7. Product.CategoryId remains the required primary category. Secondary category mappings, if required, are additive and must not duplicate the primary category.
+8. Product variants remain optional. Simple Products remain simple; no synthetic default Variant migration is required.
+9. A Variant must be able to own SKU/identifier, price and compare-at price, stock identity, variant-specific attributes, and variant media associations. Compare-at price inheritance must be explicit (inherit, override, or none).
+10. Store-owned catalog entities remain Store-scoped. Cross-store foreign-key relationships are invalid.
+11. Store remains the current tenant/isolation boundary. Current merchant users and invitations are Store-scoped. Defer MerchantAccount/Organization and StoreMembership until cross-store membership, ownership, or billing is confirmed; keep StoreId on operational data.
+12. Keep ProductId required on InventoryItem. VariantId NULL means simple-product stock; non-NULL means the variant belonging to that same Store/Product. Multi-location inventory is deferred to a coordinated work package.
+13. Implementation must follow the staged target model in [Target Data Model and ERD](../../05-data/Target-Data-Model-and-ERD.md), the [Commerce Data Model Review](../../05-data/Commerce-Data-Model-Review-and-Decision-Register.md), and the [Commerce Reference Architecture Study](../Commerce-Reference-Architecture-Study.md).
 
 ## Alternatives considered
 
