@@ -36,6 +36,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
+import { getSafeImageUrl } from '@/lib/url-safety';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
 import { ConcurrencyConflictBanner, OperationNoticeBanner, SectionErrorState } from './MerchantFeedbackBanners';
@@ -74,6 +75,7 @@ export function MerchantSettingsSection({
   const [name, setName] = useState(store?.storeName ?? '');
   const [logoUrl, setLogoUrl] = useState(store?.logoUrl ?? '');
   const [logoFailed, setLogoFailed] = useState(false);
+  const safeLogoUrl = getSafeImageUrl(logoUrl);
   const [contactEmail, setContactEmail] = useState(store?.contactEmail ?? '');
   const [contactPhone, setContactPhone] = useState(store?.contactPhone ?? '');
   const [brandingValidation, setBrandingValidation] = useState<string | null>(null);
@@ -339,11 +341,12 @@ export function MerchantSettingsSection({
       return;
     }
     const trimmedLogo = logoUrl.trim();
-    if (trimmedLogo && !/^(\/|https?:\/\/)/i.test(trimmedLogo)) {
+    const safeLogo = getSafeImageUrl(trimmedLogo);
+    if (trimmedLogo && !safeLogo) {
       setBrandingValidation(
         isAr
-          ? 'رابط الشعار يجب أن يبدأ بـ / أو http(s)://.'
-          : 'Logo URL must start with / or http(s)://.'
+          ? 'رابط الشعار يجب أن يكون HTTPS أو مساراً محلياً آمناً يبدأ بـ /.'
+          : 'Logo URL must be HTTPS or a safe same-origin path starting with /.'
       );
       return;
     }
@@ -357,7 +360,7 @@ export function MerchantSettingsSection({
         slug,
         {
           name: name.trim(),
-          logoUrl: trimmedLogo || null,
+          logoUrl: safeLogo,
           primaryColor: serverSettings?.primaryColor ?? store?.primaryColor ?? null,
           contactEmail: contactEmail.trim() || null,
           contactPhone: contactPhone.trim() || null,
@@ -671,9 +674,9 @@ export function MerchantSettingsSection({
               )}
               <div className="flex items-center gap-4">
                 <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-muted/40">
-                  {logoUrl.trim() && !logoFailed ? (
+                  {safeLogoUrl && !logoFailed ? (
                     <img
-                      src={logoUrl.trim()}
+                      src={safeLogoUrl}
                       alt={name.trim() || slug}
                       onError={() => setLogoFailed(true)}
                       className="h-full w-full object-cover"
@@ -696,7 +699,7 @@ export function MerchantSettingsSection({
                   />
                 </div>
               </div>
-              {logoFailed && logoUrl.trim() && (
+              {logoFailed && safeLogoUrl && (
                 <p className="text-xs text-destructive">
                   {isAr ? 'تعذر تحميل معاينة الشعار من هذا الرابط.' : 'Could not load logo preview from this URL.'}
                 </p>
