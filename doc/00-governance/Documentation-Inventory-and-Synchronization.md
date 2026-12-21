@@ -15,7 +15,7 @@ The inventory below was generated from the Git tree at the documentation branch 
 | Markdown documents under `doc/` on this branch | 135 |
 | Existing Markdown documents under `doc/` on current `main` | 131 |
 | New target-architecture/design documents in this branch | 4 |
-| Main repository tracked files (current source baseline) | 1,090 |
+| Main repository tracked files (current source baseline) | 1,091 |
 | Main repository Markdown files (all directories) | 176 |
 | Product Host `DbSet<T>` declarations | 41 |
 | Product Host EF Core migration classes | 49 |
