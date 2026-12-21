@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — مستخرج من `RetailFlowDbContext.cs` (`41` خاصية `DbSet<T>`)، و`29` ملف Fluent API في `Configurations/`، و`49` Migration  
-> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `0bab05785b023bc61ba203d3b2c6788e58c42a73`
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 > **حدود المخطط الحالي:** هذا الملف يصف SQL Server schema المنفذ. لا توجد بعد جداول Vertical/Capability أو Attribute Template/Typed Attributes أو Variant Media؛ تصميمها المقترح منفصل في [Target Data Model](./Target-Data-Model-and-ERD.md). 
 
