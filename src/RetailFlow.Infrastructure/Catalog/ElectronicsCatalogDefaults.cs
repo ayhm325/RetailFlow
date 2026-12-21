@@ -3,7 +3,11 @@ using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Catalog;
 
-/// <summary>Default electronics taxonomy for RetailFlow electronics storefronts.</summary>
+/// <summary>
+/// Optional, additive-only electronics starter taxonomy for electronics storefronts.
+/// Not auto-invoked by <c>PlatformStoreService.CreateStoreAsync</c> so newly created stores
+/// remain blank and vertical-agnostic (multi-vertical mini-Shopify direction).
+/// </summary>
 public static class ElectronicsCatalogDefaults
 {
     private static readonly (string Slug, string Name, string NameAr, string? Parent, int Sort, string Icon)[] Categories =
@@ -60,15 +64,9 @@ public static class ElectronicsCatalogDefaults
                 : null;
             if (item.Parent is not null && parentId is null) continue;
 
-            if (categories.TryGetValue(item.Slug, out var existingCategory))
+            if (categories.ContainsKey(item.Slug))
             {
-                // Keep the catalog template vocabulary and hierarchy consistent for existing demo tenants too.
-                existingCategory.Update(item.Name, item.Slug, existingCategory.IsActive, item.Sort,
-                    parentCategoryId: parentId,
-                    description: existingCategory.Description,
-                    imageUrl: existingCategory.ImageUrl,
-                    nameAr: item.NameAr,
-                    iconKey: item.Icon);
+                // Additive-only: never overwrite merchant-customized category names, hierarchy, sort order, or icons.
                 continue;
             }
 
@@ -96,5 +94,5 @@ public static class ElectronicsCatalogDefaults
     }
 
     private static string Slugify(string value) => string.Join('-', value.ToLowerInvariant()
-        .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        .Split([' ', '.'], StringSplitOptions.RemoveEmptyEntries));
 }
