@@ -182,10 +182,17 @@ public sealed class BrowserCsrfProtectionMiddleware
 
     private async Task RejectAsync(HttpContext context, string reason)
     {
+        var safeMethod = context.Request.Method
+            .Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal);
+        var safePath = (context.Request.Path.Value ?? string.Empty)
+            .Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal);
+
         _logger.LogWarning(
             "CSRF protection rejected {Method} {Path} ({Reason}).",
-            context.Request.Method,
-            context.Request.Path.Value,
+            safeMethod,
+            safePath,
             reason);
 
         context.Response.StatusCode =

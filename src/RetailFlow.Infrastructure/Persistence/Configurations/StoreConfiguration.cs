@@ -39,7 +39,7 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
             .IsRequired();
 
         builder.Property(x => x.LogoUrl)
-            .HasMaxLength(500);
+            .HasMaxLength(Store.MaxLogoUrlLength);
 
         builder.Property(x => x.PrimaryColor)
             .HasMaxLength(32);

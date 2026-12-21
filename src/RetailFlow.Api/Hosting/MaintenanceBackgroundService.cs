@@ -92,15 +92,15 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             },
             cancellationToken);
 
-        var deletedCooldowns = await RunIsolatedTaskAsync(
+        var deletedReservationRows = await RunIsolatedTaskAsync(
             "DeleteExpiredEmailCooldownReservations",
             async sp =>
             {
                 var db = sp.GetRequiredService<RetailFlowDbContext>();
-                var cooldownOptions = sp.GetRequiredService<IOptions<EmailCooldownOptions>>().Value;
+                var opts = sp.GetRequiredService<IOptions<EmailCooldownOptions>>().Value;
                 return await DeleteExpiredEmailCooldownReservationsAsync(
                     db,
-                    cooldownOptions,
+                    opts,
                     cancellationToken);
             },
             cancellationToken);
@@ -111,15 +111,15 @@ public sealed class MaintenanceBackgroundService : BackgroundService
         // deleting deduplication rows while a tab remains open would allow duplicate quantity adds.
         var deletedCartAddOps = 0;
 
-        if (releasedOrders > 0 || deletedCheckoutRequests > 0 || deletedTickets > 0 || deletedMfaChallenges > 0 || deletedCooldowns > 0 || deletedCartAddOps > 0)
+        if (releasedOrders > 0 || deletedCheckoutRequests > 0 || deletedTickets > 0 || deletedMfaChallenges > 0 || deletedReservationRows > 0 || deletedCartAddOps > 0)
         {
             _logger.LogInformation(
-                "Maintenance sweep completed: ReleasedOrders={ReleasedOrders}, DeletedCheckoutRequests={DeletedCheckoutRequests}, DeletedSessionTickets={DeletedTickets}, DeletedMfaChallenges={DeletedMfaChallenges}, DeletedEmailCooldownReservations={DeletedCooldowns}, DeletedCartAddOperations={DeletedCartAddOps}",
+                "Maintenance sweep completed: ReleasedOrders={ReleasedOrders}, DeletedCheckoutRequests={DeletedCheckoutRequests}, DeletedSessionTickets={DeletedTickets}, DeletedMfaChallenges={DeletedMfaChallenges}, DeletedExpiredReservations={DeletedExpiredReservations}, DeletedCartAddOperations={DeletedCartAddOps}",
                 releasedOrders,
                 deletedCheckoutRequests,
                 deletedTickets,
                 deletedMfaChallenges,
-                deletedCooldowns,
+                deletedReservationRows,
                 deletedCartAddOps);
         }
     }
