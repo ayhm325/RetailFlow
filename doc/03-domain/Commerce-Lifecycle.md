@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي (`Order.cs`, `FulfillmentAttempt.cs`, `CheckoutRequest.cs`, `EmailOutboxProcessor.cs`)  
-> **تاريخ المصالحة:** `2026-12-22` | **المرجع الحالي:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`
+> **تاريخ المصالحة:** `2026-12-22` | **المرجع الحالي:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 ---
 
