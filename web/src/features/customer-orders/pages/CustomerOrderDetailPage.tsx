@@ -279,6 +279,9 @@ export function CustomerOrderDetailPage({
                         />
                         <div className="min-w-0 space-y-1">
                           <p className="font-semibold text-foreground">{item.productName}</p>
+                          {item.variantSummary && (
+                            <p className="text-xs font-medium text-muted-foreground">{item.variantSummary}</p>
+                          )}
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                             <span className="tabular-nums">
                               {formatNumber(item.quantity, locale)} ×{' '}

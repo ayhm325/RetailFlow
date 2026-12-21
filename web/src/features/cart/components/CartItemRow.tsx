@@ -89,7 +89,7 @@ export function CartItemRow({
             className="size-8 rounded-[calc(var(--radius-control)-2px)]"
             disabled={controlsDisabled || item.quantity <= 1}
             aria-label={isAr ? `إنقاص كمية ${item.productName}` : `Decrease quantity of ${item.productName}`}
-            onClick={() => onUpdateQuantity(item.productId, item.quantity - 1)}
+            onClick={() => onUpdateQuantity(item.productId, item.quantity - 1, item.variantId)}
           >
             <Minus className="size-3.5" aria-hidden="true" />
           </Button>
@@ -108,7 +108,7 @@ export function CartItemRow({
             className="size-8 rounded-[calc(var(--radius-control)-2px)]"
             disabled={controlsDisabled}
             aria-label={isAr ? `زيادة كمية ${item.productName}` : `Increase quantity of ${item.productName}`}
-            onClick={() => onUpdateQuantity(item.productId, item.quantity + 1)}
+            onClick={() => onUpdateQuantity(item.productId, item.quantity + 1, item.variantId)}
           >
             <Plus className="size-3.5" aria-hidden="true" />
           </Button>
@@ -130,7 +130,7 @@ export function CartItemRow({
           className="size-9 shrink-0 text-foreground hover:bg-destructive/10 hover:text-destructive"
           disabled={controlsDisabled}
           aria-label={isAr ? `حذف ${item.productName}` : `Remove ${item.productName}`}
-          onClick={() => onRemove(item.productId)}
+          onClick={() => onRemove(item.productId, item.variantId)}
         >
           <Trash2 className="size-4" aria-hidden="true" />
         </Button>

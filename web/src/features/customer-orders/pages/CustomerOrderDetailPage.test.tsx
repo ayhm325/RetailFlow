@@ -4,6 +4,7 @@ import {
   AppRole,
   FulfillmentMode,
   FulfillmentStatus,
+  InventoryReservationStatus,
   OrderReservationSummary,
   OrderStatus,
   PaymentStatus,
@@ -104,5 +105,36 @@ describe('WP-05A CustomerOrderDetailPage payment status copy', () => {
     await waitFor(() => expect(screen.getByText('الملخص المالي')).toBeInTheDocument());
     expect(screen.queryByText(/يُحصّل المبلغ عند التسليم/)).not.toBeInTheDocument();
     expect(screen.getAllByText(getPaymentStatusLabel(PaymentStatus.Voided, true)).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('displays variantSummary on order line items when present', async () => {
+    const order = makeOrder(PaymentStatus.Pending);
+    order.items = [
+      {
+        orderItemId: 'oi-1',
+        productId: 'prod-1',
+        variantId: 'var-1',
+        productName: 'Classic Tee',
+        sku: 'TEE-BLK-M',
+        variantSummary: 'Color: Black / Size: M',
+        unitPrice: 10,
+        quantity: 1,
+        lineTotal: 10,
+        reservationStatus: InventoryReservationStatus.Active,
+      },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(order), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })));
+
+    render(
+      <AppPreferencesContext.Provider value={enPrefs}>
+        <CustomerOrderDetailPage slug="cedar" orderId="ord-1" user={sampleUser} onNavigate={() => {}} />
+      </AppPreferencesContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Classic Tee')).toBeInTheDocument());
+    expect(screen.getByText('Color: Black / Size: M')).toBeInTheDocument();
   });
 });
