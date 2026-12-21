@@ -1229,6 +1229,8 @@ jobs:
       - windows-powershell-51-publish
       - publish-product-artifact
       - backup-ops-tests
+      - edge-tls-runtime-validation
+      - container-image-security-scan
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -1243,10 +1245,12 @@ jobs:
           WINDOWS_PUBLISH: ${{ needs['windows-powershell-51-publish'].result }}
           PUBLISH_ARTIFACT: ${{ needs['publish-product-artifact'].result }}
           BACKUP_OPS: ${{ needs.backup-ops-tests.result }}
+          EDGE_TLS: ${{ needs['edge-tls-runtime-validation'].result }}
+          CONTAINER_SUPPLY_CHAIN: ${{ needs['container-image-security-scan'].result }}
         run: |
           set -euo pipefail
           failed=0
-          for name in BUILD_AND_TEST SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT BACKUP_OPS; do
+          for name in BUILD_AND_TEST SQL_SHARDS REDIS_INTEGRATION FRONTEND_QUALITY FRONTEND_E2E WINDOWS_PUBLISH PUBLISH_ARTIFACT BACKUP_OPS EDGE_TLS CONTAINER_SUPPLY_CHAIN; do
             result="${!name}"
             printf '%s: %s\n' "$name" "$result"
             if [[ "$result" != "success" ]]; then
