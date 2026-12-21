@@ -271,7 +271,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p security-reports /tmp/trivy-scans
-          TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.77.0"
+          TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
           STATUS_JSON="security-reports/scan-status.json"
           echo "[]" > "$STATUS_JSON"
 

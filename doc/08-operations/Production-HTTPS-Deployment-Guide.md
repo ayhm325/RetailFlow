@@ -132,12 +132,14 @@ All variables are templated in [`deploy/.env.example`](../../deploy/.env.example
 ### 1. Container Image Policy & Verified Digests
 - **Automated update proposals:** [`.github/dependabot.yml`](../../.github/dependabot.yml) monitors `github-actions`, `docker`, `docker-compose` (`/deploy`), `nuget`, and `npm` (`/web`) weekly. Updates are never auto-deployed to Production.
 - **Vulnerability scanning:** The `container-image-security-scan` CI job (independent of `edge-tls-runtime-validation`) derives image references directly from `docker compose config --images`, pulls exact pinned `@sha256:...` digests, verifies `.RepoDigests` identity, builds `retailflow-api:prod`, and runs Trivy (`ghcr.io/aquasecurity/trivy:0.77.0`) via exported image archives (`docker save` + `--input`, **no `/var/run/docker.sock` mount**). Full JSON reports (including unfixed `CRITICAL`/`HIGH` and `MEDIUM`/`LOW`/`UNKNOWN`) plus `scan-status.json` are archived as `edge-tls-image-security-reports` (`if: always()`). The release gate blocks on fixable `CRITICAL` and `HIGH` vulnerabilities (`--ignore-unfixed --severity CRITICAL,HIGH --exit-code 1`). External managed production Redis is audited via the provider's TLS/ACL configuration; CI Redis uses an immutable GHCR digest in `scripts/ci-start-redis-tls.sh`.
-- **Verified production digests (from GitHub Actions Run `50767436417`, artifact `17423607580`):**
+- **Verified production digests (registry-verified Dec 21, 2026):**
   - `nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce`
   - `certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc`
-  - `mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04@sha256:db9a8fe3098b7e8bbde41106bdc7caee942e97124e5fdb71b872ca208de3092d`
-  - `otel/opentelemetry-collector-contrib:0.122.1@sha256:0076e6c250bef16968e29e8f94177b87b5a851c79ce14b270e657f5f655b9e04`
-  - `prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a`
+  - `mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb`
+  - `otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0`
+  - `prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe`
+  - Trivy scanner: `ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36`
+  - `Dockerfile` bases: `node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400`, `mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e`, `mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4`
 - **Production SQL Server certificate directory separation:** Place `mssql.pem`, `mssql.key`, and public `ca.crt` in `deploy/certs/sql/server/` (mounted **only** into `sqlserver`; never mount `ca.key`). Generate the combined public CA bundle (`system roots + private SQL ca.crt`) with `bash scripts/ops/prepare-sql-ca-bundle.sh /path/to/ca.crt deploy/certs/sql/ca/ca-bundle.crt`, mounted read-only into `retailflow-api` and `sql-backup` with `SSL_CERT_FILE=/etc/ssl/certs/retailflow-ca-bundle.crt` so both SQL Server TLS and outbound HTTPS (Brevo, Redis, SIEM, off-site backups) validate strictly. `sqlserver`'s healthcheck and `scripts/ops/backup-sql.sh` enforce explicit mandatory encryption (`sqlcmd -Nm`) and forbid `SQL_TRUST_CERT=true` (`-C`).
 
 ### 2. SQL Server TLS Verification Policy
