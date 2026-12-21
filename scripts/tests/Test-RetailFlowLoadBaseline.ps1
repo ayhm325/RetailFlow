@@ -666,23 +666,16 @@ try {
 
     Test-Case 'Deadline: overrun during final synchronous validation marks run AbortedByDeadline' {
         $state.Mode = 'ok'
-        $origValidator = ${function:Test-CatalogProductsJson}
-        try {
-            function global:Test-CatalogProductsJson {
-                param([AllowEmptyString()][string]$Json, [int]$ExpectedPage = 0, [int]$ExpectedPageSize = 0)
-                Start-Sleep -Milliseconds 1200
-                return 'Success'
-            }
-            $rOver = Invoke-RetailFlowCatalogBaseline -BaseUrl $base -StoreSlug 'cedar' -RequestCount 1 -WarmupCount 0 -TimeoutSeconds 5 -MaxDurationSeconds 1
-            Assert-Equal 1 $rOver.Results.SuccessfulRequests 'HTTP response was valid and preserved'
-            Assert-True (-not $rOver.Results.IsComplete) 'Run crossing deadline in validation must not be complete'
-            Assert-Equal 'AbortedByDeadline' $rOver.Results.ExecutionState 'ExecutionState AbortedByDeadline'
-            Assert-Equal 'RunDeadlineExceededDuringValidation' $rOver.Results.TerminationReason 'TerminationReason RunDeadlineExceededDuringValidation'
+        $slowValidator = {
+            param([AllowEmptyString()][string]$Json, [int]$ExpectedPage = 0, [int]$ExpectedPageSize = 0)
+            Start-Sleep -Milliseconds 2500
+            return 'Success'
         }
-        finally {
-            Set-Item -Path function:Test-CatalogProductsJson -Value $origValidator
-            Remove-Item -Path function:global:Test-CatalogProductsJson -ErrorAction SilentlyContinue
-        }
+        $rOver = Invoke-RetailFlowCatalogBaseline -BaseUrl $base -StoreSlug 'cedar' -RequestCount 1 -WarmupCount 0 -TimeoutSeconds 5 -MaxDurationSeconds 2 -CatalogProductsValidator $slowValidator
+        Assert-Equal 1 $rOver.Results.SuccessfulRequests 'HTTP response was valid and preserved by the injected validator'
+        Assert-True (-not $rOver.Results.IsComplete) 'Run crossing deadline in validation must not be complete'
+        Assert-Equal 'AbortedByDeadline' $rOver.Results.ExecutionState 'ExecutionState AbortedByDeadline'
+        Assert-Equal 'RunDeadlineExceededDuringValidation' $rOver.Results.TerminationReason 'TerminationReason RunDeadlineExceededDuringValidation'
     }
 
     Test-Case 'Warmup: failed warm-up stops baseline cleanly with WarmupFailed termination' {

@@ -719,7 +719,8 @@ function Invoke-SingleCatalogRequest {
         [Parameter(Mandatory = $true)][int]$MaxResponseBytes,
         [Parameter(Mandatory = $true)][int]$ExpectedPage,
         [Parameter(Mandatory = $true)][int]$ExpectedPageSize,
-        [Parameter(Mandatory = $true)][System.Threading.CancellationTokenSource]$GlobalCts
+        [Parameter(Mandatory = $true)][System.Threading.CancellationTokenSource]$GlobalCts,
+        [scriptblock]$CatalogProductsValidator = $null
     )
 
     $requestCts = $null
@@ -804,7 +805,12 @@ function Invoke-SingleCatalogRequest {
                 $category = 'InvalidEncoding'
             }
             else {
-                $category = Test-CatalogProductsJson -Json $decoded.Text -ExpectedPage $ExpectedPage -ExpectedPageSize $ExpectedPageSize
+                if ($null -ne $CatalogProductsValidator) {
+                    $category = & $CatalogProductsValidator -Json $decoded.Text -ExpectedPage $ExpectedPage -ExpectedPageSize $ExpectedPageSize
+                }
+                else {
+                    $category = Test-CatalogProductsJson -Json $decoded.Text -ExpectedPage $ExpectedPage -ExpectedPageSize $ExpectedPageSize
+                }
             }
         }
         finally {
@@ -847,7 +853,9 @@ function Invoke-RetailFlowCatalogBaseline {
         [string[]]$ApprovedHosts = @(),
         [string[]]$BlockedHosts = @(),
         [switch]$AllowNonLoopbackTarget,
-        [string]$OutputPath = ''
+        [string]$OutputPath = '',
+        # Optional deterministic seam for deadline tests; normal runtime uses the production validator.
+        [scriptblock]$CatalogProductsValidator = $null
     )
 
     $targetUri = Build-CatalogProductsUri -BaseUrl $BaseUrl -StoreSlug $StoreSlug -Page $Page -PageSize $PageSize -Sort $Sort
@@ -886,7 +894,7 @@ function Invoke-RetailFlowCatalogBaseline {
                 $terminationReason = 'RunDeadlineExceeded'
                 break
             }
-            $wr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts
+            $wr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -CatalogProductsValidator $CatalogProductsValidator
             $warmupResults += $wr
             if ($wr.Category -eq 'RunDeadlineExceeded') {
                 $warmupFailures++
@@ -918,7 +926,7 @@ function Invoke-RetailFlowCatalogBaseline {
                     $terminationReason = 'RunDeadlineExceeded'
                     break
                 }
-                $mr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts
+                $mr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -CatalogProductsValidator $CatalogProductsValidator
                 $measuredResults += $mr
                 if ($mr.Category -eq 'RunDeadlineExceeded') {
                     $deadlineExceeded = $true
