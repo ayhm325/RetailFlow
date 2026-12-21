@@ -41,8 +41,9 @@ erDiagram
     CATEGORY o|--o{ CATEGORY_ATTRIBUTE_RULE : store_override
     ATTRIBUTE_DEFINITION ||--o{ CATEGORY_ATTRIBUTE_RULE : assigned_to
 
-    CATEGORY ||--o{ PRODUCT : classifies
     STORE ||--o{ PRODUCT : owns
+    CATEGORY ||--o{ PRODUCT_CATEGORY_ASSIGNMENT : classifies
+    PRODUCT ||--o{ PRODUCT_CATEGORY_ASSIGNMENT : assigned_to
     PRODUCT ||--o{ PRODUCT_ATTRIBUTE_VALUE : describes
     ATTRIBUTE_DEFINITION ||--o{ PRODUCT_ATTRIBUTE_VALUE : typed_by
     PRODUCT ||--o{ PRODUCT_OPTION : configures
@@ -71,6 +72,9 @@ erDiagram
     STORE ||--o{ PRODUCT_GROUP : presents
     PRODUCT_GROUP ||--o{ PRODUCT_GROUP_MEMBER : contains
     PRODUCT ||--o{ PRODUCT_GROUP_MEMBER : member_of
+    STORE ||--o{ PRODUCT_COLLECTION : curates
+    PRODUCT_COLLECTION ||--o{ PRODUCT_COLLECTION_ITEM : contains
+    PRODUCT ||--o{ PRODUCT_COLLECTION_ITEM : appears_in
 
     STORE ||--o| STORE_THEME : styles
     STORE ||--o{ STORE_DOMAIN : resolves
@@ -226,6 +230,18 @@ Keep the existing Optional Variant Model:
 - Variant-enabled Product: one or more ProductVariant records, each with distinct sellable identity and inventory.
 
 A separate ProductGroup/ProductGroupMember can group distinct Products/models into one storefront presentation when the models are related but are not true variants of the same product. ProductGroup is not a ProductVariant and is not a merchandising Collection.
+
+### 5.6 ProductCategoryAssignment and ProductCollection
+
+A Product has one primary Category for existing navigation and reporting compatibility, but the target may also allow additional category assignments through ProductCategoryAssignment:
+- StoreId, ProductId, CategoryId
+- IsPrimary, SortOrder
+- Unique (StoreId, ProductId, CategoryId)
+- At most one primary assignment per Product
+
+This mapping is separate from the global CommerceTaxonomyCategory. A merchant can classify a product in multiple store-owned categories while preserving one primary category for canonical navigation and SEO.
+
+ProductCollection/ProductCollectionItem are merchandising groupings (for example, New Arrivals, Summer Offers, or Best Sellers). A Collection is not a taxonomy Category and not a ProductGroup. Collections can be manually curated initially; rule-based/automated collections can be added later with a validated rule model.
 
 ## 6. Promotion targeting (separate from base Variant pricing)
 
