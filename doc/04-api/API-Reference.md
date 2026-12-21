@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Api/**`  
-> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `0bab05785b023bc61ba203d3b2c6788e58c42a73`
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 **Base path:** `/api`  
 **Authentication:** ASP.NET Core Cookie Authentication (`__Host-RetailFlow.Session` عبر `SqlSessionTicketStore` بمدد حسب الدور: `PlatformAdmin` 1h/8h، `MerchantOwner` 4h/24h، `Customer` 12h/7d)، باستثناء المسارات العامة ومسارات الدخول/التسجيل/الاستعادة وWebhook البريد.  
