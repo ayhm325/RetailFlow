@@ -16,7 +16,7 @@
 
 **خطة تحديث الواجهة الأمامية:** ابدأ من [Frontend Engineering Modernization Plan](./02-architecture/Frontend-Modernization-Plan.md) لمراجعة خط أساس `web/`، والنتائج المؤكدة، وحزم العمل، وضوابط عدم كسر وظائف وتصميم المتجر ولوحة التاجر.
 
-**اتجاه المنصة وتصميم البيانات المستهدف:** ابدأ من [Commerce Reference Architecture Study](./02-architecture/Commerce-Reference-Architecture-Study.md) لمقارنة nopCommerce وVirto Commerce وShopify وMicrosoft Learn، ثم [Target Data Model and ERD](./05-data/Target-Data-Model-and-ERD.md) لمراجعة النموذج المنطقي المقترح. كلاهما وثائق تصميم مقترح؛ لا يعني وجودهما اعتماد EF Core migrations أو تغيير قاعدة البيانات.
+**اتجاه المنصة وتصميم البيانات المستهدف:** ابدأ من [Commerce Reference Architecture Study](./02-architecture/Commerce-Reference-Architecture-Study.md) لمقارنة nopCommerce وVirto Commerce وShopify وMicrosoft Learn، ثم [Target Data Model and ERD](./05-data/Target-Data-Model-and-ERD.md) و[Commerce Data Model Review](./05-data/Commerce-Data-Model-Review-and-Decision-Register.md) لمراجعة العلاقات والقرارات ومخاطر الترحيل. هذه وثائق تصميم مقترح؛ لا يعني وجودها اعتماد EF Core migrations أو تغيير قاعدة البيانات.
 
 **ابدأ الآن بالتقييم الأمني المحدث:** [SEC-BACKUP-01 — Backup Metadata, File Boundary & Retention Hardening](./06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md) يوثق أول حزمة معالجة، وPoC، والتغييرات، ونتائج CI، وما بقي من اعتماد تشغيلي. [سجل تنفيذ التحصين الأمني 2026-12-18](./06-security/Security-Hardening-Execution-2026-12-18.md) يحفظ سجل العمل السابق.  [Security Assessment and Remediation Plan](./06-security/Security-Assessment-and-Remediation-Plan.md) يسجل نتائج `main` الحالية، ويصنف الفجوات، ويحدد Work Packages وخطوات الإصلاح والاختبارات ومعايير الإغلاق. [Security Standards and Practitioner References](./11-references/Security-Standards-and-Practitioner-References.md) يربط كل قرار بالمصادر الرسمية ومراجع الخبرة. لا تعتبر أرقام ASVS أو حالات الـ Gap المسجلة قبل 2026-12-09 baseline حاليًا قبل إعادة التحقق.
 
@@ -82,6 +82,7 @@ doc/
 │   ├── Frontend-API-Contract-Strategy.md
 │   └── API-Reference.md
 ├── 05-data/
+│   ├── Commerce-Data-Model-Review-and-Decision-Register.md
 │   ├── Target-Data-Model-and-ERD.md
 │   ├── Database-Architecture.md
 │   ├── Data-Dictionary.md
