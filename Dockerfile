@@ -28,7 +28,7 @@ RUN dotnet publish src/RetailFlow.Api/RetailFlow.Api.csproj \
     /p:UseAppHost=false
 
 # Stage 3: Minimal non-root runtime image
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60 AS final
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
