@@ -1,20 +1,22 @@
 # استراتيجية الاختبار
 
-**آخر تحديث للمراجعة:** `2026-12-19` | **المرجع:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`main` @ `b8157c1`)
+**آخر تحديث للمراجعة:** `2026-12-22` | **مرجع الشجرة:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`
 
 > تم تحديث أعداد الملفات والاختبارات في هذه الوثيقة لتعكس الشجرة الفعلية في `2026-12-19`. لا تعني نجاحات الاختبارات المحلية أو في CI جاهزية الإنتاج التشغيلية.
+
+> أعداد الملفات أعلاه محسوبة من Git tree على baseline المحدد. أرقام نجاح الاختبارات المذكورة في الأقسام أدناه تبقى مرتبطة بتاريخ/commit/Run الأصلي، ولم تُعَد الاختبارات لمجرد تحديث الوثائق؛ لا تنسبها إلى `0bab0578` دون CI evidence على ذلك الـ SHA.
 
 ## 1. طبقات الاختبار الموجودة
 
 ### Domain Unit Tests
 
-المشروع `tests/RetailFlow.Domain.UnitTests` يستخدم xUnit ويضم **`8` ملفات اختبار `.cs`** (`10` ملفات إجمالاً مع `.csproj` و`packages.lock.json`) تغطي Domain invariants، تحولات الطلبات، ودورة حياة التسليم الفاشل، والكتالوج والنظرة العامة والمخزون.
+المشروع `tests/RetailFlow.Domain.UnitTests` يستخدم xUnit ويضم **`9` ملفات اختبار `.cs`** (`11` ملفات إجمالاً مع `.csproj` و`packages.lock.json`) تغطي Domain invariants، تحولات الطلبات، ودورة حياة التسليم الفاشل، والكتالوج والنظرة العامة والمخزون.
 
 - **آخر تحقق محلي (`2026-12-19`, `Release`):** **`75/75`** ناجح (`0` فشل، `0` تخطي).
 
 ### API Integration Tests
 
-المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`91` ملف `.cs`** (`94` ملفاً إجمالاً مع `.csproj` و`packages.lock.json` و`xunit.runner.json`).
+المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`100` ملف `.cs`** (`103` ملفات إجمالاً مع `.csproj` و`packages.lock.json` و`xunit.runner.json`).
 
 تشمل التغطية الحالية: startup/health، OpenAPI contract inventory، security headers، host filtering، forwarded headers، exception handling، SPA fallback، catalog/variants/brands، saved products، delivery zones، store lifecycle، auth/MFA/CSRF، BOLA/BFLA/BOPLA، rate limiting (بما فيها اختبارات `Category=LiveRedis` و`SEC01_AuthRateLimiting`)، breached password checks، checkout idempotency، Email Outbox & Brevo webhook، returns، stock counts، financial ledger، وtelemetry redaction.
 
