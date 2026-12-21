@@ -22,12 +22,13 @@ The inventory below was generated from the Git tree at the documentation branch 
 | EF migration designer files | 48 |
 | `RetailFlowDbContextModelSnapshot` files | 1 |
 
-The 4 new target-design documents are:
+The four new target-design documents are:
 - `doc/02-architecture/Commerce-Reference-Architecture-Study.md`
 - `doc/02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md`
 - `doc/05-data/Target-Data-Model-and-ERD.md`
 - `doc/05-data/Commerce-Data-Model-Review-and-Decision-Register.md`
-- `doc/00-governance/Documentation-Inventory-and-Synchronization.md` (this inventory)
+
+The fifth new document is this inventory itself: `doc/00-governance/Documentation-Inventory-and-Synchronization.md`.
 
 ## 2. How to read document status
 
@@ -51,8 +52,9 @@ The 4 new target-design documents are:
 
 ## 4. Directory-level inventory
 
-### `doc/00-governance` (2)
+### `doc/00-governance` (3)
 
+- `doc/00-governance/Documentation-Inventory-and-Synchronization.md` — Governance / index (this document)
 - `doc/00-governance/Documentation-Standard.md` — Governance / index
 - `doc/00-governance/Repository-Baseline.md` — Governance / index
 
