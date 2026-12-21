@@ -74,11 +74,13 @@ jobs:
             "prom/node-exporter:v1.9.1"
           )
 
-          # Record verified multi-arch manifests and digests for every published production image.
+          # Record verified multi-arch manifests and digests for every published production image,
+          # then pull locally so docker save can export archives without exposing /var/run/docker.sock to Trivy.
           for IMG in "${PUBLISHED_IMAGES[@]}"; do
             SAFE_NAME="$(echo "$IMG" | tr '/:' '__')"
             echo "=== Image manifest: $IMG ==="
             docker buildx imagetools inspect "$IMG" | tee "security-reports/${SAFE_NAME}-manifest.txt"
+            docker pull "$IMG"
           done
 
           # Build the RetailFlow Product Host image so it is included in container scanning.
