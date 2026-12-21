@@ -1,6 +1,6 @@
 # RetailFlow
 
-> **Status:** Active engineering development (`main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`, `2026-12-22`). **Not yet Production-Verified** — live infrastructure provisioning, secrets, and operational sign-off remain pending.
+> **Status:** Active engineering development (`main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`, `2026-12-22`). **Not yet Production-Verified** — live infrastructure provisioning, secrets, and operational sign-off remain pending.
 
 RetailFlow is a **multi-vertical, multi-tenant commerce platform (a mini-Shopify)** built to serve **all types of retail** with strictly isolated stores (`StoreId`). **NexaCore** (electronics) is the initial commercial tenant, and the electronics template (`ADR-011`) is a starter template only—not a vertical restriction. The vertical-neutral target catalog (platform attribute templates, store-owned definitions, controlled option values, variant media/pricing) is documented in PR #110 and remains **proposed—not implemented in the current schema**. Core stack: **ASP.NET Core 10 Minimal APIs**, **Entity Framework Core + SQL Server**, **Redis** (distributed rate limiting), and a same-origin **React 19 / TypeScript / Vite** single-page application (`web/`).
 
