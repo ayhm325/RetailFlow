@@ -12,7 +12,7 @@ The inventory below was generated from the Git tree at the documentation branch 
 
 | Measure | Count |
 |---|---:|
-| Markdown documents under `doc/` on this branch | 135 |
+| Markdown documents under `doc/` on this branch | 136 |
 | Existing Markdown documents under `doc/` on current `main` | 131 |
 | New target-architecture/design documents in this branch | 4 |
 | Main repository tracked files (current source baseline) | 1,091 |
@@ -27,6 +27,7 @@ The 4 new target-design documents are:
 - `doc/02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md`
 - `doc/05-data/Target-Data-Model-and-ERD.md`
 - `doc/05-data/Commerce-Data-Model-Review-and-Decision-Register.md`
+- `doc/00-governance/Documentation-Inventory-and-Synchronization.md` (this inventory)
 
 ## 2. How to read document status
 
@@ -230,6 +231,7 @@ The 4 new target-design documents are:
 - `doc/06-security/` contains current living pointers and extensive historical ASVS/security/implementation evidence. The security decision remains `Not Ready for Production Security Sign-Off`; this documentation pass is not a security reassessment.
 - `doc/08-operations/` contains configuration, production, incident, resilience and deployment guides. Some guides originated from archived snapshots or prior branch reviews; verify the deployment commit and real environment before treating their checks as complete.
 - `doc/05-data/Relationship-Integrity-Audit.md` and other Phase records preserve earlier database audit observations. Do not overwrite historical conclusions; reconcile them in a new dated record.
+- The inventory includes itself in the 136-document branch total; the 131-document source-main total excludes the four target architecture docs and this new inventory.
 - `ADR-018` and the Target ERD remain Proposed. No application code, EF Core migration, schema or database was changed by this documentation update.
 
 ## 6. Maintenance rule
