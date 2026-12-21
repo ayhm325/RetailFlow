@@ -155,9 +155,8 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
                 {
                     await tx.RollbackAsync(cancellationToken);
                     _logger.LogWarning(
-                        "Audit: EmailCooldownLockFailed Purpose={Purpose} UserId={UserId} ReasonCode={ReasonCode} TraceId={TraceId}",
+                        "Audit: EmailCooldownLockFailed Purpose={Purpose} ReasonCode={ReasonCode} TraceId={TraceId}",
                         purpose,
-                        userId,
                         $"AppLockResult_{lockResult}",
                         traceId);
                     return EmailCooldownReservationOutcome.InfrastructureFailure;
@@ -180,10 +179,9 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
             {
                 await tx.RollbackAsync(cancellationToken);
                 _logger.LogInformation(
-                    "Audit: EmailCooldownRejected Purpose={Purpose} Scope={Scope} UserId={UserId} ReasonCode=AccountCooldownActive TraceId={TraceId}",
+                    "Audit: EmailCooldownRejected Purpose={Purpose} Scope={Scope} ReasonCode=AccountCooldownActive TraceId={TraceId}",
                     purpose,
                     EmailCooldownScope.Account,
-                    userId,
                     traceId);
                 return EmailCooldownReservationOutcome.RejectedByAccountCooldown;
             }
@@ -202,10 +200,9 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
             {
                 await tx.RollbackAsync(cancellationToken);
                 _logger.LogInformation(
-                    "Audit: EmailCooldownRejected Purpose={Purpose} Scope={Scope} UserId={UserId} ReasonCode=RecipientCooldownActive TraceId={TraceId}",
+                    "Audit: EmailCooldownRejected Purpose={Purpose} Scope={Scope} ReasonCode=RecipientCooldownActive TraceId={TraceId}",
                     purpose,
                     EmailCooldownScope.Recipient,
-                    userId,
                     traceId);
                 return EmailCooldownReservationOutcome.RejectedByRecipientCooldown;
             }
@@ -226,9 +223,8 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
 
             await tx.CommitAsync(cancellationToken);
             _logger.LogInformation(
-                "Audit: EmailCooldownReserved Purpose={Purpose} UserId={UserId} TraceId={TraceId}",
+                "Audit: EmailCooldownReserved Purpose={Purpose} TraceId={TraceId}",
                 purpose,
-                userId,
                 traceId);
             return EmailCooldownReservationOutcome.Reserved;
         }
@@ -240,9 +236,8 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
         {
             var sqlErrorNumber = ExtractSqlErrorNumber(ex);
             _logger.LogWarning(
-                "Audit: EmailCooldownPersistenceFailed Purpose={Purpose} UserId={UserId} ReasonCode=DuplicateKeyRace SqlErrorNumber={SqlErrorNumber} ExceptionType={ExceptionType} TraceId={TraceId}",
+                "Audit: EmailCooldownPersistenceFailed Purpose={Purpose} ReasonCode=DuplicateKeyRace SqlErrorNumber={SqlErrorNumber} ExceptionType={ExceptionType} TraceId={TraceId}",
                 purpose,
-                userId,
                 sqlErrorNumber,
                 ex.GetType().Name,
                 traceId);
@@ -252,9 +247,8 @@ internal sealed class SqlEmailCooldownStore : IEmailCooldownStore
         {
             var sqlErrorNumber = ExtractSqlErrorNumber(ex);
             _logger.LogError(
-                "Audit: EmailCooldownPersistenceFailed Purpose={Purpose} UserId={UserId} ReasonCode=UnexpectedDatabaseError SqlErrorNumber={SqlErrorNumber} ExceptionType={ExceptionType} TraceId={TraceId}",
+                "Audit: EmailCooldownPersistenceFailed Purpose={Purpose} ReasonCode=UnexpectedDatabaseError SqlErrorNumber={SqlErrorNumber} ExceptionType={ExceptionType} TraceId={TraceId}",
                 purpose,
-                userId,
                 sqlErrorNumber,
                 ex.GetType().Name,
                 traceId);
