@@ -2,7 +2,7 @@
 
 **Branch:** `feature/phase4-resilience-observability`  
 **Baseline:** `main` at `b90f1be98ec733aa44fa1abd1a1224f0ed0052db`  
-**Status:** Implementation and automated verification pending branch CI.
+**Status:** Implementation and automated regression verification passed in RetailFlow CI run **#895** (`50774969838`) on commit `3fbf29f25dc119cb7d23c3ea2462df136947f1d7`; Security & Supply Chain run `50774969584` also passed on that commit. A later documentation-only commit records this evidence.
 
 ## Implemented controls
 
@@ -14,7 +14,7 @@
 | SPA stale-chunk recovery | `vite:preloadError` triggers one guarded reload per path during the 60s session cooldown; storage failure leaves the original error visible. | `vite-preload-recovery.test.ts` |
 | Background operations | Maintenance and EmailOutbox failures, retries/dead-letter transitions, and HIBP failures/circuit events emit low-cardinality counters. | `MaintenanceTelemetryTests`, `ObservabilityHardeningTests`, `F06EmailOutboxTests` |
 | HIBP dependency | 3 consecutive upstream failures open a shared process-local breaker for 30s; one Half-Open probe; fail-closed behavior retained. | `SecCode05RBreachedPasswordTests` |
-| Alert definitions | Prometheus-compatible starter rules based on actual backup and application instrument contracts. | Review and `promtool check rules` required before activation. |
+| Alert definitions | Prometheus-compatible starter rules based on repository backup and application instrument contracts. YAML syntax parsed successfully: 3 groups / 14 unique rule names. | `promtool check rules`, live backend metric-name/label mapping, external evaluator, notification routing, and Staging drill remain required before activation. |
 
 ## Operational boundaries
 
