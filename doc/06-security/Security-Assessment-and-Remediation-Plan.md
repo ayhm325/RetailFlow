@@ -8,6 +8,12 @@
 
 > **قاعدة الاستخدام:** هذا هو سجل التخطيط الأمني المرجعي للحالة التي تمت مراجعتها على main في التاريخ أعلاه. لا يعني أن كل نتيجة ثغرة مستغلة. كل بند يحدد نوع الدليل: نقص في الكود، أو نقص تحقق، أو اعتماد تشغيلي، أو تحسين. لا يُغلق أي بند لمجرد إضافة كود؛ الإغلاق يحتاج اختبارًا مناسبًا ودليلًا على البيئة التي ينطبق عليها الضابط.
 
+## Repository pointer reconciliation — 2026-12-22
+
+The repository's current `main` pointer is `0bab05785b023bc61ba203d3b2c6788e58c42a73`. This is **not** a new security assessment of that commit. The assessment findings and execution records below retain their original inspected SHAs, dates, workflow run IDs, and evidence scopes. Do not relabel an earlier CI run or ASVS count as verification of this newer baseline. Revalidate each open/closed finding against current source and required CI/live-environment evidence before using this plan as a release approval.
+
+**Readiness remains:** `Not Ready for Production Security Sign-off`; no ASVS Level 2 attestation or penetration-test certificate is claimed.
+
 ## Current execution addendum — 2026-12-20 (SEC-BACKUP-01)
 
 The bounded `SEC-BACKUP-01` code remediation is recorded in [SEC-BACKUP-01-Implementation-Record-2026-12-20.md](./SEC-BACKUP-01-Implementation-Record-2026-12-20.md). On the synchronized feature-branch code tree `7e924efedd7be00bf3ea6565fc6ee64828a99abf`, RetailFlow CI #815 completed successfully. The backup-specific gate passed **30/30 assertions**; the full run also passed Product Host Build/Unit/Spike, all three SQL integration shards (**742 total**), Redis Integration, Frontend Quality Gates, all three Playwright/Axe-Core shards (**131 total**), Windows PowerShell 5.1 publish compatibility, and publish-artifact HTTP verification.
