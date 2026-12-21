@@ -19,6 +19,12 @@ public sealed class MaintenanceBackgroundService : BackgroundService
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(1);
     public const int CheckoutCleanupBatchSize = 500;
     public const int MaxCheckoutCleanupBatchesPerSweep = 10;
+    public const int SecurityTokenCleanupBatchSize = 500;
+    public const int MaxSecurityTokenCleanupBatchesPerSweep = 10;
+    public const int CartAddOperationCleanupBatchSize = 500;
+    public const int MaxCartAddOperationCleanupBatchesPerSweep = 10;
+    // Conservative 7-day retention (7x Stripe v1 24h standard and RetailFlow CheckoutRequest 24h transient retention).
+    public static readonly TimeSpan CartAddOperationRetention = TimeSpan.FromDays(7);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
@@ -72,9 +78,7 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             async sp =>
             {
                 var db = sp.GetRequiredService<RetailFlowDbContext>();
-                return await db.SessionTickets
-                    .Where(t => t.ExpiresAtUtc <= now || t.AbsoluteExpiresAtUtc <= now)
-                    .ExecuteDeleteAsync(cancellationToken);
+                return await DeleteExpiredSessionTicketsAsync(db, now, cancellationToken);
             },
             cancellationToken);
 
@@ -84,9 +88,7 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             {
                 var db = sp.GetRequiredService<RetailFlowDbContext>();
                 var cutoff = now.AddHours(-1);
-                return await db.MfaChallenges
-                    .Where(c => c.ExpiresAtUtc <= cutoff || (c.ConsumedAtUtc != null && c.ConsumedAtUtc <= cutoff))
-                    .ExecuteDeleteAsync(cancellationToken);
+                return await DeleteExpiredMfaChallengesAsync(db, cutoff, cancellationToken);
             },
             cancellationToken);
 
@@ -103,14 +105,22 @@ public sealed class MaintenanceBackgroundService : BackgroundService
             },
             cancellationToken);
 
-        if (releasedOrders > 0 || deletedCheckoutRequests > 0 || deletedTickets > 0 || deletedCooldowns > 0)
+        // WP-02C HOLD: Automatic deletion of CartAddOperations is intentionally disabled until
+        // the client/server retry-lifetime contract is established. The frontend stores operationId
+        // in sessionStorage without expiry (web/src/features/cart/state/cart-add-operation.ts), so
+        // deleting deduplication rows while a tab remains open would allow duplicate quantity adds.
+        var deletedCartAddOps = 0;
+
+        if (releasedOrders > 0 || deletedCheckoutRequests > 0 || deletedTickets > 0 || deletedMfaChallenges > 0 || deletedCooldowns > 0 || deletedCartAddOps > 0)
         {
             _logger.LogInformation(
-                "Maintenance sweep completed: ReleasedOrders={ReleasedOrders}, DeletedCheckoutRequests={DeletedCheckoutRequests}, DeletedSessionTickets={DeletedTickets}, DeletedEmailCooldownReservations={DeletedCooldowns}",
+                "Maintenance sweep completed: ReleasedOrders={ReleasedOrders}, DeletedCheckoutRequests={DeletedCheckoutRequests}, DeletedSessionTickets={DeletedTickets}, DeletedMfaChallenges={DeletedMfaChallenges}, DeletedEmailCooldownReservations={DeletedCooldowns}, DeletedCartAddOperations={DeletedCartAddOps}",
                 releasedOrders,
                 deletedCheckoutRequests,
                 deletedTickets,
-                deletedCooldowns);
+                deletedMfaChallenges,
+                deletedCooldowns,
+                deletedCartAddOps);
         }
     }
 
@@ -199,6 +209,113 @@ public sealed class MaintenanceBackgroundService : BackgroundService
                 totalDeleted,
                 batchesExecuted,
                 sw.ElapsedMilliseconds);
+        }
+
+        return totalDeleted;
+    }
+
+    internal static async Task<int> DeleteExpiredSessionTicketsAsync(
+        RetailFlowDbContext db,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+
+        var totalDeleted = 0;
+        for (var batch = 0; batch < MaxSecurityTokenCleanupBatchesPerSweep; batch++)
+        {
+            var candidateKeys = await db.SessionTickets
+                .AsNoTracking()
+                .Where(t => t.ExpiresAtUtc <= now || t.AbsoluteExpiresAtUtc <= now)
+                .OrderBy(t => t.ExpiresAtUtc)
+                .ThenBy(t => t.Key)
+                .Select(t => t.Key)
+                .Take(SecurityTokenCleanupBatchSize)
+                .ToListAsync(cancellationToken);
+
+            if (candidateKeys.Count == 0)
+            {
+                break;
+            }
+
+            var deleted = await db.SessionTickets
+                .Where(t => candidateKeys.Contains(t.Key) &&
+                            (t.ExpiresAtUtc <= now || t.AbsoluteExpiresAtUtc <= now))
+                .ExecuteDeleteAsync(cancellationToken);
+
+            totalDeleted += deleted;
+
+            if (candidateKeys.Count < SecurityTokenCleanupBatchSize)
+            {
+                break;
+            }
+        }
+
+        return totalDeleted;
+    }
+
+    internal static async Task<int> DeleteExpiredMfaChallengesAsync(
+        RetailFlowDbContext db,
+        DateTimeOffset cutoff,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+
+        var totalDeleted = 0;
+        for (var batch = 0; batch < MaxSecurityTokenCleanupBatchesPerSweep; batch++)
+        {
+            var candidateIds = await db.MfaChallenges
+                .AsNoTracking()
+                .Where(c => c.ExpiresAtUtc <= cutoff || (c.ConsumedAtUtc != null && c.ConsumedAtUtc <= cutoff))
+                .OrderBy(c => c.ExpiresAtUtc)
+                .ThenBy(c => c.Id)
+                .Select(c => c.Id)
+                .Take(SecurityTokenCleanupBatchSize)
+                .ToListAsync(cancellationToken);
+
+            if (candidateIds.Count == 0)
+            {
+                break;
+            }
+
+            var deleted = await db.MfaChallenges
+                .Where(c => candidateIds.Contains(c.Id) &&
+                            (c.ExpiresAtUtc <= cutoff || (c.ConsumedAtUtc != null && c.ConsumedAtUtc <= cutoff)))
+                .ExecuteDeleteAsync(cancellationToken);
+
+            totalDeleted += deleted;
+
+            if (candidateIds.Count < SecurityTokenCleanupBatchSize)
+            {
+                break;
+            }
+        }
+
+        return totalDeleted;
+    }
+
+    internal static async Task<int> DeleteExpiredCartAddOperationsAsync(
+        RetailFlowDbContext db,
+        DateTimeOffset cutoff,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+
+        var totalDeleted = 0;
+        for (var batch = 0; batch < MaxCartAddOperationCleanupBatchesPerSweep; batch++)
+        {
+            var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE TOP ({CartAddOperationCleanupBatchSize})
+                FROM dbo.CartAddOperations
+                WHERE CreatedAtUtc <= {cutoff};
+                """, cancellationToken);
+
+            totalDeleted += deleted;
+
+            if (deleted < CartAddOperationCleanupBatchSize)
+            {
+                break;
+            }
         }
 
         return totalDeleted;

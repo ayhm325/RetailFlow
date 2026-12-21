@@ -723,6 +723,11 @@ jobs:
         shell: powershell
         run: .\scripts\tests\Test-PublishProduct.ps1
 
+      - name: Test RetailFlow load baseline compatibility with Windows PowerShell 5.1
+        shell: powershell
+        timeout-minutes: 10
+        run: .\scripts\tests\Test-RetailFlowLoadBaseline.ps1
+
       - name: Build Product Host publish output with Windows PowerShell 5.1
         shell: powershell
         run: .\scripts\publish-product.ps1

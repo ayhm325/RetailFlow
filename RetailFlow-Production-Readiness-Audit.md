@@ -196,3 +196,89 @@
 - `npm run build` (`tsc -b && vite build`) → **Exit 0** (`2.36s`)
 - `npx playwright test e2e/checkout-recovery.spec.ts --reporter=list` (Chromium حقيقي ضد `vite preview` + `dist/` + route-intercepted simulation) → **1/1 Passed** (`17.6s`)
 - `git diff --check` → **Exit 0**
+
+---
+
+## سابعاً: سجل تنفيذ WP-02D — إصلاح سكربت القياس الأساسي وموثوقية القياس (2026-12-21)
+
+- **الحالة السابقة:** `مطبق جزئياً (مسار معطوب)` — `scripts/perf/retailflow-load-baseline.ps1` كان يستدعي `/api/stores/$StoreSlug/products` بدلاً من المسار الفعلي `/api/stores/{slug}/catalog/products`.
+- **الحالة الجديدة:** `IMPLEMENTATION COMPLETE — RUNTIME VERIFICATION PENDING` / `READY FOR INDEPENDENT ENGINEERING REVIEW` (التغييرات محلية غير مرفوعة أو مُثبّتة بانتظار التفويض والمراجعة المستقلة).
+- **الفرع وخط الأساس:** `fix/playwright-storefront-a11y-timeout` @ `904b17ff48aac1c21f45a913c4d5b4d8733a515e` (`origin/main`: `d9db217fb579bcea6d4d365ea04e514b41deed04`).
+- **البيئة:** Windows PowerShell `5.1.29683.1000` (Desktop / CLR `4.0.30319.42000`)، Pester `3.4.0`.
+- **العقد الفعلي المؤكد من المصدر:** `GET /api/stores/{slug}/catalog/products` (`src/RetailFlow.Api/Catalog/PublicCatalogEndpoints.cs:12,18,26`)، عام بدون مصادقة، يُعيد `CatalogProductsResponse` (`page`, `pageSize`, `totalCount`, `totalPages`, `items`) (`src/RetailFlow.Application/Catalog/CatalogContracts.cs:87`).
+- **السبب الجذري والمشاكل التي عولجت في `scripts/perf/retailflow-load-baseline.ps1`:**
+  1. تصحيح المسار من `/api/stores/$StoreSlug/products` إلى `/api/stores/{slug}/catalog/products` مع التحقق من صحة `BaseUrl` و`StoreSlug` والترميز عبر `[Uri]::EscapeDataString`.
+  2. منع النتائج الإيجابية الكاذبة (`200 text/html` من SPA fallback) عبر التحقق من `Content-Type` (`application/json` / `+json`)، تحليل JSON، والتحقق من بنية `CatalogProductsResponse`.
+  3. ضبط `HttpClientHandler.AllowAutoRedirect = $false`، الإبقاء على التحقق الافتراضي لشهادات TLS، إعادة استخدام مثيل `HttpClient` واحد، وتفريغ (`Dispose`) كل `HttpResponseMessage` داخل `finally`.
+  4. فصل تصنيف الأخطاء: `Redirect` (مع رصد تغيير المضيف)، `RateLimited` (`429`)، `ClientError` (`4xx`)، `ServerError` (`5xx`)، `UnexpectedStatus`، `UnexpectedContentType`، `InvalidJson`، `InvalidSchema`، `Timeout`، `TlsError`، `DnsError`، `ConnectionError`، و`NetworkError`.
+  5. تحويل نموذج التنفيذ إلى تسلسلي صريح (`sequential`) مع قياس عبر `Stopwatch` يشمل قراءة جسم الاستجابة (`ResponseContentRead`) والتحقق من JSON/schema، وفصل `WarmupCount` عن العينات المقاسة، وحساب `Min/Avg/P50/P95/P99/Max` بطريقة **nearest-rank** (`sorted[ceil((p/100)*n)-1]`) مع تحذير `SmallSampleWarning` عند `n < 20`.
+  6. إخفاء بيانات الاعتماد وسلسلة الاستعلام من URL المعروض، وعدم تسجيل Cookies أو Tokens أو أجسام الاستجابات.
+- **الملفات المتغيرة:**
+  - `scripts/perf/retailflow-load-baseline.ps1`
+  - `scripts/tests/Test-RetailFlowLoadBaseline.ps1` (جديد)
+  - `RetailFlow-Production-Readiness-Audit.md`
+- **نتائج التحقق الفعلية:**
+  - TDD RED قبل الإصلاح: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/tests/Test-RetailFlowLoadBaseline.ps1` → **Exit 1** (`Passed=0 Failed=2 Skipped=0`).
+  - TDD GREEN بعد الإصلاح: نفس الأمر → **Exit 0** (`Passed=14 Failed=0 Skipped=0`).
+  - اختبار الانحدار الحالي في PS 5.1: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/tests/Test-PublishProduct.ps1` → **Exit 0** (All tests passed).
+  - اختبار Baseline فعلي ضد Product Host معزول: **`NOT RUN — environment unavailable`** (لم يُشغّل Product Host محلي أو Staging معزول ضمن هذا النطاق).
+- **المخاطر المتبقية:**
+  - لم يُجرَ اختبار حي ضد `RetailFlow.Api` أو بيئة Staging معزولة (يشمل تحقق شهادة TLS فعلية ضد خادم HTTPS حقيقي).
+  - بانتظار المراجعة الهندسية المستقلة والتفويض بالـ Commit/Push (توجد التغييرات حاليًا في شجرة العمل على `fix/playwright-storefront-a11y-timeout`).
+
+### WP-02D-R1 — Independent Review Remediation (2026-12-21)
+
+- **الحالة المنهجية الحالية:** **`PARTIALLY VERIFIED`** (`IMPLEMENTED - EVIDENCE MISSING` للتحقق الحي ضد Product Host / Staging وTLS الفعلي).
+- **العزل عن PR #83:** نُقل WP-02D إلى worktree مستقل `C:\Users\ayhm3\source\RetailFlow-WP02D` على فرع `feature/wp-02d-load-baseline-hardening` من `origin/main` (`dcf67551bc7382d687bca8ac4dacf555b9df9cbc`)؛ لم يُعدَّل PR #83 ولم يُنفّذ أي commit أو push.
+- **الإصلاحات المنفذة:**
+  - **WP-02D-R1-01:** إضافة ميزانية زمنية شاملة `MaxDurationSeconds` (افتراضي `30s`، حد `1..300s`) عبر `Stopwatch` و`CancellationTokenSource` مرتبط بمهلة كل طلب، فصل `RequestTimeout` عن `RunDeadlineExceeded`، الحفاظ على العينات الجزئية، حالات `Completed`/`CompletedWithFailures`/`PartiallyCompleted`/`AbortedByDeadline`، ورمز خروج غير صفري للRun غير المكتمل.
+  - **WP-02D-R1-02:** سياسة default-deny للأهداف غير الـ loopback (`-AllowNonLoopbackTarget` + HTTPS + مطابقة تامة لـ `-ApprovedHosts` بدون wildcards/suffixes + نفس التحقق على `-BlockedHosts`)، رفض query/fragment/credentials في `BaseUrl`، وتقييد `StoreSlug` بطول `<= 100` (`StoreConfiguration.cs:31`).
+  - **WP-02D-R1-03 & 6.2:** فصل `ResponseDurationMs` (عبر `ResponseHeadersRead` + قراءة محدودة `MaxResponseBytes` افتراضي 5 MiB بحد أقصى 10 MiB مع `Task.Wait($CancellationToken)` لإجهاض القراءة المعلّقة فوراً) عن `ValidationDurationMs` المحلية و`TotalClientCycleDurationMs`.
+  - **WP-02D-R1-04:** الإبقاء على Nearest-Rank وإظهار `P50Rank`/`P95Rank`/`P99Rank`/`ObservationsAboveP95`/`ObservationsAboveP99`/`P95SampleWarning`/`P99SampleWarning`/`P99RankUsesMaximumObservation`.
+  - **WP-02D-R1-05:** التحقق الكامل من بنية `CatalogProductSummaryDto` لكل عنصر واتساق `page`/`pageSize`/`totalCount`/`totalPages`/`items.Length` مع حماية ضد integer overflow في `Test-IsIntegerValue`.
+  - **6.1 / 6.3 / 6.4 / 6.5:** فصل `304 Not Modified` عن `Redirect` (`301/302/303/307/308`) مع فحص `Port` ومعالجة `Location` المشوّهة، الحفاظ على path prefix في `BaseUrl`، إعادة تسمية معدل الطلبات إلى `ObservedSuccessfulRps`، وجعل اختبارات DNS/TLS/Connection حتمية عبر استثناءات مُنشأة.
+- **مراجعة مستقلة (`research` subagent `c35c6ef8-4736-43a6-b6f4-fe393b7f00f6`):** رصدت `1 HIGH` (تعليق `ReadAsync` عند الإلغاء في .NET Framework 4.x)، `1 MEDIUM` (integer overflow في `Test-IsIntegerValue`)، و`3 LOW` (`BlockedHosts` format، `Port`/malformed `Location` في redirect، تعليق `n <= 19`) — **عولجت جميعها وأُعيد التحقق منها**.
+- **نتائج الاختبار الفعلية (Windows PowerShell `5.1.29683.1000`):**
+  - TDD RED (قبل R1): `Test-RetailFlowLoadBaseline.ps1` → **Exit 1** (`Passed=4 Failed=13 Skipped=0`).
+  - TDD GREEN (بعد R1 وإصلاحات المراجع المستقل): `Test-RetailFlowLoadBaseline.ps1` → **Exit 0** (`Passed=18 Failed=0 Skipped=0`).
+  - اختبار الانحدار: `Test-PublishProduct.ps1` → **Exit 0** (All tests passed).
+  - الفحص المباشر: غياب المعاملات → `Exit 1`؛ مضيف غير مصرّح → `Exit 1`.
+- **غير متحقّق منه:** `NOT RUN — approved isolated Product Host/Staging environment unavailable` (بما يشمل مصافحة شهادة TLS حقيقية عبر HTTPS).
+
+### WP-02D-R2 — Final Correctness Remediation Review (2026-12-21)
+
+- **الحالة المنهجية الحالية:** **`PARTIALLY VERIFIED`** (تتجاوز هذه الملاحظة أي حالة حالية سابقة في WP-02D / WP-02D-R1؛ التحقق المحلي والمراجعة المستقلة مكتملان، وبقي فقط التحقق الحي ضد Product Host / Staging وTLS الفعلي).
+- **العزل والأساس:** worktree `C:\Users\ayhm3\source\RetailFlow-WP02D`، فرع `feature/wp-02d-load-baseline-hardening` على `origin/main` (`dcf67551bc7382d687bca8ac4dacf555b9df9cbc`)؛ لم يُمسّ PR #83 أو المستودع الأصلي أو ملف المنهجية، ولم يُنفّذ أي commit أو push.
+- **الإصلاحات المنفّذة في R2:**
+  - **WP-02D-R2-01 (Global Deadline & Warm-up):** فحص المهلة الشاملة قبل **وبعد** كل طلب إحماء وقياس (بما يشمل آخر طلب عند تجاوز التحقق المتزامن للمهلة `ValidationOverranDeadline` → `AbortedByDeadline` / `RunDeadlineExceededDuringValidation`)، الحفاظ على العينات الناجحة الجزئية، وإيقاف التشغيل عند فشل الإحماء (`WarmupFailed`, `IsComplete=$false`, exit 1).
+  - **WP-02D-R2-02 (Strict UTF-8 & Charset):** استخدام `UTF8Encoding($false, $true)` (`DecoderFallbackException` → `InvalidEncoding`)، رفض BOM (`0xEF 0xBB 0xBF`) وفق RFC 8259 §8.1، ورفض أي `charset` غير `utf-8` (مع قبول المفقود أو المقتبس).
+  - **WP-02D-R2-03 (Full DTO Validation):** التحقق من `createdAtUtc` عبر `DateTimeOffset.TryParse` مع إلزام ISO-8601/RFC-3339 وإزاحة صريحة (`Z` أو `±HH:MM`)، والتحقق من حقول `decimal` (`price`/`regularPrice`/`discountPercent`) عبر `decimal.TryParse` (`NumberStyles.Float`, `InvariantCulture`) لرفض تجاوز النطاق مثل `1e100` والقيم السالبة والسلاسل والـ booleans.
+  - **WP-02D-R2-04 (StoreSlug Policy):** مطابقة عقد `Store.NormalizeSlug` و`StoreConfiguration` (`<= 100` حرفاً) مع دعم Unicode عبر `[Uri]::EscapeDataString` ورفض `.` / `..` / `/` / `\` / `%2f` / `%5c` / `?` / `#` / control chars.
+  - **WP-02D-R2-05 (Exception Redaction):** إزالة القيم الخام غير الموثوقة من جميع رسائل التحقق الاستثنائية لمنع تسريب بيانات الاعتماد أو المدخلات الحساسة.
+  - **Measurement & Report Polish:** قياس `TotalClientCycleDurationMs` بـ `cycleWatch` مستقل، كتابة تقرير JSON بدون BOM (`$script:StrictUtf8Encoding`) مع رسالة خطأ آمنة عند فشل الكتابة.
+- **مراجعة مستقلة (`research` subagent `bdeae216-f69d-460e-abf0-31507458e9d6`):** **`PASS` (`0 High, 0 Medium, 3 Low`)** — عولجت جميع الملاحظات المنخفضة الثلاث (`WP02D-R2-F01` تمييز سبب انتهاء المهلة في الإحماء، `WP02D-R2-F02` تشديد صيغة ISO-8601 لـ `createdAtUtc`، `WP02D-R2-F03` كتابة JSON بدون BOM) وأُعيد تشغيل الاختبارات.
+- **أدلة الاختبار الفعلية (Windows PowerShell `5.1.29683.1000` / CLR `4.0.30319.42000`):**
+  - TDD RED (قبل R2): `Test-RetailFlowLoadBaseline.ps1` → **Exit 1** (`Passed=18 Failed=6 Skipped=0`).
+  - TDD GREEN (بعد R2 وإصلاحات المراجع المستقل): `Test-RetailFlowLoadBaseline.ps1` → **Exit 0** (`Passed=24 Failed=0 Skipped=0`).
+  - اختبار الانحدار: `Test-PublishProduct.ps1` → **Exit 0** (All tests passed).
+  - التنفيذ المباشر: غياب المعاملات → `Exit 1`؛ مضيف غير مصرّح → `Exit 1` (بدون عرض اسم المضيف الخام).
+- **غير متحقّق منه:** `NOT RUN — approved isolated Product Host/Staging environment unavailable` (يشمل مصافحة شهادة TLS حقيقية عبر HTTPS).
+
+### WP-02D-R3 — Final Contract Accuracy & Redirect Integrity Remediation (2026-12-21)
+
+- **A. Baseline:** Worktree `C:\Users\ayhm3\source\RetailFlow-WP02D`، فرع `feature/wp-02d-load-baseline-hardening` على `origin/main` (`dcf67551bc7382d687bca8ac4dacf555b9df9cbc`)؛ لم يُمسّ `main` أو `PR #83` أو المستودع الأصلي أو ملف المنهجية، ولم يُنفّذ أي commit أو push أو merge أو PR.
+- **B. Findings Remediated:**
+  - **F01 (`primaryImageUrl` required presence):** إلزام وجود الخاصية `primaryImageUrl` في كل عنصر مع قبول `null` أو `string` ورفض الغياب والأنواع الرقمية/المنطقية (`Test-CatalogProductItem`).
+  - **F02 (Exact ordinal JSON property matching):** إضافة `New-OrdinalPropertyMap` باستخدام `Dictionary[string, object]` مع `[System.StringComparer]::Ordinal` لكلٍّ من `CatalogProductsResponse` و`CatalogProductSummaryDto` لرفض `Page`/`TotalPages`/`CategoryId`/`CATEGORYID`/`IsAvailable`؛ وتأكيد أن `ConvertFrom-Json` في PS 5.1 يحافظ على حالة الأحرف ويرفض المفاتيح المكررة بحالة مختلفة (`InvalidJson`).
+  - **F03 (Redirect `Location` integrity):** إضافة `Get-RedirectDiagnosticInfo` باستخدام `$Headers.TryGetValues('Location', [ref]$rawValues)` المتوافق مع .NET Framework 4.x داخل `try/catch` (بدون `.NonValidated`)؛ تمييز `MissingLocation` و`MalformedLocation` (بدون تسريب القيمة الخام) و`CrossOrigin` (يشمل اختلاف `Scheme` أو `Host` أو `Port`). تُحل الروابط النسبية ذات الأصل نفسه ولا تُسجّل كتحويلات غير متوقعة؛ مع الإبقاء على `AllowAutoRedirect = $false` وتصنيف `304` كـ `NotModified` و`300` كـ `Unexpected3xx`.
+  - **F04 (Full serialized DTO presence):** تأكيد غياب أي `ConfigureHttpJsonOptions` أو `DefaultIgnoreCondition` مخصّصة على `CatalogProductsResponse`/`CatalogProductSummaryDto` (تُطبَّق إعدادات ASP.NET Core 10 الافتراضية: `camelCase`, `DefaultIgnoreCondition = Never`)، وإلزام وجود جميع الخصائص الـ `17` لـ `CatalogProductSummaryDto` والخصائص الـ `5` لـ `CatalogProductsResponse`.
+- **C. TDD & Runtime Evidence (Windows PowerShell `5.1.29683.1000`, 64-bit, CLR `4.0.30319.42000`):**
+  - TDD RED (قبل إصلاح R3): `Test-RetailFlowLoadBaseline.ps1` → **Exit 1** (`Passed=24 Failed=4 Skipped=0`).
+  - TDD GREEN (بعد إصلاح R3): `Test-RetailFlowLoadBaseline.ps1` → **Exit 0** (`Passed=28 Failed=0 Skipped=0`).
+  - اختبار الانحدار: `Test-PublishProduct.ps1` → **Exit 0** (`All publish-output and native-command validation tests passed.`).
+  - `git diff --check` → **Exit 0**.
+- **D. Independent Review:** مراجع مستقل للقراءة فقط (`research` subagent `2ad3fbb2-b8a5-4d79-a38a-4a51b1054d95`) → **`PASS`** (صفر ملاحظات مانعة؛ تحقّق من F01/F02/F03/F04 وتوافق PS 5.1 وتفريغ الموارد).
+- **E. Remaining Limitations:**
+  - `Product Host / Staging runtime verification: NOT RUN`
+  - `Real HTTPS/TLS certificate validation: NOT RUN`
+- **F. Final Status:** **`PARTIALLY VERIFIED`** (`IMPLEMENTATION COMPLETE — RUNTIME VERIFICATION PENDING`).

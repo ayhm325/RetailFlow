@@ -2628,6 +2628,12 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasDefaultValueSql("CAST(TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') AS datetimeoffset(3))");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2639,6 +2645,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasKey("StoreId", "CustomerId", "OperationId")
                         .HasName("PK_CartAddOperations");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("IX_CartAddOperations_CreatedAtUtc");
 
                     b.HasIndex("StoreId", "ProductId", "VariantId")
                         .HasDatabaseName("IX_CartAddOperations_StoreId_ProductId_VariantId");
