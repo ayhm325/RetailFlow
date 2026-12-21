@@ -47,17 +47,17 @@ The following findings were checked against the current `main` tree at the basel
 
 ### Key source evidence in RetailFlow
 
-- [Store.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Stores/Store.cs)
-- [StoreType.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Stores/StoreType.cs)
-- [Product.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Catalog/Product.cs)
-- [ProductVariant.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Catalog/ProductVariant.cs)
-- [ProductImage.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Catalog/ProductImage.cs)
-- [ProductSpecification.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Catalog/ProductSpecification.cs)
-- [InventoryItem.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Inventory/InventoryItem.cs)
-- [Order.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Orders/Order.cs)
-- [PublicCatalogQueryService.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Catalog/PublicCatalogQueryService.cs)
-- [ProductDetailsPage.tsx](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/web/src/features/storefront/pages/ProductDetailsPage.tsx)
-- [MerchantProductVariantsDialog.tsx](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/web/src/features/merchant/components/products/MerchantProductVariantsDialog.tsx)
+- [Store.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Stores/Store.cs)
+- [StoreType.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Stores/StoreType.cs)
+- [Product.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Catalog/Product.cs)
+- [ProductVariant.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Catalog/ProductVariant.cs)
+- [ProductImage.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Catalog/ProductImage.cs)
+- [ProductSpecification.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Catalog/ProductSpecification.cs)
+- [InventoryItem.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Inventory/InventoryItem.cs)
+- [Order.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Orders/Order.cs)
+- [PublicCatalogQueryService.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Catalog/PublicCatalogQueryService.cs)
+- [ProductDetailsPage.tsx](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/web/src/features/storefront/pages/ProductDetailsPage.tsx)
+- [MerchantProductVariantsDialog.tsx](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/web/src/features/merchant/components/products/MerchantProductVariantsDialog.tsx)
 
 ### Latest main reconciliation — electronics template provisioning
 
