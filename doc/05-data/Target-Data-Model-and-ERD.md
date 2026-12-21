@@ -2,7 +2,7 @@
 
 **Status:** Proposed target model — not an approved physical schema  
 **Date:** 2026-12-22  
-**Repository baseline:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`  
+**Repository baseline:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`  
 **Related study:** [Commerce Reference Architecture Study](../02-architecture/Commerce-Reference-Architecture-Study.md)  
 **Related ADR:** [ADR-018 — Multi-Vertical Commerce Core and Catalog](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md)
 
