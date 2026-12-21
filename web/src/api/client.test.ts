@@ -105,8 +105,9 @@ describe('apiRequest transport contract', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     const request = apiRequest('/api/stores/demo', { timeoutMs: 25 });
+    const assertion = expect(request).rejects.toBeInstanceOf(ApiRequestTimeoutError);
     await vi.advanceTimersByTimeAsync(25);
-    await expect(request).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+    await assertion;
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -126,8 +127,9 @@ describe('apiRequest transport contract', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     const request = apiRequest('/api/stores/demo', { timeoutMs: 25 });
+    const assertion = expect(request).rejects.toBeInstanceOf(ApiRequestTimeoutError);
     await vi.advanceTimersByTimeAsync(25);
-    await expect(request).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+    await assertion;
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

@@ -213,7 +213,7 @@ describe('merchantApi contract wrappers', () => {
   it('exports product CSV through the shared first-party blob transport', async () => {
     const csv = 'id,name\n1,Olive Soap\n';
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(new Blob([csv]), {
+      new Response(csv, {
         status: 200,
         headers: { 'content-type': 'text/csv' },
       })
