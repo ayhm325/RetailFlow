@@ -2,7 +2,7 @@
 
 **Review status:** Conditional design approval recommended — physical schema and migrations not approved  
 **Date:** 2026-12-22  
-**Code baseline reviewed:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`  
+**Code baseline reviewed:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`  
 **Design branch:** `docs/reference-architecture-target-erd`  
 **Related documents:**
 - [Commerce Reference Architecture Study](../02-architecture/Commerce-Reference-Architecture-Study.md)
@@ -51,18 +51,29 @@ The observations below were verified in the repository at the baseline SHA shown
 
 ### Primary code evidence
 
-- [RetailFlowIdentityUser.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Identity/RetailFlowIdentityUser.cs)
-- [PlatformStoreService.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Stores/PlatformStoreService.cs)
-- [StoreType.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Stores/StoreType.cs)
-- [StoreSettings.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Stores/StoreSettings.cs)
-- [Product.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Catalog/Product.cs)
-- [ProductVariant.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Catalog/ProductVariant.cs)
-- [CategoryConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Persistence/Configurations/CategoryConfiguration.cs)
-- [ProductConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Persistence/Configurations/ProductConfiguration.cs)
-- [ProductVariantConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Persistence/Configurations/ProductVariantConfiguration.cs)
-- [InventoryItemConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Persistence/Configurations/InventoryItemConfiguration.cs)
-- [PublicCatalogQueryService.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Catalog/PublicCatalogQueryService.cs)
-- [RetailFlowDbContext.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Persistence/RetailFlowDbContext.cs)
+- [RetailFlowIdentityUser.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Identity/RetailFlowIdentityUser.cs)
+- [PlatformStoreService.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Stores/PlatformStoreService.cs)
+- [StoreType.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Stores/StoreType.cs)
+- [StoreSettings.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Stores/StoreSettings.cs)
+- [Product.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Catalog/Product.cs)
+- [ProductVariant.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Domain/Catalog/ProductVariant.cs)
+- [CategoryConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Persistence/Configurations/CategoryConfiguration.cs)
+- [ProductConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Persistence/Configurations/ProductConfiguration.cs)
+- [ProductVariantConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Persistence/Configurations/ProductVariantConfiguration.cs)
+- [InventoryItemConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Persistence/Configurations/InventoryItemConfiguration.cs)
+- [PublicCatalogQueryService.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Catalog/PublicCatalogQueryService.cs)
+- [RetailFlowDbContext.cs](https://github.com/ayhm325/RetailFlow/blob/ce338fb0049fae4b23415cc2e7b98248319735b8/src/RetailFlow.Infrastructure/Persistence/RetailFlowDbContext.cs)
+
+## 2.1 Latest main delta after the initial code inspection
+
+The initial source inspection for this review used `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`. Before this review branch was synchronized, `main` advanced to `ce338fb0049fae4b23415cc2e7b98248319735b8` (PR #109). That delta is limited to:
+- `ElectronicsCatalogDefaults` is now explicitly optional and additive-only.
+- `PlatformStoreService.CreateStoreAsync` intentionally leaves a new store blank; it does not invoke the electronics seed helper.
+- Existing category customizations are no longer overwritten by `AddMissing`.
+- Slug normalization handles periods such as the `G.SKILL` brand.
+- `ElectronicsCatalogDefaultsTests` verifies blank-store creation and no overwrite on a second template invocation.
+
+This reinforces D-03/D-05: vertical choice and template provisioning must be explicit. It does not alter the reviewed Store/Product/Variant/Inventory model and does not add a generic vertical engine. The test file is present in source, but this documentation update does not claim that the new test has passed on CI.
 
 ## 3. Decision register
 
@@ -316,7 +327,7 @@ Microsoft's EF Core migration guidance warns that direct CLI application is not 
 
 ## 10. Documentation baseline discrepancies
 
-The inspected `main` baseline is `0bab05785b023bc61ba203d3b2c6788e58c42a73`, with 41 DbSet declarations and 49 Product Host migration classes.
+The inspected `main` baseline is `ce338fb0049fae4b23415cc2e7b98248319735b8`, with 41 DbSet declarations and 49 Product Host migration classes.
 
 Some existing data documentation headers still identify older commits/counts (including a Database Architecture snapshot that states 44 migrations). This is a documentation synchronization task. It must be resolved before the first migration, but it is not evidence by itself of a database corruption or migration failure.
 
