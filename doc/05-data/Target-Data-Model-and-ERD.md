@@ -169,7 +169,7 @@ Optional swatch metadata:
 
 A multicolor value must not be forced into a single HEX field. The composite FK to StoreAttributeDefinition includes StoreId and AttributeDefinitionId.
 
-### 4.3 CategoryAttributeRule
+### 4.3 TaxonomyAttributeTemplateRule and StoreCategoryAttributeRule
 
 TaxonomyAttributeTemplateRule maps a global CommerceTaxonomyCategory to a PlatformAttributeTemplate and carries platform defaults such as required/filterable/searchable/variant-option-allowed, display group/order, and default validation.
 
