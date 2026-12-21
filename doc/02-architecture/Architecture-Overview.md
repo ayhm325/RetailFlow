@@ -50,7 +50,7 @@ RetailFlow.Application ───────────────► RetailFl
 
 ## 6. قاعدة البيانات
 
-`RetailFlowDbContext` يضم **`41` خاصية `DbSet<T>`** (بما فيها `DataProtectionKeys` وجداول Identity) ويحمّل **`29` ملف إعداد Fluent API** تلقائياً من assembly عبر `44` ترحيل EF Core (`Persistence/Migrations/`).
+`RetailFlowDbContext` يضم **`41` خاصية `DbSet<T>`** (بما فيها `DataProtectionKeys` وجداول Identity) ويحمّل **`29` ملف إعداد Fluent API** تلقائياً من assembly عبر **`49`** ترحيل EF Core (`Persistence/Migrations/`).
 
 ## 7. ما لا يدخل في Product Host
 
@@ -58,7 +58,7 @@ RetailFlow.Application ───────────────► RetailFl
 
 ## 8. حدود المعمارية الحالية والهدف المستقبلي
 
-- **الواجهة الأمامية (`web/`):** تطبيق React `19.3.1` / TypeScript / Vite SPA تحت `web/` (`278` ملفاً في `web/src/`، منها `64` ملف اختبار) يُبنى ويُنسخ إلى `wwwroot` في Product Host عبر `scripts/publish-product.ps1` و`Dockerfile` بنمط Same-Origin (`ADR-007`, `ADR-FE-001`)، مع SPA fallback في `ProductHostExtensions`.
+- **الواجهة الأمامية (`web/`):** تطبيق React `19.3.1` / TypeScript / Vite SPA تحت `web/` (`297` ملفاً في `web/src/`، منها `72` ملف اختبار) يُبنى ويُنسخ إلى `wwwroot` في Product Host عبر `scripts/publish-product.ps1` و`Dockerfile` بنمط Same-Origin (`ADR-007`, `ADR-FE-001`)، مع SPA fallback في `ProductHostExtensions`.
 - **العوامل الخلفية (`6` Hosted Services):** يسجّل `ProductHostExtensions` كلاً من `MaintenanceBackgroundService`، `EmailOutboxBackgroundService`، `EmailOutboxRetentionBackgroundService`، `MerchantNotificationOutboxBackgroundService`، `PlatformBootstrapHostedService`، و`DataProtectionDiagnosticsHostedService` (عبر `DataProtectionSetup`).
 - **تحديد المعدل الموزع (`Redis`):** يدعم `DependencyInjection.cs` و`RedisAccountRateLimiter` و`RedisHttpPartitionRateLimiter` تحديد المعدل الموزع للحسابات ومسارات HTTP عبر `StackExchange.Redis` (`3.5.0`) وسكربت Lua ذري بمفاتيح HMAC-SHA256، مع سياسة fail-closed (`503 Service Unavailable`) عند تعذر الاتصال بـ Redis خارج `Development`.
 - **التكاملات الخارجية والمرصادية:** تكامل البريد عبر `SmtpEmailSender` أو `BrevoEmailSender` (`POST /api/webhooks/email/brevo`)، وفحص كلمات المرور عبر HIBP k-Anonymity، وتصدير OTLP (traces/metrics/security audit logs) عبر `ObservabilitySetup.cs`.
