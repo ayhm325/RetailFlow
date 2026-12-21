@@ -46,11 +46,15 @@ export function getSafeImageUrl(target: string | null | undefined): string | nul
   if (typeof target !== 'string') return null;
 
   const candidate = target.trim();
+  if (!candidate || candidate.length > 2048) {
+    return null;
+  }
+
   const containsUnsafeCharacters = [...candidate].some(character => {
     const code = character.charCodeAt(0);
     return code <= 0x1f || code === 0x7f || character === '\\';
   });
-  if (!candidate || candidate.length > 2048 || containsUnsafeCharacters) {
+  if (containsUnsafeCharacters) {
     return null;
   }
 
