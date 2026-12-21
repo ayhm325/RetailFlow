@@ -32,6 +32,7 @@ RetailFlow هو Product Host لإدارة متاجر متعددة (multi-store /
 
 اتجاه Multi-Vertical معتمد على مستوى المنتج، لكن نموذج قاعدة البيانات المستهدف في [ADR-018](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) و[Target Data Model](../05-data/Target-Data-Model-and-ERD.md) ما زال Proposed في هذا الفرع. في كود baseline الحالي:
 - `StoreType` هو `Physical/OnlineOnly` وليس قطاع التجارة.
+- إنشاء متجر جديد لا يزرع Electronics categories/brands تلقائياً. `ElectronicsCatalogDefaults.AddMissing` مساعد اختياري Additive-only يمكن استدعاؤه عند اختيار القالب؛ لا يغير تخصيصات التاجر الموجودة.
 - لا توجد `PrimaryVertical` أو Store capability profiles.
 - `Product.CategoryId` هو التصنيف الأساسي الإلزامي، وخصائص `ProductSpecification` نصية.
 - خيارات المتغيرات الحالية موجودة، لكن قيمها النصية ليست بعد `ProductOptionValue` ذات هوية ثابتة.
