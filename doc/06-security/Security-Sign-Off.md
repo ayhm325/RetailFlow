@@ -3,6 +3,10 @@
 
 > **مصالحة مصدر 2026-12-09:** هذه الوثيقة تتضمن لقطة أقدم من `RetailFlow-Audit.zip`، وليست دليلاً على حالة الأرشيف الحالي. المصدر الحالي يضم React/TypeScript في `web/`، ويحمل تحديثات Health وIf-Match وSupply Chain في [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md). لا تُعد أرقام ASVS أو حالات CI القديمة إعادة تحقق حالية؛ لا يوجد `.git` داخل ZIP ولا تم تشغيل الاختبارات في بيئة هذه المراجعة.
 
+## Repository pointer reconciliation — 2026-12-22
+
+Current code pointer: `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`. This does not constitute a new production control review, live-environment check, restore drill, external penetration test, or ASVS reassessment. The evidence below remains tied to its recorded commit and workflow run. **Decision remains Not Ready for Production Security Sign-Off.**
+
 ## Current hardening status — 2026-12-20 (SEC-BACKUP-01 merged; hygiene fixes on work branch; not a release sign-off)
 
 - **Merged `main` baseline:** `c0f531d8500f70be92768b1e7ebb41c9cec822d6` (PR #77 merged `SEC-BACKUP-01` / `feature/security-backup-integrity-phase1`).

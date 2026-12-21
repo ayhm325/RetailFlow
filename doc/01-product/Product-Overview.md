@@ -28,6 +28,16 @@ RetailFlow هو Product Host لإدارة متاجر متعددة (multi-store /
 - لا يوجد دليل على تكامل بوابة دفع إلكتروني أو شحن مع شركات خارجية أو SMS أو تعدد مستودعات أو Passkeys/FIDO2.
 - `IdentitySpike` و`SessionTransportSpike` مشاريع مستقلة للتجارب؛ لا تخلطها مع مسار Product Host.
 
+### 3.1 فصل قرار المنتج عن حالة التنفيذ
+
+اتجاه Multi-Vertical معتمد على مستوى المنتج، لكن نموذج قاعدة البيانات المستهدف في [ADR-018](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) و[Target Data Model](../05-data/Target-Data-Model-and-ERD.md) ما زال Proposed في هذا الفرع. في كود baseline الحالي:
+- `StoreType` هو `Physical/OnlineOnly` وليس قطاع التجارة.
+- لا توجد `PrimaryVertical` أو Store capability profiles.
+- `Product.CategoryId` هو التصنيف الأساسي الإلزامي، وخصائص `ProductSpecification` نصية.
+- خيارات المتغيرات الحالية موجودة، لكن قيمها النصية ليست بعد `ProductOptionValue` ذات هوية ثابتة.
+- لا توجد Variant media أو Variant compare-at override مستقل.
+
+لذلك يجب عدم تقديم محرك Attributes، أو Theme Engine متعدد القوالب، أو تصنيف ديناميكي متعدد القطاعات على أنه منفذ قبل اجتياز مراحل M0–M4 والاختبارات المحددة في مراجعة نموذج البيانات.
 ## 4. خصائص المنتج الملحوظة
 
 1. Store identity والـ slug هما مدخل تحديد المتجر.

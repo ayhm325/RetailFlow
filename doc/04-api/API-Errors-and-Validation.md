@@ -2,9 +2,11 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — مستخرج من `RetailFlowExceptionHandler.cs`, `ProductHostExtensions.cs`, وEndpoint handlers  
-> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+> **تاريخ المصالحة:** `2026-12-22` | **المرجع الحالي:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`
 
 ---
+
+> **مرجع التمييز:** لا تخلط بين انتهاء سجل المطالبة المؤقت `CheckoutRequest` وبين هوية Checkout المكتمل. `ADR-014` يجعل اكتمال الطلب دائماً على `Orders`؛ مدة 24 ساعة تخص المطالبات غير المكتملة فقط.
 
 ## 1. خريطة رموز HTTP وأكواد الأخطاء (`RetailFlowExceptionHandler` & Endpoints)
 
@@ -47,7 +49,7 @@
 
 - **Catalog Query:** `page >= 1`، `pageSize` بين `1` و`50`، `search <= 100` حرفاً، `sort` من القائمة المسموحة (`newest`, `price_asc`, `price_desc`, `name_asc`, `name_desc`).
 - **Cart:** `Quantity > 0` (`400 validation_error`)؛ المنتج غير المنشور أو من متجر آخر يرجع `404 product_unavailable`؛ `If-Match` يضبط التزامن التفاؤلي (`412` / `409 cart_concurrency_conflict`).
-- **Checkout:** يتطلب header `Idempotency-Key` (بحد أقصى `128` حرفاً). نافذة الاحتفاظ `24h` ومدة الـ Lease `60s` مع مهلة استرداد `5m`.
+- **Checkout:** يتطلب header `Idempotency-Key` (بحد أقصى `128` حرفاً). مدة الـ Processing Lease هي `60s`، واحتفاظ مطالبات `CheckoutRequests` غير المكتملة `24h` مع مهلة استرداد `5m`. أما نجاح Checkout فلا تنتهي هويته بعد 24 ساعة: يحتفظ `Orders` بـ `CheckoutIdempotencyKey` و`CheckoutRequestHash` مع unique index دائم، ويُعاد نفس الطلب عند إعادة استخدام المفتاح بنفس الحمولة؛ اختلاف الحمولة يعيد `422 checkout_payload_mismatch` وفق `ADR-014`.
 - **Merchant Order Lifecycle:**
   - `If-Match` إلزامي لعمليات التعديل (`428 precondition_required` عند الغياب، `412 order_precondition_failed` عند الاختلاف).
   - `Reject` و`Cancel`: يتطلبان `Reason` غير فارغ وبحد أقصى `500` حرف (`400 validation_error`).

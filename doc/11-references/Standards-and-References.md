@@ -141,3 +141,17 @@
 | Web dependency inventory (SBOM) | CycloneDX npm CLI — https://github.com/CycloneDX/cyclonedx-node-npm | توليد CycloneDX JSON للـ web lockfile ونشره كـ artifact. |
 | Password and authenticator guidance | NIST SP 800-63B-4 — https://csrc.nist.gov/pubs/sp/800/63/B/4/final | يبقى مرجعاً لسياسة كلمات المرور وMFA؛ لا يعني أن MFA لجميع الأدوار أُنجز. |
 | Application security verification | OWASP ASVS 5.0.0 — https://owasp.org/www-project-application-security-verification-standard/ | هدف Level 2 وفق قرار المالك؛ هذه التغييرات لا تشكل شهادة امتثال أو إعادة احتساب للمصفوفة. |
+---
+
+## 6. Commerce Platform and Multi-Tenancy References
+
+تُستخدم هذه المراجع لتصميم الاتجاه متعدد القطاعات في [Commerce Reference Architecture Study](../02-architecture/Commerce-Reference-Architecture-Study.md). هي مراجع سلوك/أنماط وليست تصريحاً بنسخ Source Code أو Database schema:
+
+| المصدر | المرجع | استخدامه في RetailFlow |
+|---|---|---|
+| Microsoft Learn | [Tenancy models](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/considerations/tenancy-models) | تقييم shared database مقابل database-per-tenant وhybrid بحسب العزل والتكلفة والتشغيل. |
+| Shopify Developer | [Product](https://shopify.dev/docs/api/admin-graphql/latest/objects/Product), [ProductVariant](https://shopify.dev/docs/api/admin-graphql/latest/objects/ProductVariant) | فصل Product / Options / Variants وسلوك السعر والمخزون والوسائط على مستوى Variant. |
+| nopCommerce | [Product attributes](https://docs.nopcommerce.com/en/running-your-store/catalog/products/product-attributes.html), [Multi-store](https://docs.nopcommerce.com/en/getting-started/advanced-configuration/multi-store.html) | مرجع تنفيذ .NET لسمات المنتج وتركيبات الخيارات وتعدد المتاجر. |
+| Virto Commerce | [Catalog module](https://github.com/VirtoCommerce/vc-module-catalog), [Product variations](https://virtocommerce.com/features/product-variations) | مرجع لخصائص Catalog الديناميكية والتصنيفات والقيم والاختلافات. |
+
+**Licensing boundary:** لا يُعاد استخدام كود nopCommerce أو Virto Commerce أو أي Schema dump دون مراجعة الرخصة والإسناد والالتزامات القانونية. يعتمد RetailFlow الأنماط والمفاهيم بعد تصميمها بشكل مستقل.

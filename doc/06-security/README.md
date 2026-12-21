@@ -9,7 +9,7 @@ The latest bounded security work package is [SEC-BACKUP-01 — Backup Metadata, 
 راجع [Security-Hardening-Execution-2026-12-18.md](./Security-Hardening-Execution-2026-12-18.md) لمعرفة ما نُفذ على فرع التحصين، نتائج CI الفعلية، وما بقي من أدلة Production وGitHub settings. حالة المشروع ما زالت **Not Ready for Production Security Sign-off** حتى اكتمال تلك البوابات.
 
 
-**آخر مصالحة مع الكود الفعلي:** `2026-12-22` — `main` @ `69c38577618b398c94795cb7fd2389519873cbaf` (توحيد ترقيم `ADR-015..017` وتحديث التوثيق المرجعي الحي في `doc/README.md`). سجل `SEC-BACKUP-01` أدناه (`main` @ `c0f531d`, PR #77) يبقى لقطة التنفيذ التاريخية لتلك الحزمة، ولا تعني هذه المصالحة إعادة احتساب أرقام ASVS التاريخية أو اعتماد الإنتاج.
+**Current repository pointer (2026-12-22):** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`. This is a documentation synchronization pointer only, not a new security assessment. The latest bounded backup implementation evidence remains pinned to its own merge/feature SHAs below; no new ASVS row-by-row reassessment, penetration test, live infrastructure verification, or production sign-off was performed by this documentation update. The decision remains **Not Ready for Production Security Sign-off**.
 
 > **قاعدة القراءة:** الكود والاختبارات الفعلية في `src/` و`tests/` و`web/` و`.github/workflows/` هي المرجع التنفيذي. الوثائق في القسم (1) تعكس الوضع الحالي والمحدّث، بينما تبقى وثائق القسم (3) سجلات تاريخية محفوظة للأثر التدقيقي مع تنبيه مصالحة في أعلى كل منها.
 

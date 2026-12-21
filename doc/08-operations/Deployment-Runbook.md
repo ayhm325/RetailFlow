@@ -3,6 +3,8 @@
 **آخر تحديث:** `2026-12-20` | **المصدر:** `main` @ `99a4c134`؛ SEC-BACKUP-01 feature branch code @ `7e924ef`  
 **الحالة:** Deployment remains gated on real production services and operational evidence.
 
+> **Current repository pointer (2026-12-22):** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`. The backup/security evidence below remains tied to the recorded implementation SHA and CI run; this pointer is not a fresh production deployment validation. Keep live certificates, managed Redis, SQL TLS, off-site backup, restore, RPO/RTO, and operator handoff as release gates.
+
 ## SEC-BACKUP-01 — Backup Script Controls (Code Verified; Production Pending)
 
 The current backup scripts treat Manifest and schedule-state files as untrusted data. The fixed helper allowlists fields and bounds record size; Manifest-controlled paths must resolve to an existing regular file in the expected backup-type directory. Retention performs an all-record preflight before deletion and takes the same `backup.lock` as backup/off-site retry. Invalid Manifest state is surfaced through `retailflow_backup_manifest_validation_status`; new FULL/DIFF operations fail closed, while LOG mode may continue to preserve the SQL transaction-log chain. `sqlcmd` receives its password via `SQLCMDPASSWORD`, not `-P`.

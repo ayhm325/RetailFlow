@@ -1,8 +1,8 @@
 # مخططات المعمارية والتدفقات
 
-> **الحالة:** `Current` — يعكس التنفيذ الفعلي على `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`2026-12-19`).
+> **الحالة:** `Current` — يعكس التنفيذ الفعلي على `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73` (`2026-12-22`).
 
-المخططات التالية تصف المسارات الظاهرة في Product Host والواجهة الأمامية `web/` عند المرجع الحالي (`2026-12-19`). تم استخدام C4 للمكونات الثابتة، وFlowcharts/Sequence diagrams للتدفقات والسلوك.
+المخططات التالية تصف المسارات الظاهرة في Product Host والواجهة الأمامية `web/` عند المرجع الحالي (`main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`). تم استخدام C4 للمكونات الثابتة، وFlowcharts/Sequence diagrams للتدفقات والسلوك. هذه مخططات Current-State؛ لا تحتوي كيانات Multi-Vertical المقترحة في PR #110، لأنها لم تُنفذ بعد.
 
 ## System Context (C4 Level 1)
 
@@ -12,7 +12,7 @@ flowchart LR
   M["Merchant Owner (React SPA / Browser)"]
   P["Platform Admin (React SPA / Browser)"]
   RF["RetailFlow Product Host (ASP.NET Core 10 + wwwroot SPA)"]
-  DB[("SQL Server (41 DbSets, 44 Migrations)")]
+  DB[("SQL Server (41 DbSets, 49 Migrations)")]
   RD[("Redis (Lua Rate Limiter)")]
   HIBP["HIBP Pwned Passwords API (k-Anonymity)"]
   MAIL["Email Provider (Brevo HTTPS API / SMTP)"]
