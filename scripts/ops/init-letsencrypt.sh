@@ -61,8 +61,25 @@ if [[ ! "$PUBLIC_HOSTNAME" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ || "$PUB
     exit 1
 fi
 
+if [[ "$STAGING" -eq 1 && "$DRY_RUN" -eq 0 ]]; then
+    echo "ERROR: Refusing to save a staging certificate into the production certbot-certs volume." >&2
+    echo "Use '--staging --dry-run' (or '--dry-run') to validate ACME issuance without contaminating production storage." >&2
+    exit 1
+fi
+
 echo "INFO: Ensuring Nginx is running for ACME HTTP-01 challenge on port 80..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps nginx
+
+# Refuse to silently retain a staging/test certificate inside the production certificate volume.
+if [[ "$DRY_RUN" -eq 0 ]]; then
+    existing_issuer="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --entrypoint sh certbot \
+        -c "if [ -r '/etc/letsencrypt/live/${PUBLIC_HOSTNAME}/fullchain.pem' ]; then openssl x509 -in '/etc/letsencrypt/live/${PUBLIC_HOSTNAME}/fullchain.pem' -noout -issuer 2>/dev/null || true; fi" || true)"
+    if [[ "$existing_issuer" == *"(STAGING)"* || "$existing_issuer" == *"Fake LE"* ]]; then
+        echo "ERROR: Existing certificate in production certbot-certs volume was issued by Let's Encrypt STAGING (${existing_issuer})." >&2
+        echo "Refusing to continue automatically. Inspect certbot certificates and back up/remove the staging lineage manually before issuing a production certificate." >&2
+        exit 1
+    fi
+fi
 
 CERTBOT_ARGS=(
     certonly

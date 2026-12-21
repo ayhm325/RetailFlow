@@ -1,10 +1,9 @@
 services:
   nginx:
-    image: nginx:1.30.9-alpine
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     restart: unless-stopped
-    depends_on:
-      retailflow-api:
-        condition: service_healthy
+    # Intentionally NO depends_on retailflow-api: Nginx must start in bootstrap or HTTPS mode
+    # and serve ACME HTTP-01 challenges even when the API, SQL Server, or Redis are unavailable.
     environment:
       PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME (e.g. your-subdomain.duckdns.org)}
       NGINX_CERT_CHECK_INTERVAL_SECONDS: ${NGINX_CERT_CHECK_INTERVAL_SECONDS:-3600}
@@ -40,7 +39,7 @@ services:
         ipv4_address: 172.28.0.10
 
   certbot:
-    image: certbot/certbot:v5.12.1
+    image: certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
     restart: unless-stopped
     environment:
       CERTBOT_RENEW_INTERVAL_SECONDS: ${CERTBOT_RENEW_INTERVAL_SECONDS:-43200}
@@ -94,7 +93,8 @@ services:
       - "8080"
     volumes:
       - ./certs:/certs:ro
-      - ./certs/sql:/etc/retailflow-sql-ca:ro
+      # Mount ONLY the public SQL internal CA certificate, never SQL Server's private key (mssql.key).
+      - ./certs/sql/ca/ca.crt:/etc/retailflow-sql-ca/ca.crt:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -113,7 +113,7 @@ services:
       retailflow-net: {}
 
   sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04
+    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04@sha256:db9a8fe3098b7e8bbde41106bdc7caee942e97124e5fdb71b872ca208de3092d
     platform: linux/amd64
     restart: unless-stopped
     environment:
@@ -124,9 +124,10 @@ services:
       - sql-data:/var/opt/mssql
       - sql-backups:/var/opt/mssql/backup
       - ./sql/mssql.conf:/var/opt/mssql/mssql.conf:ro
-      - ./certs/sql:/var/opt/mssql/sslcert:ro
+      # Server cert (mssql.pem), private key (mssql.key), and public ca.crt only (never ca.key).
+      - ./certs/sql/server:/var/opt/mssql/sslcert:ro
     healthcheck:
-      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -No -Q \"SELECT 1\" || exit 1"]
+      test: ["CMD-SHELL", "SSL_CERT_FILE=/var/opt/mssql/sslcert/ca.crt SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -Nm -Q \"SELECT 1\" || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -134,7 +135,7 @@ services:
       - retailflow-net
 
   sql-backup:
-    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04
+    image: mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04@sha256:db9a8fe3098b7e8bbde41106bdc7caee942e97124e5fdb71b872ca208de3092d
     platform: linux/amd64
     restart: unless-stopped
     depends_on:
@@ -161,13 +162,14 @@ services:
     volumes:
       - ../scripts/ops:/scripts/ops:ro
       - sql-backups:/var/opt/mssql/backup
-      - ./certs/sql:/etc/retailflow-sql-ca:ro
+      # Mount ONLY the public SQL internal CA certificate, never SQL Server's private key (mssql.key).
+      - ./certs/sql/ca/ca.crt:/etc/retailflow-sql-ca/ca.crt:ro
     networks:
       - retailflow-net
       - edge-net
 
   backup-metrics-exporter:
-    image: prom/node-exporter:v1.9.1
+    image: prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a
     restart: unless-stopped
     depends_on:
       sql-backup:
@@ -185,7 +187,7 @@ services:
       - retailflow-net
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.122.1
+    image: otel/opentelemetry-collector-contrib:0.122.1@sha256:0076e6c250bef16968e29e8f94177b87b5a851c79ce14b270e657f5f655b9e04
     restart: unless-stopped
     command: ["--config=/etc/otelcol/config.yaml"]
     environment:

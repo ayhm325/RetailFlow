@@ -128,10 +128,16 @@ All variables are templated in [`deploy/.env.example`](../../deploy/.env.example
 
 ## E. Container Image Supply Chain & SQL Server TLS Policy
 
-### 1. Container Image Policy
+### 1. Container Image Policy & Verified Digests
 - **Automated update proposals:** [`.github/dependabot.yml`](../../.github/dependabot.yml) monitors `github-actions`, `docker`, `docker-compose` (`/deploy`), `nuget`, and `npm` (`/web`) weekly. Updates are never auto-deployed to Production.
-- **Vulnerability scanning:** The `edge-tls-config-validation` CI job runs Trivy (`ghcr.io/aquasecurity/trivy:0.77.0`) against **all** production Compose images (`nginx:1.30.9-alpine`, `certbot/certbot:v5.12.1`, `mcr.microsoft.com/mssql/server:2022-latest`, `otel/opentelemetry-collector-contrib:0.122.1`, `prom/node-exporter:v1.9.1`, and the built `retailflow-api:prod` image). Full JSON reports (including unfixed `CRITICAL`/`HIGH` and `MEDIUM`/`LOW`/`UNKNOWN`) plus `docker buildx imagetools inspect` manifests are archived as `edge-tls-image-security-reports` (`if: always()`). The release gate blocks on fixable `CRITICAL` and `HIGH` vulnerabilities (`--ignore-unfixed --severity CRITICAL,HIGH --exit-code 1`). External managed production Redis is audited via the provider's TLS/ACL configuration; CI Redis uses an immutable GHCR digest in `scripts/ci-start-redis-tls.sh`.
-- **Digest pinning:** Record verified `@sha256:...` digests from `edge-tls-image-security-reports` (and pin the Trivy scanner digest) before production freeze. Never fabricate digests.
+- **Vulnerability scanning:** The `edge-tls-config-validation` CI job runs Trivy (`ghcr.io/aquasecurity/trivy:0.77.0`) via exported image archives (`docker save` + `--input`, **no `/var/run/docker.sock` mount**) against **all** production Compose images (`nginx`, `certbot`, `mssql/server`, `otel-collector-contrib`, `node-exporter`, and the built `retailflow-api:prod` image). Full JSON reports (including unfixed `CRITICAL`/`HIGH` and `MEDIUM`/`LOW`/`UNKNOWN`) plus `docker buildx imagetools inspect` manifests are archived as `edge-tls-image-security-reports` (`if: always()`). The release gate blocks on fixable `CRITICAL` and `HIGH` vulnerabilities (`--ignore-unfixed --severity CRITICAL,HIGH --exit-code 1`). External managed production Redis is audited via the provider's TLS/ACL configuration; CI Redis uses an immutable GHCR digest in `scripts/ci-start-redis-tls.sh`.
+- **Verified production digests (from GitHub Actions Run `50767436417`, artifact `17423607580`):**
+  - `nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce`
+  - `certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc`
+  - `mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04@sha256:db9a8fe3098b7e8bbde41106bdc7caee942e97124e5fdb71b872ca208de3092d`
+  - `otel/opentelemetry-collector-contrib:0.122.1@sha256:0076e6c250bef16968e29e8f94177b87b5a851c79ce14b270e657f5f655b9e04`
+  - `prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a`
+- **Production SQL Server certificate directory separation:** Place `mssql.pem`, `mssql.key`, and public `ca.crt` in `deploy/certs/sql/server/` (mounted **only** into `sqlserver`), and place **only** the public `ca.crt` in `deploy/certs/sql/ca/ca.crt` (mounted into `retailflow-api` and `sql-backup` — never expose `mssql.key` to clients, never mount `ca.key` into any container). SQL Server's healthcheck uses explicit mandatory encryption (`sqlcmd -S localhost -U sa -Nm`).
 
 ### 2. SQL Server TLS Verification Policy
 - Production startup strictly rejects `TrustServerCertificate=True` with Mandatory encryption and rejects `Encrypt=False`.

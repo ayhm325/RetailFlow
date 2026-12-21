@@ -86,24 +86,26 @@ jobs:
 
           ALL_IMAGES=("${PUBLISHED_IMAGES[@]}" "retailflow-api:prod")
 
-          # Generate full JSON inventory reports (includes unfixed CRITICAL/HIGH and MEDIUM/LOW/UNKNOWN).
+          # Generate full JSON inventory reports (includes unfixed CRITICAL/HIGH and MEDIUM/LOW/UNKNOWN)
+          # using exported image archives (--input) so Trivy never requires /var/run/docker.sock.
+          gate_failed=0
+          mkdir -p /tmp/trivy-scans
           for IMG in "${ALL_IMAGES[@]}"; do
             SAFE_NAME="$(echo "$IMG" | tr '/:' '__')"
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-              "$TRIVY_IMAGE" image --format json --output /dev/stdout "$IMG" \
+            TAR_FILE="/tmp/trivy-scans/${SAFE_NAME}.tar"
+            docker save "$IMG" -o "$TAR_FILE"
+            docker run --rm -v "${TAR_FILE}:/scan.tar:ro" \
+              "$TRIVY_IMAGE" image --input /scan.tar --format json --output /dev/stdout \
               > "security-reports/${SAFE_NAME}-trivy.json"
-          done
 
-          # Release gate: block on fixable CRITICAL or HIGH vulnerabilities across all production images.
-          # Unfixed vulnerabilities remain visible in the archived JSON reports above.
-          gate_failed=0
-          for IMG in "${ALL_IMAGES[@]}"; do
             echo "=== Trivy gate (fixable CRITICAL,HIGH): $IMG ==="
-            if ! docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-              "$TRIVY_IMAGE" image --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1 "$IMG"; then
+            if ! docker run --rm -v "${TAR_FILE}:/scan.tar:ro" \
+              "$TRIVY_IMAGE" image --input /scan.tar --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1; then
               gate_failed=1
             fi
+            rm -f "$TAR_FILE"
           done
+          rm -rf /tmp/trivy-scans
           if [[ "$gate_failed" -ne 0 ]]; then
             echo "::error::One or more production images contain fixable CRITICAL or HIGH vulnerabilities."
             exit 1
@@ -117,17 +119,50 @@ jobs:
           if-no-files-found: warn
           path: security-reports/
 
-      - name: Validate Nginx bootstrap and HTTPS templates (nginx -t)
+      - name: Validate Nginx bootstrap, HTTPS TLS verification & cert rotation
         run: |
           set -euo pipefail
           TMP_CERT_DIR="$(mktemp -d)"
           trap 'docker rm -f rf-nginx-bootstrap rf-nginx-https >/dev/null 2>&1 || true; rm -rf "$TMP_CERT_DIR"' EXIT
           mkdir -p "$TMP_CERT_DIR/live/example.duckdns.org" "$TMP_CERT_DIR/conf.d" "$TMP_CERT_DIR/webroot/.well-known/acme-challenge"
           echo "acme-ok" > "$TMP_CERT_DIR/webroot/.well-known/acme-challenge/test-token"
-          openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
-            -subj "/CN=example.duckdns.org" \
-            -keyout "$TMP_CERT_DIR/live/example.duckdns.org/privkey.pem" \
-            -out "$TMP_CERT_DIR/live/example.duckdns.org/fullchain.pem"
+
+          # Create an isolated CI-only CA and leaf cert with SAN + serverAuth EKU.
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+            -subj "/CN=RetailFlow-CI-Edge-CA" \
+            -addext "basicConstraints=critical,CA:TRUE" \
+            -addext "keyUsage=critical,keyCertSign,cRLSign" \
+            -keyout "$TMP_CERT_DIR/ca.key" \
+            -out "$TMP_CERT_DIR/ca.crt" >/dev/null 2>&1
+          cat > "$TMP_CERT_DIR/leaf.ext" <<'EOF'
+          basicConstraints=critical,CA:FALSE
+          keyUsage=digitalSignature,keyEncipherment
+          extendedKeyUsage=serverAuth
+          subjectAltName=DNS:example.duckdns.org
+          EOF
+          issue_leaf() {
+            openssl req -newkey rsa:2048 -nodes \
+              -subj "/CN=example.duckdns.org" \
+              -keyout "$TMP_CERT_DIR/live/example.duckdns.org/privkey.pem" \
+              -out "$TMP_CERT_DIR/leaf.csr" >/dev/null 2>&1
+            openssl x509 -req -in "$TMP_CERT_DIR/leaf.csr" \
+              -CA "$TMP_CERT_DIR/ca.crt" -CAkey "$TMP_CERT_DIR/ca.key" -CAcreateserial \
+              -days 2 -sha256 -extfile "$TMP_CERT_DIR/leaf.ext" \
+              -out "$TMP_CERT_DIR/live/example.duckdns.org/fullchain.pem" >/dev/null 2>&1
+          }
+          issue_leaf
+
+          wait_for_port() {
+            local port="$1"
+            for _ in $(seq 1 20); do
+              if (echo > "/dev/tcp/127.0.0.1/${port}") >/dev/null 2>&1; then
+                return 0
+              fi
+              sleep 0.5
+            done
+            echo "ERROR: Port ${port} did not become ready in time." >&2
+            return 1
+          }
 
           PUBLIC_HOSTNAME=example.duckdns.org envsubst '${PUBLIC_HOSTNAME}' \
             < deploy/nginx/templates/http-bootstrap.conf.template \
@@ -149,7 +184,7 @@ jobs:
           # Verify Certbot image executes cleanly with Python 3.11+ runtime.
           docker run --rm --entrypoint certbot certbot/certbot:v5.12.1 --version
 
-          # Verify Nginx bootstrap runtime serves ACME challenge (200) and blocks other HTTP routes (503).
+          # Verify Nginx bootstrap runtime serves ACME challenge (200) and blocks other HTTP routes (503) with NO API running.
           docker run -d --name rf-nginx-bootstrap \
             -p 127.0.0.1:18080:80 \
             -e PUBLIC_HOSTNAME=example.duckdns.org \
@@ -162,15 +197,15 @@ jobs:
             --security-opt no-new-privileges:true \
             --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
             nginx:1.30.9-alpine /etc/nginx/docker-entrypoint-wrapper.sh
-          sleep 2
+          wait_for_port 18080
           ACME_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/.well-known/acme-challenge/test-token)"
           ROOT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/)"
           test "$ACME_CODE" = "200"
           test "$ROOT_CODE" = "503"
-          echo "Nginx bootstrap runtime verified: ACME=$ACME_CODE, root=$ROOT_CODE"
+          echo "Nginx bootstrap runtime verified (API absent): ACME=$ACME_CODE, root=$ROOT_CODE"
           docker rm -f rf-nginx-bootstrap
 
-          # Verify Nginx HTTPS runtime redirect (301), HSTS header, and graceful reload after cert replacement.
+          # Verify Nginx HTTPS runtime: redirect, HSTS, TLS 1.2/1.3, CA/hostname rejection, unknown SNI rejection, and live cert rotation.
           docker run -d --name rf-nginx-https \
             -p 127.0.0.1:18081:80 \
             -p 127.0.0.1:18443:443 \
@@ -185,19 +220,37 @@ jobs:
             --security-opt no-new-privileges:true \
             --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
             nginx:1.30.9-alpine /etc/nginx/docker-entrypoint-wrapper.sh
-          sleep 2
-          REDIRECT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18081/)"
+          wait_for_port 18081
+          wait_for_port 18443
+
+          HTTP_HEADERS="$(curl -sI -H 'Host: example.duckdns.org' http://127.0.0.1:18081/ | tr -d '\r')"
+          REDIRECT_CODE="$(echo "$HTTP_HEADERS" | awk 'NR==1{print $2}')"
+          REDIRECT_LOC="$(echo "$HTTP_HEADERS" | awk -F': ' 'tolower($1)=="location"{print $2}')"
           test "$REDIRECT_CODE" = "301"
-          REDIRECT_LOC="$(curl -sI -H 'Host: example.duckdns.org' http://127.0.0.1:18081/ | tr -d '\r' | awk -F': ' 'tolower($1)=="location"{print $2}')"
           test "$REDIRECT_LOC" = "https://example.duckdns.org/"
-          # Verify graceful reload works after certificate replacement.
-          openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
-            -subj "/CN=example.duckdns.org" \
-            -keyout "$TMP_CERT_DIR/live/example.duckdns.org/privkey.pem" \
-            -out "$TMP_CERT_DIR/live/example.duckdns.org/fullchain.pem"
+          ! echo "$HTTP_HEADERS" | grep -iq '^strict-transport-security:'
+
+          # Real TLS handshake verified with --cacert (no -k!).
+          curl -sS --cacert "$TMP_CERT_DIR/ca.crt" --tlsv1.2 --tls-max 1.2 \
+            --resolve example.duckdns.org:18443:127.0.0.1 -o /dev/null https://example.duckdns.org:18443/
+          curl -sS --cacert "$TMP_CERT_DIR/ca.crt" --tlsv1.3 \
+            --resolve example.duckdns.org:18443:127.0.0.1 -o /dev/null https://example.duckdns.org:18443/
+
+          # Negative tests: untrusted CA, wrong hostname, and unknown SNI must fail.
+          ! curl -sS --resolve example.duckdns.org:18443:127.0.0.1 -o /dev/null https://example.duckdns.org:18443/ 2>/dev/null
+          ! curl -sS --cacert "$TMP_CERT_DIR/ca.crt" --resolve wrong.example.test:18443:127.0.0.1 -o /dev/null https://wrong.example.test:18443/ 2>/dev/null
+          ! openssl s_client -connect 127.0.0.1:18443 -servername evil.invalid </dev/null >/dev/null 2>&1
+
+          SERIAL_BEFORE="$(openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
+          issue_leaf
           docker exec rf-nginx-https nginx -t
           docker exec rf-nginx-https nginx -s reload
-          echo "Nginx HTTPS runtime verified: redirect=$REDIRECT_CODE ($REDIRECT_LOC), graceful reload=OK"
+          sleep 1
+          SERIAL_AFTER="$(openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
+          test -n "$SERIAL_BEFORE"
+          test -n "$SERIAL_AFTER"
+          test "$SERIAL_BEFORE" != "$SERIAL_AFTER"
+          echo "Nginx HTTPS runtime & live cert rotation verified: $SERIAL_BEFORE -> $SERIAL_AFTER"
 
   build-and-test:
     name: Product Host Build, Unit & Spike Tests
