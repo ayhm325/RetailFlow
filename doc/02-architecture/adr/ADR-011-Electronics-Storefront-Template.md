@@ -4,6 +4,8 @@
 **Date:** 2026-12-09  
 **Owner / Approver:** Project owner (explicit approval in the project conversation)
 
+> **Strategic Clarification (`2026-12-22`, Owner Decision):** RetailFlow is explicitly positioned as a **multi-vertical commerce platform ("mini-Shopify")** serving all types of retail (electronics, fashion, footwear, general commerce, etc.) with isolated tenants. This ADR defines the **initial electronics starter template** (`NexaCore`) only—it does **not** restrict RetailFlow's core domain, catalog, variant/color model, or future storefront templates to electronics. New core platform capabilities must remain vertical-agnostic; moving away from automatic electronics-only seeding and hardcoded PC-hardware catalog facets is tracked as future extensibility work.
+
 ## Context
 
 RetailFlow previously carried a demo storefront identity and sample catalog that were not suitable as a reusable commercial starting point. The product owner approved adopting a structured electronics/PC-hardware storefront template (`NexaCore` reference layout and catalog taxonomy) for newly created tenants. Existing demo catalog data may be replaced during development, but orders and historical relationships must not be silently destroyed.

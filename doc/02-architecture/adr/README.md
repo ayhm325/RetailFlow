@@ -18,7 +18,7 @@
 | [ADR-008](./ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md) | SQL-backed email cooldown & atomic recipient reservation | Owner Decision Implemented — Pending Final Sign-off |
 | [ADR-009](./ADR-009-Durable-SQL-Email-Outbox.md) | Durable SQL-backed transactional email outbox (F-06 & F06-OPS-01) | Accepted (2026-11-29) — Independently Reviewed & Approved for Integration |
 | [ADR-010](./ADR-010-Brevo-Transactional-Email-Provider.md) | Brevo transactional email provider integration | Accepted for initial integration; production activation pending |
-| [ADR-011](./ADR-011-Electronics-Storefront-Template.md) | Electronics storefront template | Accepted (2026-12-09) |
+| [ADR-011](./ADR-011-Electronics-Storefront-Template.md) | Electronics storefront template (initial starter template only) | Accepted (2026-12-09) — clarified `2026-12-22`: platform is multi-vertical (mini-Shopify) |
 | [ADR-012](./ADR-012-API-Versioning-and-OpenAPI-Contract-Gate.md) | API versioning & OpenAPI contract gate | Proposed — contract gate tests implemented |
 | [ADR-013](./ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md) | Per-item stock count lock and observation | Accepted (2026-12-17) — Implemented & verified in `StockCountService` |
 | [ADR-014](./ADR-014-Permanent-Completed-Checkout-Idempotency.md) | Permanent completed checkout idempotency | **Accepted — Owner-Directed Decision (2026-12-20); partially supersedes `AUD-004`/`ADR-005` completed-key reclaim** |
