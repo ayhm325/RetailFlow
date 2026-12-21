@@ -32,11 +32,14 @@ The current Product Host already supports store-scoped commerce, catalog entitie
    - Option: a shopper-selectable dimension;
    - Variant: a valid sellable combination with its own sellable identity;
    - ProductGroup: an optional presentation grouping for distinct Products that should appear together.
-5. Product variants remain optional. Simple Products remain simple; no synthetic default Variant migration is required.
-6. A Variant must be able to own SKU/identifier, price and compare-at price, stock identity, variant-specific attributes, and variant media associations.
-7. Store-owned catalog entities remain Store-scoped. Cross-store foreign-key relationships are invalid.
-8. The current StoreId-based tenant boundary is retained for the first architecture evolution. A separate MerchantAccount/Organization entity is deferred until multi-store-per-account/shared membership/billing requirements are confirmed.
-9. Implementation must follow the staged target model in [Target Data Model and ERD](../../05-data/Target-Data-Model-and-ERD.md), following the reference evaluation in [Commerce Reference Architecture Study](../Commerce-Reference-Architecture-Study.md).
+5. Platform-level attribute templates will be separate from active store-owned StoreAttributeDefinition rows. Every Product/Variant attribute value references a Store-scoped definition; nullable mixed-scope attribute ownership is rejected.
+6. Product.CategoryId remains the required primary category. Secondary category mappings, if required, are additive and must not duplicate the primary category.
+7. Product variants remain optional. Simple Products remain simple; no synthetic default Variant migration is required.
+8. A Variant must be able to own SKU/identifier, price and compare-at price, stock identity, variant-specific attributes, and variant media associations. Compare-at price inheritance must be explicit (inherit, override, or none).
+9. Store-owned catalog entities remain Store-scoped. Cross-store foreign-key relationships are invalid.
+10. Store remains the current tenant/isolation boundary. Current merchant users and invitations are Store-scoped. Defer MerchantAccount/Organization and StoreMembership until cross-store membership, ownership, or billing is confirmed; keep StoreId on operational data.
+11. Keep ProductId required on InventoryItem. VariantId NULL means simple-product stock; non-NULL means the variant belonging to that same Store/Product. Multi-location inventory is deferred to a coordinated work package.
+12. Implementation must follow the staged target model in [Target Data Model and ERD](../../05-data/Target-Data-Model-and-ERD.md), the [Commerce Data Model Review](../../05-data/Commerce-Data-Model-Review-and-Decision-Register.md), and the [Commerce Reference Architecture Study](../Commerce-Reference-Architecture-Study.md).
 
 ## Alternatives considered
 
@@ -91,4 +94,4 @@ Rejected. The reference projects differ in licensing, domain assumptions, normal
 
 ## Approval boundary
 
-The product direction in Context is owner-approved. This ADR's logical technical decisions remain **Proposed** until the owner approves the target data model, including the open Store-versus-MerchantAccount cardinality decision. No application implementation or EF Core migration is authorized by this ADR alone.
+The product direction in Context is owner-approved. The technical recommendations above are **Proposed** for owner review. In particular, Store-as-tenant and the decision to defer multi-store MerchantAccount membership need explicit owner acceptance before the target data model is considered approved. No application implementation or EF Core migration is authorized by this ADR alone.
