@@ -17,13 +17,14 @@
 | [ADR-007](./ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md) | Commercial MVP scope, Same-Origin React target & COD | Accepted (2026-11-26) |
 | [ADR-008](./ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md) | SQL-backed email cooldown & atomic recipient reservation | Owner Decision Implemented — Pending Final Sign-off |
 | [ADR-009](./ADR-009-Durable-SQL-Email-Outbox.md) | Durable SQL-backed transactional email outbox (F-06 & F06-OPS-01) | Accepted (2026-11-29) — Independently Reviewed & Approved for Integration |
-| [ADR-010](./ADR-010-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md) | Same-origin SPA custom-header CSRF amendment (amends ADR-007) | Proposed — owner review required *(تنبيه: رقم مكرر مع ADR-010 أدناه)* |
-| [ADR-010 (Brevo)](./ADR-010-Brevo-Transactional-Email-Provider.md) | Brevo transactional email provider integration | Accepted for initial integration; production activation pending *(رقم مكرر — يُوصى بتسوية الترقيم لاحقاً دون كسر المراجع)* |
-| [ADR-011 (Electronics)](./ADR-011-Electronics-Storefront-Template.md) | Electronics storefront template | Accepted (2026-12-09) *(تنبيه: رقم مكرر مع ADR-011 أدناه)* |
-| [ADR-011 (Brevo Webhook)](./ADR-011-Brevo-Transactional-Email-and-Suppression-Webhook.md) | Brevo transactional email & suppression webhook | Proposed — owner review required *(رقم مكرر)* |
+| [ADR-010](./ADR-010-Brevo-Transactional-Email-Provider.md) | Brevo transactional email provider integration | Accepted for initial integration; production activation pending |
+| [ADR-011](./ADR-011-Electronics-Storefront-Template.md) | Electronics storefront template | Accepted (2026-12-09) |
 | [ADR-012](./ADR-012-API-Versioning-and-OpenAPI-Contract-Gate.md) | API versioning & OpenAPI contract gate | Proposed — contract gate tests implemented |
-| [ADR-013](./ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md) | Per-item stock count lock and observation | Implemented & verified in `StockCountService` |
+| [ADR-013](./ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md) | Per-item stock count lock and observation | Accepted (2026-12-17) — Implemented & verified in `StockCountService` |
 | [ADR-014](./ADR-014-Permanent-Completed-Checkout-Idempotency.md) | Permanent completed checkout idempotency | **Accepted — Owner-Directed Decision (2026-12-20); partially supersedes `AUD-004`/`ADR-005` completed-key reclaim** |
+| [ADR-015](./ADR-015-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md) | Same-origin SPA custom-header CSRF amendment (amends ADR-007) | Proposed — owner review required *(renumbered from duplicate `ADR-010`)* |
+| [ADR-016](./ADR-016-Brevo-Transactional-Email-and-Suppression-Webhook.md) | Brevo suppression webhook & `dbo.EmailSuppressions` addendum | Proposed — owner review required *(renumbered from duplicate `ADR-011`; complements `ADR-010`)* |
+| [ADR-017](./ADR-017-HIBP-Circuit-Breaker.md) | HIBP password screening circuit breaker | Proposed — owner review required *(renumbered from duplicate `ADR-013`)* |
 | [ADR-FE-001](./ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md) | React application boundary and same-origin hosting | **Accepted — Owner Approved (2026-12-13); WP-HOST-01 implementation verified by post-sync CI and uploaded publish artifact** |
 | [ADR-FE-002](./ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md) | API contract ownership and TypeScript generation | Proposed — owner review required |
 | [ADR-FE-003](./ADR-FE-003-Browser-Session-and-CSRF-Integration.md) | Browser session and CSRF integration | Proposed — owner review required |

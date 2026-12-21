@@ -1,6 +1,7 @@
-# ADR-011: تكامل Brevo للبريد المعاملاتي وآلية حجب الارتداد والشكاوى (`D-06`)
+# ADR-016: تكامل Brevo للبريد المعاملاتي وآلية حجب الارتداد والشكاوى (`D-06`)
 
 * **الحالة:** `Proposed` *(بانتظار اعتماد مالك المشروع النهائي لتهيئة الإنتاج والدومين)*
+* **الرقم السابق:** `ADR-011` *(أُعيد ترقيمه في `2026-12-22` لفك التضارب مع `ADR-011-Electronics-Storefront-Template.md` المعتمد؛ ويكمّل [ADR-010](./ADR-010-Brevo-Transactional-Email-Provider.md) بإضافة Webhook الحظر وجدول `dbo.EmailSuppressions`)*
 * **التاريخ:** `2026-12-16`
 * **المراجع المرتبطة:** `D-06`, `D-08`, `R-11`, [ADR-009](./ADR-009-Durable-SQL-Email-Outbox.md), [ADR-008](./ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md)
 
