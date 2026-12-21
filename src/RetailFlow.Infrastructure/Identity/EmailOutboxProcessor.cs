@@ -388,9 +388,8 @@ public sealed class EmailOutboxProcessor
             if (completedRows == 1)
             {
                 _logger.LogInformation(
-                    "Audit: EmailOutboxDelivered MessageId={MessageId} Purpose={Purpose} Attempt={Attempt}",
+                    "Audit: EmailOutboxDelivered MessageId={MessageId} Attempt={Attempt}",
                     message.Id,
-                    message.Purpose,
                     message.AttemptCount
                 );
             }
@@ -425,9 +424,8 @@ public sealed class EmailOutboxProcessor
                             1,
                             new KeyValuePair<string, object?>("reason_class", isPermanent ? "permanent" : "attempt_limit"));
                         _logger.LogWarning(
-                            "Audit: EmailOutboxDeadLettered MessageId={MessageId} Purpose={Purpose} Attempt={Attempt} FailureCode={FailureCode}",
+                            "Audit: EmailOutboxDeadLettered MessageId={MessageId} Attempt={Attempt} FailureCode={FailureCode}",
                             message.Id,
-                            message.Purpose,
                             message.AttemptCount,
                             failureCode
                         );
@@ -449,9 +447,8 @@ public sealed class EmailOutboxProcessor
                     if (retryRows == 1)
                     {
                         _logger.LogWarning(
-                            "Audit: EmailOutboxRetryScheduled MessageId={MessageId} Purpose={Purpose} Attempt={Attempt} FailureCode={FailureCode} DelaySeconds={DelaySeconds}",
+                            "Audit: EmailOutboxRetryScheduled MessageId={MessageId} Attempt={Attempt} FailureCode={FailureCode} DelaySeconds={DelaySeconds}",
                             message.Id,
-                            message.Purpose,
                             message.AttemptCount,
                             failureCode,
                             delaySeconds
@@ -493,9 +490,8 @@ public sealed class EmailOutboxProcessor
         if (rows == 1)
         {
             _logger.LogInformation(
-                "Audit: EmailOutboxCancelled MessageId={MessageId} Purpose={Purpose} ReasonCode={ReasonCode}",
+                "Audit: EmailOutboxCancelled MessageId={MessageId} ReasonCode={ReasonCode}",
                 message.Id,
-                message.Purpose,
                 reasonCode
             );
         }
