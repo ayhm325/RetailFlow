@@ -66,4 +66,16 @@ RetailFlow.Application ───────────────► RetailFl
 - **حدود المعاملات:** في `CheckoutService` يُحفظ الـ claim (`CheckoutRequest`) أولاً في `SaveChangesAsync` مستقل (مع Lease 60s)، ثم تنفذ بقية العملية (Order + Inventory + Cart + Claim completion) داخل معاملة `ReadCommitted` صريحة.
 - لا يظهر message broker خارجي أو بوابة دفع إلكتروني أو object storage خارجي للصور.
 
+## 9. اتجاه Multi-Vertical — تصميم مقترح وليس مكوناً حالياً
+
+قرار المنتج هو منصة متعددة القطاعات، لكن التنفيذ الحالي لا يملك Vertical/Profile/Capability tables أو Typed Attribute Engine. يبقى `StoreType` خاصاً بنمط المتجر الفيزيائي/الرقمي، و`Product.CategoryId` فئة أساسية واحدة، و`ProductSpecification` نصياً، ومرشحات الكتالوج الحالية تشمل CPU/GPU/RAM/SSD بشكل صريح.
+
+التوسع المقترح يحافظ على Product Host الحالي ويضيف حدوداً واضحة:
+- Platform configuration: `CommerceVertical`, `CapabilityDefinition`, taxonomy وattribute templates.
+- Store-scoped catalog metadata: `StoreAttributeDefinition`, allowed values, category rules, product/variant typed values.
+- Sellable variant configuration: stable ProductOptionValue references, per-variant pricing/media.
+- Vertical-specific operational capabilities تبقى داخل وحدات ذات عقود مستقلة.
+
+هذه ليست جداول أو Modules منفذة بعد. المرجع التصميمي هو [Commerce Reference Architecture Study](./Commerce-Reference-Architecture-Study.md) و[Target Data Model and ERD](../05-data/Target-Data-Model-and-ERD.md)، والقرارات والمخاطر في [Commerce Data Model Review](../05-data/Commerce-Data-Model-Review-and-Decision-Register.md).
+
 هذه ملاحظات وصفية وليست توصية بأن النظام يجب أن يتبنى الخدمات الموزعة.
