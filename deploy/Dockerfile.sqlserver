@@ -22,9 +22,15 @@ RUN set -eux; \
     if dpkg-query -W -f='${db:Status-Status}' mssql-server-extensibility 2>/dev/null | grep -qx installed; then \
       echo "mssql-server-extensibility must not remain installed." >&2; exit 1; \
     fi; \
+    # The Microsoft SQL Server engine layer carries these optional Launchpad
+    # executables even when dpkg has no separate extensibility package record.
+    # RetailFlow never enables external Python/R scripts, so remove only this optional
+    # execution surface; keep the SQL Server engine, tools, and system libraries.
+    rm -rf /opt/mssql-extensibility; \
+    rm -f /opt/mssql/bin/launchpadd /opt/mssql/bin/setnetbr; \
     for binary in /opt/mssql-extensibility/bin/launchpad /opt/mssql/bin/launchpadd /opt/mssql/bin/setnetbr; do \
       if [ -e "$binary" ]; then \
-        echo "Optional SQL Extensibility binary remains after package removal: $binary" >&2; exit 1; \
+        echo "Optional SQL Extensibility binary remains in derived image: $binary" >&2; exit 1; \
       fi; \
     done; \
     rm -rf /var/lib/apt/lists/*
