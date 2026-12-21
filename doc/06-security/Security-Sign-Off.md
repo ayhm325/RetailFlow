@@ -5,7 +5,7 @@
 
 ## Repository pointer reconciliation — 2026-12-22
 
-Current code pointer: `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`. This does not constitute a new production control review, live-environment check, restore drill, external penetration test, or ASVS reassessment. The evidence below remains tied to its recorded commit and workflow run. **Decision remains Not Ready for Production Security Sign-Off.**
+Current code pointer: `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`. This does not constitute a new production control review, live-environment check, restore drill, external penetration test, or ASVS reassessment. The evidence below remains tied to its recorded commit and workflow run. **Decision remains Not Ready for Production Security Sign-Off.**
 
 ## Current hardening status — 2026-12-20 (SEC-BACKUP-01 merged; hygiene fixes on work branch; not a release sign-off)
 
