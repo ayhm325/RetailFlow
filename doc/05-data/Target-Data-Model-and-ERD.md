@@ -47,6 +47,9 @@ erDiagram
     STORE ||--o{ STORE_ATTRIBUTE_DEFINITION : owns
     STORE_ATTRIBUTE_DEFINITION ||--o{ ATTRIBUTE_ALLOWED_VALUE : offers
     PLATFORM_ATTRIBUTE_TEMPLATE_VALUE o|--o{ ATTRIBUTE_ALLOWED_VALUE : seeds
+    UNIT_OF_MEASURE ||--o{ PRODUCT_ATTRIBUTE_VALUE : measures
+    UNIT_OF_MEASURE ||--o{ VARIANT_ATTRIBUTE_VALUE : measures
+    MEDIA_ASSET o|--o{ ATTRIBUTE_ALLOWED_VALUE : swatch
     CATEGORY ||--o{ STORE_CATEGORY_ATTRIBUTE_RULE : configures
     STORE_ATTRIBUTE_DEFINITION ||--o{ STORE_CATEGORY_ATTRIBUTE_RULE : assigned_to
 
@@ -339,11 +342,11 @@ The final physical model must define, at minimum:
 
 1. Store-scoped unique codes for merchant-owned categories, StoreAttributeDefinitions, allowed values, options, and SKUs.
 2. Composite foreign keys containing StoreId for every relationship between store-owned entities.
-3. Unique product/variant option combinations per StoreId + ProductId.
-4. One selected ProductOptionValue per ProductOption for each variant.
+3. Unique product/variant option combinations per StoreId + ProductId using CombinationFingerprint computed from sorted stable ProductOptionValue IDs.
+4. A unique (StoreId, VariantId, ProductOptionId) index prevents duplicate option selections; application/domain validation enforces completeness for required options.
 5. A composite FK from attribute value (StoreId, DefinitionId, DataType) to StoreAttributeDefinition (StoreId, Id, DataType), plus a CHECK constraint that allows exactly the typed value columns required for that DataType.
 6. Product/Variant attribute values may only reference a StoreAttributeDefinition and AttributeAllowedValue belonging to the same Store.
-7. Valid inventory identity: simple Product OR ProductVariant, never both.
+7. InventoryItem.ProductId is always required; VariantId NULL means simple Product stock and non-NULL means that Product's Variant stock.
 8. Unique InventoryLevel per InventoryItem + InventoryLocation.
 9. Unique domain mapping for active Store domains.
 10. Optimistic concurrency tokens for mutable stock, product, variant, and configuration aggregates where concurrent updates are expected.
