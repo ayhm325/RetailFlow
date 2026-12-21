@@ -61,14 +61,33 @@ jobs:
           bash -n scripts/ci-start-sqlserver.sh
           docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --quiet
 
-          # Verify every external Compose image is pinned to an immutable SHA-256 digest.
+          # First-party images are built locally from digest-pinned Dockerfile bases.
           while IFS= read -r img; do
-            [[ -z "$img" || "$img" == retailflow-api:* ]] && continue
+            [[ -z "$img" ]] && continue
+            case "$img" in
+              retailflow-api:*|retailflow-nginx:*|retailflow-certbot:*) continue ;;
+            esac
             if [[ ! "$img" =~ @sha256:[a-f0-9]{64}$ ]]; then
-              echo "::error::Production image is not digest-pinned: $img"
+              echo "::error::External production image is not digest-pinned: $img"
               exit 1
             fi
           done < <(docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --images | sort -u)
+
+          # Every external Dockerfile base image must also be immutable.
+          for dockerfile in Dockerfile deploy/Dockerfile.nginx deploy/Dockerfile.certbot; do
+            while IFS= read -r base_image; do
+              [[ -z "$base_image" ]] && continue
+              if [[ ! "$base_image" =~ @sha256:[a-f0-9]{64}$ ]]; then
+                echo "::error::Dockerfile base image is not digest-pinned ($dockerfile): $base_image"
+                exit 1
+              fi
+            done < <(awk 'toupper($1) == "FROM" { i=2; if ($2 ~ /^--platform=/) i=3; print $i }' "$dockerfile")
+          done
+
+      - name: Build patched Nginx and Certbot runtime images
+        run: |
+          set -euo pipefail
+          docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml build --pull nginx certbot
 
       - name: Verify Nginx bootstrap, HTTPS TLS 1.2/1.3, HSTS & automatic cert watcher rotation
         run: |
@@ -270,25 +289,29 @@ jobs:
       - name: Pull exact Compose digests, verify identity & scan via socketless Trivy
         run: |
           set -euo pipefail
-          mkdir -p security-reports /tmp/trivy-scans
+          mkdir -p security-reports /tmp/trivy-scans "${RUNNER_TEMP}/trivy-cache"
+          chmod 0777 "${RUNNER_TEMP}/trivy-cache"
           TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+          TRIVY_CACHE="${RUNNER_TEMP}/trivy-cache"
           STATUS_JSON="security-reports/scan-status.json"
           echo "[]" > "$STATUS_JSON"
 
           record_status() {
             python3 - "$STATUS_JSON" "$@" <<'PY'
           import json, sys
-          path, ref, digest, pulled, identity, exported, scanned, gate, report = sys.argv[1:]
+          path, ref, digest, source, acquired, identity, exported, scanned, gate, blockers, report = sys.argv[1:]
           with open(path, encoding="utf-8") as f:
               items = json.load(f)
           items.append({
               "reference": ref,
               "expected_digest": digest,
-              "pulled": pulled == "true",
+              "source": source,
+              "acquired": acquired == "true",
               "identity_verified": identity == "true",
               "exported": exported == "true",
               "full_scan_ok": scanned == "true",
               "gate_ok": gate == "true",
+              "blocking_findings": int(blockers),
               "report_path": report,
           })
           with open(path, "w", encoding="utf-8") as f:
@@ -299,47 +322,84 @@ jobs:
           overall_failed=0
           mapfile -t COMPOSE_IMAGES < <(docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --images | sort -u)
 
-          # Build RetailFlow Product Host image from production Dockerfile.
-          docker build -t retailflow-api:prod .
+          # Build every first-party runtime image from digest-pinned bases before scanning.
+          docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml build --pull retailflow-api nginx certbot
 
           for IMG in "${COMPOSE_IMAGES[@]}"; do
             SAFE_NAME="$(echo "$IMG" | sed 's/[^A-Za-z0-9._-]/_/g')"
             TAR_FILE="/tmp/trivy-scans/${SAFE_NAME}.tar"
             REPORT_PATH="security-reports/${SAFE_NAME}-trivy.json"
             EXPECTED_DIGEST=""
-            pulled=false; identity=false; exported=false; scanned=false; gate=false
+            SOURCE="registry-pull"
+            acquired=false; identity=false; exported=false; scanned=false; gate=false
+            BLOCKING_FINDINGS=0
 
-            if [[ "$IMG" == retailflow-api:* ]]; then
-              IMG="retailflow-api:prod"
-              pulled=true
-              identity=true
-            else
-              EXPECTED_DIGEST="${IMG##*@}"
-              if docker pull "$IMG"; then
-                pulled=true
-                if docker image inspect --format '{{json .RepoDigests}}' "$IMG" | grep -q "$EXPECTED_DIGEST"; then
-                  identity=true
+            case "$IMG" in
+              retailflow-api:*|retailflow-nginx:*|retailflow-certbot:*)
+                SOURCE="local-build"
+                acquired=true
+                identity=true
+                ;;
+              *)
+                EXPECTED_DIGEST="${IMG##*@}"
+                if docker pull "$IMG"; then
+                  acquired=true
+                  if docker image inspect --format '{{json .RepoDigests}}' "$IMG" | grep -q "$EXPECTED_DIGEST"; then
+                    identity=true
+                  else
+                    overall_failed=1
+                  fi
                 else
                   overall_failed=1
                 fi
-              else
-                overall_failed=1
-              fi
-            fi
+                ;;
+            esac
 
-            if [[ "$pulled" == "true" && "$identity" == "true" ]]; then
+            if [[ "$acquired" == "true" && "$identity" == "true" ]]; then
               if docker save "$IMG" -o "$TAR_FILE"; then
                 exported=true
-                if docker run --rm -v "${TAR_FILE}:/scan.tar:ro" \
+
+                # One full report scan per image. The shared cache keeps the Trivy DB
+                # across scanner containers, avoiding a fresh 150-MiB DB download per image.
+                if docker run --rm \
+                  -v "${TAR_FILE}:/scan.tar:ro" \
+                  -v "${TRIVY_CACHE}:/root/.cache/trivy" \
                   "$TRIVY_IMAGE" image --input /scan.tar --format json --output /dev/stdout \
                   > "$REPORT_PATH" && python3 -m json.tool "$REPORT_PATH" >/dev/null 2>&1; then
                   scanned=true
-                else
-                  overall_failed=1
-                fi
-                if docker run --rm -v "${TAR_FILE}:/scan.tar:ro" \
-                  "$TRIVY_IMAGE" image --input /scan.tar --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1; then
-                  gate=true
+
+                  # Preserve all severities in JSON; block only HIGH/CRITICAL findings
+                  # with a vendor-supplied fixed version (same fail-closed intent as --ignore-unfixed).
+                  if python3 - "$REPORT_PATH" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              report = json.load(f)
+          if not isinstance(report.get("Results"), list):
+              raise SystemExit("Invalid Trivy JSON: Results array is missing.")
+          blocking = []
+          for result in report["Results"]:
+              for vulnerability in result.get("Vulnerabilities") or []:
+                  severity = str(vulnerability.get("Severity") or "").upper()
+                  fixed_version = str(vulnerability.get("FixedVersion") or "").strip()
+                  if severity in {"HIGH", "CRITICAL"} and fixed_version:
+                      blocking.append({
+                          "target": result.get("Target"),
+                          "id": vulnerability.get("VulnerabilityID"),
+                          "package": vulnerability.get("PkgName"),
+                          "installed": vulnerability.get("InstalledVersion"),
+                          "fixed": fixed_version,
+                          "severity": severity,
+                      })
+          print(json.dumps({"blocking_findings": len(blocking), "findings": blocking}, indent=2))
+          if blocking:
+              raise SystemExit(1)
+          PY
+                  then
+                    gate=true
+                  else
+                    BLOCKING_FINDINGS="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for r in d.get("Results",[]) for v in (r.get("Vulnerabilities") or []) if str(v.get("Severity","")).upper() in {"HIGH","CRITICAL"} and str(v.get("FixedVersion") or "").strip()))' "$REPORT_PATH")"
+                    overall_failed=1
+                  fi
                 else
                   overall_failed=1
                 fi
@@ -349,7 +409,7 @@ jobs:
               fi
             fi
 
-            record_status "$IMG" "$EXPECTED_DIGEST" "$pulled" "$identity" "$exported" "$scanned" "$gate" "$REPORT_PATH"
+            record_status "$IMG" "$EXPECTED_DIGEST" "$SOURCE" "$acquired" "$identity" "$exported" "$scanned" "$gate" "$BLOCKING_FINDINGS" "$REPORT_PATH"
           done
 
           rm -rf /tmp/trivy-scans

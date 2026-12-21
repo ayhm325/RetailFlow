@@ -3,7 +3,7 @@ set -euo pipefail
 
 CONTAINER_NAME="${1:?Container name is required}"
 SA_PASSWORD="${2:?SA password is required}"
-SQL_IMAGE="${3:-mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb}"
+SQL_IMAGE="${3:-mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff}"
 
 TLS_DIR="/tmp/${CONTAINER_NAME}-tls"
 SSL_DIR="$TLS_DIR/sslcert"

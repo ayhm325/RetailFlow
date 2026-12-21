@@ -1,6 +1,9 @@
 services:
   nginx:
-    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    image: retailflow-nginx:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.nginx
     restart: unless-stopped
     # Intentionally NO depends_on retailflow-api: Nginx must start in bootstrap or HTTPS mode
     # and serve ACME HTTP-01 challenges even when the API, SQL Server, or Redis are unavailable.
@@ -39,7 +42,10 @@ services:
         ipv4_address: 172.28.0.10
 
   certbot:
-    image: certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
+    image: retailflow-certbot:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.certbot
     restart: unless-stopped
     environment:
       CERTBOT_RENEW_INTERVAL_SECONDS: ${CERTBOT_RENEW_INTERVAL_SECONDS:-43200}
@@ -116,7 +122,7 @@ services:
       retailflow-net: {}
 
   sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb
+    image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     platform: linux/amd64
     restart: unless-stopped
     environment:
@@ -138,7 +144,7 @@ services:
       - retailflow-net
 
   sql-backup:
-    image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb
+    image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     platform: linux/amd64
     restart: unless-stopped
     depends_on:
