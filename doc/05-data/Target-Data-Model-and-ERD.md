@@ -10,11 +10,11 @@
 
 This document defines a proposed logical data model for a multi-tenant, multi-vertical commerce platform. It is intentionally not an EF Core migration specification.
 
-The design preserves the existing Store-scoped ownership model as the initial tenant isolation boundary. It does not add a new MerchantOrganization/TenantAccount root until the product owner confirms whether one commercial account must own multiple stores, share users across stores, or share billing. That cardinality decision affects identity, authorization, subscriptions, and every store-owned table.
+The design recommends retaining Store as the current tenant/isolation boundary. Current merchant users and invitations are store-scoped. A MerchantAccount/Organization and StoreMembership layer is deferred until shared users, multi-store ownership, or shared billing is a confirmed requirement. If introduced later, StoreId remains on store-owned commerce rows.
 
 The model separates:
-- platform-owned vertical, taxonomy, and reusable attribute definitions;
-- store-owned categories, custom attributes, products, themes, and settings;
+- platform-owned verticals, capabilities, taxonomy, and attribute templates;
+- store-owned categories, materialized attribute definitions/values, products, themes, and settings;
 - product attributes from shopper-selectable options;
 - product listings from sellable variants;
 - shared product media from product/variant media associations;
@@ -30,32 +30,42 @@ erDiagram
     COMMERCE_VERTICAL ||--o{ STORE_VERTICAL_PROFILE : selected_by
     COMMERCE_VERTICAL ||--o{ VERTICAL_CAPABILITY : enables
     CAPABILITY_DEFINITION ||--o{ VERTICAL_CAPABILITY : defined_as
+    STORE_VERTICAL_PROFILE ||--o{ STORE_CAPABILITY_OVERRIDE : configures
+    CAPABILITY_DEFINITION ||--o{ STORE_CAPABILITY_OVERRIDE : overridden_for
 
     COMMERCE_TAXONOMY_CATEGORY ||--o{ COMMERCE_TAXONOMY_CATEGORY : parent_of
     STORE ||--o{ CATEGORY : owns
     CATEGORY ||--o{ CATEGORY : parent_of
     COMMERCE_TAXONOMY_CATEGORY o|--o{ CATEGORY : maps_to
 
-    ATTRIBUTE_DEFINITION ||--o{ ATTRIBUTE_ALLOWED_VALUE : offers
-    COMMERCE_TAXONOMY_CATEGORY ||--o{ CATEGORY_ATTRIBUTE_RULE : recommends
-    CATEGORY o|--o{ CATEGORY_ATTRIBUTE_RULE : store_override
-    ATTRIBUTE_DEFINITION ||--o{ CATEGORY_ATTRIBUTE_RULE : assigned_to
+    PLATFORM_ATTRIBUTE_TEMPLATE ||--o{ PLATFORM_ATTRIBUTE_TEMPLATE_VALUE : defines
+    COMMERCE_VERTICAL ||--o{ VERTICAL_ATTRIBUTE_TEMPLATE : recommends
+    PLATFORM_ATTRIBUTE_TEMPLATE ||--o{ VERTICAL_ATTRIBUTE_TEMPLATE : included_in
+    COMMERCE_TAXONOMY_CATEGORY ||--o{ TAXONOMY_ATTRIBUTE_TEMPLATE_RULE : recommends
+    PLATFORM_ATTRIBUTE_TEMPLATE ||--o{ TAXONOMY_ATTRIBUTE_TEMPLATE_RULE : assigned_to
+    PLATFORM_ATTRIBUTE_TEMPLATE ||--o{ STORE_ATTRIBUTE_DEFINITION : materializes
+    STORE ||--o{ STORE_ATTRIBUTE_DEFINITION : owns
+    STORE_ATTRIBUTE_DEFINITION ||--o{ ATTRIBUTE_ALLOWED_VALUE : offers
+    PLATFORM_ATTRIBUTE_TEMPLATE_VALUE o|--o{ ATTRIBUTE_ALLOWED_VALUE : seeds
+    CATEGORY ||--o{ STORE_CATEGORY_ATTRIBUTE_RULE : configures
+    STORE_ATTRIBUTE_DEFINITION ||--o{ STORE_CATEGORY_ATTRIBUTE_RULE : assigned_to
 
     STORE ||--o{ PRODUCT : owns
-    CATEGORY ||--o{ PRODUCT_CATEGORY_ASSIGNMENT : classifies
-    PRODUCT ||--o{ PRODUCT_CATEGORY_ASSIGNMENT : assigned_to
+    CATEGORY ||--o{ PRODUCT : primary_category
+    PRODUCT ||--o{ PRODUCT_CATEGORY_ASSIGNMENT : has_secondary_category
+    CATEGORY ||--o{ PRODUCT_CATEGORY_ASSIGNMENT : secondary_category
     PRODUCT ||--o{ PRODUCT_ATTRIBUTE_VALUE : describes
-    ATTRIBUTE_DEFINITION ||--o{ PRODUCT_ATTRIBUTE_VALUE : typed_by
+    STORE_ATTRIBUTE_DEFINITION ||--o{ PRODUCT_ATTRIBUTE_VALUE : typed_by
     PRODUCT ||--o{ PRODUCT_OPTION : configures
-    ATTRIBUTE_DEFINITION ||--o{ PRODUCT_OPTION : option_uses
+    STORE_ATTRIBUTE_DEFINITION ||--o{ PRODUCT_OPTION : option_uses
     PRODUCT_OPTION ||--o{ PRODUCT_OPTION_VALUE : allows
-    ATTRIBUTE_ALLOWED_VALUE o|--o{ PRODUCT_OPTION_VALUE : sourced_from
+    ATTRIBUTE_ALLOWED_VALUE ||--o{ PRODUCT_OPTION_VALUE : sourced_from
 
     PRODUCT ||--o{ PRODUCT_VARIANT : has
     PRODUCT_VARIANT ||--o{ PRODUCT_VARIANT_OPTION_VALUE : selects
     PRODUCT_OPTION_VALUE ||--o{ PRODUCT_VARIANT_OPTION_VALUE : selected_as
     PRODUCT_VARIANT ||--o{ VARIANT_ATTRIBUTE_VALUE : describes
-    ATTRIBUTE_DEFINITION ||--o{ VARIANT_ATTRIBUTE_VALUE : typed_by
+    STORE_ATTRIBUTE_DEFINITION ||--o{ VARIANT_ATTRIBUTE_VALUE : typed_by
 
     STORE ||--o{ MEDIA_ASSET : owns
     PRODUCT ||--o{ PRODUCT_MEDIA : displays
@@ -113,9 +123,9 @@ Proposed fields:
 
 Vertical definitions are platform-owned, not merchant-owned. A Store selects one PrimaryVertical through StoreVerticalProfile. This selection drives onboarding defaults and recommended templates; it does not prohibit merchants from creating cross-category products.
 
-### 3.2 CapabilityDefinition and VerticalCapability
+### 3.2 CapabilityDefinition, VerticalCapability, and StoreCapabilityOverride
 
-A capability is a named behavior or domain module that can be enabled for a vertical and overridden/enabled per store under platform policy.
+A capability is a named behavior or domain module with a platform default per vertical. StoreCapabilityOverride records an explicit Store-level enable/disable decision and (where needed) a versioned, schema-validated configuration reference. Effective capability state is resolved from platform policy plus the Store override; do not scatter capability checks across Store name or StoreType.
 
 Examples:
 - Electronics: warranty management, serial tracking, compatibility.
@@ -127,66 +137,52 @@ Do not model every capability as a column on Product or Store. A capability defi
 
 ### 3.3 CommerceTaxonomyCategory
 
-A platform-owned category taxonomy provides reusable category identities and default metadata. It may carry parent hierarchy, code, localized labels, and suggested attributes.
+A platform-owned category taxonomy provides reusable category identities and default metadata. It may carry parent hierarchy, code, localized labels, and suggested attribute templates.
 
-A merchant must still be able to create and edit store-owned Category rows. Store Category can optionally map to a taxonomy node; it must not be forced to use the platform's display name, slug, ordering, or image.
+A merchant must still be able to create and edit store-owned Category rows. Store Category can optionally map to a taxonomy node; it must not be forced to use the platform's display name, slug, ordering, or image. Its existing Product.CategoryId remains the primary store category.
 
 ## 4. Attribute model
 
-### 4.1 AttributeDefinition
+### 4.1 PlatformAttributeTemplate and StoreAttributeDefinition
 
-A reusable definition of a product or variant fact.
+Do not mix platform and tenant-owned active definitions in one table with a nullable StoreId. Use two distinct ownership levels:
 
-Required logical fields:
-- Id, Code, DisplayName, Description
-- OwnerScope (Platform or Store)
-- StoreId nullable only for platform-owned definitions
-- DataType (Text, Integer, Decimal, Boolean, Date, DateTime, Measurement, Enumeration, Reference)
-- UnitOfMeasureId (optional)
-- AllowsMultipleValues
-- IsFilterable, IsSearchable, IsComparable
-- DisplayControlType
-- ValidationDefinition / constraints
-- IsActive, Version
+**PlatformAttributeTemplate** is global reference data used by vertical and taxonomy templates. It contains Id, Code, DataType, default labels, default validation, default filter/search/comparison behavior, and Version.
 
-Enforce the scope invariant in the database: platform definitions have no StoreId; store-owned definitions must have a StoreId. Store-owned references must not cross store boundaries.
+**StoreAttributeDefinition** is the active definition used by products and variants. It always has a required StoreId, a unique StoreId+Code, and an optional PlatformAttributeTemplateId source. It also contains the merchant-visible label, DataType, unit policy, validation settings, IsFilterable/IsSearchable/IsComparable, IsCustomized, source template version, active state, and RowVersion.
+
+On store provisioning, platform templates are materialized as StoreAttributeDefinition rows. Merchant customization changes the Store row only; it does not mutate the global template or another Store's definition. All Product/Variant attribute values reference StoreAttributeDefinition, never PlatformAttributeTemplate directly.
+
+First-release DataType values: Text, Integer, Decimal, Boolean, Date, DateTime, Measurement, Enumeration. Defer generic Reference until its target relationship and referential-integrity rules are defined.
 
 ### 4.2 AttributeAllowedValue
 
-Represents controlled values for enumerated attributes, for example:
-- Color: Black, White, Red, Multicolor
-- Clothing Size: XS, S, M, L, XL
-- Storage Capacity: 256 GB, 512 GB, 1 TB
+AttributeAllowedValue belongs to one StoreAttributeDefinition and carries StoreId, AttributeDefinitionId, Id, Code, normalized value, display value/localized labels, sort order, and active state. PlatformAttributeTemplateValue rows are copied into this store-owned set during template provisioning; a store can add values without changing the platform template.
 
-It should support localized labels and optional swatch metadata:
+Optional swatch metadata:
 - SwatchKind: None, SolidColor, Image, MultiColor
-- SwatchHex for solid colors
+- SwatchHex for a solid color
 - SwatchMediaAssetId for image/multicolor swatches
 
-A multicolor value must not be forced into a single HEX field.
+A multicolor value must not be forced into a single HEX field. The composite FK to StoreAttributeDefinition includes StoreId and AttributeDefinitionId.
 
 ### 4.3 CategoryAttributeRule
 
-Maps an attribute definition to a taxonomy category and defines its role:
-- IsRequired
-- IsFilterable
-- IsSearchable
-- IsVariantOptionAllowed
-- DisplayGroup
-- DisplayOrder
-- ValidationOverride (only when a category needs stricter rules)
+TaxonomyAttributeTemplateRule maps a global CommerceTaxonomyCategory to a PlatformAttributeTemplate and carries platform defaults such as required/filterable/searchable/variant-option-allowed, display group/order, and default validation.
 
-These rules are templates/defaults. A store may apply, hide, or extend the rules without changing the global taxonomy.
+StoreCategoryAttributeRule maps a Store-owned Category to a StoreAttributeDefinition and carries Store-level overrides. It must use StoreId-aware composite foreign keys to both Category and StoreAttributeDefinition. The global taxonomy rule never directly grants a Product permission to reference a platform-owned attribute row.
 
 ### 4.4 ProductAttributeValue and VariantAttributeValue
 
 Use separate ownership tables:
-- ProductAttributeValue stores facts common to the parent product.
-- VariantAttributeValue stores facts that differ by sellable variant.
+- ProductAttributeValue stores facts common to the parent Product.
+- VariantAttributeValue stores facts that differ by sellable ProductVariant.
 
-A variant-specific value overrides the product-level value only for that attribute. It does not mutate the parent product's value.
+A Variant value overrides the Product value only for that AttributeDefinition. It does not mutate the parent value. First release cardinality is one value per Product/Variant + AttributeDefinition; defer multi-value attributes.
 
-Do not store all attributes as untyped strings. Use typed value columns (or type-specific value tables) with database checks that exactly the column appropriate to DataType is populated. Keep money, SKU, status, inventory, and order values as dedicated strongly typed columns, never in an EAV/JSON bag.
+Use typed columns: ValueText (nvarchar(500)), ValueInteger (bigint), ValueDecimal (decimal(19,6)), ValueBoolean (bit), ValueDate (date), ValueDateTime (datetimeoffset(3)), AttributeAllowedValueId (Enumeration), and UnitOfMeasureId (Measurement). The value row repeats DataType and has a composite FK to StoreAttributeDefinition(StoreId, Id, DataType), making the row type agree with its definition. A SQL CHECK constraint permits exactly the typed-column combination appropriate to DataType. ProductAttributeValue and VariantAttributeValue each have a unique StoreId + owner ID + AttributeDefinitionId constraint. UnitOfMeasure is global reference data; its dimension must match the measurement definition.
+
+Keep ProductSpecification as the legacy readable source during gradual mapping. Never move money, SKU, inventory, order status, or order snapshots into these typed attribute tables.
 
 ## 5. Product options and variants
 
@@ -194,7 +190,7 @@ Do not store all attributes as untyped strings. Use typed value columns (or type
 
 A product-specific selectable dimension:
 - ProductId
-- AttributeDefinitionId
+- AttributeDefinitionId (must reference a StoreAttributeDefinition with DataType = Enumeration)
 - DisplayControlType (Buttons, Dropdown, SolidSwatch, ImageSwatch, etc.)
 - IsRequired
 - Position
@@ -205,33 +201,27 @@ An Attribute can exist without being a ProductOption. Example: Screen Weight is 
 
 ### 5.2 ProductOptionValue
 
-The allowed value for one option on one product. It may reference an AttributeAllowedValue or hold a product-specific custom value.
-
-Proposed fields:
-- Id, StoreId, ProductId, ProductOptionId
-- AttributeAllowedValueId nullable
-- Value, NormalizedValue, SortOrder
-- SwatchKind, SwatchHex, SwatchMediaAssetId (where appropriate)
-
-Use a composite key/FK including StoreId and ProductId to prevent linking another store's value.
+The enabled subset of AttributeAllowedValue rows exposed by one ProductOption. It contains Id, StoreId, ProductId, ProductOptionId, AttributeDefinitionId, AttributeAllowedValueId, and SortOrder. The selected value must belong to the same StoreAttributeDefinition as its ProductOption. Do not duplicate free-text labels as the canonical value; localized display labels and swatches come from AttributeAllowedValue.
 
 ### 5.3 ProductVariant
 
 A concrete valid, purchasable combination. Proposed fields:
 - Id, StoreId, ProductId
-- SKU, Barcode/GTIN or identifier association
-- CombinationKey (canonical and unique per product)
-- Price (nullable override; inherits Product base price when absent)
-- CompareAtPrice (nullable; independently settable)
+- SKU and approved product identifiers
+- CombinationFingerprint (binary(32), unique per StoreId + ProductId; computed from sorted stable ProductOptionValue IDs)
+- Legacy CombinationKey retained during migration only
+- Price (nullable override; inherits Product.Price when absent)
+- CompareAtPriceMode (InheritProduct, Override, None)
+- CompareAtPriceOverride (required only when mode is Override)
 - IsActive, SortOrder, RowVersion
 
-A variant owns or references its inventory identity, option values, specific attributes, and media links. A displayed discount percentage is derived from the applicable prices; do not store a percentage as the source of truth.
+A variant owns or references its inventory identity, option values, specific attributes, and media links. Compare-at resolution is explicit: InheritProduct uses Product.CompareAtPrice only when it exceeds the effective selling price; Override uses CompareAtPriceOverride and must exceed the effective selling price; None suppresses the compare-at price. Domain/service validation must run when either the Product default price or Variant override changes. A displayed discount percentage is derived; do not store a percentage as the source of truth.
 
 For promotions that must target a color across several sizes, introduce a separate Promotion capability with explicit target links (Product, ProductVariant, Category, or ProductOptionValue). A ProductOptionValue target allows a campaign to apply to every valid variant selecting that color without duplicating a promotion row on every size. Keep compare-at/reference price distinct from campaign rules; checkout must resolve the final price once and snapshot the applied promotion and amount on the order line.
 
 ### 5.4 ProductVariantOptionValue
 
-A relational link between ProductVariant and ProductOptionValue. The variant must contain exactly one value for every required ProductOption, and no value from a different product/store.
+A relational link between ProductVariant and ProductOptionValue, including StoreId, ProductId, VariantId, ProductOptionId, and ProductOptionValueId. Composite FKs validate that the Variant, Option, and OptionValue all belong to the same Store/Product. A unique index on (StoreId, VariantId, ProductOptionId) prevents duplicate selections for one option. Domain/application validation must ensure every required option has exactly one selected value within the same transaction.
 
 Only real, valid, sellable combinations are persisted. Do not create the full Cartesian product automatically and mark invalid combinations later.
 
@@ -245,13 +235,12 @@ A separate ProductGroup/ProductGroupMember can group distinct Products/models in
 
 ### 5.6 ProductCategoryAssignment and ProductCollection
 
-A Product has one primary Category for existing navigation and reporting compatibility, but the target may also allow additional category assignments through ProductCategoryAssignment:
-- StoreId, ProductId, CategoryId
-- IsPrimary, SortOrder
+Product.CategoryId remains the required primary category. ProductCategoryAssignment, if implemented, contains secondary categories only:
+- StoreId, ProductId, CategoryId, SortOrder
 - Unique (StoreId, ProductId, CategoryId)
-- At most one primary assignment per Product
+- A row duplicating Product.CategoryId is invalid.
 
-This mapping is separate from the global CommerceTaxonomyCategory. A merchant can classify a product in multiple store-owned categories while preserving one primary category for canonical navigation and SEO.
+Do not introduce IsPrimary in this bridge; Product.CategoryId remains the only source of truth for the primary category. Secondary mappings are separate from CommerceTaxonomyCategory. Keep this as a later additive feature because current catalog counts, filters, and APIs are built around one primary CategoryId.
 
 ProductCollection/ProductCollectionItem are merchandising groupings (for example, New Arrivals, Summer Offers, or Best Sellers). A Collection is not a taxonomy Category and not a ProductGroup. Collections can be manually curated initially; rule-based/automated collections can be added later with a validated rule model.
 
@@ -302,7 +291,7 @@ The target for multi-location inventory separates the sellable inventory identit
 - InventoryLocation represents a store-owned stock location.
 - InventoryLevel stores OnHand, Reserved, and version/concurrency data for one InventoryItem at one InventoryLocation.
 
-The invariant is that an InventoryItem represents exactly one sellable identity: either a simple Product or a specific ProductVariant, never both. InventoryLevel owns the quantities for each location; Available is derived as OnHand - Reserved.
+InventoryItem.ProductId remains required and identifies the owning parent Product. VariantId NULL means simple-product inventory; VariantId non-NULL means inventory for a ProductVariant belonging to that same Store/Product. The unique filtered indexes preserve one inventory row per simple Product or per Variant. InventoryLevel owns the per-location quantities; Available is derived as OnHand - Reserved.
 
 This is a later-stage extension, not an instruction to replace the current InventoryItem implementation immediately. A migration would create a default location per Store and migrate each current stock balance to one InventoryLevel. Checkout, returns, stock counts, inventory adjustments, and reservation workers must be updated as one coordinated work package.
 
