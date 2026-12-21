@@ -33,7 +33,11 @@ public sealed class SecCode05RBreachedPasswordTests
         }
     }
 
-    private static HibpCompromisedPasswordChecker CreateChecker(StubHttpMessageHandler handler, bool enabled = true, int timeoutMs = 3000)
+    private static HibpCompromisedPasswordChecker CreateChecker(
+        StubHttpMessageHandler handler,
+        bool enabled = true,
+        int timeoutMs = 3000,
+        HibpCircuitBreaker? circuitBreaker = null)
     {
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.pwnedpasswords.com/") };
         var opts = new FakeOptionsMonitor<BreachedPasswordOptions>(new BreachedPasswordOptions
@@ -41,7 +45,11 @@ public sealed class SecCode05RBreachedPasswordTests
             Enabled = enabled,
             TimeoutMilliseconds = timeoutMs
         });
-        return new HibpCompromisedPasswordChecker(http, opts, NullLogger<HibpCompromisedPasswordChecker>.Instance);
+        return new HibpCompromisedPasswordChecker(
+            http,
+            opts,
+            NullLogger<HibpCompromisedPasswordChecker>.Instance,
+            circuitBreaker);
     }
 
     [Fact]
@@ -117,6 +125,102 @@ public sealed class SecCode05RBreachedPasswordTests
         var outcome = await checker.CheckAsync("Any-Valid-Passphrase-2026!");
 
         Assert.Equal(CompromisedPasswordCheckOutcome.ServiceUnavailable, outcome);
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset initialUtcNow) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = initialUtcNow;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+
+        public void Advance(TimeSpan duration) => _utcNow = _utcNow.Add(duration);
+    }
+
+    [Fact]
+    public async Task HibpChecker_OpensAfterThreeConsecutiveFailures_AndClosesAfterSuccessfulHalfOpenProbe()
+    {
+        var now = new ManualTimeProvider(new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.Zero));
+        var breaker = new HibpCircuitBreaker(now);
+        var calls = 0;
+        var handler = new StubHttpMessageHandler((_, _) =>
+        {
+            calls++;
+            return Task.FromResult(calls <= HibpCircuitBreaker.FailureThreshold
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:0\n")
+                });
+        });
+        var checker = CreateChecker(handler, circuitBreaker: breaker);
+
+        for (var i = 0; i < HibpCircuitBreaker.FailureThreshold; i++)
+        {
+            Assert.Equal(
+                CompromisedPasswordCheckOutcome.ServiceUnavailable,
+                await checker.CheckAsync("Circuit-Breaker-Test-Passphrase-2026!"));
+        }
+
+        Assert.Equal(HibpCircuitBreaker.FailureThreshold, calls);
+
+        // Requests are rejected locally while the circuit is open; no upstream traffic is generated.
+        Assert.Equal(
+            CompromisedPasswordCheckOutcome.ServiceUnavailable,
+            await checker.CheckAsync("Circuit-Breaker-Test-Passphrase-2026!"));
+        Assert.Equal(HibpCircuitBreaker.FailureThreshold, calls);
+
+        now.Advance(HibpCircuitBreaker.OpenDuration);
+        Assert.Equal(
+            CompromisedPasswordCheckOutcome.NotCompromised,
+            await checker.CheckAsync("Circuit-Breaker-Test-Passphrase-2026!"));
+        Assert.Equal(HibpCircuitBreaker.FailureThreshold + 1, calls);
+
+        // A successful half-open probe closes the circuit and normal lookups resume.
+        Assert.Equal(
+            CompromisedPasswordCheckOutcome.NotCompromised,
+            await checker.CheckAsync("Circuit-Breaker-Test-Passphrase-2026!"));
+        Assert.Equal(HibpCircuitBreaker.FailureThreshold + 2, calls);
+    }
+
+    [Fact]
+    public async Task HibpChecker_AllowsOnlyOneConcurrentHalfOpenProbe()
+    {
+        var now = new ManualTimeProvider(new DateTimeOffset(2026, 12, 21, 9, 0, 0, TimeSpan.Zero));
+        var breaker = new HibpCircuitBreaker(now);
+        var calls = 0;
+        var probeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseProbe = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new StubHttpMessageHandler(async (_, _) =>
+        {
+            calls++;
+            if (calls <= HibpCircuitBreaker.FailureThreshold)
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            probeStarted.TrySetResult();
+            return await releaseProbe.Task;
+        });
+        var checker = CreateChecker(handler, circuitBreaker: breaker);
+
+        for (var i = 0; i < HibpCircuitBreaker.FailureThreshold; i++)
+        {
+            await checker.CheckAsync("Circuit-Half-Open-Test-Passphrase-2026!");
+        }
+
+        now.Advance(HibpCircuitBreaker.OpenDuration);
+        var probeTask = checker.CheckAsync("Circuit-Half-Open-Test-Passphrase-2026!");
+        await probeStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var rejected = await checker.CheckAsync("Circuit-Half-Open-Test-Passphrase-2026!");
+        Assert.Equal(CompromisedPasswordCheckOutcome.ServiceUnavailable, rejected);
+        Assert.Equal(HibpCircuitBreaker.FailureThreshold + 1, calls);
+
+        releaseProbe.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:0\n")
+        });
+        Assert.Equal(CompromisedPasswordCheckOutcome.NotCompromised, await probeTask);
     }
 
     [Fact]

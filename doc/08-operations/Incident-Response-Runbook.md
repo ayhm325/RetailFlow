@@ -33,3 +33,19 @@
 - توثيق الخط الزمني بالاعتماد على `X-Correlation-ID` و`traceId` و`RetailFlow.Audit.*`.
 - تقييم واجبات الإشعار القانوني (بما يشمل مراجعة قانون حماية البيانات الشخصية الأردني رقم 24 لسنة 2023) بالتنسيق مع المستشار القانوني ومالك المنتج.
 - إجراء مراجعة Postmortem وتحديث الاختبارات والضوابط لمنع التكرار.
+
+
+## 5. Resilience & observability alert response (Phase 4)
+
+The rules in `deploy/monitoring/alert-rules.yaml` are a Prometheus-compatible template only. First confirm that an external evaluator has loaded them, the backend exposes the expected metric names, and notifications are routed. A missing alert is not evidence that a dependency is healthy.
+
+| Alert signal | First checks | Safe response |
+|---|---|---|
+| `RetailFlowMaintenanceTaskFailures` | Identify the bounded `task` label, correlate logs by trace/correlation ID, inspect SQL/Redis readiness and the affected task's own failure log. | Preserve task isolation; fix the root cause and verify the next scheduled run. Do not disable the whole maintenance worker. |
+| `RetailFlowEmailOutboxDeadLettered` / `EmailOutboxProcessingFailures` | Inspect aggregate dead-letter count and safe failure category; inspect SMTP/Brevo TLS, credentials, suppression state and provider status. | Keep dead-letter rows intact for diagnosis. Re-drive only after correcting the cause and following the approved outbox replay procedure; do not clear or bulk-reset leases manually. |
+| `RetailFlowHibpCircuitOpen` | Check DNS/TLS, outbound egress, HIBP HTTP status and per-replica circuit metrics. | Keep password screening fail-closed. Wait for the single Half-Open probe or restore upstream reachability; do not bypass screening or retry every incoming password request against an unhealthy provider. |
+| `RetailFlowBackupJobFailed`, `RetailFlowBackupChainInvalid`, or `RetailFlowBackupOffsitePending` | Inspect the matching backup type, latest attempt/success timestamps, manifest validation, chain metric and off-site backlog. | If chain/manifest validation is invalid, keep retention deletion blocked; preserve files/manifests and follow the backup restore/chain investigation procedure. Escalate before any manual deletion. |
+| `RetailFlowRedisRateLimitUnavailable` / tenant violation spike | Inspect Redis TLS/ACL/connectivity, rate-limit service health, trusted proxy/WAF telemetry and tenant-scoped audit logs. | Preserve fail-closed rate limiting and tenant isolation. Contain suspected abuse at WAF/account level; do not turn off cross-tenant controls to restore availability. |
+| Elevated HTTP 5xx | Correlate traces, deployment version, dependency health and endpoint-level error rates. | Roll back only under the existing release/incident process after confirming data/migration compatibility; do not replay non-idempotent writes. |
+
+For every incident, retain the alert labels, evaluation timestamp, deployment SHA, trace/correlation IDs, and sanitized logs. Never copy passwords, cookies, tokens, message contents, recipient addresses, or full HIBP hash values into an alert annotation.

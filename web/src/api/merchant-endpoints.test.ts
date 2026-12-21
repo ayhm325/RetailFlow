@@ -210,6 +210,35 @@ describe('merchantApi contract wrappers', () => {
     });
   });
 
+  it('exports product CSV through the shared first-party blob transport', async () => {
+    const csv = 'id,name\n1,Olive Soap\n';
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Blob([csv]), {
+        status: 200,
+        headers: { 'content-type': 'text/csv' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const blob = await merchantApi.exportProductsCsv('cedar', {
+      q: 'Olive',
+      availabilityStatus: 2,
+      hasReservations: true,
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/stores/cedar/merchant/products/export');
+    expect(init.method).toBe('POST');
+    expect(init.credentials).toBe('same-origin');
+    expect(new Headers(init.headers).get('X-CSRF')).toBe('1');
+    expect(JSON.parse(init.body as string)).toEqual({
+      availability: 2,
+      hasReservations: true,
+      query: 'Olive',
+    });
+    expect(await blob.text()).toBe(csv);
+  });
+
   it('normalizes string ClaimTypes.Role values returned by /auth/me to numeric AppRole values', async () => {
     const fetchMock = vi
       .fn()

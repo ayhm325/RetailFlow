@@ -4,6 +4,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RetailFlow.Api.Hosting;
+using RetailFlow.Infrastructure.Telemetry;
 
 namespace RetailFlow.Api.IntegrationTests;
 
@@ -98,7 +99,8 @@ public sealed class ObservabilityHardeningTests
         {
             InstrumentPublished = (instrument, meterListener) =>
             {
-                if (instrument.Meter.Name == RetailFlowTelemetry.SecurityMeter.Name)
+                if (instrument.Meter.Name == RetailFlowTelemetry.SecurityMeter.Name ||
+                    instrument.Meter.Name == RetailFlowInfrastructureTelemetry.Meter.Name)
                 {
                     meterListener.EnableMeasurementEvents(instrument);
                 }
@@ -114,11 +116,19 @@ public sealed class ObservabilityHardeningTests
         RetailFlowTelemetry.CsrfRejections.Add(1);
         RetailFlowTelemetry.RateLimitRejections.Add(1);
         RetailFlowTelemetry.EmailDeliveryFailures.Add(1);
+        RetailFlowTelemetry.MaintenanceTaskFailures.Add(1, new KeyValuePair<string, object?>("task", "test"));
+        RetailFlowInfrastructureTelemetry.EmailOutboxProcessingFailures.Add(1, new KeyValuePair<string, object?>("stage", "provider"));
+        RetailFlowInfrastructureTelemetry.EmailOutboxDeadLettered.Add(1, new KeyValuePair<string, object?>("reason_class", "attempt_limit"));
+        RetailFlowInfrastructureTelemetry.HibpLookupFailures.Add(1, new KeyValuePair<string, object?>("reason", "timeout"));
 
         Assert.Contains("retailflow.auth.failures:1", recorded);
         Assert.Contains("retailflow.csrf.rejections:1", recorded);
         Assert.Contains("retailflow.ratelimit.rejections:1", recorded);
         Assert.Contains("retailflow.email.delivery_failures:1", recorded);
+        Assert.Contains("retailflow.maintenance.task_failures:1", recorded);
+        Assert.Contains("retailflow.email.outbox.processing_failures:1", recorded);
+        Assert.Contains("retailflow.email.outbox.dead_lettered:1", recorded);
+        Assert.Contains("retailflow.hibp.lookup_failures:1", recorded);
 
         Assert.Equal("[REDACTED]", RetailFlowTelemetry.RedactValue("password", "secret123"));
         Assert.Equal("[REDACTED]", RetailFlowTelemetry.RedactValue("token", "abc"));

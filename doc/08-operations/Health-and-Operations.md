@@ -1,6 +1,6 @@
 # الصحة والتشغيل والمراقبة
 
-**آخر تحديث:** `2026-12-09` | **المصدر:** `RetailFlow-Audit.zip` (بلا `.git`؛ الفرع وHEAD غير معروفين)
+**آخر تحديث:** `2026-12-21` | **المصدر:** مراجعة المصدر الحالي على `main` @ `b90f1be` وتغييرات Phase 4 على `feature/phase4-resilience-observability`
 
 > هذا التحديث مبني على مصدر ZIP؛ لا يثبت تهيئة Load Balancer أو Kubernetes/Container Probes الفعلية.
 
@@ -46,7 +46,7 @@ flowchart LR
   - `RetailFlow.Audit.Merchant` (`MerchantEndpoints.cs`: عمليات العلامة التجارية، العناوين، خيارات التوصيل، المناطق، التصنيفات، المنتجات، المخزون، التوصيل، إلغاء الطلبات، وحلول التسليم الفاشل).
   - `RetailFlow.Audit.Security` (`ProductHostExtensions.cs`, `MerchantEndpoints.cs`: `RateLimitExceeded`, `CsrfValidationFailed`, `TenantBoundaryViolation`).
   - `RetailFlow.Audit.Auth`، `RetailFlow.Audit.Platform`، `SqlSessionTicketStore`، `DataProtectionSetup`، و`RedisAccountRateLimiter` (`DistributedRateLimiterUnavailable`).
-- **Telemetry:** `RetailFlowTelemetry` (`src/RetailFlow.Api/Hosting/RetailFlowTelemetry.cs`) يوفر `ActivitySource("RetailFlow.Api")` و`Meter("RetailFlow.Security")` مع إخفاء الحقول الحساسة عبر `RedactValue`، لكن لا يوجد OTLP exporter مضاف بعد (`GAP-015`).
+- **Telemetry:** `RetailFlowTelemetry` (`ActivitySource("RetailFlow.Api")` + `Meter("RetailFlow.Security")`) يوفر قياسات API/security مع `RedactValue`. `ObservabilitySetup` يفعّل OTLP exporters عند ضبط `Observability:OtlpEndpoint`، ويشترك في meters المسجلة. إعداد الإنتاج الحالي يرسل traces/metrics/logs إلى SIEM عبر `otel-collector`; provisioning الحي للوجهة والتحقق منها يبقيان شرطًا تشغيليًا في `GAP-015`. قواعد التنبيه لا تصبح فعّالة لمجرد وجود ملف YAML؛ يلزم evaluator خارجي ومسار إشعار.
 
 ## 4. ما يجب قياسه قبل Production
 
@@ -73,3 +73,28 @@ flowchart LR
 3. افحص آخر deploy وحالة EF Core migrations.
 4. عند checkout incidents، لا تحذف Idempotency rows أو reservations يدوياً قبل حفظ الحالة والتحقق من order/inventory consistency.
 5. عند session issue، لا تحذف `SessionTickets` بالجملة دون تقييم أثر logout على المستخدمين.
+
+
+## 7. Resilience metrics and dependency recovery (Phase 4)
+
+The existing `RetailFlow.Api` ActivitySource and `RetailFlow.Security` Meter remain the API/security telemetry boundary. Infrastructure-owned work publishes from `RetailFlow.Infrastructure`; both meters are subscribed by `ObservabilitySetup`. Keep instrumentation low-cardinality and never attach raw user input, message IDs, tenant identifiers, email addresses, password hashes, tokens, or exception messages as metric dimensions.
+
+| Signal | Instrument | Safe dimensions | Meaning |
+|---|---|---|---|
+| Maintenance task failures | `retailflow.maintenance.task_failures` | `task` (fixed task name) | A scheduled isolated maintenance task threw and was contained. |
+| Email Outbox processing failures | `retailflow.email.outbox.processing_failures` | `stage=preflight\|provider` | Processing attempt failed before or after calling the email provider. |
+| Email Outbox dead-letter transitions | `retailflow.email.outbox.dead_lettered` | `reason_class=permanent\|attempt_limit` | A successful transition moved a message into DeadLettered. |
+| Email Outbox worker failures | `retailflow.email.outbox.poll_failures`, `retailflow.email.outbox.transition_failures` | none | Poll iteration or durable state transition failed. |
+| HIBP health | `retailflow.hibp.lookup_failures`, `retailflow.hibp.circuit_opened`, `retailflow.hibp.circuit_open_rejections` | finite reason classification only | Failed range lookups, opening, and local fail-fast while the circuit is open. |
+
+### HIBP circuit policy
+
+The HIBP circuit breaker is process-local and shared across transient typed-client instances using a singleton state object. The initial policy is **3 consecutive upstream failures**, **30 seconds Open**, and **one Half-Open probe** after the open duration. A successful probe closes the circuit; a failed probe reopens it. A caller-cancelled request is not treated as a provider failure. Password screening remains fail-closed: while the circuit is open the checker returns `ServiceUnavailable` without sending another upstream request, and the API returns `503` with `Retry-After: 30`.
+
+This is not a distributed circuit breaker. Each application replica has its own state; dashboards and alerts must preserve the `service.instance.id` dimension so that per-replica behavior is visible.
+
+### Alert rules and activation boundary
+
+`deploy/monitoring/alert-rules.yaml` is a Prometheus-compatible starting template. The repository's production compose stack forwards OTLP to the configured SIEM and scrapes the backup textfile exporter through the Collector; it does not deploy Prometheus rule evaluation or Alertmanager. Therefore adding the rules file **does not create active alerts or notifications**. An operator must load the file into an external Prometheus-compatible evaluator (or translate it into the SIEM's alert language), verify the exported metric names and units, configure routing/ownership, and run a controlled alert test before treating monitoring as operational.
+
+Do not mark these alert rules as enabled until the live telemetry backend and notification path are proven in Staging.

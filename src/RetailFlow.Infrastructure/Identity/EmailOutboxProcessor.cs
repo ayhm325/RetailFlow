@@ -17,6 +17,7 @@ using RetailFlow.Application.Identity;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Persistence;
+using RetailFlow.Infrastructure.Telemetry;
 
 namespace RetailFlow.Infrastructure.Identity;
 
@@ -410,6 +411,9 @@ public sealed class EmailOutboxProcessor
         catch (Exception ex)
         {
             var (failureCode, isPermanent) = ClassifyFailure(ex, reachedEmailProvider);
+            RetailFlowInfrastructureTelemetry.EmailOutboxProcessingFailures.Add(
+                1,
+                new KeyValuePair<string, object?>("stage", reachedEmailProvider ? "provider" : "preflight"));
             try
             {
                 if (isPermanent || message.AttemptCount >= _options.MaxAttempts)
@@ -417,6 +421,9 @@ public sealed class EmailOutboxProcessor
                     var dlqRows = await MarkDeadLetteredAsync(db, message, failureCode, stoppingToken);
                     if (dlqRows == 1)
                     {
+                        RetailFlowInfrastructureTelemetry.EmailOutboxDeadLettered.Add(
+                            1,
+                            new KeyValuePair<string, object?>("reason_class", isPermanent ? "permanent" : "attempt_limit"));
                         _logger.LogWarning(
                             "Audit: EmailOutboxDeadLettered MessageId={MessageId} Purpose={Purpose} UserId={UserId} Attempt={Attempt} FailureCode={FailureCode}",
                             message.Id,
@@ -466,6 +473,7 @@ public sealed class EmailOutboxProcessor
             }
             catch (Exception transitionEx)
             {
+                RetailFlowInfrastructureTelemetry.EmailOutboxTransitionFailures.Add(1);
                 _logger.LogError(
                     "Audit: EmailOutboxTransitionFailed MessageId={MessageId} Attempt={Attempt} ExceptionType={ExceptionType}",
                     message.Id,

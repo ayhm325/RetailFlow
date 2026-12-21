@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Infrastructure.Identity;
+using RetailFlow.Infrastructure.Telemetry;
 
 namespace RetailFlow.Api.Hosting;
 
@@ -43,6 +44,7 @@ internal sealed class EmailOutboxBackgroundService : BackgroundService
             }
             catch (Exception ex)
             {
+                RetailFlowInfrastructureTelemetry.EmailOutboxPollFailures.Add(1);
                 _logger.LogError(ex, "EmailOutboxBackgroundService poll iteration failed.");
             }
 
