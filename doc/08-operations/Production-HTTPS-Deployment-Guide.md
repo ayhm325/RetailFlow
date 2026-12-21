@@ -1,6 +1,6 @@
 # RetailFlow — Production HTTPS/TLS Deployment Guide & Runbook
 
-**Status:** Repository changes implemented — **CI verification, external VPS/DNS/PKI provisioning, and live HTTPS verification pending**.  
+**Status:** Nginx HTTPS runtime, Redis TLS, Backup Ops, Frontend, and Product Host Build verified in GitHub Actions (`Run 50774049159` on `a39d834`). **Upstream third-party image CVEs (`container-image-security-scan`), PR-only security checks, and external VPS/DNS/PKI provisioning remain pending.**  
 **Last updated:** `2026-12-21`
 
 > This guide documents only what is implemented in the repository (`deploy/docker-compose.prod.yml`, `deploy/nginx/`, `scripts/ops/init-letsencrypt.sh`, `scripts/ops/certbot-renew-loop.sh`, `scripts/ops/duckdns-update.sh`, and `src/RetailFlow.Api/Hosting/ProductHostExtensions.cs`). A generated Nginx configuration is **not** proof of a publicly trusted TLS certificate.

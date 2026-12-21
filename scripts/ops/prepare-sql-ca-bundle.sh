@@ -55,8 +55,25 @@ cat "$BASE_BUNDLE" > "$TMP_BUNDLE"
 printf '\n' >> "$TMP_BUNDLE"
 
 SQL_CA_FP="$(openssl x509 -in "$SQL_CA_INPUT" -noout -fingerprint -sha256 | cut -d= -f2)"
-if grep -q "$(openssl x509 -in "$SQL_CA_INPUT" -outform PEM | sed -n '2p')" "$BASE_BUNDLE"; then
-  echo "INFO: SQL CA certificate is already present in base bundle; keeping single copy."
+already_present=0
+CERT_SCAN_DIR="$(mktemp -d)"
+awk -v dir="$CERT_SCAN_DIR" '
+  /-----BEGIN CERTIFICATE-----/ { file = sprintf("%s/cert-%05d.pem", dir, ++n); inside = 1 }
+  inside { print > file }
+  /-----END CERTIFICATE-----/ { close(file); inside = 0 }
+' "$BASE_BUNDLE"
+for existing_cert in "$CERT_SCAN_DIR"/cert-*.pem; do
+  [[ -f "$existing_cert" ]] || continue
+  existing_fp="$(openssl x509 -in "$existing_cert" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 || true)"
+  if [[ "$existing_fp" == "$SQL_CA_FP" ]]; then
+    already_present=1
+    break
+  fi
+done
+rm -rf "$CERT_SCAN_DIR"
+
+if [[ "$already_present" -eq 1 ]]; then
+  echo "INFO: SQL CA certificate (SHA-256 ${SQL_CA_FP}) is already present in base bundle; keeping single copy."
 else
   cat "$SQL_CA_INPUT" >> "$TMP_BUNDLE"
   printf '\n' >> "$TMP_BUNDLE"
