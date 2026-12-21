@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — يغطي جميع الـ **`41 DbSet`** في `RetailFlowDbContext.cs` عبر **`49`** ترحيل EF Core + جداول ASP.NET Core Identity  
-> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `0bab05785b023bc61ba203d3b2c6788e58c42a73`
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 هذا قاموس منطقي (Logical Summary) للكيانات والأعمدة والقيود الفعلية في Configurations وMigrations.
 
