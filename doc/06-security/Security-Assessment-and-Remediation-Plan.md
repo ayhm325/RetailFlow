@@ -10,7 +10,7 @@
 
 ## Repository pointer reconciliation — 2026-12-22
 
-The repository's current `main` pointer is `0bab05785b023bc61ba203d3b2c6788e58c42a73`. This is **not** a new security assessment of that commit. The assessment findings and execution records below retain their original inspected SHAs, dates, workflow run IDs, and evidence scopes. Do not relabel an earlier CI run or ASVS count as verification of this newer baseline. Revalidate each open/closed finding against current source and required CI/live-environment evidence before using this plan as a release approval.
+The repository's current `main` pointer is `ce338fb0049fae4b23415cc2e7b98248319735b8`. This is **not** a new security assessment of that commit. The assessment findings and execution records below retain their original inspected SHAs, dates, workflow run IDs, and evidence scopes. Do not relabel an earlier CI run or ASVS count as verification of this newer baseline. Revalidate each open/closed finding against current source and required CI/live-environment evidence before using this plan as a release approval.
 
 **Readiness remains:** `Not Ready for Production Security Sign-off`; no ASVS Level 2 attestation or penetration-test certificate is claimed.
 
