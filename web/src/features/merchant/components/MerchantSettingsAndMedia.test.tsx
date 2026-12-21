@@ -81,6 +81,7 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
       }
       if (url === '/api/stores/cedar/merchant/branding') {
         expect(new Headers(init?.headers).get('If-Match')).toBe('"sv-1"');
+        expect(JSON.parse(String(init?.body)).logoUrl).toBe('https://cdn.example.com/logo.png');
         return jsonRes({ ...baseSettings, storeName: 'Cedar Craft Roastery', storeVersion: 'sv-2' });
       }
       if (url === '/api/stores/cedar/merchant/addresses') {
@@ -139,8 +140,19 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
     expect(screen.getByLabelText('Store Name')).toHaveValue('Cedar Craft');
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
 
-    // Valid branding save calls PUT /branding and refreshes store
+    // Unsafe image schemes are rejected before the branding API is called.
     fireEvent.change(screen.getByLabelText('Store Name'), { target: { value: 'Cedar Craft Roastery' } });
+    fireEvent.change(screen.getByLabelText('Logo URL'), { target: { value: 'javascript:alert(1)' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Branding' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Logo URL must be HTTPS/i);
+    expect(
+      fetchMock.mock.calls.some(([u]) => String(u) === '/api/stores/cedar/merchant/branding')
+    ).toBe(false);
+
+    // A valid HTTPS logo is persisted after passing the same validator.
+    fireEvent.change(screen.getByLabelText('Logo URL'), {
+      target: { value: 'https://cdn.example.com/logo.png' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save Branding' }));
     await waitFor(() => expect(screen.getByText('Store branding saved.')).toBeInTheDocument());
     expect(onRefreshStore).toHaveBeenCalled();
