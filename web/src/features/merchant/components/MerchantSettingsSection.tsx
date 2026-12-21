@@ -42,6 +42,8 @@ import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant
 import { ConcurrencyConflictBanner, OperationNoticeBanner, SectionErrorState } from './MerchantFeedbackBanners';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
+const MAX_STORE_LOGO_URL_LENGTH = 500;
+
 interface MerchantSettingsSectionProps {
   slug: string;
   store?: PublicStoreIdentityDto | null;
@@ -338,6 +340,14 @@ export function MerchantSettingsSection({
       return;
     }
     const trimmedLogo = logoUrl.trim();
+    if (trimmedLogo.length > MAX_STORE_LOGO_URL_LENGTH) {
+      setBrandingValidation(
+        isAr
+          ? `رابط الشعار يجب ألا يتجاوز ${MAX_STORE_LOGO_URL_LENGTH} حرفاً.`
+          : `Logo URL must not exceed ${MAX_STORE_LOGO_URL_LENGTH} characters.`
+      );
+      return;
+    }
     const safeLogo = getSafeImageUrl(trimmedLogo);
     if (trimmedLogo && !safeLogo) {
       setBrandingValidation(
@@ -678,6 +688,7 @@ export function MerchantSettingsSection({
                   <Input
                     id="settingsLogoUrl"
                     dir="ltr"
+                    maxLength={MAX_STORE_LOGO_URL_LENGTH}
                     value={logoUrl}
                     onChange={e => setLogoUrl(e.target.value)}
                     placeholder="https://cdn.example.com/logo.png"
