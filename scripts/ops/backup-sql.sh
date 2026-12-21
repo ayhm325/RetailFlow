@@ -314,10 +314,11 @@ if [[ -z "${SQL_PASS}" ]]; then
   exit 2
 fi
 
-TRUST_FLAG=""
 if [[ "${SQL_TRUST_CERT}" == "true" ]]; then
-  TRUST_FLAG="-C"
+  echo "ERROR: SQL_TRUST_CERT=true (-C certificate validation bypass) is forbidden. Configure a trusted SQL CA bundle instead." >&2
+  exit 2
 fi
+ENCRYPT_FLAG="-Nm"
 
 ENCRYPTION_CLAUSE=""
 if [[ -n "${BACKUP_CERT_NAME}" ]]; then
@@ -364,10 +365,10 @@ case "${MODE}" in
     ;;
 esac
 
-SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d master -b ${TRUST_FLAG} -Q "${TSQL}"
-SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d master -b ${TRUST_FLAG} -Q "RESTORE VERIFYONLY FROM DISK = N'${OUT_FILE}' WITH CHECKSUM;"
+SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d master -b "${ENCRYPT_FLAG}" -Q "${TSQL}"
+SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d master -b "${ENCRYPT_FLAG}" -Q "RESTORE VERIFYONLY FROM DISK = N'${OUT_FILE}' WITH CHECKSUM;"
 
-HEADER_LINE="$(SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d msdb -h -1 -W -s "|" -Q "SET NOCOUNT ON; SELECT TOP (1) [type], CAST([first_lsn] AS VARCHAR(40)), CAST([last_lsn] AS VARCHAR(40)), CAST([checkpoint_lsn] AS VARCHAR(40)), CAST([database_backup_lsn] AS VARCHAR(40)) FROM dbo.backupset WHERE [database_name] = N'${SQL_DB}' ORDER BY [backup_set_id] DESC;" 2>/dev/null | head -n 1 || true)"
+HEADER_LINE="$(SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d msdb -b "${ENCRYPT_FLAG}" -h -1 -W -s "|" -Q "SET NOCOUNT ON; SELECT TOP (1) [type], CAST([first_lsn] AS VARCHAR(40)), CAST([last_lsn] AS VARCHAR(40)), CAST([checkpoint_lsn] AS VARCHAR(40)), CAST([database_backup_lsn] AS VARCHAR(40)) FROM dbo.backupset WHERE [database_name] = N'${SQL_DB}' ORDER BY [backup_set_id] DESC;" 2>/dev/null | head -n 1 || true)"
 IFS='|' read -r H_BTYPE H_FIRST_LSN H_LAST_LSN H_CKPT_LSN H_BASE_LSN _ <<< "${HEADER_LINE}"
 
 LAST_SIZE_BYTES=0

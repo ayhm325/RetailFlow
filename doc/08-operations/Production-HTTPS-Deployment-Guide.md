@@ -1,6 +1,6 @@
 # RetailFlow — Production HTTPS/TLS Deployment Guide & Runbook
 
-**Status:** Repository implementation complete — **external VPS/DNS/certificate provisioning pending**.  
+**Status:** Repository changes implemented — **CI verification, external VPS/DNS/PKI provisioning, and live HTTPS verification pending**.  
 **Last updated:** `2026-12-21`
 
 > This guide documents only what is implemented in the repository (`deploy/docker-compose.prod.yml`, `deploy/nginx/`, `scripts/ops/init-letsencrypt.sh`, `scripts/ops/certbot-renew-loop.sh`, `scripts/ops/duckdns-update.sh`, and `src/RetailFlow.Api/Hosting/ProductHostExtensions.cs`). A generated Nginx configuration is **not** proof of a publicly trusted TLS certificate.
@@ -55,10 +55,11 @@ RetailFlow uses a **same-origin hosting model** (`ADR-007`, `ADR-FE-001`): `Reta
    ```bash
    docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d
    ```
-5. Test with Let's Encrypt **staging** first (avoids rate limits):
+5. Validate ACME issuance with Let's Encrypt **staging dry-run** first (never writes a staging certificate into the production `certbot-certs` volume):
    ```bash
-   bash scripts/ops/init-letsencrypt.sh --staging
+   bash scripts/ops/init-letsencrypt.sh --staging --dry-run
    ```
+   *(Direct `--staging` without `--dry-run` is intentionally rejected by `init-letsencrypt.sh` to prevent contaminating production certificate storage.)*
 6. Issue the publicly trusted certificate and switch Nginx to HTTPS mode:
    ```bash
    bash scripts/ops/init-letsencrypt.sh
@@ -137,7 +138,7 @@ All variables are templated in [`deploy/.env.example`](../../deploy/.env.example
   - `mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04@sha256:db9a8fe3098b7e8bbde41106bdc7caee942e97124e5fdb71b872ca208de3092d`
   - `otel/opentelemetry-collector-contrib:0.122.1@sha256:0076e6c250bef16968e29e8f94177b87b5a851c79ce14b270e657f5f655b9e04`
   - `prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a`
-- **Production SQL Server certificate directory separation:** Place `mssql.pem`, `mssql.key`, and public `ca.crt` in `deploy/certs/sql/server/` (mounted **only** into `sqlserver`), and place **only** the public `ca.crt` in `deploy/certs/sql/ca/ca.crt` (mounted into `retailflow-api` and `sql-backup` — never expose `mssql.key` to clients, never mount `ca.key` into any container). SQL Server's healthcheck uses explicit mandatory encryption (`sqlcmd -S localhost -U sa -Nm`).
+- **Production SQL Server certificate directory separation:** Place `mssql.pem`, `mssql.key`, and public `ca.crt` in `deploy/certs/sql/server/` (mounted **only** into `sqlserver`; never mount `ca.key`). Place a combined public CA bundle (`system roots + private SQL ca.crt`) at `deploy/certs/sql/ca/ca-bundle.crt`, mounted read-only into `retailflow-api` and `sql-backup` with `SSL_CERT_FILE=/etc/ssl/certs/retailflow-ca-bundle.crt` so both SQL Server TLS and outbound HTTPS (Brevo, Redis, SIEM, off-site backups) validate strictly. `sqlserver`'s healthcheck and `scripts/ops/backup-sql.sh` enforce explicit mandatory encryption (`sqlcmd -Nm`) and forbid `SQL_TRUST_CERT=true` (`-C`).
 
 ### 2. SQL Server TLS Verification Policy
 - Production startup strictly rejects `TrustServerCertificate=True` with Mandatory encryption and rejects `Encrypt=False`.

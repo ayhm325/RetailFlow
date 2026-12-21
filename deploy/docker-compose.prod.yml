@@ -89,12 +89,15 @@ services:
       EmailCooldown__FingerprintKeyBase64: ${EMAIL_COOLDOWN_KEY_BASE64}
       Observability__OtlpEndpoint: http://otel-collector:4317
       Observability__AllowInsecureCollector: "true"
+      # Combined CA bundle (system public roots + private SQL CA) so both SQL Server TLS
+      # and outbound HTTPS integrations (Brevo, Redis, SIEM) validate strictly.
+      SSL_CERT_FILE: /etc/ssl/certs/retailflow-ca-bundle.crt
     expose:
       - "8080"
     volumes:
       - ./certs:/certs:ro
-      # Mount ONLY the public SQL internal CA certificate, never SQL Server's private key (mssql.key).
-      - ./certs/sql/ca/ca.crt:/etc/retailflow-sql-ca/ca.crt:ro
+      # Mount ONLY the combined public CA bundle, never SQL Server's private key (mssql.key).
+      - ./certs/sql/ca/ca-bundle.crt:/etc/ssl/certs/retailflow-ca-bundle.crt:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -159,11 +162,13 @@ services:
       REQUIRE_BACKUP_ENCRYPTION: ${REQUIRE_BACKUP_ENCRYPTION:-true}
       BACKUP_OFFSITE_COMMAND: ${BACKUP_OFFSITE_COMMAND:-}
       REQUIRE_OFFSITE_BACKUP: ${REQUIRE_OFFSITE_BACKUP:-true}
+      # Combined CA bundle (system public roots + private SQL CA) for sqlcmd -Nm and off-site HTTPS.
+      SSL_CERT_FILE: /etc/ssl/certs/retailflow-ca-bundle.crt
     volumes:
       - ../scripts/ops:/scripts/ops:ro
       - sql-backups:/var/opt/mssql/backup
-      # Mount ONLY the public SQL internal CA certificate, never SQL Server's private key (mssql.key).
-      - ./certs/sql/ca/ca.crt:/etc/retailflow-sql-ca/ca.crt:ro
+      # Mount ONLY the combined public CA bundle, never SQL Server's private key (mssql.key).
+      - ./certs/sql/ca/ca-bundle.crt:/etc/ssl/certs/retailflow-ca-bundle.crt:ro
     networks:
       - retailflow-net
       - edge-net

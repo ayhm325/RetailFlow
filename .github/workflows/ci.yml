@@ -40,8 +40,8 @@ jobs:
       - name: Run backup operations security regression tests
         run: bash scripts/tests/test-backup-ops.sh
 
-  edge-tls-config-validation:
-    name: Edge TLS, Nginx & Compose Config Validation
+  edge-tls-runtime-validation:
+    name: Edge TLS, Nginx Runtime & Compose Validation
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -49,83 +49,41 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Validate Nginx, Certbot & DuckDNS shell syntax
+      - name: Validate shell syntax & Compose configuration
         run: |
+          set -euo pipefail
           sh -n deploy/nginx/docker-entrypoint-wrapper.sh
           sh -n scripts/ops/certbot-renew-loop.sh
           bash -n scripts/ops/init-letsencrypt.sh
           bash -n scripts/ops/duckdns-update.sh
-
-      - name: Validate production Docker Compose configuration
-        run: |
+          bash -n scripts/ops/backup-sql.sh
+          bash -n scripts/ci-start-sqlserver.sh
           docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --quiet
 
-      - name: Inspect production image digests & run Trivy vulnerability scans
-        run: |
-          set -euo pipefail
-          mkdir -p security-reports
-
-          TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.77.0"
-          PUBLISHED_IMAGES=(
-            "nginx:1.30.9-alpine"
-            "certbot/certbot:v5.12.1"
-            "mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04"
-            "otel/opentelemetry-collector-contrib:0.122.1"
-            "prom/node-exporter:v1.9.1"
-          )
-
-          # Record verified multi-arch manifests and digests for every published production image,
-          # then pull locally so docker save can export archives without exposing /var/run/docker.sock to Trivy.
-          for IMG in "${PUBLISHED_IMAGES[@]}"; do
-            SAFE_NAME="$(echo "$IMG" | tr '/:' '__')"
-            echo "=== Image manifest: $IMG ==="
-            docker buildx imagetools inspect "$IMG" | tee "security-reports/${SAFE_NAME}-manifest.txt"
-            docker pull "$IMG"
-          done
-
-          # Build the RetailFlow Product Host image so it is included in container scanning.
-          docker build -t retailflow-api:prod .
-
-          ALL_IMAGES=("${PUBLISHED_IMAGES[@]}" "retailflow-api:prod")
-
-          # Generate full JSON inventory reports (includes unfixed CRITICAL/HIGH and MEDIUM/LOW/UNKNOWN)
-          # using exported image archives (--input) so Trivy never requires /var/run/docker.sock.
-          gate_failed=0
-          mkdir -p /tmp/trivy-scans
-          for IMG in "${ALL_IMAGES[@]}"; do
-            SAFE_NAME="$(echo "$IMG" | tr '/:' '__')"
-            TAR_FILE="/tmp/trivy-scans/${SAFE_NAME}.tar"
-            docker save "$IMG" -o "$TAR_FILE"
-            docker run --rm -v "${TAR_FILE}:/scan.tar:ro" \
-              "$TRIVY_IMAGE" image --input /scan.tar --format json --output /dev/stdout \
-              > "security-reports/${SAFE_NAME}-trivy.json"
-
-            echo "=== Trivy gate (fixable CRITICAL,HIGH): $IMG ==="
-            if ! docker run --rm -v "${TAR_FILE}:/scan.tar:ro" \
-              "$TRIVY_IMAGE" image --input /scan.tar --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1; then
-              gate_failed=1
+          # Verify every external Compose image is pinned to an immutable SHA-256 digest.
+          while IFS= read -r img; do
+            [[ -z "$img" || "$img" == retailflow-api:* ]] && continue
+            if [[ ! "$img" =~ @sha256:[a-f0-9]{64}$ ]]; then
+              echo "::error::Production image is not digest-pinned: $img"
+              exit 1
             fi
-            rm -f "$TAR_FILE"
-          done
-          rm -rf /tmp/trivy-scans
-          if [[ "$gate_failed" -ne 0 ]]; then
-            echo "::error::One or more production images contain fixable CRITICAL or HIGH vulnerabilities."
-            exit 1
-          fi
+          done < <(docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --images | sort -u)
 
-      - name: Upload edge TLS image security reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: edge-tls-image-security-reports
-          if-no-files-found: warn
-          path: security-reports/
-
-      - name: Validate Nginx bootstrap, HTTPS TLS verification & cert rotation
+      - name: Verify Nginx bootstrap, HTTPS TLS 1.2/1.3, HSTS & automatic cert watcher rotation
         run: |
           set -euo pipefail
+          NGINX_IMG="$(docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["nginx"]["image"])')"
+          CERTBOT_IMG="$(docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["certbot"]["image"])')"
+
           TMP_CERT_DIR="$(mktemp -d)"
-          trap 'docker rm -f rf-nginx-bootstrap rf-nginx-https >/dev/null 2>&1 || true; rm -rf "$TMP_CERT_DIR"' EXIT
+          TEST_NET="rf-edge-test-net"
+          cleanup() {
+            docker rm -f rf-nginx-bootstrap rf-nginx-https rf-mock-api >/dev/null 2>&1 || true
+            docker network rm "$TEST_NET" >/dev/null 2>&1 || true
+            rm -rf "$TMP_CERT_DIR"
+          }
+          trap cleanup EXIT
+
           mkdir -p "$TMP_CERT_DIR/live/example.duckdns.org" "$TMP_CERT_DIR/conf.d" "$TMP_CERT_DIR/webroot/.well-known/acme-challenge"
           echo "acme-ok" > "$TMP_CERT_DIR/webroot/.well-known/acme-challenge/test-token"
 
@@ -156,7 +114,7 @@ jobs:
 
           wait_for_port() {
             local port="$1"
-            for _ in $(seq 1 20); do
+            for _ in $(seq 1 30); do
               if (echo > "/dev/tcp/127.0.0.1/${port}") >/dev/null 2>&1; then
                 return 0
               fi
@@ -172,7 +130,7 @@ jobs:
           docker run --rm \
             -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
             -v "$TMP_CERT_DIR/conf.d:/etc/nginx/conf.d:ro" \
-            nginx:1.30.9-alpine nginx -t
+            "$NGINX_IMG" nginx -t
 
           PUBLIC_HOSTNAME=example.duckdns.org envsubst '${PUBLIC_HOSTNAME}' \
             < deploy/nginx/templates/https.conf.template \
@@ -181,12 +139,11 @@ jobs:
             -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
             -v "$TMP_CERT_DIR/conf.d:/etc/nginx/conf.d:ro" \
             -v "$TMP_CERT_DIR/live:/etc/letsencrypt/live:ro" \
-            nginx:1.30.9-alpine nginx -t
+            "$NGINX_IMG" nginx -t
 
-          # Verify Certbot image executes cleanly with Python 3.11+ runtime.
-          docker run --rm --entrypoint certbot certbot/certbot:v5.12.1 --version
+          docker run --rm --entrypoint certbot "$CERTBOT_IMG" --version
 
-          # Verify Nginx bootstrap runtime serves ACME challenge (200) and blocks other HTTP routes (503) with NO API running.
+          # 1. Bootstrap mode with NO API, SQL Server, or Redis running.
           docker run -d --name rf-nginx-bootstrap \
             -p 127.0.0.1:18080:80 \
             -e PUBLIC_HOSTNAME=example.duckdns.org \
@@ -198,20 +155,28 @@ jobs:
             --cap-drop ALL --cap-add CHOWN --cap-add NET_BIND_SERVICE --cap-add SETGID --cap-add SETUID \
             --security-opt no-new-privileges:true \
             --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
-            nginx:1.30.9-alpine /etc/nginx/docker-entrypoint-wrapper.sh
+            "$NGINX_IMG" /etc/nginx/docker-entrypoint-wrapper.sh
           wait_for_port 18080
           ACME_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/.well-known/acme-challenge/test-token)"
           ROOT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/)"
           test "$ACME_CODE" = "200"
           test "$ROOT_CODE" = "503"
-          echo "Nginx bootstrap runtime verified (API absent): ACME=$ACME_CODE, root=$ROOT_CODE"
+          echo "PASS: Bootstrap mode (API absent) ACME=$ACME_CODE, root=$ROOT_CODE"
           docker rm -f rf-nginx-bootstrap
 
-          # Verify Nginx HTTPS runtime: redirect, HSTS, TLS 1.2/1.3, CA/hostname rejection, unknown SNI rejection, and live cert rotation.
-          docker run -d --name rf-nginx-https \
+          # 2. HTTPS mode with mock upstream to verify real 200 OK HTTPS response, HSTS header,
+          #    TLS 1.2/1.3, TLS 1.0/1.1 rejection, CA/hostname/SNI rejection, and automatic watcher reload.
+          docker network create "$TEST_NET" >/dev/null
+          docker run -d --name rf-mock-api --network "$TEST_NET" --network-alias retailflow-api \
+            "$NGINX_IMG" sh -c 'mkdir -p /usr/share/nginx/html; echo ok > /usr/share/nginx/html/index.html; cat > /etc/nginx/conf.d/default.conf <<CONF
+          server { listen 8080; location / { return 200 "ok\n"; } }
+          CONF
+          exec nginx -g "daemon off;"'
+          docker run -d --name rf-nginx-https --network "$TEST_NET" \
             -p 127.0.0.1:18081:80 \
             -p 127.0.0.1:18443:443 \
             -e PUBLIC_HOSTNAME=example.duckdns.org \
+            -e NGINX_CERT_CHECK_INTERVAL_SECONDS=2 \
             -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
             -v "$PWD/deploy/nginx/templates:/etc/nginx/templates:ro" \
             -v "$PWD/deploy/nginx/docker-entrypoint-wrapper.sh:/etc/nginx/docker-entrypoint-wrapper.sh:ro" \
@@ -221,38 +186,159 @@ jobs:
             --cap-drop ALL --cap-add CHOWN --cap-add NET_BIND_SERVICE --cap-add SETGID --cap-add SETUID \
             --security-opt no-new-privileges:true \
             --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
-            nginx:1.30.9-alpine /etc/nginx/docker-entrypoint-wrapper.sh
+            "$NGINX_IMG" /etc/nginx/docker-entrypoint-wrapper.sh
           wait_for_port 18081
           wait_for_port 18443
 
-          HTTP_HEADERS="$(curl -sI -H 'Host: example.duckdns.org' http://127.0.0.1:18081/ | tr -d '\r')"
+          # HTTP redirect preserves path & query and emits NO HSTS.
+          HTTP_HEADERS="$(curl -sI -H 'Host: example.duckdns.org' 'http://127.0.0.1:18081/shop?a=1' | tr -d '\r')"
           REDIRECT_CODE="$(echo "$HTTP_HEADERS" | awk 'NR==1{print $2}')"
           REDIRECT_LOC="$(echo "$HTTP_HEADERS" | awk -F': ' 'tolower($1)=="location"{print $2}')"
           test "$REDIRECT_CODE" = "301"
-          test "$REDIRECT_LOC" = "https://example.duckdns.org/"
+          test "$REDIRECT_LOC" = "https://example.duckdns.org/shop?a=1"
           ! echo "$HTTP_HEADERS" | grep -iq '^strict-transport-security:'
 
-          # Real TLS handshake verified with --cacert (no -k!).
-          curl -sS --cacert "$TMP_CERT_DIR/ca.crt" --tlsv1.2 --tls-max 1.2 \
-            --resolve example.duckdns.org:18443:127.0.0.1 -o /dev/null https://example.duckdns.org:18443/
+          # Real HTTPS response MUST include Strict-Transport-Security: max-age=31536000.
+          HTTPS_HEADERS="$(curl -sS -D - -o /dev/null --cacert "$TMP_CERT_DIR/ca.crt" --tlsv1.2 --tls-max 1.2 \
+            --resolve example.duckdns.org:18443:127.0.0.1 https://example.duckdns.org:18443/ | tr -d '\r')"
+          echo "$HTTPS_HEADERS" | grep -iq '^HTTP/.* 200'
+          echo "$HTTPS_HEADERS" | grep -iq '^strict-transport-security: max-age=31536000$'
+
+          # TLS 1.3 succeeds.
           curl -sS --cacert "$TMP_CERT_DIR/ca.crt" --tlsv1.3 \
             --resolve example.duckdns.org:18443:127.0.0.1 -o /dev/null https://example.duckdns.org:18443/
 
-          # Negative tests: untrusted CA, wrong hostname, and unknown SNI must fail.
+          # Negative tests: TLS 1.0/1.1, untrusted CA, wrong hostname, unknown SNI must fail.
+          ! openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -tls1 </dev/null >/dev/null 2>&1
+          ! openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -tls1_1 </dev/null >/dev/null 2>&1
           ! curl -sS --resolve example.duckdns.org:18443:127.0.0.1 -o /dev/null https://example.duckdns.org:18443/ 2>/dev/null
           ! curl -sS --cacert "$TMP_CERT_DIR/ca.crt" --resolve wrong.example.test:18443:127.0.0.1 -o /dev/null https://wrong.example.test:18443/ 2>/dev/null
           ! openssl s_client -connect 127.0.0.1:18443 -servername evil.invalid </dev/null >/dev/null 2>&1
 
+          # Automatic certificate watcher rotation (NO manual nginx -s reload).
           SERIAL_BEFORE="$(openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
           issue_leaf
-          docker exec rf-nginx-https nginx -t
-          docker exec rf-nginx-https nginx -s reload
-          sleep 1
-          SERIAL_AFTER="$(openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
-          test -n "$SERIAL_BEFORE"
-          test -n "$SERIAL_AFTER"
-          test "$SERIAL_BEFORE" != "$SERIAL_AFTER"
-          echo "Nginx HTTPS runtime & live cert rotation verified: $SERIAL_BEFORE -> $SERIAL_AFTER"
+          rotated=0
+          SERIAL_AFTER=""
+          for _ in $(seq 1 20); do
+            SERIAL_AFTER="$(openssl s_client -connect 127.0.0.1:18443 -servername example.duckdns.org -CAfile "$TMP_CERT_DIR/ca.crt" </dev/null 2>/dev/null | openssl x509 -noout -serial)"
+            if [[ -n "$SERIAL_AFTER" && "$SERIAL_AFTER" != "$SERIAL_BEFORE" ]]; then
+              rotated=1
+              break
+            fi
+            sleep 1
+          done
+          test "$rotated" -eq 1
+          echo "PASS: HTTPS runtime (TLS 1.2/1.3, HSTS, negative checks) & automatic watcher rotation verified: $SERIAL_BEFORE -> $SERIAL_AFTER"
+
+  container-image-security-scan:
+    name: Container Image Supply Chain & Trivy Gate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pull exact Compose digests, verify identity & scan via socketless Trivy
+        run: |
+          set -euo pipefail
+          mkdir -p security-reports /tmp/trivy-scans
+          TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.77.0"
+          STATUS_JSON="security-reports/scan-status.json"
+          echo "[]" > "$STATUS_JSON"
+
+          record_status() {
+            python3 - "$STATUS_JSON" "$@" <<'PY'
+          import json, sys
+          path, ref, digest, pulled, identity, exported, scanned, gate, report = sys.argv[1:]
+          with open(path, encoding="utf-8") as f:
+              items = json.load(f)
+          items.append({
+              "reference": ref,
+              "expected_digest": digest,
+              "pulled": pulled == "true",
+              "identity_verified": identity == "true",
+              "exported": exported == "true",
+              "full_scan_ok": scanned == "true",
+              "gate_ok": gate == "true",
+              "report_path": report,
+          })
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(items, f, indent=2)
+          PY
+          }
+
+          overall_failed=0
+          mapfile -t COMPOSE_IMAGES < <(docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --images | sort -u)
+
+          # Build RetailFlow Product Host image from production Dockerfile.
+          docker build -t retailflow-api:prod .
+
+          for IMG in "${COMPOSE_IMAGES[@]}"; do
+            SAFE_NAME="$(echo "$IMG" | sed 's/[^A-Za-z0-9._-]/_/g')"
+            TAR_FILE="/tmp/trivy-scans/${SAFE_NAME}.tar"
+            REPORT_PATH="security-reports/${SAFE_NAME}-trivy.json"
+            EXPECTED_DIGEST=""
+            pulled=false; identity=false; exported=false; scanned=false; gate=false
+
+            if [[ "$IMG" == retailflow-api:* ]]; then
+              IMG="retailflow-api:prod"
+              pulled=true
+              identity=true
+            else
+              EXPECTED_DIGEST="${IMG##*@}"
+              if docker pull "$IMG"; then
+                pulled=true
+                if docker image inspect --format '{{json .RepoDigests}}' "$IMG" | grep -q "$EXPECTED_DIGEST"; then
+                  identity=true
+                else
+                  overall_failed=1
+                fi
+              else
+                overall_failed=1
+              fi
+            fi
+
+            if [[ "$pulled" == "true" && "$identity" == "true" ]]; then
+              if docker save "$IMG" -o "$TAR_FILE"; then
+                exported=true
+                if docker run --rm -v "${TAR_FILE}:/scan.tar:ro" \
+                  "$TRIVY_IMAGE" image --input /scan.tar --format json --output /dev/stdout \
+                  > "$REPORT_PATH" && python3 -m json.tool "$REPORT_PATH" >/dev/null 2>&1; then
+                  scanned=true
+                else
+                  overall_failed=1
+                fi
+                if docker run --rm -v "${TAR_FILE}:/scan.tar:ro" \
+                  "$TRIVY_IMAGE" image --input /scan.tar --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1; then
+                  gate=true
+                else
+                  overall_failed=1
+                fi
+                rm -f "$TAR_FILE"
+              else
+                overall_failed=1
+              fi
+            fi
+
+            record_status "$IMG" "$EXPECTED_DIGEST" "$pulled" "$identity" "$exported" "$scanned" "$gate" "$REPORT_PATH"
+          done
+
+          rm -rf /tmp/trivy-scans
+          cat "$STATUS_JSON"
+          if [[ "$overall_failed" -ne 0 ]]; then
+            echo "::error::One or more container image security checks failed. See scan-status.json and Trivy JSON artifacts."
+            exit 1
+          fi
+
+      - name: Upload container image security reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: edge-tls-image-security-reports
+          if-no-files-found: warn
+          path: security-reports/
 
   build-and-test:
     name: Product Host Build, Unit & Spike Tests
