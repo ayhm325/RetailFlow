@@ -8,13 +8,15 @@
 
 > هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` مع تحقق التنفيذ على `b15fa46db6898122cc3c7f97a42ddf466245e01e`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
-> **Canonical documentation sync — 2026-12-22:** Living reference docs ([Repository-Baseline](./00-governance/Repository-Baseline.md), [Architecture-Overview](./02-architecture/Architecture-Overview.md), [Domain-Model](./03-domain/Domain-Model.md), [Data-Dictionary](./05-data/Data-Dictionary.md), [API-Reference](./04-api/API-Reference.md), and root [README.md](../README.md)) are synced to `main` @ `69c38577618b398c94795cb7fd2389519873cbaf` (`49` migrations, `41` `DbSet<T>`), and duplicate ADR numbers (`ADR-010/011/013`) were reconciled to `ADR-015..017` in [adr/README.md](./02-architecture/adr/README.md). Dated snapshots below remain preserved as historical records.
+> **Historical documentation sync note:** Earlier living-reference reconciliation was performed against `69c38577618b398c94795cb7fd2389519873cbaf`. The current reference-architecture study and proposed ERD are pinned to `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73` (41 DbSet declarations and 49 Product Host EF migration classes). Existing baseline/domain/data documents still require a separate full synchronization pass; do not treat their older commit headers as the current code baseline.
 
 > **Security execution update — 2026-12-20:** The current security code review baseline is `main` @ `99a4c134`; the `SEC-BACKUP-01` code verification commit is `7e924ef` on `feature/security-backup-integrity-phase1`. See [the implementation record](./06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md). The older WP-HOST-01 release metadata and other historical snapshots below are retained as historical records; they are not current repository baselines.
 
 ## كيف تستخدم الحزمة؟
 
 **خطة تحديث الواجهة الأمامية:** ابدأ من [Frontend Engineering Modernization Plan](./02-architecture/Frontend-Modernization-Plan.md) لمراجعة خط أساس `web/`، والنتائج المؤكدة، وحزم العمل، وضوابط عدم كسر وظائف وتصميم المتجر ولوحة التاجر.
+
+**اتجاه المنصة وتصميم البيانات المستهدف:** ابدأ من [Commerce Reference Architecture Study](./02-architecture/Commerce-Reference-Architecture-Study.md) لمقارنة nopCommerce وVirto Commerce وShopify وMicrosoft Learn، ثم [Target Data Model and ERD](./05-data/Target-Data-Model-and-ERD.md) لمراجعة النموذج المنطقي المقترح. كلاهما وثائق تصميم مقترح؛ لا يعني وجودهما اعتماد EF Core migrations أو تغيير قاعدة البيانات.
 
 **ابدأ الآن بالتقييم الأمني المحدث:** [SEC-BACKUP-01 — Backup Metadata, File Boundary & Retention Hardening](./06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md) يوثق أول حزمة معالجة، وPoC، والتغييرات، ونتائج CI، وما بقي من اعتماد تشغيلي. [سجل تنفيذ التحصين الأمني 2026-12-18](./06-security/Security-Hardening-Execution-2026-12-18.md) يحفظ سجل العمل السابق.  [Security Assessment and Remediation Plan](./06-security/Security-Assessment-and-Remediation-Plan.md) يسجل نتائج `main` الحالية، ويصنف الفجوات، ويحدد Work Packages وخطوات الإصلاح والاختبارات ومعايير الإغلاق. [Security Standards and Practitioner References](./11-references/Security-Standards-and-Practitioner-References.md) يربط كل قرار بالمصادر الرسمية ومراجع الخبرة. لا تعتبر أرقام ASVS أو حالات الـ Gap المسجلة قبل 2026-12-09 baseline حاليًا قبل إعادة التحقق.
 
@@ -32,6 +34,7 @@ doc/
 │   ├── Implemented-Capabilities-and-Scope.md
 │   └── Product-Overview.md
 ├── 02-architecture/
+│   ├── Commerce-Reference-Architecture-Study.md
 │   ├── Architecture-Diagrams.md
 │   ├── Architecture-Overview.md
 │   ├── Frontend-Accessibility-UX-and-Performance-Standards.md
@@ -64,6 +67,7 @@ doc/
 │       ├── ADR-015-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md
 │       ├── ADR-016-Brevo-Transactional-Email-and-Suppression-Webhook.md
 │       ├── ADR-017-HIBP-Circuit-Breaker.md
+│       ├── ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md
 │       ├── ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md
 │       ├── ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md
 │       ├── ADR-FE-003-Browser-Session-and-CSRF-Integration.md
@@ -78,6 +82,7 @@ doc/
 │   ├── Frontend-API-Contract-Strategy.md
 │   └── API-Reference.md
 ├── 05-data/
+│   ├── Target-Data-Model-and-ERD.md
 │   ├── Database-Architecture.md
 │   ├── Data-Dictionary.md
 │   ├── EF-Migrations.md
