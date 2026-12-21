@@ -1,5 +1,9 @@
 # سجل الفجوات الأمنية (Security Gap Register)
 
+## Repository pointer reconciliation — 2026-12-22
+
+Current `main` is `0bab05785b023bc61ba203d3b2c6788e58c42a73`. The following historical and bounded execution assessments keep their own original baselines and evidence. This pointer update does not revalidate their statuses against current `main`; gaps must be reopened/reconfirmed where source or CI evidence changed. Security sign-off remains **Not Ready for Production**.
+
 ## Current hardening branch reconciliation — 2026-12-18
 
 **Current implementation branch:** `security/production-security-hardening-2026-12`  
