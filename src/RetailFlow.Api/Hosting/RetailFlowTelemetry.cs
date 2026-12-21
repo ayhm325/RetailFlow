@@ -37,6 +37,9 @@ public static class RetailFlowTelemetry
     public static readonly Counter<long> EmailDeliveryFailures =
         SecurityMeter.CreateCounter<long>("retailflow.email.delivery_failures", unit: "{event}");
 
+    public static readonly Counter<long> MaintenanceTaskFailures =
+        SecurityMeter.CreateCounter<long>("retailflow.maintenance.task_failures", unit: "{failure}");
+
     private static readonly HashSet<string> SensitiveKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "password",

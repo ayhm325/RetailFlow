@@ -1,8 +1,11 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
+import { installVitePreloadRecovery } from './lib/vite-preload-recovery'
 import { setNonce } from 'get-nonce'
 import App from './app/App.tsx'
 import './styles/index.css'
+
+installVitePreloadRecovery()
 
 const cspNonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content
 if (cspNonce) {

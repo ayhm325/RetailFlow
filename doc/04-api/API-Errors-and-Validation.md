@@ -14,7 +14,7 @@
 | `201` | — | إنشاء Store / MerchantOwner / DeliveryZone / Category / Product / ProductImage / Order (Checkout) |
 | `202` | — | `forgot-password` و`resend-confirmation` (استجابة غير متزامنة غير كاشفة) |
 | `204` | — | نجاح update/delete/action بدون body |
-| `400` | `validation_error` / `bad_request` / `checkout_validation_failed` | فشل التحقق في Endpoint (`ValidationProblem`) أو `ArgumentException` أو `IdentityOperationException` / `StoreOperationException` (غير conflict) أو `BadHttpRequestException` |
+| `400` | `validation_error` / `bad_request` / `checkout_validation_failed` | فشل التحقق في Endpoint (`ValidationProblem`) أو `ArgumentException` عام (تفصيله ثابت ومعقّم ولا يعكس `Exception.Message`) أو `IdentityOperationException` / `StoreOperationException` (غير conflict) أو `BadHttpRequestException` |
 | `401` | `session_renewal_rejected` (أو ProblemDetails من `MapFailedSignIn`) | بيانات دخول غير صحيحة، متطلب 2FA (`RequiresTwoFactor`)، مستخدم غير مصادق، أو رفض تجديد الجلسة (مع حذف كوكي الجلسة) |
 | `403` | — | فشل Authorization policy أو `TenantClaimMatchEndpointFilter` |
 | `404` | `product_unavailable` (في السلة) | متجر غير نشط/غير موجود، مورد لا يخص المتجر، أو منتج غير متاح في السلة |
@@ -26,7 +26,7 @@
 | `429` | `rate_limit_exceeded` (مع header `Retry-After` عند توفره) | تجاوز حد المعدل في `RateLimiter` أو `IAccountRateLimiter` (`RateLimitExceededException`) |
 | `499` | — | إلغاء الطلب من العميل (`OperationCanceledException` عندما `HttpContext.RequestAborted.IsCancellationRequested == true`) |
 | `500` | `internal_server_error` | خطأ داخلي غير متوقع معقم عبر `RetailFlowExceptionHandler` دون كشف stack trace أو تفاصيل SQL |
-| `503` | `rate_limit_unavailable` (مع `Retry-After: 5`), `service_unavailable` | تعذر خدمة Rate Limiting (`RateLimitServiceUnavailableException`) أو أعطال SQL/Timeout المؤقتة (`-2, 53, 4060, 10928, 10929, 40197, 40501, 40613`) أو فشل `/health/ready` |
+| `503` | `rate_limit_unavailable` (مع `Retry-After: 5`), `password_screening_unavailable` (مع `Retry-After: 30`), `service_unavailable` | تعذر خدمة Rate Limiting (`RateLimitServiceUnavailableException`)، أو فتح HIBP circuit مع بقاء فحص كلمات المرور fail-closed، أو أعطال SQL/Timeout المؤقتة (`-2, 53, 4060, 10928, 10929, 40197, 40501, 40613`) أو فشل `/health/ready` |
 
 ---
 
@@ -57,3 +57,10 @@
   - `RetryDelivery`: يتطلب header `Idempotency-Key` (`<= 128`)؛ اختلاف الحمولة يرجع `422 order_retry_payload_mismatch`.
   - `ResolveInventoryDisposition`: يتطلب `FulfillmentAttemptId` وقائمة `Items` غير فارغة بمعرفات `OrderItemId` فريدة وتصرفاً من `{Restockable, Damaged, Lost}`.
 - **Customer Order Cancel:** `Reason <= 500` حرفاً (`400 validation_error`).
+
+
+## 5. Frontend transport resilience
+
+The shared `apiRequest` / `apiRequestBlob` transport enforces first-party `/api/` paths, `credentials: 'same-origin'`, unsafe-method CSRF headers, the registered `401` handler, RFC 9457 ProblemDetails normalization, and a bounded default timeout of 30 seconds (overridable per request within 1..300000ms). `ApiError.retryAfterSeconds` parses `Retry-After` as delta-seconds or HTTP-date per RFC 9110. Caller-provided `AbortSignal` remains authoritative and is not converted into a timeout.
+
+The client intentionally does **not** retry automatically. In particular, POST/PUT/PATCH/DELETE must not be replayed without an explicit idempotency contract. Blob downloads use `apiRequestBlob` and therefore share the same transport and security contract as JSON requests.

@@ -1,4 +1,4 @@
-import { apiRequest } from '../client';
+import { apiRequest, apiRequestBlob } from '../client';
 import type {
   AddProductImageCommand,
   AdvanceFulfillmentCommand,
@@ -821,31 +821,23 @@ export const merchantApi = {
       body: payload,
     }),
 
-  exportProductsCsv: async (
+  exportProductsCsv: (
     slug: string,
-    filter: MerchantProductsFilterParams & { status?: ProductStatus }
-  ) => {
-    const response = await fetch(`/api/stores/${enc(slug)}/merchant/products/export`, {
+    filter: MerchantProductsFilterParams & { status?: ProductStatus },
+    signal?: AbortSignal
+  ) =>
+    apiRequestBlob(`/api/stores/${enc(slug)}/merchant/products/export`, {
       method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF': '1',
-      },
-      body: JSON.stringify({
+      signal,
+      body: {
         status: filter.status,
         categoryId: filter.categoryId,
         brandId: filter.brandId,
         availability: filter.availabilityStatus ?? 0,
         hasReservations: filter.hasReservations,
         query: filter.q,
-      }),
-    });
-    if (!response.ok) {
-      throw new Error(`CSV export failed with HTTP ${response.status}`);
-    }
-    return response.blob();
-  },
+      },
+    }),
 
   getFinancialOverview: (slug: string, signal?: AbortSignal) =>
     apiRequest<FinancialOverviewDto>(`/api/stores/${enc(slug)}/merchant/finance/overview`, { signal }),
