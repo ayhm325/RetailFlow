@@ -232,6 +232,20 @@ public sealed class MerchantProductVariantsSqlIntegrationTests : IClassFixture<C
                 Assert.Equal(HttpStatusCode.Conflict, (await merchantA.SendAsync(dupSkuReq)).StatusCode);
             }
 
+            // Duplicate variant SKUs differing only by case in the same request must fail with 409
+            using (var caseDupSkuReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{varProd!.Id}/variants"))
+            {
+                caseDupSkuReq.Headers.TryAddWithoutValidation("If-Match", $"\"{varProd.ProductVersion}\"");
+                caseDupSkuReq.Content = JsonContent.Create(new SaveProductVariantsCommand(
+                    HasVariants: true,
+                    Options: [new ProductOptionInput("Color", 0), new ProductOptionInput("Size", 1)],
+                    Variants: [
+                        new SaveProductVariantInput(null, $"case-{suffix}", null, true, 0, 2, [new("Color", "Black"), new("Size", "M")]),
+                        new SaveProductVariantInput(null, $"CASE-{suffix}", null, true, 1, 3, [new("Color", "Black"), new("Size", "L")])
+                    ]));
+                Assert.Equal(HttpStatusCode.Conflict, (await merchantA.SendAsync(caseDupSkuReq)).StatusCode);
+            }
+
             // Save 3 variants: Black/M (1 unit, 22.000 JOD), Black/L (4 units, inherits 20.000 JOD), White/L (0 units, inactive)
             MerchantProductDto updatedVarProd;
             using (var saveVarReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{storeA.Slug}/merchant/products/{varProd.Id}/variants"))
