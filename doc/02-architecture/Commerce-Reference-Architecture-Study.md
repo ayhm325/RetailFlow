@@ -65,9 +65,7 @@ The current `main` change set (merge `ce338fb0049fae4b23415cc2e7b98248319735b8`,
 
 ### Baseline documentation drift
 
-Some existing living documents still point to earlier commits or earlier migration counts. In particular, the current Data Dictionary header points to `69c385...`, while this study uses `main` at `0bab057...`; the Database Architecture document still records 44 migrations, while the current Product Host migration directory contains 49 migration classes. The DbSet count remains 41.
-
-This is a documentation synchronization issue, not evidence of a database defect. The new target documents deliberately pin the inspected baseline and do not silently rewrite historical execution records.
+At the start of this review, some living data documents still pointed to an older commit (`69c385...`) or an older migration count (44). This documentation PR reconciles the Data Dictionary, Database Architecture and EF Migrations documents to current `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8` (41 DbSet declarations and 49 migration classes). Dated security/audit/phase snapshots remain historical by design; they are not rewritten as current evidence. The original inspection SHA and the latest three-commit PR #109 change are separately identified in the data-model review.
 
 ## 3. Reference projects and what was actually examined
 
