@@ -78,7 +78,7 @@ public sealed class Store
         }
 
         Name = name.Trim();
-        LogoUrl = NormalizeOptional(logoUrl);
+        LogoUrl = NormalizeLogoUrl(logoUrl);
         PrimaryColor = NormalizeOptional(primaryColor);
         ContactEmail = NormalizeOptional(contactEmail);
         ContactPhone = NormalizeOptional(contactPhone);
@@ -135,6 +135,42 @@ public sealed class Store
         }
 
         return slug.Trim().ToLowerInvariant();
+    }
+
+    private static string? NormalizeLogoUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var normalized = value.Trim();
+        if (normalized.Length > 500 ||
+            normalized.Any(char.IsControl) ||
+            normalized.Contains('\\'))
+        {
+            throw new ArgumentException(
+                "LogoUrl must be a safe HTTPS URL or a same-origin absolute path.",
+                nameof(value));
+        }
+
+        if (normalized.StartsWith("/", StringComparison.Ordinal) &&
+            !normalized.StartsWith("//", StringComparison.Ordinal))
+        {
+            return normalized;
+        }
+
+        if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(uri.Host) ||
+            !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            throw new ArgumentException(
+                "LogoUrl must be an absolute HTTPS URL or a same-origin absolute path.",
+                nameof(value));
+        }
+
+        return uri.AbsoluteUri;
     }
 
     private static string? NormalizeOptional(string? value) =>
