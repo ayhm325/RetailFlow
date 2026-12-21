@@ -1,10 +1,10 @@
 # استراتيجية الاختبار
 
-**آخر تحديث للمراجعة:** `2026-12-22` | **مرجع الشجرة:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`
+**آخر تحديث للمراجعة:** `2026-12-22` | **مرجع الشجرة:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
-> تم تحديث أعداد الملفات والاختبارات في هذه الوثيقة لتعكس الشجرة الفعلية في `2026-12-19`. لا تعني نجاحات الاختبارات المحلية أو في CI جاهزية الإنتاج التشغيلية.
+> تم تحديث أعداد الملفات والاختبارات في هذه الوثيقة لتعكس الشجرة الفعلية في `2026-12-22`. لا تعني نجاحات الاختبارات المحلية أو في CI جاهزية الإنتاج التشغيلية.
 
-> أعداد الملفات أعلاه محسوبة من Git tree على baseline المحدد. أرقام نجاح الاختبارات المذكورة في الأقسام أدناه تبقى مرتبطة بتاريخ/commit/Run الأصلي، ولم تُعَد الاختبارات لمجرد تحديث الوثائق؛ لا تنسبها إلى `0bab0578` دون CI evidence على ذلك الـ SHA.
+> أعداد الملفات أعلاه محسوبة من Git tree على baseline المحدد. أرقام نجاح الاختبارات المذكورة في الأقسام أدناه تبقى مرتبطة بتاريخ/commit/Run الأصلي، ولم تُعَد الاختبارات لمجرد تحديث الوثائق؛ لا تنسبها إلى `ce338fb` دون CI evidence على ذلك الـ SHA.
 
 ## 1. طبقات الاختبار الموجودة
 
@@ -16,7 +16,7 @@
 
 ### API Integration Tests
 
-المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`100` ملف `.cs`** (`103` ملفات إجمالاً مع `.csproj` و`packages.lock.json` و`xunit.runner.json`).
+المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`101` ملف `.cs`** (`104` ملفات إجمالاً مع `.csproj` و`packages.lock.json` و`xunit.runner.json`).
 
 تشمل التغطية الحالية: startup/health، OpenAPI contract inventory، security headers، host filtering، forwarded headers، exception handling، SPA fallback، catalog/variants/brands، saved products، delivery zones، store lifecycle، auth/MFA/CSRF، BOLA/BFLA/BOPLA، rate limiting (بما فيها اختبارات `Category=LiveRedis` و`SEC01_AuthRateLimiting`)، breached password checks، checkout idempotency، Email Outbox & Brevo webhook، returns، stock counts، financial ledger، وtelemetry redaction.
 
