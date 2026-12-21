@@ -57,4 +57,4 @@ See [SEC-BACKUP-01 implementation record](../06-security/SEC-BACKUP-01-Implement
 
 ## 5. Forwarded Headers
 
-الكود يضع `UseForwardedHeaders()` في أول pipeline ويذكر إعداد App Service Linux (`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`). لا تفعّل forwarded headers اعتماداً على أي مصدر غير موثوق؛ يجب تقييد `ForwardedHeaders:KnownProxies` / `KnownNetworks` والتأكد أن التطبيق غير مكشوف مباشرة لمسار يسمح بانتحال `X-Forwarded-*`.
+الكود يضع `UseForwardedHeaders()` في أول pipeline، ويرفض `FORWARDEDHEADERS_ENABLED` و`ASPNETCORE_FORWARDEDHEADERS_ENABLED` خارج `Development`. يجب تفعيل `ForwardedHeaders:Enabled=true` حصرياً مع قائمة صريحة من `ForwardedHeaders:KnownProxies` أو `ForwardedHeaders:KnownNetworks` (مثلاً IP حاوية Nginx الثابت `172.28.0.10` في `deploy/docker-compose.prod.yml`) والتأكد أن التطبيق غير مكشوف مباشرة لمسار يسمح بانتحال `X-Forwarded-*`. راجع [Production-HTTPS-Deployment-Guide.md](./Production-HTTPS-Deployment-Guide.md).

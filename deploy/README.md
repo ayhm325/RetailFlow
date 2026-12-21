@@ -2,8 +2,10 @@
 
 ## 1. Topology Overview
 
-`deploy/docker-compose.prod.yml` defines a hardened, TLS-enforced production stack:
-- **`retailflow-api`**: ASP.NET Core 10 Product Host (`Production` environment, `read_only` root filesystem, `no-new-privileges`, TLS Kestrel certificate, X.509 DataProtection key encryption at rest).
+`deploy/docker-compose.prod.yml` defines a hardened, TLS-enforced production stack (see [`doc/08-operations/Production-HTTPS-Deployment-Guide.md`](../doc/08-operations/Production-HTTPS-Deployment-Guide.md) for the full HTTPS/TLS deployment guide, certificate lifecycle runbook, and DuckDNS instructions):
+- **`nginx`**: Reverse proxy and TLS 1.2/1.3 termination (`nginx:1.30.9-alpine`) publishing ports `80`/`443` only, handling ACME HTTP-01 bootstrap and challenges, redirecting HTTP to HTTPS, emitting a single authoritative `Strict-Transport-Security: max-age=31536000` header, and reloading safely via a certificate SHA-256 watcher (no Docker socket mount).
+- **`certbot`**: Automated Let's Encrypt HTTP-01 renewal loop (`certbot/certbot:v5.12.1`) running every 12h with persistent certificate, webroot, and status volumes.
+- **`retailflow-api`**: ASP.NET Core 10 Product Host (`Production` environment, private HTTP port `8080` behind Nginx, `HttpsRedirection__Enabled=false`, explicit `ForwardedHeaders__KnownProxies__0=172.28.0.10`, `read_only` root filesystem, `no-new-privileges`, `cap_drop: ALL`, X.509 DataProtection key encryption at rest).
 - **`sqlserver`**: SQL Server 2022 with `Encrypt=True;TrustServerCertificate=False` and `RECOVERY FULL` (`deploy/sql/init-least-privilege.sql`).
 - **`sql-backup`**: Automated backup scheduler sidecar (`scripts/ops/backup-scheduler.sh`, `scripts/ops/backup-sql.sh`, `scripts/ops/retention-sql.sh`) executing `FULL` (daily), `DIFF` (every 6h), and `LOG` (every 15m) backups with `CHECKSUM`, `COMPRESSION`, `RESTORE VERIFYONLY`, `msdb.dbo.backupset` LSN metadata manifests, durable scheduler state (`schedule_state.env`), exponential-backoff off-site retries without duplicate backups, chain-safe retention, and atomic Prometheus textfile metrics (`/var/opt/mssql/backup/metrics/*.prom`).
 - **`backup-metrics-exporter`**: `prom/node-exporter:v1.9.1` (`--collector.textfile`) exposing backup/chain/offsite metrics internally on `retailflow-net:9100` (no public host port), scraped by `otel-collector`'s `prometheus` receiver into the OTLP/SIEM `metrics` pipeline (`deploy/otel-collector-config.yaml`).

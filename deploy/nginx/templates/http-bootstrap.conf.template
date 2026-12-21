@@ -1,0 +1,27 @@
+# Bootstrap configuration used ONLY when Let's Encrypt certificate files do not yet exist.
+# Never proxies application traffic over unencrypted HTTP.
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+
+    return 444;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${PUBLIC_HOSTNAME};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+
+    location / {
+        default_type "text/plain; charset=utf-8";
+        return 503 "TLS certificate bootstrap is in progress. Run scripts/ops/init-letsencrypt.sh.\n";
+    }
+}

@@ -484,8 +484,12 @@ public static class ProductHostExtensions
             app.UseHsts();
         }
 
-        // 4. HTTPS Redirection.
-        app.UseHttpsRedirection();
+        // 4. HTTPS Redirection (defaults to enabled; may be disabled only when an upstream
+        //    reverse proxy such as Nginx terminates TLS and owns HTTP->HTTPS redirection).
+        if (app.Configuration.GetValue("HttpsRedirection:Enabled", true))
+        {
+            app.UseHttpsRedirection();
+        }
 
         // 5. Security Response Headers (OWASP A05 / ASVS V14.4).
         app.Use(async (context, next) =>

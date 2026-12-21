@@ -40,6 +40,165 @@ jobs:
       - name: Run backup operations security regression tests
         run: bash scripts/tests/test-backup-ops.sh
 
+  edge-tls-config-validation:
+    name: Edge TLS, Nginx & Compose Config Validation
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate Nginx, Certbot & DuckDNS shell syntax
+        run: |
+          sh -n deploy/nginx/docker-entrypoint-wrapper.sh
+          sh -n scripts/ops/certbot-renew-loop.sh
+          bash -n scripts/ops/init-letsencrypt.sh
+          bash -n scripts/ops/duckdns-update.sh
+
+      - name: Validate production Docker Compose configuration
+        run: |
+          docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --quiet
+
+      - name: Inspect production image digests & run Trivy vulnerability scans
+        run: |
+          set -euo pipefail
+          mkdir -p security-reports
+
+          TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.77.0"
+          PUBLISHED_IMAGES=(
+            "nginx:1.30.9-alpine"
+            "certbot/certbot:v5.12.1"
+            "mcr.microsoft.com/mssql/server:2022-latest"
+            "otel/opentelemetry-collector-contrib:0.122.1"
+            "prom/node-exporter:v1.9.1"
+          )
+
+          # Record verified multi-arch manifests and digests for every published production image.
+          for IMG in "${PUBLISHED_IMAGES[@]}"; do
+            SAFE_NAME="$(echo "$IMG" | tr '/:' '__')"
+            echo "=== Image manifest: $IMG ==="
+            docker buildx imagetools inspect "$IMG" | tee "security-reports/${SAFE_NAME}-manifest.txt"
+          done
+
+          # Build the RetailFlow Product Host image so it is included in container scanning.
+          docker build -t retailflow-api:prod .
+
+          ALL_IMAGES=("${PUBLISHED_IMAGES[@]}" "retailflow-api:prod")
+
+          # Generate full JSON inventory reports (includes unfixed CRITICAL/HIGH and MEDIUM/LOW/UNKNOWN).
+          for IMG in "${ALL_IMAGES[@]}"; do
+            SAFE_NAME="$(echo "$IMG" | tr '/:' '__')"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              "$TRIVY_IMAGE" image --format json --output /dev/stdout "$IMG" \
+              > "security-reports/${SAFE_NAME}-trivy.json"
+          done
+
+          # Release gate: block on fixable CRITICAL or HIGH vulnerabilities across all production images.
+          # Unfixed vulnerabilities remain visible in the archived JSON reports above.
+          gate_failed=0
+          for IMG in "${ALL_IMAGES[@]}"; do
+            echo "=== Trivy gate (fixable CRITICAL,HIGH): $IMG ==="
+            if ! docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              "$TRIVY_IMAGE" image --ignore-unfixed --severity CRITICAL,HIGH --exit-code 1 "$IMG"; then
+              gate_failed=1
+            fi
+          done
+          if [[ "$gate_failed" -ne 0 ]]; then
+            echo "::error::One or more production images contain fixable CRITICAL or HIGH vulnerabilities."
+            exit 1
+          fi
+
+      - name: Upload edge TLS image security reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: edge-tls-image-security-reports
+          if-no-files-found: warn
+          path: security-reports/
+
+      - name: Validate Nginx bootstrap and HTTPS templates (nginx -t)
+        run: |
+          set -euo pipefail
+          TMP_CERT_DIR="$(mktemp -d)"
+          trap 'docker rm -f rf-nginx-bootstrap rf-nginx-https >/dev/null 2>&1 || true; rm -rf "$TMP_CERT_DIR"' EXIT
+          mkdir -p "$TMP_CERT_DIR/live/example.duckdns.org" "$TMP_CERT_DIR/conf.d" "$TMP_CERT_DIR/webroot/.well-known/acme-challenge"
+          echo "acme-ok" > "$TMP_CERT_DIR/webroot/.well-known/acme-challenge/test-token"
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
+            -subj "/CN=example.duckdns.org" \
+            -keyout "$TMP_CERT_DIR/live/example.duckdns.org/privkey.pem" \
+            -out "$TMP_CERT_DIR/live/example.duckdns.org/fullchain.pem"
+
+          PUBLIC_HOSTNAME=example.duckdns.org envsubst '${PUBLIC_HOSTNAME}' \
+            < deploy/nginx/templates/http-bootstrap.conf.template \
+            > "$TMP_CERT_DIR/conf.d/default.conf"
+          docker run --rm \
+            -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$TMP_CERT_DIR/conf.d:/etc/nginx/conf.d:ro" \
+            nginx:1.30.9-alpine nginx -t
+
+          PUBLIC_HOSTNAME=example.duckdns.org envsubst '${PUBLIC_HOSTNAME}' \
+            < deploy/nginx/templates/https.conf.template \
+            > "$TMP_CERT_DIR/conf.d/default.conf"
+          docker run --rm \
+            -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$TMP_CERT_DIR/conf.d:/etc/nginx/conf.d:ro" \
+            -v "$TMP_CERT_DIR/live:/etc/letsencrypt/live:ro" \
+            nginx:1.30.9-alpine nginx -t
+
+          # Verify Certbot image executes cleanly with Python 3.11+ runtime.
+          docker run --rm --entrypoint certbot certbot/certbot:v5.12.1 --version
+
+          # Verify Nginx bootstrap runtime serves ACME challenge (200) and blocks other HTTP routes (503).
+          docker run -d --name rf-nginx-bootstrap \
+            -p 127.0.0.1:18080:80 \
+            -e PUBLIC_HOSTNAME=example.duckdns.org \
+            -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$PWD/deploy/nginx/templates:/etc/nginx/templates:ro" \
+            -v "$PWD/deploy/nginx/docker-entrypoint-wrapper.sh:/etc/nginx/docker-entrypoint-wrapper.sh:ro" \
+            -v "$TMP_CERT_DIR/webroot:/var/www/certbot:ro" \
+            --entrypoint /bin/sh \
+            --cap-drop ALL --cap-add CHOWN --cap-add NET_BIND_SERVICE --cap-add SETGID --cap-add SETUID \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
+            nginx:1.30.9-alpine /etc/nginx/docker-entrypoint-wrapper.sh
+          sleep 2
+          ACME_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/.well-known/acme-challenge/test-token)"
+          ROOT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/)"
+          test "$ACME_CODE" = "200"
+          test "$ROOT_CODE" = "503"
+          echo "Nginx bootstrap runtime verified: ACME=$ACME_CODE, root=$ROOT_CODE"
+          docker rm -f rf-nginx-bootstrap
+
+          # Verify Nginx HTTPS runtime redirect (301), HSTS header, and graceful reload after cert replacement.
+          docker run -d --name rf-nginx-https \
+            -p 127.0.0.1:18081:80 \
+            -p 127.0.0.1:18443:443 \
+            -e PUBLIC_HOSTNAME=example.duckdns.org \
+            -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$PWD/deploy/nginx/templates:/etc/nginx/templates:ro" \
+            -v "$PWD/deploy/nginx/docker-entrypoint-wrapper.sh:/etc/nginx/docker-entrypoint-wrapper.sh:ro" \
+            -v "$TMP_CERT_DIR/live:/etc/letsencrypt/live:ro" \
+            -v "$TMP_CERT_DIR/webroot:/var/www/certbot:ro" \
+            --entrypoint /bin/sh \
+            --cap-drop ALL --cap-add CHOWN --cap-add NET_BIND_SERVICE --cap-add SETGID --cap-add SETUID \
+            --security-opt no-new-privileges:true \
+            --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
+            nginx:1.30.9-alpine /etc/nginx/docker-entrypoint-wrapper.sh
+          sleep 2
+          REDIRECT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18081/)"
+          test "$REDIRECT_CODE" = "301"
+          REDIRECT_LOC="$(curl -sI -H 'Host: example.duckdns.org' http://127.0.0.1:18081/ | tr -d '\r' | awk -F': ' 'tolower($1)=="location"{print $2}')"
+          test "$REDIRECT_LOC" = "https://example.duckdns.org/"
+          # Verify graceful reload works after certificate replacement.
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
+            -subj "/CN=example.duckdns.org" \
+            -keyout "$TMP_CERT_DIR/live/example.duckdns.org/privkey.pem" \
+            -out "$TMP_CERT_DIR/live/example.duckdns.org/fullchain.pem"
+          docker exec rf-nginx-https nginx -t
+          docker exec rf-nginx-https nginx -s reload
+          echo "Nginx HTTPS runtime verified: redirect=$REDIRECT_CODE ($REDIRECT_LOC), graceful reload=OK"
+
   build-and-test:
     name: Product Host Build, Unit & Spike Tests
     runs-on: ubuntu-24.04

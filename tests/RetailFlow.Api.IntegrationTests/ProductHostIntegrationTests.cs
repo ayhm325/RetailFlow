@@ -225,6 +225,48 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
     }
 
     [Fact]
+    public async Task ProductionHost_WhenHttpsRedirectionDisabledForReverseProxy_ServesHttpHealthLiveWithoutRedirect()
+    {
+        await using var factory = CreateProductionFactory(
+            ProductionHost,
+            new Dictionary<string, string?>
+            {
+                ["HttpsRedirection:Enabled"] = "false",
+                ["ForwardedHeaders:Enabled"] = "true",
+                ["ForwardedHeaders:KnownProxies:0"] = "172.28.0.10"
+            });
+
+        using var client = factory.CreateClient(
+            new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri($"http://{ProductionHost}"),
+                AllowAutoRedirect = false
+            });
+
+        using var response = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public void ProductionHost_RejectsInvalidForwardedHeadersProxyEntry()
+    {
+        using var factory = CreateProductionFactory(
+            ProductionHost,
+            new Dictionary<string, string?>
+            {
+                ["ForwardedHeaders:Enabled"] = "true",
+                ["ForwardedHeaders:KnownProxies:0"] = "not-an-ip"
+            });
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+        {
+            using var _ = factory.CreateClient();
+        });
+
+        Assert.Contains("invalid IP", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task ProductionHost_ReturnsProblemDetailsWithoutStackTrace_OnUnhandledException()
     {
         await using var factory = new WebApplicationFactory<Program>()
