@@ -81,7 +81,7 @@ jobs:
                 echo "::error::Dockerfile base image is not digest-pinned ($dockerfile): $base_image"
                 exit 1
               fi
-            done < <(awk 'toupper($1) == "FROM" { i=2; if ($2 ~ /^--platform=/) i=3; print $i }' "$dockerfile")
+            done < <(awk '/^[[:space:]]*FROM[[:space:]]+/ { i=2; if ($2 ~ /^--platform=/) i=3; print $i }' "$dockerfile")
           done
 
       - name: Build patched Nginx and Certbot runtime images
