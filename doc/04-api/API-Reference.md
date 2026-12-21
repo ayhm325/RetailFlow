@@ -1,8 +1,8 @@
 # مرجع API المستخرج من Endpoint Mapping
 
 > [!NOTE]
-> **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Api/**` (`164` نقطة نهاية عبر 7 ملفات + `/health/*` و`/openapi/v1.json`)  
-> **التاريخ:** `2026-12-19` | **الفرع:** `feature/security-mfa-ratelimit-sync` | **Commit:** `b8df5c8`
+> **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Api/**`  
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `69c38577618b398c94795cb7fd2389519873cbaf`
 
 **Base path:** `/api`  
 **Authentication:** ASP.NET Core Cookie Authentication (`__Host-RetailFlow.Session` عبر `SqlSessionTicketStore` بمدد حسب الدور: `PlatformAdmin` 1h/8h، `MerchantOwner` 4h/24h، `Customer` 12h/7d)، باستثناء المسارات العامة ومسارات الدخول/التسجيل/الاستعادة وWebhook البريد.  
@@ -28,7 +28,7 @@ Group: `/api/stores/{slug}`، يحل `{slug}` إلى متجر `Active` عبر `S
 
 Each `CatalogCategoryDto` can include `imageUrl` (merchant-supplied category artwork) and `featuredProductImageUrl` (a deterministic representative image from a published product in that category). For root categories, the representative image may come from a visible descendant category. This lets storefront category tiles render without issuing one product-list request per category.
 
-`GET products` query parameters: `page` (default `1`), `pageSize` (default `20`, max `50`), `search` (max `100` chars), `categoryId`, `categorySlug`, `sort` (`newest|price_asc|price_desc|name_asc|name_desc`).
+`GET products` query parameters: `page` (default `1`), `pageSize` (default `20`, max `50`), `search` (max `100` chars), `categoryId`, `categorySlug`, `brandSlug`, `minPrice`, `maxPrice`, `inStock`, `onSale`, `featuredOnly`, `manufacturer`, `cpuBrand`, `gpuBrand`, `ramCapacity`, `ramType`, `ssdCapacity`, `seed`, `sort` (`newest|price_asc|price_desc|name_asc|name_desc|popular|discount|random`).
 
 ---
 
@@ -120,7 +120,10 @@ Group metadata: `IdentityScopeType.Platform` و`WithSensitiveNoStoreCacheControl
 | POST | `/products/{productId:guid}/publish` | نشر منتج | `204` / `404` |
 | POST | `/products/{productId:guid}/archive` | أرشفة منتج | `204` / `404` |
 | POST | `/products/{productId:guid}/move-to-draft` | إعادة منتج إلى مسودة (`Draft`) | `204` / `404` |
-| PUT | `/products/{productId:guid}/inventory` | تعديل `OnHand` (يدعم `If-Match`) | `204` / `404` / `400` / `409` |
+| PUT | `/products/{productId:guid}/inventory` | تعديل `OnHand` لمنتج بسيط (يدعم `If-Match`) | `204` / `404` / `400` / `409` |
+| PUT | `/products/{productId:guid}/variants` | حفظ خيارات ومتغيرات المنتج وتحويل بسيط↔متغيرات (يتطلب `If-Match`) | `200 OK` + `ETag` / `400` / `404` / `409` / `412` |
+| PUT | `/products/{productId:guid}/variants/{variantId:guid}/inventory` | تعديل `OnHand` لمتغير محدد (يتطلب `If-Match`) | `204` + `ETag` / `400` / `404` / `409` / `412` |
+| GET | `/inventory/movements` | سجل حركات المخزون والتسويات (يشمل `VariantId`/`VariantSku`/`VariantSummary`) | `200 OK` |
 | POST | `/products/{productId:guid}/images` | إضافة صورة منتج | `201 Created` / `404` |
 | DELETE | `/products/{productId:guid}/images/{imageId:guid}` | حذف صورة منتج | `204` / `404` |
 | GET | `/orders` | قائمة طلبات المتجر (`?page=&pageSize=`) | `200 OK` (default `page=1`, `pageSize=20`) |
@@ -152,11 +155,12 @@ Group metadata: `IdentityScopeType.Platform` و`WithSensitiveNoStoreCacheControl
 | Method | Path | الغرض | الاستجابة / الملاحظات |
 |---|---|---|---|
 | GET | `/cart` | قراءة السلة وإرجاع `Version` و`ETag` | `200 OK` |
-| PUT | `/cart/items` | إضافة/تعديل كمية منتج (`Quantity > 0`، يدعم `If-Match`) | `200 OK` + `ETag` / `400` / `404` / `409` / `412` |
-| POST | `/cart/items/add` | إضافة كمية إلى السلة مع عدم تكرار العملية (`CartAddOperations`) | `200 OK` + `ETag` / `400` / `409` |
-| DELETE | `/cart/items/{productId:guid}` | حذف منتج من السلة (يدعم `If-Match`) | `200 OK` + `ETag` / `409` / `412` |
+| PUT | `/cart/items` | إضافة/تعديل كمية منتج أو متغير (`ProductId`, `Quantity > 0`, `VariantId?`، يدعم `If-Match`) | `200 OK` + `ETag` / `400` / `404` / `409` / `412` |
+| POST | `/cart/items/add` | إضافة كمية مع عدم تكرار العملية (`Idempotency-Key`، `CartAddOperations`، يدعم `VariantId?`) | `200 OK` + `ETag` / `400` / `404` / `409` |
+| DELETE | `/cart/items/{productId:guid}` | حذف منتج أو متغير من السلة (`?variantId=`، يدعم `If-Match`) | `200 OK` + `ETag` / `400` / `409` / `412` |
 | DELETE | `/cart` | إفراغ السلة (يدعم `If-Match`) | `204 No Content` / `409` / `412` |
 | POST | `/checkout` | تنفيذ Checkout مع header `Idempotency-Key` | `201 Created` / `200 OK` (Replay) / `400` / `409` / `422` |
+| POST | `/checkout/resolve` | استعلام/حسم نتيجة Checkout سابق بمفتاح Idempotency | `200 OK` / `404` / `409` |
 | GET | `/orders` | قائمة طلبات Customer الحالي (`?page=&pageSize=`) | `200 OK` (default `page=1`, `pageSize=20`) |
 | GET | `/orders/{orderId:guid}` | تفاصيل طلب يملكه Customer الحالي | `200 OK` / `404` |
 | POST | `/orders/{orderId:guid}/cancel` | إلغاء طلب `Pending` يملكه Customer (يدعم `If-Match`) | `200 OK` / `400` / `404` |

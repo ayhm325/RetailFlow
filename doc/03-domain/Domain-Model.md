@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Domain/**`  
-> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `69c38577618b398c94795cb7fd2389519873cbaf`
 
 ---
 
@@ -95,8 +95,9 @@ flowchart TB
 |---|---|---|
 | `Category` | `Id`, `StoreId`, `Name`, `Slug`, `IsActive`, `SortOrder`, `RowVersion` | `Create`, `Update`؛ يُطبع `Slug` إلى lower-case. |
 | `Product` | `Id`, `StoreId`, `CategoryId`, `Name`, `Description?`, `Sku?`, `Price`, `Status`, `HasVariants`, `CreatedAtUtc`, `RowVersion`, `Images` | `Create`, `UpdateDetails`, `Publish`, `Archive`, `MoveToDraft`. يتطلب تطابق `StoreSettings.StoreId` و`Currency.Code` ودقة السعر غير السالب. تحويل النوع يحافظ على إجمالي `OnHand`، ويتطلب تخصيصاً صريحاً مساوياً للمخزون البسيط عند تفعيل المتغيرات؛ التحويل يرفض الحجوزات أو المراجع التي تمنع حذف هوية المتغير بأمان. |
-| `ProductOption` / `ProductVariant` | خيار المنتج و`VariantId`, `Sku?`, `CombinationKey`, `OptionSummary`, `Price?`, `IsActive`, `SortOrder`, `RowVersion` | مفتاح التركيبة يستخدم ترميزاً بطول الحقول بعد التطبيع والترتيب، لتجنب تصادم الفواصل؛ يجب أن يحدد Cart Line هوية المتغير للمنتجات التي لديها خيارات. |
-| `ProductImage` | `Id`, `StoreId`, `ProductId`, `ImageUrl`, `AltText?`, `SortOrder` | `ImageUrl` رابط HTTP/HTTPS مطلق بحد أقصى `1000` حرف؛ `AltText` بحد أقصى `250` حرفاً؛ `SortOrder >= 0`. |
+| `ProductOption` / `ProductVariant` / `ProductVariantOptionValue` | `ProductOption` (`Id`, `Name`, `NormalizedName`, `SortOrder`)، `ProductVariant` (`Id`, `Sku?`, `CombinationKey` `<=400`, `OptionSummary` `<=400`, `Price?`, `IsActive`, `SortOrder`, `RowVersion`)، `ProductVariantOptionValue` (`OptionId`, `VariantId`, `Value`, `NormalizedValue`) | مفتاح التركيبة `v2:{len}:{OPT}{len}:{VAL}` يمنع تصادم الفواصل؛ لا توجد حالياً حقول ألوان/Swatches أو صور مرتبطة بالمتغير أو `CompareAtPrice` على المتغير؛ القيد `UX_ProductVariants_StoreId_ProductId_CombinationKey` يمنع تكرار التركيبة. |
+| `Brand` / `ProductSpecification` / `CustomerSavedProduct` | `Brand` (`Name`, `Slug`, `LogoUrl?`, `IsActive`), `ProductSpecification` (`GroupName`, `Name`, `Value`, `SortOrder`), `CustomerSavedProduct` (`StoreId`, `CustomerId`, `ProductId`) | كيانات مملوكة للمتجر (`StoreId`). `ProductSpecification` يغذي تفاصيل المنتج وفلاتر الكتالوج الحالية. |
+| `ProductImage` | `Id`, `StoreId`, `ProductId`, `ImageUrl`, `AltText?`, `SortOrder` | على مستوى المنتج فقط؛ `ImageUrl` رابط HTTPS مطلق بحد أقصى `1000` حرف عبر `CatalogImageUrl.Validate`؛ `AltText` بحد أقصى `250` حرفاً؛ `SortOrder >= 0`. |
 | `ProductStatus` (`short`) | `Draft = 1`, `Published = 2`, `Archived = 3` | حالة نشر المنتج في الكتالوج. |
 
 ### 2.4 المخزون (`Inventory/`)
@@ -125,10 +126,10 @@ flowchart TB
 | الكيان | أهم الحقول | السلوك والقيود (Invariants) |
 |---|---|---|
 | `Cart` | `Id`, `StoreId`, `CustomerId`, `UpdatedAtUtc`, `RowVersion`, `Items` | سلة واحدة لكل `(StoreId, CustomerId)` مع `RowVersion` للتزامن التفاؤلي. |
-| `CartItem` | `Id`, `StoreId`, `CartId`, `ProductId`, `Quantity`, `RowVersion` | `Quantity > 0` مع `RowVersion` للتزامن التفاؤلي. |
+| `CartItem` | `Id`, `StoreId`, `CartId`, `ProductId`, `VariantId?`, `Quantity`, `RowVersion` | `Quantity > 0` مع `RowVersion`؛ فهارس تفرد مفلترة للمنتج البسيط (`VariantId IS NULL`) والمتغير (`VariantId IS NOT NULL`). |
 | `CheckoutRequest` | `Id`, `StoreId`, `CustomerId`, `IdempotencyKey`, `RequestHash`, `Status`, `ClaimToken`, `OrderId?`, `ResponseStatusCode?`, `CreatedAtUtc`, `LastAttemptAtUtc`, `LeaseExpiresAtUtc`, `CompletedAtUtc?`, `ExpiresAtUtc` | سجل Idempotency ذري (ADR-0006): `DefaultLeaseDuration = 60s`، `DefaultRetentionDuration = 24h`، `LeaseRecoveryRetentionGrace = 5m`. الدوال: `Claim`, `MarkCompleted`, `MarkFailed`. |
 | `Order` | `Id`, `StoreId`, `CustomerId`, `OrderNumber`, `FulfillmentMode`, `OrderStatus`, `FulfillmentStatus`, `PaymentStatus`, `CurrencyCode`, `Subtotal`, `DeliveryFee`, `Total`, `DeliveryZoneId?`, `DeliveryZoneName?`, `DeliveryAddress?`, `CancellationReason?`, `CreatedAtUtc`, `ReservationExpiresAtUtc`, `Version`, `RowVersion`, `Items`, `History`, `FulfillmentAttempts`, `ReservationSummary` | مهلة حجز المخزون `ReservationTimeoutMinutes = 1440` (24 ساعة، OD-001). إجمالي محاولات التوصيل الفيزيائية بحد أقصى `3`. يرمي `OrderStateConflictException` عند الانتقالات غير الصالحة. |
-| `OrderItem` | `Id`, `StoreId`, `OrderId`, `ProductId`, `ProductName`, `Sku?`, `UnitPrice`, `Quantity`, `LineTotal`, `ReservationStatus` | لقطة تاريخية للمنتج والسعر وقت الطلب (`Quantity > 0`) مع تتبع حالة حجز المخزون لكل سطر. |
+| `OrderItem` | `Id`, `StoreId`, `OrderId`, `ProductId`, `VariantId?`, `ProductName`, `Sku?`, `VariantSummary?`, `UnitPrice`, `Quantity`, `LineTotal`, `ReservationStatus` | لقطة تاريخية للمنتج والمتغير (`VariantSummary`) و`Sku` والسعر وقت الطلب (`Quantity > 0`) مع تتبع حالة حجز المخزون لكل سطر. |
 | `OrderStatusHistory` | `Id`, `StoreId`, `OrderId`, `ActorUserId?`, `ActorRole`, `FromOrderStatus?`, `ToOrderStatus`, `FromFulfillmentStatus?`, `ToFulfillmentStatus`, `Note?`, `OccurredAtUtc` | سجل تاريخي غير قابل للتعديل لكل انتقال في حالة الطلب أو التنفيذ. |
 | `FulfillmentAttempt` | `Id`, `StoreId`, `OrderId`, `AttemptNumber?`, `Status`, `IsActive`, `PreparedAtUtc`, `DispatchedAtUtc?`, `DeliveredAtUtc?`, `FailedAtUtc?`, `CancelledAtUtc?`, `FailureReasonCode?`, `FailureCategory?`, `FailureNote?`, `ResolvedAtUtc?`, `ResolvedByUserId?`, `ResolutionNote?`, `RetryIdempotencyKey?`, `RetryRequestHash?`, `Items` | يتتبع محاولات التوصيل الفردية وتصنيف الفشل (`ClassifyFailureReason`) ومعالجة التصحيح (`RecordCorrection`). |
 | `FulfillmentAttemptItem` | `Id`, `StoreId`, `OrderId`, `FulfillmentAttemptId`, `OrderItemId`, `ProductId`, `Quantity`, `ReturnDisposition`, `ReturnedAtUtc?`, `ResolvedAtUtc?`, `ResolvedByUserId?`, `ResolutionNote?` | يتتبع تصرف الإرجاع (`ApplyDisposition`) لكل عنصر في محاولة التوصيل الفاشلة أو الملغاة. |
@@ -153,5 +154,6 @@ flowchart TB
 
 1. `OrderStatus` و`FulfillmentStatus` و`PaymentStatus` و`InventoryReservationStatus` محاور مستقلة تتحقق من اتساقها طرق `Order` Domain aggregate.
 2. `OrderItem` يحتفظ بنسخة تاريخية من اسم المنتج و`Sku` و`UnitPrice` وقت الطلب، فلا يتأثر بتعديلات المنتج اللاحقة.
-3. توجد كيانات بنية تحتية مستقلة في `src/RetailFlow.Infrastructure/Persistence/` (`EmailCooldownReservation`, `EmailOutboxMessage`) لدعم البريد الإلكتروني وتبريد الإرسال خارج نطاق Domain.
-4. بعض القواعد مفروضة في Domain وبعضها في SQL constraints وfiltered unique indexes؛ يجب الحفاظ على المستويين معاً.
+3. توجد كيانات بنية تحتية مستقلة في `src/RetailFlow.Infrastructure/Persistence/` (`ProductSkuRegistryEntry`, `CartAddOperation`, `EmailCooldownReservation`, `EmailOutboxMessage`, `EmailSuppression`) لدعم توحيد تفرد الـ SKU وعدم تكرار إضافة السلة والبريد وحجب الارتداد.
+4. **كيانات مجال إضافية منفّذة بعد لقطة `2026-12-04`:** `StockCountSession` / `StockCountLine` (`Inventory/` — قفل الجرد لكل عنصر)، `CustomerReturn` / `CustomerReturnItem` (`Returns/` — المرتجعات)، `CodCollectionLedgerEntry` / `CashReconciliationSession` (`Finance/` — دفتر التحصيل)، `MerchantNotification` / `MerchantNotificationOutboxMessage` (`Notifications/`)، `MerchantSavedOrderView` (`Orders/`)، و`MerchantInvitation` / `MfaChallenge` (`Identity/`).
+5. بعض القواعد مفروضة في Domain وبعضها في SQL constraints وfiltered unique indexes؛ يجب الحفاظ على المستويين معاً.

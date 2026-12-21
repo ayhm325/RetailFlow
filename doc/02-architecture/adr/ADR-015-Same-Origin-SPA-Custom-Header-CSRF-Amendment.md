@@ -1,6 +1,7 @@
-# ADR-010: Same-Origin SPA Custom-Header CSRF Amendment (Amends ADR-007)
+# ADR-015: Same-Origin SPA Custom-Header CSRF Amendment (Amends ADR-007)
 
 **Status:** Proposed — Owner Approval Required *(Amends `ADR-007` Consequences & Risks)*
+**Previous ID:** `ADR-010` *(renumbered 2026-12-22 to resolve collision with accepted `ADR-010-Brevo-Transactional-Email-Provider.md`)*
 **Date:** 2026-12-05
 **Source Verification:** `WP-FE-SEC-01` & `WP-FE-01A-R1` (`main @ 2c014d80092560b6f7960c52a1e8961866b55e24`)
 

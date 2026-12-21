@@ -1,10 +1,8 @@
 # خط أساس المستودع
 
-> **Reconciliation notice — 2026-12-20:** The current repository main head is `99a4c1344fa677273d40edb8790da53b192f6522`. The bounded security work package `SEC-BACKUP-01` was implemented and CI-verified on feature-branch code commit `7e924efedd7be00bf3ea6565fc6ee64828a99abf`; its implementation record is [SEC-BACKUP-01](../06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md). The file counts, migration counts, and package inventory below remain the historical `2026-12-19` snapshot and were **not** recomputed as part of this security work package. Do not interpret the newer SHA reference as a full baseline refresh.
+**المرجع:** `main` @ `69c38577618b398c94795cb7fd2389519873cbaf`، تاريخ التحديث `2026-12-22`.
 
-> **تحديث 2026-12-19 (Audit Sync):** أُعيد فحص المستودع على فرع `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (المبني على `main` @ `b8157c18579f682ca430f66e76ffbc5b9b8bac51`). تم تحديث جميع إحصاءات الملفات والترحيلات والحزم وملفات التشغيل والنشر لتعكس الشجرة الفعلية.
-
-**المرجع:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`main` @ `b8157c18579f682ca430f66e76ffbc5b9b8bac51`)، تاريخ التحديث `2026-12-19`.
+> **تحديث 2026-12-22 (Canonical Docs Sync):** أُعيد احتساب إحصاءات شجرة المستودع والترحيلات و`DbSet`s مباشرة من `main` @ `69c38577618b398c94795cb7fd2389519873cbaf`. السجلات التاريخية المؤرخة في `doc/06-security/` و`doc/05-data/Phase-*` تبقى لقطات تاريخية ولم يُعَد كتابتها.
 
 ## ملخص التكوين
 
@@ -20,26 +18,26 @@
 | Observability | `OpenTelemetry.Extensions.Hosting` `1.22.0`, `OpenTelemetry.Exporter.OpenTelemetryProtocol` `1.22.0`, `OpenTelemetry.Instrumentation.AspNetCore` `1.21.0` |
 | Database في CI | SQL Server 2022 container + Redis 8 TLS container (`redis-integration` و`frontend-e2e`) |
 | API style | ASP.NET Core Minimal APIs (`164` نقطة نهاية موزعة على 7 ملفات + `/health/*` و`/openapi/v1.json`) |
-| Frontend source | React `19.3.1` / TypeScript `5.9.3` / Vite `8.4.0` SPA تحت `web/` (`278` ملفاً في `web/src/` منها `64` ملف اختبار و`214` ملف مصدر، و`7` ملفات في `web/e2e/`) |
+| Frontend source | React `19.3.1` / TypeScript `5.9.3` / Vite `8.4.0` SPA تحت `web/` (`297` ملفاً في `web/src/` منها `72` ملف اختبار، و`8` ملفات في `web/e2e/`) |
 | Deployment manifests | `Dockerfile` في الجذر + `deploy/docker-compose.prod.yml`, `deploy/.env.example`, `deploy/otel-collector-config.yaml`, `deploy/sql/init-least-privilege.sql`, `deploy/README.md` (قوالب جاهزة تتطلب التزويد الإنتاجي الحي) |
 | OpenAPI | `AddOpenApi` و`MapOpenApi` في Development فقط |
 
 ## إحصاء شجرة الملفات والاختبارات
 
-هذه أرقام متحققة من شجرة المستودع الفعلية بتاريخ `2026-12-19`:
+هذه أرقام متحققة من شجرة المستودع الفعلية بتاريخ `2026-12-22` (`main` @ `69c3857`):
 
-- **Tracked files (`git ls-files`):** `1021` ملفاً متعقباً (منها `129` ملفاً متعقباً بصيغة Markdown في `doc/` و`14` ملفاً في `scripts/`).
+- **Tracked files (`git ls-files`):** `1090` ملفاً متعقباً (منها `179` ملفاً بصيغة Markdown في `doc/`).
 - **مشاريع Product Host والاختبارات (في `RetailFlow.slnx`):** 6 مشاريع (`4` في `src/` و`2` في `tests/`).
 - **ملفات `src/` (باستثناء `bin/` و`obj/`):**
-  - `RetailFlow.Domain`: `34` ملفاً
+  - `RetailFlow.Domain`: `35` ملفاً
   - `RetailFlow.Application`: `30` ملفاً
-  - `RetailFlow.Infrastructure`: `180` ملفاً (`92` ملفاً غير migrations + `88` ملفاً ضمن `Persistence/Migrations/` تشمل `44` ترحيل EF Core + `43` designer + `1` model snapshot)
-  - `RetailFlow.Api`: `37` ملفاً
+  - `RetailFlow.Infrastructure`: `192` ملفاً (تضم `49` ترحيل EF Core + designer + snapshot في `Persistence/Migrations/`، و`41` خاصية `DbSet<T>` في `RetailFlowDbContext`)
+  - `RetailFlow.Api`: `38` ملفاً
 - **ملفات `tests/` (باستثناء `bin/` و`obj/` و`TestResults/`):**
-  - `RetailFlow.Domain.UnitTests`: `10` ملفات (`8` ملفات اختبار `.cs`؛ اجتاز **`75/75`** اختباراً محلياً في `Release` بتاريخ `2026-12-19`)
-  - `RetailFlow.Api.IntegrationTests`: `94` ملفاً (`91` ملف `.cs`؛ تم التحقق محلياً من `SEC01_AuthRateLimiting` **`2/2`** ضد LocalDB في `Release` بتاريخ `2026-12-19`)
+  - `RetailFlow.Domain.UnitTests`: `11` ملفاً (اجتاز `89/89` اختباراً في `Release` على فرع التثبيت)
+  - `RetailFlow.Api.IntegrationTests`: `103` ملفات
   - `RetailFlow.E2E.Seeder` *(خارج `RetailFlow.slnx`)*: `3` ملفات (`RetailFlow.E2E.Seeder.csproj`, `E2EDatabaseGuard.cs`, `Program.cs`)
-  - `web/e2e/`: `7` ملفات (`5` ملفات `.spec.ts` + `e2e-env.ts` + `e2e-env.test.ts`)
+  - `web/e2e/`: `8` ملفات
 - **الحزم الأساسية (`*.csproj`):**
   - `RetailFlow.Api`: `Microsoft.AspNetCore.OpenApi` (`10.0.16`), `Microsoft.EntityFrameworkCore.Design` (`10.0.16`), `OpenTelemetry.Exporter.OpenTelemetryProtocol` (`1.22.0`), `OpenTelemetry.Extensions.Hosting` (`1.22.0`), `OpenTelemetry.Instrumentation.AspNetCore` (`1.21.0`)
   - `RetailFlow.Infrastructure`: `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` (`10.0.16`), `Microsoft.AspNetCore.Identity.EntityFrameworkCore` (`10.0.16`), `Microsoft.EntityFrameworkCore.SqlServer` (`10.0.16`), `StackExchange.Redis` (`3.5.0`)

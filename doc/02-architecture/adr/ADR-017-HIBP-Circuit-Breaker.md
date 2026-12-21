@@ -1,6 +1,7 @@
-# ADR-013: HIBP Password Screening Circuit Breaker
+# ADR-017: HIBP Password Screening Circuit Breaker
 
 **Status:** Proposed  
+**Previous ID:** `ADR-013` *(renumbered 2026-12-22 to resolve collision with accepted `ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md`)*  
 **Date:** 2026-12-21  
 **Owner / Approver:** Project Owner
 
