@@ -35,7 +35,7 @@
   - `RetailFlow.Api`: `37` ملفاً
 - **ملفات `tests/` (باستثناء `bin/` و`obj/` و`TestResults/`):**
   - `RetailFlow.Domain.UnitTests`: `11` ملفاً (اجتاز `89/89` اختباراً في `Release` على فرع التثبيت)
-  - `RetailFlow.Api.IntegrationTests`: `103` ملفات
+  - `RetailFlow.Api.IntegrationTests`: `104` ملفات
   - `RetailFlow.E2E.Seeder` *(خارج `RetailFlow.slnx`)*: `3` ملفات (`RetailFlow.E2E.Seeder.csproj`, `E2EDatabaseGuard.cs`, `Program.cs`)
   - `web/e2e/`: `8` ملفات
 - **الحزم الأساسية (`*.csproj`):**
