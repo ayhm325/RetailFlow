@@ -2,7 +2,7 @@
 
 **Status:** Repository-wide inventory and synchronization record  
 **Date:** 2026-12-22  
-**Current code baseline:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`  
+**Current code baseline:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`  
 **Documentation branch:** `docs/reference-architecture-target-erd`  
 **Related PR:** [#110 — docs: review multi-vertical commerce data model and target ERD](https://github.com/ayhm325/RetailFlow/pull/110)
 
@@ -41,7 +41,7 @@ The 4 new target-design documents are:
 
 ## 3. Synchronization policy
 
-1. **Source baseline:** current source facts in this branch are reconciled to `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`.
+1. **Source baseline:** current source facts in this branch are reconciled to `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`.
 2. **Historical evidence:** test totals, CI results, security findings, phase reports, and deployment evidence retain their own original commit and run IDs. Updating a document today does not re-run those checks.
 3. **Current vs target:** the existing schema remains 41 DbSet declarations and 49 Product Host migration classes. The proposed Multi-Vertical entities are not part of current SQL Server schema.
 4. **No inferred production readiness:** a workflow definition or deployment manifest does not prove a successful run or live production provisioning.
