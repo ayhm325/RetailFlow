@@ -1,8 +1,9 @@
 # معيار إدارة التوثيق
 
 **الحالة:** Reviewed  
-**تاريخ التحديث:** `2026-12-04`  
-**الفرع / Commit المرجعي:** `feature/wp-b-supply-chain` @ `1a20b7a6d95e46837a7afdd270742c3213be1dcd` *(+ uncommitted local changes)*  
+**تاريخ التحديث:** `2026-12-22`  
+**المرجع الحالي للكود:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`  
+**فرع تحديث التوثيق:** `docs/reference-architecture-target-erd`  
 **المالك الوظيفي:** Engineering & Architecture Governance
 
 ## 1. الغرض
@@ -33,7 +34,21 @@ README سابق أو ملف تخطيط لا يُعتبر دليلاً على ا�
 
 مثال: `CODE: src/RetailFlow.Api/Orders/CustomerOrderEndpoints.cs`.
 
-## 4. دورة حياة الوثيقة
+## 4. تصنيف الوثائق ومصدر الحقيقة
+
+يجب تصنيف الوثائق ضمن إحدى الفئات التالية حتى لا تختلط حالة التنفيذ بتاريخ التخطيط:
+
+| الفئة | الاستخدام | سياسة التحديث |
+|---|---|---|
+| Living Reference | README، Repository Baseline، Architecture Overview، Domain/API/Data Dictionaries، CI/Operations/Security Readiness | تُزامن مع كود `main` عند كل تغيير جوهري، مع baseline SHA صريح. |
+| Architecture Decision | ADRs وقرارات مالك المنتج | لا يُعاد تحرير القرار التاريخي لإخفاء سياقه؛ تُنشأ ADR جديدة أو Addendum مع الحالة والاعتمادات. |
+| Work Package / Plan | WP/Phase prompts وخطط التنفيذ | تُحدّث حالتها وروابط الدليل؛ لا تتحول الخطة إلى حقيقة تنفيذ بمجرد وجودها. |
+| Historical Evidence | تقارير تدقيق مؤرخة، لقطات CI، نتائج اختبارات، سجلات تنفيذ ولقطات ZIP | تحفظ كما حدثت. يضاف Reconciliation Note عند الحاجة، ولا تُعاد كتابة نتائج تاريخية لتبدو حديثة. |
+| External Reference | روابط Microsoft/OWASP/Shopify ومراجع المشاريع المفتوحة | تراجع عند تغير الإصدار أو استخدامها في قرار جديد؛ افصل نص المعيار عن تفسير RetailFlow. |
+
+**قواعد baseline:** لا يُنسب فحص أو اختبار إلى commit لم يُفحص فعلياً. تحديث تاريخ الوثيقة لا يعني إعادة تنفيذ الاختبارات. يجب استخدام commit SHA كامل للـ source-of-truth الحالي، بينما تُكتب نتائج CI مع run ID وhead SHA الخاصين بها.
+
+## 5. دورة حياة الوثيقة
 
 | الحالة | المعنى |
 |---|---|
