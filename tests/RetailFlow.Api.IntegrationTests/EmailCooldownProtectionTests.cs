@@ -949,6 +949,8 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
                 Assert.DoesNotContain(tokenPart, msg, StringComparison.Ordinal);
                 Assert.DoesNotContain(rawUserId, msg, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain(rawStoreId, msg, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Purpose=PasswordReset", msg, StringComparison.Ordinal);
+                Assert.DoesNotContain("Purpose=EmailConfirmation", msg, StringComparison.Ordinal);
             }
         }
         finally
