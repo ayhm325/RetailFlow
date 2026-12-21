@@ -66,7 +66,7 @@ The observations below were verified in the repository at the baseline SHA shown
 
 ## 2.1 Latest main delta after the initial code inspection
 
-The initial source inspection for this review used `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`. Before this review branch was synchronized, `main` advanced to `ce338fb0049fae4b23415cc2e7b98248319735b8` (PR #109). That delta is limited to:
+The initial source inspection for this review used `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`. Before this review branch was synchronized, `main` advanced to `ce338fb0049fae4b23415cc2e7b98248319735b8` (PR #109). That delta is limited to:
 - `ElectronicsCatalogDefaults` is now explicitly optional and additive-only.
 - `PlatformStoreService.CreateStoreAsync` intentionally leaves a new store blank; it does not invoke the electronics seed helper.
 - Existing category customizations are no longer overwritten by `AddMissing`.
