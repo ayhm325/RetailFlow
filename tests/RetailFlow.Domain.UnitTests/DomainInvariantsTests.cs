@@ -102,6 +102,25 @@ public sealed class DomainInvariantsTests
     }
 
     [Fact]
+    public void Store_UpdateBranding_EnforcesLogoUrlStorageLimit()
+    {
+        var store = Store.Create(
+            Guid.NewGuid(),
+            "Roastery",
+            "roastery",
+            StoreType.OnlineOnly,
+            StoreStatus.Active,
+            DateTimeOffset.UtcNow);
+        var maximumLengthLogoUrl = "/" + new string('a', Store.MaxLogoUrlLength - 1);
+
+        store.UpdateBranding("Roastery", maximumLengthLogoUrl);
+        Assert.Equal(maximumLengthLogoUrl, store.LogoUrl);
+
+        var oversizedLogoUrl = "/" + new string('a', Store.MaxLogoUrlLength);
+        Assert.Throws<ArgumentException>(() => store.UpdateBranding("Roastery", oversizedLogoUrl));
+    }
+
+    [Fact]
     public void StoreSettings_OnlineOnly_RejectsPublicAddressAndPickup()
     {
         var onlineStore = Store.Create(
