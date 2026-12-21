@@ -44,6 +44,7 @@
 
 قرار المنتج متعدد القطاعات معتمد، لكن قدرات التصميم التالية **ليست Implemented** في Product Host عند `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`:
 - لا يوجد `CommerceVertical` أو `StoreVerticalProfile`؛ `StoreType` ما زال `Physical/OnlineOnly`.
+- `ElectronicsCatalogDefaults.AddMissing` موجود كمساعد اختياري يزرع العناصر المفقودة فقط؛ `PlatformStoreService.CreateStoreAsync` لا يستدعيه، والمتجر الجديد يبدأ بلا Categories/Brands/Products. هذا ليس Vertical Template Engine عاماً.
 - لا يوجد Attribute Template/typed attribute engine؛ `ProductSpecification` ما زال Group/Name/Value نصياً.
 - `Product.CategoryId` تصنيف أساسي واحد مطلوب؛ لا يوجد Product-to-many-categories mapping.
 - `ProductOption` لا يملك جدول قيم مسموحة منفصلاً؛ `ProductVariantOptionValue` يحتفظ بالقيمة كنص.
