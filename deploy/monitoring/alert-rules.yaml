@@ -1,0 +1,201 @@
+# Prometheus-compatible starting rules for RetailFlow.
+#
+# IMPORTANT:
+# - This file is a template, not an active alerting deployment.
+# - The current production topology sends OTLP to the configured SIEM and scrapes
+#   backup textfile metrics. It does not deploy Prometheus rule evaluation or Alertmanager.
+# - Application counters below use the conventional Prometheus mapping for OpenTelemetry
+#   counters (dots -> underscores and a _total suffix). Confirm the exact names/labels
+#   exposed by the target SIEM/Prometheus data source before loading this file.
+# - The HTTP 5xx query assumes the current OpenTelemetry ASP.NET Core semantic-convention
+#   mapping: http.server.request.duration -> http_server_request_duration_seconds_count
+#   and http.response.status_code -> http_response_status_code. Confirm against live telemetry.
+# - Thresholds are initial operational defaults. Tune them with Staging traffic baselines,
+#   ownership, notification routing, and an incident exercise before Production activation.
+#
+# To validate with the Prometheus toolchain:
+#   promtool check rules deploy/monitoring/alert-rules.yaml
+
+groups:
+  - name: retailflow.application-availability
+    interval: 30s
+    rules:
+      - alert: RetailFlowRateLimiterUnavailable
+        expr: increase(retailflow_ratelimit_service_unavailable_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: retailflow
+          area: security
+        annotations:
+          summary: "RetailFlow distributed rate limiting is unavailable"
+          description: "One or more requests encountered an unavailable distributed rate limiter. Preserve fail-closed behavior and inspect Redis TLS, ACL, reachability, and RedisAccountRateLimiter logs."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowTenantBoundaryViolation
+        expr: increase(retailflow_tenant_violations_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: retailflow
+          area: security
+        annotations:
+          summary: "RetailFlow tenant boundary violation detected"
+          description: "A tenant-boundary violation was recorded. Correlate sanitized audit logs and traces; do not weaken tenant isolation."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowHttp5xxRateHigh
+        expr: |
+          (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_server_request_duration_seconds_count[5m])), 0.001)
+          ) > 0.05
+          and
+          sum(rate(http_server_request_duration_seconds_count[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+          service: retailflow
+          area: availability
+        annotations:
+          summary: "RetailFlow HTTP 5xx rate is above 5%"
+          description: "The 5xx ratio exceeded 5% for 10 minutes with more than one request per second. Confirm metric mapping and inspect correlated traces and dependency health."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowMaintenanceTaskFailure
+        expr: increase(retailflow_maintenance_task_failures_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: retailflow
+          area: background-work
+        annotations:
+          summary: "A RetailFlow maintenance task failed"
+          description: "The task label identifies the bounded maintenance operation. Inspect the matching structured log and dependency health."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+  - name: retailflow-email-and-identity
+    interval: 30s
+    rules:
+      - alert: RetailFlowEmailOutboxDeadLettered
+        expr: increase(retailflow_email_outbox_dead_lettered_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: retailflow
+          area: email
+        annotations:
+          summary: "RetailFlow EmailOutbox moved a message to DeadLettered"
+          description: "Inspect aggregate failure classification and provider health. Do not bulk-reset dead-letter rows or copy recipient/message data into alert annotations."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowEmailOutboxProcessingFailures
+        expr: increase(retailflow_email_outbox_processing_failures_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: retailflow
+          area: email
+        annotations:
+          summary: "RetailFlow EmailOutbox processing failures detected"
+          description: "Inspect the bounded stage label (preflight/provider), provider health, TLS, suppression, and retry schedule."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowEmailOutboxWorkerFailures
+        expr: increase(retailflow_email_outbox_poll_failures_total[5m]) + increase(retailflow_email_outbox_transition_failures_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: retailflow
+          area: background-work
+        annotations:
+          summary: "RetailFlow EmailOutbox worker or transition failed"
+          description: "The background worker failed to poll or persist a state transition. Inspect SQL readiness and EmailOutboxBackgroundService logs."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowHibpCircuitOpened
+        expr: increase(retailflow_hibp_circuit_opened_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: retailflow
+          area: identity
+        annotations:
+          summary: "HIBP password screening circuit opened"
+          description: "Password screening remains fail-closed. Inspect per-replica HIBP DNS, TLS, egress, timeout, and upstream status."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+  - name: retailflow-backup-integrity
+    interval: 30s
+    rules:
+      - alert: RetailFlowBackupJobFailed
+        expr: retailflow_backup_job_status == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: retailflow
+          area: backup
+        annotations:
+          summary: "A RetailFlow backup job failed"
+          description: "Inspect the backup type/database labels, manifest, SQL backup logs, and off-site result. Keep retention conservative until integrity is restored."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowBackupChainInvalid
+        expr: retailflow_backup_chain_validation_status == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: retailflow
+          area: backup
+        annotations:
+          summary: "RetailFlow backup chain validation failed"
+          description: "Do not run retention deletion or discard backup files. Preserve the chain and perform the approved isolated restore investigation."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowBackupManifestInvalid
+        expr: retailflow_backup_manifest_validation_status == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: retailflow
+          area: backup
+        annotations:
+          summary: "RetailFlow backup manifest validation failed"
+          description: "Preserve backup files and metadata. Investigate manifest integrity before any retention or restore action."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowBackupOffsiteUploadFailed
+        expr: retailflow_backup_offsite_upload_status == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: retailflow
+          area: backup
+        annotations:
+          summary: "RetailFlow off-site backup upload failed"
+          description: "Verify off-site destination reachability and credentials. Do not treat local backup success as meeting the required off-site gate."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"
+
+      - alert: RetailFlowBackupOffsiteBacklog
+        expr: retailflow_backup_pending_offsite_count > 0
+        for: 1h
+        labels:
+          severity: warning
+          service: retailflow
+          area: backup
+        annotations:
+          summary: "RetailFlow has backups pending off-site upload"
+          description: "Review the pending off-site queue and retries. Escalate if the backlog is not draining."
+
+      - alert: RetailFlowFullBackupStale
+        expr: time() - retailflow_backup_last_full_success_timestamp_seconds > 30 * 60 * 60
+        for: 5m
+        labels:
+          severity: critical
+          service: retailflow
+          area: backup
+        annotations:
+          summary: "RetailFlow full backup is older than 30 hours"
+          description: "The expected daily full backup plus grace window has been exceeded. Verify scheduler state, SQL backup status, and manifest chain."
+          runbook: "doc/08-operations/Incident-Response-Runbook.md"

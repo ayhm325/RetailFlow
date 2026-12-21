@@ -16,6 +16,7 @@ using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
+using RetailFlow.Infrastructure.Identity;
 
 namespace RetailFlow.Api.Hosting;
 
@@ -219,13 +220,13 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
         if (exception is PasswordScreeningUnavailableException)
         {
             LogSecurityDependencyFailure(httpContext, "PasswordCompromiseScreening", "password_screening_unavailable", traceId);
-            httpContext.Response.Headers.RetryAfter = "5";
+            httpContext.Response.Headers.RetryAfter = HibpCircuitBreaker.OpenDurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return await WriteProblemDetailsAsync(
                 httpContext,
                 exception,
                 StatusCodes.Status503ServiceUnavailable,
                 "Service Unavailable",
-                "Password compromise screening is temporarily unavailable. Please retry shortly.",
+                "Password compromise screening is temporarily unavailable. Please retry after the indicated interval.",
                 "password_screening_unavailable",
                 traceId,
                 isWarning: false);
@@ -282,7 +283,7 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 exception,
                 StatusCodes.Status400BadRequest,
                 "Validation Failed",
-                argEx.Message,
+                "One or more request parameters are invalid.",
                 "validation_error",
                 traceId,
                 isWarning: true);

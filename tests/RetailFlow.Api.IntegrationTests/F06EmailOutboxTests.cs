@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Data;
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Mail;
@@ -25,6 +26,7 @@ using RetailFlow.Domain.Currencies;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Identity;
+using RetailFlow.Infrastructure.Telemetry;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.IntegrationTests;
@@ -601,6 +603,31 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
         var (storeId, _, userId) = await SeedStoreAndUserAsync(factory, "f06e1", email);
         var stamp = await GetSecurityStampHashAsync(factory, storeId, userId);
         var processor = factory.Services.GetRequiredService<EmailOutboxProcessor>();
+        long outboxProcessingFailures = 0;
+        long outboxDeadLettered = 0;
+        using var meterListener = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == RetailFlowInfrastructureTelemetry.MeterName &&
+                    instrument.Name is "retailflow.email.outbox.processing_failures" or "retailflow.email.outbox.dead_lettered")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            }
+        };
+        meterListener.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
+        {
+            if (instrument.Name == "retailflow.email.outbox.processing_failures")
+            {
+                Interlocked.Add(ref outboxProcessingFailures, value);
+            }
+            else if (instrument.Name == "retailflow.email.outbox.dead_lettered")
+            {
+                Interlocked.Add(ref outboxDeadLettered, value);
+            }
+        });
+        meterListener.Start();
         var retryJob = Guid.NewGuid();
         var dlqJob = Guid.NewGuid();
         var cancelJob = Guid.NewGuid();
@@ -658,6 +685,9 @@ public sealed class F06EmailOutboxTests : IClassFixture<CatalogSqlTestFixture>
                 Assert.NotNull(dlq.DeadLetteredAtUtc);
                 Assert.Equal(2, dlq.AttemptCount);
             }
+
+            Assert.True(Interlocked.Read(ref outboxProcessingFailures) >= 3);
+            Assert.True(Interlocked.Read(ref outboxDeadLettered) >= 1);
 
             // E3: Shutdown cancellation during SMTP leaves Processing lease intact for recovery.
             sender.ResetGate(throwOnSend: false);

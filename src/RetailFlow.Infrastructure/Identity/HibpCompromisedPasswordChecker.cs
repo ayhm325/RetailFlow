@@ -5,6 +5,8 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using RetailFlow.Infrastructure.Telemetry;
+
 namespace RetailFlow.Infrastructure.Identity;
 
 public sealed class BreachedPasswordOptions
@@ -24,15 +26,18 @@ public sealed class HibpCompromisedPasswordChecker : ICompromisedPasswordChecker
     private readonly HttpClient _httpClient;
     private readonly IOptionsMonitor<BreachedPasswordOptions> _options;
     private readonly ILogger<HibpCompromisedPasswordChecker> _logger;
+    private readonly HibpCircuitBreaker _circuitBreaker;
 
     public HibpCompromisedPasswordChecker(
         HttpClient httpClient,
         IOptionsMonitor<BreachedPasswordOptions> options,
-        ILogger<HibpCompromisedPasswordChecker> logger)
+        ILogger<HibpCompromisedPasswordChecker> logger,
+        HibpCircuitBreaker? circuitBreaker = null)
     {
         _httpClient = httpClient;
         _options = options;
         _logger = logger;
+        _circuitBreaker = circuitBreaker ?? new HibpCircuitBreaker(TimeProvider.System);
     }
 
     public async Task<CompromisedPasswordCheckOutcome> CheckAsync(
@@ -56,6 +61,13 @@ public sealed class HibpCompromisedPasswordChecker : ICompromisedPasswordChecker
         var prefix = sha1Hex[..5];
         var suffix = sha1Hex[5..];
 
+        if (!_circuitBreaker.TryAcquirePermit(out var isHalfOpenProbe))
+        {
+            RetailFlowInfrastructureTelemetry.HibpCircuitOpenRejections.Add(1);
+            return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+        }
+
+        var outcomeRecorded = false;
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(current.TimeoutMilliseconds, 250, 15000)));
 
@@ -65,21 +77,28 @@ public sealed class HibpCompromisedPasswordChecker : ICompromisedPasswordChecker
             request.Headers.Add("Add-Padding", "true");
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/plain"));
 
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeoutCts.Token);
+            using var response = await _httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseContentRead,
+                timeoutCts.Token);
+
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Audit: BreachedPasswordLookupFailed StatusCode={StatusCode}", (int)response.StatusCode);
-                return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+                outcomeRecorded = true;
+                return RecordFailure("http_status", isHalfOpenProbe);
             }
 
             var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
             if (string.IsNullOrWhiteSpace(body))
             {
                 _logger.LogWarning("Audit: BreachedPasswordLookupEmptyResponse");
-                return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+                outcomeRecorded = true;
+                return RecordFailure("empty_response", isHalfOpenProbe);
             }
 
             var validLines = 0;
+            var compromised = false;
             using var reader = new StringReader(body);
             string? line;
             while ((line = reader.ReadLine()) is not null)
@@ -93,36 +112,107 @@ public sealed class HibpCompromisedPasswordChecker : ICompromisedPasswordChecker
                 if (colonIndex <= 0 || colonIndex == line.Length - 1)
                 {
                     _logger.LogWarning("Audit: BreachedPasswordLookupMalformedResponse");
-                    return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+                    outcomeRecorded = true;
+                    return RecordFailure("malformed_response", isHalfOpenProbe);
                 }
 
                 var lineSuffix = line[..colonIndex].Trim();
-                if (!int.TryParse(line[(colonIndex + 1)..].Trim(), out var count) || count < 0)
+                if (!IsValidSha1Suffix(lineSuffix))
+                {
+                    _logger.LogWarning("Audit: BreachedPasswordLookupMalformedSuffix");
+                    outcomeRecorded = true;
+                    return RecordFailure("malformed_suffix", isHalfOpenProbe);
+                }
+
+                if (!int.TryParse(line[(colonIndex + 1)..].Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) || count < 0)
                 {
                     _logger.LogWarning("Audit: BreachedPasswordLookupMalformedCount");
-                    return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+                    outcomeRecorded = true;
+                    return RecordFailure("malformed_count", isHalfOpenProbe);
                 }
 
                 validLines++;
                 if (count > 0 && string.Equals(lineSuffix, suffix, StringComparison.OrdinalIgnoreCase))
                 {
-                    return CompromisedPasswordCheckOutcome.Compromised;
+                    compromised = true;
                 }
             }
 
-            return validLines > 0
-                ? CompromisedPasswordCheckOutcome.NotCompromised
-                : CompromisedPasswordCheckOutcome.ServiceUnavailable;
+            if (validLines == 0)
+            {
+                _logger.LogWarning("Audit: BreachedPasswordLookupEmptyResponse");
+                outcomeRecorded = true;
+                return RecordFailure("empty_response", isHalfOpenProbe);
+            }
+
+            _circuitBreaker.RecordSuccess(isHalfOpenProbe);
+            outcomeRecorded = true;
+            return compromised
+                ? CompromisedPasswordCheckOutcome.Compromised
+                : CompromisedPasswordCheckOutcome.NotCompromised;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // A disconnected/cancelled client is not evidence that HIBP is unhealthy.
+            throw;
+        }
+        catch (OperationCanceledException)
         {
             _logger.LogWarning("Audit: BreachedPasswordLookupTimedOut");
-            return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+            outcomeRecorded = true;
+            return RecordFailure("timeout", isHalfOpenProbe);
         }
         catch (HttpRequestException)
         {
             _logger.LogWarning("Audit: BreachedPasswordLookupNetworkError");
-            return CompromisedPasswordCheckOutcome.ServiceUnavailable;
+            outcomeRecorded = true;
+            return RecordFailure("network", isHalfOpenProbe);
         }
+        finally
+        {
+            if (!outcomeRecorded)
+            {
+                _circuitBreaker.AbandonProbe(isHalfOpenProbe);
+            }
+        }
+    }
+
+    private static bool IsValidSha1Suffix(string value)
+    {
+        if (value.Length != 35)
+        {
+            return false;
+        }
+
+        foreach (var character in value)
+        {
+            var isHexDigit = character is >= '0' and <= '9'
+                or >= 'A' and <= 'F'
+                or >= 'a' and <= 'f';
+            if (!isHexDigit)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private CompromisedPasswordCheckOutcome RecordFailure(string reason, bool isHalfOpenProbe)
+    {
+        RetailFlowInfrastructureTelemetry.HibpLookupFailures.Add(
+            1,
+            new KeyValuePair<string, object?>("reason", reason));
+
+        if (_circuitBreaker.RecordFailure(isHalfOpenProbe))
+        {
+            RetailFlowInfrastructureTelemetry.HibpCircuitOpened.Add(1);
+            _logger.LogWarning(
+                "Audit: BreachedPasswordCircuitOpened FailureThreshold={FailureThreshold} OpenDurationSeconds={OpenDurationSeconds}",
+                HibpCircuitBreaker.FailureThreshold,
+                HibpCircuitBreaker.OpenDurationSeconds);
+        }
+
+        return CompromisedPasswordCheckOutcome.ServiceUnavailable;
     }
 }

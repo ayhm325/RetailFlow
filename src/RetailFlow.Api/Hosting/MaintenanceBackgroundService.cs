@@ -124,7 +124,7 @@ public sealed class MaintenanceBackgroundService : BackgroundService
         }
     }
 
-    private async Task<int> RunIsolatedTaskAsync(
+    internal async Task<int> RunIsolatedTaskAsync(
         string taskName,
         Func<IServiceProvider, Task<int>> action,
         CancellationToken cancellationToken)
@@ -140,6 +140,9 @@ public sealed class MaintenanceBackgroundService : BackgroundService
         }
         catch (Exception ex)
         {
+            RetailFlowTelemetry.MaintenanceTaskFailures.Add(
+                1,
+                new KeyValuePair<string, object?>("task", taskName));
             _logger.LogError(ex, "Maintenance task {TaskName} failed.", taskName);
             return 0;
         }

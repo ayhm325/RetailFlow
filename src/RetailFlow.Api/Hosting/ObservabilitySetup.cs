@@ -3,6 +3,7 @@ using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using RetailFlow.Infrastructure.Telemetry;
 
 namespace RetailFlow.Api.Hosting;
 
@@ -145,6 +146,7 @@ internal static class ObservabilitySetup
             {
                 metrics
                     .AddMeter(RetailFlowTelemetry.SecurityMeter.Name)
+                    .AddMeter(RetailFlowInfrastructureTelemetry.MeterName)
                     .AddAspNetCoreInstrumentation();
 
                 if (otlpUri is not null)

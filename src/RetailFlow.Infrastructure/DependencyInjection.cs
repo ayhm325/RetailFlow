@@ -175,6 +175,8 @@ public static class DependencyInjection
         }
         services.AddSingleton<IValidateOptions<BreachedPasswordOptions>, BreachedPasswordOptionsValidator>();
         services.AddOptions<BreachedPasswordOptions>().ValidateOnStart();
+        services.AddSingleton(sp => new HibpCircuitBreaker(
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddHttpClient<ICompromisedPasswordChecker, HibpCompromisedPasswordChecker>((sp, client) =>
         {
             var baseAddress = configuration["BreachedPassword:BaseAddress"];
