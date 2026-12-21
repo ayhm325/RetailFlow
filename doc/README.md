@@ -1,136 +1,218 @@
-# RetailFlow — حزمة التوثيق الهندسي
+# RetailFlow — Engineering Documentation
 
-**الإصدار:** 1.3.2 (Same-Origin Hosting Implementation & Post-Sync Verification)\
-**تاريخ التحديث:** 2026-12-18
-**المستودع:** https://github.com/ayhm325/RetailFlow  
-**المرجع الحالي لهذا التحديث:** فرع `feature/wp-host-01-react-publish-artifact` عند commit `b15fa46db6898122cc3c7f97a42ddf466245e01e`، المبني على `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` (PR `#46`).
-**حالة هذا التحديث:** `ADR-FE-001` معتمد؛ `WP-HOST-01` في حالة **`Verified`** بعد نجاح التحقق المحلي وPush/PR CI بعد المزامنة ورفع publish artifact. وظيفة Frontend Browser E2E & Axe-Core كانت `Skipped` بشرط تفعيل منفصل، مع نجاح Playwright smoke المحلي للـ publish output.
+**Document set:** Project documentation index  
+**Current source baseline:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`  
+**Documentation branch:** `docs/reference-architecture-target-erd` @ `871bd58fe9e61d39321f5f36200daa06619bf47e`  
+**Date:** 2026-12-22  
+**Status:** Current index; target architecture documents remain proposed.  
+**Documents under `doc/`:** 136 Markdown files on this branch (131 on the source `main` baseline before this documentation PR).
 
-> هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` مع تحقق التنفيذ على `b15fa46db6898122cc3c7f97a42ddf466245e01e`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
+> **Important:** This branch updates documentation only. It does not alter Product Host source code, EF Core entities/configurations, migrations, SQL schema, production data, or deployment. The proposed Multi-Vertical Catalog model is not implemented in the current database. Test/CI/security/production evidence keeps its original commit and run scope.
 
-> **Historical documentation sync note:** Earlier living-reference reconciliation was performed against `69c38577618b398c94795cb7fd2389519873cbaf`. The current reference-architecture study and proposed ERD are pinned to `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73` (41 DbSet declarations and 49 Product Host EF migration classes). Existing baseline/domain/data documents still require a separate full synchronization pass; do not treat their older commit headers as the current code baseline.
+## Start here
 
-> **Security execution update — 2026-12-20:** The current security code review baseline is `main` @ `99a4c134`; the `SEC-BACKUP-01` code verification commit is `7e924ef` on `feature/security-backup-integrity-phase1`. See [the implementation record](./06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md). The older WP-HOST-01 release metadata and other historical snapshots below are retained as historical records; they are not current repository baselines.
+| Need | Start with |
+|---|---|
+| Understand the current product and implemented scope | [Product Overview](./01-product/Product-Overview.md) and [Implemented Capabilities](./01-product/Implemented-Capabilities-and-Scope.md) |
+| Understand the current .NET architecture | [Architecture Overview](./02-architecture/Architecture-Overview.md), [Architecture Diagrams](./02-architecture/Architecture-Diagrams.md) |
+| Review the multi-vertical reference study | [Commerce Reference Architecture Study](./02-architecture/Commerce-Reference-Architecture-Study.md) |
+| Review the proposed catalog and database design | [Target Data Model and ERD](./05-data/Target-Data-Model-and-ERD.md) and [Commerce Data Model Review](./05-data/Commerce-Data-Model-Review-and-Decision-Register.md) |
+| Review the architectural decision | [ADR-018](./02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) |
+| Check the actual current schema | [Data Dictionary](./05-data/Data-Dictionary.md), [Database Architecture](./05-data/Database-Architecture.md), [EF Migrations](./05-data/EF-Migrations.md) |
+| Check API routes and contracts | [API Reference](./04-api/API-Reference.md), [API Errors and Validation](./04-api/API-Errors-and-Validation.md) |
+| Check security posture and open gates | [Security Index](./06-security/README.md), [Security Sign-Off](./06-security/Security-Sign-Off.md) |
+| Check CI, tests and operations | [CI Pipeline](./07-quality/CI-Pipeline.md), [Testing Strategy](./07-quality/Testing-Strategy.md), [Deployment Runbook](./08-operations/Deployment-Runbook.md) |
+| Find any documentation file | [Documentation Inventory and Synchronization](./00-governance/Documentation-Inventory-and-Synchronization.md) |
 
-## كيف تستخدم الحزمة؟
+## Current repository facts
 
-**خطة تحديث الواجهة الأمامية:** ابدأ من [Frontend Engineering Modernization Plan](./02-architecture/Frontend-Modernization-Plan.md) لمراجعة خط أساس `web/`، والنتائج المؤكدة، وحزم العمل، وضوابط عدم كسر وظائف وتصميم المتجر ولوحة التاجر.
+| Fact | Current source baseline |
+|---|---|
+| Runtime | .NET 10 / ASP.NET Core 10 |
+| Persistence | EF Core 10 / SQL Server |
+| Product Host | Layered .NET Host: API, Application, Domain, Infrastructure |
+| Frontend | React 19 / TypeScript / Vite, same-origin SPA |
+| Persistence model | 41 DbSet declarations |
+| EF Core migrations | 49 Product Host migration classes |
+| Fluent configurations | 29 files |
+| Current tenant boundary | Store-scoped data using StoreId |
+| StoreType | Physical / OnlineOnly (not a commerce vertical) |
+| Catalog | Product with one required primary CategoryId, text ProductSpecifications, optional variants |
+| Inventory | InventoryItem with OnHand / Reserved, no location dimension |
+| Production readiness | Not yet Production-Verified; security sign-off remains Not Ready |
 
-**اتجاه المنصة وتصميم البيانات المستهدف:** ابدأ من [Commerce Reference Architecture Study](./02-architecture/Commerce-Reference-Architecture-Study.md) لمقارنة nopCommerce وVirto Commerce وShopify وMicrosoft Learn، ثم [Target Data Model and ERD](./05-data/Target-Data-Model-and-ERD.md) و[Commerce Data Model Review](./05-data/Commerce-Data-Model-Review-and-Decision-Register.md) لمراجعة العلاقات والقرارات ومخاطر الترحيل. هذه وثائق تصميم مقترح؛ لا يعني وجودها اعتماد EF Core migrations أو تغيير قاعدة البيانات.
+## How to interpret this documentation
 
-**ابدأ الآن بالتقييم الأمني المحدث:** [SEC-BACKUP-01 — Backup Metadata, File Boundary & Retention Hardening](./06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md) يوثق أول حزمة معالجة، وPoC، والتغييرات، ونتائج CI، وما بقي من اعتماد تشغيلي. [سجل تنفيذ التحصين الأمني 2026-12-18](./06-security/Security-Hardening-Execution-2026-12-18.md) يحفظ سجل العمل السابق.  [Security Assessment and Remediation Plan](./06-security/Security-Assessment-and-Remediation-Plan.md) يسجل نتائج `main` الحالية، ويصنف الفجوات، ويحدد Work Packages وخطوات الإصلاح والاختبارات ومعايير الإغلاق. [Security Standards and Practitioner References](./11-references/Security-Standards-and-Practitioner-References.md) يربط كل قرار بالمصادر الرسمية ومراجع الخبرة. لا تعتبر أرقام ASVS أو حالات الـ Gap المسجلة قبل 2026-12-09 baseline حاليًا قبل إعادة التحقق.
+1. **Living references** describe the current source at the stated SHA. The current source baseline is `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`.
+2. **ADRs** preserve the decision as recorded, including whether it is Accepted, Proposed, or historical. A proposed ADR is not an implementation claim.
+3. **Work packages and audits** preserve their original branch, SHA, dates, and test/CI run IDs. A new documentation date does not rerun their tests.
+4. **Historical evidence** is retained for auditability. It must not be silently rewritten to appear current.
+5. **Target architecture** describes intended future design only. The proposed Vertical, Attribute Template, controlled Option Value, Variant Media and pricing extensions do not exist in the current DB schema.
+6. **No production-readiness inference:** a workflow file, deployment manifest or local test does not prove that production infrastructure was provisioned or verified.
 
-ابدأ من `00-governance/Documentation-Standard.md` لفهم قواعد قراءة هذه الوثائق، ثم اقرأ نظرة المنتج والنطاق، فالمعمارية، ثم Domain وAPI وقاعدة البيانات والأمن والاختبارات والتشغيل. وثائق `09-traceability` تربط السلوك الملحوظ بمواقع الكود والاختبارات. أما `10-open-items` فتسجل ما لم يثبت أو ما يحتاج معالجة قبل إطلاق إنتاجي.
+See [Documentation Standard](./00-governance/Documentation-Standard.md), [Repository Baseline](./00-governance/Repository-Baseline.md), and the complete [Documentation Inventory](./00-governance/Documentation-Inventory-and-Synchronization.md).
 
-## شجرة الوثائق
+## Complete documentation tree
+
+The tree below is regenerated from the Git tree for this documentation branch.
 
 ```text
 doc/
-├── README.md
-├── 00-governance/
+├── 00-governance
+│   ├── Documentation-Inventory-and-Synchronization.md
 │   ├── Documentation-Standard.md
 │   └── Repository-Baseline.md
-├── 01-product/
+├── 01-product
 │   ├── Implemented-Capabilities-and-Scope.md
+│   ├── merchant-dashboard-discovery
+│   │   ├── ADR-MD-07-Product-Variants.md
+│   │   ├── Merchant-Dashboard-API-and-Data-Traceability.md
+│   │   ├── Merchant-Dashboard-Complete-Page-Inventory.md
+│   │   ├── Merchant-Dashboard-Current-State-Executive-Summary.md
+│   │   ├── Merchant-Dashboard-Current-State-Master-Inventory.md
+│   │   ├── Merchant-Dashboard-Data-Integrity-and-Functional-Audit.md
+│   │   ├── Merchant-Dashboard-Feature-Status-Matrix.md
+│   │   ├── Merchant-Dashboard-Full-Audit-and-Recovery-Plan.md
+│   │   ├── Merchant-Dashboard-Operational-Monitoring-Audit.md
+│   │   ├── Merchant-Dashboard-Overview-Implementation.md
+│   │   ├── Merchant-Dashboard-Overview-Independent-Verification.md
+│   │   ├── Merchant-Dashboard-Owner-Decisions.md
+│   │   ├── Merchant-Dashboard-Product-Scope-and-Requirements-Baseline.md
+│   │   ├── Merchant-Dashboard-UX-and-Responsiveness-Audit.md
+│   │   ├── RetailFlow-Merchant-Dashboard-Final-Engineering-Audit.md
+│   │   ├── WP-MD-00-Baseline-CI-and-9-Route-Release-Gate.md
+│   │   ├── WP-MD-02-Orders-Products-Filters.md
+│   │   ├── WP-MD-03-Inventory-Movement-History.md
+│   │   ├── WP-MD-04-Customers-Directory.md
+│   │   ├── WP-MD-05-Catalog-Management.md
+│   │   ├── WP-MD-06-Order-Management-and-Fulfillment.md
+│   │   ├── WP-MD-07-Product-Variants-and-Advanced-Catalog.md
+│   │   ├── WP-MD-09-Workspace-UX-Accessibility-and-Responsive-Foundation.md
+│   │   ├── WP-MD-10-Orders-Workbench-Completion.md
+│   │   ├── WP-MD-11-Persistent-Notification-Center.md
+│   │   ├── WP-MD-12-Operational-Reports-Center.md
+│   │   └── WP-MD-13-Catalog-Productivity.md
 │   └── Product-Overview.md
-├── 02-architecture/
-│   ├── Commerce-Reference-Architecture-Study.md
+├── 02-architecture
+│   ├── adr
+│   │   ├── ADR-001-Layered-Product-Host.md
+│   │   ├── ADR-002-SQL-Server-and-EF-Core.md
+│   │   ├── ADR-003-Store-Scoped-Tenancy.md
+│   │   ├── ADR-004-Cookie-Authentication-and-Server-Side-Tickets.md
+│   │   ├── ADR-005-Checkout-Idempotency-and-Inventory-Reservation.md
+│   │   ├── ADR-006-ASP.NET-Core-Identity-Adoption.md
+│   │   ├── ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md
+│   │   ├── ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md
+│   │   ├── ADR-009-Durable-SQL-Email-Outbox.md
+│   │   ├── ADR-010-Brevo-Transactional-Email-Provider.md
+│   │   ├── ADR-011-Electronics-Storefront-Template.md
+│   │   ├── ADR-012-API-Versioning-and-OpenAPI-Contract-Gate.md
+│   │   ├── ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md
+│   │   ├── ADR-014-Permanent-Completed-Checkout-Idempotency.md
+│   │   ├── ADR-015-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md
+│   │   ├── ADR-016-Brevo-Transactional-Email-and-Suppression-Webhook.md
+│   │   ├── ADR-017-HIBP-Circuit-Breaker.md
+│   │   ├── ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md
+│   │   ├── ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md
+│   │   ├── ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md
+│   │   ├── ADR-FE-003-Browser-Session-and-CSRF-Integration.md
+│   │   ├── ADR-FE-004-Tenant-Context-and-Client-Cache-Isolation.md
+│   │   ├── ADR-FE-005-Routing-Error-Handling-and-SPA-Host-Contract.md
+│   │   ├── ADR-FE-006-Frontend-CI-and-Quality-Gates.md
+│   │   ├── ADR-TEMPLATE.md
+│   │   └── README.md
 │   ├── Architecture-Diagrams.md
 │   ├── Architecture-Overview.md
+│   ├── Commerce-Reference-Architecture-Study.md
 │   ├── Frontend-Accessibility-UX-and-Performance-Standards.md
+│   ├── Frontend-Design-System.md
 │   ├── Frontend-Foundation-Architecture.md
-│   ├── Frontend-Modernization-Plan.md
 │   ├── Frontend-Hosting-and-Routing-Contract.md
-│   ├── WP-HOST-01-React-Production-Hosting-Integration.md
 │   ├── Frontend-Localization-and-Formatting-Standards.md
+│   ├── Frontend-Modernization-Plan.md
 │   ├── Frontend-Tenant-Cache-Strategy.md
 │   ├── Runtime-Pipeline-and-Request-Flow.md
-│   ├── WP-FE-01B-Implementation-Readiness.md
 │   ├── WP-00-Frontend-Deep-Audit.md
-│   └── adr/
-│       ├── README.md
-│       ├── ADR-TEMPLATE.md
-│       ├── ADR-001-Layered-Product-Host.md
-│       ├── ADR-002-SQL-Server-and-EF-Core.md
-│       ├── ADR-003-Store-Scoped-Tenancy.md
-│       ├── ADR-004-Cookie-Authentication-and-Server-Side-Tickets.md
-│       ├── ADR-005-Checkout-Idempotency-and-Inventory-Reservation.md
-│       ├── ADR-006-ASP.NET-Core-Identity-Adoption.md
-│       ├── ADR-007-Commercial-MVP-Same-Origin-React-and-COD.md
-│       ├── ADR-008-SQL-Backed-Email-Cooldown-and-Atomic-Reservation.md
-│       ├── ADR-009-Durable-SQL-Email-Outbox.md
-│       ├── ADR-010-Brevo-Transactional-Email-Provider.md
-│       ├── ADR-011-Electronics-Storefront-Template.md
-│       ├── ADR-012-API-Versioning-and-OpenAPI-Contract-Gate.md
-│       ├── ADR-013-Per-Item-Stock-Count-Lock-and-Observation.md
-│       ├── ADR-014-Permanent-Completed-Checkout-Idempotency.md
-│       ├── ADR-015-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md
-│       ├── ADR-016-Brevo-Transactional-Email-and-Suppression-Webhook.md
-│       ├── ADR-017-HIBP-Circuit-Breaker.md
-│       ├── ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md
-│       ├── ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md
-│       ├── ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md
-│       ├── ADR-FE-003-Browser-Session-and-CSRF-Integration.md
-│       ├── ADR-FE-004-Tenant-Context-and-Client-Cache-Isolation.md
-│       ├── ADR-FE-005-Routing-Error-Handling-and-SPA-Host-Contract.md
-│       └── ADR-FE-006-Frontend-CI-and-Quality-Gates.md
-├── 03-domain/
+│   ├── WP-FE-01B-Implementation-Readiness.md
+│   └── WP-HOST-01-React-Production-Hosting-Integration.md
+├── 03-domain
 │   ├── Commerce-Lifecycle.md
 │   └── Domain-Model.md
-├── 04-api/
+├── 04-api
 │   ├── API-Errors-and-Validation.md
+│   ├── API-Reference.md
 │   ├── Frontend-API-Contract-Strategy.md
-│   └── API-Reference.md
-├── 05-data/
+│   ├── Platform-Admin-and-Merchant-Invitations.md
+│   └── Public-Order-Tracking.md
+├── 05-data
 │   ├── Commerce-Data-Model-Review-and-Decision-Register.md
-│   ├── Target-Data-Model-and-ERD.md
-│   ├── Database-Architecture.md
 │   ├── Data-Dictionary.md
+│   ├── Database-Architecture.md
 │   ├── EF-Migrations.md
 │   ├── Phase-7.1-Implementation-Readiness-Reviewed.md
 │   ├── Phase-7.1-WP-00-Implementation-Prompt-Reviewed-v2.md
 │   ├── Relationship-Integrity-Audit.md
 │   ├── RetailFlow_Consolidated_Engineering_Execution_Pack_v1.0.md
+│   ├── Target-Data-Model-and-ERD.md
+│   ├── Tenant-Integrity-Phase-1-Remediation.md
+│   ├── Tenant-Integrity-Phase-2-Return-Concurrency.md
+│   ├── Tenant-Integrity-Phase-3-COD-Ledger-Append-Only.md
 │   └── WP-05-Architecture-Decision-Addendum.md
-├── 06-security/
+├── 06-security
 │   ├── ASVS-5.0-Security-Requirements-Matrix.md
 │   ├── ASVS-MAP-QUALITY-01-R1-Independent-Review.md
 │   ├── ASVS-MAP-QUALITY-01-Report.md
+│   ├── Frontend-Session-and-CSRF-Integration.md
+│   ├── Merchant-MFA-End-to-End-Implementation.md
 │   ├── OWASP-Verification-Matrix.md
+│   ├── README.md
+│   ├── SEC-BACKUP-01-Implementation-Record-2026-12-20.md
 │   ├── SEC-CODE-03-Rate-Limiting-Architecture-Decision.md
 │   ├── SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md
 │   ├── Security-Architecture.md
-│   ├── Security-Implementation-Update-2026-12-09.md
-│   ├── SECURITY-ASSURANCE-PROGRAM.md
 │   ├── Security-Assessment-and-Remediation-Plan.md
+│   ├── SECURITY-ASSURANCE-PROGRAM.md
 │   ├── Security-Gap-Register.md
+│   ├── Security-Hardening-Execution-2026-12-18.md
+│   ├── Security-Implementation-Update-2026-12-09.md
 │   ├── Security-Remediation-Backlog.md
 │   ├── Security-Sign-Off.md
-│   ├── Security-Hardening-Execution-2026-12-18.md
 │   ├── Security-Test-Matrix.md
-│   ├── Frontend-Session-and-CSRF-Integration.md
 │   ├── Stage-2-Owner-Decisions.md
 │   ├── Stage-2-Risk-Assessment-and-Architecture-Decisions.md
-│   └── Threat-Model.md
-├── 07-quality/
+│   ├── Threat-Model.md
+│   ├── WP-SEC-01-Pre-Authentication-MFA-CSRF-Remediation.md
+│   └── WP-SEC-02-MFA-Session-Assurance-Remediation.md
+├── 07-quality
 │   ├── CI-Pipeline.md
 │   ├── Frontend-CI-Quality-Gates.md
 │   └── Testing-Strategy.md
-├── 08-operations/
+├── 08-operations
+│   ├── Brevo-Transactional-Email-Setup.md
 │   ├── Configuration-Reference.md
 │   ├── Deployment-Runbook.md
 │   ├── Health-and-Operations.md
+│   ├── Incident-Response-Runbook.md
 │   ├── Local-Development.md
+│   ├── Performance-Engineering-Workstream.md
+│   ├── Production-HTTPS-Deployment-Guide.md
+│   ├── Resilience-and-Observability.md
 │   └── Wave3-Production-Readiness-Runbooks.md
-├── 09-traceability/
+├── 09-traceability
 │   ├── Feature-Code-Test-Matrix.md
 │   └── Frontend-Standards-Traceability-Matrix.md
-├── 10-open-items/
+├── 10-open-items
 │   └── Production-Gaps-and-Decision-Backlog.md
-└── 11-references/
-    ├── Frontend-Official-Documentation-Register.md
-    └── Standards-and-References.md
+├── 11-references
+│   ├── Frontend-Official-Documentation-Register.md
+│   ├── Security-Standards-and-Practitioner-References.md
+│   └── Standards-and-References.md
+└── README.md
 ```
+
+## Historical execution records
+
+The following dated updates are retained as historical evidence. Their CI and validation claims remain scoped to the source commits and runs recorded at the time; they are not assertions about the current baseline.
 
 ## تحديث 2026-12-13 — Same-Origin Production Hosting (`WP-HOST-01` — `Verified`)
 
