@@ -2,6 +2,8 @@ namespace RetailFlow.Domain.Stores;
 
 public sealed class Store
 {
+    public const int MaxLogoUrlLength = 500;
+
     private Store()
     {
         Name = string.Empty;
@@ -145,7 +147,7 @@ public sealed class Store
         }
 
         var normalized = value.Trim();
-        if (normalized.Length > 500 ||
+        if (normalized.Length > MaxLogoUrlLength ||
             normalized.Any(char.IsControl) ||
             normalized.Contains('\\'))
         {
