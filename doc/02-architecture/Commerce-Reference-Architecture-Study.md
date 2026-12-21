@@ -230,7 +230,7 @@ A variant must be able to own:
 - links to one or more media assets;
 - active/published state.
 
-Discount campaigns and scheduled promotions should be modeled separately from a stored percentage. A displayed discount percentage is derived from the applicable regular and sale price.
+Discount campaigns and scheduled promotions should be modeled separately from a stored percentage. A displayed discount percentage is derived from the applicable regular and sale price. Campaigns that apply to one color across multiple size variants should target the ProductOptionValue (for example, Color=Black) through a separate Promotion capability, rather than persisting repeated discount percentages on the Product.
 
 ### P-07. Media assets are reusable; associations are scoped
 
