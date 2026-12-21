@@ -36,6 +36,19 @@
 
 ## خارج النطاق المثبت (Post-MVP / Future)
 
-لم يظهر في Product Host عند baseline الحالي (`feature/security-mfa-ratelimit-sync` @ `b8df5c8`): بوابة دفع إلكتروني، رسوم/ضرائب معقدة، كوبونات، شحن مع شركات خارجية، SMS، تعدد مستودعات، Passkeys/FIDO2، أو نشر Production حي مُدار على خوادم إنتاجية.
+لم يظهر في Product Host عند baseline الحالي (`main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`): بوابة دفع إلكتروني، رسوم/ضرائب معقدة، كوبونات، شحن مع شركات خارجية، SMS، تعدد مستودعات، Passkeys/FIDO2، أو نشر Production حي مُدار على خوادم إنتاجية.
 
 وجود مفاهيم في Roadmap أو في `experiments/` لا يغير حالة هذه القائمة. يجب إضافة كل قدرة جديدة إلى هذا الجدول بعد ربطها بـ endpoint وخدمة واختبار.
+
+### حدود Multi-Vertical غير المنفذة عند هذا baseline
+
+قرار المنتج متعدد القطاعات معتمد، لكن قدرات التصميم التالية **ليست Implemented** في Product Host عند `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`:
+- لا يوجد `CommerceVertical` أو `StoreVerticalProfile`؛ `StoreType` ما زال `Physical/OnlineOnly`.
+- لا يوجد Attribute Template/typed attribute engine؛ `ProductSpecification` ما زال Group/Name/Value نصياً.
+- `Product.CategoryId` تصنيف أساسي واحد مطلوب؛ لا يوجد Product-to-many-categories mapping.
+- `ProductOption` لا يملك جدول قيم مسموحة منفصلاً؛ `ProductVariantOptionValue` يحتفظ بالقيمة كنص.
+- لا توجد صور مرتبطة بالـ Variant أو swatches.
+- لا يوجد Variant-level CompareAtPrice مستقل؛ فالسعر المرجعي الحالي على Product.
+- لا يوجد InventoryLocation/InventoryLevel لتعدد المواقع.
+
+هذه عناصر تصميم مستهدف موثقة في PR #110، وليست قدرات حالية أو متطلبات تشغيلية منجزة. لا تُغيّر حالة أي بند إلى Implemented حتى يظهر التنفيذ في endpoint/service/persistence والاختبارات.
