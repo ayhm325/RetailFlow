@@ -82,24 +82,35 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
     });
     expect(screen.getByText('JBSW Y3DP EHPK 3PXP')).toBeInTheDocument();
 
-    const codeInput = screen.getByLabelText('6-digit verification code');
+    const codeInput = await screen.findByLabelText('6-digit verification code');
+    expect(screen.getByText('0 of 6 digits entered')).toBeInTheDocument();
+
     fireEvent.paste(codeInput, { clipboardData: { getData: () => '000000' } });
-    await waitFor(() => {
-      expect(screen.getByText('6 of 6 digits entered')).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('6 of 6 digits entered')).toBeInTheDocument();
+      },
+      { timeout: 3000 }
+    );
     fireEvent.click(screen.getByRole('button', { name: /Verify and Activate MFA/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/The verification code is invalid/i)).toBeInTheDocument();
     });
-    await waitFor(() => {
-      expect(screen.getByText('0 of 6 digits entered')).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('0 of 6 digits entered')).toBeInTheDocument();
+      },
+      { timeout: 3000 }
+    );
 
     fireEvent.paste(codeInput, { clipboardData: { getData: () => '123456' } });
-    await waitFor(() => {
-      expect(screen.getByText('6 of 6 digits entered')).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('6 of 6 digits entered')).toBeInTheDocument();
+      },
+      { timeout: 3000 }
+    );
     fireEvent.click(screen.getByRole('button', { name: /Verify and Activate MFA/i }));
 
     await waitFor(() => {

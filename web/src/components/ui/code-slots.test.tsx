@@ -171,4 +171,36 @@ describe('CodeSlots paste & error-drain behavior', () => {
 
     expect(screen.getByTestId('controlled-value').textContent).toBe('42');
   });
+
+  it('Scenario E: pastes a full multi-digit code from slot 0 even when a later slot is active', () => {
+    const onValueChange = vi.fn();
+    const onComplete = vi.fn();
+    render(
+      <ControlledCodeSlots
+        initialValue=""
+        onValueChange={onValueChange}
+        onComplete={onComplete}
+      />
+    );
+
+    const input = screen.getByLabelText('6-digit verification code') as HTMLInputElement;
+    // Move focus/active slot forward to index 2 by entering two digits.
+    fireEvent.keyDown(input, { key: '1' });
+    fireEvent.keyDown(input, { key: '2' });
+    expect(screen.getByTestId('controlled-value').textContent).toBe('12');
+
+    onValueChange.mockClear();
+    onComplete.mockClear();
+
+    fireEvent.paste(input, {
+      clipboardData: {
+        getData: () => '654321',
+      },
+    });
+
+    expect(onValueChange).toHaveBeenCalledWith('654321');
+    expect(onComplete).toHaveBeenCalledWith('654321');
+    expect(screen.getByTestId('controlled-value').textContent).toBe('654321');
+    expect(screen.getByText('6 of 6 digits entered')).toBeInTheDocument();
+  });
 });
