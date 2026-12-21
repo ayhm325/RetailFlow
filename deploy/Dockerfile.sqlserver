@@ -1,0 +1,38 @@
+# RetailFlow SQL Server 2022 runtime image.
+# Keep the Microsoft CU28 + GDR engine pinned by immutable registry digest.
+# Update affected Ubuntu runtime packages and remove unused optional Machine Learning Extensibility.
+FROM mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+
+LABEL org.opencontainers.image.title="RetailFlow SQL Server 2022"
+LABEL org.opencontainers.image.source="https://github.com/ayhm325/RetailFlow"
+
+USER root
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin locales; \
+    if dpkg-query -W -f='${db:Status-Status}' mssql-server-extensibility 2>/dev/null | grep -qx installed; then \
+      apt-get purge -y mssql-server-extensibility; \
+    fi; \
+    if dpkg-query -W -f='${db:Status-Status}' libc6-dbg 2>/dev/null | grep -qx installed; then \
+      apt-get purge -y libc6-dbg; \
+    fi; \
+    libc_version="$(dpkg-query -W -f='${Version}' libc6)"; \
+    dpkg --compare-versions "$libc_version" ge "2.35-0ubuntu3.19"; \
+    if dpkg-query -W -f='${db:Status-Status}' mssql-server-extensibility 2>/dev/null | grep -qx installed; then \
+      echo "mssql-server-extensibility must not remain installed." >&2; exit 1; \
+    fi; \
+    # The Microsoft SQL Server engine layer carries these optional Launchpad
+    # executables even when dpkg has no separate extensibility package record.
+    # RetailFlow never enables external Python/R scripts, so remove only this optional
+    # execution surface; keep the SQL Server engine, tools, and system libraries.
+    rm -rf /opt/mssql-extensibility; \
+    rm -f /opt/mssql/bin/launchpadd /opt/mssql/bin/setnetbr; \
+    for binary in /opt/mssql-extensibility/bin/launchpad /opt/mssql/bin/launchpadd /opt/mssql/bin/setnetbr; do \
+      if [ -e "$binary" ]; then \
+        echo "Optional SQL Extensibility binary remains in derived image: $binary" >&2; exit 1; \
+      fi; \
+    done; \
+    rm -rf /var/lib/apt/lists/*
+
+USER mssql

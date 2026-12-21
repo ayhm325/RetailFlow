@@ -11,7 +11,7 @@ CI evidence: [RetailFlow CI #815](https://github.com/ayhm325/RetailFlow/actions/
 
 **Operational caveats:**
 - SQL Server and the backup sidecar currently mount the same `sql-backups` volume. A compromised writer with access to that volume could alter metadata; parsing/path validation does not cryptographically authenticate the manifest.
-- `BACKUP_LOG_RETENTION_DAYS` is present in Compose/.env but the retention script currently uses `BACKUP_RETENTION_DAYS`. Do not change retention windows until RPO/RTO and recovery-chain requirements are approved.
+- `BACKUP_LOG_RETENTION_DAYS` is enforced by `scripts/ops/retention-sql.sh` (defaulting to `BACKUP_RETENTION_DAYS` when unset). Do not change retention windows until RPO/RTO and recovery-chain requirements are approved.
 - SQL Server 2022 Linux TLS server-certificate configuration and CA trust must be completed for the API and backup sidecar. Do not enable `TrustServerCertificate=True` as a workaround.
 - The SQL backup encryption certificate/Database Master Key and secure private-key recovery must be provisioned before relying on `REQUIRE_BACKUP_ENCRYPTION=true`.
 
@@ -49,7 +49,7 @@ See [SEC-BACKUP-01 implementation record](../06-security/SEC-BACKUP-01-Implement
 - [ ] التحقق من `/health/live` و`/health/ready` و`/health/ready/details` من deployment environment (التأكد من عدم وجود pending migrations في `database` check ومن صحة `email_outbox`).
 - [ ] تنفيذ smoke tests: login, store resolution, catalog, checkout test data, logout.
 - [ ] رصد error rate وDB latency وRedis availability وsession behavior.
-- [ ] توثيق rollback procedure والـ DB compatibility.
+- [ ] توثيق rollback procedure والـ DB compatibility — راجع [`deploy/README.md` §4 Rollback Procedure](../../deploy/README.md#4-rollback-procedure-p3-07).
 
 ## 4. مبدأ النشر وEF Core Migrations
 
@@ -57,4 +57,4 @@ See [SEC-BACKUP-01 implementation record](../06-security/SEC-BACKUP-01-Implement
 
 ## 5. Forwarded Headers
 
-الكود يضع `UseForwardedHeaders()` في أول pipeline ويذكر إعداد App Service Linux (`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`). لا تفعّل forwarded headers اعتماداً على أي مصدر غير موثوق؛ يجب تقييد `ForwardedHeaders:KnownProxies` / `KnownNetworks` والتأكد أن التطبيق غير مكشوف مباشرة لمسار يسمح بانتحال `X-Forwarded-*`.
+الكود يضع `UseForwardedHeaders()` في أول pipeline، ويرفض `FORWARDEDHEADERS_ENABLED` و`ASPNETCORE_FORWARDEDHEADERS_ENABLED` خارج `Development`. يجب تفعيل `ForwardedHeaders:Enabled=true` حصرياً مع قائمة صريحة من `ForwardedHeaders:KnownProxies` أو `ForwardedHeaders:KnownNetworks` (مثلاً IP حاوية Nginx الثابت `172.28.0.10` في `deploy/docker-compose.prod.yml`) والتأكد أن التطبيق غير مكشوف مباشرة لمسار يسمح بانتحال `X-Forwarded-*`. راجع [Production-HTTPS-Deployment-Guide.md](./Production-HTTPS-Deployment-Guide.md).

@@ -225,6 +225,48 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
     }
 
     [Fact]
+    public async Task ProductionHost_WhenHttpsRedirectionDisabledForReverseProxy_ServesHttpHealthLiveWithoutRedirect()
+    {
+        await using var factory = CreateProductionFactory(
+            ProductionHost,
+            new Dictionary<string, string?>
+            {
+                ["HttpsRedirection:Enabled"] = "false",
+                ["ForwardedHeaders:Enabled"] = "true",
+                ["ForwardedHeaders:KnownProxies:0"] = "172.28.0.10"
+            });
+
+        using var client = factory.CreateClient(
+            new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri($"http://{ProductionHost}"),
+                AllowAutoRedirect = false
+            });
+
+        using var response = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public void ProductionHost_RejectsInvalidForwardedHeadersProxyEntry()
+    {
+        using var factory = CreateProductionFactory(
+            ProductionHost,
+            new Dictionary<string, string?>
+            {
+                ["ForwardedHeaders:Enabled"] = "true",
+                ["ForwardedHeaders:KnownProxies:0"] = "not-an-ip"
+            });
+
+        var exception = Assert.Throws<OptionsValidationException>(() =>
+        {
+            using var _ = factory.CreateClient();
+        });
+
+        Assert.Contains("invalid IP", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task ProductionHost_ReturnsProblemDetailsWithoutStackTrace_OnUnhandledException()
     {
         await using var factory = new WebApplicationFactory<Program>()
@@ -546,6 +588,35 @@ public sealed class ProductHostIntegrationTests : IClassFixture<CatalogSqlTestFi
             Assert.True(match2.Success);
             Assert.Contains($"'nonce-{match2.Groups[1].Value}'", csp2, StringComparison.Ordinal);
             Assert.NotEqual(match1.Groups[1].Value, match2.Groups[1].Value);
+        }
+        finally
+        {
+            DeleteTempDirectory(tempWebRoot);
+        }
+    }
+
+    [Fact]
+    public async Task HashedAssets_EmitImmutableCacheControl_WhileIndexRemainsNoStore()
+    {
+        var tempWebRoot = CreateTempWebRoot(withIndexHtml: true, withStaticAsset: false);
+        var assetsDir = Path.Combine(tempWebRoot, "assets");
+        Directory.CreateDirectory(assetsDir);
+        File.WriteAllText(Path.Combine(assetsDir, "index-abc12345.js"), "console.log('hashed-asset');");
+
+        try
+        {
+            await using var factory = CreateDevelopmentFactory(tempWebRoot);
+            using var client = CreateHttpsClient(factory, "localhost");
+
+            using var assetResp = await client.GetAsync("/assets/index-abc12345.js");
+            Assert.Equal(HttpStatusCode.OK, assetResp.StatusCode);
+            Assert.Equal("public, max-age=31536000, immutable", assetResp.Headers.CacheControl?.ToString());
+
+            using var indexReq = new HttpRequestMessage(HttpMethod.Get, "/");
+            indexReq.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/html"));
+            using var indexResp = await client.SendAsync(indexReq);
+            Assert.Equal(HttpStatusCode.OK, indexResp.StatusCode);
+            Assert.Equal("no-store", indexResp.Headers.CacheControl?.ToString());
         }
         finally
         {

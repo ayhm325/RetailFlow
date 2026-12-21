@@ -484,8 +484,12 @@ public static class ProductHostExtensions
             app.UseHsts();
         }
 
-        // 4. HTTPS Redirection.
-        app.UseHttpsRedirection();
+        // 4. HTTPS Redirection (defaults to enabled; may be disabled only when an upstream
+        //    reverse proxy such as Nginx terminates TLS and owns HTTP->HTTPS redirection).
+        if (app.Configuration.GetValue("HttpsRedirection:Enabled", true))
+        {
+            app.UseHttpsRedirection();
+        }
 
         // 5. Security Response Headers (OWASP A05 / ASVS V14.4).
         app.Use(async (context, next) =>
@@ -608,7 +612,18 @@ public static class ProductHostExtensions
             await next();
         });
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = static ctx =>
+            {
+                // Vite emits content-hashed filenames under /assets/*; cache aggressively and safely.
+                // index.html is served via ServeSpaIndexHtmlAsync with Cache-Control: no-store.
+                if (ctx.Context.Request.Path.StartsWithSegments("/assets", StringComparison.OrdinalIgnoreCase))
+                {
+                    ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                }
+            },
+        });
 
         return app;
     }

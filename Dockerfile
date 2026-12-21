@@ -1,5 +1,5 @@
 # Stage 1: Build React SPA assets
-FROM node:22-alpine AS web-build
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web-build
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --ignore-scripts
@@ -7,7 +7,7 @@ COPY web/ ./
 RUN npm run build
 
 # Stage 2: Restore and publish .NET 10 Product Host
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS dotnet-build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4aef3ecfd86150ab7543ba9074555dc2e AS dotnet-build
 WORKDIR /src
 COPY global.json RetailFlow.slnx ./
 COPY src/RetailFlow.Domain/RetailFlow.Domain.csproj src/RetailFlow.Domain/
@@ -28,7 +28,7 @@ RUN dotnet publish src/RetailFlow.Api/RetailFlow.Api.csproj \
     /p:UseAppHost=false
 
 # Stage 3: Minimal non-root runtime image
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS final
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*

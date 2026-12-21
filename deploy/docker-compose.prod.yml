@@ -1,9 +1,70 @@
 services:
+  nginx:
+    image: retailflow-nginx:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.nginx
+    restart: unless-stopped
+    # Intentionally NO depends_on retailflow-api: Nginx must start in bootstrap or HTTPS mode
+    # and serve ACME HTTP-01 challenges even when the API, SQL Server, or Redis are unavailable.
+    environment:
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME (e.g. your-subdomain.duckdns.org)}
+      NGINX_CERT_CHECK_INTERVAL_SECONDS: ${NGINX_CERT_CHECK_INTERVAL_SECONDS:-3600}
+    entrypoint: ["/bin/sh", "/etc/nginx/docker-entrypoint-wrapper.sh"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/docker-entrypoint-wrapper.sh:/etc/nginx/docker-entrypoint-wrapper.sh:ro
+      - certbot-certs:/etc/letsencrypt:ro
+      - certbot-webroot:/var/www/certbot:ro
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    healthcheck:
+      test: ["CMD-SHELL", "nginx -t >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      edge-net:
+        ipv4_address: 172.28.0.10
+
+  certbot:
+    image: retailflow-certbot:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.certbot
+    restart: unless-stopped
+    environment:
+      CERTBOT_RENEW_INTERVAL_SECONDS: ${CERTBOT_RENEW_INTERVAL_SECONDS:-43200}
+    entrypoint: ["/bin/sh", "/scripts/ops/certbot-renew-loop.sh"]
+    volumes:
+      - ../scripts/ops/certbot-renew-loop.sh:/scripts/ops/certbot-renew-loop.sh:ro
+      - certbot-certs:/etc/letsencrypt
+      - certbot-webroot:/var/www/certbot
+      - certbot-status:/var/lib/letsencrypt/status
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge-net
+
   retailflow-api:
     build:
       context: ..
       dockerfile: Dockerfile
-    image: retailflow-api:prod
+    image: retailflow-api:${IMAGE_TAG:-prod}
     restart: unless-stopped
     depends_on:
       sqlserver:
@@ -12,12 +73,14 @@ services:
         condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ASPNETCORE_URLS: https://+:8443
-      AllowedHosts: ${RETAILFLOW_ALLOWED_HOSTS}
+      ASPNETCORE_URLS: http://+:8080
+      HttpsRedirection__Enabled: "false"
+      ForwardedHeaders__Enabled: "true"
+      ForwardedHeaders__ForwardLimit: "1"
+      ForwardedHeaders__KnownProxies__0: 172.28.0.10
+      AllowedHosts: ${RETAILFLOW_ALLOWED_HOSTS:?Set RETAILFLOW_ALLOWED_HOSTS to match PUBLIC_HOSTNAME}
       RETAILFLOW_CONNECTION: Server=sqlserver,1433;Database=RetailFlowProduct;User Id=${SQL_RUNTIME_USER:-retailflow_app};Password=${SQL_RUNTIME_PASSWORD};Encrypt=True;TrustServerCertificate=False
       ConnectionStrings__RetailFlow: Server=sqlserver,1433;Database=RetailFlowProduct;User Id=${SQL_RUNTIME_USER:-retailflow_app};Password=${SQL_RUNTIME_PASSWORD};Encrypt=True;TrustServerCertificate=False
-      ASPNETCORE_Kestrel__Certificates__Default__Path: /certs/tls.pfx
-      ASPNETCORE_Kestrel__Certificates__Default__Password: ${TLS_CERT_PASSWORD}
       DataProtection__CertificatePath: /certs/dataprotection.pfx
       DataProtection__CertificatePassword: ${DP_CERT_PASSWORD}
       RateLimiting__UseRedis: "true"
@@ -32,25 +95,40 @@ services:
       EmailCooldown__FingerprintKeyBase64: ${EMAIL_COOLDOWN_KEY_BASE64}
       Observability__OtlpEndpoint: http://otel-collector:4317
       Observability__AllowInsecureCollector: "true"
-    ports:
-      - "443:8443"
+      # Combined CA bundle (system public roots + private SQL CA) so both SQL Server TLS
+      # and outbound HTTPS integrations (Brevo, Redis, SIEM) validate strictly.
+      SSL_CERT_FILE: /etc/ssl/certs/retailflow-ca-bundle.crt
+    expose:
+      - "8080"
     volumes:
-      - ./certs:/certs:ro
+      # Mount only the application Data Protection certificate. Never expose the
+      # SQL Server private key directory (deploy/certs/sql/server) to the API container.
+      - ./certs/dataprotection.pfx:/certs/dataprotection.pfx:ro
+      # Public CA material only; used to validate SQL Server TLS and outbound HTTPS.
+      - ./certs/sql/ca/ca-bundle.crt:/etc/ssl/certs/retailflow-ca-bundle.crt:ro
     read_only: true
     tmpfs:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
-      test: ["CMD-SHELL", "curl -fk https://localhost:8443/health/live || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/live >/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
     networks:
-      - retailflow-net
+      edge-net:
+        ipv4_address: 172.28.0.20
+      retailflow-net: {}
 
   sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: retailflow-sqlserver:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.sqlserver
+    platform: linux/amd64
     restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
@@ -59,8 +137,11 @@ services:
     volumes:
       - sql-data:/var/opt/mssql
       - sql-backups:/var/opt/mssql/backup
+      - ./sql/mssql.conf:/var/opt/mssql/mssql.conf:ro
+      # Server cert (mssql.pem), private key (mssql.key), and public ca.crt only (never ca.key).
+      - ./certs/sql/server:/var/opt/mssql/sslcert:ro
     healthcheck:
-      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -No -Q \"SELECT 1\" || exit 1"]
+      test: ["CMD-SHELL", "SSL_CERT_FILE=/var/opt/mssql/sslcert/ca.crt SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -Nm -Q \"SELECT 1\" || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -68,7 +149,11 @@ services:
       - retailflow-net
 
   sql-backup:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: retailflow-sqlserver:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.sqlserver
+    platform: linux/amd64
     restart: unless-stopped
     depends_on:
       sqlserver:
@@ -91,14 +176,22 @@ services:
       REQUIRE_BACKUP_ENCRYPTION: ${REQUIRE_BACKUP_ENCRYPTION:-true}
       BACKUP_OFFSITE_COMMAND: ${BACKUP_OFFSITE_COMMAND:-}
       REQUIRE_OFFSITE_BACKUP: ${REQUIRE_OFFSITE_BACKUP:-true}
+      # Combined CA bundle (system public roots + private SQL CA) for sqlcmd -Nm and off-site HTTPS.
+      SSL_CERT_FILE: /etc/ssl/certs/retailflow-ca-bundle.crt
     volumes:
       - ../scripts/ops:/scripts/ops:ro
       - sql-backups:/var/opt/mssql/backup
+      # Mount ONLY the combined public CA bundle, never SQL Server's private key (mssql.key).
+      - ./certs/sql/ca/ca-bundle.crt:/etc/ssl/certs/retailflow-ca-bundle.crt:ro
     networks:
       - retailflow-net
+      - edge-net
 
   backup-metrics-exporter:
-    image: prom/node-exporter:v1.9.1
+    image: retailflow-node-exporter:${IMAGE_TAG:-prod}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.node-exporter
     restart: unless-stopped
     depends_on:
       sql-backup:
@@ -116,7 +209,7 @@ services:
       - retailflow-net
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.122.1
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     restart: unless-stopped
     command: ["--config=/etc/otelcol/config.yaml"]
     environment:
@@ -126,11 +219,21 @@ services:
       - ./otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
     networks:
       - retailflow-net
+      - edge-net
 
 volumes:
   sql-data:
   sql-backups:
+  certbot-certs:
+  certbot-webroot:
+  certbot-status:
 
 networks:
+  edge-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
   retailflow-net:
     driver: bridge
+    internal: true
