@@ -388,11 +388,11 @@ public sealed class EmailOutboxProcessor
             if (completedRows == 1)
             {
                 _logger.LogInformation(
-                    "Audit: EmailOutboxDelivered MessageId={MessageId} Purpose={Purpose} UserId={UserId} Attempt={Attempt}",
+                    "Audit: EmailOutboxDelivered MessageId={MessageId} Purpose={Purpose} Attempt={Attempt}",
                     message.Id,
                     message.Purpose,
-                    message.UserId,
-                    message.AttemptCount);
+                    message.AttemptCount
+                );
             }
             else
             {
@@ -425,12 +425,12 @@ public sealed class EmailOutboxProcessor
                             1,
                             new KeyValuePair<string, object?>("reason_class", isPermanent ? "permanent" : "attempt_limit"));
                         _logger.LogWarning(
-                            "Audit: EmailOutboxDeadLettered MessageId={MessageId} Purpose={Purpose} UserId={UserId} Attempt={Attempt} FailureCode={FailureCode}",
+                            "Audit: EmailOutboxDeadLettered MessageId={MessageId} Purpose={Purpose} Attempt={Attempt} FailureCode={FailureCode}",
                             message.Id,
                             message.Purpose,
-                            message.UserId,
                             message.AttemptCount,
-                            failureCode);
+                            failureCode
+                        );
                     }
                     else
                     {
@@ -449,13 +449,13 @@ public sealed class EmailOutboxProcessor
                     if (retryRows == 1)
                     {
                         _logger.LogWarning(
-                            "Audit: EmailOutboxRetryScheduled MessageId={MessageId} Purpose={Purpose} UserId={UserId} Attempt={Attempt} FailureCode={FailureCode} DelaySeconds={DelaySeconds}",
+                            "Audit: EmailOutboxRetryScheduled MessageId={MessageId} Purpose={Purpose} Attempt={Attempt} FailureCode={FailureCode} DelaySeconds={DelaySeconds}",
                             message.Id,
                             message.Purpose,
-                            message.UserId,
                             message.AttemptCount,
                             failureCode,
-                            delaySeconds);
+                            delaySeconds
+                        );
                     }
                     else
                     {
@@ -493,11 +493,11 @@ public sealed class EmailOutboxProcessor
         if (rows == 1)
         {
             _logger.LogInformation(
-                "Audit: EmailOutboxCancelled MessageId={MessageId} Purpose={Purpose} UserId={UserId} ReasonCode={ReasonCode}",
+                "Audit: EmailOutboxCancelled MessageId={MessageId} Purpose={Purpose} ReasonCode={ReasonCode}",
                 message.Id,
                 message.Purpose,
-                message.UserId,
-                reasonCode);
+                reasonCode
+            );
         }
         else
         {
