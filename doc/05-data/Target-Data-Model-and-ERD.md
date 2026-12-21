@@ -219,6 +219,8 @@ A variant owns or references its inventory identity, option values, specific att
 
 For promotions that must target a color across several sizes, introduce a separate Promotion capability with explicit target links (Product, ProductVariant, Category, or ProductOptionValue). A ProductOptionValue target allows a campaign to apply to every valid variant selecting that color without duplicating a promotion row on every size. Keep compare-at/reference price distinct from campaign rules; checkout must resolve the final price once and snapshot the applied promotion and amount on the order line.
 
+A 32-byte CombinationFingerprint is calculated from sorted stable ProductOptionValue identifiers and is unique per StoreId + ProductId. If two different canonical option sets ever produce the same hash, compare the underlying identifiers and surface a collision; never treat a hash conflict as proof that the variants are identical. The legacy text CombinationKey remains during backfill and rollback compatibility.
+
 ### 5.4 ProductVariantOptionValue
 
 A relational link between ProductVariant and ProductOptionValue, including StoreId, ProductId, VariantId, ProductOptionId, and ProductOptionValueId. Composite FKs validate that the Variant, Option, and OptionValue all belong to the same Store/Product. A unique index on (StoreId, VariantId, ProductOptionId) prevents duplicate selections for one option. Domain/application validation must ensure every required option has exactly one selected value within the same transaction.
@@ -299,7 +301,7 @@ This is a later-stage extension, not an instruction to replace the current Inven
 
 ### 9.1 StoreVerticalProfile
 
-A one-to-one configuration containing PrimaryVerticalId, template defaults, and the versioned vertical configuration. Vertical-specific configuration must be schema-validated.
+A one-to-one configuration containing StoreId, PrimaryVerticalId, SelectionStatus (Selected/NeedsSelection), template defaults, and configuration version. Existing stores receive a neutral General Retail profile marked NeedsSelection; never infer a vertical from Store name, slug, or sample catalog. New-store onboarding must receive an explicit selection. Configuration must be schema-validated.
 
 ### 9.2 StoreTheme
 
@@ -322,9 +324,9 @@ Do not permit arbitrary merchant-supplied JavaScript or unrestricted HTML/CSS as
 | Store / StoreSettings | Preserve; add StoreVerticalProfile and later theme/domain associations | Extend |
 | Category | Preserve store-owned rows; add optional taxonomy mapping | Extend |
 | Product | Preserve as parent listing/simple sellable product | Preserve |
-| ProductSpecification | Keep readable as legacy data; map known fields into typed AttributeDefinition values gradually | Parallel migration |
-| ProductOption | Preserve and link to reusable AttributeDefinition | Extend |
-| ProductVariant | Preserve IDs and combinations; add CompareAtPrice and identifier/media/typed-attribute links | Extend |
+| ProductSpecification | Keep readable as legacy data; map known fields into StoreAttributeDefinition values gradually | Parallel migration |
+| ProductOption | Preserve; link to StoreAttributeDefinition of Enumeration type | Extend |
+| ProductVariant | Preserve IDs and combinations; add stable CombinationFingerprint, CompareAtPriceMode/Override, identifier/media/typed-attribute links | Extend |
 | ProductVariantOptionValue | Backfill ProductOptionValue rows and link them; preserve old text for audit/recovery during transition | Extend |
 | ProductImage | Preserve URLs and create MediaAsset/ProductMedia associations | Additive migration |
 | InventoryItem | Preserve current single-balance semantics until InventoryLocation/InventoryLevel is ready | Later split |
@@ -335,12 +337,12 @@ Do not permit arbitrary merchant-supplied JavaScript or unrestricted HTML/CSS as
 
 The final physical model must define, at minimum:
 
-1. Store-scoped unique codes for merchant-owned categories, attributes, products, options, and SKUs.
+1. Store-scoped unique codes for merchant-owned categories, StoreAttributeDefinitions, allowed values, options, and SKUs.
 2. Composite foreign keys containing StoreId for every relationship between store-owned entities.
 3. Unique product/variant option combinations per StoreId + ProductId.
 4. One selected ProductOptionValue per ProductOption for each variant.
-5. Exactly one typed value representation appropriate to AttributeDefinition.DataType.
-6. Valid value ownership: a Product/Variant may only reference an attribute definition visible to its Store.
+5. A composite FK from attribute value (StoreId, DefinitionId, DataType) to StoreAttributeDefinition (StoreId, Id, DataType), plus a CHECK constraint that allows exactly the typed value columns required for that DataType.
+6. Product/Variant attribute values may only reference a StoreAttributeDefinition and AttributeAllowedValue belonging to the same Store.
 7. Valid inventory identity: simple Product OR ProductVariant, never both.
 8. Unique InventoryLevel per InventoryItem + InventoryLocation.
 9. Unique domain mapping for active Store domains.
@@ -355,20 +357,23 @@ Do not add a database-level foreign key to a global table unless its ownership a
 - Record row counts and tenant ownership distributions for affected tables.
 - No destructive DDL.
 
-**M1 — Vertical and taxonomy foundation**
-- Add CommerceVertical, capability catalog, taxonomy definitions, and StoreVerticalProfile.
-- Seed platform templates idempotently.
-- Do not rename or replace existing Categories.
+**M1 — Vertical foundation**
+- Add CommerceVertical, CapabilityDefinition, VerticalCapability, StoreVerticalProfile, and StoreCapabilityOverride.
+- Seed a neutral General Retail vertical. Existing stores receive a profile marked NeedsSelection; no classification by Store name/slug.
+- New-store provisioning must require an explicit vertical or use the neutral fallback.
+- Do not rename or replace existing Categories. Add taxonomy mapping only after the taxonomy vocabulary and ownership rules are approved.
 
 **M2 — Attribute foundation**
-- Add AttributeDefinition, AttributeAllowedValue, CategoryAttributeRule, ProductAttributeValue, and VariantAttributeValue.
+- Add PlatformAttributeTemplate, PlatformAttributeTemplateValue, VerticalAttributeTemplate, TaxonomyAttributeTemplateRule, StoreAttributeDefinition, AttributeAllowedValue, StoreCategoryAttributeRule, ProductAttributeValue, and VariantAttributeValue.
+- Add UnitOfMeasure only if Measurement is enabled in the first vertical release.
 - Keep ProductSpecification as the legacy source until individual values are mapped and validated.
 
 **M3 — Option/variant enrichment**
-- Add ProductOption.AttributeDefinitionId and ProductOptionValue.
-- Backfill existing text values from ProductVariantOptionValue into ProductOptionValue; map each existing variant to the new referenced value.
-- Add ProductVariant.CompareAtPrice and approved identifiers/media links.
-- Do not synthesize default variants.
+- Add ProductOption.AttributeDefinitionId and ProductOptionValue, with the AttributeDefinition restricted to Enumeration.
+- Add ProductVariantOptionValue.ProductOptionValueId and CombinationFingerprint.
+- Backfill existing text values from ProductVariantOptionValue into ProductOptionValue; any ambiguous/unmatched value blocks cutover and is reported.
+- Add ProductVariant.CompareAtPriceMode and CompareAtPriceOverride with tested price-resolution rules.
+- Preserve CombinationKey and old text values during transition; do not synthesize default variants.
 
 **M4 — Media association**
 - Add MediaAsset, ProductMedia, and ProductVariantMedia.
