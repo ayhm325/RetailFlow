@@ -74,8 +74,6 @@ export function MerchantSettingsSection({
   // Branding state
   const [name, setName] = useState(store?.storeName ?? '');
   const [logoUrl, setLogoUrl] = useState(store?.logoUrl ?? '');
-  const [logoFailed, setLogoFailed] = useState(false);
-  const safeLogoUrl = getSafeImageUrl(logoUrl);
   const [contactEmail, setContactEmail] = useState(store?.contactEmail ?? '');
   const [contactPhone, setContactPhone] = useState(store?.contactPhone ?? '');
   const [brandingValidation, setBrandingValidation] = useState<string | null>(null);
@@ -674,16 +672,7 @@ export function MerchantSettingsSection({
               )}
               <div className="flex items-center gap-4">
                 <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-muted/40">
-                  {safeLogoUrl && !logoFailed ? (
-                    <img
-                      src={safeLogoUrl}
-                      alt={name.trim() || slug}
-                      onError={() => setLogoFailed(true)}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <Store className="size-5 text-muted-foreground" aria-hidden="true" />
-                  )}
+                  <Store className="size-5 text-muted-foreground" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <Label htmlFor="settingsLogoUrl">{isAr ? 'رابط الشعار (URL)' : 'Logo URL'}</Label>
@@ -691,19 +680,14 @@ export function MerchantSettingsSection({
                     id="settingsLogoUrl"
                     dir="ltr"
                     value={logoUrl}
-                    onChange={e => {
-                      setLogoUrl(e.target.value);
-                      setLogoFailed(false);
-                    }}
+                    onChange={e => setLogoUrl(e.target.value)}
                     placeholder="https://cdn.example.com/logo.png"
                   />
                 </div>
               </div>
-              {logoFailed && safeLogoUrl && (
-                <p className="text-xs text-destructive">
-                  {isAr ? 'تعذر تحميل معاينة الشعار من هذا الرابط.' : 'Could not load logo preview from this URL.'}
-                </p>
-              )}
+              <p className="text-xs text-muted-foreground">
+                {isAr ? 'تظهر صورة الشعار في المتجر العام بعد الحفظ.' : 'The logo is displayed on the public storefront after saving.'}
+              </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">
