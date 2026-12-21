@@ -136,7 +136,12 @@ describe('apiRequest transport contract', () => {
     const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_, reject) => {
         const signal = init?.signal;
-        signal?.addEventListener('abort', () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError')), { once: true });
+        const rejectAborted = () => reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+        if (signal?.aborted) {
+          rejectAborted();
+        } else {
+          signal?.addEventListener('abort', rejectAborted, { once: true });
+        }
       })
     );
     vi.stubGlobal('fetch', fetchMock);
