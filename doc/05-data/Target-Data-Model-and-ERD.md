@@ -38,6 +38,7 @@ erDiagram
 
     ATTRIBUTE_DEFINITION ||--o{ ATTRIBUTE_ALLOWED_VALUE : offers
     COMMERCE_TAXONOMY_CATEGORY ||--o{ CATEGORY_ATTRIBUTE_RULE : recommends
+    CATEGORY o|--o{ CATEGORY_ATTRIBUTE_RULE : store_override
     ATTRIBUTE_DEFINITION ||--o{ CATEGORY_ATTRIBUTE_RULE : assigned_to
 
     CATEGORY ||--o{ PRODUCT : classifies
@@ -63,7 +64,7 @@ erDiagram
 
     STORE ||--o{ INVENTORY_LOCATION : operates
     PRODUCT ||--o{ INVENTORY_ITEM : sellable_identity
-    PRODUCT_VARIANT o|--o{ INVENTORY_ITEM : variant_identity
+    PRODUCT_VARIANT ||--o| INVENTORY_ITEM : variant_identity
     INVENTORY_ITEM ||--o{ INVENTORY_LEVEL : balances
     INVENTORY_LOCATION ||--o{ INVENTORY_LEVEL : holds
 
@@ -210,6 +211,8 @@ A concrete valid, purchasable combination. Proposed fields:
 
 A variant owns or references its inventory identity, option values, specific attributes, and media links. A displayed discount percentage is derived from the applicable prices; do not store a percentage as the source of truth.
 
+For promotions that must target a color across several sizes, introduce a separate Promotion capability with explicit target links (Product, ProductVariant, Category, or ProductOptionValue). A ProductOptionValue target allows a campaign to apply to every valid variant selecting that color without duplicating a promotion row on every size. Keep compare-at/reference price distinct from campaign rules; checkout must resolve the final price once and snapshot the applied promotion and amount on the order line.
+
 ### 5.4 ProductVariantOptionValue
 
 A relational link between ProductVariant and ProductOptionValue. The variant must contain exactly one value for every required ProductOption, and no value from a different product/store.
@@ -224,7 +227,23 @@ Keep the existing Optional Variant Model:
 
 A separate ProductGroup/ProductGroupMember can group distinct Products/models into one storefront presentation when the models are related but are not true variants of the same product. ProductGroup is not a ProductVariant and is not a merchandising Collection.
 
-## 6. Media model
+## 6. Promotion targeting (separate from base Variant pricing)
+
+Variant price and compare-at price cover a stable per-variant price/reference pair. They are not a complete campaign engine.
+
+A future Promotion module should support:
+- Promotion: StoreId, name, type, value, active window, priority, stacking policy, and lifecycle state.
+- PromotionProductTarget: link to a Product.
+- PromotionVariantTarget: link to a ProductVariant.
+- PromotionCategoryTarget: link to a Category.
+- PromotionOptionValueTarget: link to a ProductOptionValue (for example, one Color value across all sizes).
+- PromotionRedemption: auditable application/redemption record where required.
+
+Use separate target tables with real foreign keys rather than one polymorphic TargetId column without referential integrity. Rules may include customer/quantity/order conditions, but should be added only when the product requirements justify them.
+
+For display and checkout, define one deterministic price-resolution pipeline: base product price -> variant override -> applicable price-list/context (if enabled) -> eligible promotions -> tax/fees. Snapshot the resolved unit price and applied discount/promotion data on OrderItem. The percentage displayed in the storefront is derived, not stored as the source of truth.
+
+## 7. Media model
 
 ### 6.1 MediaAsset
 
@@ -247,7 +266,7 @@ One MediaAsset can be associated with the product and one or more variants witho
 
 The existing ProductImage table should be migrated additively. Preserve the original URLs and associations until the new path has been verified.
 
-## 7. Inventory model
+## 8. Inventory model
 
 The target for multi-location inventory separates the sellable inventory identity from its balances:
 
@@ -259,7 +278,7 @@ The invariant is that an InventoryItem represents exactly one sellable identity:
 
 This is a later-stage extension, not an instruction to replace the current InventoryItem implementation immediately. A migration would create a default location per Store and migrate each current stock balance to one InventoryLevel. Checkout, returns, stock counts, inventory adjustments, and reservation workers must be updated as one coordinated work package.
 
-## 8. Storefront configuration
+## 9. Storefront configuration
 
 ### 8.1 StoreVerticalProfile
 
@@ -279,7 +298,7 @@ A StorefrontPage contains route/slug, locale, publication state, and page metada
 
 Do not permit arbitrary merchant-supplied JavaScript or unrestricted HTML/CSS as the initial page builder.
 
-## 9. Existing vs target model
+## 10. Existing vs target model
 
 | Current RetailFlow entity | Target treatment | Change type |
 |---|---|---|
@@ -295,7 +314,7 @@ Do not permit arbitrary merchant-supplied JavaScript or unrestricted HTML/CSS as
 | CartItem / OrderItem | Preserve VariantId and order snapshots; expand snapshots only for agreed downstream requirements | Preserve/extend |
 | Storefront components | Replace name/slug checks with explicit StoreTheme/template resolution | Frontend refactor |
 
-## 10. Required constraints and indexes
+## 11. Required constraints and indexes
 
 The final physical model must define, at minimum:
 
@@ -312,7 +331,7 @@ The final physical model must define, at minimum:
 
 Do not add a database-level foreign key to a global table unless its ownership and delete/update lifecycle are clear.
 
-## 11. Migration sequence — expand, backfill, validate, contract
+## 12. Migration sequence — expand, backfill, validate, contract
 
 **M0 — Snapshot and safety**
 - Verify current main, migration list, SQL Server model snapshot, representative database data, and backup/restore path.
@@ -353,7 +372,7 @@ Do not add a database-level foreign key to a global table unless its ownership a
 
 At every stage, use expand-and-contract: deploy additive schema, backfill idempotently, dual-read/write only when required and explicitly designed, compare results, switch reads, retain rollback options, and remove legacy structures only after a separately approved retention window.
 
-## 12. Validation scenarios
+## 13. Validation scenarios
 
 ### Scenario A — Electronics
 
@@ -375,7 +394,7 @@ A Product can use Pet Type, Age Group, Flavor, and Package Weight attributes/opt
 
 A ProductOptionValue, MediaAsset, InventoryLevel, or Category belonging to Store A cannot be referenced by a Product or Variant belonging to Store B. Both service validation and SQL composite relationships must prevent the cross-store association.
 
-## 13. Explicit non-goals for this ERD
+## 14. Explicit non-goals for this ERD
 
 This document does not finalize:
 - subscription plans, invoices, billing, usage metering, or SaaS entitlements;
