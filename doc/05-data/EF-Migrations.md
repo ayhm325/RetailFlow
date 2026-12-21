@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — `49` Migration في `src/RetailFlow.Infrastructure/Persistence/Migrations/` (`98` ملف C# تشمل `49` migration classes و`48` `.Designer.cs` و`1` `RetailFlowDbContextModelSnapshot.cs`)  
-> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `0bab05785b023bc61ba203d3b2c6788e58c42a73`
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 ---
 
