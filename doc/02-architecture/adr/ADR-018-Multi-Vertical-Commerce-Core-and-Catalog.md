@@ -84,7 +84,7 @@ Rejected. The reference projects differ in licensing, domain assumptions, normal
 
 ## Evidence and references
 
-- Current RetailFlow baseline: `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`.
+- Current RetailFlow baseline: `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`.
 - [Commerce Reference Architecture Study](../Commerce-Reference-Architecture-Study.md).
 - [Target Data Model and ERD](../../05-data/Target-Data-Model-and-ERD.md).
 - Microsoft: [Tenancy models](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/considerations/tenancy-models).
