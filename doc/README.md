@@ -8,6 +8,8 @@
 
 > هذا التحديث المحدد النطاق مبني على الكود والوثائق في `main` عند `b99b7f96c2f09b0fa2fd86bdf20185de28d27862` مع تحقق التنفيذ على `b15fa46db6898122cc3c7f97a42ddf466245e01e`. عند التعارض، الكود هو دليل التنفيذ، والاختبارات ونتائج CI دليل السلوك المختبَر ضمن الـ commit الذي شُغّلت عليه، والمراجع الرسمية دليل للممارسة الموصى بها؛ ولا يحوّل أي منها الميزة غير الموجودة إلى ميزة منفذة.
 
+> **Canonical documentation sync — 2026-12-22:** Living reference docs ([Repository-Baseline](./00-governance/Repository-Baseline.md), [Architecture-Overview](./02-architecture/Architecture-Overview.md), [Domain-Model](./03-domain/Domain-Model.md), [Data-Dictionary](./05-data/Data-Dictionary.md), [API-Reference](./04-api/API-Reference.md), and root [README.md](../README.md)) are synced to `main` @ `69c38577618b398c94795cb7fd2389519873cbaf` (`49` migrations, `41` `DbSet<T>`), and duplicate ADR numbers (`ADR-010/011/013`) were reconciled to `ADR-015..017` in [adr/README.md](./02-architecture/adr/README.md). Dated snapshots below remain preserved as historical records.
+
 > **Security execution update — 2026-12-20:** The current security code review baseline is `main` @ `99a4c134`; the `SEC-BACKUP-01` code verification commit is `7e924ef` on `feature/security-backup-integrity-phase1`. See [the implementation record](./06-security/SEC-BACKUP-01-Implementation-Record-2026-12-20.md). The older WP-HOST-01 release metadata and other historical snapshots below are retained as historical records; they are not current repository baselines.
 
 ## كيف تستخدم الحزمة؟
