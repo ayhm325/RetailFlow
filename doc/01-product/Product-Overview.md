@@ -1,5 +1,7 @@
 # نظرة عامة على المنتج
 
+> **قرار المالك الاستراتيجي (`2026-12-22`):** **RetailFlow منصة تجارة إلكترونية متعددة القطاعات (Mini-Shopify)** تخدم **جميع أنواع التجارة** لتجار مستقلين ومعزولين (`StoreId` per tenant). **NexaCore** (متجر الإلكترونيات) هو **المستأجر التجاري الأول فقط**، وليس قيداً على هوية المنصة. أي ميزات أساسية جديدة (بما فيها نظام الألوان والمتغيرات `ADR-018`) **يجب أن تبقى عامة ومحايدة قطاعياً** (إلكترونيات، أزياء، أحذية، تجارة عامة). قالب الإلكترونيات الموصوف في [`ADR-011`](../02-architecture/adr/ADR-011-Electronics-Storefront-Template.md) هو **قالب ابتدائي فقط** وليس حصراً للقطاع.
+
 ## 1. ما هو RetailFlow حسب التنفيذ الحالي؟
 
 RetailFlow هو Product Host لإدارة متاجر متعددة (multi-store / tenant-scoped commerce) من خلال ASP.NET Core Minimal APIs. يوفر الكود الأساسي وظائف إدارة المتجر والكتالوج والمخزون، تسجيل ودخول المستخدمين، سلة العميل، Checkout، إدارة دورة الطلب، وتجهيز الطلبات بنمط Delivery أو Pickup مع تحصيل نقدي عند الاستلام/التسليم (COD).
@@ -19,7 +21,7 @@ RetailFlow هو Product Host لإدارة متاجر متعددة (multi-store /
 ## 3. الحدود الحالية والقرارات المعتمدة
 
 - **نطاق MVP التجاري (`ADR-007`):** الهدف بناء MVP تجاري قابل للإنتاج (ليس Demo)، مع قصر الدفع على `COD` في هذه المرحلة دون بناء بوابة دفع إلكتروني، مع الحفاظ على فصل محاور الدفع والطلب للتوسع مستقبلاً.
-- **الواجهة الأمامية المنفذة (`ADR-007`, `ADR-FE-001`):** تطبيق `React 19 / TypeScript / Vite` منفذ فعلياً تحت `web/` (`278` ملفاً في `web/src/` منها `64` ملف اختبار، و`7` ملفات في `web/e2e/`) ويُبنى ويُقدَّم بنمط Same-Origin داخل `wwwroot` في Product Host عبر `scripts/publish-product.ps1` و`Dockerfile`.
+- **الواجهة الأمامية المنفذة (`ADR-007`, `ADR-FE-001`):** تطبيق `React 19 / TypeScript / Vite` منفذ فعلياً تحت `web/` (`297` ملفاً في `web/src/` منها `72` ملف اختبار، و`8` ملفات في `web/e2e/`) ويُبنى ويُقدَّم بنمط Same-Origin داخل `wwwroot` في Product Host عبر `scripts/publish-product.ps1` و`Dockerfile`.
 - **البريد الإلكتروني (`ADR-008`, `ADR-009`, `ADR-010`, `ADR-011`):** تم تنفيذ `EmailOutbox` الموثوق في SQL (`EmailOutboxProcessor`, `EmailOutboxRetentionProcessor`, `EmailOutboxHealthCheck`) مع `SqlEmailCooldownStore` وكل من `SmtpEmailSender` و`BrevoEmailSender` + نقطة نهاية `POST /api/webhooks/email/brevo` وجدول `EmailSuppressions`؛ بينما يظل تزويد مفاتيح الإنتاج وإعدادات النطاق (`SPF/DKIM/DMARC`) معلقاً لوقت النشر.
 - **الضوابط الأمنية المنفذة (`Stage 2 D-01..D-04`):** يشمل التنفيذ الحالي تأكيد البريد الإلزامي (`RequireConfirmedEmail = true`)، وMFA إلزامياً لـ `PlatformAdmin` و`MerchantOwner` خارج `Development`، والتسجيل غير الكاشف (`200 OK`)، وسياسة كلمات المرور (`15` محرفاً فأكثر + `NFC` + فحص HIBP k-anonymity)، وتحديد المعدل الموزع عبر Redis بنمط fail-closed في الإنتاج.
 - **القدرات التجارية المتقدمة المنفذة في Product Host:** العلامات التجارية (`Brands`)، المتغيرات (`ProductVariants`)، سجل حركات المخزون وجلسات الجرد الدورية (`StockCountSessions`) مع أقفال كل بند، لوحة الطلبات وعروض الحفظ (`MerchantSavedOrderViews`)، مركز الإشعارات (`MerchantNotifications`)، التقارير التشغيلية، الدفتر المالي للـ COD وجلسات المطابقة النقدية (`CashReconciliationSessions`)، والمرتجعات والاسترداد النقدي (`CustomerReturns`)، وقائمة المنتجات المحفوظة للعميل (`CustomerSavedProducts`).
