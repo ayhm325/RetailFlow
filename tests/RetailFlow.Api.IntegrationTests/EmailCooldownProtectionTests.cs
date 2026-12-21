@@ -940,11 +940,15 @@ public sealed class EmailCooldownProtectionTests : IClassFixture<CatalogSqlTestF
             Assert.Contains(cooldownLogs, m => m.Contains("EmailCooldownReserved", StringComparison.Ordinal));
             Assert.Contains(cooldownLogs, m => m.Contains("EmailCooldownRejected", StringComparison.Ordinal));
 
+            var rawUserId = userId.ToString("D");
+            var rawStoreId = storeId.ToString("D");
             foreach (var msg in loggerProvider.Messages)
             {
                 Assert.DoesNotContain(email, msg, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain(testKey, msg, StringComparison.Ordinal);
                 Assert.DoesNotContain(tokenPart, msg, StringComparison.Ordinal);
+                Assert.DoesNotContain(rawUserId, msg, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain(rawStoreId, msg, StringComparison.OrdinalIgnoreCase);
             }
         }
         finally
