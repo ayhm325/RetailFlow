@@ -530,10 +530,10 @@ public sealed class AuthService : IAuthService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Audit: PasswordResetNotificationDeliveryFailed UserId={UserId}", user.Id);
+            _logger.LogError(ex, "Audit: PasswordResetNotificationDeliveryFailed");
         }
 
-        _logger.LogInformation("Audit: PasswordResetCompleted UserId={UserId}", user.Id);
+        _logger.LogInformation("Audit: PasswordResetCompleted");
         return true;
     }
 
@@ -579,10 +579,8 @@ public sealed class AuthService : IAuthService
             if (outcome == EmailCooldownReservationOutcome.Reserved)
             {
                 _logger.LogInformation(
-                    "Audit: EmailOutboxEnqueued Purpose={Purpose} UserId={UserId} StoreId={StoreId}",
-                    purpose,
-                    user.Id,
-                    user.StoreId);
+                    "Audit: EmailOutboxEnqueued"
+                );
             }
         }
         finally
@@ -627,7 +625,7 @@ public sealed class AuthService : IAuthService
         var result = await _userManager.ConfirmEmailAsync(user, command.Token);
         if (result.Succeeded)
         {
-            _logger.LogInformation("Audit: EmailConfirmed UserId={UserId}", user.Id);
+            _logger.LogInformation("Audit: EmailConfirmed");
         }
 
         return result.Succeeded;
@@ -674,7 +672,7 @@ public sealed class AuthService : IAuthService
             return null;
         }
 
-        _logger.LogInformation("Audit: MfaSetupInitiated UserId={UserId}", user.Id);
+        _logger.LogInformation("Audit: MfaSetupInitiated");
         return BuildSetupDto(rawSecret, issuer, user.Email ?? user.Id.ToString(), expiresAt);
     }
 
@@ -760,7 +758,7 @@ public sealed class AuthService : IAuthService
             await SignInSessionAsync(user, isPersistent: true, mfaVerifiedInSession: true, revokeOtherSessions: true);
         }
 
-        _logger.LogInformation("Audit: MfaEnabled UserId={UserId}", user.Id);
+        _logger.LogInformation("Audit: MfaEnabled");
         return new TwoFactorRecoveryCodesDto([.. recoveryCodes]);
     }
 
@@ -797,7 +795,7 @@ public sealed class AuthService : IAuthService
             return null;
         }
 
-        _logger.LogInformation("Audit: MfaReplacementInitiated UserId={UserId}", user.Id);
+        _logger.LogInformation("Audit: MfaReplacementInitiated");
         return BuildSetupDto(rawSecret, issuer, user.Email ?? user.Id.ToString(), expiresAt);
     }
 
@@ -885,7 +883,7 @@ public sealed class AuthService : IAuthService
             await _signInManager.SignOutAsync();
         }
 
-        _logger.LogInformation("Audit: MfaReplaced UserId={UserId}", user.Id);
+        _logger.LogInformation("Audit: MfaReplaced");
         return new TwoFactorRecoveryCodesDto([.. recoveryCodes]);
     }
 
@@ -943,7 +941,7 @@ public sealed class AuthService : IAuthService
             await _signInManager.SignOutAsync();
         }
 
-        _logger.LogInformation("Audit: MfaDisabled UserId={UserId}", user.Id);
+        _logger.LogInformation("Audit: MfaDisabled");
         return true;
     }
 
@@ -985,7 +983,7 @@ public sealed class AuthService : IAuthService
             await SignInSessionAsync(user, isPersistent: true, mfaVerifiedInSession: currentHadMfa, revokeOtherSessions: true);
         }
 
-        _logger.LogInformation("Audit: MfaRecoveryCodesRegenerated UserId={UserId}", user.Id);
+        _logger.LogInformation("Audit: MfaRecoveryCodesRegenerated");
         return new TwoFactorRecoveryCodesDto([.. codes]);
     }
 
@@ -1034,7 +1032,7 @@ public sealed class AuthService : IAuthService
             await _signInManager.SignOutAsync();
         }
 
-        _logger.LogInformation("Audit: PasswordChanged UserId={UserId}", user.Id);
+        _logger.LogInformation("Audit: PasswordChanged");
         return true;
     }
 
@@ -1085,7 +1083,7 @@ public sealed class AuthService : IAuthService
             await _signInManager.SignOutAsync();
         }
 
-        _logger.LogInformation("Audit: AllSessionsRevoked UserId={UserId} Count={Count}", user.Id, deleted);
+        _logger.LogInformation("Audit: AllSessionsRevoked Count={Count}", deleted);
         return new RevokeSessionsResult(deleted);
     }
 
@@ -1148,8 +1146,8 @@ public sealed class AuthService : IAuthService
         if (wasTrackedBeforeCheck && _dbContext.Entry(user).State == EntityState.Detached)
         {
             _logger.LogWarning(
-                "Audit: DetachedUserAfterPasswordCheckAttemptingBoundedRevalidation UserId={UserId}",
-                user.Id);
+                "Audit: DetachedUserAfterPasswordCheckAttemptingBoundedRevalidation"
+            );
 
             var reloadedUser = await _userManager.FindByIdAsync(user.Id.ToString());
             if (reloadedUser is null || !reloadedUser.IsActive || reloadedUser.StoreId != user.StoreId)
@@ -1226,10 +1224,8 @@ public sealed class AuthService : IAuthService
                         now,
                         cancellationToken);
                     _logger.LogInformation(
-                        "Audit: MerchantMfaChallengeIssued Purpose={Purpose} StoreId={StoreId} UserId={UserId}",
-                        MfaChallenge.PurposeVerification,
-                        user.StoreId.Value,
-                        user.Id);
+                        "Audit: MerchantMfaChallengeIssued"
+                    );
                     return new AuthSignInResult(AuthSignInOutcome.RequiresTwoFactor, MfaChallenge: challenge);
                 }
 
@@ -1252,11 +1248,11 @@ public sealed class AuthService : IAuthService
 
                 if (twoFactorPassed)
                 {
-                    _logger.LogInformation("Audit: MfaVerificationSucceeded UserId={UserId} Method=Totp", user.Id);
+                    _logger.LogInformation("Audit: MfaVerificationSucceeded Method=Totp");
                 }
                 else
                 {
-                    _logger.LogWarning("Audit: MfaVerificationFailed UserId={UserId} Method=Totp", user.Id);
+                    _logger.LogWarning("Audit: MfaVerificationFailed Method=Totp");
                 }
             }
             else if (!string.IsNullOrWhiteSpace(command.RecoveryCode))
@@ -1268,12 +1264,12 @@ public sealed class AuthService : IAuthService
 
                 if (twoFactorPassed)
                 {
-                    _logger.LogInformation("Audit: MfaRecoveryCodeUsed UserId={UserId}", user.Id);
+                    _logger.LogInformation("Audit: MfaRecoveryCodeUsed");
                 }
                 else
                 {
                     await RecordMfaFailureAsync(user, now, cancellationToken);
-                    _logger.LogWarning("Audit: MfaVerificationFailed UserId={UserId} Method=RecoveryCode", user.Id);
+                    _logger.LogWarning("Audit: MfaVerificationFailed Method=RecoveryCode");
                 }
             }
 
@@ -1296,10 +1292,8 @@ public sealed class AuthService : IAuthService
                     _timeProvider.GetUtcNow(),
                     cancellationToken);
                 _logger.LogInformation(
-                    "Audit: MerchantMfaChallengeIssued Purpose={Purpose} StoreId={StoreId} UserId={UserId}",
-                    MfaChallenge.PurposeEnrollment,
-                    user.StoreId.Value,
-                    user.Id);
+                    "Audit: MerchantMfaChallengeIssued"
+                );
                 return new AuthSignInResult(
                     AuthSignInOutcome.MfaEnrollmentRequired,
                     MfaChallenge: challenge);
@@ -1415,7 +1409,7 @@ public sealed class AuthService : IAuthService
 
         if (user.LastUsedTotpTimeStep.HasValue && matchedTimeStep <= user.LastUsedTotpTimeStep.Value)
         {
-            _logger.LogWarning("Audit: TotpReplayRejected UserId={UserId}", user.Id);
+            _logger.LogWarning("Audit: TotpReplayRejected");
             return false;
         }
 
@@ -1437,7 +1431,7 @@ public sealed class AuthService : IAuthService
 
         if (affected != 1)
         {
-            _logger.LogWarning("Audit: ConcurrentTotpReplayOrConcurrencyRejected UserId={UserId}", user.Id);
+            _logger.LogWarning("Audit: ConcurrentTotpReplayOrConcurrencyRejected");
             return false;
         }
 
@@ -1488,9 +1482,9 @@ public sealed class AuthService : IAuthService
                 SyncTrackedProperty(user, u => u.ConcurrencyStamp, (string?)newStamp);
 
                 _logger.LogWarning(
-                    "Audit: MfaVerificationFailed UserId={UserId} FailedAttempts={FailedAttempts}",
-                    user.Id,
-                    user.MfaFailedAttempts);
+                    "Audit: MfaVerificationFailed FailedAttempts={FailedAttempts}",
+                    user.MfaFailedAttempts
+                );
                 return;
             }
 
@@ -1505,7 +1499,7 @@ public sealed class AuthService : IAuthService
         }
 
         throw new DbUpdateConcurrencyException(
-            $"Failed to record MFA failure due to concurrent ConcurrencyStamp updates for UserId={user.Id}.");
+            "Failed to record MFA failure due to concurrent ConcurrencyStamp updates.");
     }
 
     private async Task<bool> PersistTransparentRehashIfNeededAsync(
@@ -1544,9 +1538,9 @@ public sealed class AuthService : IAuthService
             }
 
             _logger.LogWarning(
-                "Audit: ConcurrentPasswordRehashRejected UserId={UserId} RowsAffected={RowsAffected}",
-                user.Id,
-                rowsAffected);
+                "Audit: ConcurrentPasswordRehashRejected RowsAffected={RowsAffected}",
+                rowsAffected
+            );
             return false;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1555,7 +1549,7 @@ public sealed class AuthService : IAuthService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to persist transparent password rehash for UserId={UserId}.", user.Id);
+            _logger.LogWarning(ex, "Failed to persist transparent password rehash.");
             return true;
         }
     }
@@ -1966,7 +1960,7 @@ public sealed class AuthService : IAuthService
             return null;
         }
 
-        _logger.LogInformation("Audit: MerchantMfaSetupInitiated StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+        _logger.LogInformation("Audit: MerchantMfaSetupInitiated");
         return BuildSetupDto(rawSecret, issuer, user.Email ?? user.Id.ToString(), expiresAt);
     }
 
@@ -2076,7 +2070,7 @@ public sealed class AuthService : IAuthService
             await SignInSessionAsync(user, isPersistent: true, mfaVerifiedInSession: true, revokeOtherSessions: true);
         }
 
-        _logger.LogInformation("Audit: MerchantMfaEnabled StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+        _logger.LogInformation("Audit: MerchantMfaEnabled");
         var dto = new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.MerchantOwner);
         return (new MfaEnrollmentCompletionDto(dto, [.. recoveryCodes]), null);
     }
@@ -2136,7 +2130,7 @@ public sealed class AuthService : IAuthService
 
             if (passed)
             {
-                _logger.LogInformation("Audit: MerchantMfaRecoveryCodeUsed StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+                _logger.LogInformation("Audit: MerchantMfaRecoveryCodeUsed");
             }
             else
             {
@@ -2146,7 +2140,7 @@ public sealed class AuthService : IAuthService
 
         if (!passed)
         {
-            _logger.LogWarning("Audit: MerchantMfaVerificationFailed StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+            _logger.LogWarning("Audit: MerchantMfaVerificationFailed");
             var locked = user.MfaLockoutEndUtc.HasValue && user.MfaLockoutEndUtc.Value > now;
             return (new AuthSignInResult(locked ? AuthSignInOutcome.LockedOut : AuthSignInOutcome.RequiresTwoFactor),
                 locked ? "MFA_LOCKED_OUT" : "MFA_INVALID_CODE");
@@ -2166,7 +2160,7 @@ public sealed class AuthService : IAuthService
             await SignInSessionAsync(user, isPersistent: true, mfaVerifiedInSession: true);
         }
 
-        _logger.LogInformation("Audit: MerchantMfaVerificationSucceeded StoreId={StoreId} UserId={UserId}", storeId, user.Id);
+        _logger.LogInformation("Audit: MerchantMfaVerificationSucceeded");
         return (new AuthSignInResult(
             AuthSignInOutcome.Succeeded,
             new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.MerchantOwner)), null);

@@ -32,9 +32,13 @@ public sealed class CorrelationIdMiddleware
             return Task.CompletedTask;
         });
 
+        var safeCorrelationId = correlationId
+            .Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal);
+
         using (_logger.BeginScope(new Dictionary<string, object?>
         {
-            ["CorrelationId"] = correlationId,
+            ["CorrelationId"] = safeCorrelationId,
             ["TraceId"] = Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier
         }))
         {

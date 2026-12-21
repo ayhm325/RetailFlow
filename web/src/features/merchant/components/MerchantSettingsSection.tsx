@@ -36,10 +36,13 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
+import { getSafeImageUrl } from '@/lib/url-safety';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
 import { ConcurrencyConflictBanner, OperationNoticeBanner, SectionErrorState } from './MerchantFeedbackBanners';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+
+const MAX_STORE_LOGO_URL_LENGTH = 500;
 
 interface MerchantSettingsSectionProps {
   slug: string;
@@ -73,7 +76,6 @@ export function MerchantSettingsSection({
   // Branding state
   const [name, setName] = useState(store?.storeName ?? '');
   const [logoUrl, setLogoUrl] = useState(store?.logoUrl ?? '');
-  const [logoFailed, setLogoFailed] = useState(false);
   const [contactEmail, setContactEmail] = useState(store?.contactEmail ?? '');
   const [contactPhone, setContactPhone] = useState(store?.contactPhone ?? '');
   const [brandingValidation, setBrandingValidation] = useState<string | null>(null);
@@ -230,7 +232,6 @@ export function MerchantSettingsSection({
   const resetBranding = () => {
     setName(serverSettings?.storeName ?? store?.storeName ?? '');
     setLogoUrl(serverSettings?.logoUrl ?? store?.logoUrl ?? '');
-    setLogoFailed(false);
     setContactEmail(serverSettings?.contactEmail ?? store?.contactEmail ?? '');
     setContactPhone(serverSettings?.contactPhone ?? store?.contactPhone ?? '');
     setBrandingValidation(null);
@@ -339,11 +340,20 @@ export function MerchantSettingsSection({
       return;
     }
     const trimmedLogo = logoUrl.trim();
-    if (trimmedLogo && !/^(\/|https?:\/\/)/i.test(trimmedLogo)) {
+    if (trimmedLogo.length > MAX_STORE_LOGO_URL_LENGTH) {
       setBrandingValidation(
         isAr
-          ? 'رابط الشعار يجب أن يبدأ بـ / أو http(s)://.'
-          : 'Logo URL must start with / or http(s)://.'
+          ? `رابط الشعار يجب ألا يتجاوز ${MAX_STORE_LOGO_URL_LENGTH} حرفاً.`
+          : `Logo URL must not exceed ${MAX_STORE_LOGO_URL_LENGTH} characters.`
+      );
+      return;
+    }
+    const safeLogo = getSafeImageUrl(trimmedLogo);
+    if (trimmedLogo && !safeLogo) {
+      setBrandingValidation(
+        isAr
+          ? 'رابط الشعار يجب أن يكون HTTPS أو مساراً محلياً آمناً يبدأ بـ /.'
+          : 'Logo URL must be HTTPS or a safe same-origin path starting with /.'
       );
       return;
     }
@@ -357,7 +367,7 @@ export function MerchantSettingsSection({
         slug,
         {
           name: name.trim(),
-          logoUrl: trimmedLogo || null,
+          logoUrl: safeLogo,
           primaryColor: serverSettings?.primaryColor ?? store?.primaryColor ?? null,
           contactEmail: contactEmail.trim() || null,
           contactPhone: contactPhone.trim() || null,
@@ -671,36 +681,23 @@ export function MerchantSettingsSection({
               )}
               <div className="flex items-center gap-4">
                 <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-muted/40">
-                  {logoUrl.trim() && !logoFailed ? (
-                    <img
-                      src={logoUrl.trim()}
-                      alt={name.trim() || slug}
-                      onError={() => setLogoFailed(true)}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <Store className="size-5 text-muted-foreground" aria-hidden="true" />
-                  )}
+                  <Store className="size-5 text-muted-foreground" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <Label htmlFor="settingsLogoUrl">{isAr ? 'رابط الشعار (URL)' : 'Logo URL'}</Label>
                   <Input
                     id="settingsLogoUrl"
                     dir="ltr"
+                    maxLength={MAX_STORE_LOGO_URL_LENGTH}
                     value={logoUrl}
-                    onChange={e => {
-                      setLogoUrl(e.target.value);
-                      setLogoFailed(false);
-                    }}
+                    onChange={e => setLogoUrl(e.target.value)}
                     placeholder="https://cdn.example.com/logo.png"
                   />
                 </div>
               </div>
-              {logoFailed && logoUrl.trim() && (
-                <p className="text-xs text-destructive">
-                  {isAr ? 'تعذر تحميل معاينة الشعار من هذا الرابط.' : 'Could not load logo preview from this URL.'}
-                </p>
-              )}
+              <p className="text-xs text-muted-foreground">
+                {isAr ? 'تظهر صورة الشعار في المتجر العام بعد الحفظ.' : 'The logo is displayed on the public storefront after saving.'}
+              </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">
