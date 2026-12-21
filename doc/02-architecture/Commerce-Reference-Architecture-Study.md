@@ -2,7 +2,7 @@
 
 **Status:** Research complete — target architecture proposed; implementation approval is separate  
 **Date:** 2026-12-22  
-**Repository baseline:** `main` @ `0bab05785b023bc61ba203d3b2c6788e58c42a73`  
+**Repository baseline:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`  
 **Working branch:** `docs/reference-architecture-target-erd`
 
 ## 1. Purpose and scope
@@ -58,6 +58,10 @@ The following findings were checked against the current `main` tree at the basel
 - [PublicCatalogQueryService.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Catalog/PublicCatalogQueryService.cs)
 - [ProductDetailsPage.tsx](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/web/src/features/storefront/pages/ProductDetailsPage.tsx)
 - [MerchantProductVariantsDialog.tsx](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/web/src/features/merchant/components/products/MerchantProductVariantsDialog.tsx)
+
+### Latest main reconciliation — electronics template provisioning
+
+The current `main` change set (merge `ce338fb0049fae4b23415cc2e7b98248319735b8`, PR #109) makes the Electronics starter taxonomy explicitly optional and additive-only. `CreateStoreAsync` does not seed it; `AddMissing` never overwrites merchant customizations; an integration test verifies both. This reinforces the vertical-neutral platform direction, but does not add `CommerceVertical`, `StoreVerticalProfile`, or the general template engine. The initial reference-study code inspection predates these three commits; source observations about Store, Product, ProductVariant, ProductSpecification, and InventoryItem remain unchanged.
 
 ### Baseline documentation drift
 
