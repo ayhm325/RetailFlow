@@ -1,0 +1,83 @@
+# Production HTTPS reverse proxy configuration for RetailFlow.
+# Same-origin architecture (ADR-007 / ADR-FE-001): RetailFlow.Api serves both /api/* and React SPA assets.
+
+# Reject requests with unrecognized Host headers on HTTP.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+
+    return 444;
+}
+
+# Reject TLS handshakes for unrecognized SNI hostnames without exposing the certificate.
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+
+    ssl_reject_handshake on;
+}
+
+# HTTP listener: ACME HTTP-01 challenge + strict redirect to canonical HTTPS hostname.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${PUBLIC_HOSTNAME};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://${PUBLIC_HOSTNAME}$request_uri;
+    }
+}
+
+# HTTPS listener: TLS termination and reverse proxy to private RetailFlow.Api container.
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name ${PUBLIC_HOSTNAME};
+
+    ssl_certificate /etc/letsencrypt/live/${PUBLIC_HOSTNAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${PUBLIC_HOSTNAME}/privkey.pem;
+
+    # Single authoritative HSTS header on TLS responses (no includeSubDomains, no preload).
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Powered-By;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Preserve upstream ASP.NET Core security headers verbatim so per-request CSP nonces
+    # and path-specific Referrer-Policy (no-referrer on recovery URLs) remain intact.
+
+    # Docker embedded DNS resolver so Nginx handles upstream container restarts cleanly.
+    resolver 127.0.0.11 valid=30s ipv6=off;
+    set $retailflow_upstream http://retailflow-api:8080;
+
+    # Common reverse-proxy headers and timeouts.
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+
+    proxy_connect_timeout 10s;
+    proxy_send_timeout 60s;
+    proxy_read_timeout 60s;
+    proxy_buffering on;
+
+    # Allow quiet internal/external liveness probes while keeping readiness details protected by auth.
+    location = /health/live {
+        access_log off;
+        proxy_pass $retailflow_upstream;
+    }
+
+    location / {
+        proxy_pass $retailflow_upstream;
+    }
+}
