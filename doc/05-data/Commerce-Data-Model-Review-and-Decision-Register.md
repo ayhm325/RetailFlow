@@ -55,7 +55,7 @@ The observations below were verified in the repository at the baseline SHA shown
 - [PlatformStoreService.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Stores/PlatformStoreService.cs)
 - [StoreType.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Stores/StoreType.cs)
 - [StoreSettings.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Stores/StoreSettings.cs)
-- [Product.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58a78/src/RetailFlow.Domain/Catalog/Product.cs)
+- [Product.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Catalog/Product.cs)
 - [ProductVariant.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Domain/Catalog/ProductVariant.cs)
 - [CategoryConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Persistence/Configurations/CategoryConfiguration.cs)
 - [ProductConfiguration.cs](https://github.com/ayhm325/RetailFlow/blob/0bab05785b023bc61ba203d3b2c6788e58c42a73/src/RetailFlow.Infrastructure/Persistence/Configurations/ProductConfiguration.cs)
