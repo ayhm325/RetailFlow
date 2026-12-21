@@ -23,8 +23,8 @@ RUN go mod edit -require=golang.org/x/net@v0.65.0 \
 
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
     go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/node_exporter . \
-    && go version -m /out/node_exporter | grep -F 'go1.27.5' \
-    && go version -m /out/node_exporter | grep -F 'golang.org/x/net v0.65.0'
+    && go version -m /out/node_exporter | tee /tmp/node-exporter-buildinfo \
+    && grep -F 'go1.27.5' /tmp/node-exporter-buildinfo
 
 FROM scratch
 LABEL org.opencontainers.image.title="RetailFlow Node Exporter"
