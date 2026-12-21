@@ -579,8 +579,8 @@ public sealed class AuthService : IAuthService
             if (outcome == EmailCooldownReservationOutcome.Reserved)
             {
                 _logger.LogInformation(
-                    "Audit: EmailOutboxEnqueued Purpose={Purpose}",
-                    purpose);
+                    "Audit: EmailOutboxEnqueued"
+                );
             }
         }
         finally
@@ -1224,8 +1224,7 @@ public sealed class AuthService : IAuthService
                         now,
                         cancellationToken);
                     _logger.LogInformation(
-                        "Audit: MerchantMfaChallengeIssued Purpose={Purpose}",
-                        MfaChallenge.PurposeVerification
+                        "Audit: MerchantMfaChallengeIssued"
                     );
                     return new AuthSignInResult(AuthSignInOutcome.RequiresTwoFactor, MfaChallenge: challenge);
                 }
@@ -1293,8 +1292,7 @@ public sealed class AuthService : IAuthService
                     _timeProvider.GetUtcNow(),
                     cancellationToken);
                 _logger.LogInformation(
-                    "Audit: MerchantMfaChallengeIssued Purpose={Purpose}",
-                    MfaChallenge.PurposeEnrollment
+                    "Audit: MerchantMfaChallengeIssued"
                 );
                 return new AuthSignInResult(
                     AuthSignInOutcome.MfaEnrollmentRequired,
