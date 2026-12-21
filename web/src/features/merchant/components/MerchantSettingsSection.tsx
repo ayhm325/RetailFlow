@@ -230,7 +230,6 @@ export function MerchantSettingsSection({
   const resetBranding = () => {
     setName(serverSettings?.storeName ?? store?.storeName ?? '');
     setLogoUrl(serverSettings?.logoUrl ?? store?.logoUrl ?? '');
-    setLogoFailed(false);
     setContactEmail(serverSettings?.contactEmail ?? store?.contactEmail ?? '');
     setContactPhone(serverSettings?.contactPhone ?? store?.contactPhone ?? '');
     setBrandingValidation(null);
