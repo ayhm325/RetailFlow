@@ -2,7 +2,7 @@
 
 **Document set:** Project documentation index  
 **Current source baseline:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`  
-**Documentation branch:** `docs/reference-architecture-target-erd` @ `871bd58fe9e61d39321f5f36200daa06619bf47e`  
+**Documentation branch:** `docs/reference-architecture-target-erd` (PR #110; open draft)  
 **Date:** 2026-12-22  
 **Status:** Current index; target architecture documents remain proposed.  
 **Documents under `doc/`:** 136 Markdown files on this branch (131 on the source `main` baseline before this documentation PR).
