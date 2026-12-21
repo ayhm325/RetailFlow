@@ -75,7 +75,30 @@ public sealed class DomainInvariantsTests
         Assert.Equal("hello@example.com", store.ContactEmail);
         Assert.Equal("+962790000000", store.ContactPhone);
 
+        store.UpdateBranding("New Roastery", "/images/roastery.svg");
+        Assert.Equal("/images/roastery.svg", store.LogoUrl);
+
         Assert.Throws<ArgumentException>(() => store.UpdateBranding("   "));
+    }
+
+    [Theory]
+    [InlineData("http://cdn.example/logo.png")]
+    [InlineData("//cdn.example/logo.png")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:image/svg+xml,<svg></svg>")]
+    [InlineData("https://user:secret@cdn.example/logo.png")]
+    [InlineData("/\\cdn.example/logo.png")]
+    public void Store_UpdateBranding_RejectsUnsafeLogoUrls(string logoUrl)
+    {
+        var store = Store.Create(
+            Guid.NewGuid(),
+            "Roastery",
+            "roastery",
+            StoreType.OnlineOnly,
+            StoreStatus.Active,
+            DateTimeOffset.UtcNow);
+
+        Assert.Throws<ArgumentException>(() => store.UpdateBranding("Roastery", logoUrl));
     }
 
     [Fact]
