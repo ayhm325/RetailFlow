@@ -76,6 +76,18 @@ erDiagram
     PRODUCT_COLLECTION ||--o{ PRODUCT_COLLECTION_ITEM : contains
     PRODUCT ||--o{ PRODUCT_COLLECTION_ITEM : appears_in
 
+    STORE ||--o{ PROMOTION : defines
+    PROMOTION ||--o{ PROMOTION_PRODUCT_TARGET : targets_product
+    PRODUCT ||--o{ PROMOTION_PRODUCT_TARGET : promoted_by
+    PROMOTION ||--o{ PROMOTION_VARIANT_TARGET : targets_variant
+    PRODUCT_VARIANT ||--o{ PROMOTION_VARIANT_TARGET : variant_target
+    PROMOTION ||--o{ PROMOTION_CATEGORY_TARGET : targets_category
+    CATEGORY ||--o{ PROMOTION_CATEGORY_TARGET : category_target
+    PROMOTION ||--o{ PROMOTION_OPTION_VALUE_TARGET : targets_option
+    PRODUCT_OPTION_VALUE ||--o{ PROMOTION_OPTION_VALUE_TARGET : option_value_target
+    PROMOTION ||--o{ PROMOTION_REDEMPTION : redeemed_as
+    ORDER ||--o{ PROMOTION_REDEMPTION : records
+
     STORE ||--o| STORE_THEME : styles
     STORE ||--o{ STORE_DOMAIN : resolves
     STORE ||--o{ STOREFRONT_PAGE : publishes
