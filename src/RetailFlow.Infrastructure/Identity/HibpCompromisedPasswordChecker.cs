@@ -117,7 +117,14 @@ public sealed class HibpCompromisedPasswordChecker : ICompromisedPasswordChecker
                 }
 
                 var lineSuffix = line[..colonIndex].Trim();
-                if (!int.TryParse(line[(colonIndex + 1)..].Trim(), out var count) || count < 0)
+                if (!IsValidSha1Suffix(lineSuffix))
+                {
+                    _logger.LogWarning("Audit: BreachedPasswordLookupMalformedSuffix");
+                    outcomeRecorded = true;
+                    return RecordFailure("malformed_suffix", isHalfOpenProbe);
+                }
+
+                if (!int.TryParse(line[(colonIndex + 1)..].Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) || count < 0)
                 {
                     _logger.LogWarning("Audit: BreachedPasswordLookupMalformedCount");
                     outcomeRecorded = true;
@@ -168,6 +175,27 @@ public sealed class HibpCompromisedPasswordChecker : ICompromisedPasswordChecker
                 _circuitBreaker.AbandonProbe(isHalfOpenProbe);
             }
         }
+    }
+
+    private static bool IsValidSha1Suffix(string value)
+    {
+        if (value.Length != 35)
+        {
+            return false;
+        }
+
+        foreach (var character in value)
+        {
+            var isHexDigit = character is >= '0' and <= '9'
+                or >= 'A' and <= 'F'
+                or >= 'a' and <= 'f';
+            if (!isHexDigit)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private CompromisedPasswordCheckOutcome RecordFailure(string reason, bool isHalfOpenProbe)
