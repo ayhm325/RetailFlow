@@ -76,7 +76,7 @@ jobs:
           # Every external Dockerfile base image must also be immutable.
           for dockerfile in Dockerfile deploy/Dockerfile.nginx deploy/Dockerfile.certbot deploy/Dockerfile.sqlserver deploy/Dockerfile.node-exporter; do
             while IFS= read -r base_image; do
-              [[ -z "$base_image" ]] && continue
+              [[ -z "$base_image" || "$base_image" == "scratch" ]] && continue
               if [[ ! "$base_image" =~ @sha256:[a-f0-9]{64}$ ]]; then
                 echo "::error::Dockerfile base image is not digest-pinned ($dockerfile): $base_image"
                 exit 1
