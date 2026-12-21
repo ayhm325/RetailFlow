@@ -43,7 +43,7 @@ Backup metrics are written to the Node Exporter textfile directory by the backup
 7. Run controlled Staging tests for each critical/warning rule, validate notification delivery, and record the incident drill.
 8. Only then update the operational readiness record to state that alerts are active.
 
-The current thresholds are initial defaults. Tune them using Staging baselines, request volume, backup schedules, and the agreed RPO/RTO. The 5xx expression requires the request-duration metric/labels above and a minimum traffic guard to avoid noise during low traffic.
+The current thresholds are initial defaults. Tune them using Staging baselines, request volume, backup schedules, and the agreed RPO/RTO. The full-backup freshness rule intentionally preserves the `database` label and evaluates each database independently; it must not aggregate with `max()`, which could hide a stale database behind another database's recent backup. The 5xx expression requires the request-duration metric/labels above and a minimum traffic guard to avoid noise during low traffic.
 
 ## Security constraints
 

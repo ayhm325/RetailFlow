@@ -189,7 +189,7 @@ groups:
           description: "Review the pending off-site queue and retries. Escalate if the backlog is not draining."
 
       - alert: RetailFlowFullBackupStale
-        expr: time() - max(retailflow_backup_last_full_success_timestamp_seconds) > 30 * 60 * 60
+        expr: time() - retailflow_backup_last_full_success_timestamp_seconds > 30 * 60 * 60
         for: 5m
         labels:
           severity: critical
