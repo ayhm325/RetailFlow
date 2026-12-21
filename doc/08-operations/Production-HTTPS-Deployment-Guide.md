@@ -1,6 +1,6 @@
 # RetailFlow — Production HTTPS/TLS Deployment Guide & Runbook
 
-**Status:** Nginx HTTPS runtime, Redis TLS, Backup Ops, Frontend, and Product Host Build verified in GitHub Actions (`Run 50774049159` on `a39d834`). **Upstream third-party image CVEs (`container-image-security-scan`), PR-only security checks, and external VPS/DNS/PKI provisioning remain pending.**  
+**Status:** Derived NGINX/Certbot images, SQL Server startup and application integration, Node Exporter source build, container vulnerability gate, and PR-only security checks are verified only when the matching GitHub Actions run at the recorded commit completes successfully. External VPS/DNS/PKI provisioning remains a separate production operation.
 **Last updated:** `2026-12-21`
 
 > This guide documents only what is implemented in the repository (`deploy/docker-compose.prod.yml`, `deploy/nginx/`, `scripts/ops/init-letsencrypt.sh`, `scripts/ops/certbot-renew-loop.sh`, `scripts/ops/duckdns-update.sh`, and `src/RetailFlow.Api/Hosting/ProductHostExtensions.cs`). A generated Nginx configuration is **not** proof of a publicly trusted TLS certificate.
@@ -13,8 +13,8 @@
 
 RetailFlow uses a **same-origin hosting model** (`ADR-007`, `ADR-FE-001`): `RetailFlow.Api` serves both `/api/*` and the built React SPA assets from `/app/wwwroot`.
 
-- **Edge layer (`nginx:1.30.9-alpine`):** Public ports `80` and `443` only. Terminates TLS 1.2/1.3, serves ACME HTTP-01 challenges from `/var/www/certbot`, redirects all other HTTP traffic to `https://${PUBLIC_HOSTNAME}$request_uri`, sets `Strict-Transport-Security: max-age=31536000` (no `includeSubDomains`, no `preload`), and proxies to `http://retailflow-api:8080` over a fixed-subnet bridge network (`edge-net`, `172.28.0.0/24`).
-- **Certificate lifecycle (`certbot/certbot:v5.12.1`):** Automated HTTP-01 webroot renewal every 12 hours via `scripts/ops/certbot-renew-loop.sh`. **Zero `/var/run/docker.sock` mounts.** Nginx detects renewed certificates via its internal SHA-256 watcher (`deploy/nginx/docker-entrypoint-wrapper.sh`), runs `nginx -t`, and reloads only if valid.
+- **Edge layer (`retailflow-nginx`):** Derived from the digest-pinned NGINX 1.30.9 Alpine base with security updates applied at build. Public ports `80` and `443` only. Terminates TLS 1.2/1.3, serves ACME HTTP-01 challenges from `/var/www/certbot`, redirects all other HTTP traffic to `https://${PUBLIC_HOSTNAME}$request_uri`, sets `Strict-Transport-Security: max-age=31536000` (no `includeSubDomains`, no `preload`), and proxies to `http://retailflow-api:8080` over a fixed-subnet bridge network (`edge-net`, `172.28.0.0/24`).
+- **Certificate lifecycle (`retailflow-certbot`):** Derived from the digest-pinned Certbot 5.12.1 base with OS and setuptools updates; stale upstream SBOM records for superseded setuptools are removed. Automated HTTP-01 webroot renewal every 12 hours via `scripts/ops/certbot-renew-loop.sh`. **Zero `/var/run/docker.sock` mounts.** Nginx detects renewed certificates via its internal SHA-256 watcher (`deploy/nginx/docker-entrypoint-wrapper.sh`), runs `nginx -t`, and reloads only if valid.
 - **Application (`retailflow-api`):** Listens on private HTTP port `8080` (`ASPNETCORE_URLS=http://+:8080`, `HttpsRedirection__Enabled=false`), trusts `X-Forwarded-For` and `X-Forwarded-Proto` **exclusively** from Nginx's static IP (`172.28.0.10`), and enforces `__Host-` `Secure` `HttpOnly` cookies, strict nonce CSP, path-specific `Referrer-Policy`, and `AllowedHosts` filtering.
 - **Data plane (`sqlserver`, `backup-metrics-exporter`):** Strictly isolated on `retailflow-net` (`internal: true`) with **no public ports** and **no outbound internet access**.
 - **Redis:** External managed Redis with TLS (`ssl=true`) and a named ACL user (`REDIS_CONNECTION_STRING`).
@@ -53,7 +53,7 @@ RetailFlow uses a **same-origin hosting model** (`ADR-007`, `ADR-FE-001`): `Reta
 3. Apply EF Core migrations using the out-of-band `retailflow_migrator` SQL login (never `sa` or `retailflow_app`).
 4. Start the stack (`nginx` automatically enters **ACME HTTP-01 bootstrap mode** on port 80 when no certificate exists — returning `503` on non-ACME routes rather than serving HTTP or crashing):
    ```bash
-   docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d
+   docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --build
    ```
 5. Validate ACME issuance with Let's Encrypt **staging dry-run** first (never writes a staging certificate into the production `certbot-certs` volume):
    ```bash
@@ -113,7 +113,7 @@ All variables are templated in [`deploy/.env.example`](../../deploy/.env.example
 5. **No WebSocket/SignalR config:** RetailFlow currently has no SignalR or WebSocket endpoints; upgrade headers are intentionally omitted to minimize attack surface.
 6. **Gzip disabled on dynamic proxied responses:** `gzip off;` avoids BREACH-class compression side channels on authenticated responses.
 7. **Upload limit alignment (`client_max_body_size 1m`):** RetailFlow has no `IFormFile`/`multipart/form-data` upload endpoints (`products/export` is a JSON-filtered CSV download). The `1m` edge limit matches `ProductHostExtensions.DefaultMaxRequestBodyBytes` (`1_048_576` bytes).
-8. **Image digest pinning pending registry pull:** `nginx:1.30.9-alpine` (current stable branch; `1.27.4` and `1.28.3` are outdated/EOL) and `certbot/certbot:v5.12.1` (HTTP-01 unaffected by 5.0 TLS-ALPN-01 deprecation) are version-pinned. Pin immutable `@sha256:...` digests via `docker buildx imagetools inspect` on a Docker-enabled host before production freeze.
+8. **Immutable image inputs and derived runtimes:** All external production images and Dockerfile base images are pinned by immutable SHA-256 digest. NGINX and Certbot are derived from pinned official bases with security updates at build time. SQL Server uses a pinned Microsoft CU28+GDR base with targeted Ubuntu updates and optional Extensibility removed. Node Exporter is built from its verified signed v1.13.1 upstream commit using Go 1.27.5 and `golang.org/x/net` v0.65.0.
 9. **Remaining external limitations:** Real VPS provisioning, public IP, domain selection, DNS credentials, firewall configuration, live Let's Encrypt certificate issuance, managed Redis TLS endpoint, Brevo credentials, Data Protection `.pfx`, and SSL Labs grading cannot be executed from this repository alone.
 10. **Official references:**
     - ASP.NET Core Proxy & Load Balancer: https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer

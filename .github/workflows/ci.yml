@@ -65,7 +65,7 @@ jobs:
           while IFS= read -r img; do
             [[ -z "$img" ]] && continue
             case "$img" in
-              retailflow-api:*|retailflow-nginx:*|retailflow-certbot:*) continue ;;
+              retailflow-api:*|retailflow-nginx:*|retailflow-certbot:*|retailflow-sqlserver:*|retailflow-node-exporter:*) continue ;;
             esac
             if [[ ! "$img" =~ @sha256:[a-f0-9]{64}$ ]]; then
               echo "::error::External production image is not digest-pinned: $img"
@@ -74,7 +74,7 @@ jobs:
           done < <(docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --images | sort -u)
 
           # Every external Dockerfile base image must also be immutable.
-          for dockerfile in Dockerfile deploy/Dockerfile.nginx deploy/Dockerfile.certbot; do
+          for dockerfile in Dockerfile deploy/Dockerfile.nginx deploy/Dockerfile.certbot deploy/Dockerfile.sqlserver deploy/Dockerfile.node-exporter; do
             while IFS= read -r base_image; do
               [[ -z "$base_image" ]] && continue
               if [[ ! "$base_image" =~ @sha256:[a-f0-9]{64}$ ]]; then
@@ -323,7 +323,7 @@ jobs:
           mapfile -t COMPOSE_IMAGES < <(docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --images | sort -u)
 
           # Build every first-party runtime image from digest-pinned bases before scanning.
-          docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml build --pull retailflow-api nginx certbot
+          docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml build --pull retailflow-api nginx certbot sqlserver sql-backup backup-metrics-exporter
 
           for IMG in "${COMPOSE_IMAGES[@]}"; do
             SAFE_NAME="$(echo "$IMG" | sed 's/[^A-Za-z0-9._-]/_/g')"
@@ -335,7 +335,7 @@ jobs:
             BLOCKING_FINDINGS=0
 
             case "$IMG" in
-              retailflow-api:*|retailflow-nginx:*|retailflow-certbot:*)
+              retailflow-api:*|retailflow-nginx:*|retailflow-certbot:*|retailflow-sqlserver:*|retailflow-node-exporter:*)
                 SOURCE="local-build"
                 acquired=true
                 identity=true

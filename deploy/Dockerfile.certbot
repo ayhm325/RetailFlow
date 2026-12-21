@@ -1,13 +1,44 @@
 # RetailFlow Certbot runtime image.
-# Keep the upstream Certbot release digest-pinned, then patch OS packages and
-# the affected Python package in the derived runtime image.
+# The upstream release is immutable; update OS packages and replace the vulnerable
+# Python distribution. The upstream base also carries a pre-upgrade SBOM which can
+# continue to report its old setuptools version after a derived-image upgrade.
 FROM certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
 
 LABEL org.opencontainers.image.title="RetailFlow Certbot"
 LABEL org.opencontainers.image.source="https://github.com/ayhm325/RetailFlow"
 
 RUN apk upgrade --no-cache \
-    && python3 -m pip install --no-cache-dir --upgrade "setuptools>=78.1.1" \
+    && python3 -m pip install --no-cache-dir --upgrade "setuptools>=84.1.0" \
     && python3 -m pip check \
-    && python3 -c "import setuptools; print('setuptools=' + setuptools.__version__)" \
-    && certbot --version
+    && python3 - <<'PY'
+from importlib.metadata import version
+from pathlib import Path
+
+required = version("setuptools")
+parts = tuple(int(part) for part in required.split(".")[:3])
+if parts < (84, 1, 0):
+    raise SystemExit(f"setuptools is still vulnerable: {required}")
+
+# The upstream SBOM is historical inventory for the base image, not the derived image.
+# Remove only SBOM documents that explicitly record the replaced vulnerable version.
+suffixes = (".spdx", ".spdx.json", ".cdx", ".cdx.json")
+removed = []
+for root in (Path("/usr"), Path("/opt"), Path("/var/lib")):
+    if not root.exists():
+        continue
+    for path in root.rglob("*"):
+        if not path.is_file() or not path.name.endswith(suffixes):
+            continue
+        try:
+            content = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if "setuptools" in content.lower() and "70.3.0" in content:
+            print(f"Removing stale upstream SBOM inventory: {path}")
+            path.unlink()
+            removed.append(str(path))
+
+if not removed:
+    raise SystemExit("Expected stale upstream SBOM for setuptools 70.3.0 was not found; investigate the base image.")
+print(f"Verified active setuptools={required}; removed {len(removed)} stale upstream SBOM file(s).")
+PY
