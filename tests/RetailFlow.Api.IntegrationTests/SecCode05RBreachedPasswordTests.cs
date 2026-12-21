@@ -98,6 +98,7 @@ public sealed class SecCode05RBreachedPasswordTests
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "unavailable")]
     [InlineData(HttpStatusCode.OK, "malformed-line-without-colon")]
+    [InlineData(HttpStatusCode.OK, "NOTHEX:0")]
     [InlineData(HttpStatusCode.OK, "")]
     public async Task HibpChecker_UpstreamFailureOrMalformedBody_FailsClosedAsServiceUnavailable(HttpStatusCode status, string body)
     {
