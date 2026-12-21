@@ -94,7 +94,7 @@ jobs:
             fi
             docker rm -f rf-nginx-bootstrap rf-nginx-https rf-mock-api >/dev/null 2>&1 || true
             docker network rm "$TEST_NET" >/dev/null 2>&1 || true
-            rm -rf "$TMP_CERT_DIR"
+            sudo rm -rf "$TMP_CERT_DIR"
             exit "$rc"
           }
           trap cleanup EXIT
@@ -116,14 +116,25 @@ jobs:
           subjectAltName=DNS:example.duckdns.org
           EOF
           issue_leaf() {
+            local leaf_dir="$TMP_CERT_DIR/live/example.duckdns.org"
+            local tmp_key="$TMP_CERT_DIR/leaf.key.tmp"
+            local tmp_crt="$TMP_CERT_DIR/leaf.crt.tmp"
             openssl req -newkey rsa:2048 -nodes \
               -subj "/CN=example.duckdns.org" \
-              -keyout "$TMP_CERT_DIR/live/example.duckdns.org/privkey.pem" \
+              -keyout "$tmp_key" \
               -out "$TMP_CERT_DIR/leaf.csr" >/dev/null 2>&1
             openssl x509 -req -in "$TMP_CERT_DIR/leaf.csr" \
               -CA "$TMP_CERT_DIR/ca.crt" -CAkey "$TMP_CERT_DIR/ca.key" -CAcreateserial \
               -days 2 -sha256 -extfile "$TMP_CERT_DIR/leaf.ext" \
-              -out "$TMP_CERT_DIR/live/example.duckdns.org/fullchain.pem" >/dev/null 2>&1
+              -out "$tmp_crt" >/dev/null 2>&1
+            # Simulate Certbot ownership & strict permissions (root:root, key 0600, cert 0644)
+            # so Nginx running with --cap-drop ALL reads its own key without relaxing mode.
+            sudo chmod 0755 "$TMP_CERT_DIR/live" "$leaf_dir"
+            sudo chown 0:0 "$tmp_key" "$tmp_crt"
+            sudo chmod 0600 "$tmp_key"
+            sudo chmod 0644 "$tmp_crt"
+            sudo mv -f "$tmp_key" "$leaf_dir/privkey.pem"
+            sudo mv -f "$tmp_crt" "$leaf_dir/fullchain.pem"
           }
           issue_leaf
 
