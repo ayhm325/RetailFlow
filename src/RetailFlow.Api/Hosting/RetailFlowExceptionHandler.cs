@@ -41,7 +41,7 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
     {
         if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
         {
-            _logger.LogInformation("Request was cancelled by client for Path={Path}.", httpContext.Request.Path);
+            _logger.LogInformation("Request was cancelled by client for Path={Path}.", SanitizeForLog(httpContext.Request.Path.Value));
             httpContext.Response.StatusCode = 499;
             return true;
         }
@@ -349,8 +349,8 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 "Handled conflict exception mapped to HTTP {StatusCode} Code={ErrorCode} TraceId={TraceId} Path={Path}.",
                 status,
                 code,
-                traceId,
-                httpContext.Request.Path);
+                SanitizeForLog(traceId),
+                SanitizeForLog(httpContext.Request.Path.Value));
         }
         else
         {
@@ -359,8 +359,8 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
                 "Unhandled exception mapped to HTTP {StatusCode} Code={ErrorCode} TraceId={TraceId} Path={Path}.",
                 status,
                 code,
-                traceId,
-                httpContext.Request.Path);
+                SanitizeForLog(traceId),
+                SanitizeForLog(httpContext.Request.Path.Value));
         }
 
         httpContext.Response.StatusCode = status;
@@ -450,5 +450,17 @@ public sealed class RetailFlowExceptionHandler : IExceptionHandler
         }
 
         return false;
+    }
+
+    private static string SanitizeForLog(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        return value
+            .Replace("\r", string.Empty, StringComparison.Ordinal)
+            .Replace("\n", string.Empty, StringComparison.Ordinal);
     }
 }
