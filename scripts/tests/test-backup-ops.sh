@@ -728,6 +728,41 @@ export BACKUP_DIR="${BIG_LSN_DIR}"
 assert_eq "1" "$(grep -F 'retailflow_backup_chain_validation_status{database=' "${BIG_LSN_DIR}/metrics/backup_chain.prom" | awk '{print $2}' || true)" "Test 11k: 40-digit LSN chain validates cleanly"
 unset BACKUP_LOG_RETENTION_DAYS
 
+# Test 12a-12e: Strict SQL TLS enforcement (SQL_TRUST_CERT bypass forbidden, -Nm required, no -C or -P).
+TLS_TEST_DIR="${TMP_ROOT}/tls_guard"
+mkdir -p "${TLS_TEST_DIR}/bin" "${TLS_TEST_DIR}/backup"
+TLS_LOG="${TLS_TEST_DIR}/sqlcmd.log"
+cat > "${TLS_TEST_DIR}/bin/sqlcmd" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${TLS_MOCK_LOG}"
+if [[ -z "${SQLCMDPASSWORD:-}" ]]; then
+  echo "MISSING_SQLCMDPASSWORD" >&2
+  exit 99
+fi
+if [[ "$*" == *"FROM dbo.backupset"* ]]; then
+  echo "D|1000000000000001|1000000000000002|1000000000000001|1000000000000001"
+fi
+exit 0
+MOCK
+chmod +x "${TLS_TEST_DIR}/bin/sqlcmd"
+
+set +e
+SQL_BACKUP_PASSWORD="dummy" SQL_TRUST_CERT="true" BACKUP_DIR="${TLS_TEST_DIR}/backup" SQLCMD_BIN="${TLS_TEST_DIR}/bin/sqlcmd" TLS_MOCK_LOG="${TLS_LOG}" \
+  REQUIRE_BACKUP_ENCRYPTION="false" REQUIRE_OFFSITE_BACKUP="false" "${OPS_DIR}/backup-sql.sh" FULL >/dev/null 2>&1
+RC_LOWER=$?
+SQL_BACKUP_PASSWORD="dummy" SQL_TRUST_CERT="TRUE" BACKUP_DIR="${TLS_TEST_DIR}/backup" SQLCMD_BIN="${TLS_TEST_DIR}/bin/sqlcmd" TLS_MOCK_LOG="${TLS_LOG}" \
+  REQUIRE_BACKUP_ENCRYPTION="false" REQUIRE_OFFSITE_BACKUP="false" "${OPS_DIR}/backup-sql.sh" FULL >/dev/null 2>&1
+RC_UPPER=$?
+set -e
+assert_eq "1" "$([[ ${RC_LOWER} -ne 0 ]] && echo 1 || echo 0)" "Test 12a: SQL_TRUST_CERT=true fails closed"
+assert_eq "1" "$([[ ${RC_UPPER} -ne 0 ]] && echo 1 || echo 0)" "Test 12b: SQL_TRUST_CERT=TRUE fails closed"
+assert_eq "0" "$([[ -f "${TLS_LOG}" ]] && wc -l < "${TLS_LOG}" | tr -d ' ' || echo 0)" "Test 12c: sqlcmd is never called when SQL_TRUST_CERT is truthy"
+
+SQL_BACKUP_PASSWORD="dummy" SQL_TRUST_CERT="false" BACKUP_DIR="${TLS_TEST_DIR}/backup" SQLCMD_BIN="${TLS_TEST_DIR}/bin/sqlcmd" TLS_MOCK_LOG="${TLS_LOG}" \
+  REQUIRE_BACKUP_ENCRYPTION="false" REQUIRE_OFFSITE_BACKUP="false" "${OPS_DIR}/backup-sql.sh" FULL >/dev/null 2>&1
+assert_eq "3" "$(grep -c ' -Nm ' "${TLS_LOG}" || true)" "Test 12d: all 3 sqlcmd invocations pass -Nm"
+assert_eq "0" "$(grep -Ec ' (-C|-P)( |$)' "${TLS_LOG}" || true)" "Test 12e: sqlcmd never passes -C or -P"
+
 echo "Backup Ops Test Summary: Passed=${PASS_COUNT}, Failed=${FAIL_COUNT}"
 if [[ "${FAIL_COUNT}" -gt 0 ]]; then
   exit 1

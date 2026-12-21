@@ -3,6 +3,7 @@ set -euo pipefail
 
 CONTAINER_NAME="${1:?Container name is required}"
 SA_PASSWORD="${2:?SA password is required}"
+SQL_IMAGE="${3:-mcr.microsoft.com/mssql/server:2022-CU22-ubuntu-22.04@sha256:db9a8fe3098b7e8bbde41106bdc7caee942e97124e5fdb71b872ca208de3092d}"
 
 TLS_DIR="/tmp/${CONTAINER_NAME}-tls"
 SSL_DIR="$TLS_DIR/sslcert"
@@ -56,7 +57,7 @@ docker run -d \
   -p 1433:1433 \
   -v "$TLS_DIR/mssql.conf:/var/opt/mssql/mssql.conf:ro" \
   -v "$SSL_DIR:/var/opt/mssql/sslcert:ro" \
-  mcr.microsoft.com/mssql/server:2022-latest
+  "$SQL_IMAGE"
 
 for i in $(seq 1 24); do
   if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null || echo false)" != "true" ]; then
@@ -65,7 +66,7 @@ for i in $(seq 1 24); do
   fi
 
   if docker exec -e SSL_CERT_FILE=/var/opt/mssql/sslcert/ca.crt -e SQLCMDPASSWORD="$SA_PASSWORD" "$CONTAINER_NAME" \
-    /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -N -Q "SELECT 1" >/dev/null 2>&1; then
+    /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -Nm -Q "SELECT 1" >/dev/null 2>&1; then
     echo "SQL Server ($CONTAINER_NAME) is ready with strict TLS validation."
     exit 0
   fi

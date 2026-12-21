@@ -57,6 +57,7 @@ jobs:
           bash -n scripts/ops/init-letsencrypt.sh
           bash -n scripts/ops/duckdns-update.sh
           bash -n scripts/ops/backup-sql.sh
+          bash -n scripts/ops/prepare-sql-ca-bundle.sh
           bash -n scripts/ci-start-sqlserver.sh
           docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --quiet
 
@@ -78,9 +79,23 @@ jobs:
           TMP_CERT_DIR="$(mktemp -d)"
           TEST_NET="rf-edge-test-net"
           cleanup() {
+            local rc=$?
+            if [[ "$rc" -ne 0 ]]; then
+              echo "::group::Edge TLS failure diagnostics (exit=${rc})"
+              docker ps -a --filter "name=rf-" || true
+              for c in rf-mock-api rf-nginx-bootstrap rf-nginx-https; do
+                if docker inspect "$c" >/dev/null 2>&1; then
+                  echo "--- logs: $c ---"
+                  docker logs "$c" 2>&1 | tail -n 80 || true
+                fi
+              done
+              docker network inspect "$TEST_NET" 2>/dev/null || true
+              echo "::endgroup::"
+            fi
             docker rm -f rf-nginx-bootstrap rf-nginx-https rf-mock-api >/dev/null 2>&1 || true
             docker network rm "$TEST_NET" >/dev/null 2>&1 || true
             rm -rf "$TMP_CERT_DIR"
+            exit "$rc"
           }
           trap cleanup EXIT
 
@@ -112,15 +127,16 @@ jobs:
           }
           issue_leaf
 
-          wait_for_port() {
-            local port="$1"
-            for _ in $(seq 1 30); do
-              if (echo > "/dev/tcp/127.0.0.1/${port}") >/dev/null 2>&1; then
+          wait_for_http() {
+            local url="$1"
+            shift
+            for _ in $(seq 1 40); do
+              if curl -sS -o /dev/null "$@" "$url" >/dev/null 2>&1; then
                 return 0
               fi
               sleep 0.5
             done
-            echo "ERROR: Port ${port} did not become ready in time." >&2
+            echo "ERROR: HTTP endpoint did not become ready in time: ${url}" >&2
             return 1
           }
 
@@ -156,7 +172,7 @@ jobs:
             --security-opt no-new-privileges:true \
             --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
             "$NGINX_IMG" /etc/nginx/docker-entrypoint-wrapper.sh
-          wait_for_port 18080
+          wait_for_http "http://127.0.0.1:18080/.well-known/acme-challenge/test-token" -H 'Host: example.duckdns.org'
           ACME_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/.well-known/acme-challenge/test-token)"
           ROOT_CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.duckdns.org' http://127.0.0.1:18080/)"
           test "$ACME_CODE" = "200"
@@ -187,8 +203,8 @@ jobs:
             --security-opt no-new-privileges:true \
             --tmpfs /tmp --tmpfs /etc/nginx/conf.d \
             "$NGINX_IMG" /etc/nginx/docker-entrypoint-wrapper.sh
-          wait_for_port 18081
-          wait_for_port 18443
+          wait_for_http "http://127.0.0.1:18081/shop?a=1" -H 'Host: example.duckdns.org'
+          wait_for_http "https://example.duckdns.org:18443/" --cacert "$TMP_CERT_DIR/ca.crt" --resolve example.duckdns.org:18443:127.0.0.1
 
           # HTTP redirect preserves path & query and emits NO HSTS.
           HTTP_HEADERS="$(curl -sI -H 'Host: example.duckdns.org' 'http://127.0.0.1:18081/shop?a=1' | tr -d '\r')"

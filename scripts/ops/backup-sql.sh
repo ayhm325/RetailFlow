@@ -314,10 +314,12 @@ if [[ -z "${SQL_PASS}" ]]; then
   exit 2
 fi
 
-if [[ "${SQL_TRUST_CERT}" == "true" ]]; then
-  echo "ERROR: SQL_TRUST_CERT=true (-C certificate validation bypass) is forbidden. Configure a trusted SQL CA bundle instead." >&2
-  exit 2
-fi
+case "$(echo "${SQL_TRUST_CERT}" | tr '[:upper:]' '[:lower:]')" in
+  true|1|yes|on)
+    echo "ERROR: SQL_TRUST_CERT=${SQL_TRUST_CERT} (-C certificate validation bypass) is forbidden. Configure a trusted SQL CA bundle instead." >&2
+    exit 2
+    ;;
+esac
 ENCRYPT_FLAG="-Nm"
 
 ENCRYPTION_CLAUSE=""
