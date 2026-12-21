@@ -111,8 +111,7 @@ public static partial class StorefrontSeoEndpoints
             {
                 loggerFactory.CreateLogger("StorefrontSeoEndpoints")
                     .LogWarning(
-                        "Sitemap reached protocol limit for Origin={Origin}: UrlCount={UrlCount}, MaxUrls={MaxUrls}, MaxBytes={MaxBytes}. Consider partitioning with a sitemap index.",
-                        origin,
+                        "Sitemap reached protocol limit: UrlCount={UrlCount}, MaxUrls={MaxUrls}, MaxBytes={MaxBytes}. Consider partitioning with a sitemap index.",
                         urlCount,
                         MaxSitemapUrls,
                         MaxSitemapUtf8Bytes);
