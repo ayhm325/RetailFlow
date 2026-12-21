@@ -245,7 +245,7 @@ For display and checkout, define one deterministic price-resolution pipeline: ba
 
 ## 7. Media model
 
-### 6.1 MediaAsset
+### 7.1 MediaAsset
 
 Represents the stored asset metadata and storage reference:
 - Id, StoreId
@@ -256,7 +256,7 @@ Represents the stored asset metadata and storage reference:
 
 The binary/media bytes should live in an approved media/object-storage service, not in the relational database.
 
-### 6.2 ProductMedia and ProductVariantMedia
+### 7.2 ProductMedia and ProductVariantMedia
 
 These are association tables:
 - ProductMedia: ProductId + MediaAssetId + Role + SortOrder
@@ -280,19 +280,19 @@ This is a later-stage extension, not an instruction to replace the current Inven
 
 ## 9. Storefront configuration
 
-### 8.1 StoreVerticalProfile
+### 9.1 StoreVerticalProfile
 
 A one-to-one configuration containing PrimaryVerticalId, template defaults, and the versioned vertical configuration. Vertical-specific configuration must be schema-validated.
 
-### 8.2 StoreTheme
+### 9.2 StoreTheme
 
 A store-owned record containing a versioned theme key and validated design tokens (colors, typography, spacing, borders, layout settings). Theme selection must not rely on the store name or slug.
 
-### 8.3 StoreDomain
+### 9.3 StoreDomain
 
 Stores custom domain mappings and verification/activation state. Domain resolution must map a host to exactly one active Store and fail closed on ambiguous/unverified mappings.
 
-### 8.4 StorefrontPage and StorefrontPageSection
+### 9.4 StorefrontPage and StorefrontPageSection
 
 A StorefrontPage contains route/slug, locale, publication state, and page metadata. Sections are ordered instances of allowlisted component types with versioned, validated JSON configuration.
 
