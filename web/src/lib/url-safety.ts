@@ -36,3 +36,44 @@ export function isFirstPartyApiPath(target: string): boolean {
     url.pathname.startsWith('/api/')
   );
 }
+
+/**
+ * Accept only HTTPS image URLs or root-relative paths that resolve to this
+ * application. Reject script/data/blob schemes, protocol-relative URLs,
+ * credentials, control characters, and backslashes before binding to img.src.
+ */
+export function getSafeImageUrl(target: string | null | undefined): string | null {
+  if (typeof target !== 'string') return null;
+
+  const candidate = target.trim();
+  if (!candidate || candidate.length > 2048) {
+    return null;
+  }
+
+  const containsUnsafeCharacters = [...candidate].some(character => {
+    const code = character.charCodeAt(0);
+    return code <= 0x1f || code === 0x7f || character === '\\';
+  });
+  if (containsUnsafeCharacters) {
+    return null;
+  }
+
+  if (candidate.startsWith('//')) return null;
+  if (candidate.startsWith('/')) {
+    return isSameOriginPath(candidate) ? candidate : null;
+  }
+  if (!/^https:\/\//i.test(candidate)) return null;
+
+  const url = parseValidatedUrl(candidate);
+  if (
+    !url ||
+    url.protocol !== 'https:' ||
+    !url.hostname ||
+    url.username.length > 0 ||
+    url.password.length > 0
+  ) {
+    return null;
+  }
+
+  return url.href;
+}
