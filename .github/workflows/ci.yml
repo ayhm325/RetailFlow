@@ -60,6 +60,7 @@ jobs:
           bash -n scripts/ops/prepare-sql-ca-bundle.sh
           bash -n scripts/ci-start-sqlserver.sh
           docker compose --env-file deploy/.env.example -f deploy/docker-compose.prod.yml config --quiet
+          python3 scripts/tests/test-production-secret-mounts.py
 
           # First-party images are built locally from digest-pinned Dockerfile bases.
           while IFS= read -r img; do
