@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import MagicBento, { type MagicBentoItem } from '@/components/MagicBento'
+import MagicBento, { type MagicBentoItem } from '@/components/effects/MagicBento'
 
 const INITIAL_ITEMS: MagicBentoItem[] = [
   {

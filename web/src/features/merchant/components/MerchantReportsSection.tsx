@@ -9,7 +9,7 @@ import type {
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import ActivityRibbon from '@/components/ActivityRibbon';
-import PillNav from '@/components/PillNav';
+import PillNav from '@/components/effects/PillNav';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

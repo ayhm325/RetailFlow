@@ -36,8 +36,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { useDeferredVisualEffects } from '@/lib/use-deferred-visual-effects';
 
-const Dither = lazy(() => import('@/components/Dither'));
-const Silk = lazy(() => import('@/components/Silk'));
+const Dither = lazy(() => import('@/components/effects/Dither'));
+const Silk = lazy(() => import('@/components/effects/Silk'));
 
 const MerchantCategoriesSection = lazy(() =>
   import('@/features/merchant/components/MerchantCategoriesSection').then(module => ({

@@ -49,7 +49,7 @@ import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
 import { SectionErrorState } from './MerchantFeedbackBanners';
 
-const Silk = lazy(() => import('@/components/Silk'));
+const Silk = lazy(() => import('@/components/effects/Silk'));
 
 export function MerchantOverviewSection({
   slug,

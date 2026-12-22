@@ -7,7 +7,7 @@ import type {
   OverviewCompareMode,
   OverviewDatePreset,
 } from '@/api/contracts';
-import MagicBento, { type MagicBentoItem } from '@/components/MagicBento';
+import MagicBento, { type MagicBentoItem } from '@/components/effects/MagicBento';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import { MerchantAnimatedCounter } from '../shared/MerchantAnimatedCounter';

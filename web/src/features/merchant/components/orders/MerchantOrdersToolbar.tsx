@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { Search, X } from 'lucide-react';
-import PillNav from '@/components/PillNav';
+import PillNav from '@/components/effects/PillNav';
 import type { ApiError } from '@/api/client';
 import {
   FulfillmentMode,

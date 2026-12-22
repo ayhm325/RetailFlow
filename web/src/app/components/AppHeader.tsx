@@ -9,7 +9,7 @@ import { AppHeaderCategoryNav } from './header/AppHeaderCategoryNav';
 import { AppHeaderMobileDrawer } from './header/AppHeaderMobileDrawer';
 import { AppHeaderSearch } from './header/AppHeaderSearch';
 
-const Silk = lazy(() => import('@/components/Silk'));
+const Silk = lazy(() => import('@/components/effects/Silk'));
 
 interface AppHeaderProps {
   slug?: string;

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { StorefrontAtmosphere } from './StorefrontAtmosphere';
 
-vi.mock('@/components/ui/WebThreads', () => ({
+vi.mock('@/components/effects/WebThreads', () => ({
   default: (props: { threadCount?: number; mouseInteraction?: boolean; opacity?: number }) => (
     <div
       data-testid="web-threads-canvas"
