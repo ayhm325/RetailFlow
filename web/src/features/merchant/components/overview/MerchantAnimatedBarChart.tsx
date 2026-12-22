@@ -14,6 +14,7 @@ export interface MerchantAnimatedBarChartProps {
   chartInterval?: string;
 }
 
+/** Columns with direct value labels and previous-period ghost bars; no axes or gridlines. */
 export function MerchantAnimatedBarChart({
   data,
   previousData,
@@ -25,24 +26,26 @@ export function MerchantAnimatedBarChart({
 }: MerchantAnimatedBarChartProps) {
   const prefersReduced = useReducedMotion();
   const [selection, setSelection] = useState<{ key: string; idx: number | null }>({ key: '', idx: null });
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const dataKey = `${data.length}:${data[0]?.date ?? ''}:${data[data.length - 1]?.date ?? ''}:${metric}`;
   const selectedIdx = selection.key === dataKey ? selection.idx : null;
   const setSelectedIdx = (idx: number) => setSelection({ key: dataKey, idx });
 
   const points = useMemo(() => {
-    return data.map((pt, idx) => {
-      const val = Math.max(0, metric === 'orders' ? pt.ordersCount : pt.salesAmount);
-      const prevRaw = previousData?.[idx] ?? null;
-      const prevVal = prevRaw
-        ? Math.max(0, metric === 'orders' ? prevRaw.ordersCount : prevRaw.salesAmount)
-        : null;
-      return { raw: pt, value: val, prevRaw, prevValue: prevVal };
-    });
+    return data
+      .map((pt, idx) => {
+        const val = Math.max(0, metric === 'orders' ? pt.ordersCount : pt.salesAmount);
+        const prevRaw = previousData?.[idx] ?? null;
+        const prevVal = prevRaw
+          ? Math.max(0, metric === 'orders' ? prevRaw.ordersCount : prevRaw.salesAmount)
+          : null;
+        return { raw: pt, value: val, prevRaw, prevValue: prevVal };
+      })
+      .reverse();
   }, [data, previousData, metric]);
 
+  const hasPrevious = points.some(p => p.prevValue !== null);
   const maxVal = useMemo(
-    () => Math.max(1, ...points.map(p => p.value)),
+    () => Math.max(1, ...points.map(p => Math.max(p.value, p.prevValue ?? 0))),
     [points]
   );
 
@@ -54,25 +57,49 @@ export function MerchantAnimatedBarChart({
   const activeIdx =
     selectedIdx !== null && selectedIdx < points.length
       ? selectedIdx
-      : Math.max(0, points.length - 1);
+      : 0;
   const activePoint = points[activeIdx] ?? null;
+
+  const numberLocale = locale.includes('-u-') ? locale : `${locale}-u-nu-latn`;
+  const compact = useMemo(
+    () => new Intl.NumberFormat(numberLocale, { notation: 'compact', maximumFractionDigits: 1 }),
+    [numberLocale]
+  );
+
+  const toDate = (isoDate: string) => {
+    const d = new Date(`${isoDate}T00:00:00Z`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
 
   const formatBucketDate = (isoDate: string) => {
     if (!isoDate) return '';
-    const d = new Date(`${isoDate}T00:00:00Z`);
-    if (Number.isNaN(d.getTime())) return isoDate;
+    const d = toDate(isoDate);
+    if (!d) return isoDate;
     if (chartInterval === 'monthly') {
-      return formatDateTime(d, locale, {
-        year: 'numeric',
-        month: 'short',
-        timeZone: 'UTC',
-      });
+      return formatDateTime(d, locale, { year: 'numeric', month: 'short', timeZone: 'UTC' });
     }
-    return formatDateTime(d, locale, {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    });
+    return formatDateTime(d, locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  };
+
+  const formatTick = (isoDate: string) => {
+    const d = toDate(isoDate);
+    if (!d) return { top: isoDate, bottom: '' };
+    if (chartInterval === 'monthly') {
+      return {
+        top: formatDateTime(d, locale, { month: 'short', timeZone: 'UTC' }),
+        bottom: formatDateTime(d, locale, { year: '2-digit', timeZone: 'UTC' }),
+      };
+    }
+    if (chartInterval === 'weekly') {
+      return {
+        top: formatDateTime(d, locale, { day: 'numeric', timeZone: 'UTC' }),
+        bottom: formatDateTime(d, locale, { month: 'short', timeZone: 'UTC' }),
+      };
+    }
+    return {
+      top: formatDateTime(d, locale, { weekday: 'short', timeZone: 'UTC' }),
+      bottom: formatDateTime(d, locale, { day: 'numeric', timeZone: 'UTC' }),
+    };
   };
 
   const formatVal = (val: number) =>
@@ -88,9 +115,13 @@ export function MerchantAnimatedBarChart({
     );
   }
 
+  const dense = points.length > 14;
+  const tickStep = dense ? Math.ceil(points.length / 7) : 1;
+  const showAllValues = points.length <= 10;
+
   return (
-    <div className="flex h-full min-w-0 flex-col justify-between gap-3 rounded-xl border border-border/80 bg-[var(--merchant-background)]/75 p-4">
-      {/* Animated Live Readout + Comparison + Peak Pill */}
+    <div className="rf-colchart flex h-full min-w-0 flex-col gap-3 rounded-xl p-4">
+      {/* Live readout + comparison + peak */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2">
           <motion.span
@@ -128,131 +159,108 @@ export function MerchantAnimatedBarChart({
         )}
       </div>
 
-      {/* Plot Area with Subtle Horizontal Grid Lines */}
-      <div className="relative flex min-h-[156px] min-w-0 flex-1 flex-col justify-end">
-        {/* Horizontal reference grid lines */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex flex-col justify-between py-1"
-        >
-          {[1, 0.5, 0].map(ratio => (
-            <div key={ratio} className="flex items-center gap-2">
-              <span className="w-10 shrink-0 text-end font-mono text-[10px] text-[var(--merchant-text-muted)]/80 tabular-nums">
-                {ratio === 0
-                  ? '0'
-                  : metric === 'orders'
-                    ? formatNumber(Math.round(maxVal * ratio), locale)
-                    : formatNumber(Math.round(maxVal * ratio), locale)}
-              </span>
-              <span className="h-px flex-1 border-t border-dashed border-border/45" />
-            </div>
-          ))}
-        </div>
+      {/* Columns */}
+      <div
+        role="listbox"
+        aria-label={
+          metric === 'orders'
+            ? (isAr ? 'مخطط أعمدة الطلبات اليومية' : 'Daily orders column chart')
+            : (isAr ? 'مخطط أعمدة المبيعات اليومية' : 'Daily sales column chart')
+        }
+        className={`rf-colchart__plot flex min-h-[170px] w-full min-w-0 flex-1 items-stretch overflow-x-auto ${
+          dense ? 'gap-1' : 'gap-2 sm:gap-3'
+        }`}
+      >
+        {points.map((pt, idx) => {
+          const pct = pt.value > 0 ? Math.max(6, (pt.value / maxVal) * 100) : 0;
+          const prevPct =
+            pt.prevValue !== null && pt.prevValue > 0 ? Math.max(4, (pt.prevValue / maxVal) * 100) : 0;
+          const isActive = idx === activeIdx;
+          const isPeak = peakPoint === pt && pt.value > 0;
+          const showValue = pt.value > 0 && (showAllValues || isActive || isPeak);
+          const showTick = idx % tickStep === 0 || idx === points.length - 1;
+          const tick = formatTick(pt.raw.date);
+          const labelText = `${formatBucketDate(pt.raw.date)}: ${formatVal(pt.value)}`;
 
-        {/* Glowing Capsule Column-Track Visualizer */}
-        <div
-          role="listbox"
-          aria-label={
-            metric === 'orders'
-              ? (isAr ? 'مخطط أعمدة الطلبات اليومية' : 'Daily orders column chart')
-              : (isAr ? 'مخطط أعمدة المبيعات اليومية' : 'Daily sales column chart')
-          }
-          className="relative z-10 flex h-36 w-full min-w-0 items-end gap-1 overflow-x-auto ps-12 pe-1 pb-2 sm:gap-1.5"
-        >
-          {points.map((pt, idx) => {
-            const pct = pt.value > 0 ? Math.max(10, Math.round((pt.value / maxVal) * 100)) : 4;
-            const isActive = idx === activeIdx;
-            const isHovered = idx === hoveredIdx;
-            const isLatest = idx === points.length - 1;
-            const labelText = `${formatBucketDate(pt.raw.date)}: ${formatVal(pt.value)}`;
-
-            return (
-              <button
-                key={pt.raw.date || idx}
-                type="button"
-                role="option"
-                aria-selected={isActive}
-                aria-label={labelText}
-                title={labelText}
-                onMouseEnter={() => {
-                  setSelectedIdx(idx);
-                  setHoveredIdx(idx);
-                }}
-                onMouseLeave={() => setHoveredIdx(null)}
-                onFocus={() => {
-                  setSelectedIdx(idx);
-                  setHoveredIdx(idx);
-                }}
-                onBlur={() => setHoveredIdx(null)}
-                onClick={() => setSelectedIdx(idx)}
-                className="group relative flex h-full min-w-[24px] max-w-[36px] flex-1 shrink-0 items-end justify-center overflow-visible rounded-lg border-0 bg-[#141B17]/90 p-0 shadow-[inset_0_0_0_1px_rgba(48,62,53,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--merchant-primary)]"
-              >
-                {isHovered && (
+          return (
+            <button
+              key={pt.raw.date || idx}
+              type="button"
+              role="option"
+              aria-selected={isActive}
+              aria-label={labelText}
+              title={labelText}
+              onMouseEnter={() => setSelectedIdx(idx)}
+              onFocus={() => setSelectedIdx(idx)}
+              onClick={() => setSelectedIdx(idx)}
+              data-active={isActive ? '' : undefined}
+              className={`rf-colchart__col group flex h-full flex-1 flex-col items-center gap-1.5 ${
+                dense ? 'min-w-[10px]' : 'min-w-[30px]'
+              }`}
+            >
+              <span className="relative w-full flex-1">
+                {/* Previous-period ghost */}
+                {prevPct > 0 && (
                   <span
-                    role="tooltip"
-                    className="pointer-events-none absolute -top-7 z-20 whitespace-nowrap rounded-md border border-border bg-[var(--merchant-surface-elevated)] px-2 py-0.5 text-[10px] font-semibold text-foreground shadow-md"
-                  >
-                    {formatBucketDate(pt.raw.date)} · <bdi dir="ltr">{formatVal(pt.value)}</bdi>
-                  </span>
+                    aria-hidden="true"
+                    className="rf-colchart__ghost absolute inset-x-[8%] bottom-0"
+                    style={{ height: `${prevPct}%` }}
+                  />
                 )}
 
-                {/* Animated Rising Column Fill */}
-                <motion.span
-                  initial={prefersReduced ? false : { height: '0%', opacity: 0.35 }}
-                  animate={{
-                    height: `${pct}%`,
-                    opacity: 1,
-                  }}
-                  whileHover={prefersReduced ? undefined : { scaleY: 1.03 }}
-                  transition={{
-                    type: 'spring',
-                    stiffness: 230,
-                    damping: 20,
-                    delay: prefersReduced ? 0 : Math.min(idx * 0.02, 0.35),
-                  }}
-                  style={{ transformOrigin: 'bottom' }}
-                  className={`relative w-full rounded-t-lg transition-colors duration-200 ${
-                    pt.value === 0
-                      ? 'bg-[#303E35]/60 group-hover:bg-[#77857B]/60'
-                      : isActive
-                        ? 'bg-gradient-to-t from-[#183D2E] via-[#35B985] to-[#72C6B4] shadow-[0_0_16px_rgba(73,204,152,0.45)]'
-                        : 'bg-gradient-to-t from-[#183D2E]/90 via-[#2a9c6e] to-[#35B985] opacity-80 group-hover:opacity-100'
-                  }`}
-                >
-                  {/* Luminous top cap */}
-                  {pt.value > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className={`absolute inset-x-0 top-0 h-1 rounded-t-lg ${
-                        isActive ? 'bg-[#F0F4EF]' : 'bg-[#72C6B4]/90'
-                      }`}
-                    />
-                  )}
+                {/* Current value bar */}
+                {pt.value > 0 ? (
+                  <motion.span
+                    aria-hidden="true"
+                    initial={prefersReduced ? false : { height: '0%' }}
+                    animate={{ height: `${pct}%` }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: 200,
+                      damping: 22,
+                      delay: prefersReduced ? 0 : Math.min(idx * 0.03, 0.4),
+                    }}
+                    className={`rf-colchart__bar absolute bottom-0 ${dense ? 'inset-x-0' : 'inset-x-[18%]'}`}
+                    data-peak={isPeak ? '' : undefined}
+                  />
+                ) : (
+                  <span aria-hidden="true" className="rf-colchart__empty absolute bottom-0 start-1/2 -translate-x-1/2 rtl:translate-x-1/2" />
+                )}
 
-                  {/* Pulsing live beacon on the latest non-zero column */}
-                  {isLatest && pt.value > 0 && !prefersReduced && (
-                    <motion.span
-                      aria-hidden="true"
-                      animate={{ scale: [1, 1.45, 1], opacity: [0.85, 0.25, 0.85] }}
-                      transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                      className="absolute inset-x-1 top-0.5 h-1 rounded-full bg-[#49CC98]"
-                    />
-                  )}
-                </motion.span>
-              </button>
-            );
-          })}
-        </div>
+                {/* Direct value label */}
+                {showValue && (
+                  <span
+                    aria-hidden="true"
+                    className="rf-colchart__value absolute inset-x-0 text-center"
+                    style={{ bottom: `calc(${pct}% + 6px)` }}
+                  >
+                    <bdi dir="ltr">{compact.format(pt.value)}</bdi>
+                  </span>
+                )}
+              </span>
+
+              <span
+                aria-hidden="true"
+                className={`rf-colchart__tick flex h-7 flex-col items-center leading-tight ${showTick ? '' : 'invisible'}`}
+              >
+                <span className="text-[10px]">{tick.top}</span>
+                <span className="text-[11px] font-semibold">{tick.bottom}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* X-axis start/mid/end labels */}
-      {points.length > 1 && (
-        <div className="flex items-center justify-between ps-12 text-[11px] text-[var(--merchant-text-muted)] tabular-nums">
-          <span>{formatBucketDate(points[0].raw.date)}</span>
-          {points.length >= 5 && (
-            <span>{formatBucketDate(points[Math.floor(points.length / 2)].raw.date)}</span>
-          )}
-          <span>{formatBucketDate(points[points.length - 1].raw.date)}</span>
+      {hasPrevious && (
+        <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--merchant-text-muted)]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="rf-colchart__swatch" data-kind="current" aria-hidden="true" />
+            {isAr ? 'الفترة الحالية' : 'Current period'}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="rf-colchart__swatch" data-kind="previous" aria-hidden="true" />
+            {isAr ? 'الفترة السابقة' : 'Previous period'}
+          </span>
         </div>
       )}
     </div>
