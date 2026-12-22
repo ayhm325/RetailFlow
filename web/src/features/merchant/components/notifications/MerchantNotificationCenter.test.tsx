@@ -8,7 +8,7 @@ import {
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
-import { MerchantNotificationsSection } from '../MerchantNotificationsSection';
+import { MerchantNotificationsSection } from './MerchantNotificationsSection';
 import { MerchantNotificationBell } from './MerchantNotificationBell';
 
 vi.mock('@/api/endpoints', () => ({

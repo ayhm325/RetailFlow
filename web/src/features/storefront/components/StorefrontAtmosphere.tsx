@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import WebThreads from '@/components/ui/WebThreads';
+import WebThreads from '@/components/effects/WebThreads';
 
 const COMPACT_QUERY = '(max-width: 700px)';
 const ATMOSPHERE_COLORS = ['#CF2638', '#FF5E7E', '#E945F5', '#5227FF'];

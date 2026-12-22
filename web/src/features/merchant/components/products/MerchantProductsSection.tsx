@@ -18,29 +18,29 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { useMerchantProductForm } from '../hooks/useMerchantProductForm';
-import { useMerchantProductRowActions } from '../hooks/useMerchantProductRowActions';
-import { PRODUCTS_PAGE_SIZE, useMerchantProductsData } from '../hooks/useMerchantProductsData';
+import { useMerchantProductForm } from '../../hooks/useMerchantProductForm';
+import { useMerchantProductRowActions } from '../../hooks/useMerchantProductRowActions';
+import { PRODUCTS_PAGE_SIZE, useMerchantProductsData } from '../../hooks/useMerchantProductsData';
 import {
   ConcurrencyConflictBanner,
   OperationNoticeBanner,
   SectionErrorState,
-} from './MerchantFeedbackBanners';
-import { useCompactViewport } from './use-compact-viewport';
-import { ProductMediaDialog } from './ProductMediaDialog';
-import { MerchantProductActions } from './products/MerchantProductActions';
-import { MerchantProductFormDialog } from './products/MerchantProductFormDialog';
-import { MerchantProductInventoryAndArchiveDialogs } from './products/MerchantProductInventoryAndArchiveDialogs';
-import { MerchantProductsFiltersBar } from './products/MerchantProductsFiltersBar';
-import { MerchantProductsList } from './products/MerchantProductsList';
+} from '../MerchantFeedbackBanners';
+import { useCompactViewport } from '../use-compact-viewport';
+import { ProductMediaDialog } from '../ProductMediaDialog';
+import { MerchantProductActions } from './MerchantProductActions';
+import { MerchantProductFormDialog } from './MerchantProductFormDialog';
+import { MerchantProductInventoryAndArchiveDialogs } from './MerchantProductInventoryAndArchiveDialogs';
+import { MerchantProductsFiltersBar } from './MerchantProductsFiltersBar';
+import { MerchantProductsList } from './MerchantProductsList';
 import {
   MerchantProductBulkBar,
   MerchantProductKpiGrid,
-} from './products/MerchantProductSummaryAndBulk';
-import { MerchantProductVariantsDialog } from './products/MerchantProductVariantsDialog';
-import { MerchantEmptyState } from './shared/MerchantEmptyState';
-import { MerchantPageHeader } from './shared/MerchantPageHeader';
-import { MerchantPagination } from './shared/MerchantPagination';
+} from './MerchantProductSummaryAndBulk';
+import { MerchantProductVariantsDialog } from './MerchantProductVariantsDialog';
+import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MerchantPageHeader } from '../shared/MerchantPageHeader';
+import { MerchantPagination } from '../shared/MerchantPagination';
 
 export function MerchantProductsSection({
   slug,

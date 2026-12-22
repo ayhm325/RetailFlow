@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InventoryAdjustmentOperationType } from '@/api/contracts';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
-import { MerchantInventoryMovementsSection } from '@/features/merchant/components/MerchantInventoryMovementsSection';
+import { MerchantInventoryMovementsSection } from '@/features/merchant/components/inventory/MerchantInventoryMovementsSection';
 
 function jsonRes(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {

@@ -2,7 +2,7 @@ import * as React from "react"
 import { type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Slot } from "radix-ui"
-import SpecularButton, { type SpecularButtonProps, type SpecularButtonSize } from "@/components/SpecularButton"
+import SpecularButton, { type SpecularButtonProps, type SpecularButtonSize } from "@/components/effects/SpecularButton"
 import { buttonVariants } from "@/components/ui/variants"
 
 export type ButtonEffect = "default" | "subtle" | "specular"

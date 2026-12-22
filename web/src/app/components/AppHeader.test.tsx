@@ -2,11 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRole, StoreType } from '@/api/contracts';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
-import PillNav from '@/components/PillNav';
+import PillNav from '@/components/effects/PillNav';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { AppHeader } from './AppHeader';
 
-vi.mock('@/components/Silk', () => ({
+vi.mock('@/components/effects/Silk', () => ({
   default: () => <div data-testid="merchant-silk-webgl" aria-hidden="true" />,
 }));
 

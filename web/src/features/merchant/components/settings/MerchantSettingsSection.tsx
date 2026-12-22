@@ -3,12 +3,12 @@ import type { PublicStoreIdentityDto } from '@/api/contracts';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { useMerchantSettingsData } from '../hooks/useMerchantSettingsData';
-import { ConcurrencyConflictBanner, OperationNoticeBanner, SectionErrorState } from './MerchantFeedbackBanners';
-import { MerchantSettingsChecklist } from './settings/MerchantSettingsChecklist';
-import { MerchantSettingsForms } from './settings/MerchantSettingsForms';
-import { MerchantSettingsPolicyCards } from './settings/MerchantSettingsPolicyCards';
-import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { useMerchantSettingsData } from '../../hooks/useMerchantSettingsData';
+import { ConcurrencyConflictBanner, OperationNoticeBanner, SectionErrorState } from '../MerchantFeedbackBanners';
+import { MerchantSettingsChecklist } from './MerchantSettingsChecklist';
+import { MerchantSettingsForms } from './MerchantSettingsForms';
+import { MerchantSettingsPolicyCards } from './MerchantSettingsPolicyCards';
+import { MerchantPageHeader } from '../shared/MerchantPageHeader';
 
 interface MerchantSettingsSectionProps {
   slug: string;

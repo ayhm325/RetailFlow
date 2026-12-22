@@ -13,7 +13,7 @@ import {
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
-import { MerchantProductsSection } from './MerchantProductsSection';
+import { MerchantProductsSection } from './products/MerchantProductsSection';
 import { MerchantReportsSection } from './MerchantReportsSection';
 
 vi.mock('@/api/endpoints', () => ({
