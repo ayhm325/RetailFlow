@@ -180,7 +180,19 @@ export function MerchantAnimatedBarChart({
           const showValue = pt.value > 0 && (showAllValues || isActive || isPeak);
           const showTick = idx % tickStep === 0 || idx === points.length - 1;
           const tick = formatTick(pt.raw.date);
-          const labelText = `${formatBucketDate(pt.raw.date)}: ${formatVal(pt.value)}`;
+          const formattedDate = formatBucketDate(pt.raw.date);
+          const formattedVal = formatVal(pt.value);
+          const compactVal = showValue ? compact.format(pt.value) : '';
+          const visibleParts = [
+            showTick && !formattedDate.includes(tick.top) ? tick.top : '',
+            formattedDate,
+            showTick && !formattedDate.includes(tick.bottom) ? tick.bottom : '',
+          ].filter(Boolean);
+          const valSuffix =
+            compactVal && !formattedVal.includes(compactVal)
+              ? `${formattedVal} (${compactVal})`
+              : formattedVal;
+          const labelText = `${visibleParts.join(' ')}: ${valSuffix}`;
 
           return (
             <button
@@ -195,7 +207,7 @@ export function MerchantAnimatedBarChart({
               onClick={() => setSelectedIdx(idx)}
               data-active={isActive ? '' : undefined}
               className={`rf-colchart__col group flex h-full flex-1 flex-col items-center gap-1.5 ${
-                dense ? 'min-w-[10px]' : 'min-w-[30px]'
+                dense ? 'min-w-[24px]' : 'min-w-[30px]'
               }`}
             >
               <span className="relative w-full flex-1">
