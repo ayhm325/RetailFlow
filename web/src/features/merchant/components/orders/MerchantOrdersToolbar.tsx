@@ -1,0 +1,379 @@
+import type { ButtonHTMLAttributes } from 'react';
+import { Search, X } from 'lucide-react';
+import PillNav from '@/components/PillNav';
+import type { ApiError } from '@/api/client';
+import {
+  FulfillmentMode,
+  FulfillmentStatus,
+  OrderStatus,
+  PaymentStatus,
+} from '@/api/contracts';
+import type {
+  MerchantOrderSortDirection,
+  MerchantOrderSortField,
+} from '@/api/endpoints';
+import { Button } from '@/components/ui/button';
+import type { MerchantOrdersFilterState, TriStateFilter } from '../merchant-filters';
+import {
+  MerchantActiveFilterChips,
+  type ActiveFilterChip,
+} from '../shared/MerchantActiveFilterChips';
+import { MerchantSavedOrderViewsBar } from './MerchantSavedOrderViewsBar';
+
+function PillNavOrderButton({
+  href: _href,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { href?: string }) {
+  void _href;
+  return <button type="button" {...props} />;
+}
+
+export function MerchantOrdersToolbar({
+  slug,
+  isAr,
+  filterState,
+  searchInput,
+  hasActiveFilters,
+  hasExplicitUrlParams,
+  activeFilterChips,
+  onSearchInputChange,
+  onUpdateFilterState,
+  onApplySavedViewDefinition,
+  onResetAllFilters,
+  onConflictError,
+}: {
+  slug: string;
+  isAr: boolean;
+  filterState: MerchantOrdersFilterState;
+  searchInput: string;
+  hasActiveFilters: boolean;
+  hasExplicitUrlParams: boolean;
+  activeFilterChips: ActiveFilterChip[];
+  onSearchInputChange: (value: string) => void;
+  onUpdateFilterState: (
+    updater: (prev: MerchantOrdersFilterState) => MerchantOrdersFilterState
+  ) => void;
+  onApplySavedViewDefinition: (patch: Omit<MerchantOrdersFilterState, 'q' | 'page'>) => void;
+  onResetAllFilters: () => void;
+  onConflictError: (err: ApiError) => void;
+}) {
+  const {
+    orderStatus: orderStatusFilter,
+    fulfillmentStatus: fulfillmentStatusFilter,
+    fulfillmentMode: fulfillmentModeFilter,
+    paymentStatus: paymentStatusFilter,
+    hasPendingDisposition: pendingDispositionFilter,
+    fromDate,
+    toDate,
+    sortBy,
+    sortDir,
+  } = filterState;
+
+  const quickTabs = [
+    {
+      id: 'all',
+      label: isAr ? 'جميع الطلبات' : 'All Orders',
+      active:
+        orderStatusFilter === 'all' &&
+        paymentStatusFilter === 'all' &&
+        fulfillmentStatusFilter === 'all',
+      onSelect: () =>
+        onUpdateFilterState(prev => ({
+          ...prev,
+          orderStatus: 'all',
+          fulfillmentStatus: 'all',
+          paymentStatus: 'all',
+          page: 1,
+        })),
+    },
+    {
+      id: 'pending',
+      label: isAr ? 'بانتظار التأكيد' : 'Pending',
+      active: orderStatusFilter === String(OrderStatus.Pending),
+      onSelect: () =>
+        onUpdateFilterState(prev => ({
+          ...prev,
+          orderStatus: String(OrderStatus.Pending),
+          fulfillmentStatus: 'all',
+          paymentStatus: 'all',
+          page: 1,
+        })),
+    },
+    {
+      id: 'confirmed',
+      label: isAr ? 'الطلبات المؤكدة' : 'Confirmed Orders',
+      active:
+        orderStatusFilter === String(OrderStatus.Confirmed) &&
+        fulfillmentStatusFilter === 'all' &&
+        paymentStatusFilter === 'all',
+      onSelect: () =>
+        onUpdateFilterState(prev => ({
+          ...prev,
+          orderStatus: String(OrderStatus.Confirmed),
+          fulfillmentStatus: 'all',
+          paymentStatus: 'all',
+          page: 1,
+        })),
+    },
+    {
+      id: 'cod-pending',
+      label: isAr ? 'بانتظار تحصيل COD' : 'Awaiting COD',
+      active: paymentStatusFilter === String(PaymentStatus.Pending),
+      onSelect: () =>
+        onUpdateFilterState(prev => ({
+          ...prev,
+          orderStatus: 'all',
+          fulfillmentStatus: 'all',
+          paymentStatus: String(PaymentStatus.Pending),
+          page: 1,
+        })),
+    },
+    {
+      id: 'failed',
+      label: isAr ? 'فشل التوصيل' : 'Failed Delivery',
+      active: fulfillmentStatusFilter === String(FulfillmentStatus.Failed),
+      onSelect: () =>
+        onUpdateFilterState(prev => ({
+          ...prev,
+          orderStatus: 'all',
+          fulfillmentStatus: String(FulfillmentStatus.Failed),
+          paymentStatus: 'all',
+          page: 1,
+        })),
+    },
+  ];
+  const activeTab = quickTabs.find(t => t.active);
+
+  return (
+    <div className="min-w-0 space-y-3 px-4 sm:px-6">
+      <MerchantSavedOrderViewsBar
+        slug={slug}
+        isAr={isAr}
+        filterState={filterState}
+        hasExplicitUrlParams={hasExplicitUrlParams}
+        onApplyDefinition={onApplySavedViewDefinition}
+        onResetToAllOrders={onResetAllFilters}
+        onConflictError={onConflictError}
+      />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
+          className="w-full min-w-0 max-w-full overflow-x-auto pb-1"
+        >
+          <PillNav
+            items={quickTabs.map(t => ({ label: t.label, href: `#${t.id}` }))}
+            activeHref={activeTab ? `#${activeTab.id}` : undefined}
+            linkComponent={PillNavOrderButton}
+            onItemClick={item => {
+              const targetId = (item.href ?? '').replace('#', '');
+              quickTabs.find(t => t.id === targetId)?.onSelect();
+            }}
+            theme="dark"
+            size="sm"
+            surface="solid"
+            highlightColor="#35B985"
+            highlightTextColor="#0B120E"
+            barColor="#101512"
+            textColor="#A5B2A8"
+            collapse="never"
+            intro={false}
+            ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
+          />
+        </div>
+
+        {hasActiveFilters && (
+          <Button type="button" size="sm" variant="ghost" onClick={onResetAllFilters}>
+            <X className="size-3.5" aria-hidden="true" />
+            <span>{isAr ? 'مسح' : 'Clear'}</span>
+          </Button>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            onUpdateFilterState(prev => ({ ...prev, q: searchInput, page: 1 }));
+          }}
+          className="relative min-w-0 flex-1"
+        >
+          <Search
+            className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            data-slot="input"
+            value={searchInput}
+            onChange={e => onSearchInputChange(e.target.value)}
+            placeholder={
+              isAr
+                ? 'بحث برقم الطلب أو رقم هاتف العميل...'
+                : 'Search by order # or customer phone...'
+            }
+            aria-label={isAr ? 'بحث في الطلبات' : 'Search orders'}
+            className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
+          />
+        </form>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            {isAr ? 'تاريخ الإنشاء:' : 'Created:'}
+          </span>
+          <label className="sr-only" htmlFor="ordersFromDate">
+            {isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
+          </label>
+          <input
+            id="ordersFromDate"
+            type="date"
+            aria-label={isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
+            value={fromDate}
+            onChange={e =>
+              onUpdateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
+            }
+            className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+          />
+          <span className="text-xs text-muted-foreground">–</span>
+          <label className="sr-only" htmlFor="ordersToDate">
+            {isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
+          </label>
+          <input
+            id="ordersToDate"
+            type="date"
+            aria-label={isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
+            value={toDate}
+            onChange={e =>
+              onUpdateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
+            }
+            className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <select
+          aria-label={isAr ? 'تصفية حسب حالة الطلب' : 'Filter by order status'}
+          value={orderStatusFilter}
+          onChange={e =>
+            onUpdateFilterState(prev => ({ ...prev, orderStatus: e.target.value, page: 1 }))
+          }
+          className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+        >
+          <option value="all">{isAr ? 'كل الحالات' : 'All Order Statuses'}</option>
+          <option value={String(OrderStatus.Pending)}>{isAr ? 'معلق' : 'Pending'}</option>
+          <option value={String(OrderStatus.Confirmed)}>{isAr ? 'مؤكد' : 'Confirmed'}</option>
+          <option value={String(OrderStatus.Completed)}>{isAr ? 'مكتمل' : 'Completed'}</option>
+          <option value={String(OrderStatus.Cancelled)}>{isAr ? 'ملغي' : 'Cancelled'}</option>
+          <option value={String(OrderStatus.Rejected)}>{isAr ? 'مرفوض' : 'Rejected'}</option>
+        </select>
+
+        <select
+          aria-label={isAr ? 'تصفية حسب حالة التجهيز' : 'Filter by fulfillment status'}
+          value={fulfillmentStatusFilter}
+          onChange={e =>
+            onUpdateFilterState(prev => ({
+              ...prev,
+              fulfillmentStatus: e.target.value,
+              page: 1,
+            }))
+          }
+          className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+        >
+          <option value="all">{isAr ? 'كل مراحل التجهيز' : 'All Fulfillment'}</option>
+          <option value={String(FulfillmentStatus.Unfulfilled)}>{isAr ? 'غير مجهز' : 'Unfulfilled'}</option>
+          <option value={String(FulfillmentStatus.Preparing)}>{isAr ? 'قيد التجهيز' : 'Preparing'}</option>
+          <option value={String(FulfillmentStatus.OutForDelivery)}>{isAr ? 'قيد التوصيل' : 'Out for Delivery'}</option>
+          <option value={String(FulfillmentStatus.ReadyForPickup)}>{isAr ? 'جاهز للاستلام' : 'Ready for Pickup'}</option>
+          <option value={String(FulfillmentStatus.Delivered)}>{isAr ? 'تم التوصيل' : 'Delivered'}</option>
+          <option value={String(FulfillmentStatus.PickedUp)}>{isAr ? 'تم الاستلام' : 'Picked Up'}</option>
+          <option value={String(FulfillmentStatus.Failed)}>{isAr ? 'فشل التوصيل' : 'Failed'}</option>
+          <option value={String(FulfillmentStatus.Cancelled)}>{isAr ? 'تنفيذ ملغي' : 'Cancelled'}</option>
+        </select>
+
+        <select
+          aria-label={isAr ? 'تصفية حسب طريقة الاستلام' : 'Filter by fulfillment mode'}
+          value={fulfillmentModeFilter}
+          onChange={e =>
+            onUpdateFilterState(prev => ({ ...prev, fulfillmentMode: e.target.value, page: 1 }))
+          }
+          className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+        >
+          <option value="all">{isAr ? 'كل الطرق' : 'All Modes'}</option>
+          <option value={String(FulfillmentMode.Delivery)}>{isAr ? 'توصيل' : 'Delivery'}</option>
+          <option value={String(FulfillmentMode.Pickup)}>{isAr ? 'استلام من المتجر' : 'Pickup'}</option>
+        </select>
+
+        <select
+          aria-label={isAr ? 'تصفية حسب حالة الدفع' : 'Filter by payment status'}
+          value={paymentStatusFilter}
+          onChange={e =>
+            onUpdateFilterState(prev => ({ ...prev, paymentStatus: e.target.value, page: 1 }))
+          }
+          className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+        >
+          <option value="all">{isAr ? 'كل حالات الدفع' : 'All Payments'}</option>
+          <option value={String(PaymentStatus.Pending)}>{isAr ? 'COD معلق' : 'COD Pending'}</option>
+          <option value={String(PaymentStatus.Collected)}>{isAr ? 'تم التحصيل' : 'Collected'}</option>
+          <option value={String(PaymentStatus.Voided)}>{isAr ? 'ملغي الدفع' : 'Voided'}</option>
+        </select>
+
+        <select
+          aria-label={isAr ? 'تصفية حسب تسوية المخزون المعلقة' : 'Filter by pending disposition'}
+          value={pendingDispositionFilter}
+          onChange={e =>
+            onUpdateFilterState(prev => ({
+              ...prev,
+              hasPendingDisposition: e.target.value as TriStateFilter,
+              page: 1,
+            }))
+          }
+          className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+        >
+          <option value="all">{isAr ? 'كل حالات التسوية' : 'All Dispositions'}</option>
+          <option value="true">{isAr ? 'بانتظار تسوية المخزون' : 'Pending Disposition'}</option>
+          <option value="false">{isAr ? 'بدون تسوية معلقة' : 'No Pending Disposition'}</option>
+        </select>
+
+        <select
+          aria-label={isAr ? 'ترتيب الطلبات حسب' : 'Sort orders by'}
+          value={sortBy}
+          onChange={e =>
+            onUpdateFilterState(prev => ({
+              ...prev,
+              sortBy: e.target.value as MerchantOrderSortField,
+              page: 1,
+            }))
+          }
+          className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+        >
+          <option value="createdAt">{isAr ? 'تاريخ الإنشاء' : 'Sort: Created Date'}</option>
+          <option value="orderNumber">{isAr ? 'رقم الطلب' : 'Sort: Order Number'}</option>
+          <option value="total">{isAr ? 'إجمالي الطلب' : 'Sort: Order Total'}</option>
+          <option value="orderStatus">{isAr ? 'حالة الطلب' : 'Sort: Order Status'}</option>
+          <option value="fulfillmentStatus">{isAr ? 'حالة التجهيز' : 'Sort: Fulfillment Status'}</option>
+          <option value="paymentStatus">{isAr ? 'حالة الدفع' : 'Sort: Payment Status'}</option>
+        </select>
+
+        <select
+          aria-label={isAr ? 'اتجاه الترتيب' : 'Sort direction'}
+          value={sortDir}
+          onChange={e =>
+            onUpdateFilterState(prev => ({
+              ...prev,
+              sortDir: e.target.value as MerchantOrderSortDirection,
+              page: 1,
+            }))
+          }
+          className="h-9 w-full rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+        >
+          <option value="desc">{isAr ? 'تنازلي' : 'Descending'}</option>
+          <option value="asc">{isAr ? 'تصاعدي' : 'Ascending'}</option>
+        </select>
+      </div>
+
+      <MerchantActiveFilterChips chips={activeFilterChips} onClearAll={onResetAllFilters} />
+    </div>
+  );
+}

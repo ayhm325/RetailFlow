@@ -1,0 +1,16 @@
+{
+  "policyId": "retailflow-disposable-integration-policy",
+  "version": "1.0.0",
+  "ownerApproved": false,
+  "note": "Template for M0.3 disposable SQL Server 2022 integration container ONLY. Copy outside repo, set exact observed ServerName/MachineName/InstanceName and ownerApproved=true, and pin SHA-256 in RETAILFLOW_TRUSTED_POLICY_SHA256.",
+  "approvedTargets": [
+    {
+      "serverName": "REPLACE_WITH_CONTAINER_HOSTNAME",
+      "machineName": "REPLACE_WITH_CONTAINER_HOSTNAME",
+      "instanceName": "DEFAULT",
+      "environment": "DisposableIntegration",
+      "allowedPurpose": "M0.3-Disposable-Integration",
+      "allowedDestinationDbPrefix": "RF_Int_"
+    }
+  ]
+}
