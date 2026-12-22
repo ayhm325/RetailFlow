@@ -491,6 +491,8 @@ export interface MerchantCodOperationalSnapshotDto {
   awaitingCodOrderTotal: number;
   collectedOrderCount: number;
   collectedTotal: number;
+  periodCollectedOrderCount?: number;
+  periodCollectedTotal?: number;
 }
 
 export interface MerchantActionCenterItemDto {
