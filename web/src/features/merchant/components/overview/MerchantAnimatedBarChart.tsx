@@ -183,16 +183,17 @@ export function MerchantAnimatedBarChart({
           const formattedDate = formatBucketDate(pt.raw.date);
           const formattedVal = formatVal(pt.value);
           const compactVal = showValue ? compact.format(pt.value) : '';
-          const visibleParts = [
-            showTick && !formattedDate.includes(tick.top) ? tick.top : '',
-            formattedDate,
-            showTick && !formattedDate.includes(tick.bottom) ? tick.bottom : '',
-          ].filter(Boolean);
+          const tickLabel = showTick ? `${tick.top} ${tick.bottom}` : '';
+          const datePart = tickLabel
+            ? tickLabel === formattedDate
+              ? tickLabel
+              : `${tickLabel} (${formattedDate})`
+            : formattedDate;
           const valSuffix =
             compactVal && !formattedVal.includes(compactVal)
               ? `${formattedVal} (${compactVal})`
               : formattedVal;
-          const labelText = `${visibleParts.join(' ')}: ${valSuffix}`;
+          const labelText = `${datePart}: ${valSuffix}`;
 
           return (
             <button
