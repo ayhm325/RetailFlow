@@ -1,0 +1,211 @@
+using System.Data;
+using System.Globalization;
+using System.Linq.Expressions;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text.Encodings.Web;
+
+using Microsoft.AspNetCore.Authentication;
+
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+using RetailFlow.Application.Identity;
+using RetailFlow.Domain.Identity;
+using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Persistence;
+
+namespace RetailFlow.Infrastructure.Identity;
+
+public sealed partial class AuthService
+{
+    public async Task<AuthenticatedUserDto?> RegisterCustomerAsync(
+        Guid storeId,
+        RegisterCustomerCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (string.IsNullOrWhiteSpace(command.Email))
+        {
+            throw new IdentityOperationException("Email is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(command.DisplayName))
+        {
+            throw new IdentityOperationException("DisplayName is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Password) ||
+            command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
+        {
+            throw new IdentityOperationException("Password length is invalid.");
+        }
+
+        EnsureScopeMatches(IdentityLookupScope.ForStore(storeId));
+        await EnsureSystemRolesSeededAsync();
+
+        var trimmedEmail = command.Email.Trim();
+        var userId = Guid.NewGuid();
+        var user = new RetailFlowIdentityUser
+        {
+            Id = userId,
+            UserName = userId.ToString("N"),
+            Email = trimmedEmail,
+            DisplayName = command.DisplayName.Trim(),
+            StoreId = storeId,
+            IsActive = true,
+            EmailConfirmed = false,
+            CreatedAtUtc = _timeProvider.GetUtcNow(),
+            MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
+        };
+
+        foreach (var validator in _userManager.PasswordValidators)
+        {
+            var passwordValidation = await validator.ValidateAsync(_userManager, user, command.Password);
+            if (!passwordValidation.Succeeded)
+            {
+                if (HasPasswordScreeningUnavailable(passwordValidation))
+                {
+                    throw new PasswordScreeningUnavailableException();
+                }
+
+                throw BuildIdentityOperationException(passwordValidation);
+            }
+        }
+
+        var existing = await _userManager.FindByEmailAsync(trimmedEmail);
+        if (existing is not null)
+        {
+            return null;
+        }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        IdentityResult createResult;
+        try
+        {
+            createResult = await _userManager.CreateAsync(user, command.Password);
+        }
+        catch (DbUpdateException)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return null;
+        }
+
+        if (!createResult.Succeeded)
+        {
+            if (createResult.Errors.Any(e =>
+                    string.Equals(e.Code, "DuplicateEmail", StringComparison.Ordinal) ||
+                    string.Equals(e.Code, "DuplicateUserName", StringComparison.Ordinal)))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return null;
+            }
+
+            throw BuildIdentityOperationException(createResult);
+        }
+
+        var roleResult = await _userManager.AddToRoleAsync(user, IdentityRoleNames.Customer);
+        if (!roleResult.Succeeded)
+        {
+            throw BuildIdentityOperationException(roleResult);
+        }
+
+        await tx.CommitAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(user.NormalizedEmail))
+        {
+            var securityStampHash = SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(user.SecurityStamp ?? string.Empty));
+            await _emailCooldownStore.TryReserveAndEnqueueOutboxAsync(
+                user.Id,
+                user.NormalizedEmail,
+                user.StoreId,
+                EmailCooldownPurpose.EmailConfirmation,
+                securityStampHash,
+                cancellationToken);
+        }
+
+        return new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.Customer);
+    }
+
+    public async Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
+        Guid storeId,
+        CreateMerchantUserCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        if (storeId == Guid.Empty)
+        {
+            throw new ArgumentException("StoreId is required.", nameof(storeId));
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Password) ||
+            command.Password.Length > RetailFlowPasswordHasher.MaxPasswordLength)
+        {
+            throw new IdentityOperationException("Password length is invalid.");
+        }
+
+        var previousScope = _scopeAccessor.Current;
+        _scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+
+        try
+        {
+            await EnsureSystemRolesSeededAsync();
+
+            var userId = Guid.NewGuid();
+            var user = new RetailFlowIdentityUser
+            {
+                Id = userId,
+                UserName = userId.ToString("N"),
+                Email = command.Email?.Trim() ?? string.Empty,
+                DisplayName = command.DisplayName?.Trim() ?? string.Empty,
+                StoreId = storeId,
+                IsActive = true,
+                EmailConfirmed = false,
+                CreatedAtUtc = _timeProvider.GetUtcNow(),
+                MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
+            };
+
+            await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            var createResult = await _userManager.CreateAsync(user, command.Password);
+            if (!createResult.Succeeded)
+            {
+                if (HasPasswordScreeningUnavailable(createResult))
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    throw new PasswordScreeningUnavailableException();
+                }
+
+                throw BuildIdentityOperationException(createResult);
+            }
+
+            var roleResult = await _userManager.AddToRoleAsync(user, IdentityRoleNames.MerchantOwner);
+            if (!roleResult.Succeeded)
+            {
+                throw BuildIdentityOperationException(roleResult);
+            }
+
+            await tx.CommitAsync(cancellationToken);
+
+            return new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.MerchantOwner);
+        }
+        finally
+        {
+            if (previousScope is not null)
+            {
+                _scopeAccessor.SetCurrent(previousScope);
+            }
+            else
+            {
+                _scopeAccessor.Clear();
+            }
+        }
+    }
+}
