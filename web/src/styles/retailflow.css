@@ -7,6 +7,7 @@
 @import "./features/storefront/catalog-foundations.css";
 @import "./features/customer-commerce.css";
 @import "./features/merchant-workspace.css";
+@import "./features/merchant-overview-bento.css";
 @import "./base/portal-and-motion.css";
 @import "./features/storefront/commerce-chrome.css";
 @import "./features/storefront/floating-and-responsive-controls.css";

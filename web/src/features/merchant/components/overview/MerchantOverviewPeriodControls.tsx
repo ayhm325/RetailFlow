@@ -53,14 +53,14 @@ export function MerchantOverviewPeriodControls({
   return (
     <div
       data-testid="overview-period-controls"
-      className="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-[var(--merchant-background)]/75 p-3"
+      className="rf-bento-period flex flex-col gap-2.5 rounded-2xl p-3"
     >
       {/* Top Row: Date Presets */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="group"
           aria-label={isAr ? 'الفترة الزمنية' : 'Date range preset'}
-          className="inline-flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-border bg-[var(--merchant-surface)]/80 p-1"
+          className="rf-bento-segment"
         >
           {presets.map(item => {
             const active = preset === item.id;
@@ -70,11 +70,7 @@ export function MerchantOverviewPeriodControls({
                 type="button"
                 onClick={() => onPresetChange(item.id)}
                 aria-pressed={active}
-                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-                  active
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
-                }`}
+                className="rf-bento-segment__btn"
               >
                 {item.label}
               </button>
@@ -86,7 +82,7 @@ export function MerchantOverviewPeriodControls({
         <div
           role="group"
           aria-label={isAr ? 'المقارنة' : 'Comparison'}
-          className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-border bg-[var(--merchant-surface)]/80 p-1"
+          className="rf-bento-segment"
         >
           <GitCompareArrows
             className="ms-1 size-3.5 shrink-0 text-[var(--merchant-text-muted)]"
@@ -96,11 +92,7 @@ export function MerchantOverviewPeriodControls({
             type="button"
             onClick={() => onCompareModeChange('previous_period')}
             aria-pressed={compareMode === 'previous_period'}
-            className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-              compareMode === 'previous_period'
-                ? 'bg-secondary text-secondary-foreground'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
+            className="rf-bento-segment__btn"
           >
             {isAr ? 'الفترة السابقة' : 'Previous Period'}
           </button>
@@ -108,11 +100,7 @@ export function MerchantOverviewPeriodControls({
             type="button"
             onClick={() => onCompareModeChange('none')}
             aria-pressed={compareMode === 'none'}
-            className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
-              compareMode === 'none'
-                ? 'bg-secondary text-secondary-foreground'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
+            className="rf-bento-segment__btn"
           >
             {isAr ? 'بدون مقارنة' : 'No Comparison'}
           </button>

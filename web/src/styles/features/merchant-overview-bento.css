@@ -1,0 +1,694 @@
+/*
+ * Merchant Overview — "Glass Command Deck" bento.
+ * Scoped to .rf-merchant-bento; reuses the --merchant-* palette so the
+ * overview stays consistent with the rest of the merchant workspace.
+ */
+
+.rf-merchant-bento {
+  --bento-glass: linear-gradient(155deg, rgba(32, 43, 36, 0.62) 0%, rgba(16, 21, 18, 0.5) 100%);
+  --bento-edge: rgba(150, 220, 190, 0.12);
+  --bento-edge-hot: rgba(53, 185, 133, 0.55);
+  --bento-glow: rgba(53, 185, 133, 0.28);
+  --bento-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Magic Bento surface overrides */
+.rf-merchant-bento > div {
+  --mb-surface: var(--bento-glass) !important;
+  --mb-edge: var(--bento-edge);
+  --mb-highlight: rgba(240, 244, 239, 0.08);
+  --mb-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(240, 244, 239, 0.06);
+  --mb-well: var(--merchant-background);
+  --mb-well-edge: var(--merchant-border);
+  --mb-ink: var(--merchant-text-primary);
+  --mb-muted: var(--merchant-text-secondary);
+  --mb-faint: var(--merchant-text-muted);
+  --mb-line: var(--merchant-border);
+  --mb-glow-alpha: 0.9;
+  --mb-spot-alpha: 0.12 !important;
+}
+
+.rf-merchant-bento .magic-bento__card {
+  background: var(--bento-glass) !important;
+  border: 1px solid var(--bento-edge) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  transition:
+    border-color 0.3s var(--bento-ease),
+    box-shadow 0.3s var(--bento-ease),
+    transform 0.3s var(--bento-ease);
+}
+
+/* Top specular sheen */
+.rf-merchant-bento .magic-bento__card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(160, 255, 210, 0.45), transparent);
+  opacity: 0.55;
+}
+
+.rf-merchant-bento .magic-bento__card:hover {
+  border-color: var(--bento-edge-hot) !important;
+  box-shadow:
+    0 0 0 1px rgba(53, 185, 133, 0.18),
+    0 22px 44px -18px var(--bento-glow),
+    inset 0 1px 0 rgba(240, 244, 239, 0.08) !important;
+  transform: translateY(-3px);
+}
+
+/* Hero card: rotating aurora rim */
+@property --bento-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.rf-merchant-bento .magic-bento__card:has(.rf-bento-hero) {
+  border-color: transparent !important;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(53, 185, 133, 0.2) 0%, transparent 55%),
+    radial-gradient(90% 80% at 0% 100%, rgba(114, 198, 180, 0.12) 0%, transparent 60%),
+    var(--bento-glass) !important;
+}
+
+.rf-merchant-bento .magic-bento__card:has(.rf-bento-hero)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--bento-angle),
+    rgba(53, 185, 133, 0.05),
+    rgba(53, 185, 133, 0.9),
+    rgba(114, 198, 180, 0.5),
+    rgba(214, 171, 104, 0.45),
+    rgba(53, 185, 133, 0.05) 70%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: rf-bento-spin 9s linear infinite;
+}
+
+@keyframes rf-bento-spin {
+  to {
+    --bento-angle: 360deg;
+  }
+}
+
+.rf-bento-hero__grid {
+  position: absolute;
+  inset: -20px;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(150, 220, 190, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(150, 220, 190, 0.05) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(70% 60% at 80% 20%, #000 0%, transparent 75%);
+  mask-image: radial-gradient(70% 60% at 80% 20%, #000 0%, transparent 75%);
+}
+
+.rf-bento-hero__spark {
+  position: absolute;
+  inset-inline: -20px;
+  top: 34%;
+  height: 34%;
+  width: calc(100% + 40px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.rf-bento-hero__value {
+  text-shadow:
+    0 0 28px rgba(53, 185, 133, 0.35),
+    0 0 2px rgba(240, 244, 239, 0.25);
+}
+
+.rf-bento-hero__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--merchant-primary);
+  box-shadow: 0 0 0 0 rgba(53, 185, 133, 0.6);
+  animation: rf-bento-ping 2.4s var(--bento-ease) infinite;
+}
+
+/* Progress ring */
+.rf-bento-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  flex-shrink: 0;
+  color: var(--merchant-primary);
+  filter: drop-shadow(0 0 12px rgba(53, 185, 133, 0.35));
+}
+
+.rf-bento-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.rf-bento-ring__track,
+.rf-bento-ring__value {
+  fill: none;
+  stroke-width: 4;
+}
+
+.rf-bento-ring__track {
+  stroke: rgba(150, 220, 190, 0.12);
+}
+
+.rf-bento-ring__value {
+  stroke: currentColor;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.9s var(--bento-ease);
+}
+
+.rf-bento-ring[data-tone='down'] {
+  color: var(--merchant-danger);
+  filter: drop-shadow(0 0 12px rgba(225, 119, 119, 0.3));
+}
+
+.rf-bento-ring[data-tone='idle'] .rf-bento-ring__value {
+  stroke-dasharray: 6 4 !important;
+  opacity: 0.45;
+}
+
+.rf-bento-ring__icon {
+  color: var(--merchant-text-primary);
+}
+
+/* Icon orbs */
+.rf-bento-orb {
+  --orb: var(--merchant-primary);
+  --orb-rgb: 53, 185, 133;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex-shrink: 0;
+  border-radius: 0.75rem;
+  color: var(--orb);
+  background: radial-gradient(circle at 30% 25%, rgba(var(--orb-rgb), 0.35), rgba(var(--orb-rgb), 0.06) 70%);
+  border: 1px solid rgba(var(--orb-rgb), 0.35);
+  box-shadow:
+    0 0 18px -4px rgba(var(--orb-rgb), 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.rf-bento-orb[data-size='lg'] {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.rf-merchant-bento [data-tone='gold'] {
+  --orb: var(--merchant-accent-gold);
+  --orb-rgb: 214, 171, 104;
+}
+
+.rf-merchant-bento [data-tone='info'] {
+  --orb: var(--merchant-info);
+  --orb-rgb: 114, 198, 180;
+}
+
+.rf-merchant-bento [data-tone='warning'] {
+  --orb: var(--merchant-warning);
+  --orb-rgb: 233, 182, 92;
+}
+
+.rf-merchant-bento [data-tone='danger'] {
+  --orb: var(--merchant-danger);
+  --orb-rgb: 225, 119, 119;
+}
+
+.rf-bento-orb[data-tone] {
+  color: var(--orb);
+}
+
+/* KPI tiles */
+.rf-bento-eyebrow {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--merchant-text-secondary);
+}
+
+.rf-bento-kpi__value {
+  text-shadow: 0 0 22px rgba(var(--orb-rgb, 53, 185, 133), 0.28);
+}
+
+.rf-bento-kpi {
+  --orb-rgb: 53, 185, 133;
+}
+
+.rf-bento-kpi[data-tone='gold'] {
+  --orb-rgb: 214, 171, 104;
+}
+
+.rf-bento-kpi[data-tone='info'] {
+  --orb-rgb: 114, 198, 180;
+}
+
+.rf-bento-kpi__spark {
+  width: 46%;
+  max-width: 7.5rem;
+  height: 1.9rem;
+}
+
+/* Sparkline */
+.rf-bento-spark {
+  display: block;
+  overflow: visible;
+  color: var(--merchant-primary);
+}
+
+.rf-bento-spark[data-tone='gold'] {
+  color: var(--merchant-accent-gold);
+}
+
+.rf-bento-spark[data-tone='info'] {
+  color: var(--merchant-info);
+}
+
+.rf-bento-spark__line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 4px currentColor);
+  animation: rf-bento-draw 1.4s var(--bento-ease) 0.15s forwards;
+}
+
+@keyframes rf-bento-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Operations pulse */
+.rf-bento-pulse {
+  position: relative;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: var(--merchant-primary);
+  box-shadow: 0 0 0 0 rgba(53, 185, 133, 0.6);
+  animation: rf-bento-ping 2.4s var(--bento-ease) infinite;
+}
+
+.rf-bento-ops[data-state='alert'] .rf-bento-pulse {
+  background: var(--merchant-warning);
+  animation-name: rf-bento-ping-warn;
+  animation-duration: 1.4s;
+}
+
+@keyframes rf-bento-ping {
+  0% {
+    box-shadow: 0 0 0 0 rgba(53, 185, 133, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 9px rgba(53, 185, 133, 0);
+  }
+}
+
+@keyframes rf-bento-ping-warn {
+  0% {
+    box-shadow: 0 0 0 0 rgba(233, 182, 92, 0.6);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 9px rgba(233, 182, 92, 0);
+  }
+}
+
+.rf-merchant-bento .rf-bento-cta {
+  border-color: rgba(150, 220, 190, 0.18);
+  background: rgba(16, 21, 18, 0.45);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.rf-merchant-bento .rf-bento-cta:hover {
+  border-color: var(--bento-edge-hot);
+  box-shadow: 0 0 18px -6px var(--bento-glow);
+}
+
+/* Inventory meter */
+.rf-bento-meter {
+  display: flex;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(150, 220, 190, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(150, 220, 190, 0.08);
+}
+
+.rf-bento-meter__seg {
+  height: 100%;
+  background: var(--orb);
+  box-shadow: 0 0 12px rgba(var(--orb-rgb), 0.6);
+  transition: width 0.9s var(--bento-ease);
+}
+
+.rf-bento-meter__seg[data-tone='primary'] {
+  --orb: var(--merchant-primary);
+  --orb-rgb: 53, 185, 133;
+}
+
+.rf-bento-stat {
+  --orb: var(--merchant-text-primary);
+  --orb-rgb: 240, 244, 239;
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.75rem;
+  background: rgba(16, 21, 18, 0.4);
+  border: 1px solid rgba(150, 220, 190, 0.08);
+}
+
+.rf-bento-stat[data-tone='primary'] {
+  --orb: var(--merchant-primary);
+  --orb-rgb: 53, 185, 133;
+}
+
+.rf-bento-stat__dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--orb);
+  box-shadow: 0 0 6px rgba(var(--orb-rgb), 0.8);
+}
+
+.rf-bento-stat__value {
+  color: var(--orb);
+}
+
+.rf-bento-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-weight: 500;
+  color: var(--orb);
+  background: rgba(var(--orb-rgb), 0.12);
+  border: 1px solid rgba(var(--orb-rgb), 0.4);
+  transition:
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.rf-bento-chip:hover {
+  background: rgba(var(--orb-rgb), 0.2);
+  box-shadow: 0 0 16px -4px rgba(var(--orb-rgb), 0.6);
+}
+
+/* Activity timeline */
+.rf-bento-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0 0 0.25rem;
+  padding-inline-start: 1.1rem;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(150, 220, 190, 0.2) transparent;
+}
+
+.rf-bento-timeline::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.4rem;
+  inset-inline-start: 0.3rem;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(53, 185, 133, 0.6), rgba(114, 198, 180, 0.08));
+}
+
+.rf-bento-timeline__item {
+  --orb: var(--merchant-primary);
+  --orb-rgb: 53, 185, 133;
+  position: relative;
+}
+
+.rf-bento-timeline__item[data-kind='stock'] {
+  --orb: var(--merchant-info);
+  --orb-rgb: 114, 198, 180;
+}
+
+.rf-bento-timeline__node {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: -1.05rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-top: -0.275rem;
+  border-radius: 999px;
+  background: var(--orb);
+  box-shadow: 0 0 0 3px rgba(var(--orb-rgb), 0.15), 0 0 10px rgba(var(--orb-rgb), 0.8);
+}
+
+.rf-bento-timeline__card {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.7rem;
+  text-align: start;
+  background: rgba(16, 21, 18, 0.42);
+  border: 1px solid rgba(150, 220, 190, 0.08);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.2s var(--bento-ease);
+}
+
+.rf-bento-timeline__card:hover,
+.rf-bento-timeline__card:focus-visible {
+  border-color: rgba(var(--orb-rgb), 0.5);
+  background: rgba(var(--orb-rgb), 0.08);
+  transform: translateX(-2px);
+  outline: none;
+}
+
+[dir='ltr'] .rf-bento-timeline__card:hover,
+[dir='ltr'] .rf-bento-timeline__card:focus-visible {
+  transform: translateX(2px);
+}
+
+.rf-bento-timeline__icon {
+  display: inline-flex;
+  width: 1.6rem;
+  height: 1.6rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  color: var(--orb);
+  background: rgba(var(--orb-rgb), 0.12);
+}
+
+/* Segmented controls (chart metric + period presets) */
+.rf-bento-segment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border-radius: 999px;
+  background: rgba(16, 21, 18, 0.55);
+  border: 1px solid rgba(150, 220, 190, 0.12);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.rf-bento-segment__btn {
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--merchant-text-secondary);
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.25s var(--bento-ease);
+}
+
+.rf-bento-segment__btn:hover {
+  color: var(--merchant-text-primary);
+}
+
+.rf-bento-segment__btn[aria-pressed='true'] {
+  color: var(--merchant-primary-foreground);
+  background: linear-gradient(180deg, #4fd29e 0%, var(--merchant-primary) 100%);
+  box-shadow:
+    0 0 16px -2px rgba(53, 185, 133, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.rf-bento-segment__btn:focus-visible {
+  outline: 2px solid var(--merchant-primary);
+  outline-offset: 1px;
+}
+
+.rf-bento-period {
+  background: rgba(16, 21, 18, 0.45);
+  border: 1px solid rgba(150, 220, 190, 0.1);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.rf-bento-chart-well {
+  border-radius: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-merchant-bento .magic-bento__card,
+  .rf-merchant-bento .magic-bento__card:hover {
+    transition: none;
+    transform: none !important;
+  }
+
+  .rf-merchant-bento .magic-bento__card:has(.rf-bento-hero)::after,
+  .rf-bento-hero__dot,
+  .rf-bento-pulse {
+    animation: none;
+  }
+
+  .rf-bento-spark__line {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .rf-bento-meter__seg,
+  .rf-bento-ring__value,
+  .rf-bento-timeline__card {
+    transition: none;
+  }
+}
+
+/* Overview column chart — direct labels, no axes or gridlines */
+.rf-colchart {
+  background:
+    radial-gradient(80% 60% at 50% 100%, rgba(53, 185, 133, 0.1) 0%, transparent 70%),
+    rgba(16, 21, 18, 0.5);
+  border: 1px solid rgba(150, 220, 190, 0.1);
+}
+
+.rf-colchart__plot {
+  padding-top: 1.25rem;
+  scrollbar-width: thin;
+}
+
+.rf-colchart__col {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0.6rem;
+  cursor: pointer;
+}
+
+.rf-colchart__col:focus-visible {
+  outline: 2px solid var(--merchant-primary);
+  outline-offset: 2px;
+}
+
+.rf-colchart__bar {
+  border-radius: 0.55rem 0.55rem 0.2rem 0.2rem;
+  background: linear-gradient(180deg, #5fdcaa 0%, #35b985 45%, rgba(24, 61, 46, 0.9) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  opacity: 0.7;
+  transition:
+    opacity 0.2s ease,
+    box-shadow 0.25s ease,
+    filter 0.25s ease;
+}
+
+.rf-colchart__bar[data-peak] {
+  background: linear-gradient(180deg, #f1cf93 0%, #d6ab68 45%, rgba(58, 48, 31, 0.9) 100%);
+}
+
+.rf-colchart__col:hover .rf-colchart__bar,
+.rf-colchart__col[data-active] .rf-colchart__bar {
+  opacity: 1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 22px -2px rgba(53, 185, 133, 0.65);
+}
+
+.rf-colchart__col[data-active] .rf-colchart__bar[data-peak] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 22px -2px rgba(214, 171, 104, 0.65);
+}
+
+.rf-colchart__ghost {
+  border-radius: 0.55rem 0.55rem 0.2rem 0.2rem;
+  border: 1px dashed rgba(165, 178, 168, 0.4);
+  background: rgba(165, 178, 168, 0.06);
+}
+
+.rf-colchart__empty {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: rgba(165, 178, 168, 0.35);
+}
+
+.rf-colchart__value {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--merchant-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.rf-colchart__col[data-active] .rf-colchart__value {
+  color: var(--merchant-text-primary);
+}
+
+.rf-colchart__tick {
+  color: var(--merchant-text-muted);
+}
+
+.rf-colchart__col[data-active] .rf-colchart__tick {
+  color: var(--merchant-primary);
+}
+
+.rf-colchart__swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 0.2rem;
+}
+
+.rf-colchart__swatch[data-kind='current'] {
+  background: linear-gradient(180deg, #5fdcaa, #35b985);
+}
+
+.rf-colchart__swatch[data-kind='previous'] {
+  border: 1px dashed rgba(165, 178, 168, 0.6);
+  background: rgba(165, 178, 168, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf-colchart__bar {
+    transition: none;
+  }
+}
