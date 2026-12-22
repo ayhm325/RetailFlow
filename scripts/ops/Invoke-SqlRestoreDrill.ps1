@@ -1,158 +1,731 @@
-[CmdletBinding()]
+﻿<#
+.SYNOPSIS
+    RetailFlow Isolated SQL Server Real-Backup Restore Drill & Integrity Validator (M0.2.3 Final).
+
+.DESCRIPTION
+    Production-safety hardened SQL Server restore validator closing all eight M0.2.2 findings:
+      M0-R01: Proper encryption metadata state (Unencrypted / Encrypted / Unknown) — handles
+              KeyAlgorithm = 'NO_ENCRYPTION', NULL/empty, and requires EncryptorType/Thumbprint.
+      M0-R02: Resolves actual destination volume free space per target directory via longest
+              volume_mount_point match across sys.master_files + sys.dm_os_volume_stats.
+      M0-R03: Paired with genuine executable Test-SqlRestoreDrillIntegration.ps1 harness.
+      M0-R04: Independent target-policy trust anchor read from owner-controlled env var or
+              anchor file (never silently trusting an operator-supplied hash alone).
+      M0-R05: Validates allowedPurpose, ownerApproved, and optional allowedDestinationDbPrefix
+              on the matched approvedTargets entry.
+      M0-R06: Derives expected Migration IDs directly from the exact 40-char Git commit SHA
+              via read-only `git ls-tree` (fail-closed if commit unavailable or mismatched).
+      M0-R07: Companion scripts/ops/backup-sql.sh directly remediated (M0-R16..M0-R18).
+      M0-R08: Evidence JSON strictly tags evidenceCategory and never promotes unit/static
+              checks to integration or operational recovery proof.
+
+    Safety invariants:
+      - Uses Microsoft.Data.SqlClient (never System.Data.SqlClient).
+      - Enforces TLS validation by default (Encrypt=Mandatory/Strict, TrustServerCertificate=False).
+      - Verifies control connection targets master via SqlConnectionStringBuilder + SELECT DB_NAME().
+      - Never uses WITH REPLACE or DBCC CHECKDB ... REPAIR_ALLOW_DATA_LOSS.
+      - Never suppresses DBCC informational summary (omits NO_INFOMSGS), requires explicit 0/0 match.
+      - Never drops the restored database or deletes source backups automatically.
+      - Global top-level try/catch persists redacted JSON evidence on both success and failure.
+#>
+[CmdletBinding(SupportsShouldProcess = $false)]
 param(
-    [string]$Server = "localhost",
-    [string]$ConnectionString = "Server=localhost;Database=master;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True",
-    [int]$MinimumExpectedTables = 45
+    [Parameter(Mandatory = $true)]
+    [string]$FullBackupPath,
+
+    [int]$FullBackupPosition = 0,
+
+    [string]$DifferentialBackupPath = "",
+
+    [int]$DifferentialBackupPosition = 0,
+
+    [string[]]$LogBackupPaths = @(),
+
+    [int[]]$LogBackupPositions = @(),
+
+    [Parameter(Mandatory = $true)]
+    [string]$TargetPolicyPath,
+
+    [string]$TrustedPolicyAnchorEnvVar = "RETAILFLOW_TRUSTED_POLICY_SHA256",
+
+    [string]$TrustedPolicyAnchorFile = "",
+
+    [Parameter(Mandatory = $true)]
+    [string]$TargetEnvironment,
+
+    [string]$RequestedPurpose = "M0-Restore-Drill",
+
+    [Parameter(Mandatory = $true)]
+    [string]$DestinationDatabase,
+
+    [string]$ExpectedSourceDatabase = "RetailFlowProduct",
+
+    [string]$ExpectedBaselineSha = "",
+
+    [string]$RepositoryRoot = "",
+
+    [string]$ConnectionStringEnvVar = "RETAILFLOW_RESTORE_DRILL_CONNECTION",
+
+    [string]$SqlClientAssemblyPath = "",
+
+    [string]$ExpectedEncryptionCertName = "",
+
+    [int]$MinimumExpectedTables = 48,
+
+    [double]$CapacitySafetyMargin = 1.15,
+
+    [string]$RestoreDataDirectory = "",
+
+    [string]$RestoreLogDirectory = "",
+
+    [string]$EvidenceOutputPath = "",
+
+    [int]$CommandTimeoutSeconds = 600,
+
+    [switch]$AllowUnchecksummedBackup,
+
+    [switch]$AllowLocalDevInsecureTls,
+
+    [switch]$OfflinePreflightOnly
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-# RetailFlow Isolated SQL Server Backup & Restore Drill (Finding 03 / GAP-011)
-# Executes Full -> Differential -> Transaction Log backup and isolated restore verification
-# without touching any production or local development database.
+$script:StartUtc = [DateTimeOffset]::UtcNow
+$script:LogEntries = New-Object System.Collections.Generic.List[object]
 
-Add-Type -AssemblyName System.Data
+function Write-DrillLog {
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet("INFO", "WARN", "ERROR")][string]$Level,
+        [Parameter(Mandatory = $true)][string]$Event,
+        [hashtable]$Data = @{}
+    )
+    $entry = [ordered]@{
+        ts    = [DateTimeOffset]::UtcNow.ToString("o")
+        level = $Level
+        event = $Event
+        data  = $Data
+    }
+    $script:LogEntries.Add($entry) | Out-Null
+    $json = $entry | ConvertTo-Json -Compress -Depth 8
+    if ($Level -eq "ERROR") { [Console]::Error.WriteLine($json) } else { Write-Output $json }
+}
 
-$drillId = [Guid]::NewGuid().ToString("N").Substring(0, 12)
-$srcDb = "RetailFlowDrillSrc_$drillId"
-$dstDb = "RetailFlowDrillDst_$drillId"
-$fullBak = ""
-$diffBak = ""
-$logTrn = ""
-$stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+function Save-Evidence {
+    param([int]$ExitCode, [string]$Summary, [hashtable]$Details = @{})
+    if ([string]::IsNullOrWhiteSpace($EvidenceOutputPath)) { return }
+    $parent = Split-Path -Parent $EvidenceOutputPath
+    if ($parent -and -not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+    $endUtc = [DateTimeOffset]::UtcNow
+    $report = [ordered]@{
+        exitCode            = $ExitCode
+        evidenceCategory    = if ($OfflinePreflightOnly) { "OFFLINE_PREFLIGHT" } else { "LIVE_RESTORE_EXECUTION" }
+        outcome             = if ($ExitCode -eq 0 -and $OfflinePreflightOnly) { "OFFLINE_PREFLIGHT_PASS" } elseif ($ExitCode -eq 0) { "LIVE_RESTORE_PASS" } else { "FAILED" }
+        summary             = $Summary
+        targetEnv           = $TargetEnvironment
+        requestedPurpose    = $RequestedPurpose
+        expectedBaselineSha = $ExpectedBaselineSha
+        destinationDb       = $DestinationDatabase
+        startedUtc          = $script:StartUtc.ToString("o")
+        completedUtc        = $endUtc.ToString("o")
+        durationSeconds     = [Math]::Round(($endUtc - $script:StartUtc).TotalSeconds, 3)
+        details             = $Details
+        events              = $script:LogEntries
+    }
+    $report | ConvertTo-Json -Depth 10 | Set-Content -Path $EvidenceOutputPath -Encoding UTF8
+}
+
+function Exit-WithCode {
+    param([int]$Code, [string]$Event, [string]$Message, [hashtable]$Details = @{})
+    Write-DrillLog -Level $(if ($Code -eq 0) { "INFO" } else { "ERROR" }) -Event $Event -Data (@{ message = $Message } + $Details)
+    Save-Evidence -ExitCode $Code -Summary $Message -Details $Details
+    exit $Code
+}
+
+# --- Pure Independently Unit-Testable Functions ---
+function Test-SafeSqlIdentifier {
+    param([string]$Name)
+    return (-not [string]::IsNullOrWhiteSpace($Name)) -and ($Name -match '^[A-Za-z][A-Za-z0-9_]{0,127}$')
+}
+
+function Test-NonProductionEnvironment {
+    param([string]$EnvName)
+    if ([string]::IsNullOrWhiteSpace($EnvName)) { return $false }
+    return (@("IsolatedRestore", "Staging", "LocalDev", "NonProdRestore") -contains $EnvName.Trim())
+}
+
+function Test-ProtectedDatabaseName {
+    param([string]$DbName)
+    if ([string]::IsNullOrWhiteSpace($DbName)) { return $true }
+    return (@("master", "model", "msdb", "tempdb", "RetailFlowProduct", "RetailFlowProd", "Production") -contains $DbName.Trim())
+}
+
+function Test-ExactGitCommitSha {
+    param([string]$Sha)
+    return (-not [string]::IsNullOrWhiteSpace($Sha)) -and ($Sha -match '^[0-9a-fA-F]{40}$')
+}
+
+function Escape-SqlStringLiteral { param([string]$Value) return $Value.Replace("'", "''") }
+function Escape-SqlIdentifier { param([string]$Value) return "[" + $Value.Replace("]", "]]") + "]" }
+
+# M0-R01: Accurate SQL Server RESTORE HEADERONLY encryption state classification.
+function Get-BackupEncryptionState {
+    param([Parameter(Mandatory = $true)][hashtable]$Header)
+    $alg = ([string]$Header.KeyAlgorithm).Trim()
+    $encType = ([string]$Header.EncryptorType).Trim()
+    $thumb = ([string]$Header.EncryptorThumbprint).Trim()
+
+    $algNone = ([string]::IsNullOrWhiteSpace($alg) -or $alg.Equals("NO_ENCRYPTION", [System.StringComparison]::OrdinalIgnoreCase) -or $alg.Equals("NONE", [System.StringComparison]::OrdinalIgnoreCase))
+    $typeNone = ([string]::IsNullOrWhiteSpace($encType) -or $encType.Equals("NONE", [System.StringComparison]::OrdinalIgnoreCase))
+
+    if ($algNone -and $typeNone -and [string]::IsNullOrWhiteSpace($thumb)) {
+        return @{ State = "Unencrypted"; Ok = $true }
+    }
+    $knownAlgorithms = @("AES_128", "AES_192", "AES_256", "TRIPLE_DES_3KEY")
+    $knownEncryptors = @("CERTIFICATE", "ASYMMETRIC KEY")
+    if (($knownAlgorithms -contains $alg.ToUpperInvariant()) -and ($knownEncryptors -contains $encType.ToUpperInvariant()) -and (-not [string]::IsNullOrWhiteSpace($thumb))) {
+        return @{ State = "Encrypted"; Algorithm = $alg.ToUpperInvariant(); EncryptorType = $encType.ToUpperInvariant(); Ok = $true }
+    }
+    return @{ State = "Unknown"; Ok = $false; Reason = "Ambiguous or unsupported backup encryption metadata (KeyAlgorithm='$alg', EncryptorType='$encType')." }
+}
+
+# M0-R04: Resolve independent trust anchor (never raw inline caller hash param).
+function Resolve-TrustedPolicyAnchorSha256 {
+    param([string]$AnchorEnvVar, [string]$AnchorFilePath)
+    if (-not [string]::IsNullOrWhiteSpace($AnchorFilePath)) {
+        if (-not (Test-Path -LiteralPath $AnchorFilePath -PathType Leaf)) {
+            return @{ Ok = $false; Reason = "TrustedPolicyAnchorFile '$AnchorFilePath' does not exist." }
+        }
+        $item = Get-Item -LiteralPath $AnchorFilePath -Force
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            return @{ Ok = $false; Reason = "TrustedPolicyAnchorFile must not be a symlink/reparse point." }
+        }
+        $raw = (Get-Content -LiteralPath $AnchorFilePath -Raw).Trim()
+        if ($raw -notmatch '^[0-9a-fA-F]{64}$') {
+            return @{ Ok = $false; Reason = "TrustedPolicyAnchorFile does not contain a valid 64-hex SHA-256 hash." }
+        }
+        return @{ Ok = $true; Sha256 = $raw.ToLowerInvariant(); Source = "anchor_file" }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($AnchorEnvVar)) {
+        $envVal = [Environment]::GetEnvironmentVariable($AnchorEnvVar)
+        if (-not [string]::IsNullOrWhiteSpace($envVal) -and $envVal.Trim() -match '^[0-9a-fA-F]{64}$') {
+            return @{ Ok = $true; Sha256 = $envVal.Trim().ToLowerInvariant(); Source = "env:$AnchorEnvVar" }
+        }
+        return @{ Ok = $false; Reason = "Independent trust anchor env var '$AnchorEnvVar' is missing or not a valid 64-hex SHA-256 hash." }
+    }
+    return @{ Ok = $false; Reason = "No independent policy trust anchor configured." }
+}
+
+function Read-AndVerifyTargetPolicy {
+    param(
+        [Parameter(Mandatory = $true)][string]$PolicyPath,
+        [Parameter(Mandatory = $true)][string]$ExpectedSha256
+    )
+    if ([string]::IsNullOrWhiteSpace($PolicyPath) -or -not (Test-Path -LiteralPath $PolicyPath -PathType Leaf)) {
+        return @{ Ok = $false; Reason = "Trusted target policy file does not exist." }
+    }
+    $item = Get-Item -LiteralPath $PolicyPath -Force
+    if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        return @{ Ok = $false; Reason = "Trusted target policy file must not be a symlink/reparse point." }
+    }
+    $actualSha = (Get-FileHash -LiteralPath $PolicyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha -ne $ExpectedSha256.ToLowerInvariant()) {
+        return @{ Ok = $false; Reason = "Target policy SHA-256 mismatch against independent trust anchor." }
+    }
+    try { $policy = Get-Content -LiteralPath $PolicyPath -Raw | ConvertFrom-Json }
+    catch { return @{ Ok = $false; Reason = "Target policy JSON is malformed." } }
+    if (-not $policy.policyId -or -not $policy.version -or $null -eq $policy.approvedTargets -or @($policy.approvedTargets).Count -eq 0) {
+        return @{ Ok = $false; Reason = "Target policy missing required policyId/version/approvedTargets entries." }
+    }
+    if ($policy.ownerApproved -ne $true) {
+        return @{ Ok = $false; Reason = "Target policy ownerApproved is not true." }
+    }
+    return @{ Ok = $true; Policy = $policy; Sha256 = $actualSha }
+}
+
+# M0-R05: Full policy field validation including allowedPurpose and destination DB prefix.
+function Test-ServerAgainstTrustedPolicy {
+    param(
+        [Parameter(Mandatory = $true)]$Policy,
+        [Parameter(Mandatory = $true)][string]$ObservedServerName,
+        [Parameter(Mandatory = $true)][string]$ObservedMachineName,
+        [Parameter(Mandatory = $true)][string]$ObservedInstanceName,
+        [Parameter(Mandatory = $true)][string]$TargetEnv,
+        [Parameter(Mandatory = $true)][string]$Purpose,
+        [Parameter(Mandatory = $true)][string]$DestDb
+    )
+    if ([string]::IsNullOrWhiteSpace($ObservedServerName) -or [string]::IsNullOrWhiteSpace($ObservedMachineName)) {
+        return @{ Ok = $false; Reason = "Observed SQL Server identity metadata is incomplete." }
+    }
+    if ($ObservedServerName -match '(^|[^A-Za-z0-9])(prod|production|live)([^A-Za-z0-9]|$)') {
+        return @{ Ok = $false; Reason = "Observed server identity '$ObservedServerName' carries a production marker." }
+    }
+    foreach ($t in @($Policy.approvedTargets)) {
+        if (-not $t.serverName -or -not $t.machineName -or -not $t.instanceName -or -not $t.environment -or -not $t.allowedPurpose) {
+            return @{ Ok = $false; Reason = "Policy entry in '$($Policy.policyId)' is missing required identity/purpose fields." }
+        }
+        $matchAll =
+            [string]::Equals([string]$t.serverName, $ObservedServerName.Trim(), [System.StringComparison]::OrdinalIgnoreCase) -and
+            [string]::Equals([string]$t.machineName, $ObservedMachineName.Trim(), [System.StringComparison]::OrdinalIgnoreCase) -and
+            [string]::Equals([string]$t.instanceName, $ObservedInstanceName.Trim(), [System.StringComparison]::OrdinalIgnoreCase) -and
+            [string]::Equals([string]$t.environment, $TargetEnv.Trim(), [System.StringComparison]::OrdinalIgnoreCase) -and
+            [string]::Equals([string]$t.allowedPurpose, $Purpose.Trim(), [System.StringComparison]::OrdinalIgnoreCase)
+        if ($matchAll) {
+            if ($t.PSObject.Properties.Name -contains "allowedDestinationDbPrefix" -and -not [string]::IsNullOrWhiteSpace([string]$t.allowedDestinationDbPrefix)) {
+                if (-not $DestDb.StartsWith([string]$t.allowedDestinationDbPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    return @{ Ok = $false; Reason = "DestinationDatabase '$DestDb' does not match policy prefix '$($t.allowedDestinationDbPrefix)'." }
+                }
+            }
+            return @{ Ok = $true; MatchedTarget = $t }
+        }
+    }
+    return @{ Ok = $false; Reason = "Target server/machine/instance/env/purpose not authorized in policy '$($Policy.policyId)'." }
+}
+
+# M0-R02: Longest mount-point match helper for actual destination volume resolution.
+function Resolve-MatchingVolumeEntry {
+    param(
+        [Parameter(Mandatory = $true)][string]$DestinationDir,
+        [Parameter(Mandatory = $true)][array]$VolumeStatsRows
+    )
+    $normDest = $DestinationDir.Trim().Replace('\', '/').TrimEnd('/') + "/"
+    $best = $null
+    $bestLen = -1
+    foreach ($v in $VolumeStatsRows) {
+        if ([string]::IsNullOrWhiteSpace($v.MountPoint)) { continue }
+        $normMount = $v.MountPoint.Trim().Replace('\', '/').TrimEnd('/') + "/"
+        if ($normDest.StartsWith($normMount, [System.StringComparison]::OrdinalIgnoreCase) -and $normMount.Length -gt $bestLen) {
+            $best = $v
+            $bestLen = $normMount.Length
+        }
+    }
+    if ($null -eq $best) {
+        return @{ Ok = $false; Reason = "No SQL Server volume mount point matched destination directory '$DestinationDir'." }
+    }
+    return @{ Ok = $true; Volume = $best }
+}
+
+# M0-R06: Derive expected ordered EF Core migration IDs directly from immutable Git commit SHA.
+function Get-ExpectedMigrationsFromGitCommit {
+    param(
+        [Parameter(Mandatory = $true)][string]$CommitSha,
+        [Parameter(Mandatory = $true)][string]$RepoRoot
+    )
+    if (-not (Test-ExactGitCommitSha $CommitSha)) {
+        return @{ Ok = $false; Reason = "ExpectedBaselineSha must be an exact 40-char hexadecimal Git commit SHA." }
+    }
+    $migPath = "src/RetailFlow.Infrastructure/Persistence/Migrations"
+    $rawOutput = & git -C $RepoRoot ls-tree --name-only $CommitSha "$migPath/" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        return @{ Ok = $false; Reason = "Unable to list migrations from Git commit '$CommitSha'." }
+    }
+    $ids = @($rawOutput | ForEach-Object { [System.IO.Path]::GetFileName([string]$_) } |
+        Where-Object { $_ -like "*.cs" -and $_ -notlike "*.Designer.cs" -and $_ -notlike "*ModelSnapshot.cs" } |
+        ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_) } |
+        Sort-Object)
+    if ($ids.Count -eq 0) {
+        return @{ Ok = $false; Reason = "Git commit '$CommitSha' returned 0 EF Core migration files under '$migPath'." }
+    }
+    return @{ Ok = $true; MigrationIds = $ids; CommitSha = $CommitSha }
+}
+
+function Test-ConnectionStringAndControlDb {
+    param([string]$ConnectionString, [string]$TargetEnv, [bool]$AllowLocalDevInsecure)
+    if ([string]::IsNullOrWhiteSpace($ConnectionString)) { return @{ Ok = $false; Reason = "Connection string is empty." } }
+    $dbKeys = New-Object System.Collections.Generic.List[string]
+    foreach ($part in ($ConnectionString -split ';')) {
+        $idx = $part.IndexOf('=')
+        if ($idx -le 0) { continue }
+        $k = $part.Substring(0, $idx).Trim().ToLowerInvariant()
+        if ($k -in @("database", "initial catalog")) { $dbKeys.Add($part.Substring($idx + 1).Trim().Trim('"').Trim("'")) }
+    }
+    if ($dbKeys.Count -gt 1 -and (@($dbKeys | Select-Object -Unique).Count -gt 1)) {
+        return @{ Ok = $false; Reason = "Conflicting Database / Initial Catalog aliases in connection string." }
+    }
+    try { $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnectionString) }
+    catch { return @{ Ok = $false; Reason = "Connection string failed SqlConnectionStringBuilder parsing." } }
+    if ([string]::IsNullOrWhiteSpace($b.InitialCatalog) -or $b.InitialCatalog.Trim().ToLowerInvariant() -ne "master") {
+        return @{ Ok = $false; Reason = "Control connection string must explicitly target Database=master." }
+    }
+    $enc = [string]$b.Encrypt
+    if ($enc -in @("Optional", "False") -and -not ($AllowLocalDevInsecure -and $TargetEnv -eq "LocalDev")) {
+        return @{ Ok = $false; Reason = "TLS encryption must be Mandatory or Strict (got Encrypt=$enc)." }
+    }
+    if ($enc -ne "Strict" -and $b.TrustServerCertificate -and -not ($AllowLocalDevInsecure -and $TargetEnv -eq "LocalDev")) {
+        return @{ Ok = $false; Reason = "TrustServerCertificate=True is forbidden by default." }
+    }
+    return @{ Ok = $true; Builder = $b }
+}
+
+function Select-BackupHeaderSet {
+    param([Parameter(Mandatory = $true)][array]$Headers, [int]$RequestedPosition = 0)
+    if ($null -eq $Headers -or $Headers.Count -eq 0) { return @{ Ok = $false; Reason = "RESTORE HEADERONLY returned 0 backup sets." } }
+    if ($RequestedPosition -gt 0) {
+        $match = @($Headers | Where-Object { $_.Position -eq $RequestedPosition })
+        if ($match.Count -ne 1) { return @{ Ok = $false; Reason = "Requested FILE = $RequestedPosition not found ($($Headers.Count) set(s) present)." } }
+        return @{ Ok = $true; Header = $match[0] }
+    }
+    if ($Headers.Count -gt 1) { return @{ Ok = $false; Reason = "Media has $($Headers.Count) backup sets; explicit FILE = n position is required." } }
+    return @{ Ok = $true; Header = $Headers[0] }
+}
+
+function Test-SingleHeaderIntegrity {
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Header,
+        [Parameter(Mandatory = $true)][int]$ExpectedBackupType,
+        [Parameter(Mandatory = $true)][string]$ExpectedSourceDb,
+        [string]$CertName = "",
+        [bool]$AllowUnchecksummed = $false,
+        [string]$Label = "backup"
+    )
+    if ($Header.BackupType -ne $ExpectedBackupType) { return @{ Ok = $false; Reason = "$Label BackupType must be $ExpectedBackupType, got $($Header.BackupType)." } }
+    if ($Header.DatabaseName -ne $ExpectedSourceDb) { return @{ Ok = $false; Reason = "$Label DatabaseName '$($Header.DatabaseName)' != '$ExpectedSourceDb'." } }
+    if ($Header.IsDamaged -or $Header.HasIncompleteMetaData) { return @{ Ok = $false; Reason = "$Label is flagged IsDamaged or HasIncompleteMetaData." } }
+    if (-not $AllowUnchecksummed -and -not $Header.HasBackupChecksums) { return @{ Ok = $false; Reason = "$Label lacks backup checksums." } }
+    if ([string]::IsNullOrWhiteSpace($Header.FamilyGUID)) { return @{ Ok = $false; Reason = "$Label missing mandatory FamilyGUID." } }
+    if ([string]::IsNullOrWhiteSpace($Header.BackupSetGUID)) { return @{ Ok = $false; Reason = "$Label missing mandatory BackupSetGUID." } }
+    if ([string]::IsNullOrWhiteSpace($Header.RecoveryForkID)) { return @{ Ok = $false; Reason = "$Label missing mandatory RecoveryForkID." } }
+    if ([string]::IsNullOrWhiteSpace($Header.FirstLSN) -or $Header.FirstLSN -eq "0" -or [string]::IsNullOrWhiteSpace($Header.LastLSN) -or $Header.LastLSN -eq "0") {
+        return @{ Ok = $false; Reason = "$Label missing mandatory FirstLSN/LastLSN." }
+    }
+    $encState = Get-BackupEncryptionState -Header $Header
+    if (-not $encState.Ok) { return @{ Ok = $false; Reason = "$Label : $($encState.Reason)" } }
+    if ($encState.State -eq "Encrypted" -and [string]::IsNullOrWhiteSpace($CertName)) {
+        return @{ Ok = $false; IsEncrypted = $true; Reason = "$Label is encrypted ($($encState.Algorithm)/$($encState.EncryptorType)) but ExpectedEncryptionCertName was not provided." }
+    }
+    return @{ Ok = $true; IsEncrypted = ($encState.State -eq "Encrypted"); EncryptionState = $encState.State }
+}
+
+function Test-BackupChainSemantics {
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$FullHeader,
+        [hashtable]$DiffHeader = $null,
+        [array]$LogHeaders = @(),
+        [Parameter(Mandatory = $true)][string]$ExpectedSourceDb,
+        [string]$CertName = "",
+        [bool]$AllowUnchecksummed = $false
+    )
+    $fChk = Test-SingleHeaderIntegrity -Header $FullHeader -ExpectedBackupType 1 -ExpectedSourceDb $ExpectedSourceDb -CertName $CertName -AllowUnchecksummed $AllowUnchecksummed -Label "FULL"
+    if (-not $fChk.Ok) { return $fChk }
+
+    $familyGuid = [string]$FullHeader.FamilyGUID
+    $currentFork = [string]$FullHeader.RecoveryForkID
+    $targetLsn = [decimal]$FullHeader.LastLSN
+    $anyEnc = $fChk.IsEncrypted
+
+    if ($null -ne $DiffHeader) {
+        $dChk = Test-SingleHeaderIntegrity -Header $DiffHeader -ExpectedBackupType 5 -ExpectedSourceDb $ExpectedSourceDb -CertName $CertName -AllowUnchecksummed $AllowUnchecksummed -Label "DIFF"
+        if (-not $dChk.Ok) { return $dChk }
+        if ($dChk.IsEncrypted) { $anyEnc = $true }
+        if ($FullHeader.IsCopyOnly) { return @{ Ok = $false; Reason = "FULL backup is COPY_ONLY and cannot be a differential base." } }
+        if ([string]$DiffHeader.FamilyGUID -ne $familyGuid) { return @{ Ok = $false; Reason = "DIFF FamilyGUID mismatch." } }
+        if ([string]$DiffHeader.RecoveryForkID -ne $currentFork) { return @{ Ok = $false; Reason = "DIFF RecoveryForkID mismatch." } }
+        if ([string]::IsNullOrWhiteSpace($DiffHeader.DifferentialBaseGUID)) { return @{ Ok = $false; Reason = "DIFF has NULL/empty DifferentialBaseGUID (unsupported multi-based diff)." } }
+        if ([string]::IsNullOrWhiteSpace($DiffHeader.DifferentialBaseLSN) -or $DiffHeader.DifferentialBaseLSN -eq "0") { return @{ Ok = $false; Reason = "DIFF missing DifferentialBaseLSN." } }
+        if ([string]$DiffHeader.DifferentialBaseGUID -ne [string]$FullHeader.BackupSetGUID) { return @{ Ok = $false; Reason = "DIFF DifferentialBaseGUID does not match FULL BackupSetGUID." } }
+        if ([decimal]$DiffHeader.DifferentialBaseLSN -ne [decimal]$FullHeader.FirstLSN) { return @{ Ok = $false; Reason = "DIFF DifferentialBaseLSN does not match FULL FirstLSN." } }
+        $targetLsn = [decimal]$DiffHeader.LastLSN
+        $currentFork = [string]$DiffHeader.RecoveryForkID
+    }
+
+    $idx = 0
+    foreach ($log in $LogHeaders) {
+        $idx++
+        $lChk = Test-SingleHeaderIntegrity -Header $log -ExpectedBackupType 2 -ExpectedSourceDb $ExpectedSourceDb -CertName $CertName -AllowUnchecksummed $AllowUnchecksummed -Label "LOG#$idx"
+        if (-not $lChk.Ok) { return $lChk }
+        if ($lChk.IsEncrypted) { $anyEnc = $true }
+        if ([string]$log.FamilyGUID -ne $familyGuid) { return @{ Ok = $false; Reason = "LOG#$idx FamilyGUID mismatch." } }
+        if ([string]$log.FirstRecoveryForkID -ne $currentFork) { return @{ Ok = $false; Reason = "LOG#$idx FirstRecoveryForkID mismatch." } }
+        $first = [decimal]$log.FirstLSN; $last = [decimal]$log.LastLSN
+        if ($first -gt $last) { return @{ Ok = $false; Reason = "LOG#$idx reversed LSN range." } }
+        if (-not ($first -le $targetLsn -and $targetLsn -le $last)) { return @{ Ok = $false; Reason = "LOG#$idx range ($first..$last) does not cover required LSN ($targetLsn)." } }
+        $targetLsn = $last
+        $currentFork = [string]$log.RecoveryForkID
+    }
+
+    return @{ Ok = $true; RecoveredLastLSN = $targetLsn; FamilyGUID = $familyGuid; AnyEncrypted = $anyEnc }
+}
+
+function Test-DbccCheckDbOutput {
+    param([AllowEmptyCollection()][string[]]$Messages = @(), [Parameter(Mandatory = $true)][string]$ExpectedDatabase)
+    if ($null -eq $Messages -or $Messages.Count -eq 0) { return @{ Ok = $false; Reason = "DBCC CHECKDB produced no messages; zero-error integrity cannot be proven." } }
+    $matchesCol = [regex]::Matches(($Messages -join "`n"), "CHECKDB found\s+(\d+)\s+allocation errors and\s+(\d+)\s+consistency errors in database '([^']+)'\.")
+    if ($matchesCol.Count -ne 1) { return @{ Ok = $false; Reason = "Expected 1 DBCC summary line, found $($matchesCol.Count)." } }
+    $alloc = [int]$matchesCol[0].Groups[1].Value
+    $cons = [int]$matchesCol[0].Groups[2].Value
+    $db = $matchesCol[0].Groups[3].Value
+    if (-not [string]::Equals($db, $ExpectedDatabase, [System.StringComparison]::OrdinalIgnoreCase)) { return @{ Ok = $false; Reason = "DBCC checked '$db', expected '$ExpectedDatabase'." } }
+    if ($alloc -ne 0 -or $cons -ne 0) { return @{ Ok = $false; AllocationErrors = $alloc; ConsistencyErrors = $cons; Reason = "DBCC reported $alloc allocation and $cons consistency errors." } }
+    return @{ Ok = $true; AllocationErrors = 0; ConsistencyErrors = 0; CheckedDatabase = $db }
+}
+
+function Build-RestoreMovePlan {
+    param([Parameter(Mandatory = $true)][array]$FileList, [Parameter(Mandatory = $true)][string]$DestinationDb, [Parameter(Mandatory = $true)][string]$DataDirectory, [Parameter(Mandatory = $true)][string]$LogDirectory, [double]$SafetyMargin = 1.15)
+    if ($FileList.Count -lt 2) { return @{ Ok = $false; Reason = "RESTORE FILELISTONLY returned fewer than 2 logical files." } }
+    if ($SafetyMargin -lt 1.0) { return @{ Ok = $false; Reason = "CapacitySafetyMargin must be >= 1.0." } }
+    $moves = @()
+    $seen = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    $volReq = @{}
+    $dataIdx = 0; $logIdx = 0
+    foreach ($f in $FileList) {
+        switch ($f.Type) {
+            "D" { $dataIdx++; $ext = if ($dataIdx -eq 1) { ".mdf" } else { ".ndf" }; $sep = if ($DataDirectory.Contains("/")) { "/" } else { "\" }; $dest = $DataDirectory.TrimEnd('\', '/') + $sep + "${DestinationDb}_data_${dataIdx}${ext}"; $volKey = $DataDirectory.TrimEnd('\', '/') }
+            "L" { $logIdx++; $sep = if ($LogDirectory.Contains("/")) { "/" } else { "\" }; $dest = $LogDirectory.TrimEnd('\', '/') + $sep + "${DestinationDb}_log_${logIdx}.ldf"; $volKey = $LogDirectory.TrimEnd('\', '/') }
+            default { return @{ Ok = $false; Reason = "Unsupported logical file type '$($f.Type)' for '$($f.LogicalName)'." } }
+        }
+        if (-not $seen.Add($dest)) { return @{ Ok = $false; Reason = "Duplicate destination path: '$dest'." } }
+        $sz = [long]$f.Size
+        if (-not $volReq.ContainsKey($volKey)) { $volReq[$volKey] = [long]0 }
+        $volReq[$volKey] += [long][Math]::Ceiling($sz * $SafetyMargin)
+        $moves += @{ LogicalName = $f.LogicalName; Type = $f.Type; Size = $sz; PhysicalDest = $dest; VolumeKey = $volKey }
+    }
+    return @{ Ok = $true; Moves = $moves; VolumeRequiredBytes = $volReq }
+}
+
+function Test-MigrationHistorySet {
+    param([AllowEmptyCollection()][string[]]$ExpectedIds = @(), [AllowEmptyCollection()][string[]]$ObservedIds = @())
+    if ($ExpectedIds.Count -eq 0) { return @{ Ok = $false; Reason = "ExpectedMigrationIds must not be empty." } }
+    $dupExp = @($ExpectedIds | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($dupExp.Count -gt 0) { return @{ Ok = $false; Reason = "Duplicate expected migration IDs." } }
+    $dupObs = @($ObservedIds | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($dupObs.Count -gt 0) { return @{ Ok = $false; Reason = "Duplicate observed migration IDs." } }
+    $missing = @($ExpectedIds | Where-Object { $ObservedIds -notcontains $_ })
+    $unexpected = @($ObservedIds | Where-Object { $ExpectedIds -notcontains $_ })
+    if ($missing.Count -gt 0 -or $unexpected.Count -gt 0) { return @{ Ok = $false; Missing = $missing; Unexpected = $unexpected; Reason = "Migration mismatch (missing=$($missing.Count), unexpected=$($unexpected.Count))." } }
+    return @{ Ok = $true }
+}
+
+function Load-MicrosoftDataSqlClient {
+    param([string]$ExplicitPath)
+    if ([System.AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq "Microsoft.Data.SqlClient" }) { return $true }
+    $candidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) { $candidates += $ExplicitPath }
+    elseif ($env:USERPROFILE) {
+        $nugetRoot = Join-Path $env:USERPROFILE ".nuget\packages\microsoft.data.sqlclient"
+        if (Test-Path $nugetRoot) {
+            $tfm = if ($PSVersionTable.PSEdition -eq "Core") { "net6.0" } else { "net462" }
+            $candidates += Get-ChildItem -Path $nugetRoot -Recurse -Filter "Microsoft.Data.SqlClient.dll" -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -like "*\$tfm\*" } | Sort-Object FullName -Descending | Select-Object -ExpandProperty FullName
+        }
+    }
+    foreach ($dll in $candidates) { if (Test-Path -LiteralPath $dll) { Add-Type -Path $dll; return $true } }
+    return $false
+}
 
 function Invoke-SqlNonQuery {
-    param([System.Data.SqlClient.SqlConnection]$Conn, [string]$Sql)
-    $cmd = $Conn.CreateCommand()
-    $cmd.CommandTimeout = 120
-    $cmd.CommandText = $Sql
-    [void]$cmd.ExecuteNonQuery()
+    param($Connection, [string]$Sql, [hashtable]$Params = @{})
+    $cmd = $Connection.CreateCommand(); $cmd.CommandTimeout = $CommandTimeoutSeconds; $cmd.CommandText = $Sql
+    try { foreach ($k in $Params.Keys) { [void]$cmd.Parameters.AddWithValue($k, $Params[$k]) }; [void]$cmd.ExecuteNonQuery() } finally { $cmd.Dispose() }
 }
 
 function Invoke-SqlScalar {
-    param([System.Data.SqlClient.SqlConnection]$Conn, [string]$Sql)
-    $cmd = $Conn.CreateCommand()
-    $cmd.CommandTimeout = 120
-    $cmd.CommandText = $Sql
-    return $cmd.ExecuteScalar()
+    param($Connection, [string]$Sql, [hashtable]$Params = @{})
+    $cmd = $Connection.CreateCommand(); $cmd.CommandTimeout = $CommandTimeoutSeconds; $cmd.CommandText = $Sql
+    try { foreach ($k in $Params.Keys) { [void]$cmd.Parameters.AddWithValue($k, $Params[$k]) }; return $cmd.ExecuteScalar() } finally { $cmd.Dispose() }
 }
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$masterConn = New-Object System.Data.SqlClient.SqlConnection($ConnectionString)
-$masterConn.Open()
+function Read-AllBackupHeaders {
+    param($Connection, [string]$BackupPath)
+    $cmd = $Connection.CreateCommand(); $cmd.CommandTimeout = $CommandTimeoutSeconds
+    $cmd.CommandText = "RESTORE HEADERONLY FROM DISK = N'$(Escape-SqlStringLiteral $BackupPath)';"
+    $reader = $null; $rows = @()
+    try {
+        $reader = $cmd.ExecuteReader()
+        $cols = @{}; for ($i = 0; $i -lt $reader.FieldCount; $i++) { $cols[$reader.GetName($i)] = $i }
+        while ($reader.Read()) {
+            $g = { param($n, $d) if ($cols.ContainsKey($n) -and -not $reader.IsDBNull($cols[$n])) { return $reader.GetValue($cols[$n]) }; return $d }
+            $rows += @{
+                DatabaseName = [string](& $g "DatabaseName" ""); BackupSetGUID = [string](& $g "BackupSetGUID" ""); FamilyGUID = [string](& $g "FamilyGUID" "")
+                RecoveryForkID = [string](& $g "RecoveryForkID" ""); FirstRecoveryForkID = [string](& $g "FirstRecoveryForkID" ""); ForkPointLSN = [string](& $g "ForkPointLSN" "")
+                FirstLSN = [string](& $g "FirstLSN" "0"); LastLSN = [string](& $g "LastLSN" "0"); CheckpointLSN = [string](& $g "CheckpointLSN" "0")
+                DifferentialBaseLSN = [string](& $g "DifferentialBaseLSN" "0"); DifferentialBaseGUID = [string](& $g "DifferentialBaseGUID" "")
+                DatabaseBackupLSN = [string](& $g "DatabaseBackupLSN" "0"); BackupType = [int](& $g "BackupType" 0)
+                BackupFinishDate = [DateTimeOffset](& $g "BackupFinishDate" [DateTimeOffset]::MinValue); BackupSize = [long](& $g "BackupSize" 0)
+                Position = [int](& $g "Position" 0); HasBackupChecksums = [bool](& $g "HasBackupChecksums" $false); IsDamaged = [bool](& $g "IsDamaged" $false)
+                IsCopyOnly = [bool](& $g "IsCopyOnly" $false); HasIncompleteMetaData = [bool](& $g "HasIncompleteMetaData" $false)
+                RecoveryModel = [string](& $g "RecoveryModel" ""); KeyAlgorithm = [string](& $g "KeyAlgorithm" "")
+                EncryptorType = [string](& $g "EncryptorType" ""); EncryptorThumbprint = [string](& $g "EncryptorThumbprint" "")
+            }
+        }
+        return $rows
+    } finally { if ($null -ne $reader) { $reader.Close(); $reader.Dispose() }; $cmd.Dispose() }
+}
 
+function Read-BackupFileList {
+    param($Connection, [string]$BackupPath, [int]$Position)
+    $cmd = $Connection.CreateCommand(); $cmd.CommandTimeout = $CommandTimeoutSeconds
+    $cmd.CommandText = "RESTORE FILELISTONLY FROM DISK = N'$(Escape-SqlStringLiteral $BackupPath)' WITH FILE = $Position;"
+    $reader = $null; $files = @()
+    try { $reader = $cmd.ExecuteReader(); while ($reader.Read()) { $files += @{ LogicalName = [string]$reader["LogicalName"]; Type = [string]$reader["Type"]; Size = [long]$reader["Size"] } }; return $files }
+    finally { if ($null -ne $reader) { $reader.Close(); $reader.Dispose() }; $cmd.Dispose() }
+}
+
+# --- Main Pipeline ---
 try {
-    Write-Host "[1/7] Creating isolated source database [$srcDb] with RECOVERY FULL..."
-    Invoke-SqlNonQuery $masterConn "CREATE DATABASE [$srcDb]; ALTER DATABASE [$srcDb] SET RECOVERY FULL;"
+    if (-not (Test-NonProductionEnvironment $TargetEnvironment)) { Exit-WithCode 12 "target_env_rejected" "TargetEnvironment '$TargetEnvironment' rejected." }
+    if (-not (Test-SafeSqlIdentifier $DestinationDatabase)) { Exit-WithCode 10 "invalid_destination_name" "Invalid DestinationDatabase identifier." }
+    if (Test-ProtectedDatabaseName $DestinationDatabase) { Exit-WithCode 12 "protected_destination_rejected" "Protected DestinationDatabase name rejected." }
 
-    $srcConnStr = ($ConnectionString -replace "Database=master", "Database=$srcDb")
-    Write-Host "[2/7] Applying EF Core migrations to [$srcDb]..."
-    dotnet ef database update --project (Join-Path $repoRoot "src\RetailFlow.Infrastructure") --startup-project (Join-Path $repoRoot "src\RetailFlow.Api") --configuration Release --no-build --connection "$srcConnStr" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "EF Core migration failed on [$srcDb]." }
+    # M0-R04: Independent trust anchor verification
+    $anchor = Resolve-TrustedPolicyAnchorSha256 -AnchorEnvVar $TrustedPolicyAnchorEnvVar -AnchorFilePath $TrustedPolicyAnchorFile
+    if (-not $anchor.Ok) { Exit-WithCode 12 "policy_trust_anchor_missing" $anchor.Reason }
+    $polCheck = Read-AndVerifyTargetPolicy -PolicyPath $TargetPolicyPath -ExpectedSha256 $anchor.Sha256
+    if (-not $polCheck.Ok) { Exit-WithCode 12 "target_policy_rejected" $polCheck.Reason }
 
-    $srcConn = New-Object System.Data.SqlClient.SqlConnection($srcConnStr)
-    $srcConn.Open()
-    try {
-        # Seed baseline row before FULL backup
-        $storeA = [Guid]::NewGuid()
-        Invoke-SqlNonQuery $srcConn "INSERT INTO dbo.Stores (Id, Name, Slug, StoreType, Status, CreatedAtUtc) VALUES ('$storeA', 'Drill Store Full', 'drill-full-$drillId', 2, 1, SYSUTCDATETIME());"
-    }
-    finally {
-        $srcConn.Dispose()
-    }
-
-    $bakDir = [string](Invoke-SqlScalar $masterConn "SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(4000))")
-    $dataDir = [string](Invoke-SqlScalar $masterConn "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS NVARCHAR(4000))")
-    $logDir = [string](Invoke-SqlScalar $masterConn "SELECT CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS NVARCHAR(4000))")
-
-    $fullBak = Join-Path $bakDir "${srcDb}_FULL.bak"
-    $diffBak = Join-Path $bakDir "${srcDb}_DIFF.bak"
-    $logTrn  = Join-Path $bakDir "${srcDb}_LOG.trn"
-
-    Write-Host "[3/7] Running FULL backup + RESTORE VERIFYONLY..."
-    Invoke-SqlNonQuery $masterConn "BACKUP DATABASE [$srcDb] TO DISK = N'$fullBak' WITH CHECKSUM, INIT;"
-    Invoke-SqlNonQuery $masterConn "RESTORE VERIFYONLY FROM DISK = N'$fullBak' WITH CHECKSUM;"
-
-    $srcConn = New-Object System.Data.SqlClient.SqlConnection($srcConnStr)
-    $srcConn.Open()
-    try {
-        $storeB = [Guid]::NewGuid()
-        Invoke-SqlNonQuery $srcConn "INSERT INTO dbo.Stores (Id, Name, Slug, StoreType, Status, CreatedAtUtc) VALUES ('$storeB', 'Drill Store Diff', 'drill-diff-$drillId', 2, 1, SYSUTCDATETIME());"
-    }
-    finally {
-        $srcConn.Dispose()
-    }
-
-    Write-Host "[4/7] Running DIFFERENTIAL backup + RESTORE VERIFYONLY..."
-    Invoke-SqlNonQuery $masterConn "BACKUP DATABASE [$srcDb] TO DISK = N'$diffBak' WITH DIFFERENTIAL, CHECKSUM, INIT;"
-    Invoke-SqlNonQuery $masterConn "RESTORE VERIFYONLY FROM DISK = N'$diffBak' WITH CHECKSUM;"
-
-    $srcConn = New-Object System.Data.SqlClient.SqlConnection($srcConnStr)
-    $srcConn.Open()
-    try {
-        $storeC = [Guid]::NewGuid()
-        Invoke-SqlNonQuery $srcConn "INSERT INTO dbo.Stores (Id, Name, Slug, StoreType, Status, CreatedAtUtc) VALUES ('$storeC', 'Drill Store Log', 'drill-log-$drillId', 2, 1, SYSUTCDATETIME());"
-    }
-    finally {
-        $srcConn.Dispose()
-    }
-
-    Write-Host "[5/7] Running TRANSACTION LOG backup + RESTORE VERIFYONLY..."
-    Invoke-SqlNonQuery $masterConn "BACKUP LOG [$srcDb] TO DISK = N'$logTrn' WITH CHECKSUM, INIT;"
-    Invoke-SqlNonQuery $masterConn "RESTORE VERIFYONLY FROM DISK = N'$logTrn' WITH CHECKSUM;"
-
-    # Discover logical file names
-    $fileCmd = $masterConn.CreateCommand()
-    $fileCmd.CommandText = "RESTORE FILELISTONLY FROM DISK = N'$fullBak'"
-    $reader = $fileCmd.ExecuteReader()
-    $dataLogical = ""
-    $logLogical = ""
-    while ($reader.Read()) {
-        if ($reader.GetString(2) -eq "D") { $dataLogical = $reader.GetString(0) }
-        if ($reader.GetString(2) -eq "L") { $logLogical = $reader.GetString(0) }
-    }
-    $reader.Close()
-
-    Write-Host "[6/7] Restoring FULL -> DIFF -> LOG chain into isolated [$dstDb]..."
-    $mdfPath = Join-Path $dataDir "$dstDb.mdf"
-    $ldfPath = Join-Path $logDir "${dstDb}_log.ldf"
-    Invoke-SqlNonQuery $masterConn "RESTORE DATABASE [$dstDb] FROM DISK = N'$fullBak' WITH MOVE N'$dataLogical' TO N'$mdfPath', MOVE N'$logLogical' TO N'$ldfPath', NORECOVERY, REPLACE;"
-    Invoke-SqlNonQuery $masterConn "RESTORE DATABASE [$dstDb] FROM DISK = N'$diffBak' WITH NORECOVERY;"
-    Invoke-SqlNonQuery $masterConn "RESTORE LOG [$dstDb] FROM DISK = N'$logTrn' WITH RECOVERY;"
-
-    Write-Host "[7/7] Verifying restored schema, migrations, and point-in-time data..."
-    $dstConnStr = ($ConnectionString -replace "Database=master", "Database=$dstDb")
-    $dstConn = New-Object System.Data.SqlClient.SqlConnection($dstConnStr)
-    $dstConn.Open()
-    try {
-        $tableCount = [int](Invoke-SqlScalar $dstConn "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0")
-        $migCount   = [int](Invoke-SqlScalar $dstConn "SELECT COUNT(*) FROM dbo.__EFMigrationsHistory")
-        $storeCount = [int](Invoke-SqlScalar $dstConn "SELECT COUNT(*) FROM dbo.Stores")
-        if ($tableCount -lt $MinimumExpectedTables) {
-            throw "Expected at least $MinimumExpectedTables tables, found $tableCount."
+    if ($OfflinePreflightOnly) {
+        Exit-WithCode 0 "offline_preflight_passed" "Offline preflight passed (no SQL connection executed)." @{
+            policyId = $polCheck.Policy.policyId; policySha256 = $polCheck.Sha256; anchorSource = $anchor.Source
         }
-        if ($storeCount -ne 3) {
-            throw "Expected 3 Stores across Full+Diff+Log chain, found $storeCount."
+    }
+
+    # M0-R06: Derive expected migrations directly from Git commit SHA
+    $effectiveRepoRoot = if ($RepositoryRoot) { $RepositoryRoot } else { (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path }
+    $gitMigs = Get-ExpectedMigrationsFromGitCommit -CommitSha $ExpectedBaselineSha -RepoRoot $effectiveRepoRoot
+    if (-not $gitMigs.Ok) { Exit-WithCode 18 "migration_baseline_unavailable" $gitMigs.Reason }
+    $expectedMigrationIds = $gitMigs.MigrationIds
+
+    if (-not (Load-MicrosoftDataSqlClient -ExplicitPath $SqlClientAssemblyPath)) { Exit-WithCode 10 "sqlclient_missing" "Microsoft.Data.SqlClient not found." }
+    $csCheck = Test-ConnectionStringAndControlDb -ConnectionString ([Environment]::GetEnvironmentVariable($ConnectionStringEnvVar)) -TargetEnv $TargetEnvironment -AllowLocalDevInsecure ([bool]$AllowLocalDevInsecureTls)
+    if (-not $csCheck.Ok) { Exit-WithCode 11 "connection_policy_rejected" $csCheck.Reason }
+
+    $masterConn = New-Object Microsoft.Data.SqlClient.SqlConnection($csCheck.Builder.ConnectionString)
+    try {
+        try { $masterConn.Open() } catch { Exit-WithCode 15 "sql_connect_failed" "Failed to open SQL Server connection (credentials redacted)." }
+        $actualControlDb = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT DB_NAME();")
+        if ($actualControlDb.Trim().ToLowerInvariant() -ne "master") { Exit-WithCode 11 "control_db_mismatch" "Actual control DB_NAME() is '$actualControlDb', expected 'master'." }
+
+        $obsServer = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT CAST(ISNULL(SERVERPROPERTY('ServerName'), @@SERVERNAME) AS NVARCHAR(256));")
+        $obsMachine = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT CAST(SERVERPROPERTY('MachineName') AS NVARCHAR(256));")
+        $obsInstance = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT CAST(ISNULL(SERVERPROPERTY('InstanceName'), 'DEFAULT') AS NVARCHAR(256));")
+        $idCheck = Test-ServerAgainstTrustedPolicy -Policy $polCheck.Policy -ObservedServerName $obsServer -ObservedMachineName $obsMachine -ObservedInstanceName $obsInstance -TargetEnv $TargetEnvironment -Purpose $RequestedPurpose -DestDb $DestinationDatabase
+        if (-not $idCheck.Ok) { Exit-WithCode 12 "server_identity_rejected" $idCheck.Reason }
+
+        $existingDbId = Invoke-SqlScalar -Connection $masterConn -Sql "SELECT DB_ID(@dbName);" -Params @{ "@dbName" = $DestinationDatabase }
+        if ($null -ne $existingDbId -and -not ($existingDbId -is [System.DBNull])) { Exit-WithCode 14 "destination_exists" "Destination DB already exists." }
+
+        foreach ($bp in (@($FullBackupPath) + $(if ($DifferentialBackupPath) { @($DifferentialBackupPath) } else { @() }) + $LogBackupPaths)) {
+            if ([int](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT file_exists FROM sys.dm_os_file_exists(@p);" -Params @{ "@p" = $bp }) -ne 1) {
+                Exit-WithCode 13 "server_backup_inaccessible" "SQL Server cannot access '$bp'."
+            }
         }
-        $stopwatch.Stop()
-        Write-Host ("RESTORE DRILL PASSED: Tables={0}, Migrations={1}, Stores(Full+Diff+Log)={2}, ElapsedSeconds={3:N2}" -f $tableCount, $migCount, $storeCount, $stopwatch.Elapsed.TotalSeconds)
-    }
-    finally {
-        $dstConn.Dispose()
-    }
-}
-finally {
-    foreach ($db in @($srcDb, $dstDb)) {
+
+        $fullSel = Select-BackupHeaderSet -Headers (Read-AllBackupHeaders -Connection $masterConn -BackupPath $FullBackupPath) -RequestedPosition $FullBackupPosition
+        if (-not $fullSel.Ok) { Exit-WithCode 13 "full_position_invalid" $fullSel.Reason }
+        $fullHeader = $fullSel.Header
+        $diffHeader = $null
+        if ($DifferentialBackupPath) {
+            $diffSel = Select-BackupHeaderSet -Headers (Read-AllBackupHeaders -Connection $masterConn -BackupPath $DifferentialBackupPath) -RequestedPosition $DifferentialBackupPosition
+            if (-not $diffSel.Ok) { Exit-WithCode 13 "diff_position_invalid" $diffSel.Reason }
+            $diffHeader = $diffSel.Header
+        }
+        $logHeaders = @()
+        for ($i = 0; $i -lt $LogBackupPaths.Count; $i++) {
+            $pos = if ($LogBackupPositions.Count -gt 0) { $LogBackupPositions[$i] } else { 0 }
+            $lSel = Select-BackupHeaderSet -Headers (Read-AllBackupHeaders -Connection $masterConn -BackupPath $LogBackupPaths[$i]) -RequestedPosition $pos
+            if (-not $lSel.Ok) { Exit-WithCode 13 "log_position_invalid" $lSel.Reason }
+            $logHeaders += $lSel.Header
+        }
+
+        $chain = Test-BackupChainSemantics -FullHeader $fullHeader -DiffHeader $diffHeader -LogHeaders $logHeaders -ExpectedSourceDb $ExpectedSourceDatabase -CertName $ExpectedEncryptionCertName -AllowUnchecksummed ([bool]$AllowUnchecksummedBackup)
+        if (-not $chain.Ok) { Exit-WithCode 13 "backup_chain_invalid" $chain.Reason }
+
+        if ($chain.AnyEncrypted) {
+            $pvtType = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT pvt_key_encryption_type FROM master.sys.certificates WHERE name = @certName;" -Params @{ "@certName" = $ExpectedEncryptionCertName })
+            if ([string]::IsNullOrWhiteSpace($pvtType) -or $pvtType -eq "NO_PRIVATE_KEY") {
+                Exit-WithCode 15 "encryption_key_unavailable" "Required encryption certificate missing or lacks private key."
+            }
+        }
+
+        Invoke-SqlNonQuery -Connection $masterConn -Sql "RESTORE VERIFYONLY FROM DISK = N'$(Escape-SqlStringLiteral $FullBackupPath)' WITH FILE = $($fullHeader.Position), CHECKSUM;"
+        if ($diffHeader) { Invoke-SqlNonQuery -Connection $masterConn -Sql "RESTORE VERIFYONLY FROM DISK = N'$(Escape-SqlStringLiteral $DifferentialBackupPath)' WITH FILE = $($diffHeader.Position), CHECKSUM;" }
+        for ($i = 0; $i -lt $LogBackupPaths.Count; $i++) { Invoke-SqlNonQuery -Connection $masterConn -Sql "RESTORE VERIFYONLY FROM DISK = N'$(Escape-SqlStringLiteral $LogBackupPaths[$i])' WITH FILE = $($logHeaders[$i].Position), CHECKSUM;" }
+
+        $dataDir = if ($RestoreDataDirectory) { $RestoreDataDirectory } else { [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS NVARCHAR(4000));") }
+        $logDir  = if ($RestoreLogDirectory)  { $RestoreLogDirectory }  else { [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS NVARCHAR(4000));") }
+        $plan = Build-RestoreMovePlan -FileList (Read-BackupFileList -Connection $masterConn -BackupPath $FullBackupPath -Position $fullHeader.Position) -DestinationDb $DestinationDatabase -DataDirectory $dataDir -LogDirectory $logDir -SafetyMargin $CapacitySafetyMargin
+        if (-not $plan.Ok) { Exit-WithCode 13 "move_plan_rejected" $plan.Reason }
+
+        foreach ($m in $plan.Moves) {
+            if ([int](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT file_exists FROM sys.dm_os_file_exists(@p);" -Params @{ "@p" = $m.PhysicalDest }) -eq 1) {
+                Exit-WithCode 14 "destination_file_collision" "Target OS file '$($m.PhysicalDest)' already exists."
+            }
+        }
+
+        # M0-R02: Query ALL SQL Server mounted volume statistics & match each destination directory
+        $volCmd = $masterConn.CreateCommand(); $volCmd.CommandTimeout = $CommandTimeoutSeconds
+        $volCmd.CommandText = "SELECT DISTINCT vs.volume_mount_point, vs.available_bytes FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;"
+        $volRows = @(); $vr = $volCmd.ExecuteReader()
+        try { while ($vr.Read()) { $volRows += @{ MountPoint = [string]$vr["volume_mount_point"]; AvailableBytes = [long]$vr["available_bytes"] } } } finally { $vr.Close(); $vr.Dispose(); $volCmd.Dispose() }
+
+        $volReport = @{}
+        foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
+            $match = Resolve-MatchingVolumeEntry -DestinationDir $vk -VolumeStatsRows $volRows
+            if (-not $match.Ok) { Exit-WithCode 15 "volume_resolution_failed" $match.Reason }
+            $reqBytes = [long]$plan.VolumeRequiredBytes[$vk]
+            $availBytes = [long]$match.Volume.AvailableBytes
+            $volReport[$vk] = @{ mountPoint = $match.Volume.MountPoint; requiredBytes = $reqBytes; availableBytes = $availBytes; safetyMargin = $CapacitySafetyMargin }
+            if ($availBytes -lt $reqBytes) { Exit-WithCode 15 "insufficient_capacity" "Insufficient space on '$($match.Volume.MountPoint)': required=$reqBytes, available=$availBytes." }
+        }
+
+        $moveSql = ($plan.Moves | ForEach-Object { "MOVE N'$(Escape-SqlStringLiteral $_.LogicalName)' TO N'$(Escape-SqlStringLiteral $_.PhysicalDest)'" }) -join ", "
+        $dbIdent = Escape-SqlIdentifier $DestinationDatabase
+        $restoreStartUtc = [DateTimeOffset]::UtcNow
+        $fullRec = if ($diffHeader -or $logHeaders.Count -gt 0) { "NORECOVERY" } else { "RECOVERY" }
+        Invoke-SqlNonQuery -Connection $masterConn -Sql "RESTORE DATABASE $dbIdent FROM DISK = N'$(Escape-SqlStringLiteral $FullBackupPath)' WITH FILE = $($fullHeader.Position), $moveSql, CHECKSUM, $fullRec;"
+        if ($diffHeader) {
+            $diffRec = if ($logHeaders.Count -gt 0) { "NORECOVERY" } else { "RECOVERY" }
+            Invoke-SqlNonQuery -Connection $masterConn -Sql "RESTORE DATABASE $dbIdent FROM DISK = N'$(Escape-SqlStringLiteral $DifferentialBackupPath)' WITH FILE = $($diffHeader.Position), CHECKSUM, $diffRec;"
+        }
+        for ($i = 0; $i -lt $LogBackupPaths.Count; $i++) {
+            $logRec = if ($i -eq ($LogBackupPaths.Count - 1)) { "RECOVERY" } else { "NORECOVERY" }
+            Invoke-SqlNonQuery -Connection $masterConn -Sql "RESTORE LOG $dbIdent FROM DISK = N'$(Escape-SqlStringLiteral $LogBackupPaths[$i])' WITH FILE = $($logHeaders[$i].Position), CHECKSUM, $logRec;"
+        }
+        $restoreEndUtc = [DateTimeOffset]::UtcNow
+
+        $dbccMessages = New-Object System.Collections.Generic.List[string]
+        $infoHandler = [Microsoft.Data.SqlClient.SqlInfoMessageEventHandler]{ param($s, $e) if ($e.Message) { $dbccMessages.Add($e.Message) | Out-Null } }
+        $dbccStartUtc = [DateTimeOffset]::UtcNow
+        $masterConn.add_InfoMessage($infoHandler)
+        try { Invoke-SqlNonQuery -Connection $masterConn -Sql "DBCC CHECKDB ($dbIdent) WITH ALL_ERRORMSGS;" }
+        catch { Exit-WithCode 17 "dbcc_execution_failed" "DBCC CHECKDB threw an exception on '$DestinationDatabase'. Restored DB preserved." }
+        finally { $masterConn.remove_InfoMessage($infoHandler) }
+        $dbccEndUtc = [DateTimeOffset]::UtcNow
+
+        $dbccRes = Test-DbccCheckDbOutput -Messages @($dbccMessages) -ExpectedDatabase $DestinationDatabase
+        if (-not $dbccRes.Ok) { Exit-WithCode 17 "dbcc_verification_failed" $dbccRes.Reason @{ dbccMessages = @($dbccMessages) } }
+
+        $dstBuilder = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($csCheck.Builder.ConnectionString)
+        $dstBuilder.InitialCatalog = $DestinationDatabase
+        $dstConn = New-Object Microsoft.Data.SqlClient.SqlConnection($dstBuilder.ConnectionString)
         try {
-            Invoke-SqlNonQuery $masterConn "IF DB_ID(N'$db') IS NOT NULL BEGIN ALTER DATABASE [$db] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$db]; END"
-        }
-        catch { }
+            $dstConn.Open()
+            $tableCount = [int](Invoke-SqlScalar -Connection $dstConn -Sql "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0;")
+            if ($tableCount -lt $MinimumExpectedTables) { Exit-WithCode 18 "schema_table_count_low" "Expected >= $MinimumExpectedTables tables, found $tableCount." }
+            $mc = $dstConn.CreateCommand(); $mc.CommandTimeout = $CommandTimeoutSeconds
+            $mc.CommandText = "SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;"
+            $mr = $mc.ExecuteReader(); $observedMigs = @()
+            try { while ($mr.Read()) { $observedMigs += [string]$mr["MigrationId"] } } finally { $mr.Close(); $mr.Dispose(); $mc.Dispose() }
+            $migCheck = Test-MigrationHistorySet -ExpectedIds $expectedMigrationIds -ObservedIds $observedMigs
+            if (-not $migCheck.Ok) { Exit-WithCode 18 "migration_history_mismatch" $migCheck.Reason @{ missing = $migCheck.Missing; unexpected = $migCheck.Unexpected } }
+
+            Exit-WithCode 0 "restore_drill_passed" "Isolated real-backup restore drill, DBCC CHECKDB zero-error verification, and Git-derived migration baseline match PASSED." @{
+                controlDatabase = $actualControlDb; observedServer = $obsServer; policyId = $polCheck.Policy.policyId
+                policySha256 = $polCheck.Sha256; anchorSource = $anchor.Source; expectedBaselineSha = $gitMigs.CommitSha
+                fullBackupFinishUtc = $fullHeader.BackupFinishDate.ToString("o")
+                differentialBackupFinishUtc = if ($diffHeader) { $diffHeader.BackupFinishDate.ToString("o") } else { $null }
+                lastAppliedLogFinishUtc = if ($logHeaders.Count -gt 0) { $logHeaders[-1].BackupFinishDate.ToString("o") } else { $null }
+                lastAppliedBackupLsn = [string]$chain.RecoveredLastLSN
+                restoreStartUtc = $restoreStartUtc.ToString("o"); restoreCompleteUtc = $restoreEndUtc.ToString("o")
+                dbccStartUtc = $dbccStartUtc.ToString("o"); dbccCompleteUtc = $dbccEndUtc.ToString("o")
+                dbccAllocationErrors = 0; dbccConsistencyErrors = 0; volumeCapacity = $volReport
+                tableCount = $tableCount; appliedMigrationCount = $observedMigs.Count
+            }
+        } finally { $dstConn.Dispose() }
+    } finally { $masterConn.Dispose() }
+}
+catch {
+    Exit-WithCode 99 "unhandled_exception" "Unexpected failure ($($_.Exception.GetType().Name)). Connection details redacted; any partial database preserved." @{
+        exceptionType = $_.Exception.GetType().FullName
     }
-    foreach ($f in @($fullBak, $diffBak, $logTrn)) {
-        if ($f) {
-            try { if (Test-Path $f) { Remove-Item $f -Force -ErrorAction SilentlyContinue } } catch { }
-        }
-    }
-    $masterConn.Dispose()
 }

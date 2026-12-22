@@ -1,0 +1,15 @@
+{
+  "policyId": "retailflow-nonprod-restore-policy",
+  "version": "1.0.0",
+  "ownerApproved": false,
+  "approvedTargets": [
+    {
+      "serverName": "REPLACE_WITH_ISOLATED_SQL_SERVERNAME",
+      "machineName": "REPLACE_WITH_MACHINE_NAME",
+      "instanceName": "DEFAULT",
+      "environment": "IsolatedRestore",
+      "allowedPurpose": "M0-Restore-Drill",
+      "allowedDestinationDbPrefix": "RetailFlowRestoreDrill_"
+    }
+  ]
+}

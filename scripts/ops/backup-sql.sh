@@ -259,7 +259,7 @@ retry_pending_offsite() {
     local actual_sha
     actual_sha="$(sha256sum "$resolved_file_path" | awk '{print $1}')"
     if [[ "$actual_sha" != "$sha256" ]]; then
-      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"offsite_checksum_mismatch\",\"manifest\":\"${m}\}" >&2
+      echo "{\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"level\":\"ERROR\",\"event\":\"offsite_checksum_mismatch\",\"manifest\":\"${m}\"}" >&2
       update_manifest_field "${m}" "last_failure_category" "checksum_mismatch"
       any_failed=1
       continue
@@ -311,6 +311,16 @@ fi
 
 if [[ -z "${SQL_PASS}" ]]; then
   echo "ERROR: SQL_BACKUP_PASSWORD must be set." >&2
+  exit 2
+fi
+
+# M0-R17: Strict identifier validation before any T-SQL construction.
+if [[ ! "${SQL_DB}" =~ ^[A-Za-z][A-Za-z0-9_]{0,127}$ ]]; then
+  echo "ERROR: SQL_DB contains invalid identifier characters." >&2
+  exit 2
+fi
+if [[ -n "${BACKUP_CERT_NAME}" && ! "${BACKUP_CERT_NAME}" =~ ^[A-Za-z][A-Za-z0-9_]{0,127}$ ]]; then
+  echo "ERROR: BACKUP_CERT_NAME contains invalid identifier characters." >&2
   exit 2
 fi
 
@@ -367,10 +377,24 @@ case "${MODE}" in
     ;;
 esac
 
+# M0-R17: Reject SQL literal quote or control characters in OUT_FILE.
+if [[ "${OUT_FILE}" == *"'"* || "${OUT_FILE}" == *$'\n'* || "${OUT_FILE}" == *$'\r'* ]]; then
+  echo "ERROR: OUT_FILE contains forbidden SQL literal or control characters." >&2
+  exit 2
+fi
+
 SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d master -b "${ENCRYPT_FLAG}" -Q "${TSQL}"
 SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d master -b "${ENCRYPT_FLAG}" -Q "RESTORE VERIFYONLY FROM DISK = N'${OUT_FILE}' WITH CHECKSUM;"
 
-HEADER_LINE="$(SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d msdb -b "${ENCRYPT_FLAG}" -h -1 -W -s "|" -Q "SET NOCOUNT ON; SELECT TOP (1) [type], CAST([first_lsn] AS VARCHAR(40)), CAST([last_lsn] AS VARCHAR(40)), CAST([checkpoint_lsn] AS VARCHAR(40)), CAST([database_backup_lsn] AS VARCHAR(40)) FROM dbo.backupset WHERE [database_name] = N'${SQL_DB}' ORDER BY [backup_set_id] DESC;" 2>/dev/null | head -n 1 || true)"
+# M0-R16: Do not suppress msdb LSN query failures or silently default LSNs to zero.
+if ! HEADER_LINE="$(SQLCMDPASSWORD="${SQL_PASS}" "${SQLCMD_BIN}" -S "${SQL_HOST},${SQL_PORT}" -U "${SQL_USER}" -d msdb -b "${ENCRYPT_FLAG}" -h -1 -W -s "|" -Q "SET NOCOUNT ON; SELECT TOP (1) [type], CAST([first_lsn] AS VARCHAR(40)), CAST([last_lsn] AS VARCHAR(40)), CAST([checkpoint_lsn] AS VARCHAR(40)), CAST([database_backup_lsn] AS VARCHAR(40)) FROM dbo.backupset WHERE [database_name] = N'${SQL_DB}' ORDER BY [backup_set_id] DESC;" | head -n 1)"; then
+  echo "ERROR: Failed to query msdb.dbo.backupset LSN metadata for ${SQL_DB}." >&2
+  exit 7
+fi
+if [[ -z "${HEADER_LINE}" ]]; then
+  echo "ERROR: msdb.dbo.backupset returned no backup header metadata for ${SQL_DB}." >&2
+  exit 7
+fi
 IFS='|' read -r H_BTYPE H_FIRST_LSN H_LAST_LSN H_CKPT_LSN H_BASE_LSN _ <<< "${HEADER_LINE}"
 
 LAST_SIZE_BYTES=0
