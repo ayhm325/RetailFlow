@@ -147,24 +147,7 @@ function Exit-WithCode {
     exit $Code
 }
 
-# --- Pure Independently Unit-Testable Functions ---
-function Test-SafeSqlIdentifier {
-    param([string]$Name)
-    return (-not [string]::IsNullOrWhiteSpace($Name)) -and ($Name -match '^[A-Za-z][A-Za-z0-9_]{0,127}$')
-}
-
-function Test-NonProductionEnvironment {
-    param([string]$EnvName)
-    if ([string]::IsNullOrWhiteSpace($EnvName)) { return $false }
-    return (@("IsolatedRestore", "Staging", "LocalDev", "NonProdRestore") -contains $EnvName.Trim())
-}
-
-function Test-ProtectedDatabaseName {
-    param([string]$DbName)
-    if ([string]::IsNullOrWhiteSpace($DbName)) { return $true }
-    return (@("master", "model", "msdb", "tempdb", "RetailFlowProduct", "RetailFlowProd", "Production") -contains $DbName.Trim())
-}
-
+# Shared authoritative helpers live in RestoreSafetyLib.ps1 (F-03: zero duplicated definitions).
 function Test-ExactGitCommitSha {
     param([string]$Sha)
     return (-not [string]::IsNullOrWhiteSpace($Sha)) -and ($Sha -match '^[0-9a-fA-F]{40}$')
@@ -172,27 +155,6 @@ function Test-ExactGitCommitSha {
 
 function Escape-SqlStringLiteral { param([string]$Value) return $Value.Replace("'", "''") }
 function Escape-SqlIdentifier { param([string]$Value) return "[" + $Value.Replace("]", "]]") + "]" }
-
-# M0-R01: Accurate SQL Server RESTORE HEADERONLY encryption state classification.
-function Get-BackupEncryptionState {
-    param([Parameter(Mandatory = $true)][hashtable]$Header)
-    $alg = ([string]$Header.KeyAlgorithm).Trim()
-    $encType = ([string]$Header.EncryptorType).Trim()
-    $thumb = ([string]$Header.EncryptorThumbprint).Trim()
-
-    $algNone = ([string]::IsNullOrWhiteSpace($alg) -or $alg.Equals("NO_ENCRYPTION", [System.StringComparison]::OrdinalIgnoreCase) -or $alg.Equals("NONE", [System.StringComparison]::OrdinalIgnoreCase))
-    $typeNone = ([string]::IsNullOrWhiteSpace($encType) -or $encType.Equals("NONE", [System.StringComparison]::OrdinalIgnoreCase))
-
-    if ($algNone -and $typeNone -and [string]::IsNullOrWhiteSpace($thumb)) {
-        return @{ State = "Unencrypted"; Ok = $true }
-    }
-    $knownAlgorithms = @("AES_128", "AES_192", "AES_256", "TRIPLE_DES_3KEY")
-    $knownEncryptors = @("CERTIFICATE", "ASYMMETRIC KEY")
-    if (($knownAlgorithms -contains $alg.ToUpperInvariant()) -and ($knownEncryptors -contains $encType.ToUpperInvariant()) -and (-not [string]::IsNullOrWhiteSpace($thumb))) {
-        return @{ State = "Encrypted"; Algorithm = $alg.ToUpperInvariant(); EncryptorType = $encType.ToUpperInvariant(); Ok = $true }
-    }
-    return @{ State = "Unknown"; Ok = $false; Reason = "Ambiguous or unsupported backup encryption metadata (KeyAlgorithm='$alg', EncryptorType='$encType')." }
-}
 
 # M0-R04: Resolve independent trust anchor (never raw inline caller hash param).
 function Resolve-TrustedPolicyAnchorSha256 {
@@ -334,33 +296,7 @@ function Get-ExpectedMigrationsFromGitCommit {
     return @{ Ok = $true; MigrationIds = $ids; CommitSha = $CommitSha }
 }
 
-function Test-ConnectionStringAndControlDb {
-    param([string]$ConnectionString, [string]$TargetEnv, [bool]$AllowLocalDevInsecure)
-    if ([string]::IsNullOrWhiteSpace($ConnectionString)) { return @{ Ok = $false; Reason = "Connection string is empty." } }
-    $dbKeys = New-Object System.Collections.Generic.List[string]
-    foreach ($part in ($ConnectionString -split ';')) {
-        $idx = $part.IndexOf('=')
-        if ($idx -le 0) { continue }
-        $k = $part.Substring(0, $idx).Trim().ToLowerInvariant()
-        if ($k -in @("database", "initial catalog")) { $dbKeys.Add($part.Substring($idx + 1).Trim().Trim('"').Trim("'")) }
-    }
-    if ($dbKeys.Count -gt 1 -and (@($dbKeys | Select-Object -Unique).Count -gt 1)) {
-        return @{ Ok = $false; Reason = "Conflicting Database / Initial Catalog aliases in connection string." }
-    }
-    try { $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnectionString) }
-    catch { return @{ Ok = $false; Reason = "Connection string failed SqlConnectionStringBuilder parsing." } }
-    if ([string]::IsNullOrWhiteSpace($b.InitialCatalog) -or $b.InitialCatalog.Trim().ToLowerInvariant() -ne "master") {
-        return @{ Ok = $false; Reason = "Control connection string must explicitly target Database=master." }
-    }
-    $enc = [string]$b.Encrypt
-    if ($enc -in @("Optional", "False") -and -not ($AllowLocalDevInsecure -and $TargetEnv -eq "LocalDev")) {
-        return @{ Ok = $false; Reason = "TLS encryption must be Mandatory or Strict (got Encrypt=$enc)." }
-    }
-    if ($enc -ne "Strict" -and $b.TrustServerCertificate -and -not ($AllowLocalDevInsecure -and $TargetEnv -eq "LocalDev")) {
-        return @{ Ok = $false; Reason = "TrustServerCertificate=True is forbidden by default." }
-    }
-    return @{ Ok = $true; Builder = $b }
-}
+# Use shared Test-SqlConnectionPreflight from RestoreSafetyLib.ps1 (F-06).
 
 function Select-BackupHeaderSet {
     param([Parameter(Mandatory = $true)][array]$Headers, [int]$RequestedPosition = 0)
@@ -552,7 +488,12 @@ function Read-AllBackupHeaders {
                 Position = [int](& $g "Position" 0); HasBackupChecksums = [bool](& $g "HasBackupChecksums" $false); IsDamaged = [bool](& $g "IsDamaged" $false)
                 IsCopyOnly = [bool](& $g "IsCopyOnly" $false); HasIncompleteMetaData = [bool](& $g "HasIncompleteMetaData" $false)
                 RecoveryModel = [string](& $g "RecoveryModel" ""); KeyAlgorithm = [string](& $g "KeyAlgorithm" "")
-                EncryptorType = [string](& $g "EncryptorType" ""); EncryptorThumbprint = [string](& $g "EncryptorThumbprint" "")
+                EncryptorType = [string](& $g "EncryptorType" ""); EncryptorThumbprint = $(
+                    if ($cols.ContainsKey("EncryptorThumbprint") -and -not $reader.IsDBNull($cols["EncryptorThumbprint"])) {
+                        $rawTp = $reader.GetValue($cols["EncryptorThumbprint"])
+                        if ($rawTp -is [byte[]]) { (Convert-ThumbprintBytesToHex -RawValue $rawTp).Hex } else { [string]$rawTp }
+                    } else { "" }
+                )
             }
         }
         return $rows
@@ -593,7 +534,7 @@ try {
     $expectedMigrationIds = $gitMigs.MigrationIds
 
     if (-not (Load-MicrosoftDataSqlClient -ExplicitPath $SqlClientAssemblyPath)) { Exit-WithCode 10 "sqlclient_missing" "Microsoft.Data.SqlClient not found." }
-    $csCheck = Test-ConnectionStringAndControlDb -ConnectionString ([Environment]::GetEnvironmentVariable($ConnectionStringEnvVar)) -TargetEnv $TargetEnvironment -AllowLocalDevInsecure ([bool]$AllowLocalDevInsecureTls)
+    $csCheck = Test-SqlConnectionPreflight -ConnectionString ([Environment]::GetEnvironmentVariable($ConnectionStringEnvVar)) -TargetEnv $TargetEnvironment -AllowLocalDevInsecure ([bool]$AllowLocalDevInsecureTls)
     if (-not $csCheck.Ok) { Exit-WithCode 11 "connection_policy_rejected" $csCheck.Reason }
 
     $masterConn = New-Object Microsoft.Data.SqlClient.SqlConnection($csCheck.Builder.ConnectionString)
@@ -680,8 +621,14 @@ try {
             if ([string]::IsNullOrWhiteSpace($LinuxContainerName)) {
                 Exit-WithCode 15 "linux_capacity_probe_missing" "SQL Server runs on Linux where dm_os_volume_stats.volume_mount_point is NULL; supply -LinuxContainerName for isolated container df probe."
             }
+            $inspectJson = (& docker inspect $LinuxContainerName 2>&1) -join "`n"
+            if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "docker_inspect_failed" "Failed to inspect Linux container '$LinuxContainerName'." }
+            $inspectObj = ($inspectJson | ConvertFrom-Json)[0]
+            $cidCheck = Test-DockerContainerIdentity -InspectObj $inspectObj -ExpectedSqlMachineName $obsMachine
+            if (-not $cidCheck.Ok) { Exit-WithCode 15 "docker_identity_rejected" $cidCheck.Reason }
+            $verifiedContainerId = $cidCheck.ContainerId
             foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
-                $dfOut = @(& docker exec $LinuxContainerName df -PB1 -- $vk 2>&1)
+                $dfOut = @(& docker exec $verifiedContainerId df -PB1 -- $vk 2>&1)
                 if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "linux_capacity_probe_failed" "Container df probe failed for '$vk'." }
                 $parsed = Parse-LinuxDfAvailableBytes -DfLines $dfOut
                 if (-not $parsed.Ok) { Exit-WithCode 15 "linux_capacity_parse_failed" $parsed.Reason }

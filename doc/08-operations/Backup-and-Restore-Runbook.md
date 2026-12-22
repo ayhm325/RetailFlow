@@ -1,24 +1,17 @@
-# RetailFlow — Backup and Restore Runbook (M0.2.3 Final)
+# RetailFlow — Backup and Restore Runbook (M0.3 Synchronized)
 
-**Status:** Hardened implementation committed on `feature/m0-2-3-final-restore-hardening`; live M0.3 SQL integration & M0.5 operational restore drill remain **`NOT EXECUTED`**.  
+**Status:** Hardened implementation on `feature/m0-2-3-final-restore-hardening` (`48/48` `UNIT_STATIC` **PASS**); live `M0.3` SQL 2022 integration **`BLOCKED`** (Docker daemon stopped); `M0.5` operational restore **`NOT EXECUTED`**.  
 **Baseline `main`:** `a69aabd3a4354bbf321109aea13b1d9a2b0bc152`
 
-## Scripts
-- `scripts/ops/Invoke-SqlRestoreDrill.ps1` — Isolated real-backup restore validator.
-- `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` — Unit & static regression tests (`30/30 PASS`).
-- `scripts/ops/Test-SqlRestoreDrillIntegration.ps1` — Genuine disposable SQL Server integration harness (`M0.3`).
-- `scripts/ops/restore-target-policy.example.json` — Non-production target policy template (`ownerApproved: false`).
+## Authoritative Scripts
+- `scripts/ops/RestoreSafetyLib.ps1` — Single source of truth for environment allowlist (`IsolatedRestore`, `Staging`, `LocalDev`, `NonProdRestore`, `DisposableIntegration`), identifier/DB guards, 20-byte binary thumbprint conversion, unified encryption classification (`CERTIFICATE` only; `ASYMMETRIC KEY` explicitly `UnsupportedEncryptor`), shared TLS preflight (`DisposableIntegration` forbids `TrustServerCertificate=True`), ownership-verified cleanup gate, and Docker container identity binding.
+- `scripts/ops/Invoke-SqlRestoreDrill.ps1` — Real-backup restore validator (uses `RestoreSafetyLib.ps1`, never `WITH REPLACE`, never `REPAIR_ALLOW_DATA_LOSS`, requires explicit `0/0` `DBCC CHECKDB` summary, Git-derived 40-char SHA migration provenance, never auto-drops restored DB).
+- `scripts/ops/Test-SqlRestoreDrillIntegration.ps1` — Ownership-safe disposable SQL Server 2022 integration harness (full 128-bit GUID RunId, extended-property ownership markers, all-resource preflight before DDL, atomic JSON evidence).
+- `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` — Unit & static regression suite (**`Passed=48, Failed=0`**).
+- `scripts/ops/restore-target-policy.example.json` & `scripts/ops/disposable-integration-policy.example.json` — Non-authorizing templates (`ownerApproved: false`).
 
-## Enforced Controls
-1. **Encryption state (`M0-R01`):** `NO_ENCRYPTION` / blank -> `Unencrypted`; valid `AES_*` / `TRIPLE_DES_3KEY` + `CERTIFICATE`/`ASYMMETRIC KEY` + `EncryptorThumbprint` -> `Encrypted`; ambiguous -> fail closed.
-2. **Actual destination volume capacity (`M0-R02`):** Resolves longest `volume_mount_point` match from `sys.master_files CROSS APPLY sys.dm_os_volume_stats` per destination directory.
-3. **Independent trust anchor (`M0-R04`):** Policy SHA-256 must match `RETAILFLOW_TRUSTED_POLICY_SHA256` or `-TrustedPolicyAnchorFile` (owner-controlled).
-4. **Policy field enforcement (`M0-R05`):** Validates `ownerApproved: true`, `serverName`, `machineName`, `instanceName`, `environment`, `allowedPurpose`, and optional `allowedDestinationDbPrefix`.
-5. **Migration provenance (`M0-R06`):** Derives expected ordered Migration IDs directly from exact 40-char `-ExpectedBaselineSha` via read-only `git ls-tree`.
-6. **Zero-error `DBCC CHECKDB`:** Omits `NO_INFOMSGS`, captures `InfoMessage` stream, requires explicit `0 allocation errors and 0 consistency errors` summary for exact destination DB.
-7. **Safety invariants:** `Microsoft.Data.SqlClient`, TLS mandatory by default, control DB `master` verified via `SqlConnectionStringBuilder` + `SELECT DB_NAME()`, never `WITH REPLACE`, never `REPAIR_ALLOW_DATA_LOSS`, never auto-drops restored DB.
-
-## Evidence Categories (`M0-R08`)
-- `UNIT_STATIC`: `Test-InvokeSqlRestoreDrill.ps1` — does **not** prove SQL Server behavior.
-- `SQL_INTEGRATION`: `Test-SqlRestoreDrillIntegration.ps1` — proves tool behavior against disposable DBs (`M0.3`).
-- `OPERATIONAL_RESTORE`: Authorized real backup restore drill (`M0.5`) — required to close `M0-R01` and move M0 toward `GO`.
+## Supported Contracts
+- **Encryption:** `CERTIFICATE` only. `NO_ENCRYPTION`/blank = `Unencrypted`; `ASYMMETRIC KEY` = `UnsupportedEncryptor` (rejected). `sys.certificates.pvt_key_encryption_type` must be `MK`, `PW`, or `SK` (never `NA`/`NO_PRIVATE_KEY`) and 20-byte `EncryptorThumbprint` must match.
+- **Capacity:** Windows uses `sys.master_files CROSS APPLY sys.dm_os_volume_stats` longest-prefix match; Linux containers use `df -PB1` inside the **identity-verified immutable container ID** (`Test-DockerContainerIdentity`).
+- **Evidence Categories:** `UNIT_STATIC` (`48/48 PASS`) ≠ `SQL_INTEGRATION` (`BLOCKED`) ≠ `OPERATIONAL_RESTORE` (`NOT EXECUTED`).
+- **Migration Fixture:** Integration harness labels synthetic `__EFMigrationsHistory` strictly as `SYNTHETIC_MIGRATION_FIXTURE` (not `M0.4`).

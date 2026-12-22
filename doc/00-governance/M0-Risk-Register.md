@@ -1,18 +1,21 @@
-# M0 — Risk Register (M0.3 Updated)
+# M0 — Risk Register (M0.3 Remediated)
 
 **Verified `main` SHA:** `a69aabd3a4354bbf321109aea13b1d9a2b0bc152`  
 **Feature Branch:** `feature/m0-2-3-final-restore-hardening`  
-**Overall M0 Gate:** **HOLD**
+**Verified Unit/Static Count:** **`48/48 PASS`** | **Overall M0 Gate:** **HOLD**
 
-| ID | Risk | Severity | M0.3 Status | Evidence / Next Action | Blocking M1? |
+| ID | Risk | Severity | Status | Evidence / Action | Blocking M1? |
 |---|---|---|---|---|---|
-| `M0-R01` | Encryption metadata misclassification (`NO_ENCRYPTION`) & missing `EncryptorThumbprint` match | High | **Fixed in Code (`37/37` unit/static)** | `Get-BackupEncryptionState` + `Test-CertificateThumbprintMatch` in `RestoreSafetyLib.ps1`; live container test pending | **Yes** *(until M0.3/M0.5)* |
-| `M0-R02` | Linux `dm_os_volume_stats.volume_mount_point` returns `NULL` | High | **Fixed in Code (`37/37` unit/static)** | Linux container `df -PB1` probe (`Parse-LinuxDfAvailableBytes`); live container test pending | **Yes** *(until M0.3/M0.5)* |
-| `M0-R03` | Integration harness ran side effects before target preflight | High | **Fixed in Code (`37/37` unit/static)** | Full preflight (anchor, policy, `master`, identity, SQL 2022, collisions) before `CREATE DATABASE`; live run pending Docker | **Yes** *(until M0.3)* |
-| `M0-R04..R06` | Trust anchor, policy `allowedPurpose`/prefix, Git migration provenance | High | **Fixed in Code (`37/37` unit/static)** | Shared `RestoreSafetyLib.ps1` + `git ls-tree` provenance verified (`49` migrations on `a69aabd`) | No |
-| `M0-R07` | `backup-sql.sh` remediation (`M0-R16..M0-R18`) | Medium | **Verified in CI (`51034245616`)** | `Backup Operations Security & Integrity Tests` **PASS** on GitHub Actions Ubuntu runner | No |
-| `M0-R08` | Mixing unit/static and live recovery evidence | Medium | **Fixed in Code & Checkpoint** | Explicit `evidenceCategory` tagging enforced | No |
-| `M0-OP1` | No real isolated backup restore drill or `DBCC CHECKDB` | Critical | **Open — `NOT EXECUTED`** | Execute `M0.5` with real backup chain & isolated non-prod SQL target | **Yes** |
-| `M0-OP2` | No live physical DB & data-quality audit (`M0.4`) | Critical | **Open — `NOT EXECUTED`** | Execute authorized read-only audit on representative/target DB | **Yes** |
-| `M0-OP3` | RPO / RTO **NOT DEFINED** | High | **Open — `NOT DEFINED`** | Owner sign-off required in `M0.6` | **Yes** |
-| `M0-OP4` | `ADR-018` & Target ERD remain `Proposed` | High | **Open** | Owner technical approval required in `M0.6` | **Yes** |
+| `F-01` | Unsafe destination DB cleanup | Critical | **Fixed in Code (`48/48` PASS; live SQL BLOCKED)** | 128-bit RunId + extended-property ownership markers + `Test-DatabaseOwnershipForCleanup` | **Yes** *(until M0.3 live)* |
+| `F-02` | Backup file overwrite / cleanup asymmetry | High | **PARTIAL (`48/48` PASS; live SQL BLOCKED)** | Isolated per-run manifest model defined; live file tests pending Docker | **Yes** *(until M0.3 live)* |
+| `F-03` | Duplicate `Test-NonProductionEnvironment` | High | **Closed in Code (`48/48` PASS)** | Single source in `RestoreSafetyLib.ps1` | No |
+| `F-04` | Unsafe `EncryptorThumbprint` string cast | Critical | **Closed in Code (`48/48` PASS)** | `Convert-ThumbprintBytesToHex` (20-byte `byte[]`, PS 5.1 & 7) | No |
+| `F-05` | Encryption support & `pvt_key_encryption_type` | High | **Closed in Code (`48/48` PASS)** | `CERTIFICATE` only; `NA`/`NO_PRIVATE_KEY` rejected; `ASYMMETRIC KEY` rejected | No |
+| `F-06` | Late TLS validation in harness | High | **Closed in Code (`48/48` PASS)** | Shared `Test-SqlConnectionPreflight` before connect; no bypass for `DisposableIntegration` | No |
+| `F-07` | Unbound Docker container name | High | **Closed in Code (`48/48` PASS; live BLOCKED)** | `Test-DockerContainerIdentity` binds immutable 64-hex ID & `MachineName` | **Yes** *(until M0.3 live)* |
+| `F-08` | Incomplete resource collision preflight | High | **Closed in Code** | All 6 planned DB names collision-checked before DDL | No |
+| `F-09` | Unused `EvidenceOutputPath` | Medium | **Closed in Code** | Atomic temp->validate->rename JSON evidence (`SQL_INTEGRATION`) | No |
+| `M0-OP1` | No real operational restore drill (`M0.5`) | Critical | **Open — `NOT EXECUTED`** | `RECOVERABILITY NOT PROVEN` | **Yes** |
+| `M0-OP2` | No live physical DB audit (`M0.4`) | Critical | **Open — `NOT EXECUTED`** | Pending authorized read-only access | **Yes** |
+| `M0-OP3` | RPO / RTO **NOT DEFINED** (`M0.6`) | High | **Open — `NOT DEFINED`** | Owner approval required | **Yes** |
+| `M0-OP4` | `ADR-018` / Target ERD `Proposed` (`M0.6`) | High | **Open** | Owner approval required | **Yes** |
