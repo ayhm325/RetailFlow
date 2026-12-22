@@ -191,7 +191,7 @@ export function MerchantAnimatedBarChart({
             : formattedDate;
           const valSuffix =
             compactVal && !formattedVal.includes(compactVal)
-              ? `${formattedVal} (${compactVal})`
+              ? `${formattedVal} ${compactVal}`
               : formattedVal;
           const labelText = `${datePart}: ${valSuffix}`;
 
@@ -250,13 +250,13 @@ export function MerchantAnimatedBarChart({
                     <bdi dir="ltr">{compact.format(pt.value)}</bdi>
                   </span>
                 )}
-              </span>
+              </span>{' '}
 
               <span
                 aria-hidden="true"
                 className={`rf-colchart__tick flex h-7 flex-col items-center leading-tight ${showTick ? '' : 'invisible'}`}
               >
-                <span className="text-[10px]">{tick.top}</span>
+                <span className="text-[10px]">{tick.top}</span>{' '}
                 <span className="text-[11px] font-semibold">{tick.bottom}</span>
               </span>
             </button>
