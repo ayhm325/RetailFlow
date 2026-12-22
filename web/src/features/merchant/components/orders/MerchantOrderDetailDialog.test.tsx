@@ -172,4 +172,30 @@ describe('WP-MD-06 MerchantOrderDetailDialog & Packing Slip', () => {
 
     expect(screen.getByText('No historical status events recorded for this order.')).toBeTruthy();
   });
+
+  it('marks all 5 stepper steps including Completed as complete when orderStatus is Completed', () => {
+    render(
+      <AppPreferencesContext.Provider value={arPrefs}>
+        <MerchantOrderDetailDialog
+          slug="alpha-store"
+          isAr={true}
+          locale="ar-JO"
+          detailsOrder={{
+            ...sampleOrder,
+            orderStatus: OrderStatus.Completed,
+            fulfillmentStatus: FulfillmentStatus.Delivered,
+            paymentStatus: PaymentStatus.Collected,
+            reservationSummary: OrderReservationSummary.Settled,
+          }}
+          detailsLoading={false}
+          onClose={vi.fn()}
+          onOrderUpdated={vi.fn()}
+          onRefreshOrder={vi.fn()}
+        />
+      </AppPreferencesContext.Provider>
+    );
+
+    const step5 = screen.getByRole('button', { name: 'Step 5: مكتمل' });
+    expect(step5.getAttribute('data-status')).toBe('complete');
+  });
 });

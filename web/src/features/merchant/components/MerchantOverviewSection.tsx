@@ -356,6 +356,22 @@ export function MerchantOverviewSection({
 
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-[var(--merchant-background)]/75 px-3.5 py-2.5">
                     <span className="text-[12px] text-muted-foreground">
+                      {isAr
+                        ? `COD محصّل خلال الفترة (${formatNumber(summary.codSnapshot.periodCollectedOrderCount ?? 0, locale)} طلب)`
+                        : `COD Collected in Period (${formatNumber(summary.codSnapshot.periodCollectedOrderCount ?? 0, locale)})`}
+                    </span>
+                    <span
+                      data-testid="cod-period-collected"
+                      className="text-sm font-bold text-[var(--merchant-success)] tabular-nums"
+                    >
+                      <bdi dir="ltr">
+                        {formatMoneyAmount(summary.codSnapshot.periodCollectedTotal ?? 0, locale, currencyCode)} {currencyCode}
+                      </bdi>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-[var(--merchant-background)]/75 px-3.5 py-2.5">
+                    <span className="text-[12px] text-muted-foreground">
                       {isAr ? 'ذمم COD للطلبات المؤكدة غير المحصلة' : 'Confirmed Unpaid COD Exposure'}
                     </span>
                     <span className="text-sm font-bold text-[var(--merchant-accent-gold)] tabular-nums">

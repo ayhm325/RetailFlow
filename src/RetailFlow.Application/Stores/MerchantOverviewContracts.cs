@@ -86,7 +86,9 @@ public sealed record MerchantCodOperationalSnapshotDto(
     int AwaitingCodOrderCount,
     decimal AwaitingCodOrderTotal,
     int CollectedOrderCount,
-    decimal CollectedTotal);
+    decimal CollectedTotal,
+    int PeriodCollectedOrderCount = 0,
+    decimal PeriodCollectedTotal = 0m);
 
 public sealed record MerchantInventorySnapshotDto(
     int TotalProducts,

@@ -103,7 +103,7 @@ export function MerchantOrderDetailDialog({
       }}
     >
       <DialogContent className="rf-merchant-portal flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="shrink-0 px-6 pt-6 pb-4 print:hidden">
+        <DialogHeader className="shrink-0 px-6 pe-12 pt-6 pb-4 print:hidden">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <DialogTitle className="flex flex-wrap items-center gap-2">
@@ -218,7 +218,7 @@ export function MerchantOrderDetailDialog({
 
               const step =
                 detailsOrder.orderStatus === OrderStatus.Completed
-                  ? 5
+                  ? 6
                   : detailsOrder.fulfillmentStatus === FulfillmentStatus.Delivered ||
                       detailsOrder.fulfillmentStatus === FulfillmentStatus.PickedUp
                     ? 4

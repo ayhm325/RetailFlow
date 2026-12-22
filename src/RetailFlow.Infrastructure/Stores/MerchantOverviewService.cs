@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using RetailFlow.Application.Orders;
 using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Catalog;
+using RetailFlow.Domain.Finance;
 using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
 using RetailFlow.Domain.Stores;
@@ -103,6 +104,31 @@ public sealed class MerchantOverviewService : IMerchantOverviewService
 
         var (operational, orderPipeline, codSnapshot) = BuildOrderSnapshots(orderStatusCounts.Select(x =>
             (x.OrderStatus, x.FulfillmentStatus, x.PaymentStatus, x.Count, x.TotalSum)));
+
+        var periodCodEntries = await _dbContext.CodCollectionLedgerEntries
+            .AsNoTracking()
+            .Where(e => e.StoreId == storeId
+                && e.OccurredAtUtc >= resolved.StartUtc
+                && e.OccurredAtUtc < resolved.EndUtcExclusive)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                OrderCount = g.Where(e => e.EntryType == CodLedgerEntryType.Collection)
+                    .Select(e => e.OrderId)
+                    .Distinct()
+                    .Count(),
+                Total = g.Sum(e => e.CollectedAmount)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (periodCodEntries is not null)
+        {
+            codSnapshot = codSnapshot with
+            {
+                PeriodCollectedOrderCount = periodCodEntries.OrderCount,
+                PeriodCollectedTotal = periodCodEntries.Total
+            };
+        }
 
         // 2. Inventory & Catalog Snapshot (using store's configurable LowStockThreshold)
         int lowStockThreshold = settings.LowStockThreshold;

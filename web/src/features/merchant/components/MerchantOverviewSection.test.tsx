@@ -166,6 +166,8 @@ function makeSummary(overrides: Partial<MerchantOverviewSummaryDto> = {}): Merch
       awaitingCodOrderTotal: 0,
       collectedOrderCount: 0,
       collectedTotal: 0,
+      periodCollectedOrderCount: 2,
+      periodCollectedTotal: 45.5,
     },
     actionCenter: [],
     recentStockMovements: [],
