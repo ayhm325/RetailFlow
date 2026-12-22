@@ -1,6 +1,8 @@
 # GitHub Actions CI & Supply Chain Security Pipelines
 
-**آخر تحديث:** `2026-12-19` | **المرجع:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`main` @ `b8157c1`)
+**آخر تحديث لمراجعة ملفات Workflow:** `2026-12-22` | **المرجع:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`
+
+> تمت مراجعة ملفات Workflow على SHA الحالي فقط. هذا التحديث لا يشغل GitHub Actions ولا يثبت نجاح CI على هذا SHA؛ استخدم run ID وhead SHA من صفحة Actions عند إغلاق أي بوابة.
 
 **ملفات Workflows والمساعدات الفعلية:**
 - `.github/workflows/ci.yml` — `RetailFlow CI`

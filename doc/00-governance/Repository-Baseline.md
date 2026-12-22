@@ -1,8 +1,8 @@
 # خط أساس المستودع
 
-**المرجع:** `main` @ `69c38577618b398c94795cb7fd2389519873cbaf`، تاريخ التحديث `2026-12-22`.
+**المرجع:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`، تاريخ التحديث `2026-12-22`.
 
-> **تحديث 2026-12-22 (Canonical Docs Sync):** أُعيد احتساب إحصاءات شجرة المستودع والترحيلات و`DbSet`s مباشرة من `main` @ `69c38577618b398c94795cb7fd2389519873cbaf`. السجلات التاريخية المؤرخة في `doc/06-security/` و`doc/05-data/Phase-*` تبقى لقطات تاريخية ولم يُعَد كتابتها.
+> **تحديث 2026-12-22 (Canonical Docs Sync):** أُعيد احتساب إحصاءات شجرة المستودع والترحيلات و`DbSet`s مباشرة من `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`. السجلات التاريخية المؤرخة في `doc/06-security/` و`doc/05-data/Phase-*` تبقى لقطات تاريخية ولم يُعَد كتابتها.
 
 ## ملخص التكوين
 
@@ -24,18 +24,18 @@
 
 ## إحصاء شجرة الملفات والاختبارات
 
-هذه أرقام متحققة من شجرة المستودع الفعلية بتاريخ `2026-12-22` (`main` @ `69c3857`):
+هذه أرقام متحققة من شجرة المستودع الفعلية بتاريخ `2026-12-22` (`main` @ `ce338fb`):
 
-- **Tracked files (`git ls-files`):** `1090` ملفاً متعقباً (منها `179` ملفاً بصيغة Markdown في `doc/`).
+- **Tracked files (`git ls-files`):** `1091` ملفاً متعقباً (منها `131` ملفاً بصيغة Markdown في `doc/`).
 - **مشاريع Product Host والاختبارات (في `RetailFlow.slnx`):** 6 مشاريع (`4` في `src/` و`2` في `tests/`).
 - **ملفات `src/` (باستثناء `bin/` و`obj/`):**
   - `RetailFlow.Domain`: `35` ملفاً
   - `RetailFlow.Application`: `30` ملفاً
   - `RetailFlow.Infrastructure`: `192` ملفاً (تضم `49` ترحيل EF Core + designer + snapshot في `Persistence/Migrations/`، و`41` خاصية `DbSet<T>` في `RetailFlowDbContext`)
-  - `RetailFlow.Api`: `38` ملفاً
+  - `RetailFlow.Api`: `37` ملفاً
 - **ملفات `tests/` (باستثناء `bin/` و`obj/` و`TestResults/`):**
   - `RetailFlow.Domain.UnitTests`: `11` ملفاً (اجتاز `89/89` اختباراً في `Release` على فرع التثبيت)
-  - `RetailFlow.Api.IntegrationTests`: `103` ملفات
+  - `RetailFlow.Api.IntegrationTests`: `104` ملفات
   - `RetailFlow.E2E.Seeder` *(خارج `RetailFlow.slnx`)*: `3` ملفات (`RetailFlow.E2E.Seeder.csproj`, `E2EDatabaseGuard.cs`, `Program.cs`)
   - `web/e2e/`: `8` ملفات
 - **الحزم الأساسية (`*.csproj`):**
@@ -44,6 +44,10 @@
   - `RetailFlow.Api.IntegrationTests`: `Microsoft.AspNetCore.Mvc.Testing` (`10.0.16`), `Microsoft.EntityFrameworkCore.SqlServer` (`10.0.16`), `Microsoft.NET.Test.Sdk` (`17.14.1`), `xunit` (`2.9.3`), `xunit.runner.visualstudio` (`3.1.4`)
   - `RetailFlow.Domain.UnitTests`: `Microsoft.NET.Test.Sdk` (`17.14.1`), `xunit` (`2.9.3`), `xunit.runner.visualstudio` (`3.1.4`)
 - **التجارب (`experiments/`):** مجلدان (`IdentitySpike` و`SessionTransportSpike`) منفصلان عن Product Host.
+
+## حالة اتجاه Multi-Vertical
+
+قرار المنتج بوضع RetailFlow كمنصة متعددة القطاعات قائم، لكن هذا لا يعني أن محرك Vertical/Attributes المقترح أصبح جزءاً من schema الحالي. عند هذا baseline لا توجد جداول `CommerceVertical` أو `StoreVerticalProfile` أو `StoreAttributeDefinition` أو `ProductOptionValue` أو `MediaAsset` في Product Host. ما زال `StoreType` يعبّر عن `Physical/OnlineOnly`، و`Product.CategoryId` تصنيفاً واحداً مطلوباً، و`ProductSpecification` قيماً نصية. النموذج المستهدف في PR #110 مقترح فقط.
 
 ## بنية Product Host
 

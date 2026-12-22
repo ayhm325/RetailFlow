@@ -36,6 +36,20 @@
 
 ## خارج النطاق المثبت (Post-MVP / Future)
 
-لم يظهر في Product Host عند baseline الحالي (`feature/security-mfa-ratelimit-sync` @ `b8df5c8`): بوابة دفع إلكتروني، رسوم/ضرائب معقدة، كوبونات، شحن مع شركات خارجية، SMS، تعدد مستودعات، Passkeys/FIDO2، أو نشر Production حي مُدار على خوادم إنتاجية.
+لم يظهر في Product Host عند baseline الحالي (`main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`): بوابة دفع إلكتروني، رسوم/ضرائب معقدة، كوبونات، شحن مع شركات خارجية، SMS، تعدد مستودعات، Passkeys/FIDO2، أو نشر Production حي مُدار على خوادم إنتاجية.
 
 وجود مفاهيم في Roadmap أو في `experiments/` لا يغير حالة هذه القائمة. يجب إضافة كل قدرة جديدة إلى هذا الجدول بعد ربطها بـ endpoint وخدمة واختبار.
+
+### حدود Multi-Vertical غير المنفذة عند هذا baseline
+
+قرار المنتج متعدد القطاعات معتمد، لكن قدرات التصميم التالية **ليست Implemented** في Product Host عند `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`:
+- لا يوجد `CommerceVertical` أو `StoreVerticalProfile`؛ `StoreType` ما زال `Physical/OnlineOnly`.
+- `ElectronicsCatalogDefaults.AddMissing` موجود كمساعد اختياري يزرع العناصر المفقودة فقط؛ `PlatformStoreService.CreateStoreAsync` لا يستدعيه، والمتجر الجديد يبدأ بلا Categories/Brands/Products. هذا ليس Vertical Template Engine عاماً.
+- لا يوجد Attribute Template/typed attribute engine؛ `ProductSpecification` ما زال Group/Name/Value نصياً.
+- `Product.CategoryId` تصنيف أساسي واحد مطلوب؛ لا يوجد Product-to-many-categories mapping.
+- `ProductOption` لا يملك جدول قيم مسموحة منفصلاً؛ `ProductVariantOptionValue` يحتفظ بالقيمة كنص.
+- لا توجد صور مرتبطة بالـ Variant أو swatches.
+- لا يوجد Variant-level CompareAtPrice مستقل؛ فالسعر المرجعي الحالي على Product.
+- لا يوجد InventoryLocation/InventoryLevel لتعدد المواقع.
+
+هذه عناصر تصميم مستهدف موثقة في PR #110، وليست قدرات حالية أو متطلبات تشغيلية منجزة. لا تُغيّر حالة أي بند إلى Implemented حتى يظهر التنفيذ في endpoint/service/persistence والاختبارات.

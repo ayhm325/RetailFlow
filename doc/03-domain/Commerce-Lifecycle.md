@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي (`Order.cs`, `FulfillmentAttempt.cs`, `CheckoutRequest.cs`, `EmailOutboxProcessor.cs`)  
-> **التاريخ:** `2026-12-04` | **الفرع:** `feature/wp-b-supply-chain` | **Commit:** `1a20b7a6d95e46837a7afdd270742c3213be1dcd`
+> **تاريخ المصالحة:** `2026-12-22` | **المرجع الحالي:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 ---
 
@@ -66,12 +66,12 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-  [*] --> InProgress : CheckoutRequest.Claim() [Lease = 60s, Retention = 24h]
-  InProgress --> Completed : MarkCompleted(orderId, 201) [Valid ClaimToken & Lease]
+  [*] --> InProgress : CheckoutRequest.Claim() [Lease = 60s, non-completed retention = 24h]
+  InProgress --> Completed : MarkCompleted(orderId, 201) [same transaction as Order]
   InProgress --> Failed : MarkFailed(statusCode)
-  InProgress --> InProgress : Atomic Lease Recovery [LeaseExpiresAtUtc <= Now, new ClaimToken]
-  Completed --> [*] : Replay 200/201 within 24h | Purge/Reclaim after ExpiresAtUtc
-  Failed --> [*] : Reclaim after retention / grace (5m)
+  InProgress --> InProgress : Atomic Lease Recovery [expired lease, new ClaimToken]
+  Completed --> [*] : transient claim may be deleted only after matching durable Order proof
+  Failed --> [*] : reclaim after retention / grace (5m)
 ```
 
 ### 1.4 دورة رسائل البريد الصادرة (`EmailOutboxStatus`)
@@ -107,19 +107,21 @@ stateDiagram-v2
 
 1. قراءة `Cart` الحالية وبناء `cartSignature` (`ProductId:Quantity` مرتبة).
 2. حساب `SHA-256` `RequestHash` من المتجر والعميل ونمط التنفيذ ومنطقة/عنوان التوصيل ورقم هاتف التواصل و`cartSignature`.
-3. إدراج `CheckoutRequest` بحالة `InProgress` مع `ClaimToken` و`LeaseExpiresAtUtc` (`60s`) و`ExpiresAtUtc` (`24h`) في `SaveChangesAsync` أولى.
+3. إدراج `CheckoutRequest` بحالة `InProgress` مع `ClaimToken` و`LeaseExpiresAtUtc` (`60s`) و`ExpiresAtUtc` (`24h`) في `SaveChangesAsync` أولى. هذه المدة تخص سجل المطالبة المؤقت، لا تمنح صلاحية إعادة استخدام مفتاح Checkout المكتمل.
 4. عند تعارض المفتاح الفريد (`UX_CheckoutRequests_StoreId_CustomerId_IdempotencyKey`):
-   - إذا انتهى `ExpiresAtUtc` ولم يعد هناك Lease نشط، يُسترد السجل ذرياً كعملية جديدة.
-   - إذا اختلف `RequestHash` خلال نافذة الاحتفاظ، يُرجع `422 checkout_payload_mismatch`.
+   - قبل أي reclaim، يبحث النظام عن Order مكتمل بنفس `(StoreId, CustomerId, Idempotency-Key)`؛ إذا وجد Hash مطابقاً يعيد الطلب الأصلي، وإذا اختلف Hash يرجع `422 checkout_payload_mismatch`.
+   - يُسمح باسترداد المطالبات المنتهية أو الفاشلة فقط عندما لا يوجد Order مكتمل يحمل المفتاح نفسه، مع ClaimToken fencing.
    - إذا كان Lease سارياً في `InProgress`، يُرجع `409 checkout_concurrent_in_flight`.
    - إذا اكتمل مسبقاً (`Completed`)، يُعاد بناء الاستجابة (`Replay`) من الطلب المرتبط.
 5. داخل معاملة `ReadCommitted` صريحة:
    - التحقق من أن المتجر `Active` وله `Currency`، والتحقق من `DeliveryZone` المفعّلة عند اختيار `Delivery` أو صلاحية `Pickup` للمتاجر `Physical`.
    - حجز كمية كل منتج عبر `InventoryItem.Reserve`.
    - إنشاء `Order` بحالة `Pending` و`ReservationExpiresAtUtc = CreatedAtUtc + 24h`.
-   - إفراغ `CartItems` وتحويل `CheckoutRequest` إلى `Completed` مع التحقق من `ClaimToken` و`LeaseExpiresAtUtc`.
+   - إدراج هوية المفتاح وHash الدائمين في `Orders`، وإفراغ `CartItems` وتحويل `CheckoutRequest` إلى `Completed` مع التحقق من `ClaimToken` و`LeaseExpiresAtUtc` ضمن المعاملة نفسها.
 
 ---
+
+> **ADR-014 — ضمان Idempotency المكتمل:** يحمل `Orders` مفاتيح `CheckoutIdempotencyKey` و`CheckoutRequestHash` مع unique filtered index على `(StoreId, CustomerId, CheckoutIdempotencyKey)`. إعادة الطلب بالمفتاح والحمولة نفسيهما تعيد Order الأصلي مهما مرّ الوقت أو حُذف سجل `CheckoutRequest` المؤقت. اختلاف الحمولة يعيد `422 checkout_payload_mismatch`. حذف سجل `CheckoutRequest` مكتمل مسموح فقط عند إثبات وجود Order مطابق تماماً. راجع [ADR-014](../02-architecture/adr/ADR-014-Permanent-Completed-Checkout-Idempotency.md).
 
 ## 4. تحرير المخزون والتسوية بعد الفشل
 

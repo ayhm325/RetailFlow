@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Api/**`  
-> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `69c38577618b398c94795cb7fd2389519873cbaf`
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 **Base path:** `/api`  
 **Authentication:** ASP.NET Core Cookie Authentication (`__Host-RetailFlow.Session` عبر `SqlSessionTicketStore` بمدد حسب الدور: `PlatformAdmin` 1h/8h، `MerchantOwner` 4h/24h، `Customer` 12h/7d)، باستثناء المسارات العامة ومسارات الدخول/التسجيل/الاستعادة وWebhook البريد.  
@@ -10,6 +10,8 @@
 **OpenAPI:** يُعرض عبر `MapOpenApi()` (`/openapi/v1.json`) في Development فقط؛ ويتم التحقق من المسارات الحرجة آلياً في `OpenApiContractInventoryTests`.
 
 ---
+
+> **Catalog contract boundary (2026-12-22):** مرشحات `cpuBrand`, `gpuBrand`, `ramCapacity`, `ramType`, و`ssdCapacity` أدناه هي حقول حالية متخصصة في الإلكترونيات، وليست API عامة لكل القطاعات. لا توجد حالياً API لعناصر `CommerceVertical` أو Attribute Definitions أو dynamic category facets. عند تنفيذ التصميم المستهدف يجب الحفاظ على توافق هذا العقد خلال فترة انتقال واختبارات E2E.
 
 ## 1. Public Store API
 

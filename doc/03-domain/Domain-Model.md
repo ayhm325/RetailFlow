@@ -2,9 +2,11 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — مستخرج من الكود الفعلي في `src/RetailFlow.Domain/**`  
-> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `69c38577618b398c94795cb7fd2389519873cbaf`
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 ---
+
+> **حدود النموذج:** هذا وصف للـ Domain Model المنفذ في Product Host على baseline أعلاه. لا يحتوي بعد `CommerceVertical` أو `StoreVerticalProfile` أو `StoreAttributeDefinition` أو `ProductOptionValue` أو Variant Media. هذه عناصر Proposed في [ADR-018](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) و[Target ERD](../05-data/Target-Data-Model-and-ERD.md)، وليست كيانات حالية.
 
 ## 1. مخطط الكيانات وحدود الـ Aggregates
 

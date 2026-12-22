@@ -6,6 +6,17 @@
 
 > **Strategic Clarification (`2026-12-22`, Owner Decision):** RetailFlow is explicitly positioned as a **multi-vertical commerce platform ("mini-Shopify")** serving all types of retail (electronics, fashion, footwear, general commerce, etc.) with isolated tenants. This ADR defines the **initial electronics starter template** (`NexaCore`) only—it does **not** restrict RetailFlow's core domain, catalog, variant/color model, or future storefront templates to electronics. New core platform capabilities must remain vertical-agnostic; moving away from automatic electronics-only seeding and hardcoded PC-hardware catalog facets is tracked as future extensibility work.
 
+## Current implementation reconciliation — 2026-12-22 (`main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`)
+
+The original Decision section above records the owner-approved initial electronics starter-template direction from 2026-12-09. The current implementation has since been deliberately reconciled with the multi-vertical product direction:
+
+- `PlatformStoreService.CreateStoreAsync` does **not** call `ElectronicsCatalogDefaults.AddMissing`. A newly created Store starts with no seeded Categories, Brands, or Products.
+- `ElectronicsCatalogDefaults.AddMissing` is an optional provisioning helper. When explicitly invoked, it is idempotent and additive-only: it creates missing electronics categories/brands but does not overwrite merchant-customized names, hierarchy, sort order, descriptions, images, or icons.
+- Brand slug generation splits both spaces and periods, so dotted names such as `G.SKILL` receive a normalized slug.
+- `ElectronicsCatalogDefaultsTests` verifies that a new store remains blank, that the optional helper can add the starter taxonomy, and that a second invocation does not overwrite merchant customizations.
+
+**Current behavior is authoritative over the original planned auto-seeding statement:** the electronics starter catalog is optional and must never be inferred from Store name, slug, `StoreType`, or the presence of a demo tenant. A merchant/platform operator may intentionally select/provision the electronics starter data. This does not implement a general multi-vertical template/capability engine; that remains proposed under ADR-018 and the Target ERD.
+
 ## Context
 
 RetailFlow previously carried a demo storefront identity and sample catalog that were not suitable as a reusable commercial starting point. The product owner approved adopting a structured electronics/PC-hardware storefront template (`NexaCore` reference layout and catalog taxonomy) for newly created tenants. Existing demo catalog data may be replaced during development, but orders and historical relationships must not be silently destroyed.

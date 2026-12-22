@@ -1,14 +1,16 @@
 # معمارية قاعدة البيانات (Database Architecture)
 
 > [!NOTE]
-> **الحالة الموثقة:** Current / Implemented — مستخرج من `RetailFlowDbContext.cs` (`41` خاصية `DbSet<T>`)، و`29` ملف Fluent API في `Configurations/`، و`44` Migration  
-> **التاريخ:** `2026-12-19` | **الفرع:** `feature/security-mfa-ratelimit-sync` | **Commit:** `b8df5c8`
+> **الحالة الموثقة:** Current / Implemented — مستخرج من `RetailFlowDbContext.cs` (`41` خاصية `DbSet<T>`)، و`29` ملف Fluent API في `Configurations/`، و`49` Migration  
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
+
+> **حدود المخطط الحالي:** هذا الملف يصف SQL Server schema المنفذ. لا توجد بعد جداول Vertical/Capability أو Attribute Template/Typed Attributes أو Variant Media؛ تصميمها المقترح منفصل في [Target Data Model](./Target-Data-Model-and-ERD.md). 
 
 ## 1. التقنية والسياق
 
 يستخدم Product Host موفر EF Core SQL Server (`10.0.16`) مع `RetailFlowDbContext` الذي يضم **`41` `DbSet`** بالإضافة إلى جداول ASP.NET Core Identity القياسية (`AspNetUsers`, `AspNetRoles`, `AspNetUserRoles`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserTokens`, `AspNetRoleClaims`).  
 تتواجد جميع الجداول في قاعدة بيانات واحدة يختارها `ConnectionStringResolver` عبر `RETAILFLOW_CONNECTION` أو `ConnectionStrings:RetailFlow` (مع fallback محلي في Development فقط، ومنع `TrustServerCertificate=True` مع `Mandatory` encryption خارج Development).
-تم توسيع النطاق في الترحيلات `28..44` ليشمل: `MerchantSavedOrderViews`, `MerchantNotifications`, `MerchantNotificationOutboxMessages`, `CodCollectionLedgerEntries` (append-only), `CashReconciliationSessions`, `CustomerReturns`, `CustomerReturnItems`, `StockCountSessions`, `StockCountLines`, `CustomerSavedProducts`, `ProductVariants`, `ProductOptions`, `ProductVariantOptionValues`, `ProductSkuRegistryEntries`, `CartAddOperations`, `EmailSuppressions` (انظر [`EF-Migrations.md`](./EF-Migrations.md)).
+تم توسيع النطاق في الترحيلات `28..49` ليشمل: `MerchantSavedOrderViews`, `MerchantNotifications`, `MerchantNotificationOutboxMessages`, `CodCollectionLedgerEntries` (append-only), `CashReconciliationSessions`, `CustomerReturns`, `CustomerReturnItems`, `StockCountSessions`, `StockCountLines`, `CustomerSavedProducts`, `ProductVariants`, `ProductOptions`, `ProductVariantOptionValues`, `ProductSkuRegistryEntries`, `CartAddOperations`, `EmailSuppressions` (انظر [`EF-Migrations.md`](./EF-Migrations.md)). أضيفت بعد `44`: `CustomerReturnItem.RestockedVariantId`, قيود وIdempotency المرتجعات، durable checkout idempotency على Orders، Binary collation لمفاتيح Checkout، و`CartAddOperation.CreatedAtUtc`.
 
 ---
 

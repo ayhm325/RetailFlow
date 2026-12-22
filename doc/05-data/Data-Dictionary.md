@@ -2,9 +2,11 @@
 
 > [!NOTE]
 > **الحالة الموثقة:** Current / Implemented — يغطي جميع الـ **`41 DbSet`** في `RetailFlowDbContext.cs` عبر **`49`** ترحيل EF Core + جداول ASP.NET Core Identity  
-> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `69c38577618b398c94795cb7fd2389519873cbaf`
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 هذا قاموس منطقي (Logical Summary) للكيانات والأعمدة والقيود الفعلية في Configurations وMigrations.
+
+> هذا الملف يصف المخطط **المنفذ فقط** في `main`. لا تُدرج فيه كيانات Target ERD قبل إضافتها إلى EF Core/Migrations. اتجاه Multi-Vertical المقترح موثق منفصلاً في [Target Data Model and ERD](./Target-Data-Model-and-ERD.md) و[Commerce Data Model Review](./Commerce-Data-Model-Review-and-Decision-Register.md).
 
 ---
 

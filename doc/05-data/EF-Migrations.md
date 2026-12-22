@@ -1,12 +1,12 @@
 # EF Core Migrations
 
 > [!NOTE]
-> **الحالة الموثقة:** Current / Implemented — `44` Migration في `src/RetailFlow.Infrastructure/Persistence/Migrations/` (`88` ملفاً تشمل `43` `.Designer.cs` و`1` `RetailFlowDbContextModelSnapshot.cs`)  
-> **التاريخ:** `2026-12-19` | **الفرع:** `feature/security-mfa-ratelimit-sync` | **Commit:** `b8df5c8` (`main` @ `b8157c1`)
+> **الحالة الموثقة:** Current / Implemented — `49` Migration في `src/RetailFlow.Infrastructure/Persistence/Migrations/` (`98` ملف C# تشمل `49` migration classes و`48` `.Designer.cs` و`1` `RetailFlowDbContextModelSnapshot.cs`)  
+> **التاريخ:** `2026-12-22` | **الفرع:** `main` | **Commit:** `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
 ---
 
-## 1. التسلسل الزمني الكامل للـ Migrations (44 ملفاً)
+## 1. التسلسل الزمني الكامل للـ Migrations (49 ملفاً)
 
 | # | اسم الملف (Exact Migration Name) | الغرض المرصود |
 |---|---|---|
@@ -54,8 +54,13 @@
 | 42 | `20261216233258_AddPerItemStockCountLockAndObservation.cs` | إضافة أقفال الملاحظة على مستوى البند في `StockCountLines` (`ADR-013`) |
 | 43 | `20261218110000_EnforceTenantScopedForeignKeys.cs` | تشديد المفاتيح الأجنبية المركبة المعزولة حسب المستأجر (`StoreId`) |
 | 44 | `20261218140000_EnforceCodLedgerAppendOnly.cs` | فرض قيود Append-Only (منع التعديل/الحذف عبر Triggers) على `CodCollectionLedgerEntries` |
+| 45 | `20261219110047_AddCustomerReturnItemRestockedVariantId.cs` | إضافة مرجع Variant الذي أُعيد تخزينه لبند المرتجع لدعم إعادة المخزون إلى المتغير الصحيح |
+| 46 | `20261220122746_AddCustomerReturnIdempotencyAndConstraints.cs` | إضافة idempotency وقيود تحقق/تفرد لعمليات إنشاء/معالجة المرتجعات |
+| 47 | `20261220134235_AddOrderDurableCheckoutIdempotency.cs` | إضافة `CheckoutIdempotencyKey` و`CheckoutRequestHash` إلى Orders وفهرس فريد مفلتر لضمان Replay دائم للـ Checkout المكتمل (`ADR-014`) |
+| 48 | `20261220143421_UseBinaryCollationForCheckoutIdempotencyKeys.cs` | توحيد مقارنة مفاتيح Checkout مع ordinal semantics باستخدام `Latin1_General_100_BIN2` |
+| 49 | `20261220230205_AddCartAddOperationCreatedAtUtc.cs` | إضافة `CreatedAtUtc` إلى `CartAddOperations` لدعم حدود العمر والتنظيف/التتبع |
 
-كل migration لها ملف `.Designer.cs` مقابل، ويوجد `RetailFlowDbContextModelSnapshot.cs`.
+كل migration لها ملف `.Designer.cs` مقابل، ويوجد `RetailFlowDbContextModelSnapshot.cs`. ملاحظة شجرة الملفات عند baseline: migration `20261209200000_AddElectronicsCatalogTemplate.cs` لا يظهر له ملف `.Designer.cs` مستقل؛ لذلك تحتوي الشجرة على 49 ملف migration و48 designer وsnapshot واحد (98 ملف C#). لا تفترض وجود designer مستقل لكل migration.
 
 ---
 

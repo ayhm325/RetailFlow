@@ -1,20 +1,24 @@
 # استراتيجية الاختبار
 
-**آخر تحديث للمراجعة:** `2026-12-19` | **المرجع:** `feature/security-mfa-ratelimit-sync` @ `b8df5c8` (`main` @ `b8157c1`)
+**آخر تحديث للمراجعة:** `2026-12-22` | **مرجع الشجرة:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`
 
-> تم تحديث أعداد الملفات والاختبارات في هذه الوثيقة لتعكس الشجرة الفعلية في `2026-12-19`. لا تعني نجاحات الاختبارات المحلية أو في CI جاهزية الإنتاج التشغيلية.
+> تم تحديث أعداد الملفات والاختبارات في هذه الوثيقة لتعكس الشجرة الفعلية في `2026-12-22`. لا تعني نجاحات الاختبارات المحلية أو في CI جاهزية الإنتاج التشغيلية.
+
+> أعداد الملفات أعلاه محسوبة من Git tree على baseline المحدد. أرقام نجاح الاختبارات المذكورة في الأقسام أدناه تبقى مرتبطة بتاريخ/commit/Run الأصلي، ولم تُعَد الاختبارات لمجرد تحديث الوثائق؛ لا تنسبها إلى `ce338fb` دون CI evidence على ذلك الـ SHA.
 
 ## 1. طبقات الاختبار الموجودة
 
+> **Latest source addition:** `tests/RetailFlow.Api.IntegrationTests/ElectronicsCatalogDefaultsTests.cs` is present on current `main` after PR #109 and is included in the 101-file integration-test count. This documentation synchronization did not run the integration suite; do not treat the new test as passed until a CI run reports a successful conclusion for the current head SHA.
+
 ### Domain Unit Tests
 
-المشروع `tests/RetailFlow.Domain.UnitTests` يستخدم xUnit ويضم **`8` ملفات اختبار `.cs`** (`10` ملفات إجمالاً مع `.csproj` و`packages.lock.json`) تغطي Domain invariants، تحولات الطلبات، ودورة حياة التسليم الفاشل، والكتالوج والنظرة العامة والمخزون.
+المشروع `tests/RetailFlow.Domain.UnitTests` يستخدم xUnit ويضم **`9` ملفات اختبار `.cs`** (`11` ملفات إجمالاً مع `.csproj` و`packages.lock.json`) تغطي Domain invariants، تحولات الطلبات، ودورة حياة التسليم الفاشل، والكتالوج والنظرة العامة والمخزون.
 
 - **آخر تحقق محلي (`2026-12-19`, `Release`):** **`75/75`** ناجح (`0` فشل، `0` تخطي).
 
 ### API Integration Tests
 
-المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`91` ملف `.cs`** (`94` ملفاً إجمالاً مع `.csproj` و`packages.lock.json` و`xunit.runner.json`).
+المشروع `tests/RetailFlow.Api.IntegrationTests` يستخدم `Microsoft.AspNetCore.Mvc.Testing` وSQL Server provider وxUnit، ويضم **`101` ملف `.cs`** (`104` ملفات إجمالاً مع `.csproj` و`packages.lock.json` و`xunit.runner.json`).
 
 تشمل التغطية الحالية: startup/health، OpenAPI contract inventory، security headers، host filtering، forwarded headers، exception handling، SPA fallback، catalog/variants/brands، saved products، delivery zones، store lifecycle، auth/MFA/CSRF، BOLA/BFLA/BOPLA، rate limiting (بما فيها اختبارات `Category=LiveRedis` و`SEC01_AuthRateLimiting`)، breached password checks، checkout idempotency، Email Outbox & Brevo webhook، returns، stock counts، financial ledger، وtelemetry redaction.
 
