@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductStatus, StoreType, type PublicStoreIdentityDto } from '@/api/contracts';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
-import { MerchantSettingsSection } from '@/features/merchant/components/MerchantSettingsSection';
+import { MerchantSettingsSection } from '@/features/merchant/components/settings/MerchantSettingsSection';
 import { ProductMediaDialog } from '@/features/merchant/components/ProductMediaDialog';
 
 function jsonRes(payload: unknown, status = 200) {

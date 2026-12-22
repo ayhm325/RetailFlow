@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
-import { MerchantCategoriesSection } from '@/features/merchant/components/MerchantCategoriesSection';
-import { MerchantBrandsSection } from '@/features/merchant/components/MerchantBrandsSection';
-import { MerchantDeliveryZonesSection } from '@/features/merchant/components/MerchantDeliveryZonesSection';
+import { MerchantCategoriesSection } from '@/features/merchant/components/categories/MerchantCategoriesSection';
+import { MerchantBrandsSection } from '@/features/merchant/components/brands/MerchantBrandsSection';
+import { MerchantDeliveryZonesSection } from '@/features/merchant/components/delivery-zones/MerchantDeliveryZonesSection';
 
 function jsonRes(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {

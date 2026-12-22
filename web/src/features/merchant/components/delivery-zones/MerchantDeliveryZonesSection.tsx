@@ -1,56 +1,60 @@
-import { FolderTree, Plus, RefreshCw } from 'lucide-react';
+import { MapPin, Plus, RefreshCw } from 'lucide-react';
+import type { PublicStoreIdentityDto } from '@/api/contracts';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useMerchantCategoriesData } from '../hooks/useMerchantCategoriesData';
-import { MerchantCategoriesList } from './categories/MerchantCategoriesList';
-import { MerchantCategoryDialogs } from './categories/MerchantCategoryDialogs';
+import { useMerchantDeliveryZonesData } from '../../hooks/useMerchantDeliveryZonesData';
+import { MerchantDeliveryZoneDialogs } from './MerchantDeliveryZoneDialogs';
+import { MerchantDeliveryZonesList } from './MerchantDeliveryZonesList';
 import {
   ConcurrencyConflictBanner,
   OperationNoticeBanner,
   SectionErrorState,
-} from './MerchantFeedbackBanners';
-import { MerchantEmptyState } from './shared/MerchantEmptyState';
-import { MerchantPageHeader } from './shared/MerchantPageHeader';
-import { useCompactViewport } from './use-compact-viewport';
+} from '../MerchantFeedbackBanners';
+import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MerchantPageHeader } from '../shared/MerchantPageHeader';
+import { useCompactViewport } from '../use-compact-viewport';
 
-export function MerchantCategoriesSection({
+export function MerchantDeliveryZonesSection({
   slug,
+  store,
   onNavigate,
 }: {
   slug: string;
+  store?: PublicStoreIdentityDto | null;
   onNavigate: (to: string) => void;
 }) {
   const isCompactViewport = useCompactViewport();
-  const data = useMerchantCategoriesData(slug);
+  const data = useMerchantDeliveryZonesData(slug, store);
 
   return (
     <div className="space-y-4">
       <ConcurrencyConflictBanner
         error={data.conflictError}
         onDismiss={() => data.setConflictError(null)}
-        onRetryRefresh={data.reloadCategories}
+        onRetryRefresh={data.reloadZones}
       />
       <OperationNoticeBanner message={data.notice} onDismiss={() => data.setNotice(null)} />
+      {data.mutationError && <ApiErrorBanner error={data.mutationError} />}
 
       <MerchantPageHeader
-        eyebrow={data.isAr ? 'إدارة الكتالوج' : 'Catalog Management'}
-        title={data.isAr ? 'التصنيفات' : 'Categories'}
+        eyebrow={data.isAr ? 'العمليات والتوصيل' : 'Operations & Delivery'}
+        title={data.isAr ? 'مناطق التوصيل' : 'Delivery Zones'}
         description={
           data.isAr
-            ? 'تنظيم أقسام الكتالوج وترتيب ظهورها وتحديد حالة تفعيلها في المتجر.'
-            : 'Organize catalog categories, display sort order, and active visibility.'
+            ? 'إدارة نطاقات التوصيل والرسوم الثابتة لكل منطقة وحالة تفعيلها في صفحة الدفع.'
+            : 'Configure store delivery zones, flat fees, and enabled availability at checkout.'
         }
         actions={
           <>
-            <Button size="sm" variant="outline" onClick={data.reloadCategories} disabled={data.loading}>
+            <Button size="sm" variant="outline" onClick={data.reloadZones} disabled={data.loading}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{data.isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
             <Button size="sm" effect="specular" onClick={data.openCreateModal}>
               <Plus className="size-3.5" aria-hidden="true" />
-              <span>{data.isAr ? 'تصنيف جديد' : 'New Category'}</span>
+              <span>{data.isAr ? 'منطقة جديدة' : 'New Zone'}</span>
             </Button>
           </>
         }
@@ -58,35 +62,35 @@ export function MerchantCategoriesSection({
 
       <Card>
         <CardContent className="space-y-4 pt-6">
-          {data.activeLoadError && !data.categories ? (
+          {data.activeLoadError && !data.zones ? (
             <SectionErrorState
               error={data.activeLoadError}
               slug={slug}
-              onRetry={data.reloadCategories}
+              onRetry={data.reloadZones}
               onNavigate={onNavigate}
             />
-          ) : data.loading && !data.categories ? (
+          ) : data.loading && !data.zones ? (
             <div role="status" aria-live="polite" className="space-y-3">
               <span className="sr-only">
-                {data.isAr ? 'جارٍ تحميل التصنيفات...' : 'Loading categories...'}
+                {data.isAr ? 'جارٍ تحميل مناطق التوصيل...' : 'Loading delivery zones...'}
               </span>
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
             </div>
-          ) : !data.categories || data.categories.length === 0 ? (
+          ) : !data.zones || data.zones.length === 0 ? (
             <MerchantEmptyState
               variant="no-data"
               headingLevel="h2"
-              icon={FolderTree}
-              title={data.isAr ? 'لم يتم إضافة أي تصنيفات بعد.' : 'No categories created yet.'}
+              icon={MapPin}
+              title={data.isAr ? 'لا توجد مناطق توصيل مضافة بعد.' : 'No delivery zones configured yet.'}
               description={
                 data.isAr
-                  ? 'أنشئ تصنيفاً واحداً على الأقل لتتمكن من إضافة المنتجات إليه.'
-                  : 'Create at least one category so products can be assigned to it.'
+                  ? 'أضف منطقة توصيل برسوم ثابتة ليتمكن العملاء من اختيار التوصيل عند إتمام الطلب.'
+                  : 'Create at least one enabled delivery zone so customers can place delivery orders.'
               }
               primaryAction={{
-                label: data.isAr ? 'إنشاء أول تصنيف' : 'Create First Category',
+                label: data.isAr ? 'إضافة منطقة توصيل' : 'Create Delivery Zone',
                 icon: Plus,
                 onClick: data.openCreateModal,
               }}
@@ -95,18 +99,19 @@ export function MerchantCategoriesSection({
             <>
               {data.activeLoadError && <ApiErrorBanner error={data.activeLoadError} />}
 
-              <MerchantCategoriesList
-                slug={slug}
+              <MerchantDeliveryZonesList
                 isAr={data.isAr}
                 locale={data.locale}
+                currencyCode={data.currencyCode}
                 isCompactViewport={isCompactViewport}
-                totalCategoriesCount={data.categories.length}
-                categoryRows={data.categoryRows}
-                pagedCategoryRows={data.pagedCategoryRows}
+                totalZonesCount={data.zones.length}
+                filteredZonesCount={data.filteredZones.length}
+                pagedZones={data.pagedZones}
                 searchQuery={data.searchQuery}
                 statusFilter={data.statusFilter}
                 safePage={data.safePage}
                 totalPages={data.totalPages}
+                busyZoneIds={data.busyZoneIds}
                 onSearchChange={value => {
                   data.setSearchQuery(value);
                   data.setPage(1);
@@ -115,17 +120,25 @@ export function MerchantCategoriesSection({
                   data.setStatusFilter(value);
                   data.setPage(1);
                 }}
-                onClearFilters={() => {
+                onClearSearchOnly={() => {
+                  data.setSearchQuery('');
+                  data.setPage(1);
+                }}
+                onClearStatusOnly={() => {
+                  data.setStatusFilter('all');
+                  data.setPage(1);
+                }}
+                onClearAllFilters={() => {
                   data.setSearchQuery('');
                   data.setStatusFilter('all');
                   data.setPage(1);
                 }}
                 onPageChange={data.setPage}
-                onNavigate={onNavigate}
                 onEdit={data.openEditModal}
-                onDelete={cat => {
+                onToggleEnabled={zone => void data.handleToggleEnabled(zone)}
+                onDelete={zone => {
                   data.setDeleteError(null);
-                  data.setDeleteTarget(cat);
+                  data.setDeleteTarget(zone);
                 }}
               />
             </>
@@ -133,34 +146,20 @@ export function MerchantCategoriesSection({
         </CardContent>
       </Card>
 
-      <MerchantCategoryDialogs
+      <MerchantDeliveryZoneDialogs
         isAr={data.isAr}
-        categories={data.categories}
+        locale={data.locale}
+        currencyCode={data.currencyCode}
         modalMode={data.modalMode}
-        editingCategory={data.editingCategory}
-        catName={data.catName}
-        catNameAr={data.catNameAr}
-        catIconKey={data.catIconKey}
-        catSlug={data.catSlug}
-        slugTouched={data.slugTouched}
-        catSortOrder={data.catSortOrder}
-        catIsActive={data.catIsActive}
-        catParentId={data.catParentId}
-        catDescription={data.catDescription}
-        catImageUrl={data.catImageUrl}
+        zoneName={data.zoneName}
+        zoneFlatFee={data.zoneFlatFee}
+        zoneIsEnabled={data.zoneIsEnabled}
         validationError={data.validationError}
         formApiError={data.formApiError}
         submitting={data.submitting}
-        onCatNameChange={data.setCatName}
-        onCatNameArChange={data.setCatNameAr}
-        onCatIconKeyChange={data.setCatIconKey}
-        onCatSlugChange={data.setCatSlug}
-        onSlugTouchedChange={data.setSlugTouched}
-        onCatSortOrderChange={data.setCatSortOrder}
-        onCatIsActiveChange={data.setCatIsActive}
-        onCatParentIdChange={data.setCatParentId}
-        onCatDescriptionChange={data.setCatDescription}
-        onCatImageUrlChange={data.setCatImageUrl}
+        onZoneNameChange={data.setZoneName}
+        onZoneFlatFeeChange={data.setZoneFlatFee}
+        onZoneIsEnabledChange={data.setZoneIsEnabled}
         onClearValidationError={() => data.setValidationError(null)}
         onCloseModal={data.closeModal}
         onSubmit={data.handleSubmit}

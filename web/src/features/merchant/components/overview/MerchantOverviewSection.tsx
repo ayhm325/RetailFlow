@@ -38,16 +38,16 @@ import {
 import { useAppPreferences } from '@/lib/app-preferences';
 import { useDeferredVisualEffects } from '@/lib/use-deferred-visual-effects';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
-import { useMerchantOverviewData } from '../hooks/useMerchantOverviewData';
-import { getFulfillmentModeLabel } from './merchant-labels';
-import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
-import { MerchantActionCenterCard } from './overview/MerchantActionCenterCard';
-import { MerchantOrderPipelineCard } from './overview/MerchantOrderPipelineCard';
-import { MerchantOverviewBento } from './overview/MerchantOverviewBento';
-import { type SalesChartMetric } from './overview/MerchantSalesAreaChart';
-import { MerchantEmptyState } from './shared/MerchantEmptyState';
-import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
-import { SectionErrorState } from './MerchantFeedbackBanners';
+import { useMerchantOverviewData } from '../../hooks/useMerchantOverviewData';
+import { getFulfillmentModeLabel } from '../merchant-labels';
+import { MerchantOrderDetailDialog } from '../orders/MerchantOrderDetailDialog';
+import { MerchantActionCenterCard } from './MerchantActionCenterCard';
+import { MerchantOrderPipelineCard } from './MerchantOrderPipelineCard';
+import { MerchantOverviewBento } from './MerchantOverviewBento';
+import { type SalesChartMetric } from './MerchantSalesAreaChart';
+import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MerchantStatusBadge } from '../shared/MerchantStatusBadge';
+import { SectionErrorState } from '../MerchantFeedbackBanners';
 
 const Silk = lazy(() => import('@/components/effects/Silk'));
 

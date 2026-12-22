@@ -3,16 +3,16 @@ import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useMerchantInventoryMovementsData } from '../hooks/useMerchantInventoryMovementsData';
-import { MerchantInventoryMovementDetailDialog } from './inventory/MerchantInventoryMovementDetailDialog';
-import { MerchantInventoryMovementsFilters } from './inventory/MerchantInventoryMovementsFilters';
-import { MerchantInventoryMovementsList } from './inventory/MerchantInventoryMovementsList';
-import { SectionErrorState } from './MerchantFeedbackBanners';
-import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
-import { MerchantEmptyState } from './shared/MerchantEmptyState';
-import { MerchantKpiCard } from './shared/MerchantKpiCard';
-import { MerchantPageHeader } from './shared/MerchantPageHeader';
-import { useCompactViewport } from './use-compact-viewport';
+import { useMerchantInventoryMovementsData } from '../../hooks/useMerchantInventoryMovementsData';
+import { MerchantInventoryMovementDetailDialog } from './MerchantInventoryMovementDetailDialog';
+import { MerchantInventoryMovementsFilters } from './MerchantInventoryMovementsFilters';
+import { MerchantInventoryMovementsList } from './MerchantInventoryMovementsList';
+import { SectionErrorState } from '../MerchantFeedbackBanners';
+import { MerchantOrderDetailDialog } from '../orders/MerchantOrderDetailDialog';
+import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MerchantKpiCard } from '../shared/MerchantKpiCard';
+import { MerchantPageHeader } from '../shared/MerchantPageHeader';
+import { useCompactViewport } from '../use-compact-viewport';
 
 export function MerchantInventoryMovementsSection({
   slug,

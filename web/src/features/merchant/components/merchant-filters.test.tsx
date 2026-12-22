@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
-import { MerchantOrdersSection } from '@/features/merchant/components/MerchantOrdersSection';
-import { MerchantProductsSection } from '@/features/merchant/components/MerchantProductsSection';
+import { MerchantOrdersSection } from '@/features/merchant/components/orders/MerchantOrdersSection';
+import { MerchantProductsSection } from '@/features/merchant/components/products/MerchantProductsSection';
 import {
   localDateRangeToUtcParams,
   parseOrdersSearchParams,

@@ -168,11 +168,11 @@ function assertZeroArabicIndicDigits(root: HTMLElement) {
 describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
   beforeAll(async () => {
     await Promise.all([
-      import('@/features/merchant/components/MerchantOverviewSection'),
-      import('@/features/merchant/components/MerchantOrdersSection'),
-      import('@/features/merchant/components/MerchantProductsSection'),
-      import('@/features/merchant/components/MerchantCategoriesSection'),
-      import('@/features/merchant/components/MerchantDeliveryZonesSection'),
+      import('@/features/merchant/components/overview/MerchantOverviewSection'),
+      import('@/features/merchant/components/orders/MerchantOrdersSection'),
+      import('@/features/merchant/components/products/MerchantProductsSection'),
+      import('@/features/merchant/components/categories/MerchantCategoriesSection'),
+      import('@/features/merchant/components/delivery-zones/MerchantDeliveryZonesSection'),
     ]);
   }, 30000);
 

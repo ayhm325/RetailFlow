@@ -11,14 +11,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { isAbortError, toApiError } from './merchant-labels';
+import { isAbortError, toApiError } from '../merchant-labels';
 import {
   formatNotificationContent,
   formatRelativeNotificationTime,
-} from './notifications/notification-labels';
-import { MerchantEmptyState } from './shared/MerchantEmptyState';
-import { MerchantKpiCard } from './shared/MerchantKpiCard';
-import { MerchantPageHeader } from './shared/MerchantPageHeader';
+} from './notification-labels';
+import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MerchantKpiCard } from '../shared/MerchantKpiCard';
+import { MerchantPageHeader } from '../shared/MerchantPageHeader';
 
 type NotificationReadFilter = 'all' | 'unread' | 'read';
 

@@ -14,11 +14,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
-import { isAbortError, isConcurrencyConflictError, toApiError } from './merchant-labels';
-import { ConcurrencyConflictBanner, OperationNoticeBanner } from './MerchantFeedbackBanners';
-import { MerchantBrandCard } from './brands/MerchantBrandCard';
-import { MerchantEmptyState } from './shared/MerchantEmptyState';
-import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { isAbortError, isConcurrencyConflictError, toApiError } from '../merchant-labels';
+import { ConcurrencyConflictBanner, OperationNoticeBanner } from '../MerchantFeedbackBanners';
+import { MerchantBrandCard } from './MerchantBrandCard';
+import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MerchantPageHeader } from '../shared/MerchantPageHeader';
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const BRANDS_PAGE_SIZE = 24;
