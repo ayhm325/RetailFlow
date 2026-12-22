@@ -78,6 +78,8 @@ param(
 
     [string]$RestoreLogDirectory = "",
 
+    [string]$LinuxContainerName = "",
+
     [string]$EvidenceOutputPath = "",
 
     [int]$CommandTimeoutSeconds = 600,
@@ -91,6 +93,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+. (Join-Path $PSScriptRoot "RestoreSafetyLib.ps1")
 
 $script:StartUtc = [DateTimeOffset]::UtcNow
 $script:LogEntries = New-Object System.Collections.Generic.List[object]
@@ -631,9 +635,22 @@ try {
         if (-not $chain.Ok) { Exit-WithCode 13 "backup_chain_invalid" $chain.Reason }
 
         if ($chain.AnyEncrypted) {
-            $pvtType = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT pvt_key_encryption_type FROM master.sys.certificates WHERE name = @certName;" -Params @{ "@certName" = $ExpectedEncryptionCertName })
+            $certCmd = $masterConn.CreateCommand(); $certCmd.CommandTimeout = $CommandTimeoutSeconds
+            $certCmd.CommandText = "SELECT pvt_key_encryption_type, CONVERT(VARCHAR(128), thumbprint, 2) AS thumbprint_hex FROM master.sys.certificates WHERE name = @certName;"
+            [void]$certCmd.Parameters.AddWithValue("@certName", $ExpectedEncryptionCertName)
+            $cr = $certCmd.ExecuteReader()
+            $pvtType = ""; $installedThumb = ""
+            try { if ($cr.Read()) { $pvtType = [string]$cr["pvt_key_encryption_type"]; $installedThumb = [string]$cr["thumbprint_hex"] } }
+            finally { $cr.Close(); $cr.Dispose(); $certCmd.Dispose() }
             if ([string]::IsNullOrWhiteSpace($pvtType) -or $pvtType -eq "NO_PRIVATE_KEY") {
                 Exit-WithCode 15 "encryption_key_unavailable" "Required encryption certificate missing or lacks private key."
+            }
+            $encHeaders = @($fullHeader) + $(if ($diffHeader) { @($diffHeader) } else { @() }) + $logHeaders
+            foreach ($eh in $encHeaders) {
+                if ((Get-BackupEncryptionState -Header $eh).State -eq "Encrypted") {
+                    $tm = Test-CertificateThumbprintMatch -BackupHeaderThumbprint ([string]$eh.EncryptorThumbprint) -InstalledCertThumbprint $installedThumb
+                    if (-not $tm.Ok) { Exit-WithCode 15 "encryption_thumbprint_mismatch" $tm.Reason }
+                }
             }
         }
 
@@ -652,20 +669,34 @@ try {
             }
         }
 
-        # M0-R02: Query ALL SQL Server mounted volume statistics & match each destination directory
-        $volCmd = $masterConn.CreateCommand(); $volCmd.CommandTimeout = $CommandTimeoutSeconds
-        $volCmd.CommandText = "SELECT DISTINCT vs.volume_mount_point, vs.available_bytes FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;"
-        $volRows = @(); $vr = $volCmd.ExecuteReader()
-        try { while ($vr.Read()) { $volRows += @{ MountPoint = [string]$vr["volume_mount_point"]; AvailableBytes = [long]$vr["available_bytes"] } } } finally { $vr.Close(); $vr.Dispose(); $volCmd.Dispose() }
-
+        # M0-R02 / M0.3 Phase D: Cross-platform destination volume capacity check (Windows DMV vs Linux container df probe)
+        $hostPlatform = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT CAST(host_platform AS NVARCHAR(32)) FROM sys.dm_os_host_info;")
         $volReport = @{}
-        foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
-            $match = Resolve-MatchingVolumeEntry -DestinationDir $vk -VolumeStatsRows $volRows
-            if (-not $match.Ok) { Exit-WithCode 15 "volume_resolution_failed" $match.Reason }
-            $reqBytes = [long]$plan.VolumeRequiredBytes[$vk]
-            $availBytes = [long]$match.Volume.AvailableBytes
-            $volReport[$vk] = @{ mountPoint = $match.Volume.MountPoint; requiredBytes = $reqBytes; availableBytes = $availBytes; safetyMargin = $CapacitySafetyMargin }
-            if ($availBytes -lt $reqBytes) { Exit-WithCode 15 "insufficient_capacity" "Insufficient space on '$($match.Volume.MountPoint)': required=$reqBytes, available=$availBytes." }
+        if ($hostPlatform -match 'Linux') {
+            if ([string]::IsNullOrWhiteSpace($LinuxContainerName)) {
+                Exit-WithCode 15 "linux_capacity_probe_missing" "SQL Server runs on Linux where dm_os_volume_stats.volume_mount_point is NULL; supply -LinuxContainerName for isolated container df probe."
+            }
+            foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
+                $dfOut = @(& docker exec $LinuxContainerName df -PB1 -- $vk 2>&1)
+                if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "linux_capacity_probe_failed" "Container df probe failed for '$vk'." }
+                $parsed = Parse-LinuxDfAvailableBytes -DfLines $dfOut
+                if (-not $parsed.Ok) { Exit-WithCode 15 "linux_capacity_parse_failed" $parsed.Reason }
+                $reqBytes = [long]$plan.VolumeRequiredBytes[$vk]; $availBytes = [long]$parsed.AvailableBytes
+                $volReport[$vk] = @{ platform = "Linux"; mountPoint = $parsed.MountPoint; requiredBytes = $reqBytes; availableBytes = $availBytes; safetyMargin = $CapacitySafetyMargin }
+                if ($availBytes -lt $reqBytes) { Exit-WithCode 15 "insufficient_capacity" "Insufficient space on '$($parsed.MountPoint)': required=$reqBytes, available=$availBytes." }
+            }
+        } else {
+            $volCmd = $masterConn.CreateCommand(); $volCmd.CommandTimeout = $CommandTimeoutSeconds
+            $volCmd.CommandText = "SELECT DISTINCT vs.volume_mount_point, vs.available_bytes FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;"
+            $volRows = @(); $vr = $volCmd.ExecuteReader()
+            try { while ($vr.Read()) { if (-not $vr.IsDBNull(0)) { $volRows += @{ MountPoint = [string]$vr["volume_mount_point"]; AvailableBytes = [long]$vr["available_bytes"] } } } } finally { $vr.Close(); $vr.Dispose(); $volCmd.Dispose() }
+            foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
+                $match = Resolve-MatchingVolumeEntry -DestinationDir $vk -VolumeStatsRows $volRows
+                if (-not $match.Ok) { Exit-WithCode 15 "volume_resolution_failed" $match.Reason }
+                $reqBytes = [long]$plan.VolumeRequiredBytes[$vk]; $availBytes = [long]$match.Volume.AvailableBytes
+                $volReport[$vk] = @{ platform = "Windows"; mountPoint = $match.Volume.MountPoint; requiredBytes = $reqBytes; availableBytes = $availBytes; safetyMargin = $CapacitySafetyMargin }
+                if ($availBytes -lt $reqBytes) { Exit-WithCode 15 "insufficient_capacity" "Insufficient space on '$($match.Volume.MountPoint)': required=$reqBytes, available=$availBytes." }
+            }
         }
 
         $moveSql = ($plan.Moves | ForEach-Object { "MOVE N'$(Escape-SqlStringLiteral $_.LogicalName)' TO N'$(Escape-SqlStringLiteral $_.PhysicalDest)'" }) -join ", "

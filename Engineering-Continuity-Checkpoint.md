@@ -13,8 +13,9 @@
 |---|---|
 | **Verified `origin/main` SHA** | `a69aabd3a4354bbf321109aea13b1d9a2b0bc152` *(Merge PR `#110`)* |
 | **Continuity Branch (unchanged)** | `docs/engineering-continuity-checkpoint` @ `034e1f34f2c6f933ecd1d4cb58cf5535dc17f34a` |
-| **Active Implementation Branch** | `feature/m0-2-3-final-restore-hardening` |
-| **Previous Historical SHA** | `ce338fb0049fae4b23415cc2e7b98248319735b8` *(superseded by PR `#110`)* |
+| **Active Implementation Branch** | `feature/m0-2-3-final-restore-hardening` *(PR to `main` created, unmerged)* |
+| **CI Run on `74212f1` (`RetailFlow CI`)** | Run `51034245616` — `Backup Operations Security & Integrity Tests` **PASS**, `Product Host Build` **PASS**, `Redis Integration` **PASS**, `Frontend Quality Gates` **PASS** *(SQL/E2E shards in progress at check time)* |
+| **Security & Supply Chain Run on `74212f1`** | Run `51034245633` — **completed / success** *(push trigger; PR checks trigger on PR)* |
 | **`ADR-018` Status** | **`Proposed — product direction approved; technical model requires review`** |
 
 ---
@@ -23,8 +24,8 @@
 
 | Workstream | Status | Notes |
 |---|---|---|
-| **M0.2.3 Final Restore Hardening** | **COMPLETE (code committed; PR CI pending)** | All 8 M0.2.2 findings closed in repo; `30/30` unit/static tests PASS |
-| **M0.3 Disposable SQL Integration** | **NOT EXECUTED** | Executable harness `scripts/ops/Test-SqlRestoreDrillIntegration.ps1` ready |
+| **M0.2.3 Final Restore Hardening** | **COMPLETE** | All 8 M0.2.2 findings closed; CI `backup-ops-tests` **PASS** |
+| **M0.3 Disposable SQL Integration** | **PARTIAL** | Shared `RestoreSafetyLib.ps1`, safety-first preflight, `EncryptorThumbprint` match, Linux `df -PB1` probe, and cleanup implemented (`37/37` unit/static **PASS**); **live SQL Server 2022 container execution `NOT EXECUTED`** (Docker Desktop daemon not running) |
 | **M0.4 Physical Database Audit (`M0.1`)** | **NOT EXECUTED** | Read-only live schema/data audit pending authorized access |
 | **M0.5 Real Backup Restore Drill** | **NOT EXECUTED** | `RECOVERABILITY NOT PROVEN` |
 | **M0.6 Governance Sign-off** | **NOT APPROVED** | RPO/RTO `NOT DEFINED`; `ADR-018`/Target ERD `Proposed` |
@@ -33,32 +34,29 @@
 
 ---
 
-## 3. Latest Verified M0.2.3 Evidence
+## 3. Latest Verified Evidence (`M0.3` Session)
 
-- `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=30, Failed=0`)** (`UNIT_STATIC`).
-- Verified `git ls-tree` provenance returns exact `49` EF Core migration IDs from `a69aabd3a4354bbf321109aea13b1d9a2b0bc152`.
-- `scripts/ops/backup-sql.sh` directly remediated for `M0-R16` (no silent `msdb` error suppression), `M0-R17` (strict identifier/path validation), `M0-R18` (valid JSON log quote).
-- `bash -n`, `PSScriptAnalyzer`, `shellcheck` -> **`NOT EXECUTED`** locally (tools unavailable / WSL stub); CI `backup-ops-tests` will verify shell scripts on the PR.
-- `M0.3` SQL Server integration & `M0.5` real restore drill -> **`NOT EXECUTED`**.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File "scripts/ops/Test-InvokeSqlRestoreDrill.ps1"` -> **Exit `0` (`Passed=37, Failed=0`)** (`UNIT_STATIC`).
+- GitHub Actions Run `51034245616` on `74212f1` -> `Backup Operations Security & Integrity Tests` **PASS** (proves `scripts/ops/backup-sql.sh` remediation passes `bash -n` and `test-backup-ops.sh`).
+- Docker Desktop daemon check -> **`NOT RUNNING`** (`failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`). Live `SQL_INTEGRATION` scenarios **NOT EXECUTED**.
 
 ---
 
-## 4. Files Tracked on `feature/m0-2-3-final-restore-hardening`
+## 4. Files Added / Updated on `feature/m0-2-3-final-restore-hardening`
 
-- `scripts/ops/Invoke-SqlRestoreDrill.ps1`
-- `scripts/ops/Test-InvokeSqlRestoreDrill.ps1`
-- `scripts/ops/Test-SqlRestoreDrillIntegration.ps1`
-- `scripts/ops/restore-target-policy.example.json`
-- `scripts/ops/backup-sql.sh`
-- `doc/08-operations/Backup-and-Restore-Runbook.md`
+- `scripts/ops/RestoreSafetyLib.ps1` *(new shared safety preflight module)*
+- `scripts/ops/disposable-integration-policy.example.json` *(new template, `ownerApproved: false`)*
+- `scripts/ops/Invoke-SqlRestoreDrill.ps1` *(added `EncryptorThumbprint` check + cross-platform Linux `df -PB1` container probe)*
+- `scripts/ops/Test-SqlRestoreDrillIntegration.ps1` *(safety-first preflight before side effects + SQL 2022 check + encryption + resource-tracked cleanup)*
+- `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` *(`37/37 PASS`)*
+- `scripts/ops/backup-sql.sh` *(`M0-R16..M0-R18` — verified in CI `backup-ops-tests`)*
 - `doc/00-governance/M0-Risk-Register.md`
 - `doc/00-governance/M0.2.3-Independent-Code-Review.md`
+- `doc/08-operations/Backup-and-Restore-Runbook.md`
 - `Engineering-Continuity-Checkpoint.md`
 
 ---
 
 ## 5. Immediate Next Authorized Task
 
-**`M0.3 — Disposable SQL Server Integration`** (execute `scripts/ops/Test-SqlRestoreDrillIntegration.ps1` against a disposable SQL Server 2022 container, verify CI `backup-ops-tests` passes on this branch's PR, then proceed to `M0.4` read-only physical audit and `M0.5` real restore drill).
-
-**Do not start M1, generate target-model EF Core migrations, modify existing databases, or merge to `main`.**
+Start **Docker Desktop** (or run on an isolated SQL Server 2022 Linux container host) and execute **`scripts/ops/Test-SqlRestoreDrillIntegration.ps1`** to close **`M0.3 — Disposable SQL Server Integration`** with real `SQL_INTEGRATION` evidence, then verify PR checks complete cleanly. **Do not start M1 or merge to `main`.**

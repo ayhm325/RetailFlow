@@ -91,5 +91,21 @@ Assert-True ((Test-BackupChainSemantics -FullHeader $full -DiffHeader $diff -Exp
 Assert-True ((Test-DbccCheckDbOutput @("CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Drill_01'.") "RF_Drill_01").Ok) "Accepts explicit 0/0 DBCC summary"
 Assert-True (-not (Test-DbccCheckDbOutput @("CHECKDB found 0 allocation errors and 1 consistency errors in database 'RF_Drill_01'.") "RF_Drill_01").Ok) "Rejects non-zero DBCC consistency error"
 
+# 7. M0.3 Shared Library Tests (EncryptorThumbprint, SQL Server 2022 gate, Linux df parser)
+. (Join-Path $PSScriptRoot "RestoreSafetyLib.ps1")
+Assert-True ((Test-CertificateThumbprintMatch "0xaa:bb:cc" "AABBCC").Ok) "Thumbprint normalization & exact match passes"
+Assert-True (-not (Test-CertificateThumbprintMatch "AABBCC" "DDEEFF").Ok) "Thumbprint mismatch rejected"
+Assert-True ((Test-SqlServer2022Version "16.0.4155.1").Ok) "Accepts SQL Server 2022 (major 16)"
+Assert-True (-not (Test-SqlServer2022Version "15.0.4360.1").Ok) "Rejects SQL Server 2019 (major 15)"
+$dfGood = @("Filesystem 1B-blocks Used Available Use% Mounted on", "/dev/sda1 100000000 20000000 80000000 20% /var/opt/mssql")
+$dfRes = Parse-LinuxDfAvailableBytes -DfLines $dfGood
+Assert-True ($dfRes.Ok -and $dfRes.AvailableBytes -eq 80000000 -and $dfRes.MountPoint -eq "/var/opt/mssql") "Parses Linux df -PB1 output accurately"
+Assert-True (-not (Parse-LinuxDfAvailableBytes -DfLines @("only-header")).Ok) "Rejects malformed df output"
+
+# 8. Integration Harness AST Syntax Check
+$intErrors = $null; $intTokens = $null
+[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "Test-SqlRestoreDrillIntegration.ps1"), [ref]$intTokens, [ref]$intErrors)
+Assert-True ($intErrors.Count -eq 0) "Integration harness AST syntax check has 0 parse errors"
+
 Write-Output "=== M0.2.3 UNIT/STATIC SUMMARY: Passed=$passed, Failed=$failed ==="
 if ($failed -gt 0) { exit 1 }
