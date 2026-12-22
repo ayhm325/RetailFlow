@@ -127,8 +127,9 @@ try {
     $logTrn  = "${baseDir}${sep}${srcDb}_LOG.trn"
     $multiBak = "${baseDir}${sep}${srcDb}_MULTI.bak"
 
-    Exec-Sql $master "CREATE DATABASE [$srcDb]; ALTER DATABASE [$srcDb] SET RECOVERY FULL;"
+    Exec-Sql $master "CREATE DATABASE [$srcDb];"
     $createdDbs.Add($srcDb)
+    Exec-Sql $master "ALTER DATABASE [$srcDb] SET RECOVERY FULL;"
 
     $sb = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($builder.ConnectionString)
     $sb.InitialCatalog = $srcDb
@@ -197,11 +198,14 @@ finally {
     if ($preflightPassed) {
         foreach ($db in $createdDbs) {
             try { Exec-Sql $master "IF DB_ID(N'$db') IS NOT NULL BEGIN ALTER DATABASE [$db] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$db]; END" }
-            catch { Write-Warning "Cleanup failed for DB [$db]." }
+            catch { $script:failed++; Write-Error "CLEANUP_FAILED for DB [$db]." -ErrorAction Continue }
         }
         if ($LinuxContainerName) {
             foreach ($f in $createdFiles) {
-                try { & docker exec $LinuxContainerName rm -f -- $f | Out-Null } catch { Write-Warning "Cleanup failed for file '$f'." }
+                try {
+                    & docker exec $LinuxContainerName rm -f -- $f | Out-Null
+                    if ($LASTEXITCODE -ne 0) { $script:failed++; Write-Error "CLEANUP_FAILED for file '$f' (exit $LASTEXITCODE)." -ErrorAction Continue }
+                } catch { $script:failed++; Write-Error "CLEANUP_FAILED for file '$f'." -ErrorAction Continue }
             }
         }
     }

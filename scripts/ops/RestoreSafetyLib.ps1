@@ -60,6 +60,22 @@ function Test-SqlServer2022Version {
     return @{ Ok = $true; MajorVersion = 16; ProductVersion = $ProductVersion.Trim() }
 }
 
+function Test-CertificatePrivateKeyState {
+    param(
+        [string]$PvtKeyEncryptionType,
+        [string]$PvtKeyEncryptionTypeDesc
+    )
+    $code = ([string]$PvtKeyEncryptionType).Trim().ToUpperInvariant()
+    $desc = ([string]$PvtKeyEncryptionTypeDesc).Trim().ToUpperInvariant()
+    if ([string]::IsNullOrWhiteSpace($code) -or $code -eq "NA" -or $desc -eq "NO_PRIVATE_KEY") {
+        return @{ Ok = $false; Reason = "Certificate has no accessible private key (pvt_key_encryption_type='$code', desc='$desc')." }
+    }
+    if ($code -notin @("MK", "PW", "SK")) {
+        return @{ Ok = $false; Reason = "Unsupported pvt_key_encryption_type '$code' (desc='$desc')." }
+    }
+    return @{ Ok = $true; Code = $code; Description = $desc }
+}
+
 function Parse-LinuxDfAvailableBytes {
     param([AllowEmptyCollection()][string[]]$DfLines = @())
     if ($null -eq $DfLines -or $DfLines.Count -lt 2) {

@@ -395,6 +395,9 @@ function Test-SingleHeaderIntegrity {
     }
     $encState = Get-BackupEncryptionState -Header $Header
     if (-not $encState.Ok) { return @{ Ok = $false; Reason = "$Label : $($encState.Reason)" } }
+    if ($encState.State -eq "Encrypted" -and $encState.EncryptorType -ne "CERTIFICATE") {
+        return @{ Ok = $false; IsEncrypted = $true; Reason = "$Label uses unsupported encryptor type '$($encState.EncryptorType)'. Only CERTIFICATE encryption is supported." }
+    }
     if ($encState.State -eq "Encrypted" -and [string]::IsNullOrWhiteSpace($CertName)) {
         return @{ Ok = $false; IsEncrypted = $true; Reason = "$Label is encrypted ($($encState.Algorithm)/$($encState.EncryptorType)) but ExpectedEncryptionCertName was not provided." }
     }
@@ -636,15 +639,16 @@ try {
 
         if ($chain.AnyEncrypted) {
             $certCmd = $masterConn.CreateCommand(); $certCmd.CommandTimeout = $CommandTimeoutSeconds
-            $certCmd.CommandText = "SELECT pvt_key_encryption_type, CONVERT(VARCHAR(128), thumbprint, 2) AS thumbprint_hex FROM master.sys.certificates WHERE name = @certName;"
+            $certCmd.CommandText = "SELECT pvt_key_encryption_type, pvt_key_encryption_type_desc, CONVERT(VARCHAR(40), thumbprint, 2) AS thumbprint_hex FROM master.sys.certificates WHERE name = @certName;"
             [void]$certCmd.Parameters.AddWithValue("@certName", $ExpectedEncryptionCertName)
             $cr = $certCmd.ExecuteReader()
-            $pvtType = ""; $installedThumb = ""
-            try { if ($cr.Read()) { $pvtType = [string]$cr["pvt_key_encryption_type"]; $installedThumb = [string]$cr["thumbprint_hex"] } }
+            $pvtType = ""; $pvtDesc = ""; $installedThumb = ""
+            $found = $false
+            try { if ($cr.Read()) { $found = $true; $pvtType = [string]$cr["pvt_key_encryption_type"]; $pvtDesc = [string]$cr["pvt_key_encryption_type_desc"]; $installedThumb = [string]$cr["thumbprint_hex"] } }
             finally { $cr.Close(); $cr.Dispose(); $certCmd.Dispose() }
-            if ([string]::IsNullOrWhiteSpace($pvtType) -or $pvtType -eq "NO_PRIVATE_KEY") {
-                Exit-WithCode 15 "encryption_key_unavailable" "Required encryption certificate missing or lacks private key."
-            }
+            if (-not $found) { Exit-WithCode 15 "encryption_cert_missing" "Required backup encryption certificate '$ExpectedEncryptionCertName' not found in master.sys.certificates." }
+            $pkChk = Test-CertificatePrivateKeyState -PvtKeyEncryptionType $pvtType -PvtKeyEncryptionTypeDesc $pvtDesc
+            if (-not $pkChk.Ok) { Exit-WithCode 15 "encryption_key_unavailable" $pkChk.Reason }
             $encHeaders = @($fullHeader) + $(if ($diffHeader) { @($diffHeader) } else { @() }) + $logHeaders
             foreach ($eh in $encHeaders) {
                 if ((Get-BackupEncryptionState -Header $eh).State -eq "Encrypted") {

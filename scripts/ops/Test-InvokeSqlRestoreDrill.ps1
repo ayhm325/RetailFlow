@@ -95,6 +95,14 @@ Assert-True (-not (Test-DbccCheckDbOutput @("CHECKDB found 0 allocation errors a
 . (Join-Path $PSScriptRoot "RestoreSafetyLib.ps1")
 Assert-True ((Test-CertificateThumbprintMatch "0xaa:bb:cc" "AABBCC").Ok) "Thumbprint normalization & exact match passes"
 Assert-True (-not (Test-CertificateThumbprintMatch "AABBCC" "DDEEFF").Ok) "Thumbprint mismatch rejected"
+Assert-True (-not (Test-CertificatePrivateKeyState "NA" "NO_PRIVATE_KEY").Ok) "Rejects sys.certificates pvt_key_encryption_type=NA"
+Assert-True (-not (Test-CertificatePrivateKeyState "" "NO_PRIVATE_KEY").Ok) "Rejects empty pvt_key_encryption_type / NO_PRIVATE_KEY"
+Assert-True ((Test-CertificatePrivateKeyState "MK" "ENCRYPTED_BY_MASTER_KEY").Ok) "Accepts pvt_key_encryption_type=MK"
+Assert-True ((Test-CertificatePrivateKeyState "PW" "ENCRYPTED_BY_PASSWORD").Ok) "Accepts pvt_key_encryption_type=PW"
+Assert-True ((Test-CertificatePrivateKeyState "SK" "ENCRYPTED_BY_SERVICE_MASTER_KEY").Ok) "Accepts pvt_key_encryption_type=SK"
+Assert-True (-not (Test-CertificatePrivateKeyState "XX" "UNKNOWN").Ok) "Rejects unknown pvt_key_encryption_type"
+$asymHdr = @{ DatabaseName="RF"; BackupSetGUID="G1"; FamilyGUID="F1"; RecoveryForkID="R1"; BackupType=1; FirstLSN="100"; LastLSN="150"; IsDamaged=$false; HasIncompleteMetaData=$false; HasBackupChecksums=$true; IsCopyOnly=$false; KeyAlgorithm="AES_256"; EncryptorType="ASYMMETRIC KEY"; EncryptorThumbprint="AABBCC" }
+Assert-True (-not (Test-SingleHeaderIntegrity -Header $asymHdr -ExpectedBackupType 1 -ExpectedSourceDb "RF" -CertName "MyCert").Ok) "Rejects unsupported ASYMMETRIC KEY encryptor type"
 Assert-True ((Test-SqlServer2022Version "16.0.4155.1").Ok) "Accepts SQL Server 2022 (major 16)"
 Assert-True (-not (Test-SqlServer2022Version "15.0.4360.1").Ok) "Rejects SQL Server 2019 (major 15)"
 $dfGood = @("Filesystem 1B-blocks Used Available Use% Mounted on", "/dev/sda1 100000000 20000000 80000000 20% /var/opt/mssql")
