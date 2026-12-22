@@ -13,7 +13,7 @@
 
 | Workstream | Status | Evidence |
 |---|---|---|
-| **M0.2.3 Source Remediation** | **PASS** | All `F-01`–`F-09` remediated in `RestoreSafetyLib.ps1`, `Invoke-SqlRestoreDrill.ps1`, `Test-SqlRestoreDrillIntegration.ps1`; `backup-sql.sh` CI `backup-ops-tests` **SUCCESS** |
+| **M0.2.3 Source Remediation** | **PASS** | All `F-01`–`F-09` (including full `F-02` per-run backup/restore/cleanup loop & child-process execution) closed in code; `backup-sql.sh` CI `backup-ops-tests` **SUCCESS** |
 | **Unit / Static Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=48, Failed=0`)** |
 | **M0.3 SQL Server 2022 Integration (`SQL_INTEGRATION`)** | **BLOCKED** | Docker Desktop daemon not running locally; local SQL Server 2025 forbidden |
 | **M0.4 Physical Database Audit** | **NOT EXECUTED** | Pending authorized read-only access |

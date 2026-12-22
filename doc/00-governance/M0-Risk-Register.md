@@ -7,7 +7,7 @@
 | ID | Risk | Severity | Status | Evidence / Action | Blocking M1? |
 |---|---|---|---|---|---|
 | `F-01` | Unsafe destination DB cleanup | Critical | **Fixed in Code (`48/48` PASS; live SQL BLOCKED)** | 128-bit RunId + extended-property ownership markers + `Test-DatabaseOwnershipForCleanup` | **Yes** *(until M0.3 live)* |
-| `F-02` | Backup file overwrite / cleanup asymmetry | High | **PARTIAL (`48/48` PASS; live SQL BLOCKED)** | Isolated per-run manifest model defined; live file tests pending Docker | **Yes** *(until M0.3 live)* |
+| `F-02` | Backup file overwrite / cleanup asymmetry | High | **Closed in Code (`48/48` PASS; live SQL BLOCKED)** | Per-run isolated dir + `.run-owner` marker, no `WITH INIT`, child-process execution, ownership-verified Linux/Windows file cleanup | **Yes** *(until M0.3 live)* |
 | `F-03` | Duplicate `Test-NonProductionEnvironment` | High | **Closed in Code (`48/48` PASS)** | Single source in `RestoreSafetyLib.ps1` | No |
 | `F-04` | Unsafe `EncryptorThumbprint` string cast | Critical | **Closed in Code (`48/48` PASS)** | `Convert-ThumbprintBytesToHex` (20-byte `byte[]`, PS 5.1 & 7) | No |
 | `F-05` | Encryption support & `pvt_key_encryption_type` | High | **Closed in Code (`48/48` PASS)** | `CERTIFICATE` only; `NA`/`NO_PRIVATE_KEY` rejected; `ASYMMETRIC KEY` rejected | No |

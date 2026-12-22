@@ -491,7 +491,10 @@ function Read-AllBackupHeaders {
                 EncryptorType = [string](& $g "EncryptorType" ""); EncryptorThumbprint = $(
                     if ($cols.ContainsKey("EncryptorThumbprint") -and -not $reader.IsDBNull($cols["EncryptorThumbprint"])) {
                         $rawTp = $reader.GetValue($cols["EncryptorThumbprint"])
-                        if ($rawTp -is [byte[]]) { (Convert-ThumbprintBytesToHex -RawValue $rawTp).Hex } else { [string]$rawTp }
+                        if ($rawTp -is [byte[]]) {
+                            $conv = Convert-ThumbprintBytesToHex -RawValue $rawTp
+                            if ($conv.Ok) { $conv.Hex } else { "INVALID_BINARY_LENGTH_$($rawTp.Length)" }
+                        } else { "INVALID_RUNTIME_TYPE" }
                     } else { "" }
                 )
             }
