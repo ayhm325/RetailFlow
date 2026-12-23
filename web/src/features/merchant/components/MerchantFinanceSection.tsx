@@ -30,6 +30,7 @@ import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MERCHANT_THEME_COLORS } from './shared/merchant-theme-colors';
 
 interface MerchantFinanceSectionProps {
   slug: string;
@@ -278,7 +279,7 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
                   disableStepIndicators={true}
                   showFooter={false}
                   theme="dark"
-                  accentColor="#35B985"
+                  accentColor={MERCHANT_THEME_COLORS.primary}
                   frame={false}
                   radius={12}
                   width="100%"

@@ -11,6 +11,7 @@ import MagicBento, { type MagicBentoItem } from '@/components/effects/MagicBento
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import { MerchantAnimatedCounter } from '../shared/MerchantAnimatedCounter';
+import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
 import { BentoKpiTile } from './MerchantBentoParts';
 import { MerchantBentoPerformanceTile } from './MerchantBentoPerformanceTile';
 import { MerchantBentoSalesHero } from './MerchantBentoSalesHero';
@@ -377,7 +378,7 @@ export function MerchantOverviewBento({
         gap={16}
         radius={18}
         theme="dark"
-        glowColor="#35B985"
+        glowColor={MERCHANT_THEME_COLORS.primary}
         enableBorderGlow={true}
         enableSpotlight={true}
         spotlightRadius={240}

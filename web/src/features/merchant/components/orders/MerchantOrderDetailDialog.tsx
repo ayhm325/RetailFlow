@@ -29,6 +29,7 @@ import {
   getOrderStatusPresentation,
 } from '../merchant-labels';
 import { MerchantStatusBadge } from '../shared/MerchantStatusBadge';
+import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
 import { MerchantOrderPackingSlip } from './MerchantOrderPackingSlip';
 
 interface MerchantOrderDetailDialogProps {
@@ -241,7 +242,7 @@ export function MerchantOrderDetailDialog({
                     disableStepIndicators={true}
                     showFooter={false}
                     theme="dark"
-                    accentColor="#35B985"
+                    accentColor={MERCHANT_THEME_COLORS.primary}
                     frame={false}
                     radius={10}
                     width="100%"

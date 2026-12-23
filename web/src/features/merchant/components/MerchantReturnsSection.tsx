@@ -28,6 +28,7 @@ import { formatMoneyAmount } from '@/lib/format';
 import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MERCHANT_THEME_COLORS } from './shared/merchant-theme-colors';
 
 interface MerchantReturnsSectionProps {
   slug: string;
@@ -366,7 +367,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                           disableStepIndicators={true}
                           showFooter={false}
                           theme="dark"
-                          accentColor="#35B985"
+                          accentColor={MERCHANT_THEME_COLORS.primary}
                           frame={false}
                           radius={10}
                           width="100%"

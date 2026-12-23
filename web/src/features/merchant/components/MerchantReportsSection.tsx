@@ -28,6 +28,7 @@ import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MERCHANT_THEME_COLORS } from './shared/merchant-theme-colors';
 
 function PillNavTabButton({
   href: _href,
@@ -173,10 +174,10 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
             theme="dark"
             size="sm"
             surface="solid"
-            highlightColor="#35B985"
-            highlightTextColor="#0B120E"
-            barColor="#19211C"
-            textColor="#A5B2A8"
+            highlightColor={MERCHANT_THEME_COLORS.primary}
+            highlightTextColor={MERCHANT_THEME_COLORS.primaryForeground}
+            barColor={MERCHANT_THEME_COLORS.surface}
+            textColor={MERCHANT_THEME_COLORS.textSecondary}
             collapse="never"
             intro={false}
             ariaLabel={isAr ? 'أقسام التقارير' : 'Report sections'}
@@ -389,7 +390,7 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
                     label={isAr ? 'مبيعات المنتجات المؤكدة' : 'Confirmed Product Sales'}
                     unit={salesReport.currencyCode}
                     defaultIndex={Math.max(0, salesReport.dailySeries.length - 1)}
-                    color="#35B985"
+                    color={MERCHANT_THEME_COLORS.primary}
                     width={680}
                     height={160}
                     strokeWidth={2}
