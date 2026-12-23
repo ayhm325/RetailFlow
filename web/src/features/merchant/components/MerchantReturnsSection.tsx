@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { formatMoneyAmount } from '@/lib/format';
+import { formatDateTime, formatMoneyAmount } from '@/lib/format';
 import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
@@ -291,6 +291,28 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                           {formatMoneyAmount(ret.eligibleRefundAmount, locale, ret.currencyCode)}
                         </span>
                       </div>
+                      {(ret.rejectionReason || ret.refundReference || ret.completedAtUtc) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                          {ret.rejectionReason && (
+                            <span className="text-[var(--merchant-danger)]">
+                              {isAr ? 'سبب الرفض: ' : 'Rejection: '}
+                              {ret.rejectionReason}
+                            </span>
+                          )}
+                          {ret.refundReference && (
+                            <span>
+                              {isAr ? 'مرجع الاسترداد: ' : 'Refund ref: '}
+                              <bdi dir="ltr" className="font-mono">{ret.refundReference}</bdi>
+                            </span>
+                          )}
+                          {ret.completedAtUtc && (
+                            <span className="tabular-nums">
+                              {isAr ? 'اكتمل في: ' : 'Completed: '}
+                              {formatDateTime(new Date(ret.completedAtUtc), locale)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
