@@ -20,3 +20,15 @@
 | `M0-OP2` | No live physical DB audit (`M0.4`) | Critical | **Open — `NOT EXECUTED`** | Pending authorized read-only access | **Yes** |
 | `M0-OP3` | RPO / RTO **NOT DEFINED** (`M0.6`) | High | **Open — `NOT DEFINED`** | Owner approval required | **Yes** |
 | `M0-OP4` | `ADR-018` / Target ERD `Proposed` (`M0.6`) | High | **Open** | Owner approval required | **Yes** |
+
+---
+
+## Dated Status Addendum (`2026-12-23` — M0.6 Preparation)
+
+> Historical rows above are preserved unchanged from the `7bd1909` baseline. Current operational state is tracked in `Engineering-Continuity-Checkpoint.md` and the M0.5/M0.6 records.
+
+- **`M0-OP1` (M0.5):** Local technical restore drill **`PASS`** (`e148053`, `41ad896`, `851d5ae`); `PRODUCTION_READINESS` remains **`BLOCKED`** (see [M0.5-Remaining-Production-Gaps.md](./M0.5-Remaining-Production-Gaps.md)).
+- **`M0-OP2` (M0.4):** Phase A + Supplemental Security Review **`COMPLETED`** (`ddce80f`, `e96e087`).
+- **`M0-OP3` (M0.6 — RPO/RTO):** **`OPEN — NOT DEFINED`**. Draft tiered recommendations prepared in [M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md](./M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md); owner-approved fields intentionally blank. **Still blocking M1.**
+- **`M0-OP4` (M0.6 — `ADR-018`):** **`OPEN — PROPOSED`**. Decision review prepared in [M0.6-M0-OP4-ADR-018-Decision-Review.md](./M0.6-M0-OP4-ADR-018-Decision-Review.md); `ADR-018` remains `Proposed` pending explicit owner sign-off (including `Store`-as-tenant boundary). **Still blocking M1.**
+- **Unsigned Decision Record:** [M0.6-Owner-Governance-Decision-Record.md](./M0.6-Owner-Governance-Decision-Record.md) & [M0.6-Governance-Decision-Matrix.csv](./M0.6-Governance-Decision-Matrix.csv).
