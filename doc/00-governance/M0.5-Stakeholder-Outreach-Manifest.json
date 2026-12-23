@@ -1,0 +1,47 @@
+﻿{
+    "phase":  "M0.5-Stakeholder-Outreach-Preparation",
+    "status":  "DRAFT_NOT_SENT",
+    "capturedUtc":  "2026-12-23T16:36:56.7338255Z",
+    "baselineCommit":  "44f30b657015a8dff609209a2b2b52ba25892748",
+    "emailsSent":  false,
+    "operationalChangesExecuted":  false,
+    "ownerEvidenceStatus":  "NO_OWNER_EVIDENCE_RECEIVED",
+    "gatesOpen":  7,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Stakeholder-Outreach-Plan.md",
+                          "sizeBytes":  1922,
+                          "sha256":  "1e185afc5f8e2829465f73e51071829c017273a004763fe3131a032c1ba3febd"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-DBA-Evidence-Request-Email.md",
+                          "sizeBytes":  1957,
+                          "sha256":  "36c700f0de23c4525c070cb30a073089b2514daaef53e5d3ae38121f1123d0ba"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Infrastructure-Security-Evidence-Request-Email.md",
+                          "sizeBytes":  1612,
+                          "sha256":  "2fdb7483a02877ed25c0c3786348de7e04953e1cc6ad826a41c5df79127c010e"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Backup-Storage-Evidence-Request-Email.md",
+                          "sizeBytes":  1156,
+                          "sha256":  "08635bc92e323f9e479c7bfcb6b101b64307c253a9ec212078dc2edc33da2f86"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-System-Owner-Decision-Request-Email.md",
+                          "sizeBytes":  1709,
+                          "sha256":  "0d0bb7317e2182c201b7de28b67d4de2d12e034d305416643b226145d388fd6d"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Evidence-Submission-Guide.md",
+                          "sizeBytes":  1006,
+                          "sha256":  "7c1bff9736a208d3d2db65e9262c27b8134e4432d015b80629162123644cf0d2"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Stakeholder-Response-Tracker.csv",
+                          "sizeBytes":  1522,
+                          "sha256":  "5f8a4c54a229a9dd97c2223d07b0d9583ec3b101df5de42558e7c4fec04066de"
+                      }
+                  ]
+}

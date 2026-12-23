@@ -23,4 +23,4 @@
 
 ## Immediate Next Authorized Task
 
-Owner/DBA completes `A1`–`A7` in [M0.5-Owner-Closure-Checklist.md](./doc/00-governance/M0.5-Owner-Closure-Checklist.md) and signs [M0.5-Restore-Drill-Authorization-Template.md](./doc/00-governance/M0.5-Restore-Drill-Authorization-Template.md) before any isolated Restore Drill executes. **Do not execute BACKUP/RESTORE/DBCC, M0.6, push, merge, or start M1 without explicit approval.**
+Review and send the 4 drafted stakeholder emails in [M0.5-Stakeholder-Outreach-Plan.md](./doc/00-governance/M0.5-Stakeholder-Outreach-Plan.md) *(currently `NOT_SENT`)*, collect non-sensitive evidence into `doc/00-governance/owner-evidence/incoming/` per [M0.5-Evidence-Submission-Guide.md](./doc/00-governance/M0.5-Evidence-Submission-Guide.md), and track responses in [M0.5-Stakeholder-Response-Tracker.csv](./doc/00-governance/M0.5-Stakeholder-Response-Tracker.csv). **Do not execute BACKUP/RESTORE/DBCC, M0.6, push, merge, or start M1 without explicit approval.**

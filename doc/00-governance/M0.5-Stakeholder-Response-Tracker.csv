@@ -1,0 +1,8 @@
+"GateId","ResponsibleRole","RequestedEvidence","RequestStatus","RequestDate","ResponseDate","EvidenceReceived","ValidationStatus","OutstandingActions","ClosureApproval"
+"A1","SQL Server DBA","Original Backup B SHA-256, path, size, UTC timestamp, operator","NOT_SENT","","","NO","NOT_RECEIVED","Send M0.5-DBA-Evidence-Request-Email.md","PENDING"
+"A2","SQL Server DBA","Full/Diff/Log schedules, retention, monitoring, log_backup_time discrepancy","NOT_SENT","","","NO","NOT_RECEIVED","Send M0.5-DBA-Evidence-Request-Email.md","PENDING"
+"A3","Infrastructure / Security Owner","DP primary + PreviousCertificates metadata, escrow ref, recovery SOP","NOT_SENT","","","NO","NOT_RECEIVED","Send M0.5-Infrastructure-Security-Evidence-Request-Email.md","PENDING"
+"A4","Backup / Storage Administrator","Off-site destination, retention, WORM, encryption, ACLs, retrieval SOP","NOT_SENT","","","NO","NOT_RECEIVED","Send M0.5-Backup-Storage-Evidence-Request-Email.md","PENDING"
+"A5","System Owner","Approved numerical RPO/RTO (M0-OP3) + rationale + date","NOT_SENT","","","NO","OWNER_APPROVAL_PENDING","Send M0.5-System-Owner-Decision-Request-Email.md","PENDING"
+"A6","System Owner","Signed Restore Drill authorization (Backup B -> isolated DB)","NOT_SENT","","","NO","OWNER_APPROVAL_PENDING","Send M0.5-System-Owner-Decision-Request-Email.md","PENDING"
+"A7","System Owner","Signed M0.5 closure checklist after drill completes","NOT_SENT","","","NO","OWNER_APPROVAL_PENDING","Send M0.5-System-Owner-Decision-Request-Email.md","PENDING"
