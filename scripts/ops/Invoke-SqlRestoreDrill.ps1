@@ -140,13 +140,20 @@ function Save-Evidence {
     $pub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $EvidenceOutputPath -EvidenceObject $report -RunId $script:StartUtc.ToString("yyyyMMddHHmmssfff")
     if (-not $pub.Ok) {
         Write-DrillLog -Level "ERROR" -Event "evidence_publish_failed" -Data @{ reason = $pub.Reason; tempPath = $pub.TempPath }
+        return $false
     }
+    return $true
 }
 
 function Exit-WithCode {
     param([int]$Code, [string]$Event, [string]$Message, [hashtable]$Details = @{})
     Write-DrillLog -Level $(if ($Code -eq 0) { "INFO" } else { "ERROR" }) -Event $Event -Data (@{ message = $Message } + $Details)
-    Save-Evidence -ExitCode $Code -Summary $Message -Details $Details
+    if (-not [string]::IsNullOrWhiteSpace($EvidenceOutputPath)) {
+        $evSaved = Save-Evidence -ExitCode $Code -Summary $Message -Details $Details
+        if (-not $evSaved) {
+            if ($Code -eq 0) { $Code = 19 }
+        }
+    }
     exit $Code
 }
 
@@ -334,9 +341,6 @@ function Test-SingleHeaderIntegrity {
     }
     $encState = Get-BackupEncryptionState -Header $Header
     if (-not $encState.Ok) { return @{ Ok = $false; Reason = "$Label : $($encState.Reason)" } }
-    if ($encState.State -eq "Encrypted" -and $encState.EncryptorType -ne "CERTIFICATE") {
-        return @{ Ok = $false; IsEncrypted = $true; Reason = "$Label uses unsupported encryptor type '$($encState.EncryptorType)'. Only CERTIFICATE encryption is supported." }
-    }
     if ($encState.State -eq "Encrypted" -and [string]::IsNullOrWhiteSpace($CertName)) {
         return @{ Ok = $false; IsEncrypted = $true; Reason = "$Label is encrypted ($($encState.Algorithm)/$($encState.EncryptorType)) but ExpectedEncryptionCertName was not provided." }
     }
@@ -626,6 +630,10 @@ try {
             if ([string]::IsNullOrWhiteSpace($LinuxContainerName)) {
                 Exit-WithCode 15 "linux_capacity_probe_missing" "SQL Server runs on Linux where dm_os_volume_stats.volume_mount_point is NULL; supply -LinuxContainerName for isolated container df probe."
             }
+            if ($TargetEnvironment.Trim().Equals("DisposableIntegration", [System.StringComparison]::OrdinalIgnoreCase)) {
+                $polStrict = Test-DisposableIntegrationPolicy -TargetEntry $idCheck.MatchedTarget
+                if (-not $polStrict.Ok) { Exit-WithCode 15 "disposable_policy_incomplete" $polStrict.Reason }
+            }
             $ctxName = (& docker context show 2>&1).Trim()
             if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "docker_context_failed" "Failed to query active Docker context." }
             $ctxEp = (& docker context inspect $ctxName --format '{{.Endpoints.docker.Host}}' 2>&1).Trim()
@@ -647,8 +655,9 @@ try {
                 $approvedDigests = @($idCheck.MatchedTarget.approvedImageDigests)
             }
             $expectedArch = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "expectedArchitecture") { [string]$idCheck.MatchedTarget.expectedArchitecture } else { "" }
+            $expectedOs = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "expectedOs") { [string]$idCheck.MatchedTarget.expectedOs } else { "linux" }
             $expectedPort = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "expectedHostPort" -and $idCheck.MatchedTarget.expectedHostPort) { [int]$idCheck.MatchedTarget.expectedHostPort } else { 0 }
-            $cidCheck = Test-DockerContainerIdentity -InspectObj $inspectObj -ExpectedSqlMachineName $obsMachine -ApprovedImageDigests $approvedDigests -ImageInspectObj $imgInspectObj -ExpectedHostPort $expectedPort -ExpectedArchitecture $expectedArch
+            $cidCheck = Test-DockerContainerIdentity -InspectObj $inspectObj -ExpectedSqlMachineName $obsMachine -ApprovedImageDigests $approvedDigests -ImageInspectObj $imgInspectObj -ExpectedHostPort $expectedPort -ExpectedArchitecture $expectedArch -ExpectedOs $expectedOs
             if (-not $cidCheck.Ok) { Exit-WithCode 15 "docker_identity_rejected" $cidCheck.Reason }
             $verifiedContainerId = $cidCheck.ContainerId
             foreach ($dir in $plan.DestinationDirectories) {
@@ -656,18 +665,19 @@ try {
                 if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "linux_capacity_probe_failed" "Container df probe failed for '$dir'." }
                 $parsed = Parse-LinuxDfAvailableBytes -DfLines $dfOut
                 if (-not $parsed.Ok) { Exit-WithCode 15 "linux_capacity_parse_failed" $parsed.Reason }
-                $resolvedByDir[$dir] = @{ VolumeId = "$($parsed.Filesystem)|$($parsed.MountPoint)"; MountPoint = $parsed.MountPoint; AvailableBytes = [long]$parsed.AvailableBytes; Platform = "Linux" }
+                $resolvedByDir[$dir] = @{ VolumeId = $parsed.DeviceId; MountPoint = $parsed.MountPoint; AvailableBytes = [long]$parsed.AvailableBytes; Platform = "Linux" }
             }
         } else {
             $volCmd = $masterConn.CreateCommand(); $volCmd.CommandTimeout = $CommandTimeoutSeconds
-            $volCmd.CommandText = "SELECT DISTINCT vs.volume_mount_point, vs.available_bytes FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;"
+            $volCmd.CommandText = "SELECT DISTINCT vs.volume_id, vs.volume_mount_point, vs.available_bytes FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;"
             $volRows = @(); $vr = $volCmd.ExecuteReader()
-            try { while ($vr.Read()) { if (-not $vr.IsDBNull(0)) { $volRows += @{ MountPoint = [string]$vr["volume_mount_point"]; AvailableBytes = [long]$vr["available_bytes"] } } } } finally { $vr.Close(); $vr.Dispose(); $volCmd.Dispose() }
+            try { while ($vr.Read()) { if (-not $vr.IsDBNull(1)) { $volRows += @{ VolumeId = if (-not $vr.IsDBNull(0)) { [string]$vr["volume_id"] } else { "" }; MountPoint = [string]$vr["volume_mount_point"]; AvailableBytes = [long]$vr["available_bytes"] } } } } finally { $vr.Close(); $vr.Dispose(); $volCmd.Dispose() }
             foreach ($dir in $plan.DestinationDirectories) {
                 $match = Resolve-MatchingVolumeEntry -DestinationDir $dir -VolumeStatsRows $volRows
                 if (-not $match.Ok) { Exit-WithCode 15 "volume_resolution_failed" $match.Reason }
                 $mp = [string]$match.Volume.MountPoint
-                $resolvedByDir[$dir] = @{ VolumeId = $mp.TrimEnd('\', '/').ToUpperInvariant(); MountPoint = $mp; AvailableBytes = [long]$match.Volume.AvailableBytes; Platform = "Windows" }
+                $vid = if (-not [string]::IsNullOrWhiteSpace([string]$match.Volume.VolumeId)) { ([string]$match.Volume.VolumeId).Trim().ToUpperInvariant() } else { $mp.TrimEnd('\', '/').ToUpperInvariant() }
+                $resolvedByDir[$dir] = @{ VolumeId = $vid; MountPoint = $mp; AvailableBytes = [long]$match.Volume.AvailableBytes; Platform = "Windows" }
             }
         }
         $capResult = Aggregate-CapacityByPhysicalVolume -FileMoves $plan.Moves -ResolvedVolumesByDir $resolvedByDir -SafetyMargin $CapacitySafetyMargin

@@ -1,6 +1,7 @@
-<#
+﻿<#
 .SYNOPSIS
-    Shared SQL Server Restore Safety, Ownership, Capacity, Docker & Evidence Library (M0.3 Final Remediation).
+    Shared SQL Server Restore Safety, Ownership, Capacity, Docker & Evidence Library
+    (M0.3 Independent Review Remediation — Windows PowerShell 5.1 / .NET Framework 4.8 compatible).
     Single authoritative source for security-critical helpers reused by both
     Invoke-SqlRestoreDrill.ps1 and Test-SqlRestoreDrillIntegration.ps1.
 #>
@@ -10,6 +11,17 @@ Set-StrictMode -Version Latest
 function Test-SafeSqlIdentifier {
     param([string]$Name)
     return (-not [string]::IsNullOrWhiteSpace($Name)) -and ($Name -match '^[A-Za-z][A-Za-z0-9_]{0,127}$')
+}
+
+function ConvertTo-SqlQuotedIdentifier {
+    param([Parameter(Mandatory = $true)][string]$Name)
+    if ([string]::IsNullOrWhiteSpace($Name) -or $Name.Length -gt 128) {
+        return @{ Ok = $false; Reason = "SQL identifier is empty or exceeds 128 characters." }
+    }
+    if (-not (Test-SafeSqlIdentifier $Name)) {
+        return @{ Ok = $false; Reason = "SQL identifier '$Name' contains disallowed characters." }
+    }
+    return @{ Ok = $true; Quoted = "[" + $Name.Replace("]", "]]") + "]" }
 }
 
 function Test-NonProductionEnvironment {
@@ -39,6 +51,15 @@ function Test-ValidIso8601UtcTimestamp {
 function Test-ExactGitSha40 {
     param([string]$Sha)
     return (-not [string]::IsNullOrWhiteSpace($Sha)) -and ($Sha.Trim() -match '^[0-9a-fA-F]{40}$')
+}
+
+function Get-FileSha256Hex {
+    param([Parameter(Mandatory = $true)][string]$FilePath)
+    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
+        return @{ Ok = $false; Reason = "File '$FilePath' does not exist." }
+    }
+    $h = (Get-FileHash -LiteralPath $FilePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    return @{ Ok = $true; Sha256 = $h }
 }
 
 # --- F-04: Cross-Version Binary Thumbprint Handling (PS 5.1 & PS 7 compatible) ---
@@ -82,7 +103,14 @@ function Test-CertificateThumbprintMatch {
     return @{ Ok = $true; Thumbprint = $c }
 }
 
-# --- F-05 / F-17: Unified Encryption Classification (CERTIFICATE only; explicit UnsupportedEncryptor) ---
+# --- F-05 / F-17: SQL Server Backup Encryption Classification ---
+# Per Microsoft Learn (backup-encryption): SQL Server supports BOTH CERTIFICATE and ASYMMETRIC KEY.
+# This validator distinguishes:
+#   - Unencrypted
+#   - Encrypted (EncryptorType = CERTIFICATE — automated by this validator)
+#   - EncryptedAsymmetricKey (valid SQL Server encryptor, not yet automated by certificate-only validator)
+#   - UnsupportedEncryptor (genuinely invalid/unrecognized encryptor type)
+#   - Unknown (incomplete/malformed encryption metadata)
 function Get-BackupEncryptionState {
     param([Parameter(Mandatory = $true)][hashtable]$Header)
     $alg = ([string]$Header.KeyAlgorithm).Trim()
@@ -93,16 +121,40 @@ function Get-BackupEncryptionState {
     $typeNone = ([string]::IsNullOrWhiteSpace($encType) -or $encType.Equals("NONE", [System.StringComparison]::OrdinalIgnoreCase))
 
     if ($algNone -and $typeNone -and [string]::IsNullOrWhiteSpace($thumbHex)) {
-        return @{ State = "Unencrypted"; Ok = $true }
-    }
-    if ($encType.Equals("ASYMMETRIC KEY", [System.StringComparison]::OrdinalIgnoreCase)) {
-        return @{ State = "UnsupportedEncryptor"; Ok = $false; Reason = "EncryptorType 'ASYMMETRIC KEY' is not supported; only CERTIFICATE encryption is supported." }
+        return @{ State = "Unencrypted"; Ok = $true; SqlServerSupported = $true }
     }
     $knownAlgorithms = @("AES_128", "AES_192", "AES_256", "TRIPLE_DES_3KEY")
-    if (($knownAlgorithms -contains $alg.ToUpperInvariant()) -and $encType.Equals("CERTIFICATE", [System.StringComparison]::OrdinalIgnoreCase) -and ($thumbHex -match '^[0-9A-F]{40}$')) {
-        return @{ State = "Encrypted"; Algorithm = $alg.ToUpperInvariant(); EncryptorType = "CERTIFICATE"; ThumbprintHex = $thumbHex; Ok = $true }
+    $algUpper = $alg.ToUpperInvariant()
+    $encUpper = $encType.ToUpperInvariant()
+
+    if ($encUpper -eq "CERTIFICATE") {
+        if (($knownAlgorithms -contains $algUpper) -and ($thumbHex -match '^[0-9A-F]{40}$')) {
+            return @{ State = "Encrypted"; Algorithm = $algUpper; EncryptorType = "CERTIFICATE"; ThumbprintHex = $thumbHex; Ok = $true; SqlServerSupported = $true }
+        }
+        return @{ State = "Unknown"; Ok = $false; SqlServerSupported = $true; Reason = "Incomplete or malformed CERTIFICATE encryption metadata (KeyAlgorithm='$alg', ThumbprintLen=$($thumbHex.Length))." }
     }
-    return @{ State = "Unknown"; Ok = $false; Reason = "Ambiguous, unsupported, or incomplete encryption metadata (KeyAlgorithm='$alg', EncryptorType='$encType')." }
+    if ($encUpper -eq "ASYMMETRIC KEY") {
+        if (($knownAlgorithms -contains $algUpper) -and ($thumbHex -match '^[0-9A-F]{40}$')) {
+            return @{ State = "EncryptedAsymmetricKey"; Algorithm = $algUpper; EncryptorType = "ASYMMETRIC KEY"; ThumbprintHex = $thumbHex; Ok = $false; SqlServerSupported = $true; Reason = "ASYMMETRIC KEY is a valid SQL Server backup encryptor, but automated restore validation in this harness currently supports CERTIFICATE only." }
+        }
+        return @{ State = "Unknown"; Ok = $false; SqlServerSupported = $true; Reason = "Incomplete or malformed ASYMMETRIC KEY encryption metadata (KeyAlgorithm='$alg')." }
+    }
+    if (-not $typeNone) {
+        return @{ State = "UnsupportedEncryptor"; Ok = $false; SqlServerSupported = $false; Reason = "EncryptorType '$encType' is not a supported SQL Server backup encryptor (expected CERTIFICATE or ASYMMETRIC KEY)." }
+    }
+    return @{ State = "Unknown"; Ok = $false; SqlServerSupported = $false; Reason = "Ambiguous, unsupported, or incomplete encryption metadata (KeyAlgorithm='$alg', EncryptorType='$encType')." }
+}
+
+function Test-EncryptorTypeContract {
+    param([string]$EncryptorType)
+    if ([string]::IsNullOrWhiteSpace($EncryptorType)) {
+        return @{ Ok = $false; Reason = "EncryptorType is empty." }
+    }
+    $norm = $EncryptorType.Trim().ToUpperInvariant()
+    if ($norm -in @("CERTIFICATE", "ASYMMETRIC KEY")) {
+        return @{ Ok = $true; EncryptorType = $norm; AutomatedByCertificateValidator = ($norm -eq "CERTIFICATE") }
+    }
+    return @{ Ok = $false; Reason = "Unsupported or invalid EncryptorType '$EncryptorType'." }
 }
 
 function Test-CertificatePrivateKeyState {
@@ -118,7 +170,26 @@ function Test-CertificatePrivateKeyState {
     return @{ Ok = $true; Code = $code; Description = $desc }
 }
 
-# --- F-06 / F-18: Shared TLS & Control Database Preflight (NO LocalDev bypass for DisposableIntegration) ---
+function Test-CertificatePolicyMatch {
+    param(
+        [Parameter(Mandatory = $true)][string]$PolicyCertName,
+        [Parameter(Mandatory = $true)][string]$RequestedCertName,
+        [string]$ExpectedThumbprint = "",
+        [string]$ObservedThumbprint = ""
+    )
+    if (-not (Test-SafeSqlIdentifier $PolicyCertName)) {
+        return @{ Ok = $false; Reason = "Policy approvedEncryptionCertName '$PolicyCertName' is not a safe SQL identifier." }
+    }
+    if (-not [string]::Equals($PolicyCertName.Trim(), $RequestedCertName.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @{ Ok = $false; Reason = "Requested EncryptionCertName '$RequestedCertName' does not match policy approvedEncryptionCertName '$PolicyCertName'." }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedThumbprint) -and -not [string]::IsNullOrWhiteSpace($ObservedThumbprint)) {
+        return (Test-CertificateThumbprintMatch -BackupHeaderThumbprint $ExpectedThumbprint -InstalledCertThumbprint $ObservedThumbprint)
+    }
+    return @{ Ok = $true; CertName = $PolicyCertName.Trim() }
+}
+
+# --- F-06 / F-18: Shared TLS & Control Database Preflight ---
 function Test-SqlConnectionPreflight {
     param(
         [string]$ConnectionString,
@@ -130,14 +201,20 @@ function Test-SqlConnectionPreflight {
         return @{ Ok = $false; Reason = "TargetEnv '$TargetEnv' is not an approved non-production environment." }
     }
     $dbKeys = New-Object System.Collections.Generic.List[string]
+    $encKeys = New-Object System.Collections.Generic.List[string]
     foreach ($part in ($ConnectionString -split ';')) {
         $idx = $part.IndexOf('=')
         if ($idx -le 0) { continue }
         $k = $part.Substring(0, $idx).Trim().ToLowerInvariant()
-        if ($k -in @("database", "initial catalog")) { $dbKeys.Add($part.Substring($idx + 1).Trim().Trim('"').Trim("'")) }
+        $v = $part.Substring($idx + 1).Trim().Trim('"').Trim("'")
+        if ($k -in @("database", "initial catalog")) { $dbKeys.Add($v) }
+        if ($k -eq "encrypt") { $encKeys.Add($v.ToLowerInvariant()) }
     }
     if ($dbKeys.Count -gt 1 -and (@($dbKeys | Select-Object -Unique).Count -gt 1)) {
         return @{ Ok = $false; Reason = "Conflicting Database / Initial Catalog aliases in connection string." }
+    }
+    if ($encKeys.Count -gt 1 -and (@($encKeys | Select-Object -Unique).Count -gt 1)) {
+        return @{ Ok = $false; Reason = "Conflicting Encrypt options in connection string." }
     }
     try { $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnectionString) }
     catch { return @{ Ok = $false; Reason = "Connection string failed SqlConnectionStringBuilder parsing." } }
@@ -155,50 +232,89 @@ function Test-SqlConnectionPreflight {
     return @{ Ok = $true; Builder = $b }
 }
 
-# --- F-10: Authoritative Scenario Registry & Final-Status Predicate ---
-$script:ValidScenarioStates = @("NOT_STARTED", "RUNNING", "PASS", "FAIL", "BLOCKED", "SKIPPED")
+# --- F-10: Authoritative Scenario State Machine & Final-Status Resolver ---
+$script:ValidScenarioStates = @("NOT_RUN", "RUNNING", "PASS", "FAILED", "BLOCKED", "SKIPPED")
+$script:TerminalScenarioStates = @("PASS", "FAILED", "BLOCKED", "SKIPPED")
+$script:AllowedScenarioTransitions = @{
+    "NOT_RUN" = @("RUNNING", "BLOCKED", "SKIPPED")
+    "RUNNING" = @("PASS", "FAILED", "BLOCKED", "SKIPPED")
+    "PASS"    = @()
+    "FAILED"  = @()
+    "BLOCKED" = @()
+    "SKIPPED" = @()
+}
+
+$script:RequiredM03ScenarioIds = @(
+    "PREFLIGHT_TLS_TARGET",
+    "SRC_DB_CREATE_OWNERSHIP",
+    "BACKUP_FULL_CREATE",
+    "E1_FULL_RESTORE",
+    "BACKUP_DIFF_CREATE",
+    "E2_FULL_DIFF_RESTORE",
+    "BACKUP_LOG_CREATE",
+    "E3_FULL_DIFF_LOG_RESTORE",
+    "E4A_MULTISET_AMBIGUOUS",
+    "E4B_MULTISET_FILE2_RESTORE",
+    "F8_COLLISION_SENTINEL",
+    "BACKUP_ENC_CREATE",
+    "E5_ENCRYPTED_RESTORE",
+    "ENC_NEG_MISSING_CERT",
+    "ENC_NEG_NO_PRIVATE_KEY",
+    "ENC_NEG_WRONG_THUMBPRINT",
+    "ENC_NEG_UNSUPP_ENCRYPTOR",
+    "DBCC_CHECKDB_ALL_RESTORES",
+    "FILE_COLLISION_SAFETY",
+    "CLEANUP_DATABASES",
+    "CLEANUP_BACKUP_FILES",
+    "EVIDENCE_FINAL_VERIFY"
+)
 
 function New-M03ScenarioRegistry {
     $defs = @(
-        @{ id = "PREFLIGHT_TLS_TARGET";       name = "Target and TLS preflight";                required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "SRC_DB_CREATE_OWNERSHIP";    name = "Source DB creation and ownership";        required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "BACKUP_FULL_CREATE";         name = "FULL backup creation";                    required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "E1_FULL_RESTORE";            name = "FULL restore";                            required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "BACKUP_DIFF_CREATE";         name = "Differential backup creation";            required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "E2_FULL_DIFF_RESTORE";       name = "FULL + DIFF restore";                     required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "BACKUP_LOG_CREATE";          name = "LOG backup creation";                     required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "E3_FULL_DIFF_LOG_RESTORE";   name = "FULL + DIFF + LOG restore";               required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "E4A_MULTISET_AMBIGUOUS";     name = "Ambiguous multi-set rejection";           required = $true; expectedExit = 13; expectedResult = "EXPECTED_REJECTION" },
-        @{ id = "E4B_MULTISET_FILE2_RESTORE"; name = "Explicit FILE position restore";          required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "F8_COLLISION_SENTINEL";      name = "Database collision sentinel";             required = $true; expectedExit = 14; expectedResult = "EXPECTED_REJECTION_SENTINEL_PRESERVED" },
-        @{ id = "BACKUP_ENC_CREATE";          name = "Encrypted backup creation";               required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "E5_ENCRYPTED_RESTORE";       name = "Encrypted restore";                       required = $true; expectedExit = 0;  expectedResult = "PASS" },
-        @{ id = "ENC_NEG_MISSING_CERT";       name = "Missing certificate negative test";       required = $true; expectedExit = 15; expectedResult = "EXPECTED_REJECTION" },
-        @{ id = "ENC_NEG_NO_PRIVATE_KEY";     name = "Missing private key negative test";       required = $true; expectedExit = 15; expectedResult = "EXPECTED_REJECTION" },
-        @{ id = "ENC_NEG_WRONG_THUMBPRINT";   name = "Wrong certificate thumbprint negative";   required = $true; expectedExit = 15; expectedResult = "EXPECTED_REJECTION" },
-        @{ id = "ENC_NEG_UNSUPP_ENCRYPTOR";   name = "Unsupported encryptor negative test";     required = $true; expectedExit = 13; expectedResult = "EXPECTED_REJECTION" },
-        @{ id = "DBCC_CHECKDB_ALL_RESTORES";  name = "DBCC CHECKDB for successful restores";    required = $true; expectedExit = 0;  expectedResult = "ZERO_ERROR_EVIDENCE" },
-        @{ id = "FILE_COLLISION_SAFETY";      name = "File collision safety";                   required = $true; expectedExit = 14; expectedResult = "EXPECTED_REJECTION_FILE_PRESERVED" },
-        @{ id = "CLEANUP_DATABASES";          name = "Database cleanup";                        required = $true; expectedExit = 0;  expectedResult = "ALL_OWNED_CLEANED" },
-        @{ id = "CLEANUP_BACKUP_FILES";       name = "Backup file cleanup";                     required = $true; expectedExit = 0;  expectedResult = "ALL_OWNED_CLEANED" },
-        @{ id = "EVIDENCE_FINAL_VERIFY";      name = "Final evidence verification";             required = $true; expectedExit = 0;  expectedResult = "PASS" }
+        @{ id = "PREFLIGHT_TLS_TARGET";       name = "Target and TLS preflight";                owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "SRC_DB_CREATE_OWNERSHIP";    name = "Source DB creation and ownership";        owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "BACKUP_FULL_CREATE";         name = "FULL backup creation";                    owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "E1_FULL_RESTORE";            name = "FULL restore";                            owner = "RestoreDrill"; required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "BACKUP_DIFF_CREATE";         name = "Differential backup creation";            owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "E2_FULL_DIFF_RESTORE";       name = "FULL + DIFF restore";                     owner = "RestoreDrill"; required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "BACKUP_LOG_CREATE";          name = "LOG backup creation";                     owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "E3_FULL_DIFF_LOG_RESTORE";   name = "FULL + DIFF + LOG restore";               owner = "RestoreDrill"; required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "E4A_MULTISET_AMBIGUOUS";     name = "Ambiguous multi-set rejection";           owner = "RestoreDrill"; required = $true; expectedExit = 13; expectedResult = "EXPECTED_REJECTION" },
+        @{ id = "E4B_MULTISET_FILE2_RESTORE"; name = "Explicit FILE position restore";          owner = "RestoreDrill"; required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "F8_COLLISION_SENTINEL";      name = "Database collision sentinel";             owner = "RestoreDrill"; required = $true; expectedExit = 14; expectedResult = "EXPECTED_REJECTION_SENTINEL_PRESERVED" },
+        @{ id = "BACKUP_ENC_CREATE";          name = "Encrypted backup creation";               owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "E5_ENCRYPTED_RESTORE";       name = "Encrypted restore";                       owner = "RestoreDrill"; required = $true; expectedExit = 0;  expectedResult = "PASS" },
+        @{ id = "ENC_NEG_MISSING_CERT";       name = "Missing certificate negative test";       owner = "RestoreDrill"; required = $true; expectedExit = 15; expectedResult = "EXPECTED_REJECTION" },
+        @{ id = "ENC_NEG_NO_PRIVATE_KEY";     name = "Missing private key negative test";       owner = "RestoreDrill"; required = $true; expectedExit = 15; expectedResult = "EXPECTED_REJECTION" },
+        @{ id = "ENC_NEG_WRONG_THUMBPRINT";   name = "Wrong certificate thumbprint negative";   owner = "RestoreDrill"; required = $true; expectedExit = 15; expectedResult = "EXPECTED_REJECTION" },
+        @{ id = "ENC_NEG_UNSUPP_ENCRYPTOR";   name = "Unsupported encryptor negative test";     owner = "SafetyLib";    required = $true; expectedExit = 13; expectedResult = "EXPECTED_REJECTION" },
+        @{ id = "DBCC_CHECKDB_ALL_RESTORES";  name = "DBCC CHECKDB for successful restores";    owner = "RestoreDrill"; required = $true; expectedExit = 0;  expectedResult = "ZERO_ERROR_EVIDENCE" },
+        @{ id = "FILE_COLLISION_SAFETY";      name = "File collision safety";                   owner = "RestoreDrill"; required = $true; expectedExit = 14; expectedResult = "EXPECTED_REJECTION_FILE_PRESERVED" },
+        @{ id = "CLEANUP_DATABASES";          name = "Database cleanup";                        owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "ALL_OWNED_CLEANED" },
+        @{ id = "CLEANUP_BACKUP_FILES";       name = "Backup file cleanup";                     owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "ALL_OWNED_CLEANED" },
+        @{ id = "EVIDENCE_FINAL_VERIFY";      name = "Final evidence verification";             owner = "Harness";      required = $true; expectedExit = 0;  expectedResult = "PASS" }
     )
+    $seen = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
     $list = New-Object System.Collections.Generic.List[hashtable]
     foreach ($d in $defs) {
+        if (-not $seen.Add($d.id)) { throw "Duplicate scenario ID '$($d.id)' in registry definition." }
         $list.Add([ordered]@{
             id             = $d.id
             name           = $d.name
+            executionOwner = $d.owner
             required       = [bool]$d.required
             expectedExit   = [int]$d.expectedExit
             expectedResult = $d.expectedResult
             actualResult   = ""
             startedUtc     = ""
             completedUtc   = ""
+            attemptCount   = 0
             evidenceFile   = ""
             actualExit     = $null
             resourceRefs   = @()
             cleanupStatus  = "NOT_APPLICABLE"
-            status         = "NOT_STARTED"
+            initialState   = "NOT_RUN"
+            status         = "NOT_RUN"
             reason         = ""
         })
     }
@@ -209,7 +325,7 @@ function Update-M03ScenarioState {
     param(
         [Parameter(Mandatory = $true)]$Registry,
         [Parameter(Mandatory = $true)][string]$ScenarioId,
-        [Parameter(Mandatory = $true)][ValidateSet("NOT_STARTED", "RUNNING", "PASS", "FAIL", "BLOCKED", "SKIPPED")][string]$Status,
+        [Parameter(Mandatory = $true)][ValidateSet("NOT_RUN", "RUNNING", "PASS", "FAILED", "BLOCKED", "SKIPPED")][string]$Status,
         [string]$ActualResult = "",
         $ActualExit = $null,
         [string]$EvidenceFile = "",
@@ -217,11 +333,22 @@ function Update-M03ScenarioState {
         [string]$CleanupStatus = "",
         [string]$Reason = ""
     )
-    $entry = $Registry | Where-Object { $_.id -eq $ScenarioId } | Select-Object -First 1
-    if ($null -eq $entry) { throw "Unknown scenario ID '$ScenarioId' in registry." }
+    $matches = @($Registry | Where-Object { $_.id -eq $ScenarioId })
+    if ($matches.Count -ne 1) { throw "Scenario ID '$ScenarioId' missing or duplicated in registry (found $($matches.Count))." }
+    $entry = $matches[0]
+    $prev = [string]$entry.status
+    if ($prev -eq $Status) { return $entry }
+
+    $allowed = $script:AllowedScenarioTransitions[$prev]
+    if ($null -eq $allowed -or $allowed -notcontains $Status) {
+        throw "Invalid scenario state transition for '$ScenarioId': '$prev' -> '$Status'."
+    }
     $now = [DateTimeOffset]::UtcNow.ToString("o")
-    if ($Status -eq "RUNNING" -and [string]::IsNullOrWhiteSpace($entry.startedUtc)) { $entry.startedUtc = $now }
-    if ($Status -in @("PASS", "FAIL", "BLOCKED", "SKIPPED")) {
+    if ($Status -eq "RUNNING") {
+        $entry.attemptCount = [int]$entry.attemptCount + 1
+        if ([string]::IsNullOrWhiteSpace($entry.startedUtc)) { $entry.startedUtc = $now }
+    }
+    if ($script:TerminalScenarioStates -contains $Status) {
         if ([string]::IsNullOrWhiteSpace($entry.startedUtc)) { $entry.startedUtc = $now }
         $entry.completedUtc = $now
     }
@@ -245,8 +372,13 @@ function Resolve-M03FinalStatus {
         [int]$CleanupFailures = 0,
         [int]$UnexpectedFailures = 0,
         [bool]$DockerUnavailable = $false,
+        [bool]$MutationsStarted = $false,
         [bool]$PreflightOnly = $false,
-        [bool]$EvidenceValidationPassed = $false
+        [bool]$EvidenceValidationPassed = $false,
+        [bool]$SqlIntegrationExecuted = $false,
+        [bool]$CompletionReceiptVerified = $false,
+        [bool]$RequireDockerIdentity = $false,
+        [bool]$DockerIdentityVerified = $false
     )
     $reasons = New-Object System.Collections.Generic.List[string]
 
@@ -255,6 +387,7 @@ function Resolve-M03FinalStatus {
         $reasons.Add("Preflight-only execution cannot produce SQL_INTEGRATION COMPLETED.")
         return @{ FinalStatus = $st; Reasons = @($reasons) }
     }
+
     if ($UnexpectedFailures -gt 0) { $reasons.Add("Unexpected failures recorded ($UnexpectedFailures).") }
     if ($CleanupFailures -gt 0) { $reasons.Add("Cleanup failures recorded ($CleanupFailures).") }
 
@@ -276,35 +409,55 @@ function Resolve-M03FinalStatus {
         $reasons.Add("Unresolved orphaned resources exist ($($realOrphans.Count)).")
     }
 
-    if ($DockerUnavailable -and $UnexpectedFailures -eq 0 -and $CleanupFailures -eq 0 -and $realOrphans.Count -eq 0) {
-        $reasons.Add("Docker daemon/environment unavailable for SQL Server 2022 integration.")
+    if ($DockerUnavailable -and -not $MutationsStarted -and $UnexpectedFailures -eq 0 -and $CleanupFailures -eq 0 -and $realOrphans.Count -eq 0) {
+        $reasons.Add("Docker daemon/environment unavailable before any mutation began.")
         return @{ FinalStatus = "BLOCKED"; Reasons = @($reasons) }
     }
 
     if (-not $PreflightPassed) { $reasons.Add("Preflight did not pass.") }
-    if ($null -eq $Scenarios -or $Scenarios.Count -eq 0) { $reasons.Add("No scenarios executed or registered.") }
+    if (-not $SqlIntegrationExecuted) { $reasons.Add("Real SQL integration execution flag is false.") }
+    if ($RequireDockerIdentity -and -not $DockerIdentityVerified) { $reasons.Add("Docker container identity verification did not succeed.") }
+    if (-not $EvidenceValidationPassed) { $reasons.Add("Final evidence validation did not pass.") }
+    if (-not $CompletionReceiptVerified) { $reasons.Add("Immutable completion receipt was not published and verified.") }
 
-    $required = @($Scenarios | Where-Object { $_.required -eq $true })
-    if ($required.Count -eq 0) { $reasons.Add("No required scenarios present in registry.") }
+    if ($null -eq $Scenarios -or $Scenarios.Count -eq 0) {
+        $reasons.Add("No scenarios executed or registered.")
+        return @{ FinalStatus = "FAILED"; Reasons = @($reasons) }
+    }
 
-    $anyFailed = $false
-    $anyBlocked = $false
-    foreach ($s in $required) {
-        switch ([string]$s.status) {
-            "PASS"    { }
-            "FAIL"    { $anyFailed = $true; $reasons.Add("Required scenario '$($s.id)' FAILED.") }
-            "SKIPPED" { $anyFailed = $true; $reasons.Add("Mandatory scenario '$($s.id)' was SKIPPED.") }
-            "BLOCKED" { $anyBlocked = $true; $reasons.Add("Required scenario '$($s.id)' is BLOCKED.") }
-            default   { $anyFailed = $true; $reasons.Add("Required scenario '$($s.id)' did not complete (status='$($s.status)').") }
+    # Verify duplicate & missing required scenario IDs
+    $seenIds = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
+    foreach ($s in $Scenarios) {
+        if (-not $seenIds.Add([string]$s.id)) { $reasons.Add("Duplicate scenario ID '$($s.id)' detected.") }
+        if ($script:ValidScenarioStates -notcontains [string]$s.status) {
+            $reasons.Add("Scenario '$($s.id)' has undefined state '$($s.status)'.")
+        }
+    }
+    foreach ($reqId in $script:RequiredM03ScenarioIds) {
+        if (-not $seenIds.Contains($reqId)) {
+            $reasons.Add("Required scenario '$reqId' is missing from registry.")
         }
     }
 
-    if (-not $EvidenceValidationPassed) { $reasons.Add("Final evidence verification did not pass.") }
+    $anyFailed = $false
+    $anyBlocked = $false
+    $required = @($Scenarios | Where-Object { $_.required -eq $true })
+    foreach ($s in $required) {
+        switch ([string]$s.status) {
+            "PASS"    { }
+            "FAILED"  { $anyFailed = $true; $reasons.Add("Required scenario '$($s.id)' FAILED.") }
+            "SKIPPED" { $anyFailed = $true; $reasons.Add("Mandatory scenario '$($s.id)' was SKIPPED.") }
+            "RUNNING" { $anyFailed = $true; $reasons.Add("Required scenario '$($s.id)' remained RUNNING.") }
+            "NOT_RUN" { $anyFailed = $true; $reasons.Add("Required scenario '$($s.id)' was NOT_RUN.") }
+            "BLOCKED" { $anyBlocked = $true; $reasons.Add("Required scenario '$($s.id)' is BLOCKED.") }
+            default   { $anyFailed = $true; $reasons.Add("Required scenario '$($s.id)' has invalid status '$($s.status)'.") }
+        }
+    }
 
     if ($reasons.Count -eq 0) {
         return @{ FinalStatus = "COMPLETED"; Reasons = @() }
     }
-    if (-not $anyFailed -and $anyBlocked -and $UnexpectedFailures -eq 0 -and $CleanupFailures -eq 0 -and $realOrphans.Count -eq 0) {
+    if (-not $anyFailed -and $anyBlocked -and -not $MutationsStarted -and $UnexpectedFailures -eq 0 -and $CleanupFailures -eq 0 -and $realOrphans.Count -eq 0) {
         return @{ FinalStatus = "BLOCKED"; Reasons = @($reasons) }
     }
     return @{ FinalStatus = "FAILED"; Reasons = @($reasons) }
@@ -313,7 +466,7 @@ function Resolve-M03FinalStatus {
 # --- F-11: Extended-Property Ownership Lifecycle & Reconciliation ---
 function Test-SourceOwnershipMarkerAbsent {
     param([Parameter(Mandatory = $true)][hashtable]$ObservedProperties)
-    $expectedKeys = @("RetailFlow.M0.RunId", "RetailFlow.M0.ResourceRole", "RetailFlow.M0.RepositorySha", "RetailFlow.M0.CreatedUtc")
+    $expectedKeys = @("RetailFlow.M0.RunId", "RetailFlow.M0.ResourceRole", "RetailFlow.M0.RepositorySha", "RetailFlow.M0.CreatedUtc", "RetailFlow.M0.RestoreCreatedUtc")
     $found = @($expectedKeys | Where-Object { $ObservedProperties.ContainsKey($_) -and -not [string]::IsNullOrWhiteSpace([string]$ObservedProperties[$_]) })
     if ($found.Count -gt 0) {
         return @{ Ok = $false; Reason = "Newly created source database unexpectedly already contains ownership properties: $($found -join ', ')." }
@@ -332,6 +485,7 @@ function Test-InheritedOwnershipMarker {
     $role  = [string]$ObservedProperties.Role
     $sha   = [string]$ObservedProperties.RepositorySha
     $cUtc  = [string]$ObservedProperties.CreatedUtc
+    $rcUtc = if ($ObservedProperties.ContainsKey("RestoreCreatedUtc")) { [string]$ObservedProperties.RestoreCreatedUtc } else { "" }
 
     if ([string]::IsNullOrWhiteSpace($runId) -or $runId -ne $ExpectedRunId) {
         return @{ Ok = $false; Reason = "Inherited RunId '$runId' does not match current RunId '$ExpectedRunId'." }
@@ -345,19 +499,22 @@ function Test-InheritedOwnershipMarker {
     if (-not (Test-ValidIso8601UtcTimestamp $cUtc)) {
         return @{ Ok = $false; Reason = "Inherited CreatedUtc '$cUtc' is missing or malformed." }
     }
+    if (-not [string]::IsNullOrWhiteSpace($rcUtc)) {
+        return @{ Ok = $false; Reason = "Restored database unexpectedly already contains RestoreCreatedUtc='$rcUtc'." }
+    }
     return @{ Ok = $true; ProvenanceCreatedUtc = $cUtc }
 }
 
-# --- F-01 / F-11: Strict Ownership-Verified Database Cleanup Gate (NO 'Created' allowed) ---
+# --- F-12: Strict Ownership-Verified Database Cleanup Gate ---
 function Test-DatabaseOwnershipForCleanup {
     param(
         [Parameter(Mandatory = $true)][string]$DatabaseName,
         [Parameter(Mandatory = $true)][string]$AllowedPrefix,
         [Parameter(Mandatory = $true)][string]$ExpectedRunId,
         [Parameter(Mandatory = $true)][string]$ExpectedRole,
-        [string]$ExpectedRepositorySha = "",
-        [string]$ExpectedDatabaseName = "",
-        [string]$ExpectedTargetServer = "",
+        [Parameter(Mandatory = $true)][string]$ExpectedRepositorySha,
+        [Parameter(Mandatory = $true)][string]$ExpectedDatabaseName,
+        [Parameter(Mandatory = $true)][string]$ExpectedTargetServer,
         [string]$ObservedRunId = "",
         [string]$ObservedRole = "",
         [string]$ObservedRepositorySha = "",
@@ -370,7 +527,7 @@ function Test-DatabaseOwnershipForCleanup {
     if (-not $DatabaseName.StartsWith($AllowedPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
         return @{ Ok = $false; Reason = "Database '$DatabaseName' does not match policy prefix '$AllowedPrefix'." }
     }
-    if (-not [string]::IsNullOrWhiteSpace($ExpectedDatabaseName) -and -not [string]::Equals($DatabaseName, $ExpectedDatabaseName, [System.StringComparison]::OrdinalIgnoreCase)) {
+    if (-not [string]::Equals($DatabaseName, $ExpectedDatabaseName, [System.StringComparison]::OrdinalIgnoreCase)) {
         return @{ Ok = $false; Reason = "Database '$DatabaseName' does not match exact generated name '$ExpectedDatabaseName'." }
     }
     if ($ManifestState -ne "OwnershipVerified") {
@@ -382,22 +539,32 @@ function Test-DatabaseOwnershipForCleanup {
     if ([string]::IsNullOrWhiteSpace($ObservedRole) -or $ObservedRole -ne $ExpectedRole) {
         return @{ Ok = $false; Reason = "Database ownership marker Role '$ObservedRole' does not match expected '$ExpectedRole'." }
     }
-    if (-not [string]::IsNullOrWhiteSpace($ExpectedRepositorySha)) {
-        if ([string]::IsNullOrWhiteSpace($ObservedRepositorySha) -or -not [string]::Equals($ObservedRepositorySha, $ExpectedRepositorySha, [System.StringComparison]::OrdinalIgnoreCase)) {
-            return @{ Ok = $false; Reason = "Database ownership marker RepositorySha '$ObservedRepositorySha' does not match expected '$ExpectedRepositorySha'." }
-        }
+    if ([string]::IsNullOrWhiteSpace($ObservedRepositorySha) -or -not [string]::Equals($ObservedRepositorySha, $ExpectedRepositorySha, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @{ Ok = $false; Reason = "Database ownership marker RepositorySha '$ObservedRepositorySha' does not match expected '$ExpectedRepositorySha'." }
     }
-    if (-not [string]::IsNullOrWhiteSpace($ObservedCreatedUtc) -and -not (Test-ValidIso8601UtcTimestamp $ObservedCreatedUtc)) {
-        return @{ Ok = $false; Reason = "Database ownership marker CreatedUtc '$ObservedCreatedUtc' is malformed." }
+    if (-not (Test-ValidIso8601UtcTimestamp $ObservedCreatedUtc)) {
+        return @{ Ok = $false; Reason = "Database ownership marker CreatedUtc '$ObservedCreatedUtc' is missing or malformed." }
     }
-    if (-not [string]::IsNullOrWhiteSpace($ExpectedTargetServer) -and -not [string]::Equals($ObservedTargetServer, $ExpectedTargetServer, [System.StringComparison]::OrdinalIgnoreCase)) {
+    if ([string]::IsNullOrWhiteSpace($ObservedTargetServer) -or -not [string]::Equals($ObservedTargetServer, $ExpectedTargetServer, [System.StringComparison]::OrdinalIgnoreCase)) {
         return @{ Ok = $false; Reason = "Target SQL Server identity '$ObservedTargetServer' does not match approved '$ExpectedTargetServer'." }
     }
     return @{ Ok = $true }
 }
 
-# --- F-12: Database Resource Manifest State Machine ---
-$script:ValidDbTerminalFailureStates = @("OwnershipUnknown", "PreservedForInvestigation")
+# --- F-12: Database Resource Manifest State Machine (Strict Transition Graph) ---
+$script:AllowedDbTransitions = @{
+    "Planned"                   = @("CreationStarted", "CreationFailed", "PreservedForInvestigation")
+    "CreationStarted"           = @("Created", "CreationFailed", "RestoreFailed", "OwnershipUnknown", "PreservedForInvestigation")
+    "Created"                   = @("OwnershipVerified", "OwnershipUnknown", "RestoreFailed", "PreservedForInvestigation")
+    "OwnershipVerified"         = @("CleanupStarted", "PreservedForInvestigation")
+    "CleanupStarted"            = @("Cleaned", "CleanupFailed", "PreservedForInvestigation")
+    "Cleaned"                   = @()
+    "CreationFailed"            = @("PreservedForInvestigation")
+    "OwnershipUnknown"          = @("PreservedForInvestigation")
+    "RestoreFailed"             = @("PreservedForInvestigation")
+    "CleanupFailed"             = @("PreservedForInvestigation")
+    "PreservedForInvestigation" = @()
+}
 
 function New-DatabaseResourceEntry {
     param(
@@ -411,22 +578,22 @@ function New-DatabaseResourceEntry {
         [bool]$IsSentinel = $false
     )
     return [ordered]@{
-        runId                   = $RunId
-        databaseName            = $DatabaseName
-        resourceRole            = $ResourceRole
-        expectedPrefix          = $ExpectedPrefix
-        repositorySha           = $RepositorySha
-        createdUtc              = ""
-        restoreCreatedUtc       = ""
-        resourceState           = "Planned"
-        creationOperation       = $CreationOperation
-        ownershipMarkerStatus   = "NOT_SET"
-        ownershipVerifiedUtc    = ""
-        cleanupAttemptUtc       = ""
-        cleanupStatus           = "NOT_ATTEMPTED"
-        cleanupError            = ""
-        targetServerIdentity    = $TargetServerIdentity
-        isSentinel              = $IsSentinel
+        runId                 = $RunId
+        databaseName          = $DatabaseName
+        resourceRole          = $ResourceRole
+        expectedPrefix        = $ExpectedPrefix
+        repositorySha         = $RepositorySha
+        createdUtc            = ""
+        restoreCreatedUtc     = ""
+        resourceState         = "Planned"
+        creationOperation     = $CreationOperation
+        ownershipMarkerStatus = "NOT_SET"
+        ownershipVerifiedUtc  = ""
+        cleanupAttemptUtc     = ""
+        cleanupStatus         = "NOT_ATTEMPTED"
+        cleanupError          = ""
+        targetServerIdentity  = $TargetServerIdentity
+        isSentinel            = $IsSentinel
     }
 }
 
@@ -441,8 +608,10 @@ function Update-DatabaseResourceManifest {
         [string]$CleanupError = ""
     )
     $prev = [string]$Entry.resourceState
-    if ($prev -eq "OwnershipUnknown" -and $NewState -in @("OwnershipVerified", "Cleaned")) {
-        throw "Invalid transition: cannot move '$($Entry.databaseName)' from 'OwnershipUnknown' to '$NewState'."
+    if ($prev -eq $NewState) { return @{ PreviousState = $prev; NewState = $NewState; Entry = $Entry } }
+    $allowed = $script:AllowedDbTransitions[$prev]
+    if ($null -eq $allowed -or $allowed -notcontains $NewState) {
+        throw "Invalid DB state transition for '$($Entry.databaseName)': '$prev' -> '$NewState'."
     }
     $now = [DateTimeOffset]::UtcNow.ToString("o")
     $Entry.resourceState = $NewState
@@ -457,7 +626,7 @@ function Update-DatabaseResourceManifest {
     return @{ PreviousState = $prev; NewState = $NewState; Entry = $Entry }
 }
 
-# --- F-13: Backup File Lifecycle & Safe Path Validation ---
+# --- F-13: Backup Path Safety (Parent-Chain Reparse Check) & File Lifecycle ---
 function Test-SafeBackupPath {
     param(
         [Parameter(Mandatory = $true)][string]$ApprovedRoot,
@@ -471,12 +640,19 @@ function Test-SafeBackupPath {
         return @{ Ok = $false; Reason = "Path traversal segment '..' rejected in '$CandidatePath'." }
     }
     if ($IsLinuxPath) {
+        if (-not $ApprovedRoot.StartsWith("/") -or -not $CandidatePath.StartsWith("/")) {
+            return @{ Ok = $false; Reason = "Linux paths must be absolute (start with '/')." }
+        }
         $normRoot = $ApprovedRoot.Replace('\', '/').TrimEnd('/') + "/"
         $normCand = $CandidatePath.Replace('\', '/')
         if (-not $normCand.StartsWith($normRoot, [System.StringComparison]::Ordinal)) {
             return @{ Ok = $false; Reason = "Linux path '$normCand' escapes approved root '$normRoot'." }
         }
         return @{ Ok = $true; CanonicalPath = $normCand }
+    }
+    # Windows PS 5.1 / .NET Framework 4.8 safe parent-chain reparse-point check
+    if ($CandidatePath.StartsWith("\\?\") -or $CandidatePath.StartsWith("\\.\")) {
+        return @{ Ok = $false; Reason = "Device/extended-length path prefix rejected in '$CandidatePath'." }
     }
     try {
         $fullRoot = [System.IO.Path]::GetFullPath($ApprovedRoot).TrimEnd('\', '/') + "\"
@@ -487,13 +663,36 @@ function Test-SafeBackupPath {
     if (-not $fullCand.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
         return @{ Ok = $false; Reason = "Windows path '$fullCand' escapes approved root '$fullRoot'." }
     }
-    if (Test-Path -LiteralPath $fullCand) {
-        $item = Get-Item -LiteralPath $fullCand -Force
-        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-            return @{ Ok = $false; Reason = "Path '$fullCand' is a symlink/reparse point and is rejected." }
+    # Walk EVERY existing component from fullCand up to fullRoot to detect symlinks/junctions/reparse points
+    $cur = $fullCand.TrimEnd('\', '/')
+    $rootCmp = $fullRoot.TrimEnd('\', '/')
+    while (-not [string]::IsNullOrWhiteSpace($cur)) {
+        if (Test-Path -LiteralPath $cur) {
+            $item = Get-Item -LiteralPath $cur -Force
+            if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                return @{ Ok = $false; Reason = "Path component '$cur' is a symlink/junction/reparse point and is rejected." }
+            }
         }
+        if ([string]::Equals($cur, $rootCmp, [System.StringComparison]::OrdinalIgnoreCase)) { break }
+        $parent = Split-Path -Parent $cur
+        if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $cur) { break }
+        $cur = $parent.TrimEnd('\', '/')
     }
     return @{ Ok = $true; CanonicalPath = $fullCand }
+}
+
+$script:AllowedFileTransitions = @{
+    "Planned"                   = @("CreationStarted", "CreationFailed", "PreservedForInvestigation")
+    "CreationStarted"           = @("Created", "Verified", "Partial", "CreationFailed", "OwnershipUnknown", "PreservedForInvestigation")
+    "Created"                   = @("Verified", "OwnershipUnknown", "Partial", "PreservedForInvestigation")
+    "Verified"                  = @("CleanupStarted", "PreservedForInvestigation")
+    "CleanupStarted"            = @("Cleaned", "CleanupFailed", "PreservedForInvestigation")
+    "Cleaned"                   = @()
+    "CreationFailed"            = @("PreservedForInvestigation")
+    "Partial"                   = @("PreservedForInvestigation")
+    "OwnershipUnknown"          = @("PreservedForInvestigation")
+    "CleanupFailed"             = @("PreservedForInvestigation")
+    "PreservedForInvestigation" = @()
 }
 
 function New-BackupFileResourceEntry {
@@ -502,7 +701,8 @@ function New-BackupFileResourceEntry {
         [Parameter(Mandatory = $true)][string]$RelativePath,
         [Parameter(Mandatory = $true)][string]$CanonicalPath,
         [Parameter(Mandatory = $true)][string]$FileRole,
-        [Parameter(Mandatory = $true)][string]$ExpectedSqlOperation
+        [Parameter(Mandatory = $true)][string]$ExpectedSqlOperation,
+        [string]$TargetIdentity = ""
     )
     return [ordered]@{
         runId                = $RunId
@@ -510,6 +710,7 @@ function New-BackupFileResourceEntry {
         canonicalPath        = $CanonicalPath
         fileRole             = $FileRole
         expectedSqlOperation = $ExpectedSqlOperation
+        targetIdentity       = $TargetIdentity
         createdUtc           = ""
         sizeBytes            = $null
         sha256               = ""
@@ -533,11 +734,13 @@ function Update-BackupFileResourceManifest {
         [string]$CleanupError = ""
     )
     $prev = [string]$Entry.resourceState
-    if ($prev -eq "OwnershipUnknown" -and $NewState -in @("Verified", "Cleaned")) {
-        throw "Invalid transition: cannot move file '$($Entry.relativePath)' from 'OwnershipUnknown' to '$NewState'."
+    if ($prev -eq $NewState) { return @{ PreviousState = $prev; NewState = $NewState; Entry = $Entry } }
+    $allowed = $script:AllowedFileTransitions[$prev]
+    if ($null -eq $allowed -or $allowed -notcontains $NewState) {
+        throw "Invalid file state transition for '$($Entry.relativePath)': '$prev' -> '$NewState'."
     }
     $Entry.resourceState = $NewState
-    if ($NewState -in @("Created", "Partial") -and [string]::IsNullOrWhiteSpace($Entry.createdUtc)) {
+    if ($NewState -in @("Created", "Verified", "Partial") -and [string]::IsNullOrWhiteSpace($Entry.createdUtc)) {
         $Entry.createdUtc = [DateTimeOffset]::UtcNow.ToString("o")
     }
     if ($null -ne $SizeBytes) { $Entry.sizeBytes = [long]$SizeBytes }
@@ -549,7 +752,7 @@ function Update-BackupFileResourceManifest {
     return @{ PreviousState = $prev; NewState = $NewState; Entry = $Entry }
 }
 
-# --- F-14: Physical Volume Capacity Aggregation ---
+# --- F-14: Physical Volume Capacity Aggregation (Device/Volume Identity, NOT Mount Point String) ---
 function Aggregate-CapacityByPhysicalVolume {
     param(
         [Parameter(Mandatory = $true)][array]$FileMoves,
@@ -584,8 +787,9 @@ function Aggregate-CapacityByPhysicalVolume {
                 files          = @()
                 decision       = "PENDING"
             }
-        } elseif ([long]$volumes[$volId].availableBytes -ne [long]$vInfo.AvailableBytes) {
-            return @{ Ok = $false; Reason = "Conflicting availableBytes reported for volume '$volId'." }
+        }
+        elseif ([long]$volumes[$volId].availableBytes -ne [long]$vInfo.AvailableBytes) {
+            return @{ Ok = $false; Reason = "Conflicting availableBytes reported for physical volume '$volId'." }
         }
         $volumes[$volId].requiredBytes += $reqBytes
         $volumes[$volId].files += [string]$m.PhysicalDest
@@ -613,20 +817,54 @@ function Parse-LinuxDfAvailableBytes {
     if ($tokens.Count -lt 6 -or ($tokens[3] -notmatch '^\d+$')) { return @{ Ok = $false; Reason = "Unexpected df -PB1 output format: '$($DfLines[1])'." } }
     $avail = [long]$tokens[3]
     if ($avail -lt 0) { return @{ Ok = $false; Reason = "Negative available bytes from df -PB1." } }
-    return @{ Ok = $true; Filesystem = $tokens[0]; AvailableBytes = $avail; MountPoint = $tokens[5] }
+    # Backing device identity is Filesystem ($tokens[0]); never combine with MountPoint so two mounts on one device aggregate!
+    return @{ Ok = $true; Filesystem = $tokens[0]; DeviceId = $tokens[0]; AvailableBytes = $avail; MountPoint = $tokens[5] }
 }
 
-# --- F-15: Docker Image Authenticity, Context & Container Binding ---
+# --- F-15: Mandatory External Policy Validation, Docker Context & Container Binding ---
+function Test-DisposableIntegrationPolicy {
+    param([Parameter(Mandatory = $true)]$TargetEntry)
+    $requiredStrings = @("serverName", "machineName", "instanceName", "environment", "allowedPurpose", "allowedDestinationDbPrefix", "approvedDockerContext", "approvedImageRepository", "expectedArchitecture", "expectedOs", "approvedEncryptionCertName")
+    foreach ($field in $requiredStrings) {
+        if (-not ($TargetEntry.PSObject.Properties.Name -contains $field) -or [string]::IsNullOrWhiteSpace([string]$TargetEntry.$field)) {
+            return @{ Ok = $false; Reason = "Policy target entry missing mandatory field '$field'." }
+        }
+    }
+    if (-not ($TargetEntry.PSObject.Properties.Name -contains "approvedImageDigests") -or $null -eq $TargetEntry.approvedImageDigests -or @($TargetEntry.approvedImageDigests).Count -eq 0) {
+        return @{ Ok = $false; Reason = "Policy target entry missing mandatory non-empty 'approvedImageDigests'." }
+    }
+    foreach ($d in @($TargetEntry.approvedImageDigests)) {
+        if (([string]$d).Trim() -notmatch '^(mcr\.microsoft\.com/mssql/server@)?sha256:[0-9a-fA-F]{64}$') {
+            return @{ Ok = $false; Reason = "Policy approvedImageDigests entry '$d' is not a valid immutable SHA-256 digest." }
+        }
+    }
+    if ([string]$TargetEntry.approvedImageRepository -ne "mcr.microsoft.com/mssql/server") {
+        return @{ Ok = $false; Reason = "Policy approvedImageRepository must be 'mcr.microsoft.com/mssql/server'." }
+    }
+    if (-not ($TargetEntry.PSObject.Properties.Name -contains "expectedHostPort") -or [int]$TargetEntry.expectedHostPort -le 0) {
+        return @{ Ok = $false; Reason = "Policy target entry missing mandatory positive 'expectedHostPort'." }
+    }
+    return @{ Ok = $true }
+}
+
 function Test-DockerContextLocal {
     param(
         [Parameter(Mandatory = $true)][string]$ContextName,
         [Parameter(Mandatory = $true)][string]$DockerEndpoint,
-        [string]$ApprovedContextName = ""
+        [Parameter(Mandatory = $true)][string]$ApprovedContextName,
+        [string]$DockerHostEnv = $env:DOCKER_HOST,
+        [string]$DockerContextEnv = $env:DOCKER_CONTEXT
     )
+    if (-not [string]::IsNullOrWhiteSpace($DockerHostEnv)) {
+        return @{ Ok = $false; Reason = "DOCKER_HOST environment override is forbidden ('$DockerHostEnv')." }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($DockerContextEnv) -and -not [string]::Equals($DockerContextEnv.Trim(), $ApprovedContextName.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @{ Ok = $false; Reason = "DOCKER_CONTEXT override '$DockerContextEnv' does not match approved context '$ApprovedContextName'." }
+    }
     if ([string]::IsNullOrWhiteSpace($ContextName) -or [string]::IsNullOrWhiteSpace($DockerEndpoint)) {
         return @{ Ok = $false; Reason = "Docker context name or endpoint is empty." }
     }
-    if (-not [string]::IsNullOrWhiteSpace($ApprovedContextName) -and -not [string]::Equals($ContextName.Trim(), $ApprovedContextName.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
+    if (-not [string]::Equals($ContextName.Trim(), $ApprovedContextName.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
         return @{ Ok = $false; Reason = "Active Docker context '$ContextName' does not match approved context '$ApprovedContextName'." }
     }
     $ep = $DockerEndpoint.Trim().ToLowerInvariant()
@@ -640,18 +878,27 @@ function Test-DockerContainerIdentity {
     param(
         [Parameter(Mandatory = $true)]$InspectObj,
         [Parameter(Mandatory = $true)][string]$ExpectedSqlMachineName,
-        [AllowEmptyCollection()][string[]]$ApprovedImageDigests = @(),
-        $ImageInspectObj = $null,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$ApprovedImageDigests,
+        [Parameter(Mandatory = $true)]$ImageInspectObj,
         [int]$ExpectedHostPort = 0,
-        [string]$ExpectedArchitecture = ""
+        [string]$ExpectedArchitecture = "",
+        [string]$ExpectedOs = "linux",
+        [string]$ExpectedContainerId = ""
     )
     if ($null -eq $InspectObj) { return @{ Ok = $false; Reason = "Docker inspect result is null." } }
+    if ($null -eq $ImageInspectObj) { return @{ Ok = $false; Reason = "Docker image inspect result is null." } }
+    if ($null -eq $ApprovedImageDigests -or $ApprovedImageDigests.Count -eq 0) {
+        return @{ Ok = $false; Reason = "ApprovedImageDigests list is empty; immutable digest verification is mandatory." }
+    }
     if (-not $InspectObj.State -or $InspectObj.State.Running -ne $true) {
         return @{ Ok = $false; Reason = "Docker container is not running." }
     }
     $id = ([string]$InspectObj.Id).Trim()
     if ($id -notmatch '^[0-9a-fA-F]{64}$') {
         return @{ Ok = $false; Reason = "Docker container ID is missing or not immutable 64-hex ID." }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedContainerId) -and -not [string]::Equals($id, $ExpectedContainerId.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @{ Ok = $false; Reason = "Container ID changed during run (expected '$ExpectedContainerId', observed '$id')." }
     }
     $img = ([string]$InspectObj.Config.Image).Trim()
     if ($img -notmatch '^mcr\.microsoft\.com/mssql/server(:|@|$)') {
@@ -662,40 +909,46 @@ function Test-DockerContainerIdentity {
         return @{ Ok = $false; Reason = "Container hostname '$cHost' does not match SQL Server MachineName '$ExpectedSqlMachineName'." }
     }
 
-    $matchedDigest = ""
     $repoDigests = @()
-    if ($null -ne $ImageInspectObj -and $ImageInspectObj.PSObject.Properties.Name -contains "RepoDigests" -and $null -ne $ImageInspectObj.RepoDigests) {
+    if ($ImageInspectObj.PSObject.Properties.Name -contains "RepoDigests" -and $null -ne $ImageInspectObj.RepoDigests) {
         $repoDigests = @($ImageInspectObj.RepoDigests)
-    } elseif ($InspectObj.PSObject.Properties.Name -contains "RepoDigests" -and $null -ne $InspectObj.RepoDigests) {
-        $repoDigests = @($InspectObj.RepoDigests)
     }
-
-    if ($ApprovedImageDigests.Count -gt 0) {
-        if ($repoDigests.Count -eq 0) {
-            return @{ Ok = $false; Reason = "Image RepoDigests metadata is missing; immutable digest cannot be verified." }
-        }
-        $normApproved = @($ApprovedImageDigests | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() })
-        foreach ($rd in $repoDigests) {
-            $rdNorm = ([string]$rd).Trim().ToLowerInvariant()
-            if ($rdNorm -notmatch '^mcr\.microsoft\.com/mssql/server@(sha256:[0-9a-f]{64})$') { continue }
-            $dig = $Matches[1]
-            if (($normApproved -contains $rdNorm) -or ($normApproved -contains $dig)) {
-                $matchedDigest = $rdNorm
-                break
-            }
-        }
-        if ([string]::IsNullOrWhiteSpace($matchedDigest)) {
-            return @{ Ok = $false; Reason = "Image RepoDigests do not match any approved immutable digest for mcr.microsoft.com/mssql/server." }
+    if ($repoDigests.Count -eq 0) {
+        return @{ Ok = $false; Reason = "Image RepoDigests metadata is missing; immutable digest cannot be verified." }
+    }
+    $matchedDigest = ""
+    $normApproved = @($ApprovedImageDigests | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() })
+    foreach ($rd in $repoDigests) {
+        $rdNorm = ([string]$rd).Trim().ToLowerInvariant()
+        if ($rdNorm -notmatch '^mcr\.microsoft\.com/mssql/server@(sha256:[0-9a-f]{64})$') { continue }
+        $dig = $Matches[1]
+        if (($normApproved -contains $rdNorm) -or ($normApproved -contains $dig)) {
+            $matchedDigest = $rdNorm
+            break
         }
     }
+    if ([string]::IsNullOrWhiteSpace($matchedDigest)) {
+        return @{ Ok = $false; Reason = "Image RepoDigests do not match any approved immutable digest for mcr.microsoft.com/mssql/server." }
+    }
 
-    if (-not [string]::IsNullOrWhiteSpace($ExpectedArchitecture) -and $null -ne $ImageInspectObj -and $ImageInspectObj.PSObject.Properties.Name -contains "Architecture") {
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedArchitecture)) {
+        if (-not ($ImageInspectObj.PSObject.Properties.Name -contains "Architecture")) {
+            return @{ Ok = $false; Reason = "Image inspect missing Architecture field." }
+        }
         $obsArch = ([string]$ImageInspectObj.Architecture).Trim()
         if (-not [string]::Equals($obsArch, $ExpectedArchitecture.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
             return @{ Ok = $false; Reason = "Image architecture '$obsArch' does not match expected '$ExpectedArchitecture'." }
         }
     }
-
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedOs)) {
+        if (-not ($ImageInspectObj.PSObject.Properties.Name -contains "Os")) {
+            return @{ Ok = $false; Reason = "Image inspect missing Os field." }
+        }
+        $obsOs = ([string]$ImageInspectObj.Os).Trim()
+        if (-not [string]::Equals($obsOs, $ExpectedOs.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
+            return @{ Ok = $false; Reason = "Image OS '$obsOs' does not match expected '$ExpectedOs'." }
+        }
+    }
     if ($ExpectedHostPort -gt 0) {
         $portsProp = $null
         if ($InspectObj.PSObject.Properties.Name -contains "NetworkSettings" -and $null -ne $InspectObj.NetworkSettings -and $InspectObj.NetworkSettings.PSObject.Properties.Name -contains "Ports") {
@@ -709,7 +962,6 @@ function Test-DockerContainerIdentity {
             return @{ Ok = $false; Reason = "Container port 1433/tcp is not bound to expected host port $ExpectedHostPort." }
         }
     }
-
     return @{ Ok = $true; ContainerId = $id; Image = $img; Hostname = $cHost; MatchedRepoDigest = $matchedDigest }
 }
 
@@ -723,32 +975,40 @@ function Test-SqlServer2022Version {
     return @{ Ok = $true; MajorVersion = 16; ProductVersion = $ProductVersion.Trim() }
 }
 
-# --- F-16: Evidence Journal & Atomic Non-Overwriting Publication ---
+# --- F-16: Durable Sequenced Journal, Integrity Validator & Immutable Completion Receipt ---
 function Write-JournalEvent {
     param(
         [Parameter(Mandatory = $true)][string]$JournalPath,
         [Parameter(Mandatory = $true)][string]$RunId,
+        [Parameter(Mandatory = $true)][int]$SequenceNumber,
+        [string]$ScenarioId = "",
+        [string]$EventType = "STATE_TRANSITION",
         [Parameter(Mandatory = $true)][string]$ResourceType,
         [Parameter(Mandatory = $true)][string]$ResourceId,
         [Parameter(Mandatory = $true)][string]$PreviousState,
         [Parameter(Mandatory = $true)][string]$NewState,
         [Parameter(Mandatory = $true)][string]$Operation,
         [Parameter(Mandatory = $true)][string]$Result,
+        [string]$EvidenceRef = "",
         [hashtable]$Details = @{}
     )
     $parent = Split-Path -Parent $JournalPath
     if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     $evt = [ordered]@{
-        runId         = $RunId
-        eventId       = [Guid]::NewGuid().ToString("N")
-        timestampUtc  = [DateTimeOffset]::UtcNow.ToString("o")
-        resourceType  = $ResourceType
-        resourceId    = $ResourceId
-        previousState = $PreviousState
-        newState      = $NewState
-        operation     = $Operation
-        result        = $Result
-        details       = $Details
+        eventId        = [Guid]::NewGuid().ToString("N")
+        runId          = $RunId
+        sequenceNumber = $SequenceNumber
+        timestampUtc   = [DateTimeOffset]::UtcNow.ToString("o")
+        scenarioId     = $ScenarioId
+        eventType      = $EventType
+        resourceType   = $ResourceType
+        resourceId     = $ResourceId
+        previousState  = $PreviousState
+        newState       = $NewState
+        operation      = $Operation
+        result         = $Result
+        evidenceRef    = $EvidenceRef
+        details        = $Details
     }
     $line = ($evt | ConvertTo-Json -Compress -Depth 8) + [Environment]::NewLine
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($line)
@@ -760,6 +1020,42 @@ function Write-JournalEvent {
         $fs.Dispose()
     }
     return $evt
+}
+
+function Test-JournalIntegrity {
+    param(
+        [Parameter(Mandatory = $true)][string]$JournalPath,
+        [Parameter(Mandatory = $true)][string]$ExpectedRunId
+    )
+    if (-not (Test-Path -LiteralPath $JournalPath -PathType Leaf)) {
+        return @{ Ok = $false; Reason = "Journal file '$JournalPath' does not exist." }
+    }
+    $lines = @(Get-Content -LiteralPath $JournalPath -Encoding UTF8)
+    if ($lines.Count -eq 0) {
+        return @{ Ok = $false; Reason = "Journal file '$JournalPath' is empty." }
+    }
+    $seenIds = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
+    $expectedSeq = 1
+    $lineNo = 0
+    foreach ($line in $lines) {
+        $lineNo++
+        if ([string]::IsNullOrWhiteSpace($line)) {
+            return @{ Ok = $false; Reason = "Blank or truncated line at journal line $lineNo." }
+        }
+        try { $obj = $line | ConvertFrom-Json }
+        catch { return @{ Ok = $false; Reason = "Invalid JSON at journal line $lineNo." } }
+        if ([string]$obj.runId -ne $ExpectedRunId) {
+            return @{ Ok = $false; Reason = "Mismatched runId '$($obj.runId)' at journal line $lineNo." }
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$obj.eventId) -or -not $seenIds.Add([string]$obj.eventId)) {
+            return @{ Ok = $false; Reason = "Missing or duplicate eventId at journal line $lineNo." }
+        }
+        if ([int]$obj.sequenceNumber -ne $expectedSeq) {
+            return @{ Ok = $false; Reason = "Out-of-order or missing sequenceNumber at journal line $lineNo (expected $expectedSeq, got $($obj.sequenceNumber))." }
+        }
+        $expectedSeq++
+    }
+    return @{ Ok = $true; EventCount = $lines.Count }
 }
 
 function Publish-EvidenceAtomicNoOverwrite {
@@ -789,7 +1085,7 @@ function Publish-EvidenceAtomicNoOverwrite {
         } catch {
             return @{ Ok = $false; TempPath = $tmp; Reason = "Existing evidence file is unreadable/invalid; refusing to overwrite." }
         }
-        # Only same-run atomic replacement is permitted; temp file preserved on failure.
+        # NOTE: Two-step replace is NOT crash-atomic on Windows; use immutable versioned paths for final receipts.
         $backup = "$DestinationPath.prev.$RunId"
         if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force -ErrorAction Stop }
         [System.IO.File]::Move($DestinationPath, $backup)
@@ -800,11 +1096,49 @@ function Publish-EvidenceAtomicNoOverwrite {
             if (-not (Test-Path -LiteralPath $DestinationPath) -and (Test-Path -LiteralPath $backup)) {
                 [System.IO.File]::Move($backup, $DestinationPath)
             }
-            return @{ Ok = $false; TempPath = $tmp; Reason = "Atomic same-run replacement failed: $($_.Exception.Message)" }
+            return @{ Ok = $false; TempPath = $tmp; Reason = "Same-run replacement failed: $($_.Exception.Message)" }
         }
-        return @{ Ok = $true; Path = $DestinationPath; ReplacedSameRun = $true }
+        $rbHash = Get-FileSha256Hex -FilePath $DestinationPath
+        return @{ Ok = $true; Path = $DestinationPath; Sha256 = $rbHash.Sha256; ReplacedSameRun = $true }
     }
 
     [System.IO.File]::Move($tmp, $DestinationPath)
-    return @{ Ok = $true; Path = $DestinationPath; ReplacedSameRun = $false }
+    $readBack = Get-Content -LiteralPath $DestinationPath -Raw -Encoding UTF8
+    [void]($readBack | ConvertFrom-Json)
+    $rbHash = Get-FileSha256Hex -FilePath $DestinationPath
+    return @{ Ok = $true; Path = $DestinationPath; Sha256 = $rbHash.Sha256; ReplacedSameRun = $false }
+}
+
+function Publish-CompletionReceipt {
+    param(
+        [Parameter(Mandatory = $true)][string]$ReceiptPath,
+        [Parameter(Mandatory = $true)][string]$RunId,
+        [Parameter(Mandatory = $true)][string]$CandidateManifestPath,
+        [Parameter(Mandatory = $true)][string]$JournalPath,
+        [Parameter(Mandatory = $true)][string]$FinalStatus
+    )
+    $mHash = Get-FileSha256Hex -FilePath $CandidateManifestPath
+    if (-not $mHash.Ok) { return @{ Ok = $false; Reason = "Candidate manifest missing or unreadable: $($mHash.Reason)" } }
+    $jHash = Get-FileSha256Hex -FilePath $JournalPath
+    if (-not $jHash.Ok) { return @{ Ok = $false; Reason = "Journal missing or unreadable: $($jHash.Reason)" } }
+
+    $receipt = [ordered]@{
+        schemaVersion          = "1.0"
+        runId                  = $RunId
+        publishedUtc           = [DateTimeOffset]::UtcNow.ToString("o")
+        finalStatus            = $FinalStatus
+        candidateManifestPath  = $CandidateManifestPath
+        candidateManifestSha256 = $mHash.Sha256
+        journalPath            = $JournalPath
+        journalSha256          = $jHash.Sha256
+    }
+    $pub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $ReceiptPath -EvidenceObject $receipt -RunId $RunId
+    if (-not $pub.Ok) { return $pub }
+
+    # Read back and verify exact hashes match
+    $rb = Get-Content -LiteralPath $ReceiptPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([string]$rb.runId -ne $RunId -or [string]$rb.candidateManifestSha256 -ne $mHash.Sha256 -or [string]$rb.journalSha256 -ne $jHash.Sha256) {
+        return @{ Ok = $false; Reason = "Completion receipt read-back hash/RunId verification failed." }
+    }
+    return @{ Ok = $true; Path = $ReceiptPath; Sha256 = $pub.Sha256; Receipt = $rb }
 }

@@ -1,8 +1,8 @@
 {
   "policyId": "retailflow-disposable-integration-policy",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "ownerApproved": false,
-  "note": "Template for M0.3 disposable SQL Server 2022 integration container ONLY. Copy outside repo, set exact observed ServerName/MachineName/InstanceName, pin approvedImageDigests from actual image inspect, set ownerApproved=true, and pin SHA-256 in RETAILFLOW_TRUSTED_POLICY_SHA256.",
+  "note": "Template for M0.3 disposable SQL Server 2022 integration container ONLY. Copy outside repo, populate all mandatory fields from verified inspection, set ownerApproved=true, and pin SHA-256 in RETAILFLOW_TRUSTED_POLICY_SHA256.",
   "approvedTargets": [
     {
       "serverName": "REPLACE_WITH_CONTAINER_HOSTNAME",
@@ -11,14 +11,21 @@
       "environment": "DisposableIntegration",
       "allowedPurpose": "M0.3-Disposable-Integration",
       "allowedDestinationDbPrefix": "RF_Int_",
+      "expectedSqlMajorVersion": 16,
+      "expectedTlsMode": "StrictOrMandatoryNoTrustOverride",
       "approvedDockerContext": "desktop-linux",
       "approvedImageRepository": "mcr.microsoft.com/mssql/server",
       "approvedImageDigests": [
         "sha256:REPLACE_WITH_VERIFIED_64_HEX_IMAGE_DIGEST"
       ],
+      "expectedOs": "linux",
       "expectedArchitecture": "amd64",
       "expectedHostPort": 14330,
-      "approvedEncryptionCertName": "REPLACE_WITH_DISPOSABLE_TEST_CERT_NAME"
+      "expectedContainerId": "REPLACE_WITH_64_HEX_CONTAINER_ID_OR_LEAVE_FOR_FIRST_BIND",
+      "approvedEncryptionCertName": "REPLACE_WITH_DISPOSABLE_TEST_CERT_NAME",
+      "expectedEncryptionAlgorithm": "AES_256",
+      "expectedEncryptorType": "CERTIFICATE",
+      "expectedCertificateThumbprint": "REPLACE_WITH_40_HEX_THUMBPRINT"
     }
   ]
 }
