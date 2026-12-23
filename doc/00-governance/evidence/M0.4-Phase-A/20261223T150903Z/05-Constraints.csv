@@ -1,0 +1,155 @@
+﻿"SchemaName","TableName","ConstraintCategory","ConstraintType","ConstraintName","Definition","IsDisabled","IsNotTrusted","ColumnName"
+"dbo","__EFMigrationsHistory","KEY","PRIMARY_KEY_CONSTRAINT","PK___EFMigrationsHistory",,"False","False",
+"dbo","AspNetRoleClaims","KEY","PRIMARY_KEY_CONSTRAINT","PK_AspNetRoleClaims",,"False","False",
+"dbo","AspNetRoles","KEY","PRIMARY_KEY_CONSTRAINT","PK_AspNetRoles",,"False","False",
+"dbo","AspNetUserClaims","KEY","PRIMARY_KEY_CONSTRAINT","PK_AspNetUserClaims",,"False","False",
+"dbo","AspNetUserLogins","KEY","PRIMARY_KEY_CONSTRAINT","PK_AspNetUserLogins",,"False","False",
+"dbo","AspNetUserRoles","KEY","PRIMARY_KEY_CONSTRAINT","PK_AspNetUserRoles",,"False","False",
+"dbo","AspNetUsers","DEFAULT","DEFAULT_CONSTRAINT","DF__AspNetUse__Acces__2B0A656D","((0))","False","False","AccessFailedCount"
+"dbo","AspNetUsers","DEFAULT","DEFAULT_CONSTRAINT","DF__AspNetUse__Email__2739D489","(CONVERT([bit],(0)))","False","False","EmailConfirmed"
+"dbo","AspNetUsers","DEFAULT","DEFAULT_CONSTRAINT","DF__AspNetUse__Locko__2A164134","(CONVERT([bit],(1)))","False","False","LockoutEnabled"
+"dbo","AspNetUsers","DEFAULT","DEFAULT_CONSTRAINT","DF__AspNetUse__MfaEn__3D2915A8","((0))","False","False","MfaEnrollmentStatus"
+"dbo","AspNetUsers","DEFAULT","DEFAULT_CONSTRAINT","DF__AspNetUse__MfaFa__3E1D39E1","((0))","False","False","MfaFailedAttempts"
+"dbo","AspNetUsers","DEFAULT","DEFAULT_CONSTRAINT","DF__AspNetUse__Phone__282DF8C2","(CONVERT([bit],(0)))","False","False","PhoneNumberConfirmed"
+"dbo","AspNetUsers","DEFAULT","DEFAULT_CONSTRAINT","DF__AspNetUse__TwoFa__29221CFB","(CONVERT([bit],(0)))","False","False","TwoFactorEnabled"
+"dbo","AspNetUsers","KEY","PRIMARY_KEY_CONSTRAINT","PK_AspNetUsers",,"False","False",
+"dbo","AspNetUserTokens","KEY","PRIMARY_KEY_CONSTRAINT","PK_AspNetUserTokens",,"False","False",
+"dbo","Brands","CHECK","CHECK_CONSTRAINT","CK_Brands_SortOrder_NonNegative","([SortOrder]>=(0))","False","False","SortOrder"
+"dbo","Brands","KEY","UNIQUE_CONSTRAINT","AK_Brands_StoreId_Id",,"False","False",
+"dbo","Brands","KEY","PRIMARY_KEY_CONSTRAINT","PK_Brands",,"False","False",
+"dbo","CartAddOperations","DEFAULT","DEFAULT_CONSTRAINT","DF__CartAddOp__Creat__24B26D99","(CONVERT([datetimeoffset](3),todatetimeoffset(sysutcdatetime(),'+00:00')))","False","False","CreatedAtUtc"
+"dbo","CartAddOperations","KEY","PRIMARY_KEY_CONSTRAINT","PK_CartAddOperations",,"False","False",
+"dbo","CartItems","CHECK","CHECK_CONSTRAINT","CK_CartItems_Quantity_Positive","([Quantity]>(0))","False","False","Quantity"
+"dbo","CartItems","KEY","PRIMARY_KEY_CONSTRAINT","PK_CartItems",,"False","False",
+"dbo","Carts","KEY","UNIQUE_CONSTRAINT","AK_Carts_StoreId_Id",,"False","False",
+"dbo","Carts","KEY","PRIMARY_KEY_CONSTRAINT","PK_Carts",,"False","False",
+"dbo","CashReconciliationSessions","CHECK","CHECK_CONSTRAINT","CK_CashReconciliationSessions_Counted_NonNegative","([CountedRemittedAmount]>=(0))","False","False","CountedRemittedAmount"
+"dbo","CashReconciliationSessions","KEY","UNIQUE_CONSTRAINT","AK_CashReconciliationSessions_StoreId_Id",,"False","False",
+"dbo","CashReconciliationSessions","KEY","PRIMARY_KEY_CONSTRAINT","PK_CashReconciliationSessions",,"False","False",
+"dbo","Categories","CHECK","CHECK_CONSTRAINT","CK_Categories_SortOrder_NonNegative","([SortOrder]>=(0))","False","False","SortOrder"
+"dbo","Categories","KEY","UNIQUE_CONSTRAINT","AK_Categories_StoreId_Id",,"False","False",
+"dbo","Categories","KEY","PRIMARY_KEY_CONSTRAINT","PK_Categories",,"False","False",
+"dbo","CheckoutRequests","CHECK","CHECK_CONSTRAINT","CK_CheckoutRequests_Status","([Status]=(3) OR [Status]=(2) OR [Status]=(1))","False","False","Status"
+"dbo","CheckoutRequests","DEFAULT","DEFAULT_CONSTRAINT","DF__CheckoutR__Claim__245D67DE","('00000000-0000-0000-0000-000000000000')","False","False","ClaimToken"
+"dbo","CheckoutRequests","DEFAULT","DEFAULT_CONSTRAINT","DF__CheckoutR__LastA__25518C17","('0001-01-01T00:00:00.000+00:00')","False","False","LastAttemptAtUtc"
+"dbo","CheckoutRequests","DEFAULT","DEFAULT_CONSTRAINT","DF__CheckoutR__Lease__2645B050","('0001-01-01T00:00:00.000+00:00')","False","False","LeaseExpiresAtUtc"
+"dbo","CheckoutRequests","KEY","PRIMARY_KEY_CONSTRAINT","PK_CheckoutRequests",,"False","False",
+"dbo","CodCollectionLedgerEntries","KEY","UNIQUE_CONSTRAINT","AK_CodCollectionLedger_StoreId_Id",,"False","False",
+"dbo","CodCollectionLedgerEntries","KEY","PRIMARY_KEY_CONSTRAINT","PK_CodCollectionLedgerEntries",,"False","False",
+"dbo","Currencies","CHECK","CHECK_CONSTRAINT","CK_Currencies_Code_Format","(len([Code])=(3) AND NOT ([Code]) collate Latin1_General_BIN2 like '%[^A-Z]%')","False","False","Code"
+"dbo","Currencies","CHECK","CHECK_CONSTRAINT","CK_Currencies_MinorUnit_Range","([MinorUnit]>=(0) AND [MinorUnit]<=(4))","False","False","MinorUnit"
+"dbo","Currencies","CHECK","CHECK_CONSTRAINT","CK_Currencies_NumericCode_Format","(len([NumericCode])=(3) AND NOT [NumericCode] like '%[^0-9]%')","False","False","NumericCode"
+"dbo","Currencies","KEY","PRIMARY_KEY_CONSTRAINT","PK_Currencies",,"False","False",
+"dbo","CustomerReturnItems","CHECK","CHECK_CONSTRAINT","CK_CustomerReturnItems_Disposition","([Disposition]=(4) OR [Disposition]=(3) OR [Disposition]=(2) OR [Disposition]=(1) OR [Disposition]=(0))","False","False","Disposition"
+"dbo","CustomerReturnItems","CHECK","CHECK_CONSTRAINT","CK_CustomerReturnItems_Quantity_Positive","([Quantity]>=(1))","False","False","Quantity"
+"dbo","CustomerReturnItems","CHECK","CHECK_CONSTRAINT","CK_CustomerReturnItems_UnitPrice_NonNegative","([UnitPrice]>=(0))","False","False","UnitPrice"
+"dbo","CustomerReturnItems","KEY","PRIMARY_KEY_CONSTRAINT","PK_CustomerReturnItems",,"False","False",
+"dbo","CustomerReturns","CHECK","CHECK_CONSTRAINT","CK_CustomerReturns_EligibleRefundAmount_NonNegative","([EligibleRefundAmount]>=(0))","False","False","EligibleRefundAmount"
+"dbo","CustomerReturns","CHECK","CHECK_CONSTRAINT","CK_CustomerReturns_RefundStatus","([RefundStatus]=(6) OR [RefundStatus]=(5) OR [RefundStatus]=(4) OR [RefundStatus]=(3) OR [RefundStatus]=(2) OR [RefundStatus]=(1))","False","False","RefundStatus"
+"dbo","CustomerReturns","CHECK","CHECK_CONSTRAINT","CK_CustomerReturns_Status","([Status]=(6) OR [Status]=(5) OR [Status]=(4) OR [Status]=(3) OR [Status]=(2) OR [Status]=(1))","False","False","Status"
+"dbo","CustomerReturns","KEY","UNIQUE_CONSTRAINT","AK_CustomerReturns_StoreId_Id",,"False","False",
+"dbo","CustomerReturns","KEY","PRIMARY_KEY_CONSTRAINT","PK_CustomerReturns",,"False","False",
+"dbo","CustomerSavedProducts","KEY","PRIMARY_KEY_CONSTRAINT","PK_CustomerSavedProducts",,"False","False",
+"dbo","DataProtectionKeys","KEY","PRIMARY_KEY_CONSTRAINT","PK_DataProtectionKeys",,"False","False",
+"dbo","DeliveryZones","CHECK","CHECK_CONSTRAINT","CK_DeliveryZones_FlatFee_NonNegative","([FlatFee]>=(0))","False","False","FlatFee"
+"dbo","DeliveryZones","KEY","UNIQUE_CONSTRAINT","AK_DeliveryZones_StoreId_Id",,"False","False",
+"dbo","DeliveryZones","KEY","PRIMARY_KEY_CONSTRAINT","PK_DeliveryZones",,"False","False",
+"dbo","EmailCooldownReservations","CHECK","CHECK_CONSTRAINT","CK_EmailCooldownReservations_Purpose","([Purpose]=(2) OR [Purpose]=(1))","False","False","Purpose"
+"dbo","EmailCooldownReservations","CHECK","CHECK_CONSTRAINT","CK_EmailCooldownReservations_Scope","([Scope]=(2) OR [Scope]=(1))","False","False","Scope"
+"dbo","EmailCooldownReservations","KEY","PRIMARY_KEY_CONSTRAINT","PK_EmailCooldownReservations",,"False","False",
+"dbo","EmailOutboxMessages","CHECK","CHECK_CONSTRAINT","CK_EmailOutboxMessages_AttemptCount","([AttemptCount]>=(0))","False","False","AttemptCount"
+"dbo","EmailOutboxMessages","CHECK","CHECK_CONSTRAINT","CK_EmailOutboxMessages_Purpose","([Purpose]=(3) OR [Purpose]=(2) OR [Purpose]=(1))","False","False","Purpose"
+"dbo","EmailOutboxMessages","CHECK","CHECK_CONSTRAINT","CK_EmailOutboxMessages_Status","([Status]=(5) OR [Status]=(4) OR [Status]=(3) OR [Status]=(2) OR [Status]=(1))","False","False","Status"
+"dbo","EmailOutboxMessages","CHECK","CHECK_CONSTRAINT","CK_EmailOutboxMessages_TerminalAtUtc","(([Status]=(2) OR [Status]=(1)) AND [TerminalAtUtc] IS NULL OR ([Status]=(5) OR [Status]=(4) OR [Status]=(3)) AND [TerminalAtUtc] IS NOT NULL)","False","False",
+"dbo","EmailOutboxMessages","KEY","PRIMARY_KEY_CONSTRAINT","PK_EmailOutboxMessages",,"False","False",
+"dbo","EmailSuppressions","KEY","PRIMARY_KEY_CONSTRAINT","PK_EmailSuppressions",,"False","False",
+"dbo","FulfillmentAttemptItems","CHECK","CHECK_CONSTRAINT","CK_FulfillmentAttemptItems_Quantity_Positive","([Quantity]>(0))","False","False","Quantity"
+"dbo","FulfillmentAttemptItems","CHECK","CHECK_CONSTRAINT","CK_FulfillmentAttemptItems_ReturnDisposition","([ReturnDisposition]=(4) OR [ReturnDisposition]=(3) OR [ReturnDisposition]=(2) OR [ReturnDisposition]=(1) OR [ReturnDisposition]=(0))","False","False","ReturnDisposition"
+"dbo","FulfillmentAttemptItems","CHECK","CHECK_CONSTRAINT","CK_FulfillmentAttemptItems_ReturnedAtUtc_Semantics","(([ReturnDisposition]=(3) OR [ReturnDisposition]=(2)) AND [ReturnedAtUtc] IS NOT NULL OR ([ReturnDisposition]=(4) OR [ReturnDisposition]=(1) OR [ReturnDisposition]=(0)) AND [ReturnedAtUtc] IS NULL)","False","False",
+"dbo","FulfillmentAttemptItems","KEY","UNIQUE_CONSTRAINT","AK_FulfillmentAttemptItems_StoreId_Id",,"False","False",
+"dbo","FulfillmentAttemptItems","KEY","PRIMARY_KEY_CONSTRAINT","PK_FulfillmentAttemptItems",,"False","False",
+"dbo","FulfillmentAttempts","CHECK","CHECK_CONSTRAINT","CK_FulfillmentAttempts_AttemptNumber","([AttemptNumber] IS NULL OR [AttemptNumber]>=(1) AND [AttemptNumber]<=(3))","False","False","AttemptNumber"
+"dbo","FulfillmentAttempts","CHECK","CHECK_CONSTRAINT","CK_FulfillmentAttempts_FailureCategory","([FailureCategory] IS NULL OR ([FailureCategory]=(3) OR [FailureCategory]=(2) OR [FailureCategory]=(1)))","False","False","FailureCategory"
+"dbo","FulfillmentAttempts","CHECK","CHECK_CONSTRAINT","CK_FulfillmentAttempts_IsActive_Status","([IsActive]=(1) AND ([Status]=(2) OR [Status]=(1)) OR [IsActive]=(0) AND ([Status]=(6) OR [Status]=(5) OR [Status]=(4) OR [Status]=(3)))","False","False",
+"dbo","FulfillmentAttempts","CHECK","CHECK_CONSTRAINT","CK_FulfillmentAttempts_Status","([Status]=(6) OR [Status]=(5) OR [Status]=(4) OR [Status]=(3) OR [Status]=(2) OR [Status]=(1))","False","False","Status"
+"dbo","FulfillmentAttempts","KEY","UNIQUE_CONSTRAINT","AK_FulfillmentAttempts_StoreId_OrderId_Id",,"False","False",
+"dbo","FulfillmentAttempts","KEY","PRIMARY_KEY_CONSTRAINT","PK_FulfillmentAttempts",,"False","False",
+"dbo","InventoryAdjustments","CHECK","CHECK_CONSTRAINT","CK_InventoryAdjustments_Deltas_ByOperationType","(([OperationType]=(6) OR [OperationType]=(2) OR [OperationType]=(1)) AND [OnHandDelta]<(0) AND [ReservedDelta]=[OnHandDelta] OR ([OperationType]=(4) OR [OperationType]=(3)) AND [OnHandDelta]>(0) AND [ReservedDelta]=(0) OR [OperationType]=(5) AND [OnHandDelta]<(0) AND [ReservedDelta]=(0))","False","False",
+"dbo","InventoryAdjustments","CHECK","CHECK_CONSTRAINT","CK_InventoryAdjustments_OperationType","([OperationType]=(6) OR [OperationType]=(5) OR [OperationType]=(4) OR [OperationType]=(3) OR [OperationType]=(2) OR [OperationType]=(1))","False","False","OperationType"
+"dbo","InventoryAdjustments","CHECK","CHECK_CONSTRAINT","CK_InventoryAdjustments_OrderReference_ByOperationType","(([OperationType]=(6) OR [OperationType]=(2) OR [OperationType]=(1)) AND [OrderId] IS NOT NULL AND [OrderItemId] IS NOT NULL OR ([OperationType]=(5) OR [OperationType]=(4) OR [OperationType]=(3)) AND [OrderId] IS NULL AND [OrderItemId] IS NULL)","False","False",
+"dbo","InventoryAdjustments","KEY","UNIQUE_CONSTRAINT","AK_InventoryAdjustments_StoreId_Id",,"False","False",
+"dbo","InventoryAdjustments","KEY","PRIMARY_KEY_CONSTRAINT","PK_InventoryAdjustments",,"False","False",
+"dbo","InventoryItems","CHECK","CHECK_CONSTRAINT","CK_InventoryItems_OnHand_NonNegative","([OnHand]>=(0))","False","False","OnHand"
+"dbo","InventoryItems","CHECK","CHECK_CONSTRAINT","CK_InventoryItems_Reserved_NonNegative","([Reserved]>=(0))","False","False","Reserved"
+"dbo","InventoryItems","CHECK","CHECK_CONSTRAINT","CK_InventoryItems_Reserved_NotExceed_OnHand","([Reserved]<=[OnHand])","False","False",
+"dbo","InventoryItems","KEY","PRIMARY_KEY_CONSTRAINT","PK_InventoryItems",,"False","False",
+"dbo","MerchantInvitations","CHECK","CHECK_CONSTRAINT","CK_MerchantInvitations_Role","([Role]=(2))","False","False","Role"
+"dbo","MerchantInvitations","CHECK","CHECK_CONSTRAINT","CK_MerchantInvitations_Status","([Status]=(4) OR [Status]=(3) OR [Status]=(2) OR [Status]=(1))","False","False","Status"
+"dbo","MerchantInvitations","CHECK","CHECK_CONSTRAINT","CK_MerchantInvitations_TokenHash_Len","(datalength([TokenHash])=(32))","False","False","TokenHash"
+"dbo","MerchantInvitations","KEY","PRIMARY_KEY_CONSTRAINT","PK_MerchantInvitations",,"False","False",
+"dbo","MerchantNotificationOutboxMessages","CHECK","CHECK_CONSTRAINT","CK_MerchantNotificationOutboxMessages_AttemptCount_NonNegative","([AttemptCount]>=(0))","False","False","AttemptCount"
+"dbo","MerchantNotificationOutboxMessages","CHECK","CHECK_CONSTRAINT","CK_MerchantNotificationOutboxMessages_PayloadVersion_Positive","([PayloadVersion]>=(1))","False","False","PayloadVersion"
+"dbo","MerchantNotificationOutboxMessages","KEY","PRIMARY_KEY_CONSTRAINT","PK_MerchantNotificationOutboxMessages",,"False","False",
+"dbo","MerchantNotifications","KEY","PRIMARY_KEY_CONSTRAINT","PK_MerchantNotifications",,"False","False",
+"dbo","MerchantSavedOrderViews","CHECK","CHECK_CONSTRAINT","CK_MerchantSavedOrderViews_DefinitionVersion_Positive","([DefinitionVersion]>=(1))","False","False","DefinitionVersion"
+"dbo","MerchantSavedOrderViews","CHECK","CHECK_CONSTRAINT","CK_MerchantSavedOrderViews_Name_NotEmpty","(len(ltrim(rtrim([Name])))>(0))","False","False","Name"
+"dbo","MerchantSavedOrderViews","KEY","PRIMARY_KEY_CONSTRAINT","PK_MerchantSavedOrderViews",,"False","False",
+"dbo","MfaChallenges","KEY","PRIMARY_KEY_CONSTRAINT","PK_MfaChallenges",,"False","False",
+"dbo","OrderItems","CHECK","CHECK_CONSTRAINT","CK_OrderItems_InventoryReservationStatus","([InventoryReservationStatus]=(5) OR [InventoryReservationStatus]=(4) OR [InventoryReservationStatus]=(3) OR [InventoryReservationStatus]=(2) OR [InventoryReservationStatus]=(1))","False","False","InventoryReservationStatus"
+"dbo","OrderItems","CHECK","CHECK_CONSTRAINT","CK_OrderItems_Prices_NonNegative","([UnitPrice]>=(0) AND [LineTotal]>=(0))","False","False",
+"dbo","OrderItems","CHECK","CHECK_CONSTRAINT","CK_OrderItems_Quantity_Positive","([Quantity]>(0))","False","False","Quantity"
+"dbo","OrderItems","DEFAULT","DEFAULT_CONSTRAINT","DF__OrderItem__Inven__41EDCAC5","((1))","False","False","InventoryReservationStatus"
+"dbo","OrderItems","KEY","UNIQUE_CONSTRAINT","AK_OrderItems_StoreId_Id",,"False","False",
+"dbo","OrderItems","KEY","UNIQUE_CONSTRAINT","AK_OrderItems_StoreId_OrderId_Id",,"False","False",
+"dbo","OrderItems","KEY","PRIMARY_KEY_CONSTRAINT","PK_OrderItems",,"False","False",
+"dbo","Orders","CHECK","CHECK_CONSTRAINT","CK_Orders_FulfillmentMode","([FulfillmentMode]=(2) OR [FulfillmentMode]=(1))","False","False","FulfillmentMode"
+"dbo","Orders","CHECK","CHECK_CONSTRAINT","CK_Orders_FulfillmentStatus","([FulfillmentStatus]=(8) OR [FulfillmentStatus]=(7) OR [FulfillmentStatus]=(6) OR [FulfillmentStatus]=(5) OR [FulfillmentStatus]=(4) OR [FulfillmentStatus]=(3) OR [FulfillmentStatus]=(2) OR [FulfillmentStatus]=(1))","False","False","FulfillmentStatus"
+"dbo","Orders","CHECK","CHECK_CONSTRAINT","CK_Orders_OrderStatus","([OrderStatus]=(5) OR [OrderStatus]=(4) OR [OrderStatus]=(3) OR [OrderStatus]=(2) OR [OrderStatus]=(1))","False","False","OrderStatus"
+"dbo","Orders","CHECK","CHECK_CONSTRAINT","CK_Orders_PaymentStatus","([PaymentStatus]=(3) OR [PaymentStatus]=(2) OR [PaymentStatus]=(1))","False","False","PaymentStatus"
+"dbo","Orders","CHECK","CHECK_CONSTRAINT","CK_Orders_Totals_NonNegative","([Subtotal]>=(0) AND [DeliveryFee]>=(0) AND [Total]>=(0))","False","False",
+"dbo","Orders","DEFAULT","DEFAULT_CONSTRAINT","DF__Orders__Version__40F9A68C","((0))","False","False","Version"
+"dbo","Orders","KEY","UNIQUE_CONSTRAINT","AK_Orders_StoreId_Id",,"False","False",
+"dbo","Orders","KEY","PRIMARY_KEY_CONSTRAINT","PK_Orders",,"False","False",
+"dbo","OrderStatusHistories","CHECK","CHECK_CONSTRAINT","CK_OrderStatusHistories_FromFulfillmentStatus","([FromFulfillmentStatus] IS NULL OR ([FromFulfillmentStatus]=(8) OR [FromFulfillmentStatus]=(7) OR [FromFulfillmentStatus]=(6) OR [FromFulfillmentStatus]=(5) OR [FromFulfillmentStatus]=(4) OR [FromFulfillmentStatus]=(3) OR [FromFulfillmentStatus]=(2) OR [FromFulfillmentStatus]=(1)))","False","False","FromFulfillmentStatus"
+"dbo","OrderStatusHistories","CHECK","CHECK_CONSTRAINT","CK_OrderStatusHistories_FromOrderStatus","([FromOrderStatus] IS NULL OR ([FromOrderStatus]=(5) OR [FromOrderStatus]=(4) OR [FromOrderStatus]=(3) OR [FromOrderStatus]=(2) OR [FromOrderStatus]=(1)))","False","False","FromOrderStatus"
+"dbo","OrderStatusHistories","CHECK","CHECK_CONSTRAINT","CK_OrderStatusHistories_ToFulfillmentStatus","([ToFulfillmentStatus]=(8) OR [ToFulfillmentStatus]=(7) OR [ToFulfillmentStatus]=(6) OR [ToFulfillmentStatus]=(5) OR [ToFulfillmentStatus]=(4) OR [ToFulfillmentStatus]=(3) OR [ToFulfillmentStatus]=(2) OR [ToFulfillmentStatus]=(1))","False","False","ToFulfillmentStatus"
+"dbo","OrderStatusHistories","CHECK","CHECK_CONSTRAINT","CK_OrderStatusHistories_ToOrderStatus","([ToOrderStatus]=(5) OR [ToOrderStatus]=(4) OR [ToOrderStatus]=(3) OR [ToOrderStatus]=(2) OR [ToOrderStatus]=(1))","False","False","ToOrderStatus"
+"dbo","OrderStatusHistories","KEY","PRIMARY_KEY_CONSTRAINT","PK_OrderStatusHistories",,"False","False",
+"dbo","ProductImages","KEY","PRIMARY_KEY_CONSTRAINT","PK_ProductImages",,"False","False",
+"dbo","ProductOptions","CHECK","CHECK_CONSTRAINT","CK_ProductOptions_SortOrder_NonNegative","([SortOrder]>=(0))","False","False","SortOrder"
+"dbo","ProductOptions","KEY","UNIQUE_CONSTRAINT","AK_ProductOptions_StoreId_ProductId_Id",,"False","False",
+"dbo","ProductOptions","KEY","PRIMARY_KEY_CONSTRAINT","PK_ProductOptions",,"False","False",
+"dbo","Products","CHECK","CHECK_CONSTRAINT","CK_Products_CompareAtPrice_GreaterThanPrice","([CompareAtPrice] IS NULL OR [CompareAtPrice]>[Price])","False","False",
+"dbo","Products","CHECK","CHECK_CONSTRAINT","CK_Products_Price_NonNegative","([Price]>=(0))","False","False","Price"
+"dbo","Products","CHECK","CHECK_CONSTRAINT","CK_Products_Status","([Status]=(3) OR [Status]=(2) OR [Status]=(1))","False","False","Status"
+"dbo","Products","DEFAULT","DEFAULT_CONSTRAINT","DF__Products__HasVar__1F2E9E6D","(CONVERT([bit],(0)))","False","False","HasVariants"
+"dbo","Products","DEFAULT","DEFAULT_CONSTRAINT","DF__Products__IsFeat__65F62111","(CONVERT([bit],(0)))","False","False","IsFeatured"
+"dbo","Products","KEY","UNIQUE_CONSTRAINT","AK_Products_StoreId_Id",,"False","False",
+"dbo","Products","KEY","PRIMARY_KEY_CONSTRAINT","PK_Products",,"False","False",
+"dbo","ProductSkuRegistry","CHECK","CHECK_CONSTRAINT","CK_ProductSkuRegistry_Owner","([ProductId]<>'00000000-0000-0000-0000-000000000000')","False","False","ProductId"
+"dbo","ProductSkuRegistry","KEY","PRIMARY_KEY_CONSTRAINT","PK_ProductSkuRegistry",,"False","False",
+"dbo","ProductSpecifications","CHECK","CHECK_CONSTRAINT","CK_ProductSpecifications_SortOrder_NonNegative","([SortOrder]>=(0))","False","False","SortOrder"
+"dbo","ProductSpecifications","KEY","UNIQUE_CONSTRAINT","AK_ProductSpecifications_StoreId_Id",,"False","False",
+"dbo","ProductSpecifications","KEY","PRIMARY_KEY_CONSTRAINT","PK_ProductSpecifications",,"False","False",
+"dbo","ProductVariantOptionValues","KEY","PRIMARY_KEY_CONSTRAINT","PK_ProductVariantOptionValues",,"False","False",
+"dbo","ProductVariants","CHECK","CHECK_CONSTRAINT","CK_ProductVariants_Price_NonNegative","([Price] IS NULL OR [Price]>=(0))","False","False","Price"
+"dbo","ProductVariants","CHECK","CHECK_CONSTRAINT","CK_ProductVariants_SortOrder_NonNegative","([SortOrder]>=(0))","False","False","SortOrder"
+"dbo","ProductVariants","KEY","UNIQUE_CONSTRAINT","AK_ProductVariants_StoreId_Id",,"False","False",
+"dbo","ProductVariants","KEY","UNIQUE_CONSTRAINT","AK_ProductVariants_StoreId_ProductId_Id",,"False","False",
+"dbo","ProductVariants","KEY","PRIMARY_KEY_CONSTRAINT","PK_ProductVariants",,"False","False",
+"dbo","SessionTickets","DEFAULT","DEFAULT_CONSTRAINT","DF__SessionTi__Absol__3F115E1A","('0001-01-01T00:00:00.000+00:00')","False","False","AbsoluteExpiresAtUtc"
+"dbo","SessionTickets","DEFAULT","DEFAULT_CONSTRAINT","DF__SessionTi__Creat__40058253","('0001-01-01T00:00:00.000+00:00')","False","False","CreatedAtUtc"
+"dbo","SessionTickets","KEY","PRIMARY_KEY_CONSTRAINT","PK_SessionTickets",,"False","False",
+"dbo","StockCountLines","DEFAULT","DEFAULT_CONSTRAINT","DF__StockCoun__HasAc__77DFC722","(CONVERT([bit],(0)))","False","False","HasActiveLease"
+"dbo","StockCountLines","KEY","PRIMARY_KEY_CONSTRAINT","PK_StockCountLines",,"False","False",
+"dbo","StockCountSessions","KEY","UNIQUE_CONSTRAINT","AK_StockCountSessions_StoreId_Id",,"False","False",
+"dbo","StockCountSessions","KEY","PRIMARY_KEY_CONSTRAINT","PK_StockCountSessions",,"False","False",
+"dbo","Stores","CHECK","CHECK_CONSTRAINT","CK_Stores_Status","([Status]=(4) OR [Status]=(3) OR [Status]=(2) OR [Status]=(1))","False","False","Status"
+"dbo","Stores","CHECK","CHECK_CONSTRAINT","CK_Stores_StoreType","([StoreType]=(2) OR [StoreType]=(1))","False","False","StoreType"
+"dbo","Stores","KEY","PRIMARY_KEY_CONSTRAINT","PK_Stores",,"False","False",
+"dbo","StoreSettings","DEFAULT","DEFAULT_CONSTRAINT","DF__StoreSett__LowSt__0C1BC9F9","((5))","False","False","LowStockThreshold"
+"dbo","StoreSettings","DEFAULT","DEFAULT_CONSTRAINT","DF__StoreSett__MinDi__7CD98669","((5))","False","False","MinDiscountBadgePercent"
+"dbo","StoreSettings","DEFAULT","DEFAULT_CONSTRAINT","DF__StoreSett__NewPr__7DCDAAA2","((14))","False","False","NewProductBadgeDays"
+"dbo","StoreSettings","KEY","PRIMARY_KEY_CONSTRAINT","PK_StoreSettings",,"False","False",
+"dbo","sysdiagrams","KEY","PRIMARY_KEY_CONSTRAINT","PK__sysdiagr__C2B05B61DC811716",,"False","False",
+"dbo","sysdiagrams","KEY","UNIQUE_CONSTRAINT","UK_principal_name",,"False","False",

@@ -1,0 +1,2 @@
+﻿"DatabaseId","DatabaseName","StateDesc","UserAccessDesc","IsReadOnly","CompatibilityLevel","CollationName","RecoveryModelDesc","PageVerifyOptionDesc","IsAutoCloseOn","IsAutoShrinkOn","IsAutoCreateStatsOn","IsAutoUpdateStatsOn","IsEncrypted","SnapshotIsolationStateDesc","IsReadCommittedSnapshotOn","CreateDate"
+"12","RetailFlowProduct","ONLINE","MULTI_USER","False","170","SQL_Latin1_General_CP1_CI_AS","FULL","CHECKSUM","False","False","True","True","False","OFF","True","2026-11-28T10:59:24.0100000"

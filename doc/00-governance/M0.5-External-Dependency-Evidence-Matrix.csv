@@ -1,0 +1,8 @@
+"DependencyId","Title","CurrentStatus","EvidenceRequired","Owner","BlockingScope"
+"A1","Backup B Original OS SHA-256","NOT_RECEIVED","Elevated SHA-256, size, UTC timestamp, identity, original-file confirmation","Owner/DBA","M0.5 Restore Drill"
+"A2","Backup Strategy & Log Chain","NOT_RECEIVED","Full/Diff/Log schedules, retention, monitoring, resolve log_backup_time vs msdb L=0","Owner/DBA","M0.5 / M0.6"
+"A3","Data Protection Cert Escrow","NOT_RECEIVED","Primary + PreviousCertificates identities, private-key escrow, app access, ApplicationName=RetailFlow","Owner/Security","M0.5 Restore Drill"
+"A4","Off-site & Immutable Backup","NOT_RECEIVED","External provider, retention, WORM, encryption, ACLs, retrieval SOP","Owner/Ops","M0.6 / Prod"
+"A5","RPO / RTO Targets (M0-OP3)","OWNER_APPROVAL_PENDING","Approved numerical RPO/RTO + business rationale + date","Project Owner","M0.5 / M0.6"
+"A6","Isolated Restore Drill Authorization","OWNER_APPROVAL_PENDING","Signed M0.5-Restore-Drill-Authorization-Template.md","Project Owner","M0.5 Restore Drill"
+"A7","Final M0.5 Evidence Acceptance","OWNER_APPROVAL_PENDING","Signed M0.5-Owner-Closure-Checklist.md after drill completes","Project Owner","M0.5 Closure"

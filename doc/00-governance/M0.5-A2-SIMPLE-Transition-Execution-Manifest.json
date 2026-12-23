@@ -1,0 +1,41 @@
+﻿{
+    "phase":  "M0.5-A2-SIMPLE-Transition-Execution",
+    "capturedUtc":  "2026-12-23T17:33:11.4749728Z",
+    "baselineCommit":  "fa0173c81ee90dc47a5f3ae456e95b15a76695d7",
+    "approvalSource":  "OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION",
+    "scope":  "LOCAL_NON_PRODUCTION ONLY",
+    "executedStatement":  "ALTER DATABASE [RetailFlowProduct] SET RECOVERY SIMPLE;",
+    "alterStatus":  "EXECUTED_SUCCESS",
+    "previousRecoveryModel":  "FULL",
+    "newRecoveryModel":  "SIMPLE",
+    "databaseState":  "ONLINE",
+    "databaseIdentityUnchanged":  true,
+    "postTransitionFullBackupExecuted":  false,
+    "restoreDrillStatus":  "NOT_STARTED",
+    "productionReadiness":  "BLOCKED",
+    "m05Status":  "PARTIAL",
+    "m0Status":  "HOLD",
+    "m1Status":  "BLOCKED",
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-Transition-Execution-Report.md",
+                          "sizeBytes":  1453,
+                          "sha256":  "d5602368225f494becb29a256528f8a21cb965a4ffafa844f3170579fd4e3aaf"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-Transition-Execution-Evidence.json",
+                          "sizeBytes":  2412,
+                          "sha256":  "6ca3bba7d62b7958c9086565cfab1705fea0fae2bb94cb2cf36ba39673e0cfcb"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-Post-Transition-Verification.md",
+                          "sizeBytes":  913,
+                          "sha256":  "d8d871105b0a2154c5cd2c7a82d6a04da076f32ee4440f79a419d304fe966491"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Post-SIMPLE-Full-Backup-Authorization-Request.md",
+                          "sizeBytes":  864,
+                          "sha256":  "2af8bda2713967dc929c063975a786ae5cfe6c4954123b2ef9d45502fe0b3855"
+                      }
+                  ]
+}

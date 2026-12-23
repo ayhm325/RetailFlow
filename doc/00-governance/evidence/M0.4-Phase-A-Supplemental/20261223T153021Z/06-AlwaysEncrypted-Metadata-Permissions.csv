@@ -1,0 +1,3 @@
+﻿"PermissionName","EffectivePermission","ExplicitGrantSample"
+"VIEW ANY COLUMN ENCRYPTION KEY DEFINITION","1","public:GRANT"
+"VIEW ANY COLUMN MASTER KEY DEFINITION","1","public:GRANT"

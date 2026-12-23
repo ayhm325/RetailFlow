@@ -1,0 +1,34 @@
+﻿{
+    "phase":  "M0.5-Isolated-Restore-Drill",
+    "runId":  "20261223T174637Z",
+    "capturedUtc":  "2026-12-23T17:46:57.4166105Z",
+    "baselineCommit":  "ff924b8324fe34eea3a1b9e5a41ca4c82fd4c7aa",
+    "targetDatabase":  "RetailFlow_M05_Restore_20261223T174637Z",
+    "backupMedia":  "VERIFIED",
+    "isolatedRestore":  "PASS",
+    "dbccCheckdb":  "PASS",
+    "migrationHistory":  "PASS (49/49)",
+    "originalDatabaseProtection":  "PASS",
+    "dataProtectionRecovery":  "NOT_VERIFIED",
+    "cleanupStatus":  "RETAINED_FOR_INSPECTION",
+    "productionReadiness":  "BLOCKED",
+    "m0Status":  "HOLD",
+    "m1Status":  "BLOCKED",
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Restore-Drill-Execution-Report.md",
+                          "sizeBytes":  1781,
+                          "sha256":  "3c95a9ce886297d8226c58d91df2aead0a48310273c9283a57ce5c4a93619740"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Restore-Drill-Execution-Evidence.json",
+                          "sizeBytes":  3807,
+                          "sha256":  "d02ca3f49d9279e79b3e8f7403797402332f44a06e4f565dde89c8b369add7bc"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Restore-Drill-Validation-Results.md",
+                          "sizeBytes":  1042,
+                          "sha256":  "6e8f7d2a6a7c5e973692212933e4d00053d7ab0b16b1033b0d5572e42617f5e6"
+                      }
+                  ]
+}

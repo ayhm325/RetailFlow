@@ -1,0 +1,51 @@
+﻿{
+    "phase":  "M0.5-Phase-1-Backup-Evidence-Acquisition",
+    "capturedUtc":  "2026-12-23T16:02:40.3579280Z",
+    "baselineCommit":  "7350218f11891c78531d099d47ffedf5f980a607",
+    "sqlConnectionIdentity":  "MicrosoftAccount\\ayhm325@outlook.com",
+    "isSysadmin":  1,
+    "backupSetsFound":  2,
+    "diffBackupsFound":  0,
+    "logBackupsFound":  0,
+    "restoreHistoryFound":  0,
+    "chainClassification":  "GAPPED",
+    "physicalMediaAccess":  "NOT_ACCESSIBLE",
+    "sqlServerAgent":  "Stopped/Manual",
+    "windowsBackupTasks":  0,
+    "dataProtectionCertEscrow":  "NOT_VERIFIED",
+    "offSiteImmutableCopies":  "NOT_VERIFIED",
+    "backupRestoreDbccExecuted":  false,
+    "secretsExposed":  false,
+    "artifacts":  [
+                      {
+                          "fileName":  "M0.5-Backup-Evidence-Acquisition-Report.md",
+                          "sizeBytes":  2111,
+                          "sha256":  "7dd1c663985d8cb04e272db52e0238c90f7aaf216816e8170ae59415a5cd7e66"
+                      },
+                      {
+                          "fileName":  "M0.5-Actual-Backup-Chain-Assessment.md",
+                          "sizeBytes":  2089,
+                          "sha256":  "40ae3d61234e312a7f0e5560c72d02e12d7258896a60ef0e556d642adc077491"
+                      },
+                      {
+                          "fileName":  "M0.5-DataProtection-Certificate-Escrow-Assessment.md",
+                          "sizeBytes":  1806,
+                          "sha256":  "d0a8e6bfb095cbbdf7d02c26855e0633dde1794fac2e037102693ecfbd22d5e0"
+                      },
+                      {
+                          "fileName":  "M0.5-External-Backup-Dependencies.md",
+                          "sizeBytes":  1530,
+                          "sha256":  "5ca7420478e833e61100f8e2a0f2ee1682bd7aed89bf8cf953c74621a23ec14e"
+                      },
+                      {
+                          "fileName":  "M0.5-Backup-Chain-Inventory.md",
+                          "sizeBytes":  2448,
+                          "sha256":  "7b411de209dc5b45d1d51fd6f46935afa621040ecd7512c417b8e9e2ac161c85"
+                      },
+                      {
+                          "fileName":  "M0.5-Readiness-Assessment-Report.md",
+                          "sizeBytes":  2846,
+                          "sha256":  "fdbd496df9ea3623baf0e224aa7be1a1faf6afbfdc55065b36103b4c43825f74"
+                      }
+                  ]
+}

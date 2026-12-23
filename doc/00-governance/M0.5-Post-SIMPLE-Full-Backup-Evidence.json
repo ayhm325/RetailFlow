@@ -1,0 +1,78 @@
+﻿{
+    "baselineCommit":  "0ce1aed83eef22236a472be34ca5bd5b44b487af",
+    "backupCommandExecuted":  true,
+    "backupStatus":  "EXECUTED_SUCCESS",
+    "executionStartUtc":  "2026-12-23T17:42:02.1375549Z",
+    "executionEndUtc":  "2026-12-23T17:42:02.3411671Z",
+    "durationMs":  199,
+    "pagesProcessed":  3770,
+    "osFileEvidence":  {
+                           "path":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup\\RetailFlowProduct_post_simple_baseline_20261223T173528Z_4409cc7e.bak",
+                           "exists":  true,
+                           "sizeBytes":  32628736,
+                           "lastWriteUtc":  "2026-12-23T17:42:02.2994244Z",
+                           "sha256":  "F1AB2DE3B997DD806B5A4076CD904986E6846088CEB4B8B00D1767BBE862EEE6"
+                       },
+    "msdbRecord":  {
+                       "backup_set_id":  28,
+                       "type":  "D",
+                       "backup_start_date":  "2026-12-23T20:42:02.0000000",
+                       "backup_finish_date":  "2026-12-23T20:42:02.0000000",
+                       "backup_size":  32599040,
+                       "first_lsn":  121000006266400001,
+                       "last_lsn":  121000006268800001,
+                       "checkpoint_lsn":  121000006266400001,
+                       "database_guid":  "6acdce82-7f4c-4d01-a779-eb576697c35e",
+                       "last_recovery_fork_guid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                       "has_backup_checksums":  true,
+                       "is_copy_only":  false,
+                       "position":  1,
+                       "physical_device_name":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup\\RetailFlowProduct_post_simple_baseline_20261223T173528Z_4409cc7e.bak"
+                   },
+    "headerOnly":  {
+                       "Position":  1,
+                       "BackupType":  1,
+                       "DatabaseName":  "RetailFlowProduct",
+                       "BackupStartDate":  "2026-12-23T20:42:02.0000000",
+                       "BackupFinishDate":  "2026-12-23T20:42:02.0000000",
+                       "BackupSize":  32599040,
+                       "FirstLSN":  121000006266400001,
+                       "LastLSN":  121000006268800001,
+                       "CheckpointLSN":  121000006266400001,
+                       "BindingID":  "6acdce82-7f4c-4d01-a779-eb576697c35e",
+                       "FamilyGUID":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                       "RecoveryForkID":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                       "HasBackupChecksums":  true,
+                       "IsDamaged":  false,
+                       "EncryptorType":  null
+                   },
+    "fileListOnly":  [
+                         {
+                             "LogicalName":  "RetailFlowProduct",
+                             "PhysicalName":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\DATA\\RetailFlowProduct.mdf",
+                             "Type":  "D",
+                             "Size":  75497472
+                         },
+                         {
+                             "LogicalName":  "RetailFlowProduct_log",
+                             "PhysicalName":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\DATA\\RetailFlowProduct_log.ldf",
+                             "Type":  "L",
+                             "Size":  209715200
+                         }
+                     ],
+    "verifyOnly":  {
+                       "status":  "VERIFYONLY_PASS",
+                       "position":  1,
+                       "message":  "The backup set on file 1 is valid.",
+                       "error":  null
+                   },
+    "postBackupDatabaseState":  {
+                                    "name":  "RetailFlowProduct",
+                                    "database_id":  12,
+                                    "state_desc":  "ONLINE",
+                                    "recovery_model_desc":  "SIMPLE",
+                                    "log_reuse_wait_desc":  "NOTHING"
+                                },
+    "storageScope":  "LOCAL_ONLY_C_DRIVE",
+    "restoreExecuted":  false
+}

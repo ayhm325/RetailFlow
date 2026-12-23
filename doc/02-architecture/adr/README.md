@@ -26,6 +26,7 @@
 | [ADR-016](./ADR-016-Brevo-Transactional-Email-and-Suppression-Webhook.md) | Brevo suppression webhook & `dbo.EmailSuppressions` addendum | Proposed — owner review required *(renumbered from duplicate `ADR-011`; complements `ADR-010`)* |
 | [ADR-017](./ADR-017-HIBP-Circuit-Breaker.md) | HIBP password screening circuit breaker | Proposed — owner review required *(renumbered from duplicate `ADR-013`)* |
 | [ADR-018](./ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) | Multi-vertical commerce core and catalog architecture | Proposed — product direction approved; technical model review required |
+| [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) | Model C multi-tenant, catalog, pricing, and membership amendment *(partially amends `ADR-018` Decisions 6–12)* | Proposed — owner review required *(consolidates approved `D1–D6`, `2026-12-23`)* |
 | [ADR-FE-001](./ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md) | React application boundary and same-origin hosting | **Accepted — Owner Approved (2026-12-13); WP-HOST-01 implementation verified by post-sync CI and uploaded publish artifact** |
 | [ADR-FE-002](./ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md) | API contract ownership and TypeScript generation | Proposed — owner review required |
 | [ADR-FE-003](./ADR-FE-003-Browser-Session-and-CSRF-Integration.md) | Browser session and CSRF integration | Proposed — owner review required |

@@ -1,0 +1,48 @@
+﻿{
+    "phase":  "M0.5-Single-Operator-Rebaseline",
+    "capturedUtc":  "2026-12-23T16:48:04.5200772Z",
+    "baselineCommit":  "a175e43fb833c7107e7210bb0820577afc170c09",
+    "operatingModel":  "SINGLE_OPERATOR_LOCAL",
+    "localNonProductionStatus":  "REBASELINED_IMPLEMENTATION_AND_RESTORE_EVIDENCE_PENDING",
+    "productionReadinessStatus":  "BLOCKED",
+    "overallM05Status":  "PARTIAL",
+    "restoreDrillStatus":  "NOT_STARTED",
+    "operationalChangesExecuted":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Single-Operator-Governance-Model.md",
+                          "sizeBytes":  1174,
+                          "sha256":  "e1b6f5506e0d090b72f763fb1648793493a9838f97448d12670472ab6b1e0584"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Local-vs-Production-Readiness-Matrix.md",
+                          "sizeBytes":  1571,
+                          "sha256":  "49d256913b7d8d34728b8f62f36511872c83bef007a580bae695e387733a1d71"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Recovery-Model-Decision-Analysis.md",
+                          "sizeBytes":  1478,
+                          "sha256":  "ea5bb48c6143bd130d23f4917349a93a68d06f42417131c00afb001998f93559"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-DataProtection-Local-Recovery-Architecture.md",
+                          "sizeBytes":  1772,
+                          "sha256":  "19641e3154f91060995a2bcab75341a52675aaef3999cb5dd0eb65ea953b5efc"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Local-Backup-Strategy.md",
+                          "sizeBytes":  1217,
+                          "sha256":  "8248d2863906aad2cb8d32eef68a6506b34429d68f9bb422a27cf5512cb3a009"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Single-Operator-Execution-Roadmap.md",
+                          "sizeBytes":  1185,
+                          "sha256":  "ed82815af0dc845a98cccfa93e56d73e45027cd9f27809f1b9cad56d451ba9cd"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Decision-Worksheet.md",
+                          "sizeBytes":  1587,
+                          "sha256":  "2b9580ad8c1a0d257bc7b54d4ac5599f01d59e5acf0d77a85205ad54a13fbb2f"
+                      }
+                  ]
+}

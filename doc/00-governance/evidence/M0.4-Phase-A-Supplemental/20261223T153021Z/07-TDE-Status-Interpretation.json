@@ -1,0 +1,11 @@
+﻿{
+    "capturedUtc":  "2026-12-23T15:30:21.9699722Z",
+    "databaseName":  "RetailFlowProduct",
+    "databaseId":  12,
+    "sysDatabasesIsEncrypted":  false,
+    "dmDatabaseEncryptionKeysStatus":  "NOT_VERIFIED_REQUIRES_SEPARATE_PERMISSION",
+    "decryptionTransitionStatus":  "NOT_VERIFIED",
+    "tdeCertificateAndKeyMaterial":  "OUT_OF_SCOPE_NOT_ACCESSED",
+    "hostVolumeFilesystemEncryption":  "NOT_VERIFIED_OUT_OF_SCOPE",
+    "interpretation":  "sys.databases.is_encrypted=0 indicates database is not reported as encrypted by this catalog flag at capture time; does not establish absence of all forms of encryption at rest or rule out decryption transition."
+}

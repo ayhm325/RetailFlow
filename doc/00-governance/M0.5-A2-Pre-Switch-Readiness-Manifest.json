@@ -1,0 +1,42 @@
+﻿{
+    "phase":  "M0.5-A2-Pre-Switch-Readiness",
+    "capturedUtc":  "2026-12-23T16:59:32.4309267Z",
+    "baselineCommit":  "f586010ebfc3cc00518c550165b138adb1579aa1",
+    "provisionalDecision":  "SIMPLE - LOCAL_NON_PRODUCTION",
+    "currentRecoveryModel":  "FULL",
+    "logReuseWaitDesc":  "LOG_BACKUP",
+    "cDriveFreeGb":  283.35,
+    "backupBEligibleAsBase":  true,
+    "destinationWriteCapability":  "NOT_VERIFIED",
+    "finalLogBackupAuthorized":  false,
+    "finalLogBackupExecuted":  false,
+    "alterDatabaseAuthorized":  false,
+    "alterDatabaseExecuted":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Pre-Switch-Current-State-Report.md",
+                          "sizeBytes":  1152,
+                          "sha256":  "9bd1a9764934405710a6615695a82f11fde521a7278b3a3bc698a9aa505da84d"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-Proposal.md",
+                          "sizeBytes":  2125,
+                          "sha256":  "af54329910175bc1f044275da17ef9068829691b18ba8cee87225b11c0378bd2"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Backup-Destination-Assessment.md",
+                          "sizeBytes":  993,
+                          "sha256":  "23d8d12ff4402a338bd4846beab08bc3ab02d3e9e2c79af05abf1058a319b269"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-Authorization.md",
+                          "sizeBytes":  880,
+                          "sha256":  "97edbc862bdd624df8d524cc99b45b3dd50b31af4db1a95cbed9cbe4502524c6"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Separate-Recovery-Model-Change-Authorization.md",
+                          "sizeBytes":  816,
+                          "sha256":  "eb79120e173abeb770fe2e585842ac354775f4985dcd1dd0ac9f30e642ab24d6"
+                      }
+                  ]
+}

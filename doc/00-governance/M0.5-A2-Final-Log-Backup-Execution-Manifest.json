@@ -1,0 +1,39 @@
+﻿{
+    "phase":  "M0.5-A2-Final-Log-Backup-Execution",
+    "capturedUtc":  "2026-12-23T17:19:01.6364331Z",
+    "baselineCommit":  "f0b7726051bb61dfc7f604e9c028312a0153f42e",
+    "approvalSource":  "OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION",
+    "backupSetId":  27,
+    "backupType":  "L",
+    "backupStatus":  "EXECUTED_SUCCESS",
+    "verifyOnlyStatus":  "VERIFYONLY_PASS",
+    "osSha256":  "4706A2BEF65B20DC131A32681888B12DE5B06CE29CC1CFCDF218D24F0168961D",
+    "fileSizeBytes":  160829440,
+    "actualRecoveryModel":  "FULL",
+    "alterDatabaseExecuted":  false,
+    "restoreDrillStatus":  "NOT_STARTED",
+    "m0Status":  "HOLD",
+    "m1Status":  "BLOCKED",
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-Execution-Report.md",
+                          "sizeBytes":  1536,
+                          "sha256":  "d984b5406f5d9d7070006f447c50d3deda0470bc3317ce2931fbb673b6a73f2b"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-Execution-Evidence.json",
+                          "sizeBytes":  3853,
+                          "sha256":  "779d79a0bfc1d0b70226321d2d407a3614b07fad880903324f924c5401a0bd21"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-SQL-Results.txt",
+                          "sizeBytes":  722,
+                          "sha256":  "a98742921a009d11e3aea5dc5797dc3d1a4e5ea0bc647f0fe4c1d3a4119de991"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-Verification-Results.md",
+                          "sizeBytes":  1355,
+                          "sha256":  "fd49958852bd7f08e64d096ca1a8614f1edeb010e351ccfe72169ed18f04a8f9"
+                      }
+                  ]
+}

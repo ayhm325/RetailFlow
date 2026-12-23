@@ -2,9 +2,10 @@
 
 **Document:** `Engineering-Continuity-Checkpoint.md` *(Project Root)*  
 **Project:** `ayhm325/RetailFlow`  
-**Updated:** `2026-12-22`  
-**Verified `origin/main` SHA:** `a69aabd3a4354bbf321109aea13b1d9a2b0bc152`  
-**Active Feature Branch:** `feature/m0-2-3-final-restore-hardening` *(PR `#111`, OPEN / unmerged; local commits ahead, NOT pushed per directive)*  
+**Updated:** `2026-12-23`  
+**Verified Review Baseline:** `449986c7e7a6744229d9ae91b004983be4187b18` (`fix/m0-3-process-result-contract-closure`)  
+**Active Branch:** `ops/m0-3-live-sql-m0-4-readiness` (`C:\Users\ayhm3\source\RetailFlow-ops-m03-m04-readiness`, NOT pushed)  
+**Runtime:** Windows PowerShell `5.1.29683.1000` (`Desktop`) / PowerShell 7 (`pwsh`) for live SQL 2022 integration  
 **Overall M0 Readiness:** **HOLD** | **M1 Target-Model Migration:** **BLOCKED**
 
 ---
@@ -13,24 +14,13 @@
 
 | Workstream | Status | Evidence |
 |---|---|---|
-| **M0.2.3 Source Remediation** | **PASS** | All `F-01`–`F-09` (including full `F-02` per-run backup/restore/cleanup loop & child-process execution) closed in code; `backup-sql.sh` CI `backup-ops-tests` **SUCCESS** |
-| **Unit / Static Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=48, Failed=0`)** |
-| **M0.3 SQL Server 2022 Integration (`SQL_INTEGRATION`)** | **BLOCKED** | Docker Desktop daemon not running locally; local SQL Server 2025 forbidden |
-| **M0.4 Physical Database Audit** | **NOT EXECUTED** | Pending authorized read-only access |
-| **M0.5 Real Operational Restore Drill** | **NOT EXECUTED** | `RECOVERABILITY NOT PROVEN` |
-| **M0.6 Governance Sign-off** | **NOT APPROVED** | RPO/RTO `NOT DEFINED`; `ADR-018` / Target ERD `Proposed` |
-
----
-
-## Contract Summary (Synchronized)
-
-- Single authoritative helper library: `scripts/ops/RestoreSafetyLib.ps1` (supports `DisposableIntegration` consistently; zero duplicates in `Invoke-SqlRestoreDrill.ps1`).
-- Encryption contract: **`CERTIFICATE` only** (`NO_ENCRYPTION` = `Unencrypted`; `ASYMMETRIC KEY` = `UnsupportedEncryptor`; `pvt_key_encryption_type` must be `MK`/`PW`/`SK`, never `NA`; 20-byte `byte[]` `EncryptorThumbprint` converted via `BitConverter`).
-- Database ownership: 128-bit GUID RunId + SQL Server extended-property markers (`RetailFlow.M0.RunId` / `ResourceRole`); never drops unmarked DBs or collision sentinels.
-- TLS: Shared `Test-SqlConnectionPreflight` enforced before DDL; `DisposableIntegration` never permits `TrustServerCertificate=True`.
-- Docker identity: `Test-DockerContainerIdentity` binds immutable 64-hex container ID, `State.Running`, SQL Server 2022 image, and `Hostname == MachineName`.
-- Evidence: Atomic JSON manifest (`evidenceCategory = SQL_INTEGRATION`); synthetic migrations labeled `SYNTHETIC_MIGRATION_FIXTURE`.
+| **M0.3 Live SQL Server 2022 Integration (`SQL_INTEGRATION`)** | **COMPLETED (`22/22 PASS`)** | RunId `aa87d210cf664da29c5d0fa080fd4124`, `rf-m03-sql2022` (`16.0.4335.5`), trusted TLS, owner-approved `v4.0.0` policy, `UnexpectedFailures=0`, `CleanupFailures=0`, `ReceiptVerified=True` (`94d5db63...`) |
+| **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
+| **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
+| **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
+| **M0.4 Physical Database Audit** | **PHASE A + SUPPLEMENTAL `COMPLETED`** | Phase A `20261223T150903Z` (`16/16 PASS`, ZIP `5F0227E4...2061E`, Manifest `a462c868...4cb176`) + Supplemental `20261223T153021Z` (`7/7 PASS`, Manifest `8FDA1ECE...FF8E3`); `IMPERSONATE` self-only (`0` on others), `EXECUTE=1` on 7 diagram helpers via `public`, `IsEncrypted=0` (`dm_database_encryption_keys` `NOT VERIFIED`); see [M0.4-Phase-A-Final-Findings-Report.md](./doc/00-governance/M0.4-Phase-A-Final-Findings-Report.md) |
+| **M0.5 / M0.6** | **M0.5 LOCAL DRILL `PASS`; `M0-OP3: OWNER_APPROVED_LOCAL_ONLY`; `M0-OP4: PENDING_OWNER_DECISION`** | Local restore (`DBCC PASS`, `49/49` migrations, unencrypted Dev DP canary `PASS`); prod DP **`NOT_VERIFIED`**; `PRODUCTION_READINESS` **`BLOCKED`**. `LOCAL_NON_PRODUCTION` `RPO: 24 h max` / `RTO: 4 h max` approved `2026-12-23` (ops schedule/monitoring pending; same-disk `C:` limit). Independent `ADR-018` research completed `2026-12-23` (app `5be445d`, recommends **`Option E`: `MerchantAccount → Store`**); see [ADR-018-Owner-Decision-Proposal.md](./doc/00-governance/ADR-018-Owner-Decision-Proposal.md) *(`ADR-018` remains `Proposed`)*. |
 
 ## Immediate Next Authorized Task
 
-Start **Docker Desktop** (pinned official SQL Server 2022 Linux container), authorize pushing local commits to PR `#111`, and execute `scripts/ops/Test-SqlRestoreDrillIntegration.ps1` to produce genuine `SQL_INTEGRATION` evidence. **Do not merge PR `#111` or start M1.**
+Project Owner decides **`M0-OP4` (`D1–D5`)** in [ADR-018-Owner-Decision-Proposal.md](./doc/00-governance/ADR-018-Owner-Decision-Proposal.md), establishes local daily Full backup scheduling/monitoring, and separately decides cleanup of `RetailFlow_M05_Restore_20261223T174637Z`. **Do not drop DBs, mark `ADR-018` Accepted, push, merge, or start M1 without explicit approval.**

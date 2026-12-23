@@ -1,0 +1,60 @@
+﻿{
+    "runId":  "20261223T174637Z",
+    "backupSourcePath":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup\\RetailFlowProduct_post_simple_baseline_20261223T173528Z_4409cc7e.bak",
+    "backupSha256Verified":  "F1AB2DE3B997DD806B5A4076CD904986E6846088CEB4B8B00D1767BBE862EEE6",
+    "backupSetId":  28,
+    "sqlInstance":  "AYHM\\MSSQLSERVER",
+    "targetDatabase":  "RetailFlow_M05_Restore_20261223T174637Z",
+    "mdfPath":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\DATA\\RetailFlow_M05_Restore_20261223T174637Z.mdf",
+    "ldfPath":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\DATA\\RetailFlow_M05_Restore_20261223T174637Z_log.ldf",
+    "restoreStartUtc":  "2026-12-23T17:46:37.1690027Z",
+    "restoreEndUtc":  "2026-12-23T17:46:37.7461355Z",
+    "restoreDurationMs":  575,
+    "restoreStatus":  "PASS",
+    "restoreMessages":  "10 percent processed.\r\n20 percent processed.\r\n30 percent processed.\r\n40 percent processed.\r\n51 percent processed.\r\n61 percent processed.\r\n71 percent processed.\r\n81 percent processed.\r\n91 percent processed.\r\n100 percent processed.\r\nProcessed 3768 pages for database \u0027RetailFlow_M05_Restore_20261223T174637Z\u0027, file \u0027RetailFlowProduct\u0027 on file 1.\r\nProcessed 2 pages for database \u0027RetailFlow_M05_Restore_20261223T174637Z\u0027, file \u0027RetailFlowProduct_log\u0027 on file 1.\r\nRESTORE DATABASE successfully processed 3770 pages in 0.106 seconds (277.822 MB/sec).",
+    "restoredMetadata":  {
+                             "database_id":  62,
+                             "state_desc":  "ONLINE",
+                             "recovery_model_desc":  "SIMPLE",
+                             "database_guid":  "2fcaabf1-9854-4322-ae06-e2791d8ec555",
+                             "family_guid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                             "recovery_fork_guid":  "3c7a2975-1541-4b45-94e6-b735509f6834"
+                         },
+    "restoredFiles":  [
+                          {
+                              "name":  "RetailFlowProduct",
+                              "typeDesc":  "ROWS",
+                              "physicalName":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\DATA\\RetailFlow_M05_Restore_20261223T174637Z.mdf"
+                          },
+                          {
+                              "name":  "RetailFlowProduct_log",
+                              "typeDesc":  "LOG",
+                              "physicalName":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\DATA\\RetailFlow_M05_Restore_20261223T174637Z_log.ldf"
+                          }
+                      ],
+    "dbccStartUtc":  "2026-12-23T17:46:37.8175250Z",
+    "dbccEndUtc":  "2026-12-23T17:46:38.2638647Z",
+    "dbccDurationMs":  446,
+    "dbccStatus":  "PASS",
+    "dbccMessages":  "",
+    "dbccError":  null,
+    "migrationsDbCount":  49,
+    "migrationsRepoCount":  49,
+    "migrationsDbOnly":  [
+
+                         ],
+    "migrationsRepoOnly":  [
+
+                           ],
+    "dataProtectionTableExists":  true,
+    "dataProtectionRowCount":  1,
+    "dataProtectionRecoveryStatus":  "NOT_VERIFIED",
+    "originalDatabaseAfter":  {
+                                  "database_id":  12,
+                                  "state_desc":  "ONLINE",
+                                  "recovery_model_desc":  "SIMPLE",
+                                  "database_guid":  "6acdce82-7f4c-4d01-a779-eb576697c35e",
+                                  "family_guid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971"
+                              },
+    "cleanupStatus":  "RETAINED_FOR_INSPECTION_NO_DROP_EXECUTED"
+}
