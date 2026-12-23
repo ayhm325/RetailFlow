@@ -18,9 +18,9 @@
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
-| **M0.4 Physical Database Audit** | **PHASE A `COMPLETED`** | Run `20261223T150903Z` (`16/16 PASS`, `17/17` SHA-256 verified, `resourceDisposalVerified=True`, `49/49` migrations `MATCH`, `0` disabled/untrusted FKs/constraints, `199/200` table verbs `0`, only `__EFMigrationsHistory SELECT=1`); `Manifest SHA-256: A462C868...4CB176`; see [M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md](./doc/00-governance/M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md) |
+| **M0.4 Physical Database Audit** | **PHASE A + SUPPLEMENTAL `COMPLETED`** | Phase A `20261223T150903Z` (`16/16 PASS`, ZIP `5F0227E4...2061E`, Manifest `a462c868...4cb176`) + Supplemental `20261223T153021Z` (`7/7 PASS`, Manifest `8FDA1ECE...FF8E3`); `IMPERSONATE` self-only (`0` on others), `EXECUTE=1` on 7 diagram helpers via `public`, `IsEncrypted=0` (`dm_database_encryption_keys` `NOT VERIFIED`); see [M0.4-Phase-A-Final-Findings-Report.md](./doc/00-governance/M0.4-Phase-A-Final-Findings-Report.md) |
 | **M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | `M0-OP1`, `M0-OP3` (RPO/RTO), `M0-OP4` (`ADR-018` / Target ERD) |
 
 ## Immediate Next Authorized Task
 
-Owner independent review of [M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md](./doc/00-governance/M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md) and decision on whether to authorize M0.4 Phase B / optional DMV scopes or proceed to M0.5 planning. **Do not execute M0.5, push, merge, or start M1 without explicit approval.**
+Owner review and acceptance decision on [M0.4-Phase-A-Final-Findings-Report.md](./doc/00-governance/M0.4-Phase-A-Final-Findings-Report.md) and proposed backlog items (`M04-PA-F01`–`F06`) in [M0.4-Remediation-Backlog.md](./doc/00-governance/M0.4-Remediation-Backlog.md). **Do not execute permission changes, M0.5, push, merge, or start M1 without explicit approval.**

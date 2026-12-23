@@ -1,0 +1,177 @@
+﻿{
+    "auditPhase":  "M0.4-Phase-A-Supplemental-Security-Review",
+    "overallAuditStatus":  "COMPLETED",
+    "isSuccessfulFinalManifest":  true,
+    "runTimestampUtc":  "2026-12-23T15:30:21.4797648Z",
+    "completedTimestampUtc":  "2026-12-23T15:30:22.0345296Z",
+    "repositoryCommitSha":  "ddce80fb5fd28b9bd327e0566d358e54ccba4378",
+    "windowsAuditIdentity":  "Ayhm\\RetailFlow_M04_Audit",
+    "targetGuardPassed":  true,
+    "sqlServerIdentity":  {
+                              "capturedUtc":  "2026-12-23T15:30:21.6641715Z",
+                              "windowsProcessIdentity":  "Ayhm\\RetailFlow_M04_Audit",
+                              "machineName":  "Ayhm",
+                              "serverName":  "Ayhm",
+                              "instanceName":  null,
+                              "isDefaultInstance":  true,
+                              "productVersion":  "17.0.1000.7",
+                              "productLevel":  "RTM",
+                              "edition":  "Standard Developer Edition (64-bit)",
+                              "isIntegratedSecurityOnly":  1,
+                              "originalLogin":  "Ayhm\\RetailFlow_M04_Audit",
+                              "databaseName":  "RetailFlowProduct",
+                              "databaseId":  12,
+                              "databaseStatus":  "ONLINE",
+                              "isEncryptedFlag":  false,
+                              "encryption":  "Encrypt=True",
+                              "trustServerCertificate":  false,
+                              "endpoint":  "tcp:AYHM,1433"
+                          },
+    "fatalErrorMessage":  null,
+    "failedMandatoryQueryIds":  [
+
+                                ],
+    "connectionClosedVerified":  true,
+    "cleanupErrors":  [
+
+                      ],
+    "resourceDisposalVerified":  true,
+    "credentialsCaptured":  false,
+    "businessRowContentsCaptured":  false,
+    "serverLevelImpersonation":  "NOT_VERIFIED_OUT_OF_DATABASE_SCOPE",
+    "queries":  [
+                    {
+                        "queryId":  "S00",
+                        "purpose":  "Supplemental target and identity guard",
+                        "mandatory":  true,
+                        "querySha256":  "e7e3102662e46a32a95cc5b72ef0f2b45bc74c7ccd53cbb7063a7b32d20f3e54",
+                        "startUtc":  "2026-12-23T15:30:21.5535465Z",
+                        "endUtc":  "2026-12-23T15:30:21.6485172Z",
+                        "durationMs":  93,
+                        "rowCount":  1,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "S01",
+                        "purpose":  "Effective IMPERSONATE permission per visible database user (USER scope)",
+                        "mandatory":  true,
+                        "querySha256":  "e10e82dfb6d424ac118800d2d7e0f4c82a69ca910fae0533c33c1ab148325fc7",
+                        "startUtc":  "2026-12-23T15:30:21.7001006Z",
+                        "endUtc":  "2026-12-23T15:30:21.7242424Z",
+                        "durationMs":  24,
+                        "rowCount":  5,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "S02",
+                        "purpose":  "Explicit IMPERSONATE grants and denies on DATABASE_PRINCIPAL",
+                        "mandatory":  true,
+                        "querySha256":  "93b962a3000cc9ac67d7c7f56d3a64763433910eeb03c4a401b8790b733484b7",
+                        "startUtc":  "2026-12-23T15:30:21.7398476Z",
+                        "endUtc":  "2026-12-23T15:30:21.7903613Z",
+                        "durationMs":  50,
+                        "rowCount":  0,
+                        "isEmptyResult":  true,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "S03",
+                        "purpose":  "Database Diagram helper and sysdiagrams object inventory",
+                        "mandatory":  true,
+                        "querySha256":  "9484bf45e8feea13bbe7619324a9728efc41dbd9173b6e8e36c1183b0c6c6d6e",
+                        "startUtc":  "2026-12-23T15:30:21.7983102Z",
+                        "endUtc":  "2026-12-23T15:30:21.8446659Z",
+                        "durationMs":  46,
+                        "rowCount":  9,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "S04",
+                        "purpose":  "Explicit permissions on Database Diagram objects",
+                        "mandatory":  true,
+                        "querySha256":  "540f951b77e7e5c18cd918b3103a507963f0bd90ed3237e83e67fdfc45e2547c",
+                        "startUtc":  "2026-12-23T15:30:21.8476650Z",
+                        "endUtc":  "2026-12-23T15:30:21.8974178Z",
+                        "durationMs":  49,
+                        "rowCount":  14,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "S05",
+                        "purpose":  "Effective permissions for audit identity on Database Diagram objects",
+                        "mandatory":  true,
+                        "querySha256":  "3c9140e7ab43b04ac708988c07931218218841e7b023b4798c6c325c3ca9ccf5",
+                        "startUtc":  "2026-12-23T15:30:21.9004044Z",
+                        "endUtc":  "2026-12-23T15:30:21.9301806Z",
+                        "durationMs":  29,
+                        "rowCount":  30,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "S06",
+                        "purpose":  "Effective Always Encrypted metadata definition permissions",
+                        "mandatory":  true,
+                        "querySha256":  "3471df095d4020f59c6e6c6d2f974edf1e915f3d0b9b12a7e35244abdbe9ba43",
+                        "startUtc":  "2026-12-23T15:30:21.9340877Z",
+                        "endUtc":  "2026-12-23T15:30:21.9669960Z",
+                        "durationMs":  33,
+                        "rowCount":  2,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    }
+                ],
+    "artifacts":  [
+                      {
+                          "fileName":  "00-Supplemental-Target-Identity.json",
+                          "sizeBytes":  698,
+                          "sha256":  "5d42408e5d75167232ed6503b6337c80debe623e12d8417a715e0c6e7470f291"
+                      },
+                      {
+                          "fileName":  "01-Impersonate-Effective-Permissions.csv",
+                          "sizeBytes":  371,
+                          "sha256":  "5e7024a21da59746c65bc5efe3a721202917998043b7c5ab02cc545abf118854"
+                      },
+                      {
+                          "fileName":  "02-Impersonate-Explicit-Grants.csv",
+                          "sizeBytes":  168,
+                          "sha256":  "094d66c198dcba9c676f9ec7568b52935ef4e889b29de658f0ba80a40310a80a"
+                      },
+                      {
+                          "fileName":  "03-Database-Diagram-Object-Inventory.csv",
+                          "sizeBytes":  779,
+                          "sha256":  "1866a6150c9e6d570f889e759daefba9696c2b510b149cb4b0b5f2c025588bf6"
+                      },
+                      {
+                          "fileName":  "04-Database-Diagram-Explicit-Permissions.csv",
+                          "sizeBytes":  1329,
+                          "sha256":  "5776619f729b00183473e5273405e7416b5fa31a2e4318d3b68be9b139371d5c"
+                      },
+                      {
+                          "fileName":  "05-Database-Diagram-Effective-Permissions.csv",
+                          "sizeBytes":  1812,
+                          "sha256":  "3eec2bf2c09eca3ebe1166463e7e5bae383d5e882423f70ba9d8746778ece710"
+                      },
+                      {
+                          "fileName":  "06-AlwaysEncrypted-Metadata-Permissions.csv",
+                          "sizeBytes":  189,
+                          "sha256":  "07c92bc8fbb078b3457b5dfbf28e2cd8980939a4de6f788f5c0a9ed2902bdb3d"
+                      },
+                      {
+                          "fileName":  "07-TDE-Status-Interpretation.json",
+                          "sizeBytes":  680,
+                          "sha256":  "96c4758852c5b5dc4496e03d45842906f193fe42048ca95392feceaf11e86b52"
+                      }
+                  ]
+}

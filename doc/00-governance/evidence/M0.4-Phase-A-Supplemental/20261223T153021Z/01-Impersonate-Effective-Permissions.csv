@@ -1,0 +1,6 @@
+﻿"TargetPrincipalId","TargetPrincipalName","TargetPrincipalType","TargetAuthType","CanAuditUserImpersonate","IsAuditIdentitySelf"
+"5","AYHM\RetailFlow_M04_Audit","WINDOWS_USER","WINDOWS","1","1"
+"1","dbo","WINDOWS_USER","WINDOWS","0","0"
+"2","guest","SQL_USER","NONE","0","0"
+"3","INFORMATION_SCHEMA","SQL_USER","NONE","0","0"
+"4","sys","SQL_USER","NONE","0","0"
