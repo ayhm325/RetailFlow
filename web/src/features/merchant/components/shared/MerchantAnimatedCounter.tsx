@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import Counter from '@/components/Counter';
+import Counter from '@/components/effects/Counter';
 import { getCurrencyMinorUnit } from '@/lib/format';
 import { cn } from 'cn';
 

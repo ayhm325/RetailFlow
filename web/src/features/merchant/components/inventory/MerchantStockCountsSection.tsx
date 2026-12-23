@@ -9,17 +9,17 @@ import {
   type StockCountSessionDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
-import Stepper, { Step } from '@/components/Stepper';
+import Stepper, { Step } from '@/components/effects/Stepper';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { isAbortError, toApiError } from './merchant-labels';
-import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
-import { MerchantEmptyState } from './shared/MerchantEmptyState';
-import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { isAbortError, toApiError } from '../merchant-labels';
+import { MerchantAnimatedCounter } from '../shared/MerchantAnimatedCounter';
+import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MerchantPageHeader } from '../shared/MerchantPageHeader';
 
 interface MerchantStockCountsSectionProps {
   slug: string;

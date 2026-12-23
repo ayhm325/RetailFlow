@@ -23,7 +23,7 @@ import { Label } from '@/components/ui/label';
 import { NumericInput } from '@/components/ui/numeric-input';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
-import { isAbortError, toApiError } from './merchant-labels';
+import { isAbortError, toApiError } from '../merchant-labels';
 
 interface ProductMediaDialogProps {
   slug: string;

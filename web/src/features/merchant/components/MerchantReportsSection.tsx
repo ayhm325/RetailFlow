@@ -8,7 +8,7 @@ import type {
   MerchantSalesReportDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
-import ActivityRibbon from '@/components/ActivityRibbon';
+import ActivityRibbon from '@/components/effects/ActivityRibbon';
 import PillNav from '@/components/effects/PillNav';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
