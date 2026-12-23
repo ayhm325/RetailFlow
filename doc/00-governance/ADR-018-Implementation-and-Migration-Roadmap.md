@@ -1,51 +1,85 @@
-# ADR-018 — Current-to-Target Gap Analysis & Migration Roadmap
+# ADR-018 — Implementation & Migration Roadmap (Harmonized)
 
-**Status:** **`PROPOSED — PLANNING ARTIFACT`** *(no migrations authorized or executed)*  
-**Application Baseline:** `5be445d121457e77a231264aa576152d0a6b42df`  
-**Strategy:** Staged, additive, expand-and-contract evolution.
+**Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); PLANNING ARTIFACT`** *(no migrations authorized or generated)*  
+**Updated:** `2026-12-23` *(authoritative migration sequence; structural keys & FKs live in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md))*  
+**Evidence Baseline (Backend/Schema):** `b8a091b` — EF Core `10.0.16`, `48` EF tables, `76` FKs, **`44` true composite FKs** (`22` Product/Variant/Option), `2` `ProductSkuRegistry` triggers, `49` migrations.
 
----
-
-## 1. Current-to-Target Architecture Gap Analysis
-
-| Entity / Subsystem | Current (`5be445d`) | Proposed Ownership | FK Enforced Today? | Required Change | Risk / Compatibility | Severity | Stage |
-|---|---|---|---|---|---|---|---|
-| **`MerchantAccount`** | Absent | Top-level Tenant | N/A | Add `MerchantAccounts` table + `Stores.MerchantAccountId` FK + `(MerchantAccountId, Id)` unique key | Low (additive backfill: 1 default account per existing store) | **CRITICAL** *(before real multi-merchant)* | **Stage 1** |
-| **`AspNetUsers` / Identity** | `StoreId` nullable; duplicate emails allowed across stores (`UX_AspNetUsers_StoreId_NormalizedEmail`) | Global `AppUser` + Membership | Single `FK_AspNetUsers_Stores_StoreId` | Reconcile duplicate emails (if any), introduce `MerchantAccountMembership` & `StoreMembership` | **High if deferred** after real merchants join | **CRITICAL** *(before multi-store users)* | **Stage 1** |
-| **`TenantClaimMatchEndpointFilter`** | Single `store_id` claim == `Store.StoreId` | Membership-validated `MerchantAccountId` + `StoreId` | App filter only | Validate active membership against requested Store | Medium (requires auth regression tests) | **CRITICAL** | **Stage 1** |
-| **`MerchantInvitation`** | `CK_MerchantInvitations_Role` locked to `[Role] = 2` (`MerchantOwner`) | Merchant/Store-scoped invitations | Single `StoreId` FK | Expand allowed roles & membership target | Low-Medium | **HIGH** | **Stage 1** |
-| **EF Core Global Query Filters** | **0** `HasQueryFilter` usages | Defense-in-depth on `StoreId` | No (manual `.Where`) | Add query filters + `SaveChanges` stamping + audit `1` `FromSql`/`7` `ExecuteSql` sites | Low-Medium | **HIGH** | **Stage 2** |
-| **SQL Server RLS** | Absent | Optional defense-in-depth | No | Evaluate `SESSION_CONTEXT` policy + pool reset before production | Medium (ops/testing overhead) | **MEDIUM** | **Stage 2 / 5** |
-| **`Store` & `StoreType`** | `StoreType` (`Physical`/`OnlineOnly`); no `PrimaryVertical` | Child of `MerchantAccount`; separate `StoreVerticalProfile` | `UX_Stores_Slug` | Add `MerchantAccountId` + `StoreVerticalProfile` | Low (additive) | **HIGH** | **Stage 1 / 3** |
-| **`Product` / `Variant` / `Category`** | Store-owned; 44 composite FKs; text `ProductSpecification` & `ProductVariantOptionValue` | Store-owned initially; typed `StoreAttributeDefinition` & stable `CombinationFingerprint` | **Yes** (strong composite FKs) | Additive `PlatformAttributeTemplate`, `StoreAttributeDefinition`, `ProductOptionValue`, `CompareAtPriceMode` | Medium (preserve legacy columns during expand-and-contract) | **HIGH** | **Stage 3** |
-| **`InventoryItem`** | `ProductId` req, `VariantId` null; single balance | Same + future `StockLocation`/`InventoryLevel` | **Yes** (`FK_InventoryItems_*`) | Defer multi-location until cart/order/returns/stock-count migrate together | High if partial | **MEDIUM** | **Stage 3 / 4** |
-| **`SalesChannel` / `PublishableApiKey`** | Absent (slug route resolves `Store`) | Child of `Store` | N/A | Add `SalesChannels`, publication links, explicit scoping on custom routes | Low-Medium | **MEDIUM** | **Stage 4** |
-| **Merchant-level Shared Catalog** | Absent | Optional `MerchantAccount` → `StoreListing` | N/A | Only if cross-store product reuse is confirmed | High if built prematurely | **LOW** | **Deferred** |
+> **Overall complexity warning:** Do **not** describe the full migration as Low–Medium. **Stage 2 is `MEDIUM–HIGH / TIER 3`** and **Stage 3B is `HIGH` risk** requiring expand-and-contract, parity checks, and rollback evidence.
 
 ---
 
-## 2. Staged Additive Roadmap
+## Stage 1 — Merchant Foundation *(Risk: Low–Medium)*
+- **Scope:** Create `MerchantAccounts` (`PK(Id)`), add `Stores.MerchantAccountId` (backfill 1 default account per existing `Store`), introduce `AK_Stores_MerchantAccountId_Id`.
+- **Constraints:** No changes to `Product`, `Order`, `Inventory`, or existing `44` composite FKs.
+- **Exit Criteria:** Backfill verified on restored DB copy; existing single-store behavior intact.
 
-### Stage 0 — Architecture Foundation *(Current — M0.6)*
-- **Goal:** Owner decides `M0-OP4` (`ADR-018` / `Option E` vs `Option A`), freezes ownership terminology, and keeps `StoreType` separate from `PrimaryVertical`.
-- **Exit Criteria:** Signed owner decision record.
+## Stage 2 — Identity & Tenant Isolation *(Risk: **MEDIUM–HIGH / TIER 3**)*
+- **Reason:** Changes Identity, Authentication, Authorization, Membership, session handling, and tenant isolation boundaries.
+- **Scope:**
+  - Read-only `AspNetUsers` duplicate-email collision audit *(never auto-merge; collisions flagged `MANUAL_RECONCILIATION_REQUIRED`)*.
+  - Introduce `MerchantAccountMemberships` (`AK(MerchantAccountId, Id)`) & `StoreMemberships` (composite FKs to valid parent membership + same-`MerchantAccount` `Store`; `UserId` derived from parent; **parent revocation enforced at runtime/auth, NOT by SQL FK**). Separate `StoreCustomerProfile` from Merchant Staff membership.
+  - Roles: `MerchantAccount Owner`, `MerchantAccount Admin` *(not unlimited Owner privileges)*, `Store Manager`, `Store Staff`, `PlatformAdmin`.
+  - Expand/replace `CK_MerchantInvitations_Role = 2` check constraint.
+  - Replace single `store_id` claim filter (`TenantClaimMatchEndpointFilter`) with resource-based membership authorization.
+  - Add EF Core `HasQueryFilter` + `SaveChanges` validation as **defense-in-depth only** *(not complete security boundaries)*.
+  - Audit all `1` `FromSqlInterpolated` / `7` `ExecuteSql*` / `6` `GetDbConnection()` sites plus any `ExecuteUpdate`/`ExecuteDelete` paths.
+- **Acceptance Criteria (OWASP 2-merchant, multi-store regression suite):**
+  - Cross-Merchant denial; cross-Store denial; membership revocation (immediate denial); nested resource auth.
+  - Raw SQL / ADO.NET isolation; `ExecuteUpdate`/`ExecuteDelete` tenant predicates; Global Query Filter bypass-path review (`.IgnoreQueryFilters()`).
+  - Background jobs/outbox explicit tenant payload & fail-closed checks; exports/reporting isolation.
+  - Existing Customer behavior preserved; invitation authorization enforced across roles.
 
-### Stage 1 — Tenant & Membership Foundation *(Before Real External Multi-Merchant Onboarding)*
-- **Scope:** `MerchantAccount`, `Stores.MerchantAccountId`, `MerchantAccountMembership` / `StoreMembership`, duplicate-email reconciliation plan for `AspNetUsers`, membership-based authorization filter replacing single `store_id` claim assumption, expand `MerchantInvitation` role constraint.
-- **Exit Criteria:** Existing single-store behavior preserved; migration backfill tested on restored copy (`RetailFlowProduct`); negative cross-merchant auth tests pass.
+## Stage 3A — Catalog Foundation *(Risk: Medium — Additive Only)*
+- **Persistent mapping mechanism selected:** **Explicit additive mapping tables** *(chosen over nullable shadow columns on hot `Products`/`ProductVariants`/`Brands` tables to preserve existing tables untouched, simplify rollback, and prevent partial-state pollution)*.
+  1. Create `CommerceVerticals`, `StoreSupportedVerticals`, `Catalogs` (`AK(MerchantAccountId, Id)`), `StoreCatalogs` (`PK(MerchantAccountId, StoreId, CatalogId)`, **`IsDefault bit NOT NULL DEFAULT (0)`**, **`UX_StoreCatalogs_StoreId_IsDefault WHERE IsDefault = 1`**, AND **`UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault WHERE IsDefault = 1`**), `MediaAssets`, and `CatalogAttributeDefinitions` / `StoreAttributeDefinitions`.
+  2. Create one default **`Catalog`** per existing `Store` (matching its vertical).
+  3. **Attach `StoreCatalogs` (`IsDefault = 1`) FIRST** for each existing `(MerchantAccountId, StoreId, DefaultCatalogId)` — required before `CatalogProductMappings` rows can satisfy FK `(MerchantAccountId, StoreId, CatalogId) → StoreCatalogs(MerchantAccountId, StoreId, CatalogId)`. *(Provisioning/activation transactions guarantee every active `Store` has **exactly one** Default `Catalog`; cross-`Store` default transfer locks both `Stores` rows in deterministic `Id` order and rolls back cleanly on failure. Neither filtered index alone guarantees existence. See Target Domain Model for all **12** required default-Catalog tests.)*
+  4. Create **`CatalogProductMappings`** (`ProductId` PK/UNIQUE, `CatalogId`, `MerchantAccountId`, `StoreId` — deterministic 1:1 backfill per existing `Product`, preserving existing `Product.Id`; **never** auto-merge similar products across Stores).
+  5. Create **`CatalogVariantMappings`** (`VariantId` PK/UNIQUE, `ProductId`, `CatalogId` — inherits & validates parent `Product`'s `CatalogId`; preserving existing `ProductVariant.Id`).
+  6. Create **`MerchantBrandMappings`** (`SourceBrandId` PK/UNIQUE, `SourceStoreId`, `MerchantAccountId`, `TargetBrandId` — Stage 3A enforces source ownership via `(SourceStoreId, SourceBrandId) → Brands(StoreId, Id)` + `(MerchantAccountId, SourceStoreId) → Stores(MerchantAccountId, Id)`. **Target FK `(MerchantAccountId, TargetBrandId) → Brands(MerchantAccountId, Id)` is deferred to Stage 3B** when `Brands.MerchantAccountId` and `AK_Brands_MerchantAccountId_Id` exist; during Stage 3A `TargetBrandId` is validated by pre-cutover reconciliation. Zero silent name-based merges; N:1 consolidation requires explicit owner approval).
+- **Reconciliation & preservation gates:**
+  - Report any incomplete, missing, or conflicting mapping rows before proceeding.
+  - Reconcile exact row counts (`Products == CatalogProductMappings`, `ProductVariants == CatalogVariantMappings`, `Brands == MerchantBrandMappings`) and parent/variant `CatalogId` agreement.
+  - All **`44` true composite FKs** and both **`ProductSkuRegistry` triggers** remain **100% untouched** during Stage 3A.
 
-### Stage 2 — Data Isolation & Security Hardening
-- **Scope:** EF Core Global Query Filters + `SaveChanges` validation, audit all `FromSql`/`ExecuteSql` sites, cache/background-job/storage tenant-context enforcement, OWASP 2-merchant regression suite. *(Optional SQL Server RLS evaluation.)*
-- **Exit Criteria:** Zero cross-tenant leakage across CRUD, nested resources, bulk ops, cache, jobs, and raw SQL tests.
+## Stage 3B — Catalog Selling Identity Cutover *(Risk: **HIGH** — Separate Work Package)*
+- **Exact expand-and-contract materialization sequence (preserving existing `Product.Id` and `ProductVariant.Id`):**
+  1. Add target ownership columns (`MerchantAccountId`, `CatalogId`) to `Products` and (`CatalogId`) to `ProductVariants` *(initially nullable)*.
+  2. Backfill `Products` from `CatalogProductMappings` (`ProductId` PK).
+  3. Backfill `ProductVariants` from `CatalogVariantMappings` (`VariantId` PK).
+  4. Validate parent `Product` and `ProductVariant` `CatalogId` agreement (`0` mismatches).
+  5. **`Brands` 9-step expand-and-contract migration (enables deferred `MerchantBrandMappings` target FK):**
+     - (5a) Add nullable `Brands.MerchantAccountId`.
+     - (5b) Keep existing `Brands.StoreId` and legacy `AK_Brands_StoreId_Id` during transition.
+     - (5c) Backfill `Brands.MerchantAccountId` from the owning Store via `Stores.MerchantAccountId`.
+     - (5d) Reconcile every `Brand` and every `MerchantBrandMappings` row.
+     - (5e) Resolve approved canonical Brand targets without silent name-based merges.
+     - (5f) Verify zero missing or cross-Merchant mappings.
+     - (5g) Create `AK_Brands_MerchantAccountId_Id` (`(MerchantAccountId, Id)`).
+     - (5h) Add the **deferred target FK** `(MerchantAccountId, TargetBrandId) → Brands(MerchantAccountId, Id)` on `MerchantBrandMappings` *(valid here, NOT before)* and update `Product` Brand references.
+     - (5i) Retain legacy `Brands.StoreId` relationships until all dependent references and rollback conditions are satisfied.
+  6. Reconcile exact row counts and ownership (`0` NULLs remaining in target columns).
+  7. Introduce required alternate keys (`AK_Products_CatalogId_Id`, `AK_Products_MerchantId_CatalogId_Id`, `AK_ProductVariants_CatalogId_ProductId_Id`, `AK_Brands_MerchantAccountId_Id`, `AK_MediaAssets_MerchantAccountId_Id`) and `NOT NULL` constraints + composite FKs.
+  8. Create `StoreListings`, `StoreVariantOffers` (+ AKs from Target Domain Model Section 3), `StoreListingCategories`, `ProductMedia`, `ProductVariantMedia` *(carrying `MerchantAccountId` + FK to `Products` proving same-merchant ownership)*, `StoreListingMedia`, `ProductAttributeValues`, `VariantAttributeValues`, `StoreListingAttributeValues`; backfill 1:1 from Stage 3A mappings; enforce **`CompareAtPriceMode = InheritListing | Override | None`**.
+  9. Redesign/replace `TR_Products_ProductSkuRegistry` & `TR_ProductVariants_ProductSkuRegistry` triggers per **approved D4** SKU policy (`Catalog SKU` unique across SKU-bearing `Product` + `ProductVariant` within `Catalog`; `Store SKU` unique across `StoreListings` + `StoreVariantOffers` within `Store`; optional `GTIN` & `MPN` kept distinct); keep existing `StoreId` relationships and legacy FKs until cutover parity is proven. *(Optional same-`MerchantAccount` Catalog sharing is enabled only via explicit `StoreCatalog` attachment + explicit `StoreListings` — never auto-publish.)*
+  - **Transitional mapping retirement:** `CatalogProductMappings`, `CatalogVariantMappings`, and `MerchantBrandMappings` are **transitional** (not permanent); retire/archive them only **after** Stage 3B cutover acceptance and rollback window closure.
+- **Operational dependency migration (expand → backfill → dual-read/parity → contract):**
+  - **Sellable Identity & Concurrency Protocol (Current-State vs Historical):** Enforce Target Domain Model Section 2.1 (`UPDLOCK, HOLDLOCK` on parent `StoreListings` row for listing conversion, offer creation/retirement, and simple-vs-variant mutations). **`InventoryItems` / `CartItems`** enforce current-state rules (active cart items **must not** be silently reinterpreted as variants when first offer is added). **`StoreVariantOffer` retirement** is logical (no hard delete while dependent `Inventory`/`Cart`/`Order`/`Adjustment`/`StockCount` rows exist; retired offers blocked from new checkout/carts; explicit reconciliation/transfer before retirement). **`OrderItems` / `InventoryAdjustments` / `StockCountLines`** follow historical-fact rules (target: completed `InventoryAdjustments` corrected via compensating adjustment, not rewritten; DB immutability NOT claimed without verified mechanism; Stage 3B defines & tests protection against retroactive `UPDATE`/`DELETE` on completed adjustments).
+  - **`InventoryItems`, `CartItems`, `InventoryAdjustments`, `StockCountLines`:** Reference `StoreListings(StoreId, Id, ProductId)` / `StoreVariantOffers(StoreId, StoreListingId, Id, ProductId, VariantId)` where `ProductId`/`VariantId` are retained (or omit duplicates where derived).
+  - **`CustomerSavedProducts`:** Switch to `(StoreId, StoreListingId)`.
+  - **`OrderItems` (Combined A+B):** Keep `StoreId`; add `CatalogId` + `StoreListingId` + nullable `StoreVariantOfferId`; retain legacy `ProductId`/`VariantId` FKs & snapshots until full parity is proven. *(Current `private set` does **not** guarantee DB immutability; no SQL immutability trigger exists today.)*
+  - **Stage 3B implementation-discovery required:** `CustomerReturnItems.RestockedVariantId`, `ProductOptions`, `ProductOptionValues`, `ProductVariantOptionValues`, and `ProductImages → MediaAssets` migration contracts.
+- **Exit Criteria (before dropping any legacy FK):** Verified positive/negative identity tests, **all 12 default-Catalog ownership & transfer tests** (incl. non-default sharing, cross-`MerchantAccount` rejection, atomic transfer/rollback, shared canonical update isolation), **historical-preservation tests** (`OrderItems`/`InventoryAdjustments`/`StockCountLines` intact post-conversion), **completed `InventoryAdjustment` retroactive `UPDATE`/`DELETE` protection test**, **retired-offer checkout/cart rejection test**, active `CartItem` non-silent-reinterpretation test, concurrent simple-inventory vs first-offer/retirement race tests, return/refund & `RestockedVariantId` resolution, exact row-count & FK integrity checks, documented rollback plan, and full application read/write compatibility.
 
-### Stage 3 — Multi-Vertical Commerce Catalog Foundation (Model C Hybrid)
-- **Scope:** Additive `Catalog` (`MerchantAccount`-owned; 1:1 default `Catalog` backfilled per existing `Store`), `StoreListing` / `StoreVariantOffer` (store-specific price/media/publication), `StoreVerticalProfile`, `PlatformAttributeTemplate` + `StoreAttributeDefinition`, typed `ProductAttributeValue`/`VariantAttributeValue`, `ProductOptionValue` + `CombinationFingerprint`, explicit `CompareAtPriceMode`, `MediaAsset`/`ProductVariantMedia`.
-- **Exit Criteria:** Additive migrations verified with rollback compatibility; `(MerchantAccountId, CatalogId)` compatibility enforced; `OrderItem` historical snapshots untouched. *(No big-bang rewrite of existing composite FKs in Stage 1.)*
+## Stage 4 — Deferred Commerce Capabilities *(D6 `APPROVED` — Deferred; Separate Future Work Packages)*
+- **`SalesChannel` (where/how a Store sells):** Web storefront, mobile, POS, marketplace publication, channel-specific pricing, & API-key/channel authorization *(initially `1:N` per `Store`)*.
+- **`StockLocation` (where a Store holds stock):** Warehouse, branch, showroom, fulfillment location *(initially `1:N` per `Store`; cross-Store shared inventory deferred)*.
+- **Mandatory coordinated Stage 4 design:** Inventory levels, reservations, transfers, fulfillment, returns, stock counting, reconciliation, channel-to-location availability/fulfillment eligibility, channel publication/pricing, and API-key/channel auth.
+- **`Region / Market` (Deferred Store-scoped commercial capability — NOT a Tenant):** Country, currency, language, tax, shipping, and commercial market rules *(future work package; not an expansion of `D1–D6`)*.
+- **Advanced Multi-Tenant Operations:** Tenant provisioning/offboarding, billing/quotas, optional SQL Server RLS evaluation, optional dedicated DB tier.
 
-### Stage 4 — Sales Channels & Extended Commerce
-- **Scope:** `SalesChannel`, channel publication & API-key scoping (explicitly enforced on custom routes), `Region`/market rules, coordinated `StockLocation`/`InventoryLevel` work package.
-- **Exit Criteria:** Storefront/channel API tests prove zero unpublished/other-channel leaks.
+---
 
-### Stage 5 — Advanced Multi-Tenant Operations *(Production Scale)*
-- **Scope:** Tenant provisioning/offboarding, billing/quotas, cross-store analytics, per-tenant backup/restore tooling, optional dedicated DB tier for regulated/enterprise merchants.
-- **Exit Criteria:** Production readiness gates (licensed SQL, `FULL` + log backups, WORM off-site, encrypted DP cert escrow) verified.
+## Governance Gate & M1 Entry Conditions
+- `M0 = HOLD` | `M0-OP4 = PENDING_OWNER_DECISION` *(`D1–D6` **`APPROVED`** `2026-12-23`; gate open until final document review & full ADR acceptance)* | `ADR-018 = PROPOSED` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
+- **M1 cannot start until:** (1) explicit Owner acceptance of the full `ADR-018` package, (2) `M0` formally approved `GO`, (3) `M0-OP4` gate formally closed, (4) required owner authorizations obtained, (5) implementation-specific brief approved, and (6) recovery/rollback evidence available.

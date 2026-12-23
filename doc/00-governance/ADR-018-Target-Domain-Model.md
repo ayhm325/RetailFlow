@@ -1,93 +1,206 @@
-# ADR-018 — Proposed Target Domain Model
+# ADR-018 — Target Domain Model (Harmonized Model C)
 
-**Status:** **`PROPOSED — NOT ACCEPTED`** *(pending explicit owner decision on `M0-OP4`)*  
-**Baseline:** Governance `39cf662` | Application `5be445d` (`chore/merchant-final-polish`)
+**Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); FULL ADR ACCEPTANCE PENDING`** *(see [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md) for the authoritative decision register)*  
+**Updated:** `2026-12-23` *(authoritative structural reference; see [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md) for evidence and [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md) for migration sequencing)*  
+**Evidence Baseline (Backend/Schema):** `b8a091b` — EF Core `10.0.16`, `48` EF tables, `76` FKs, **`44` true composite FKs** (`22` Product/Variant/Option), `2` `ProductSkuRegistry` triggers, `49` migrations.
 
 ---
 
-## 1. Conceptual Entity Relationship Diagram
+## 1. Strategic Target Hierarchy
+
+`Platform → MerchantAccount → Catalog(s) → Product / ProductVariant`  
+`MerchantAccount → Store → StoreCatalog → StoreListing → StoreVariantOffer`  
+`Store → Orders / Customers / Inventory / Returns / Fulfillment / Finance`  
+*(Future deferred: `SalesChannel`, `StockLocation`, `Region / Market`)*
 
 ```mermaid
 erDiagram
+    COMMERCE_VERTICAL ||--o{ CATALOG : classifies
+    COMMERCE_VERTICAL ||--o{ STORE_SUPPORTED_VERTICAL : supported_by
+    STORE ||--o{ STORE_SUPPORTED_VERTICAL : enables
+
     MERCHANT_ACCOUNT ||--o{ STORE : owns
+    MERCHANT_ACCOUNT ||--o{ CATALOG : owns
+    MERCHANT_ACCOUNT ||--o{ BRAND : owns
+    MERCHANT_ACCOUNT ||--o{ MEDIA_ASSET : owns
     MERCHANT_ACCOUNT ||--o{ MERCHANT_ACCOUNT_MEMBERSHIP : grants
     APP_USER ||--o{ MERCHANT_ACCOUNT_MEMBERSHIP : holds
-    APP_USER ||--o{ STORE_MEMBERSHIP : holds
+    MERCHANT_ACCOUNT_MEMBERSHIP ||--o{ STORE_MEMBERSHIP : scopes_child
     STORE ||--o{ STORE_MEMBERSHIP : scopes
+    STORE ||--o{ STORE_CUSTOMER_PROFILE : separates_customer
 
-    STORE ||--o{ SALES_CHANNEL : exposes
-    STORE ||--|| STORE_VERTICAL_PROFILE : configures
-    COMMERCE_VERTICAL ||--o{ STORE_VERTICAL_PROFILE : selected_by
+    STORE ||--o{ STORE_CATALOG : attaches
+    CATALOG ||--o{ STORE_CATALOG : attached_to
+    CATALOG ||--o{ PRODUCT : contains
+    PRODUCT ||--o{ PRODUCT_VARIANT : defines
 
-    STORE ||--o{ STOCK_LOCATION : operates
-    STORE ||--o{ CATEGORY : owns
-    STORE ||--o{ STORE_ATTRIBUTE_DEFINITION : owns
-    PLATFORM_ATTRIBUTE_TEMPLATE o|--o{ STORE_ATTRIBUTE_DEFINITION : seeds
+    STORE_CATALOG ||--o{ STORE_LISTING : enables
+    PRODUCT ||--o{ STORE_LISTING : listed_as
+    STORE_LISTING ||--o{ STORE_VARIANT_OFFER : offers
+    PRODUCT_VARIANT ||--o{ STORE_VARIANT_OFFER : priced_as
 
-    STORE ||--o{ PRODUCT : owns
-    CATEGORY ||--o{ PRODUCT : primary_category
-    PRODUCT ||--o{ PRODUCT_VARIANT : has
-    PRODUCT ||--o{ PRODUCT_ATTRIBUTE_VALUE : describes
-    PRODUCT_VARIANT ||--o{ VARIANT_ATTRIBUTE_VALUE : describes
-    PRODUCT ||--o{ INVENTORY_ITEM : sellable_identity
-    PRODUCT_VARIANT ||--o| INVENTORY_ITEM : variant_identity
-    INVENTORY_ITEM ||--o{ INVENTORY_LEVEL : balances
-    STOCK_LOCATION ||--o{ INVENTORY_LEVEL : holds
+    STORE ||--o{ CATEGORY : owns_merchandising
+    STORE_LISTING ||--o{ STORE_LISTING_CATEGORY : categorized_in
+    CATEGORY ||--o{ STORE_LISTING_CATEGORY : groups
 
-    SALES_CHANNEL ||--o{ CHANNEL_PRODUCT_PUBLICATION : publishes
-    PRODUCT ||--o{ CHANNEL_PRODUCT_PUBLICATION : listed_on
+    STORE_LISTING ||--o{ INVENTORY_ITEM : simple_stock
+    STORE_VARIANT_OFFER ||--o| INVENTORY_ITEM : variant_stock
+
     STORE ||--o{ ORDER : records
-    STORE ||--o{ CUSTOMER : scopes
+    STORE ||--o{ SALES_CHANNEL : exposes_future
+    STORE ||--o{ STOCK_LOCATION : operates_future
 ```
 
-*(Conceptual target model only — NOT an EF Core migration specification. Optional future `MERCHANT_CATALOG` / `STORE_LISTING` layer is deferred unless cross-store shared products become a confirmed requirement.)*
+*(Conceptual target model — NOT an EF Core migration specification.)*
 
 ---
 
-## 2. Explicit Separation of Commerce Concepts
+## 2. Core Domain Ownership & Integrity Decisions
 
-| Concept | Role | Scope / Parent | Initial Stage |
-|---|---|---|---|
-| **`MerchantAccount`** *(Tenant)* | Legal/commercial owner, billing/subscription, org-wide staff & governance, Store creation | Top-level Tenant | **Stage 1** *(before real multi-merchant onboarding)* |
-| **`Store`** | Operating commerce unit, storefront config/domains, assortment, prices, orders, customers, taxes, shipping | Child of `MerchantAccount` (`StoreId` retained on operational tables) | **Existing** *(add `MerchantAccountId` FK)* |
-| **`SalesChannel`** | Web storefront, mobile app, POS, marketplace, social commerce; channel publication & API-key scoping | Child of `Store` | **Stage 4** *(do NOT overload `Store`)* |
-| **`StockLocation`** | Physical warehouse/branch holding stock balances | Child of `Store` (future shared supply link possible) | **Stage 3/4** *(defer until reservation/return lifecycle migrates together)* |
-| **`Region` / `Market`** | Country, currency, language, tax, shipping rules | Store-configured commercial rule *(never a Tenant)* | **Stage 4** |
-| **`Catalog` / `Product`** | Reusable canonical `Product` & `ProductVariant` definitions *(**Model C: Hybrid** — 1+ `Catalogs` per `MerchantAccount`)* | Child of `MerchantAccount` *(additive 1:1 `Catalog`-per-`Store` bridge in Stage 3)* | **Stage 3** *(see [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md))* |
-| **`StoreListing` / `StoreVariantOffer`** | Store-specific assortment, publication, price, media, and merchandising overrides | Child of `Store` referencing compatible `Catalog` | **Stage 3** *(replaces direct-only `Store`-owned catalog target)* |
-
----
-
-## 3. Answers to the 20 Core Domain Questions
-
-1. **Actual Tenant boundary:** **`MerchantAccount`** (commercial ownership & top-level security boundary).
-2. **Is `MerchantAccount` required now?** **Before real external multi-merchant onboarding (Stage 1)**, not as an unapproved immediate migration.
-3. **Commercial entity, security boundary, or both?** **Both.**
-4. **Is `Store` a child of `MerchantAccount`?** **Yes** (`Stores.MerchantAccountId` non-null FK, plus composite unique `(MerchantAccountId, Id)`).
-5. **Is `Store` an additional data-isolation scope?** **Yes** — primary operational isolation scope (`StoreId` stays on all 37+ store-owned tables).
-6. **Purpose of `SalesChannel`:** Separate selling surfaces (web/mobile/POS/marketplace) and API-key/publication scoping (Stage 4).
-7. **Physical stock locations:** Separate `StockLocation` + `InventoryLevel` (deferred until cart/order/return/stock-count migrate together). Keep existing `InventoryItem(StoreId, ProductId, VariantId?)` intact today.
-8. **Who owns `Product`?** **`Store` initially** (simple, matches existing composite FKs). Revisit merchant-level master catalog only if cross-store product reuse is confirmed.
-9. **Store assortments:** Direct `StoreId` ownership initially; optional future `StoreListing`/`ProductSelection` if merchant-level catalog is added.
-10. **Where prices belong:** `Product.Price` / `Product.CompareAtPrice` + `ProductVariant.Price` (nullable override) + explicit `CompareAtPriceMode` (`InheritProduct` / `Override` / `None`). Future channel/market pricing extends cleanly via `SalesChannelId` / `RegionId`.
-11. **Where inventory belongs:** `InventoryItem` (`ProductId` required; `VariantId NULL` = simple product) under `StoreId`; future `InventoryLevel` per `StockLocation`.
-12. **How customers are scoped:** **`Store`-scoped** initially (matches existing privacy/checkout expectations and `UX_AspNetUsers_StoreId_NormalizedEmail`).
-13. **User memberships:** Target **global `AppUser`** + **`MerchantAccountMembership`** (owner/org admin/all-store access) + **`StoreMembership`** (store-specific roles). **Warning:** current `AspNetUsers` allows duplicate emails across stores (`StoreId IS NOT NULL` filtered index) — must reconcile before globalizing emails!
-14. **Permission inheritance:** Org Owner/Admin inherits access across all Stores in their `MerchantAccount`; Store-scoped members access **only** explicitly assigned Stores. Revocation takes effect immediately on server-side ticket/membership check.
-15. **Context resolution:** Derive `MerchantAccountId` + `StoreId` from verified session/identity + active membership check against requested route/header resource selector.
-16. **Cross-tenant prevention:** Defense-in-depth (authorization handler → explicit `StoreId` / `MerchantAccountId` predicates → EF Core Global Query Filters → SQL composite FKs → optional RLS).
-17. **Global tables:** `Currencies`, `CommerceVertical` *(target)*, `CapabilityDefinition`, `CommerceTaxonomyCategory`, `PlatformAttributeTemplate`, `UnitOfMeasure`, `EmailSuppressions`, framework tables (`DataProtectionKeys`, `__EFMigrationsHistory`).
-18. **`MerchantAccount`-scoped tables *(target)*:** `MerchantAccount`, `MerchantAccountMembership`, `Stores`, future billing/subscriptions, merchant-wide audit/settings.
-19. **`Store`-scoped tables:** All 37 existing `StoreId` commerce tables (`Categories`, `Products`, `ProductVariants`, `InventoryItems`, `Carts`, `Orders`, `OrderItems`, `CustomerReturns`, `DeliveryZones`, `StockCountSessions`, `StoreSettings`, `MerchantInvitations`, `StoreAttributeDefinition`, etc.).
-20. **`SalesChannel`-scoped tables *(future Stage 4)*:** `SalesChannels`, `ChannelProductPublications`, `PublishableApiKeys`, channel-specific price overrides.
+| Concept | Owner | Key Rules & Enforcement Boundary |
+|---|---|---|
+| **`MerchantAccount`** *(D1 `APPROVED`)* | Platform-created Tenant | Top-level commercial ownership and tenant boundary. **`MerchantAccount 1:N Store`** — every `Store` belongs to exactly one `MerchantAccount` *(no `MerchantAccountStores` M:N entity)*. Multiple users manage a `Store` via scoped memberships. |
+| **`Store`** *(D2 `APPROVED`)* | `MerchantAccount` | Independent operational commerce scope (`Orders`, `OrderItems`, `Customers`, `Inventory`, `InventoryAdjustments`, `StockCount`, `Returns`, `Fulfillment`, `COD`/finance, `StoreSettings`). No automatic cross-Store sharing; future consolidated reporting requires explicit authorization; cross-Store inventory sharing unsupported. `StoreId` stays on operational tables. |
+| **`CommerceVertical` & Compatibility** | Platform (`CommerceVertical`) + `Catalog.PrimaryVerticalId` + `StoreSupportedVertical` | **One `MerchantAccount` can own catalogs in different verticals.** **One `Store` can attach catalogs in different verticals** when explicitly listed in `StoreSupportedVertical(StoreId, VerticalId)`. A `StoreCatalog` attachment is valid only if `Catalog.PrimaryVerticalId` is in the Store's `StoreSupportedVertical` set (**domain/app-enforced**, not SQL `CHECK`, since SQL `CHECK` constraints cannot query other tables). Same-`MerchantAccount` ownership is **database-enforced** via composite FKs. |
+| **`StoreCatalog` & Default Catalog** *(D3 `APPROVED`)* | `Store` + `Catalog` (same `MerchantAccount`) | Explicit attachment table enforcing same-`MerchantAccount` ownership (**never** shared across `MerchantAccounts`). **Every active `Store` has exactly one Default `Catalog`**, and **a `Catalog` may be Default for at most one `Store` within its `MerchantAccount`** *(it may attach to additional same-`MerchantAccount` `Stores` only as non-default)*. Default flag is **`StoreCatalogs.IsDefault` (`bit NOT NULL DEFAULT (0)`)**. **DB guarantees (both filtered unique indexes):** `UX_StoreCatalogs_StoreId_IsDefault` on `(StoreId) WHERE IsDefault = 1` *(at most one default per `Store`)* AND `UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault` on `(MerchantAccountId, CatalogId) WHERE IsDefault = 1` *(at most one `Store` designates a given `Catalog` as Default within its `MerchantAccount`)*. **Neither index alone guarantees existence of a default for every active `Store`.** **Lifecycle & concurrency:** provisioning creates & attaches the Default `Catalog` atomically; active `Store` cannot lose its only Default; replacing a Default is atomic; a `Catalog` cannot become Default for another `Store` until its previous Default assignment is replaced/removed. **Cross-`Store` default transfer** locks **both** `Stores` parent rows inside one transaction in deterministic order (`Id` ascending) to reduce deadlocks; failures roll back cleanly leaving both `Stores` valid. Store activation rejects a `Store` without exactly one Default `Catalog` *(using existing lifecycle mechanism; no new lifecycle column invented)*. **Required tests (12):** (1) Store creation with exactly one Default, (2) extra Catalog attachment leaves Default unchanged, (3) atomic default replacement, (4) reject removing only Default from active Store, (5) concurrent default-switch ops, (6) reject Store activation without Default, (7) reject same Catalog as Default for two Stores in same `MerchantAccount`, (8) allow same Catalog attached to another Store as non-default, (9) reject cross-`MerchantAccount` Catalog attachment, (10) atomic transfer of default ownership between Stores, (11) rollback on failed default transfer leaving both Stores valid, (12) shared canonical Product edits do not alter Store-specific prices, inventory, or publication state. Sharing a Catalog does **not** auto-publish Products (explicit `StoreListings` required); removing an attachment/listing never deletes canonical Products or affects other Stores. |
+| **`Product` / `ProductVariant`** *(D3 `APPROVED`)* | `Catalog` (`MerchantAccount`) | Canonical name, description, specs, typed attributes, options, combinations, `MPN`, optional `GTIN`, `Catalog SKU`. **Intentional consequence of sharing:** editing shared canonical `Product` data affects every `Store` attached to that `Catalog`. **No dependency on a single Store's `Category`.** |
+| **Identifiers (`D4` `APPROVED`)** | Distinct scopes | **`GTIN`** (canonical term: `GTIN-8`, `GTIN-12`/UPC, `GTIN-13`/EAN/JAN, `GTIN-14` — **not** three unrelated fields; optional, validated per GS1 rules; RetailFlow is a **validation/consumption system, NOT a GS1 allocation authority**); **`MPN`** (manufacturer-defined; Brand ≠ Manufacturer); **`Catalog SKU`** (unique within its `Catalog` when used); **`Store SKU`** (unique within its `Store`; controlled generation). Never conflate these four identifiers; distinguish uniqueness scope from storage scope. |
+| **`StoreListing` / `StoreVariantOffer`** *(D3/D4 `APPROVED`)* | `Store` (referencing `StoreCatalog` + `Product`/`Variant`) | Store-specific selling identity: **selling price (`StoreListing.Price` simple / `StoreVariantOffer.Price` variant override), `CompareAtPriceMode` (`InheritListing`/`Override`/`None`), publication status, `IsFeatured`, `Store SKU`, merchandising overrides**. **`InheritListing` inherits `StoreListing.CompareAtPrice` (NOT selling `Price`)**; if `StoreListing.CompareAtPrice` is `NULL`, resolved compare-at price is `NULL`. Unpublished/archived blocks checkout. Selling prices never live on canonical `Product`/`ProductVariant`. |
+| **`InventoryItem` *(Option A Selected)*** | `Store` | Uses the **Shared Sellable Identity Invariant & Concurrency Protocol** (Section 2.1): required `StoreListingId` + nullable `StoreVariantOfferId` *(no polymorphic `OwnerType+OwnerId`)*. **Database-enforced:** `UX(StoreId, StoreListingId) WHERE StoreVariantOfferId IS NULL`, `UX(StoreId, StoreVariantOfferId) WHERE StoreVariantOfferId IS NOT NULL`, same-row `CHECK` for nullable `VariantId`/`StoreVariantOfferId` where retained, and composite FKs. **Application/domain-enforced:** simple listing must have zero variant offers. *(Option B — splitting inventory tables — rejected as unnecessary redesign.)* |
+| **`Brand`** | `MerchantAccount` *(initial target)* | Moves from current `StoreId NOT NULL` (`Brands`) to `MerchantAccountId`; composite FK enforces same `MerchantAccount` as `Product`. Optional global brand registry deferred. |
+| **`Category`** | Split | Canonical taxonomy node (`Platform`/`Catalog` classification) vs Store-owned merchandising `Category` mapped via `StoreListingCategory` (composite FK prevents cross-Store category links). |
+| **`CatalogAttributeDefinition` & Values** | `Catalog` (`MerchantAccount`) | Canonical product/variant attributes: `PlatformAttributeTemplate` (global) → `CatalogAttributeDefinition` (catalog-owned) → typed `ProductAttributeValue` / `VariantAttributeValue`. Plus `ProductOption` / `ProductOptionValue` + stable `CombinationFingerprint`. No unrestricted EAV/JSON. |
+| **`StoreAttributeDefinition` & `StoreListingAttributeValue`** | `Store` *(retained for Store-only merchandising)* | **Decision:** Retain `StoreAttributeDefinition` (`StoreId NOT NULL`) **strictly** for Store-only merchandising attributes attached to **`StoreListingAttributeValue`** — never written to shared canonical `Product` or `ProductVariant`. *(No `StoreVariantOfferAttributeValue` justified yet; deferred.)* |
+| **`MediaAsset` & Link Tables** | `MerchantAccount` (`MediaAsset`) | Explicit relational link tables — **`ProductMedia`**, **`ProductVariantMedia`**, **`StoreListingMedia`** (zero polymorphic `OwnerType+OwnerId`, zero byte duplication). **`ProductVariantMedia` carries `MerchantAccountId NOT NULL` and references `Products(MerchantAccountId, CatalogId, Id)` alongside `ProductVariants(CatalogId, ProductId, Id)` and `MediaAssets(MerchantAccountId, Id)`** — structurally proving Variant's Catalog and `MediaAsset` share the same `MerchantAccount` in SQL. |
+| **`StoreCustomerProfile`** | `Store` (optional `AppUserId`) | Nullable `AppUserId` supports **Guest Customers**; `UX(StoreId, AppUserId) WHERE AppUserId IS NOT NULL`. Separate profile per `Store` even for the same `AppUser`; explicit proof + owner approval required before linking/merging; never auto-globalize existing Customers. |
+| **`SalesChannel` / `StockLocation`** *(D6 `APPROVED` — Deferred to Stage 4)* | `Store` (`1:N` initially) | Conceptually independent from `Store`: **`SalesChannel`** = where/how a Store sells (web, mobile, POS, marketplace); **`StockLocation`** = where a Store holds stock (warehouse, branch, showroom, fulfillment location). Explicit availability/fulfillment eligibility between them; cross-Store shared inventory deferred. Do **not** confuse either with `Store`. Implementation deferred to Stage 4. |
+| **`Region / Market`** *(Deferred — Future Work Package / Stage 4)* | `Store`-scoped commercial capability *(NOT a Tenant)* | Country, currency, language, tax, shipping, and commercial market rules. Conceptually distinct from `MerchantAccount`, `Store`, `SalesChannel`, and `StockLocation`. Deferred capability — **not** an expansion of `D1–D6`. |
+| **Identity & Membership** *(D5 `APPROVED`)* | `AppUser → MerchantAccountMembership → StoreMembership` | Global `AppUser` (post duplicate-email check; **no auto-merge**). A user may belong to multiple `MerchantAccounts` with different scoped roles. `UserId` derived from parent `MerchantAccountMembership` *(no duplicate `UserId` drift)*. Composite FKs enforce valid parent membership and same `MerchantAccountId` on `Store`. **Parent revocation is an Authorization/runtime invariant, NOT a SQL FK guarantee.** Roles: `MerchantAccount Owner`, `MerchantAccount Admin` *(NOT unlimited Owner privileges)*, `Store Manager`, `Store Staff`, `PlatformAdmin` *(MFA + audit)*. Security: resource-based, membership-based, least privilege, deny by default, server-side checks, explicit active Store context. *(Current code: `RetailFlowIdentityUser` shared by `Customer`/`MerchantOwner`/`PlatformAdmin`; live duplicate-email count is `UNKNOWN`.)* |
 
 ---
 
-## 4. Multi-Vertical Catalog & Attributes
+## 2.1 Sellable Identity: Current-State vs Historical Rules & Concurrency Protocol
 
-Preserves the strongest parts of `ADR-018` (`Proposed`):
-- **Vertical-neutral shared core** + `StoreVerticalProfile.PrimaryVertical` *(separate from `StoreType = Physical | OnlineOnly`)*.
-- **Separated ownership:** `PlatformAttributeTemplate` (global) vs `StoreAttributeDefinition` (always `StoreId NOT NULL`) — eliminates nullable mixed-scope ownership.
-- **Typed relational value tables** (`ProductAttributeValue`, `VariantAttributeValue`) with composite FK `(StoreId, AttributeDefinitionId, DataType)` + CHECK constraint. **No unrestricted EAV or untyped JSON** for money, SKU, stock, or order state.
-- **Optional `Variant`** (simple products remain simple; no synthetic default variant).
-- **Vertical capabilities** live in explicit capability-gated modules, never scattered checks on Store name, slug, or `StoreType`.
+Do **not** apply one current-state invariant indiscriminately across all five dependent tables:
+
+- **Current-state rule** *(applies to `InventoryItems` and `CartItems`)*:
+  - **`InventoryItems` (current inventory identity):** Listing-level (`StoreVariantOfferId IS NULL`, `VariantId IS NULL`) is valid **only** while the parent `StoreListing` is simple and has zero active `StoreVariantOffers`. Variant-level must reference a matching `StoreVariantOffer`.
+  - **`CartItems` (active cart identity):** When introducing the first `StoreVariantOffer` on a simple listing present in active carts, the operation **must NOT silently reinterpret a cart item as a variant** — it must block conversion, or explicitly invalidate/remove/require re-selection on affected active cart items inside the conversion flow.
+- **Historical-fact rule** *(applies to `OrderItems`, `InventoryAdjustments`, and `StockCountLines`)*:
+  - **`OrderItems` (historical purchased-item identity)**, **`InventoryAdjustments` (target domain semantics: completed/posted adjustment = historical ledger fact; erroneous completed entries corrected via compensating adjustment, NOT rewritten — draft adjustments, if used, remain distinct and mutable. *Note: DB-level immutability is NOT claimed for current schema without a verified trigger/constraint; Stage 3B must define and test protection against retroactive `UPDATE`/`DELETE` on completed adjustments.*)**, and **`StockCountLines` (identity & quantity observed during the stock-count session)** represent the item **as it existed when the event occurred**. They **must remain valid** after a listing transitions from simple to variant-based and must **not** be invalidated merely because the current listing now has offers.
+- **`StoreVariantOffer` retirement semantics *(resolving `RESTRICT` FK conflict)*:**
+  - Retirement/deactivation is a **logical operation** (e.g., `IsActive = false` / retired status) — **no hard deletion** while dependent `InventoryItems`, `CartItems`, `OrderItems`, `InventoryAdjustments`, or `StockCountLines` reference the Offer.
+  - Historical references remain valid after retirement; retired Offers **cannot** be selected for new checkout or new active `CartItems`.
+  - Any required inventory reconciliation or transfer before retirement must be explicit. Hard deletion is permitted **only** when zero FK dependencies and retention policies allow it.
+- **Database-enforced guarantees:**
+  - Same-row nullability `CHECK` constraint where both columns exist: `([VariantId] IS NULL AND [StoreVariantOfferId] IS NULL) OR ([VariantId] IS NOT NULL AND [StoreVariantOfferId] IS NOT NULL)`. *(This constraint does **NOT** prove current listing mode or historical semantics.)*
+  - Composite FKs validate exact tuples when referencing columns are **non-NULL**. *(A nullable composite FK in SQL Server skips validation when any referencing column is `NULL`.)*
+- **Concurrency Protocol (Mandatory for state-changing commands):**
+  - Every listing conversion, `StoreVariantOffer` creation/retirement, and simple-vs-variant `InventoryItem` mutation (plus active `CartItem` write/conversion check) **must** acquire an update range lock on the **parent `StoreListings` row first** inside the transaction:
+    ```sql
+    SELECT Id FROM dbo.StoreListings WITH (UPDLOCK, HOLDLOCK)
+    WHERE StoreId = @StoreId AND Id = @StoreListingId;
+    ```
+    *(Equivalent: `SERIALIZABLE` isolation for listing conversion + offer/inventory mutation.)*
+  - **Required automated tests:** Positive/negative tests for simple vs variant identity; **historical-preservation tests** proving `OrderItems`, `InventoryAdjustments`, and `StockCountLines` remain valid after simple→variant conversion; active `CartItem` non-silent-reinterpretation test; retired-offer checkout/cart rejection test; concurrent simple-inventory creation vs first-offer creation/retirement race tests.
+
+---
+
+## 3. Principal Key / Alternate Key Inventory
+
+Every composite FK in Section 4 **must** reference an exact PK, AK, or UNIQUE index column tuple in identical order:
+
+| Principal Table | Key Name | Ordered Columns | Kind | Stage Introduced |
+|---|---|---|---|---|
+| `MerchantAccounts` | `PK_MerchantAccounts` | `(Id)` | PK | Stage 1 |
+| `Stores` | `PK_Stores` | `(Id)` | PK | Existing |
+| `Stores` | `AK_Stores_MerchantAccountId_Id` | `(MerchantAccountId, Id)` | AK / UNIQUE | Stage 1 |
+| `AspNetUsers` | `PK_AspNetUsers` | `(Id)` | PK | Existing |
+| `MerchantAccountMemberships` | `AK_MerchantAccountMemberships_MerchantId_Id` | `(MerchantAccountId, Id)` | AK / UNIQUE | Stage 2 |
+| `CommerceVerticals` | `PK_CommerceVerticals` | `(Id)` | PK | Stage 3A |
+| `Catalogs` | `PK_Catalogs` | `(Id)` | PK | Stage 3A |
+| `Catalogs` | `AK_Catalogs_MerchantAccountId_Id` | `(MerchantAccountId, Id)` | AK / UNIQUE | Stage 3A |
+| `StoreCatalogs` | `PK_StoreCatalogs` | `(MerchantAccountId, StoreId, CatalogId)` | PK | Stage 3A |
+| `StoreCatalogs` | `UX_StoreCatalogs_StoreId_IsDefault` | `(StoreId) WHERE IsDefault = 1` | Filtered UNIQUE *(at most one default per `Store`; provisioning tx guarantees existence)* | Stage 3A |
+| `StoreCatalogs` | `UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault` | `(MerchantAccountId, CatalogId) WHERE IsDefault = 1` | Filtered UNIQUE *(at most one `Store` may mark a given `Catalog` as Default within its `MerchantAccount`)* | Stage 3A |
+| `CatalogProductMappings` | `PK_CatalogProductMappings` | `(ProductId)` | PK | Stage 3A *(transitional)* |
+| `CatalogProductMappings` | `AK_CatalogProductMappings_Prod_Cat_Merch` | `(ProductId, CatalogId, MerchantAccountId)` | AK / UNIQUE | Stage 3A *(transitional)* |
+| `CatalogVariantMappings` | `PK_CatalogVariantMappings` | `(VariantId)` | PK | Stage 3A *(transitional)* |
+| `MerchantBrandMappings` | `PK_MerchantBrandMappings` | `(SourceBrandId)` | PK | Stage 3A *(transitional)* |
+| `Brands` | `AK_Brands_StoreId_Id` *(legacy)* | `(StoreId, Id)` | AK / UNIQUE | Existing *(retire post-3B)* |
+| `Brands` | `AK_Brands_MerchantAccountId_Id` | `(MerchantAccountId, Id)` | AK / UNIQUE | Stage 3B |
+| `MediaAssets` | `AK_MediaAssets_MerchantAccountId_Id` | `(MerchantAccountId, Id)` | AK / UNIQUE | Stage 3A/3B |
+| `Products` | `AK_Products_StoreId_Id` *(legacy)* | `(StoreId, Id)` | AK / UNIQUE | Existing *(retire post-3B)* |
+| `Products` | `AK_Products_CatalogId_Id` | `(CatalogId, Id)` | AK / UNIQUE | Stage 3B |
+| `Products` | `AK_Products_MerchantId_CatalogId_Id` | `(MerchantAccountId, CatalogId, Id)` | AK / UNIQUE | Stage 3B |
+| `ProductVariants` | `AK_ProductVariants_StoreId_ProductId_Id` *(legacy)* | `(StoreId, ProductId, Id)` | AK / UNIQUE | Existing *(retire post-3B)* |
+| `ProductVariants` | `AK_ProductVariants_CatalogId_ProductId_Id` | `(CatalogId, ProductId, Id)` | AK / UNIQUE | Stage 3B |
+| `CatalogAttributeDefinitions` | `AK_CatalogAttrDefs_CatalogId_Id` | `(CatalogId, Id)` | AK / UNIQUE | Stage 3A |
+| `StoreAttributeDefinitions` | `AK_StoreAttrDefs_StoreId_Id` | `(StoreId, Id)` | AK / UNIQUE | Stage 3A |
+| `Categories` | `AK_Categories_StoreId_Id` | `(StoreId, Id)` | AK / UNIQUE | Existing |
+| `StoreListings` | `AK_StoreListings_StoreId_Id` | `(StoreId, Id)` | AK / UNIQUE | Stage 3B |
+| `StoreListings` | `AK_StoreListings_StoreId_Id_ProductId` | `(StoreId, Id, ProductId)` | AK / UNIQUE | Stage 3B |
+| `StoreListings` | `AK_StoreListings_MerchantId_StoreId_Id` | `(MerchantAccountId, StoreId, Id)` | AK / UNIQUE | Stage 3B |
+| `StoreVariantOffers` | `AK_StoreVariantOffers_Store_Listing_Id` | `(StoreId, StoreListingId, Id)` | AK / UNIQUE | Stage 3B |
+| `StoreVariantOffers` | `AK_StoreVariantOffers_Store_Listing_Id_Prod_Var` | `(StoreId, StoreListingId, Id, ProductId, VariantId)` | AK / UNIQUE | Stage 3B |
+| `Orders` | `AK_Orders_StoreId_Id` | `(StoreId, Id)` | AK / UNIQUE | Existing |
+| `OrderItems` | `AK_OrderItems_StoreId_Id` | `(StoreId, Id)` | AK / UNIQUE | Existing |
+| `OrderItems` | `AK_OrderItems_StoreId_OrderId_Id` | `(StoreId, OrderId, Id)` | AK / UNIQUE | Existing |
+| `CustomerReturns` | `AK_CustomerReturns_StoreId_Id` | `(StoreId, Id)` | AK / UNIQUE | Existing |
+| `StockCountSessions` | `AK_StockCountSessions_StoreId_Id` | `(StoreId, Id)` | AK / UNIQUE | Existing |
+
+---
+
+## 4. Target Foreign Key Relationship Matrix
+
+| Dependent Table | Ordered FK Columns | Principal Table (Exact Key) | Nullability | Delete | Stage |
+|---|---|---|---|---|---|
+| `Stores` | `(MerchantAccountId)` | `MerchantAccounts(Id)` | `NOT NULL` | `Restrict` | Stage 1 |
+| `MerchantAccountMemberships` | `(MerchantAccountId)` / `(UserId)` | `MerchantAccounts(Id)` / `AspNetUsers(Id)` | `NOT NULL` | `Restrict` | Stage 2 |
+| `StoreMemberships` | `(MerchantAccountId, MerchantAccountMembershipId)` | `MerchantAccountMemberships(MerchantAccountId, Id)` | `NOT NULL` | `Restrict` | Stage 2 |
+| `StoreMemberships` | `(MerchantAccountId, StoreId)` | `Stores(MerchantAccountId, Id)` | `NOT NULL` | `Restrict` | Stage 2 |
+| `StoreCustomerProfiles` | `(StoreId)` / `(AppUserId)` | `Stores(Id)` / `AspNetUsers(Id)` | `AppUserId NULL` | `Restrict` | Stage 2 |
+| `Catalogs` | `(MerchantAccountId)` / `(PrimaryVerticalId)` | `MerchantAccounts(Id)` / `CommerceVerticals(Id)` | `NOT NULL` | `Restrict` | Stage 3A |
+| `CatalogAttributeDefinitions` | `(CatalogId)` | `Catalogs(Id)` | `NOT NULL` | `Restrict` | Stage 3A |
+| `StoreAttributeDefinitions` | `(StoreId)` | `Stores(Id)` | `NOT NULL` | `Restrict` | Stage 3A |
+| `StoreSupportedVerticals` | `(StoreId)` / `(VerticalId)` | `Stores(Id)` / `CommerceVerticals(Id)` | `NOT NULL` | `Cascade`/`Restrict` | Stage 3A |
+| `StoreCatalogs` | `(MerchantAccountId, StoreId)` | `Stores(MerchantAccountId, Id)` | `NOT NULL` | `Restrict` | Stage 3A |
+| `StoreCatalogs` | `(MerchantAccountId, CatalogId)` | `Catalogs(MerchantAccountId, Id)` | `NOT NULL` | `Restrict` | Stage 3A |
+| **`CatalogProductMappings`** *(1:1 transitional)* | `(StoreId, ProductId)` | `Products(StoreId, Id)` | `NOT NULL` | `Restrict` | Stage 3A |
+| **`CatalogProductMappings`** *(1:1 transitional)* | `(MerchantAccountId, StoreId, CatalogId)` | `StoreCatalogs(MerchantAccountId, StoreId, CatalogId)` | `NOT NULL` | `Restrict` | Stage 3A |
+| **`CatalogVariantMappings`** *(1:1 transitional)* | `(StoreId, ProductId, VariantId)` | `ProductVariants(StoreId, ProductId, Id)` | `NOT NULL` | `Restrict` | Stage 3A |
+| **`CatalogVariantMappings`** *(1:1 transitional)* | `(ProductId, CatalogId, MerchantAccountId)` | `CatalogProductMappings(ProductId, CatalogId, MerchantAccountId)` | `NOT NULL` | `Restrict` | Stage 3A |
+| **`MerchantBrandMappings`** *(source side — Stage 3A)* | `(SourceStoreId, SourceBrandId)` / `(MerchantAccountId, SourceStoreId)` | `Brands(StoreId, Id)` / `Stores(MerchantAccountId, Id)` | `NOT NULL` | `Restrict` | Stage 3A |
+| **`MerchantBrandMappings`** *(target side — deferred to Stage 3B)* | `(MerchantAccountId, TargetBrandId)` | `Brands(MerchantAccountId, Id)` *(created in Stage 3B)* | `NOT NULL` | `Restrict` | **Stage 3B** |
+| `Brands` | `(MerchantAccountId)` | `MerchantAccounts(Id)` | `NOT NULL` | `Restrict` | Stage 3B |
+| `MediaAssets` | `(MerchantAccountId)` | `MerchantAccounts(Id)` | `NOT NULL` | `Restrict` | Stage 3A/3B |
+| `Products` | `(MerchantAccountId, CatalogId)` | `Catalogs(MerchantAccountId, Id)` | `NOT NULL` | `Restrict` | Stage 3B |
+| `Products` | `(MerchantAccountId, BrandId)` | `Brands(MerchantAccountId, Id)` | `BrandId NULL` | `Restrict` | Stage 3B |
+| `ProductVariants` | `(CatalogId, ProductId)` | `Products(CatalogId, Id)` | `NOT NULL` | `Restrict` | Stage 3B |
+| `StoreListings` | `(MerchantAccountId, StoreId, CatalogId)` | `StoreCatalogs(MerchantAccountId, StoreId, CatalogId)` | `NOT NULL` | `Restrict` | Stage 3B |
+| `StoreListings` | `(MerchantAccountId, CatalogId, ProductId)` | `Products(MerchantAccountId, CatalogId, Id)` | `NOT NULL` | `Restrict` | Stage 3B |
+| `StoreVariantOffers` | `(StoreId, StoreListingId, ProductId)` | `StoreListings(StoreId, Id, ProductId)` | `NOT NULL` | `Restrict` | Stage 3B |
+| `StoreVariantOffers` | `(CatalogId, ProductId, VariantId)` | `ProductVariants(CatalogId, ProductId, Id)` | `NOT NULL` | `Restrict` | Stage 3B |
+| `StoreListingCategories` | `(StoreId, StoreListingId)` / `(StoreId, CategoryId)` | `StoreListings(StoreId, Id)` / `Categories(StoreId, Id)` | `NOT NULL` | `Cascade`/`Restrict` | Stage 3B |
+| `ProductMedia` | `(MerchantAccountId, CatalogId, ProductId)` / `(MerchantAccountId, MediaAssetId)` | `Products(MerchantAccountId, CatalogId, Id)` / `MediaAssets(MerchantAccountId, Id)` | `NOT NULL` | `Cascade`/`Restrict` | Stage 3B |
+| **`ProductVariantMedia`** *(Merchant-proven)* | `(MerchantAccountId, CatalogId, ProductId)` + `(CatalogId, ProductId, VariantId)` + `(MerchantAccountId, MediaAssetId)` | `Products(MerchantAccountId, CatalogId, Id)` + `ProductVariants(CatalogId, ProductId, Id)` + `MediaAssets(MerchantAccountId, Id)` | `NOT NULL` | `Restrict`/`Cascade`/`Restrict` | Stage 3B |
+| `StoreListingMedia` | `(MerchantAccountId, StoreId, StoreListingId)` / `(MerchantAccountId, MediaAssetId)` | `StoreListings(MerchantAccountId, StoreId, Id)` / `MediaAssets(MerchantAccountId, Id)` | `NOT NULL` | `Cascade`/`Restrict` | Stage 3B |
+| `ProductAttributeValues` | `(CatalogId, ProductId)` / `(CatalogId, AttributeDefinitionId)` | `Products(CatalogId, Id)` / `CatalogAttributeDefinitions(CatalogId, Id)` | `NOT NULL` | `Cascade`/`Restrict` | Stage 3A/3B |
+| `VariantAttributeValues` | `(CatalogId, ProductId, VariantId)` / `(CatalogId, AttributeDefinitionId)` | `ProductVariants(CatalogId, ProductId, Id)` / `CatalogAttributeDefinitions(CatalogId, Id)` | `NOT NULL` | `Cascade`/`Restrict` | Stage 3A/3B |
+| `StoreListingAttributeValues` | `(StoreId, StoreListingId)` / `(StoreId, StoreAttributeDefinitionId)` | `StoreListings(StoreId, Id)` / `StoreAttributeDefinitions(StoreId, Id)` | `NOT NULL` | `Cascade`/`Restrict` | Stage 3B |
+| `InventoryItems` | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` | `StoreListings(StoreId, Id, ProductId)` / `StoreVariantOffers(StoreId, StoreListingId, Id, ProductId, VariantId)` | `OfferId/VariantId NULL` | `Restrict` | Stage 3B |
+| `CartItems` | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` | `StoreListings(StoreId, Id, ProductId)` / `StoreVariantOffers(StoreId, StoreListingId, Id, ProductId, VariantId)` | `OfferId/VariantId NULL` | `Restrict` | Stage 3B |
+| `CustomerSavedProducts` | `(StoreId, StoreListingId)` | `StoreListings(StoreId, Id)` | `NOT NULL` | `Restrict` | Stage 3B |
+| `InventoryAdjustments` | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` | `StoreListings(StoreId, Id, ProductId)` / `StoreVariantOffers(StoreId, StoreListingId, Id, ProductId, VariantId)` | `OfferId/VariantId NULL` | `Restrict` | Stage 3B |
+| `StockCountLines` | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` | `StoreListings(StoreId, Id, ProductId)` / `StoreVariantOffers(StoreId, StoreListingId, Id, ProductId, VariantId)` | `OfferId/VariantId NULL` | `Restrict` | Stage 3B |
+| `OrderItems` *(header)* | `(StoreId, OrderId)` | `Orders(StoreId, Id)` | `NOT NULL` | `Restrict` | Existing |
+| `OrderItems` *(Combined A+B)* | `(CatalogId, ProductId)` / `(CatalogId, ProductId, VariantId)` | `Products(CatalogId, Id)` / `ProductVariants(CatalogId, ProductId, Id)` | `VariantId NULL` | `Restrict` | Stage 3B |
+| `OrderItems` *(Combined A+B)* | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` | `StoreListings(StoreId, Id, ProductId)` / `StoreVariantOffers(StoreId, StoreListingId, Id, ProductId, VariantId)` | `OfferId/VariantId NULL` | `Restrict` | Stage 3B |
+| `CustomerReturnItems` *(order link)* | `(StoreId, OrderItemId)` | `OrderItems(StoreId, Id)` | `NOT NULL` | `Restrict` | Existing |
+| `ProductOptions`, `ProductOptionValues`, `ProductVariantOptionValues`, `ProductImages → MediaAssets`, `CustomerReturnItems.RestockedVariantId` | **Stage 3B implementation-discovery required** — exact target migration contracts to be finalized in the Stage 3B implementation brief before DDL changes. | — | — | — | Stage 3B |
+
+---
+
+## 5. Official Reference Basis
+- Microsoft Learn: [EF Core 10 Foreign & Principal Keys](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys?view=efcore-10.0), [Alternate Keys](https://learn.microsoft.com/en-us/ef/core/modeling/keys?view=efcore-10.0), [SQL Server Filtered Indexes](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes?view=sql-server-ver17), [SQL Server Foreign Keys](https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-foreign-key-relationships?view=sql-server-ver17), [Unique & Check Constraints](https://learn.microsoft.com/en-us/sql/relational-databases/tables/unique-constraints-and-check-constraints?view=sql-server-ver17) *(CHECK constraints cannot query other tables; composite FKs with NULL columns skip validation when any referencing column is NULL)*.
+- GS1: [GTIN Management Standard](https://www.gs1.org/standards/id-keys/gtin), [Difference between GTIN, EAN, and UPC](https://support.gs1.org/support/solutions/articles/43000734124-what-is-the-difference-between-a-gs1-gtin-a-barcode-ean-and-a-upc-) *(RetailFlow validates/consumes optional `GTIN-8`/`12`/`13`/`14`; it is not a GS1 allocation authority)*.

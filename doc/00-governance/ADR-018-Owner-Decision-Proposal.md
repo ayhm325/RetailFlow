@@ -1,47 +1,41 @@
 # ADR-018 — Owner Decision Proposal (`M0-OP4`)
 
-**Status:** **`PROPOSED — PENDING EXPLICIT OWNER DECISION`**  
-**Recommendation:** **Adopt `Option E` (Phased Hybrid) as an amendment/evolution of `ADR-018`**, rather than permanently locking RetailFlow into `Store-as-Tenant` (`Option A`).  
-**Confidence Level:** **High** *(grounded in actual RetailFlow code `5be445d`, M0.4 schema facts, and official vendor/Microsoft/OWASP docs)*.
+**Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); FULL ADR ACCEPTANCE PENDING`** *(original `ADR-018` remains `Proposed`; `M0-OP4` remains `PENDING_OWNER_DECISION` pending final document review)*  
+**Updated:** `2026-12-23` *(authoritative owner decision register for `D1–D6`; structure in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md); sequencing in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md); evidence in [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md))*  
+**Approval Source:** `OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION` (`2026-12-23`)
 
 ---
 
-## 1. Executive Answers to the 12 Core Questions
+## 1. Owner-Approved Decisions Register (`D1–D6`)
 
-1. **Is `Store-as-Tenant` appropriate long-term?** **No** — safe only for single-store MVP; expensive to retrofit once real merchants have multiple stores, shared staff, or shared billing.
-2. **Introduce `MerchantAccount` before M1?** **Plan and decide now; implement in Stage 1 before accepting real external multi-merchant onboarding** *(do not mix with catalog migrations)*.
-3. **Is `MerchantAccount` the top-level Tenant boundary?** **Yes** — owns commercial identity, billing, org-level staff, and store creation.
-4. **Does `Store` remain an independent commerce-data scope?** **Yes** — `StoreId` stays on all 37+ operational tables and composite FKs.
-5. **Need `SalesChannel` separately?** **Yes conceptually, deferred to Stage 4** — do not overload `Store` with POS/web/mobile/marketplace channels.
-6. **`Product` ownership?** **Store-owned initially** (preserves all 44 existing composite FKs). Add optional merchant-level catalog/`StoreListing` only if cross-store reuse is confirmed.
-7. **Store assortment, pricing, inventory?** Store-owned catalog/prices (`CompareAtPriceMode` explicit) + existing `InventoryItem(StoreId, ProductId, VariantId?)`; defer `StockLocation`/`InventoryLevel` to coordinated Stage 3/4 package.
-8. **Multi-store user access?** Target global `AppUser` + `MerchantAccountMembership` + `StoreMembership` (reconciling current duplicate-email `AspNetUsers` index before external onboarding).
-9. **Current DB relationships needing change?** `Stores` (add `MerchantAccountId`), `AspNetUsers` (email uniqueness / membership), `MerchantInvitations` (relax `CK_MerchantInvitations_Role = 2`), plus future Stage 3 catalog tables.
-10. **Must implement before real external merchants?** `MerchantAccount` + membership auth (Stage 1), EF Core Global Query Filters + raw SQL audit + OWASP 2-merchant regression suite (Stage 2), plus M0.5 **Production Readiness** gaps (licensed SQL, `FULL` + log backups, WORM off-site, encrypted DP cert escrow).
-11. **Safely postponed?** `SalesChannel` implementation, `StockLocation`/multi-warehouse, merchant-level shared catalog, `Project` layer, billing engine, SQL Server RLS (optional), DB-per-tenant tier.
-12. **Top 5 expensive/irreversible mistakes to avoid:**
-    1. Onboarding real multi-store merchants while `AspNetUsers` allows duplicate emails per store.
-    2. Hard-coding `1 user = 1 store` (`store_id` claim) and `Role = 2` invitations deep into new APIs.
-    3. Overloading `StoreType` or `Store` to represent verticals or sales channels.
-    4. Mixing nullable `StoreId` platform templates and store-owned definitions in one attribute table.
-    5. Storing money, SKU, inventory, or order snapshots in untyped JSON/EAV or trusting client-supplied `StoreId`/`TenantId`.
+| ID | Decision Area | Approved Decision Summary | Owner Decision | Date |
+|---|---|---|---|---|
+| **D1** | `MerchantAccount` ownership | **`MerchantAccount 1:N Store`** is the top-level commercial ownership and tenant boundary. Every `Store` belongs to exactly one `MerchantAccount` (no `MerchantAccountStores` M:N entity). Multiple users manage a `Store` via scoped memberships. | **`APPROVED`** | `2026-12-23` |
+| **D2** | `Store` operational scope | Each `Store` is an independent operational commerce scope (`Orders`, `OrderItems`, `Customers`, `Inventory`, `InventoryAdjustments`, `StockCount`, `Returns`, `Fulfillment`, `COD`/finance, `StoreSettings`). No automatic cross-Store sharing; consolidated reporting requires explicit authorization; cross-Store inventory sharing unsupported. Preserve `StoreId` & composite FKs. | **`APPROVED`** | `2026-12-23` |
+| **D3** | Catalog & Product ownership (Model C) | Every active `Store` gets **exactly one Default `Catalog`** (`StoreCatalogs.IsDefault bit NOT NULL DEFAULT (0)`), and **a `Catalog` may be Default for at most one `Store` within its `MerchantAccount`** (both filtered unique indexes: `UX_StoreCatalogs_StoreId_IsDefault` & `UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault`; indexes enforce at most one, provisioning/activation tx guarantees existence; deterministic dual-Store lock on transfer; **12** tests). Optional same-`MerchantAccount` Catalog sharing allowed **only as non-default** (`Product`/`ProductVariant` shared; explicit `StoreListings` required, no auto-publish). Editing shared canonical `Product` affects all attached Stores without altering Store prices/inventory/publication. | **`APPROVED`** | `2026-12-23` |
+| **D4** | Identifiers, Taxonomy, Attributes & Pricing | Distinct **`GTIN`** (`GTIN-8`, `GTIN-12`/UPC, `GTIN-13`/EAN/JAN, `GTIN-14` — optional, GS1 validation; RetailFlow is **not** a GS1 allocator), **`MPN`** (manufacturer-defined; Brand ≠ Manufacturer), **`Catalog SKU`** (unique in Catalog when used), and **`Store SKU`** (unique in Store; controlled generation). Separate canonical taxonomy *(provider deferred)* from Store `Category` and typed attributes (`StoreListingAttributeValue`). Store-specific pricing: `StoreListing.Price`, `StoreVariantOffer.Price`, `CompareAtPriceMode = InheritListing | Override | None` (`InheritListing` inherits `StoreListing.CompareAtPrice`, `NULL` if absent). | **`APPROVED`** | `2026-12-23` |
+| **D5** | Global Identity & Membership | **`AppUser → MerchantAccountMembership → StoreMembership`**. Multiple `MerchantAccounts` per user with different scoped roles (`Owner`, `Admin`, `Store Manager`, `Store Staff`; `Admin` ≠ unlimited `Owner`). Parent revocation invalidates child access at runtime/auth *(not enforced by SQL FK alone)*. Separate `StoreCustomerProfile` (`AppUserId` optional for guests; never auto-merged/globalized). Resource-based auth, least privilege, deny by default, server-side checks. | **`APPROVED`** | `2026-12-23` |
+| **D6** | `SalesChannel` & `StockLocation` | Conceptually independent from `Store`; initially scoped to a single `Store` (`1:N` each), with explicit availability/fulfillment eligibility between them. Cross-Store shared inventory deferred. **Implementation deferred to Stage 4** (coordinated lifecycle design required). | **`APPROVED`** *(Deferred to Stage 4)* | `2026-12-23` |
 
 ---
 
-## 2. Final Consolidated Owner Decisions Requested (`D1–D5`)
+## 2. Explicit Scope Boundaries & Unchanged States
 
-Reference: [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md)
+- **What `D1–D6` approval does NOT authorize:** EF Core migrations, application code changes, database changes, `AspNetUsers` email merges, Brand consolidation, or starting M1. *(Full `ADR-018` acceptance is a separate step after final document reconciliation review.)*
+- **Unresolved technical specification items (NOT new Owner Decisions — implementation-brief follow-ups):**
+  - Live duplicate-email collision count in `AspNetUsers` remains **`UNKNOWN`** until an authorized read-only DB audit executes.
+  - External canonical taxonomy provider selection.
+  - **`D4` SKU/GTIN/MPN follow-ups:** `Catalog SKU` uniqueness must span all SKU-bearing `Product` + `ProductVariant` identities within a `Catalog`; `Store SKU` uniqueness must span `StoreListings` + `StoreVariantOffers` within the same `Store` (not separate table-local namespaces); define how `ProductSkuRegistry` (or replacement) enforces those scopes; define `Manufacturer` identity & `MPN` uniqueness scope (`Brand` ≠ `Manufacturer`); define how the same valid `GTIN` may appear in independent `Catalogs` without auto-merging separately owned `Product` records (optional `GTIN`/`MPN` + no-auto-merge preserved).
+  - **`Region / Market`** (country, currency, language, tax, shipping, commercial market rules) restored as a deferred Store-scoped capability *(NOT a Tenant, NOT an expansion of `D1–D6`)*.
+  - Stage 3B implementation-discovery items (`CustomerReturnItems.RestockedVariantId`, `ProductOptions`/`Values`, `ProductImages → MediaAssets`) remain open for the Stage 3B brief.
+- **Key risks acknowledged:** Stage 2 (`Identity` / `Auth` / `Membership` / `Tenant Isolation`) is **`MEDIUM–HIGH / TIER 3`**; Stage 3B cutover (`22` Product/Variant/Option composite FKs + `2` `ProductSkuRegistry` triggers + `OrderItem` Combined A+B + `InventoryItem` Option A) is **`HIGH` risk** requiring expand-and-contract + parity verification + rollback plan.
+- **M1 entry conditions (all required):** (1) explicit Owner acceptance of the full `ADR-018` package, (2) `M0` formally approved `GO`, (3) `M0-OP4` gate formally closed, (4) required owner authorizations obtained, (5) implementation-specific brief approved, and (6) recovery/rollback evidence available. *(`M0-OP3` local approval does NOT establish Production Readiness.)*
 
-| Decision | Options | Recommended | Classification | Owner Decision | Date |
-|---|---|---|---|---|---|
-| **D1 — `MerchantAccount` as Tenant boundary** | `(A)` Store-as-Tenant vs **`(E)` `MerchantAccount` as top-level commercial & security boundary** | **`(E)`** | `RECOMMENDED` | `PENDING` | *(blank)* |
-| **D2 — `Store` as operational scope** | Keep `StoreId` on operational commerce entities as secondary auth boundary | **Accept** | `RECOMMENDED` *(partially implemented)* | `PENDING` | *(blank)* |
-| **D3 — Catalog & Product ownership** | `(A)` Store-owned vs `(B)` Single Merchant Catalog vs **`(C)` Hybrid (`MerchantAccount` → 1+ `Catalogs` → `StoreListing`)** | **`(C)` via Stage 3 additive 1:1 bridge** | `RECOMMENDED` | `PENDING` | *(blank)* |
-| **D4 — Global User & Membership** | Global `AppUser` + `MerchantAccountMembership` + optional `StoreMembership` *(**never auto-merge** duplicate emails)* | **Accept** | `RECOMMENDED` | `PENDING` | *(blank)* |
-| **D5 — `SalesChannel` & `StockLocation` separation** | Keep conceptually independent from `Store`; implement in Stage 3/4 | **Accept concept / Defer impl** | `DEFERRED` | `PENDING` | *(blank)* |
-
-## 3. Governance Status (Unchanged)
-- **`M0-OP3`:** `OWNER_APPROVED_LOCAL_ONLY` (`RPO: 24 h max`, `RTO: 4 h max`, `2026-12-23`)
-- **`M0-OP4`:** **`PENDING_OWNER_DECISION`**
-- **`ADR-018`:** **`PROPOSED`** *(original file not modified)*
-- **`M0`:** `HOLD` | **`M1`:** `BLOCKED` | **`PRODUCTION_READINESS`:** `BLOCKED`
+### Governance Status (Formal Gates Unchanged)
+- `M0 = HOLD`
+- `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` (`LOCAL_NON_PRODUCTION` `RPO: 24 h max`, `RTO: 4 h max`, `2026-12-23`)
+- `M0-OP4 = PENDING_OWNER_DECISION` *(all six owner decisions `D1–D6` are **`APPROVED`** as of `2026-12-23`; gate remains open until final document review and full ADR acceptance — no new governance state invented)*
+- `ADR-018 = PROPOSED`
+- `M1 = BLOCKED`
+- `PRODUCTION_READINESS = BLOCKED`
+- **Review readiness:** **`READY_FOR_FINAL_DOCUMENT_REVIEW`** *(NOT `ADR_ACCEPTED`, `M0_GO`, `M1_READY`, or `PRODUCTION_READY`)*
