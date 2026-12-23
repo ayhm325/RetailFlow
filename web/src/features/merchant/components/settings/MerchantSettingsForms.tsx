@@ -95,7 +95,7 @@ export function MerchantSettingsForms({
           </div>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onSaveBranding} className="space-y-3">
+          <form onSubmit={onSaveBranding} className="flex flex-col gap-3">
             {brandingValidation && (
               <p role="alert" className="text-xs font-medium text-destructive">
                 {brandingValidation}
@@ -105,7 +105,7 @@ export function MerchantSettingsForms({
               <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-muted/40">
                 <Store className="size-5 text-muted-foreground" aria-hidden="true" />
               </div>
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <Label htmlFor="settingsLogoUrl">{isAr ? 'رابط الشعار (URL)' : 'Logo URL'}</Label>
                 <Input
                   id="settingsLogoUrl"
@@ -122,7 +122,7 @@ export function MerchantSettingsForms({
             </p>
 
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="settingsBrandName">{isAr ? 'اسم المتجر' : 'Store Name'}</Label>
                 <Input
                   id="settingsBrandName"
@@ -131,7 +131,7 @@ export function MerchantSettingsForms({
                   required
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="settingsContactEmail">{isAr ? 'بريد التواصل' : 'Contact Email'}</Label>
                 <Input
                   id="settingsContactEmail"
@@ -141,7 +141,7 @@ export function MerchantSettingsForms({
                   onChange={e => onContactEmailChange(e.target.value)}
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="settingsContactPhone">{isAr ? 'هاتف التواصل' : 'Contact Phone'}</Label>
                 <Input
                   id="settingsContactPhone"
@@ -181,9 +181,9 @@ export function MerchantSettingsForms({
           </div>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onSaveAddresses} className="space-y-3">
+          <form onSubmit={onSaveAddresses} className="flex flex-col gap-3">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="settingsPublicAddress">
                   {isAr ? 'العنوان العام (يظهر للعملاء)' : 'Public Address (customer-facing)'}
                 </Label>
@@ -208,7 +208,7 @@ export function MerchantSettingsForms({
                   </p>
                 )}
               </div>
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="settingsFulfillmentAddress">
                   {isAr ? 'عنوان التجهيز / المستودع (داخلي فقط)' : 'Fulfillment / Dispatch Address (internal only)'}
                 </Label>
@@ -259,9 +259,9 @@ export function MerchantSettingsForms({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onSaveFulfillment} className="space-y-3">
+          <form onSubmit={onSaveFulfillment} className="flex flex-col gap-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label>{isAr ? 'التوصيل' : 'Delivery'}</Label>
                 <Select
                   value={deliveryEnabled}
@@ -276,7 +276,7 @@ export function MerchantSettingsForms({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label>{isAr ? 'الاستلام من المتجر' : 'Store Pickup'}</Label>
                 <Select
                   value={pickupEnabled}

@@ -70,23 +70,23 @@ export function PlatformAdminAuthCard({
   ];
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-88px)] max-w-5xl items-center justify-center px-4 py-8 sm:px-6">
-      <div className="grid w-full overflow-hidden rounded-[calc(var(--radius-card)+8px)] border border-border bg-card shadow-[var(--shadow-raised)] md:grid-cols-[1.02fr_1.1fr]">
+    <main className="mx-auto flex min-h-[calc(100vh-88px)] max-w-5xl items-center justify-center px-3 py-6 sm:px-6 sm:py-8">
+      <div className="grid w-full min-w-0 overflow-hidden rounded-[calc(var(--radius-card)+8px)] border border-border bg-card shadow-[var(--shadow-raised)] md:grid-cols-[1.02fr_1.1fr]">
         {/* Executive Dark Security Panel */}
         <section
           aria-label={isAr ? 'معلومات أمان إدارة المنصة' : 'Platform security overview'}
-          className="relative flex flex-col justify-between gap-8 overflow-hidden bg-[var(--sidebar-bg)] p-7 text-[var(--sidebar-fg)] sm:p-9"
+          className="relative flex min-w-0 flex-col justify-between gap-6 overflow-hidden bg-[var(--sidebar-bg)] px-4 py-6 text-[var(--sidebar-fg)] sm:gap-8 sm:p-9"
           style={{
             backgroundImage:
               'radial-gradient(circle at 18% 18%, rgba(178, 116, 76, 0.28), transparent 55%), radial-gradient(circle at 86% 84%, rgba(132, 43, 59, 0.34), transparent 60%)',
           }}
         >
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <Badge
               variant="outline"
-              className="w-fit border-[var(--sidebar-border)] bg-white/5 text-[var(--sidebar-active-fg)]"
+              className="w-fit max-w-full border-[var(--sidebar-border)] bg-white/5 text-[var(--sidebar-active-fg)]"
             >
-              <Lock className="me-1.5 size-3" aria-hidden="true" />
+              <Lock className="me-1.5 size-3 shrink-0" aria-hidden="true" />
               <span>{isAr ? 'بوابة الحوكمة المركزية' : 'CENTRAL GOVERNANCE'}</span>
             </Badge>
 
@@ -106,11 +106,11 @@ export function PlatformAdminAuthCard({
             {highlights.map(item => {
               const Icon = item.icon;
               return (
-                <li key={item.title} className="flex items-start gap-3">
+                <li key={item.title} className="flex min-w-0 items-start gap-3">
                   <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-white/5 text-[var(--sidebar-active-fg)]">
                     <Icon className="size-4" aria-hidden="true" />
                   </span>
-                  <div className="space-y-0.5">
+                  <div className="min-w-0 space-y-0.5">
                     <p className="text-sm font-semibold text-[var(--sidebar-fg)]">{item.title}</p>
                     <p className="text-xs leading-relaxed text-[var(--sidebar-muted)]">{item.desc}</p>
                   </div>
@@ -119,17 +119,17 @@ export function PlatformAdminAuthCard({
             })}
           </ul>
 
-          <div className="flex items-center justify-between border-t border-[var(--sidebar-border)] pt-4 text-xs text-[var(--sidebar-muted)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--sidebar-border)] pt-4 text-xs text-[var(--sidebar-muted)]">
             <span>{isAr ? 'الصلاحية المطلوبة' : 'Required Role'}</span>
-            <code className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-[11px] text-[var(--sidebar-active-fg)]">
+            <code dir="ltr" className="max-w-full rounded-md bg-white/10 px-2 py-0.5 font-mono text-[11px] text-[var(--sidebar-active-fg)]">
               PlatformAdmin + TOTP
             </code>
           </div>
         </section>
 
         {/* Auth Form Panel */}
-        <section className="flex flex-col justify-center p-7 sm:p-10">
-          <div className="mx-auto w-full max-w-sm space-y-6">
+        <section className="flex min-w-0 flex-col justify-center px-4 py-6 sm:p-10">
+          <div className="mx-auto w-full min-w-0 max-w-sm space-y-6">
             <div className="space-y-2">
               <div className="inline-flex size-10 items-center justify-center rounded-[var(--radius-control)] border border-border bg-well/70 text-primary shadow-xs">
                 <ShieldCheck className="size-5" aria-hidden="true" />
@@ -176,15 +176,15 @@ export function PlatformAdminAuthCard({
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="platTotp">{isAr ? 'رمز المصادقة (TOTP)' : 'TOTP Code'}</Label>
-                    <div className="flex justify-center">
+                    <div className="flex max-w-full justify-center overflow-x-auto py-0.5">
                       <CodeSlots
                         id="platTotp"
                         length={6}
                         value={twoFactorCode}
                         onChange={onTwoFactorCodeChange}
                         status={twoFactorStatus ?? (error ? 'error' : 'idle')}
-                        slotSize={40}
-                        gap={7}
+                        slotSize={36}
+                        gap={6}
                         ariaLabel={isAr ? 'رمز المصادقة (TOTP)' : 'TOTP Code'}
                       />
                     </div>

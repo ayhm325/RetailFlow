@@ -125,6 +125,28 @@ export function PlatformAdminStoreInvitationsCard({
                             {formatDateTime(new Date(inv.expiresAtUtc), locale)}
                           </span>
                         </p>
+                        {(inv.invitedByUserId || inv.acceptedAtUtc || inv.revokedAtUtc) && (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                            {inv.invitedByUserId && (
+                              <span>
+                                {isAr ? 'بواسطة:' : 'Invited by:'}{' '}
+                                <bdi dir="ltr" className="font-mono">{inv.invitedByUserId}</bdi>
+                              </span>
+                            )}
+                            {inv.acceptedAtUtc && (
+                              <span className="tabular-nums">
+                                {isAr ? 'قُبلت:' : 'Accepted:'}{' '}
+                                {formatDateTime(new Date(inv.acceptedAtUtc), locale)}
+                              </span>
+                            )}
+                            {inv.revokedAtUtc && (
+                              <span className="tabular-nums">
+                                {isAr ? 'أُلغيت:' : 'Revoked:'}{' '}
+                                {formatDateTime(new Date(inv.revokedAtUtc), locale)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge

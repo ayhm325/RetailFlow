@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
@@ -57,10 +57,15 @@ export function MerchantOverviewSection({
   slug,
   store,
   onNavigate,
+  onSummaryCountsChange,
 }: {
   slug: string;
   store?: PublicStoreIdentityDto | null;
   onNavigate: (to: string) => void;
+  onSummaryCountsChange?: (counts: {
+    pendingOrdersCount: number;
+    outOfStockCount: number;
+  }) => void;
 }) {
   const { isAr, locale } = useAppPreferences();
   const visualEffectsReady = useDeferredVisualEffects();
@@ -94,6 +99,20 @@ export function MerchantOverviewSection({
       : null;
   const currencyCode = summary?.currencyCode ?? store?.currencyCode ?? 'JOD';
   const recentOrders = summary?.recentOrders ?? ordersSlice.data?.items ?? [];
+
+  useEffect(() => {
+    if (!summary || !onSummaryCountsChange) return;
+    onSummaryCountsChange({
+      pendingOrdersCount:
+        (summary.operational.pendingCount ?? 0) +
+        (summary.operational.deliveredAwaitingCodCount ?? 0) +
+        (summary.operational.failedDeliveryCount ?? 0),
+      outOfStockCount:
+        summary.inventory.publishedOutOfStockCount ??
+        summary.inventory.outOfStockCount ??
+        0,
+    });
+  }, [summary, onSummaryCountsChange]);
 
   const handleOpenOrderDetails = async (order: OrderDto) => {
     setDetailsOrder(order);

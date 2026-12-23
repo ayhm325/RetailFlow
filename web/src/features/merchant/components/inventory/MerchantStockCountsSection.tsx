@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { isAbortError, toApiError } from '../merchant-labels';
 import { MerchantAnimatedCounter } from '../shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from '../shared/MerchantEmptyState';
@@ -514,13 +515,52 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                         )}
                       </div>
                       <div className="text-muted-foreground tabular-nums">
+                        {line.sku && (
+                          <>
+                            <bdi dir="ltr" className="font-mono">{line.sku}</bdi>
+                            {' · '}
+                          </>
+                        )}
                         {isAr
-                          ? `الأساس: ${baseline} (محجوز: ${line.observedReserved ?? line.snapshotReserved})`
-                          : `Baseline: ${baseline} (Reserved: ${line.observedReserved ?? line.snapshotReserved})`}
+                          ? `الأساس: ${formatNumber(baseline, locale)} (محجوز: ${formatNumber(line.observedReserved ?? line.snapshotReserved, locale)})`
+                          : `Baseline: ${formatNumber(baseline, locale)} (Reserved: ${formatNumber(line.observedReserved ?? line.snapshotReserved, locale)})`}
                         {line.varianceAtCount !== null && (
-                          <> · {isAr ? `الفرق: ${line.varianceAtCount}` : `Variance: ${line.varianceAtCount}`}</>
+                          <> · {isAr ? `الفرق: ${formatNumber(line.varianceAtCount, locale)}` : `Variance: ${formatNumber(line.varianceAtCount, locale)}`}</>
                         )}
                       </div>
+                      {(line.leaseExpiresAtUtc ||
+                        line.countObservedAtUtc ||
+                        line.liveOnHandAtReconciliation !== null ||
+                        line.appliedAdjustmentDelta !== null) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                          {line.leaseExpiresAtUtc && line.hasActiveLease && (
+                            <span className="tabular-nums text-[var(--merchant-warning)]">
+                              {isAr ? 'ينتهي القفل:' : 'Lock expires:'}{' '}
+                              {formatDateTime(new Date(line.leaseExpiresAtUtc), locale)}
+                            </span>
+                          )}
+                          {line.countObservedAtUtc && (
+                            <span className="tabular-nums">
+                              {isAr ? 'وقت الرصد:' : 'Observed:'}{' '}
+                              {formatDateTime(new Date(line.countObservedAtUtc), locale)}
+                            </span>
+                          )}
+                          {line.liveOnHandAtReconciliation !== null && (
+                            <span className="tabular-nums">
+                              {isAr ? 'الفعلي وقت التسوية:' : 'Live at reconcile:'}{' '}
+                              {formatNumber(line.liveOnHandAtReconciliation, locale)}
+                            </span>
+                          )}
+                          {line.appliedAdjustmentDelta !== null && (
+                            <span className="tabular-nums">
+                              {isAr ? 'صافي التعديل المطبّق:' : 'Applied delta:'}{' '}
+                              <bdi dir="ltr" className="font-mono">
+                                {line.appliedAdjustmentDelta > 0 ? `+${line.appliedAdjustmentDelta}` : line.appliedAdjustmentDelta}
+                              </bdi>
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {isTerminal || line.lineStatus === StockCountLineStatus.ApprovedApplied ? (
