@@ -367,6 +367,52 @@ try {
     [void](Write-JournalEvent -JournalPath $uncJ -RunId $runId -SequenceNumber 1 -ScenarioId "PRE" -ResourceType "System" -ResourceId "host" -PreviousState "NOT_RUN" -NewState "PASS" -Operation "OP" -Result "OK" -EvidenceRef "\\server\share\ev.json")
     Assert-True (-not (Test-JournalIntegrity -JournalPath $uncJ -ExpectedRunId $runId -ExpectedEvidenceRoot $tmpTestDir -ValidateEvidenceFiles).Ok) "Journal rejects UNC evidence path (F-16)"
 
+    # Real file-byte SHA-256 verification (positive + 1-byte tamper negative)
+    $realEvDir = Join-Path $tmpTestDir "ev"
+    New-Item -ItemType Directory -Path $realEvDir -Force | Out-Null
+    $realEvFile = Join-Path $realEvDir "real-ev.json"
+    [System.IO.File]::WriteAllText($realEvFile, '{"ok":true}', (New-Object System.Text.UTF8Encoding($false)))
+    $realEvSha = (Get-FileHash -LiteralPath $realEvFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    $realEvJ = Join-Path $tmpTestDir "real-sha-events.jsonl"
+    $realEvtLine = ([ordered]@{
+        eventId = [Guid]::NewGuid().ToString("N"); runId = $runId; sequenceNumber = 1
+        timestampUtc = [DateTimeOffset]::UtcNow.ToString("o"); scenarioId = "DBCC"
+        eventType = "DBCC_VERIFIED"; resourceType = "System"; resourceId = "host"
+        previousState = "NOT_RUN"; newState = "PASS"; operation = "DBCC"; result = "OK"
+        evidenceRef = "ev\real-ev.json"; evidenceSha256 = $realEvSha
+    } | ConvertTo-Json -Compress) + [Environment]::NewLine
+    [System.IO.File]::WriteAllText($realEvJ, $realEvtLine, (New-Object System.Text.UTF8Encoding($false)))
+    Assert-True ((Test-JournalIntegrity -JournalPath $realEvJ -ExpectedRunId $runId -ExpectedEvidenceRoot $tmpTestDir -ValidateEvidenceFiles).Ok) "Journal accepts real evidence file with matching SHA-256 (F-16)"
+    [System.IO.File]::WriteAllText($realEvFile, '{"ok":false}', (New-Object System.Text.UTF8Encoding($false)))
+    Assert-True (-not (Test-JournalIntegrity -JournalPath $realEvJ -ExpectedRunId $runId -ExpectedEvidenceRoot $tmpTestDir -ValidateEvidenceFiles).Ok) "Journal rejects tampered evidence file after 1-byte modification (F-16)"
+
+    # Real Windows Directory Junction Reparse Point test (no admin required)
+    $juncTarget = Join-Path ([System.IO.Path]::GetTempPath()) ("rf-junc-tgt-" + [Guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $juncTarget -Force | Out-Null
+    $juncLink = Join-Path $tmpTestDir "junc-dir"
+    try {
+        [System.IO.File]::WriteAllText((Join-Path $juncTarget "escape.json"), '{"x":1}', (New-Object System.Text.UTF8Encoding($false)))
+        $null = & cmd.exe /c mklink /J "`"$juncLink`"" "`"$juncTarget`"" 2>&1
+        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $juncLink)) {
+            $juncSafe = Test-SafeBackupPath -ApprovedRoot $tmpTestDir -CandidatePath (Join-Path $juncLink "escape.json") -IsLinuxPath $false
+            Assert-True (-not $juncSafe.Ok) "Test-SafeBackupPath rejects real Windows directory junction reparse point (F-16)"
+        } else {
+            Write-Output "SKIPPED: mklink /J unavailable in this environment (exit=$LASTEXITCODE)"
+        }
+    } finally {
+        if (Test-Path -LiteralPath $juncLink) { & cmd.exe /c rmdir "`"$juncLink`"" 2>&1 | Out-Null }
+        if (Test-Path -LiteralPath $juncTarget) { Remove-Item -LiteralPath $juncTarget -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    # Real CLI phase-mode rejection tests against Invoke-SqlRestoreDrill.ps1
+    $dummyPol = Join-Path $tmpTestDir "dummy.json"
+    [System.IO.File]::WriteAllText($dummyPol, '{}', (New-Object System.Text.UTF8Encoding($false)))
+    $psExeLocal = (Get-Process -Id $PID).Path
+    $pBoth = Start-Process -FilePath $psExeLocal -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $scriptPath, "-FullBackupPath", "x.bak", "-TargetPolicyPath", $dummyPol, "-TargetEnvironment", "DisposableIntegration", "-DestinationDatabase", "RF_Test", "-RestoreOnly", "-DbccOnly") -NoNewWindow -Wait -PassThru -RedirectStandardOutput (Join-Path $tmpTestDir "both.out") -RedirectStandardError (Join-Path $tmpTestDir "both.err")
+    Assert-True ($pBoth.ExitCode -eq 10) "Invoke-SqlRestoreDrill rejects invalid -RestoreOnly -DbccOnly combination (exit 10) (F-19)"
+    $pNoReg = Start-Process -FilePath $psExeLocal -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $scriptPath, "-FullBackupPath", "x.bak", "-TargetPolicyPath", $dummyPol, "-TargetEnvironment", "DisposableIntegration", "-DestinationDatabase", "RF_Test", "-DbccOnly") -NoNewWindow -Wait -PassThru -RedirectStandardOutput (Join-Path $tmpTestDir "noreg.out") -RedirectStandardError (Join-Path $tmpTestDir "noreg.err")
+    Assert-True ($pNoReg.ExitCode -eq 10) "Invoke-SqlRestoreDrill rejects -DbccOnly without registered identity (exit 10) (F-19)"
+
     # F-16: Candidate Manifest expected file resourceId set equality (NOT relativePath!) + Assert-ExactStringSet
     Assert-True ((Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedDatabaseResourceIds $expDbIdsFixture -ExpectedFileResourceIds $expFileIdsFixture).Ok) "Candidate Manifest matches exact file resourceId set (F-16)"
     Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedDatabaseResourceIds $expDbIdsFixture -ExpectedFileResourceIds @("full.bak", "diff.bak")).Ok) "Candidate Manifest refuses comparing file resourceId against relativePath (F-16)"

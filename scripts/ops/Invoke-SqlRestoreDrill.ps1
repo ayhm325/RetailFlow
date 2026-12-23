@@ -94,7 +94,9 @@ param(
 
     [switch]$DbccOnly,
 
-    [string]$ExpectedRegisteredIdentityJson = ""
+    [string]$ExpectedRegisteredIdentityJson = "",
+
+    [string]$ExpectedRegisteredIdentityPath = ""
 )
 
 Set-StrictMode -Version Latest
@@ -128,10 +130,11 @@ function Save-Evidence {
     $parent = Split-Path -Parent $EvidenceOutputPath
     if ($parent -and -not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     $endUtc = [DateTimeOffset]::UtcNow
+    $outcomeVal = if ($ExitCode -eq 0 -and $OfflinePreflightOnly) { "OFFLINE_PREFLIGHT_PASS" } elseif ($ExitCode -eq 0 -and $RestoreOnly) { "RESTORE_READY" } elseif ($ExitCode -eq 0 -and $DbccOnly) { "DBCC_CHECK_PASS" } elseif ($ExitCode -eq 0) { "LIVE_RESTORE_PASS" } else { "FAILED" }
     $report = [ordered]@{
         exitCode            = $ExitCode
         evidenceCategory    = if ($OfflinePreflightOnly) { "OFFLINE_PREFLIGHT" } else { "LIVE_RESTORE_EXECUTION" }
-        outcome             = if ($ExitCode -eq 0 -and $OfflinePreflightOnly) { "OFFLINE_PREFLIGHT_PASS" } elseif ($ExitCode -eq 0) { "LIVE_RESTORE_PASS" } else { "FAILED" }
+        outcome             = $outcomeVal
         summary             = $Summary
         targetEnv           = $TargetEnvironment
         requestedPurpose    = $RequestedPurpose
@@ -526,6 +529,10 @@ function Read-BackupFileList {
 
 # --- Main Pipeline ---
 try {
+    if ($RestoreOnly -and $DbccOnly) { Exit-WithCode 10 "invalid_phase_mode" "Cannot specify both -RestoreOnly and -DbccOnly." }
+    if ($DbccOnly -and [string]::IsNullOrWhiteSpace($ExpectedRegisteredIdentityJson) -and [string]::IsNullOrWhiteSpace($ExpectedRegisteredIdentityPath)) {
+        Exit-WithCode 10 "registered_identity_missing" "-DbccOnly requires -ExpectedRegisteredIdentityPath or -ExpectedRegisteredIdentityJson."
+    }
     if (-not (Test-NonProductionEnvironment $TargetEnvironment)) { Exit-WithCode 12 "target_env_rejected" "TargetEnvironment '$TargetEnvironment' rejected." }
     if (-not (Test-SafeSqlIdentifier $DestinationDatabase)) { Exit-WithCode 10 "invalid_destination_name" "Invalid DestinationDatabase identifier." }
     if (Test-ProtectedDatabaseName $DestinationDatabase) { Exit-WithCode 12 "protected_destination_rejected" "Protected DestinationDatabase name rejected." }
@@ -564,6 +571,37 @@ try {
         $idCheck = Test-ServerAgainstTrustedPolicy -Policy $polCheck.Policy -ObservedServerName $obsServer -ObservedMachineName $obsMachine -ObservedInstanceName $obsInstance -TargetEnv $TargetEnvironment -Purpose $RequestedPurpose -DestDb $DestinationDatabase
         if (-not $idCheck.Ok) { Exit-WithCode 12 "server_identity_rejected" $idCheck.Reason }
 
+        # F-19: Support real DBCC-only phase (skips RESTORE; validates Registered identity handoff BEFORE DBCC!)
+        $registeredInput = $null
+        if ($DbccOnly) {
+            $regRawJson = ""
+            if (-not [string]::IsNullOrWhiteSpace($ExpectedRegisteredIdentityPath)) {
+                if (-not (Test-Path -LiteralPath $ExpectedRegisteredIdentityPath -PathType Leaf)) {
+                    Exit-WithCode 17 "registered_identity_missing" "ExpectedRegisteredIdentityPath '$ExpectedRegisteredIdentityPath' does not exist."
+                }
+                $regRawJson = Get-Content -LiteralPath $ExpectedRegisteredIdentityPath -Raw -Encoding UTF8
+            } else {
+                $regRawJson = $ExpectedRegisteredIdentityJson
+            }
+            try { $registeredInput = $regRawJson | ConvertFrom-Json }
+            catch { Exit-WithCode 17 "registered_identity_invalid" "ExpectedRegisteredIdentity JSON is malformed." }
+            $gCheck = [Guid]::Empty
+            if (
+                $null -eq $registeredInput.DatabaseId -or [int]$registeredInput.DatabaseId -le 0 -or
+                -not [Guid]::TryParse([string]$registeredInput.DatabaseGuid, [ref]$gCheck) -or $gCheck -eq [Guid]::Empty -or
+                -not [Guid]::TryParse([string]$registeredInput.FamilyGuid, [ref]$gCheck) -or $gCheck -eq [Guid]::Empty -or
+                -not [Guid]::TryParse([string]$registeredInput.RecoveryForkGuid, [ref]$gCheck) -or $gCheck -eq [Guid]::Empty -or
+                [string]$registeredInput.DatabaseName -cne $DestinationDatabase -or
+                [string]$registeredInput.DatabaseState -cne "ONLINE" -or
+                [string]$registeredInput.TargetServerIdentity -cne $obsServer
+            ) {
+                Exit-WithCode 17 "registered_identity_invalid" "ExpectedRegisteredIdentity failed 7-field contract or server/database binding check."
+            }
+            $dbIdent = Escape-SqlIdentifier $DestinationDatabase
+            $restoreStartUtc = [DateTimeOffset]::UtcNow
+            $restoreEndUtc = $restoreStartUtc
+            $volReport = @{}
+        } else {
         $existingDbId = Invoke-SqlScalar -Connection $masterConn -Sql "SELECT DB_ID(@dbName);" -Params @{ "@dbName" = $DestinationDatabase }
         if ($null -ne $existingDbId -and -not ($existingDbId -is [System.DBNull])) { Exit-WithCode 14 "destination_exists" "Destination DB already exists." }
 
@@ -707,6 +745,7 @@ try {
             Invoke-SqlNonQuery -Connection $masterConn -Sql "RESTORE LOG $dbIdent FROM DISK = N'$(Escape-SqlStringLiteral $LogBackupPaths[$i])' WITH FILE = $($logHeaders[$i].Position), CHECKSUM, $logRec;"
         }
         $restoreEndUtc = [DateTimeOffset]::UtcNow
+        } # end if (-not $DbccOnly)
 
         # F-19: Support RestoreOnly (emits RESTORE_READY) so Parent registers identity BEFORE DBCC starts
         if ($RestoreOnly) {
@@ -742,12 +781,55 @@ try {
             Exit-WithCode 17 "pre_dbcc_identity_invalid" "Pre-DBCC database identity invalid or database not ONLINE."
         }
 
-        $dbccMessages = New-Object System.Collections.Generic.List[string]
-        $infoHandler = [Microsoft.Data.SqlClient.SqlInfoMessageEventHandler]{ param($s, $e) if ($e.Message) { $dbccMessages.Add($e.Message) | Out-Null } }
+        if ($null -ne $registeredInput) {
+            if (
+                [int]$registeredInput.DatabaseId -ne $preDbccIdentity.DatabaseId -or
+                [string]$registeredInput.DatabaseGuid -cne $preDbccIdentity.DatabaseGuid -or
+                [string]$registeredInput.FamilyGuid -cne $preDbccIdentity.FamilyGuid -or
+                [string]$registeredInput.RecoveryForkGuid -cne $preDbccIdentity.RecoveryForkGuid -or
+                [string]$registeredInput.TargetServerIdentity -cne $preDbccIdentity.TargetServerIdentity
+            ) {
+                Exit-WithCode 17 "dbcc_pre_identity_mismatch" "Child Pre-DBCC identity does not match Parent-registered identity; aborting before DBCC."
+            }
+        }
+
+        $dbccMessages = New-Object System.Collections.Generic.List[object]
+        $sqlExceptionOccurred = $false
+        $sqlExceptionDetails = @()
+        $sqlCommandAttempted = $false
+        $sqlCommandCompleted = $false
+        $infoHandler = [Microsoft.Data.SqlClient.SqlInfoMessageEventHandler]{
+            param($s, $e)
+            if ($e.Errors -and $e.Errors.Count -gt 0) {
+                foreach ($err in $e.Errors) {
+                    $dbccMessages.Add([ordered]@{ Number = [int]$err.Number; Class = [int]$err.Class; State = [int]$err.State; LineNumber = [int]$err.LineNumber; Message = [string]$err.Message }) | Out-Null
+                }
+            } elseif ($e.Message) {
+                $dbccMessages.Add([ordered]@{ Number = 0; Class = 0; State = 0; LineNumber = 0; Message = [string]$e.Message }) | Out-Null
+            }
+        }
         $dbccStartUtc = [DateTimeOffset]::UtcNow
         $masterConn.add_InfoMessage($infoHandler)
-        try { Invoke-SqlNonQuery -Connection $masterConn -Sql "SET LANGUAGE us_english; DBCC CHECKDB ($dbIdent) WITH ALL_ERRORMSGS;" }
-        catch { Exit-WithCode 17 "dbcc_execution_failed" "DBCC CHECKDB threw an exception on '$DestinationDatabase'. Restored DB preserved." }
+        try {
+            $sqlCommandAttempted = $true
+            Invoke-SqlNonQuery -Connection $masterConn -Sql "SET LANGUAGE us_english; DBCC CHECKDB ($dbIdent) WITH ALL_ERRORMSGS;"
+            $sqlCommandCompleted = $true
+        }
+        catch [Microsoft.Data.SqlClient.SqlException] {
+            $sqlExceptionOccurred = $true
+            $sqlExceptionDetails = @($_.Exception.Errors | ForEach-Object { [ordered]@{ Number = [int]$_.Number; Class = [int]$_.Class; State = [int]$_.State; Message = [string]$_.Message } })
+            Exit-WithCode 17 "dbcc_sql_exception" "DBCC CHECKDB raised SqlException on '$DestinationDatabase'. Restored DB preserved." @{
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $false
+                sqlExceptionOccurred = $true; sqlExceptionDetails = $sqlExceptionDetails
+                sqlInfoMessages = @($dbccMessages); preDbccIdentity = $preDbccIdentity
+            }
+        }
+        catch {
+            Exit-WithCode 17 "dbcc_execution_failed" "DBCC CHECKDB threw an exception on '$DestinationDatabase'. Restored DB preserved." @{
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $false
+                sqlExceptionOccurred = $false; preDbccIdentity = $preDbccIdentity
+            }
+        }
         finally { $masterConn.remove_InfoMessage($infoHandler) }
         $dbccEndUtc = [DateTimeOffset]::UtcNow
 
@@ -781,8 +863,9 @@ try {
             Exit-WithCode 17 "dbcc_database_identity_changed" "Database identity changed across DBCC CHECKDB execution on '$DestinationDatabase'."
         }
 
-        $dbccRes = Test-DbccCheckDbOutput -Messages @($dbccMessages) -ExpectedDatabase $DestinationDatabase
-        if (-not $dbccRes.Ok) { Exit-WithCode 17 "dbcc_verification_failed" $dbccRes.Reason @{ dbccMessages = @($dbccMessages) } }
+        $dbccMsgStrings = @($dbccMessages | ForEach-Object { [string]$_.Message })
+        $dbccRes = Test-DbccCheckDbOutput -Messages $dbccMsgStrings -ExpectedDatabase $DestinationDatabase
+        if (-not $dbccRes.Ok) { Exit-WithCode 17 "dbcc_verification_failed" $dbccRes.Reason @{ dbccMessages = @($dbccMessages); sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted; sqlExceptionOccurred = $sqlExceptionOccurred } }
 
         $dstBuilder = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($csCheck.Builder.ConnectionString)
         $dstBuilder.InitialCatalog = $DestinationDatabase
@@ -807,8 +890,13 @@ try {
                 lastAppliedBackupLsn = [string]$chain.RecoveredLastLSN
                 restoreStartUtc = $restoreStartUtc.ToString("o"); restoreCompleteUtc = $restoreEndUtc.ToString("o")
                 dbccStartUtc = $dbccStartUtc.ToString("o"); dbccCompleteUtc = $dbccEndUtc.ToString("o")
-                dbccAllocationErrors = 0; dbccConsistencyErrors = 0
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted
+                sqlExceptionOccurred = $sqlExceptionOccurred; sqlExceptionDetails = $sqlExceptionDetails
+                sqlInfoMessages = @($dbccMessages); dbccSummaryPresent = $true; dbccSummaryParsed = $true
+                dbccDatabaseName = $dbccRes.CheckedDatabase
+                dbccAllocationErrors = 0; dbccConsistencyErrors = 0; dbccSucceeded = $true
                 preDbccIdentity = $preDbccIdentity; postDbccIdentity = $postDbccIdentity
+                sessionLanguage = "us_english"
                 volumeCapacity = $volReport
                 tableCount = $tableCount; appliedMigrationCount = $observedMigs.Count
             }
