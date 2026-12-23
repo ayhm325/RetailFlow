@@ -60,6 +60,8 @@ $procLogsDir = Join-Path $runEvDir "process-logs"
 $diagDir = Join-Path $runEvDir "resource-diagnostics"
 $journalPath = Join-Path $runEvDir "events.jsonl"
 $candidateManifestPath = Join-Path $runEvDir "candidate-manifest.json"
+$scenarioRegistryPath = Join-Path $runEvDir "scenario-registry.json"
+$executionResultPath = Join-Path $runEvDir "execution-result.json"
 $receiptPath = Join-Path $runEvDir "completion-receipt.json"
 $manifestPath = if (Test-Path -LiteralPath $EvidenceOutputPath -PathType Container) { Join-Path $runEvDir "manifest.json" } else { $EvidenceOutputPath }
 
@@ -362,7 +364,8 @@ $preflightPassed = $false; $mutationsStarted = $false; $dockerUnavailable = $fal
 $dockerIdentityVerified = $false; $sqlIntegrationExecuted = $false; $completionReceiptVerified = $false
 $verifiedContainerId = ""; $allowedPrefix = "RF_Int_"
 $unexpectedFailures = 0; $cleanupFailures = 0; $runDirCreated = $false; $obsServer = ""
-$dbccAllOk = $true; $dbccCheckedCount = 0
+$dbccAllOk = $true
+$dbccResultRecords = New-Object System.Collections.Generic.List[hashtable]
 
 try {
     $master.Open()
@@ -567,7 +570,12 @@ try {
             $script:unexpectedFailures++
             return
         }
-        $script:dbccCheckedCount++
+        $dbccResultRecords.Add([ordered]@{
+            ResourceId           = $DestDb
+            DatabaseName         = $DestDb
+            TargetServerIdentity = $obsServer
+            Status               = "PASS"
+        })
         [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "PASS" -ActualExit 0 -ActualResult "RESTORE_OWNERSHIP_DATA_AND_DBCC_VERIFIED")
         [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "PASS" -Operation "DataAssertions" -Result "VERIFIED")
         if (-not (Sync-ManifestAndPublish -AllowSameRunReplace)) { $script:unexpectedFailures++ }
@@ -669,11 +677,14 @@ try {
         }
     }
 
-    $expectedRestoredCount = @($dbResources | Where-Object { -not $_.isSentinel -and $_.resourceRole -ne "Source" }).Count
-    if ($dbccAllOk -and $expectedRestoredCount -gt 0 -and $dbccCheckedCount -eq $expectedRestoredCount) {
-        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "PASS" -ActualExit 0 -ActualResult "EXACT_SET_$dbccCheckedCount")
+    $expectedRestoredSet = @($dbResources | Where-Object { -not $_.isSentinel -and $_.resourceRole -ne "Source" } | ForEach-Object {
+        @{ ResourceId = $_.databaseName; DatabaseName = $_.databaseName; TargetServerIdentity = $_.targetServerIdentity }
+    })
+    $dbccSetCheck = Test-DbccDatabaseIdentitySet -ExpectedDatabases $expectedRestoredSet -DbccResults @($dbccResultRecords)
+    if ($dbccAllOk -and $dbccSetCheck.Ok) {
+        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "PASS" -ActualExit 0 -ActualResult "EXACT_IDENTITY_SET_VERIFIED_$($dbccSetCheck.VerifiedCount)")
     } else {
-        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "FAILED" -ActualResult "EXPECTED_${expectedRestoredCount}_CHECKED_${dbccCheckedCount}")
+        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "FAILED" -ActualResult $dbccSetCheck.Code -Reason $dbccSetCheck.Reason)
     }
 }
 finally {
@@ -827,27 +838,52 @@ finally {
     $manifest.finalStatus = if ($preFinal.FinalStatus -eq "COMPLETED") { "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT" } else { $preFinal.FinalStatus }
     $manifest.finalStatusReasons = @($preFinal.Reasons)
 
+    $regPub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $scenarioRegistryPath -EvidenceObject @($scenarioRegistry) -RunId $runId
     $candPub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $candidateManifestPath -EvidenceObject $manifest -RunId $runId
     $reqCount = @($scenarioRegistry | Where-Object { $_.required -eq $true }).Count
     $passCount = @($scenarioRegistry | Where-Object { $_.required -eq $true -and $_.status -eq "PASS" }).Count
-    $regHash = Get-StringSha256Hex -Text (@($scenarioRegistry) | ConvertTo-Json -Compress -Depth 8)
+    $dockerReq = (-not [string]::IsNullOrWhiteSpace($LinuxContainerName))
 
-    if ($evOk -and $candPub.Ok) {
+    if ($evOk -and $regPub.Ok -and $candPub.Ok -and $preFinal.FinalStatus -ceq "COMPLETED") {
         $recPub = Publish-CompletionReceipt `
             -ReceiptPath $receiptPath `
             -RunId $runId `
             -CandidateManifestPath $candidateManifestPath `
             -JournalPath $journalPath `
-            -FinalStatus $preFinal.FinalStatus `
+            -ScenarioRegistryPath $scenarioRegistryPath `
+            -FinalStatus "COMPLETED" `
             -RepositorySha $ExpectedBaselineSha `
-            -ScenarioRegistryHash $regHash `
+            -ApprovedPolicySha256 $polSha `
             -RequiredScenarioCount $reqCount `
             -PassedScenarioCount $passCount `
-            -ResourceVerificationResult $(if ($unexpectedFailures -eq 0) { "PASS" } else { "FAILED" }) `
-            -CleanupVerificationResult $(if ($cleanupFailures -eq 0) { "PASS" } else { "FAILED" }) `
-            -DockerIdentityResult $(if ($dockerIdentityVerified) { "PASS" } elseif ($LinuxContainerName) { "FAILED" } else { "NOT_APPLICABLE" }) `
-            -SqlIntegrationResult $(if ($sqlIntegrationExecuted) { "EXECUTED" } else { "NOT_EXECUTED" })
-        $completionReceiptVerified = $recPub.Ok
+            -ResourceVerificationResult "PASS" `
+            -CleanupVerificationResult "PASS" `
+            -DockerIdentityRequired $dockerReq `
+            -DockerIdentityResult $(if ($dockerIdentityVerified) { "PASS" } else { "NOT_APPLICABLE" }) `
+            -SqlIntegrationExecuted $sqlIntegrationExecuted `
+            -SqlIntegrationResult "PASS"
+        if ($recPub.Ok) {
+            $indVerify = Test-CompletionReceipt `
+                -ReceiptPath $receiptPath `
+                -ExpectedEvidenceDir $runEvDir `
+                -TrustedRunId $runId `
+                -TrustedRepositorySha $ExpectedBaselineSha `
+                -TrustedPolicySha256 $polSha `
+                -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds `
+                -DockerIdentityRequired $dockerReq `
+                -SqlIntegrationRequired $true
+            $completionReceiptVerified = $indVerify.Ok
+        }
+    } else {
+        # Never emit a CompletionReceipt for non-completed runs; write execution-result.json instead.
+        [void](Publish-EvidenceAtomicNoOverwrite -DestinationPath $executionResultPath -EvidenceObject ([ordered]@{
+            schemaVersion = "1.0"
+            artifactType  = "RetailFlow.M03.ExecutionResult"
+            runId         = $runId
+            finalStatus   = $preFinal.FinalStatus
+            reasons       = @($preFinal.Reasons)
+            completedUtc  = $manifest.completedUtc
+        }) -RunId $runId)
     }
 
     $final = Resolve-M03FinalStatus `

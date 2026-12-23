@@ -1,8 +1,8 @@
 # M0 — Risk Register (M0.3 Remediated)
 
-**Verified Review Baseline:** `52ec7a0aa70f013bf5bc79ef31938d58841b5d0f`  
-**Remediation Branch:** `fix/m0-3-final-correctness-closure`  
-**Verified Unit/Static Count:** **`108/108 PASS`** | **Overall M0 Gate:** **HOLD**
+**Verified Review Baseline:** `7bd190995f389da559494eef3b29229a21afebdb`  
+**Remediation Branch:** `fix/m0-3-final-acceptance-integrity-closure`  
+**Verified Unit/Static Count:** **`121/121 PASS`** | **Overall M0 Gate:** **HOLD**
 
 | ID | Risk | Severity | Status | Evidence / Action | Blocking M1? |
 |---|---|---|---|---|---|
