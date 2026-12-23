@@ -25,7 +25,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { formatMoneyAmount } from '@/lib/format';
+import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
@@ -34,9 +34,13 @@ import { MERCHANT_THEME_COLORS } from './shared/merchant-theme-colors';
 
 interface MerchantFinanceSectionProps {
   slug: string;
+  onOverviewCountsChange?: (counts: {
+    openSessionsCount: number;
+    discrepancySessionsCount: number;
+  }) => void;
 }
 
-export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
+export function MerchantFinanceSection({ slug, onOverviewCountsChange }: MerchantFinanceSectionProps) {
   const { isAr, locale } = useAppPreferences();
   const [overview, setOverview] = useState<FinancialOverviewDto | null>(null);
   const [ledger, setLedger] = useState<CodLedgerEntryDto[]>([]);
@@ -62,6 +66,10 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
         ]);
         if (signal?.aborted) return;
         setOverview(ov);
+        onOverviewCountsChange?.({
+          openSessionsCount: ov.openSessionsCount,
+          discrepancySessionsCount: ov.discrepancySessionsCount,
+        });
         setLedger(led.items);
         setSessions(ses.items);
       } catch (err) {
@@ -71,7 +79,7 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [slug]
+    [slug, onOverviewCountsChange]
   );
 
   useEffect(() => {
@@ -197,7 +205,7 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
         </Card>
       ) : overview ? (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Card>
               <CardHeader className="pb-1">
                 <CardDescription>{isAr ? 'المتوقع تحصيله (COD غير محصل)' : 'Expected Uncollected COD'}</CardDescription>
@@ -232,6 +240,20 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
                 <CardTitle className="text-xl">
                   <MerchantAnimatedCounter
                     value={overview.unsettledCollectedAmount}
+                    currencyCode={currency}
+                    locale={locale}
+                    fontSize="1.35rem"
+                    fontWeight={700}
+                  />
+                </CardTitle>
+              </CardHeader>
+            </Card>
+            <Card>
+              <CardHeader className="pb-1">
+                <CardDescription>{isAr ? 'إجمالي المبالغ المسوّاة' : 'Total Settled'}</CardDescription>
+                <CardTitle className="text-xl">
+                  <MerchantAnimatedCounter
+                    value={overview.totalSettledAmount}
                     currencyCode={currency}
                     locale={locale}
                     fontSize="1.35rem"
@@ -299,8 +321,22 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
-              <CardHeader>
+              <CardHeader className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-sm">{isAr ? 'جلسات التسوية والمطابقة' : 'Cash Reconciliation Sessions'}</CardTitle>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="secondary" className="tabular-nums">
+                    {isAr
+                      ? `مفتوحة: ${formatNumber(overview.openSessionsCount, locale)}`
+                      : `Open: ${formatNumber(overview.openSessionsCount, locale)}`}
+                  </Badge>
+                  {overview.discrepancySessionsCount > 0 && (
+                    <Badge variant="destructive" className="tabular-nums">
+                      {isAr
+                        ? `فروقات: ${formatNumber(overview.discrepancySessionsCount, locale)}`
+                        : `Discrepancies: ${formatNumber(overview.discrepancySessionsCount, locale)}`}
+                    </Badge>
+                  )}
+                </div>
               </CardHeader>
               <CardContent>
                 {sessions.length === 0 ? (
@@ -331,7 +367,27 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
                                 {formatMoneyAmount(s.countedRemittedAmount, locale, s.currencyCode)}
                               </>
                             )}
+                            {' · '}
+                            {isAr
+                              ? `${formatNumber(s.attachedEntriesCount, locale)} قيود`
+                              : `${formatNumber(s.attachedEntriesCount, locale)} entries`}
                           </div>
+                          {(s.closedAtUtc || s.varianceReason) && (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                              {s.closedAtUtc && (
+                                <span className="tabular-nums">
+                                  {isAr ? 'أُغلقت: ' : 'Closed: '}
+                                  {formatDateTime(new Date(s.closedAtUtc), locale)}
+                                </span>
+                              )}
+                              {s.varianceReason && (
+                                <span>
+                                  {isAr ? 'سبب الفرق: ' : 'Variance reason: '}
+                                  {s.varianceReason}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge
@@ -398,6 +454,24 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
                                 : isAr ? 'عكس قيد' : 'Reversal'}
                             {entry.reason ? ` — ${entry.reason}` : ''}
                           </div>
+                          {(entry.entryType === CodLedgerEntryType.Adjustment ||
+                            entry.entryType === CodLedgerEntryType.Reversal) &&
+                            (entry.parentEntryId || entry.actorUserId) && (
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                                {entry.parentEntryId && (
+                                  <span>
+                                    {isAr ? 'القيد الأصلي: ' : 'Parent: '}
+                                    <bdi dir="ltr" className="font-mono">{entry.parentEntryId}</bdi>
+                                  </span>
+                                )}
+                                {entry.actorUserId && (
+                                  <span>
+                                    {isAr ? 'المنفّذ: ' : 'Actor: '}
+                                    <bdi dir="ltr" className="font-mono">{entry.actorUserId}</bdi>
+                                  </span>
+                                )}
+                              </div>
+                            )}
                         </div>
                         <span className="font-semibold tabular-nums">
                           {formatMoneyAmount(entry.collectedAmount, locale, entry.currencyCode)}

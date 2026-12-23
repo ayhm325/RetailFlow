@@ -125,10 +125,10 @@ export function MerchantCategoryDialogs({
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={onSubmit} className="space-y-3.5" noValidate>
+          <form onSubmit={onSubmit} className="flex flex-col gap-3.5" noValidate>
             {formApiError && <ApiErrorBanner error={formApiError} />}
 
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="mCatName">{isAr ? 'اسم التصنيف' : 'Category Name'}</Label>
               <Input
                 id="mCatName"
@@ -147,17 +147,17 @@ export function MerchantCategoryDialogs({
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="mCatNameAr">{isAr ? 'اسم التصنيف بالعربية (اختياري)' : 'Arabic category name (optional)'}</Label>
               <Input id="mCatNameAr" value={catNameAr} onChange={event => onCatNameArChange(event.target.value)} maxLength={150} disabled={submitting} dir="rtl" />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="mCatIconKey">{isAr ? 'مفتاح الأيقونة (اختياري)' : 'Icon key (optional)'}</Label>
               <Input id="mCatIconKey" value={catIconKey} onChange={event => onCatIconKeyChange(event.target.value)} maxLength={80} disabled={submitting} dir="ltr" placeholder="graphics-card" />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="mCatSlug">
                 {isAr ? 'المعرف النصي (Slug)' : 'Slug'}
               </Label>
@@ -178,7 +178,7 @@ export function MerchantCategoryDialogs({
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="mCatParent">{isAr ? 'القسم الأب (اختياري)' : 'Parent category (optional)'}</Label>
               <Select dir={isAr ? 'rtl' : 'ltr'} value={catParentId || 'root'} onValueChange={value => onCatParentIdChange(value === 'root' ? '' : value)} disabled={submitting}>
                 <SelectTrigger id="mCatParent" className="w-full"><SelectValue placeholder={isAr ? 'قسم رئيسي' : 'Top-level category'} /></SelectTrigger>
@@ -191,18 +191,18 @@ export function MerchantCategoryDialogs({
               </Select>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="mCatDescription">{isAr ? 'الوصف (اختياري)' : 'Description (optional)'}</Label>
               <Textarea id="mCatDescription" value={catDescription} onChange={event => onCatDescriptionChange(event.target.value)} maxLength={500} disabled={submitting} rows={2} />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="mCatImageUrl">{isAr ? 'رابط صورة القسم (اختياري)' : 'Category image URL (optional)'}</Label>
               <Input id="mCatImageUrl" dir="ltr" type="url" value={catImageUrl} onChange={event => onCatImageUrlChange(event.target.value)} maxLength={1000} disabled={submitting} placeholder="https://..." />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="mCatSortOrder">
                   {isAr ? 'ترتيب العرض' : 'Sort Order'}
                 </Label>
@@ -215,7 +215,7 @@ export function MerchantCategoryDialogs({
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="mCatStatus">
                   {isAr ? 'حالة التفعيل' : 'Active Status'}
                 </Label>

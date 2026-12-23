@@ -58,7 +58,7 @@ export function StoreIntroduction({ store, isAr, onBrowseCatalog }: StoreIntrodu
       <section className="rf-nexa-hero" aria-label={isAr ? 'واجهة المتجر' : 'Storefront hero'}>
         <img key={slide.image} className="rf-nexa-hero__background" src={slide.image} alt="" fetchPriority="high" decoding="async" />
         <div className="rf-nexa-hero__inner">
-          <div className="rf-nexa-hero__copy" key={activeSlide}>
+          <div className="rf-nexa-hero__copy" key={activeSlide} dir={isAr ? 'rtl' : 'ltr'}>
             <span className="rf-nexa-hero__eyebrow">{isAr ? slide.eyebrow.ar : slide.eyebrow.en}</span>
             <h1
               className="rf-nexa-hero__title"
@@ -72,16 +72,16 @@ export function StoreIntroduction({ store, isAr, onBrowseCatalog }: StoreIntrodu
             {onBrowseCatalog && (
               <Button type="button" onClick={onBrowseCatalog} className="rf-nexa-hero__browse gap-2">
                 {isAr ? 'تسوّق الآن' : 'Shop now'}
-                <ArrowRight className="size-4" aria-hidden="true" />
+                <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
               </Button>
             )}
           </div>
 
           <button type="button" className="rf-nexa-hero__arrow rf-nexa-hero__arrow--previous" onClick={() => moveSlide(-1)} aria-label={isAr ? 'الشريحة السابقة' : 'Previous slide'}>
-            <ChevronLeft className="size-5" aria-hidden="true" />
+            <ChevronLeft className="size-5 rtl:rotate-180" aria-hidden="true" />
           </button>
           <button type="button" className="rf-nexa-hero__arrow rf-nexa-hero__arrow--next" onClick={() => moveSlide(1)} aria-label={isAr ? 'الشريحة التالية' : 'Next slide'}>
-            <ChevronRight className="size-5" aria-hidden="true" />
+            <ChevronRight className="size-5 rtl:rotate-180" aria-hidden="true" />
           </button>
           <div className="rf-nexa-hero__pagination" aria-label={isAr ? 'شرائح الواجهة' : 'Hero slides'}>
             {nexaSlides.map((item, index) => (
@@ -104,11 +104,11 @@ export function StoreIntroduction({ store, isAr, onBrowseCatalog }: StoreIntrodu
     <section aria-label={isAr ? 'مقدمة المتجر' : 'Store introduction'} className="rf-store-hero">
       <div className="h-1 w-full bg-primary" aria-hidden="true" />
       <div className="rf-store-hero__inner">
-        <div className="rf-store-hero__copy">
+        <div className="rf-store-hero__copy" dir={isAr ? 'rtl' : 'ltr'}>
           <span className="rf-store-hero__eyebrow">{isAr ? 'تسوّق من المتجر' : 'SHOP THIS STORE'}</span>
           <h1 className="rf-store-hero__title"><bdi dir="auto">{store.storeName}</bdi></h1>
           <p className="rf-store-hero__description">{isAr ? 'اكتشف المنتجات واختر ما يناسبك.' : 'Discover products and find what works for you.'}</p>
-          {onBrowseCatalog && <Button type="button" onClick={onBrowseCatalog} className="rf-store-hero__browse gap-2">{isAr ? 'تسوّق الآن' : 'Shop now'}<ArrowRight className="size-4" aria-hidden="true" /></Button>}
+          {onBrowseCatalog && <Button type="button" onClick={onBrowseCatalog} className="rf-store-hero__browse gap-2">{isAr ? 'تسوّق الآن' : 'Shop now'}<ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" /></Button>}
         </div>
         <div className="rf-store-hero__visual">
           {showLogo && <img src={store.logoUrl!} alt={store.storeName} onError={() => setFailedLogoUrl(store.logoUrl!)} />}

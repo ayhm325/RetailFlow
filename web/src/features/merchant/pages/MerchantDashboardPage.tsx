@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import {
   ArrowUpRight,
@@ -176,6 +176,28 @@ export function MerchantDashboardPage({
   const { isAr } = useAppPreferences();
   const prefersReducedMotion = useReducedMotion();
   const [commandOpen, setCommandOpen] = useState(false);
+  const [sidebarCounts, setSidebarCounts] = useState<{
+    orders: number;
+    inventory: number;
+    finance: number;
+  }>({ orders: 0, inventory: 0, finance: 0 });
+  const handleSummaryCountsChange = useCallback(
+    (counts: { pendingOrdersCount: number; outOfStockCount: number }) => {
+      setSidebarCounts(prev =>
+        prev.orders === counts.pendingOrdersCount && prev.inventory === counts.outOfStockCount
+          ? prev
+          : { ...prev, orders: counts.pendingOrdersCount, inventory: counts.outOfStockCount }
+      );
+    },
+    []
+  );
+  const handleFinanceCountsChange = useCallback(
+    (counts: { openSessionsCount: number; discrepancySessionsCount: number }) => {
+      const next = (counts.openSessionsCount ?? 0) + (counts.discrepancySessionsCount ?? 0);
+      setSidebarCounts(prev => (prev.finance === next ? prev : { ...prev, finance: next }));
+    },
+    []
+  );
   const visualEffectsReady = useDeferredVisualEffects(
     Boolean(user) && !sessionLoading &&
       authStatus !== 'mfa-enrollment-required' &&
@@ -336,6 +358,7 @@ export function MerchantDashboardPage({
       label: isAr ? 'الطلبات' : 'Orders',
       href: `${base}/orders`,
       icon: ShoppingCart,
+      badge: sidebarCounts.orders > 0 ? sidebarCounts.orders : undefined,
     },
     {
       id: 'products',
@@ -362,6 +385,7 @@ export function MerchantDashboardPage({
       label: isAr ? 'حركات المخزون' : 'Inventory Movements',
       href: `${base}/inventory-movements`,
       icon: History,
+      badge: sidebarCounts.inventory > 0 ? sidebarCounts.inventory : undefined,
     },
     {
       id: 'customers',
@@ -401,6 +425,7 @@ export function MerchantDashboardPage({
       label: isAr ? 'المالية والمطابقة' : 'Finance & COD',
       href: `${base}/finance`,
       icon: Banknote,
+      badge: sidebarCounts.finance > 0 ? sidebarCounts.finance : undefined,
     },
     {
       id: 'returns',
@@ -622,6 +647,7 @@ export function MerchantDashboardPage({
             slug={slug}
             store={store}
             onNavigate={onNavigate}
+            onSummaryCountsChange={handleSummaryCountsChange}
           />
         )}
 
@@ -706,7 +732,11 @@ export function MerchantDashboardPage({
         )}
 
         {activeSection === 'finance' && (
-          <MerchantFinanceSection key={`finance:${slug}`} slug={slug} />
+          <MerchantFinanceSection
+            key={`finance:${slug}`}
+            slug={slug}
+            onOverviewCountsChange={handleFinanceCountsChange}
+          />
         )}
 
         {activeSection === 'returns' && (

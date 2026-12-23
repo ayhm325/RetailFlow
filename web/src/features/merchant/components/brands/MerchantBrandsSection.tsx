@@ -164,7 +164,7 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
   };
 
   return (
-    <section className="space-y-5">
+    <section className="flex flex-col gap-5">
       <MerchantPageHeader
         eyebrow={isAr ? 'إدارة الكتالوج' : 'Catalog Management'}
         title={isAr ? 'العلامات التجارية' : 'Brands'}
@@ -272,7 +272,7 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
             </div>
           )}
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="flex flex-col gap-4">
           {loading ? (
             <div aria-busy="true" className="rf-brand-grid">
               <span className="sr-only">{isAr ? 'جارٍ تحميل العلامات…' : 'Loading brands…'}</span>
@@ -365,12 +365,12 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
         <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader><DialogTitle>{editing ? (isAr ? 'تعديل العلامة التجارية' : 'Edit brand') : (isAr ? 'إضافة علامة تجارية' : 'Add brand')}</DialogTitle>
             <DialogDescription>{isAr ? 'استخدم الاسم الرسمي للعلامة واربط شعارًا تملك حق استخدامه.' : 'Use the brand’s official name and a logo you are authorized to use.'}</DialogDescription></DialogHeader>
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            <div className="space-y-2"><Label htmlFor="merchant-brand-name">{isAr ? 'اسم العلامة' : 'Brand name'}</Label><Input id="merchant-brand-name" value={name} maxLength={120} onChange={event => { setName(event.target.value); if (!slugTouched) setBrandSlug(makeSlug(event.target.value)); }} required /></div>
-            <div className="space-y-2"><Label htmlFor="merchant-brand-slug">Slug</Label><Input id="merchant-brand-slug" value={brandSlug} maxLength={120} onChange={event => { setBrandSlug(event.target.value); setSlugTouched(true); }} required /></div>
-            <div className="space-y-2"><Label htmlFor="merchant-brand-logo">{isAr ? 'رابط الشعار' : 'Logo URL'}</Label><Input id="merchant-brand-logo" type="url" inputMode="url" value={logoUrl} onChange={event => setLogoUrl(event.target.value)} placeholder="https://" /></div>
-            <div className="space-y-2"><Label htmlFor="merchant-brand-description">{isAr ? 'الوصف' : 'Description'}</Label><Textarea id="merchant-brand-description" value={description} maxLength={500} onChange={event => setDescription(event.target.value)} rows={3} /></div>
-            <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="merchant-brand-sort">{isAr ? 'ترتيب العرض' : 'Sort order'}</Label><Input id="merchant-brand-sort" type="number" min="0" step="1" value={sortOrder} onChange={event => setSortOrder(event.target.value)} /></div>
+          <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+            <div className="flex flex-col gap-2"><Label htmlFor="merchant-brand-name">{isAr ? 'اسم العلامة' : 'Brand name'}</Label><Input id="merchant-brand-name" value={name} maxLength={120} onChange={event => { setName(event.target.value); if (!slugTouched) setBrandSlug(makeSlug(event.target.value)); }} required /></div>
+            <div className="flex flex-col gap-2"><Label htmlFor="merchant-brand-slug">Slug</Label><Input id="merchant-brand-slug" value={brandSlug} maxLength={120} onChange={event => { setBrandSlug(event.target.value); setSlugTouched(true); }} required /></div>
+            <div className="flex flex-col gap-2"><Label htmlFor="merchant-brand-logo">{isAr ? 'رابط الشعار' : 'Logo URL'}</Label><Input id="merchant-brand-logo" type="url" inputMode="url" value={logoUrl} onChange={event => setLogoUrl(event.target.value)} placeholder="https://" /></div>
+            <div className="flex flex-col gap-2"><Label htmlFor="merchant-brand-description">{isAr ? 'الوصف' : 'Description'}</Label><Textarea id="merchant-brand-description" value={description} maxLength={500} onChange={event => setDescription(event.target.value)} rows={3} /></div>
+            <div className="grid gap-3 sm:grid-cols-2"><div className="flex flex-col gap-2"><Label htmlFor="merchant-brand-sort">{isAr ? 'ترتيب العرض' : 'Sort order'}</Label><Input id="merchant-brand-sort" type="number" min="0" step="1" value={sortOrder} onChange={event => setSortOrder(event.target.value)} /></div>
               <label className="flex items-center gap-2 self-end rounded-lg border p-3 text-sm"><input type="checkbox" checked={isActive} onChange={event => setIsActive(event.target.checked)} />{isAr ? 'علامة نشطة' : 'Active brand'}</label></div>
             <ApiErrorBanner error={saveError} />
             <DialogFooter><Button type="button" variant="outline" disabled={submitting} onClick={() => setOpen(false)}>{isAr ? 'إلغاء' : 'Cancel'}</Button><Button type="submit" disabled={submitting}>{submitting ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ' : 'Save brand')}</Button></DialogFooter>
