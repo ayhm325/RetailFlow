@@ -1,0 +1,56 @@
+﻿{
+    "phase":  "M0.5-Phase-2-Controlled-Backup-Media-Verification",
+    "status":  "PARTIAL",
+    "reason":  "OS SHA-256 hashing NOT_ACCESSIBLE from non-elevated shell; 0 Diff/Log backups (CHAIN_GAPPED); Data Protection cert escrow NOT_VERIFIED",
+    "capturedUtc":  "2026-12-23T16:12:50.1454532Z",
+    "baselineCommit":  "fd62d78df12f8fce145e0e898b708464e64ea837",
+    "sqlConnectionIdentity":  "MicrosoftAccount\\ayhm325@outlook.com",
+    "sqlServiceAccount":  "NT Service\\MSSQLSERVER",
+    "backupA":  {
+                    "verifyOnly":  "VERIFYONLY_PASS",
+                    "candidate":  "FULL_BACKUP_VERIFIED_READABLE (prior DB lifetime 2026-11-25)",
+                    "checksum":  "CHECKSUM_NOT_AVAILABLE",
+                    "osSha256":  "NOT_ACCESSIBLE"
+                },
+    "backupB":  {
+                    "verifyOnly":  "VERIFYONLY_PASS",
+                    "candidate":  "FULL_BACKUP_VERIFIED_READABLE (matches live DB 2026-11-28)",
+                    "checksum":  "CHECKSUM_VERIFIED",
+                    "osSha256":  "NOT_ACCESSIBLE"
+                },
+    "restoreExecuted":  false,
+    "dbccExecuted":  false,
+    "secretsExposed":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Phase-2-Backup-Media-Verification-Report.md",
+                          "sizeBytes":  4279,
+                          "sha256":  "8b568eacc7c16e3219bee27a50658fc8df8091d5ee19d2c850f719b8d2b260ee",
+                          "capturedUtc":  "2026-12-23T16:12:50.1063642Z"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Phase-2-Backup-Header-and-File-Inventory.json",
+                          "sizeBytes":  15957,
+                          "sha256":  "53e6e9e2a097119bdde6e6bd73ae759c6871554c39a9a7c1642d17b10f9e6f9d",
+                          "capturedUtc":  "2026-12-23T16:12:50.1123623Z"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Phase-2-Backup-Verification-Results.csv",
+                          "sizeBytes":  849,
+                          "sha256":  "d8eaf033ec5b3ea99b3847b6d06ec4a803d5b5ecee70c757ed900e7d22ee0db6",
+                          "capturedUtc":  "2026-12-23T16:12:50.1130129Z"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Phase-2-DataProtection-Recovery-Assessment.md",
+                          "sizeBytes":  1987,
+                          "sha256":  "1fd595bab0960155bc6853a253871d1d6c5921aee8d7d6bb76830e2e5f754ace",
+                          "capturedUtc":  "2026-12-23T16:12:50.1130129Z"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Phase-2-Access-and-Owner-Action-Register.md",
+                          "sizeBytes":  1937,
+                          "sha256":  "70b4dd0695113b194bc45e052075fadbec7b3e2408202b5525491684c8eee64e",
+                          "capturedUtc":  "2026-12-23T16:12:50.1130129Z"
+                      }
+                  ]
+}
