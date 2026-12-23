@@ -137,7 +137,10 @@ function Save-Evidence {
         details             = $Details
         events              = $script:LogEntries
     }
-    $report | ConvertTo-Json -Depth 10 | Set-Content -Path $EvidenceOutputPath -Encoding UTF8
+    $pub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $EvidenceOutputPath -EvidenceObject $report -RunId $script:StartUtc.ToString("yyyyMMddHHmmssfff")
+    if (-not $pub.Ok) {
+        Write-DrillLog -Level "ERROR" -Event "evidence_publish_failed" -Data @{ reason = $pub.Reason; tempPath = $pub.TempPath }
+    }
 }
 
 function Exit-WithCode {
@@ -409,21 +412,20 @@ function Build-RestoreMovePlan {
     if ($SafetyMargin -lt 1.0) { return @{ Ok = $false; Reason = "CapacitySafetyMargin must be >= 1.0." } }
     $moves = @()
     $seen = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
-    $volReq = @{}
     $dataIdx = 0; $logIdx = 0
     foreach ($f in $FileList) {
         switch ($f.Type) {
-            "D" { $dataIdx++; $ext = if ($dataIdx -eq 1) { ".mdf" } else { ".ndf" }; $sep = if ($DataDirectory.Contains("/")) { "/" } else { "\" }; $dest = $DataDirectory.TrimEnd('\', '/') + $sep + "${DestinationDb}_data_${dataIdx}${ext}"; $volKey = $DataDirectory.TrimEnd('\', '/') }
-            "L" { $logIdx++; $sep = if ($LogDirectory.Contains("/")) { "/" } else { "\" }; $dest = $LogDirectory.TrimEnd('\', '/') + $sep + "${DestinationDb}_log_${logIdx}.ldf"; $volKey = $LogDirectory.TrimEnd('\', '/') }
+            "D" { $dataIdx++; $ext = if ($dataIdx -eq 1) { ".mdf" } else { ".ndf" }; $sep = if ($DataDirectory.Contains("/")) { "/" } else { "\" }; $destDir = $DataDirectory.TrimEnd('\', '/'); $dest = $destDir + $sep + "${DestinationDb}_data_${dataIdx}${ext}" }
+            "L" { $logIdx++; $sep = if ($LogDirectory.Contains("/")) { "/" } else { "\" }; $destDir = $LogDirectory.TrimEnd('\', '/'); $dest = $destDir + $sep + "${DestinationDb}_log_${logIdx}.ldf" }
             default { return @{ Ok = $false; Reason = "Unsupported logical file type '$($f.Type)' for '$($f.LogicalName)'." } }
         }
         if (-not $seen.Add($dest)) { return @{ Ok = $false; Reason = "Duplicate destination path: '$dest'." } }
         $sz = [long]$f.Size
-        if (-not $volReq.ContainsKey($volKey)) { $volReq[$volKey] = [long]0 }
-        $volReq[$volKey] += [long][Math]::Ceiling($sz * $SafetyMargin)
-        $moves += @{ LogicalName = $f.LogicalName; Type = $f.Type; Size = $sz; PhysicalDest = $dest; VolumeKey = $volKey }
+        $reqBytes = [long][Math]::Ceiling($sz * $SafetyMargin)
+        $moves += @{ LogicalName = $f.LogicalName; Type = $f.Type; Size = $sz; RequiredBytes = $reqBytes; PhysicalDest = $dest; DestinationDir = $destDir }
     }
-    return @{ Ok = $true; Moves = $moves; VolumeRequiredBytes = $volReq }
+    $uniqueDirs = @($moves | ForEach-Object { $_.DestinationDir } | Select-Object -Unique)
+    return @{ Ok = $true; Moves = $moves; DestinationDirectories = $uniqueDirs }
 }
 
 function Test-MigrationHistorySet {
@@ -617,41 +619,60 @@ try {
             }
         }
 
-        # M0-R02 / M0.3 Phase D: Cross-platform destination volume capacity check (Windows DMV vs Linux container df probe)
+        # M0-R02 / F-14: Cross-platform physical volume identity resolution & aggregate capacity check
         $hostPlatform = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT CAST(host_platform AS NVARCHAR(32)) FROM sys.dm_os_host_info;")
-        $volReport = @{}
+        $resolvedByDir = @{}
         if ($hostPlatform -match 'Linux') {
             if ([string]::IsNullOrWhiteSpace($LinuxContainerName)) {
                 Exit-WithCode 15 "linux_capacity_probe_missing" "SQL Server runs on Linux where dm_os_volume_stats.volume_mount_point is NULL; supply -LinuxContainerName for isolated container df probe."
             }
+            $ctxName = (& docker context show 2>&1).Trim()
+            if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "docker_context_failed" "Failed to query active Docker context." }
+            $ctxEp = (& docker context inspect $ctxName --format '{{.Endpoints.docker.Host}}' 2>&1).Trim()
+            if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "docker_context_inspect_failed" "Failed to inspect Docker context '$ctxName'." }
+            $approvedCtx = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "approvedDockerContext") { [string]$idCheck.MatchedTarget.approvedDockerContext } else { "" }
+            $ctxChk = Test-DockerContextLocal -ContextName $ctxName -DockerEndpoint $ctxEp -ApprovedContextName $approvedCtx
+            if (-not $ctxChk.Ok) { Exit-WithCode 15 "docker_context_rejected" $ctxChk.Reason }
+
             $inspectJson = (& docker inspect $LinuxContainerName 2>&1) -join "`n"
             if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "docker_inspect_failed" "Failed to inspect Linux container '$LinuxContainerName'." }
             $inspectObj = ($inspectJson | ConvertFrom-Json)[0]
-            $cidCheck = Test-DockerContainerIdentity -InspectObj $inspectObj -ExpectedSqlMachineName $obsMachine
+            $imgInspectObj = $null
+            if ($inspectObj.Image) {
+                $imgJson = (& docker image inspect ([string]$inspectObj.Image) 2>&1) -join "`n"
+                if ($LASTEXITCODE -eq 0) { $imgInspectObj = ($imgJson | ConvertFrom-Json)[0] }
+            }
+            $approvedDigests = @()
+            if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "approvedImageDigests" -and $null -ne $idCheck.MatchedTarget.approvedImageDigests) {
+                $approvedDigests = @($idCheck.MatchedTarget.approvedImageDigests)
+            }
+            $expectedArch = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "expectedArchitecture") { [string]$idCheck.MatchedTarget.expectedArchitecture } else { "" }
+            $expectedPort = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "expectedHostPort" -and $idCheck.MatchedTarget.expectedHostPort) { [int]$idCheck.MatchedTarget.expectedHostPort } else { 0 }
+            $cidCheck = Test-DockerContainerIdentity -InspectObj $inspectObj -ExpectedSqlMachineName $obsMachine -ApprovedImageDigests $approvedDigests -ImageInspectObj $imgInspectObj -ExpectedHostPort $expectedPort -ExpectedArchitecture $expectedArch
             if (-not $cidCheck.Ok) { Exit-WithCode 15 "docker_identity_rejected" $cidCheck.Reason }
             $verifiedContainerId = $cidCheck.ContainerId
-            foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
-                $dfOut = @(& docker exec $verifiedContainerId df -PB1 -- $vk 2>&1)
-                if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "linux_capacity_probe_failed" "Container df probe failed for '$vk'." }
+            foreach ($dir in $plan.DestinationDirectories) {
+                $dfOut = @(& docker exec $verifiedContainerId df -PB1 -- $dir 2>&1)
+                if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "linux_capacity_probe_failed" "Container df probe failed for '$dir'." }
                 $parsed = Parse-LinuxDfAvailableBytes -DfLines $dfOut
                 if (-not $parsed.Ok) { Exit-WithCode 15 "linux_capacity_parse_failed" $parsed.Reason }
-                $reqBytes = [long]$plan.VolumeRequiredBytes[$vk]; $availBytes = [long]$parsed.AvailableBytes
-                $volReport[$vk] = @{ platform = "Linux"; mountPoint = $parsed.MountPoint; requiredBytes = $reqBytes; availableBytes = $availBytes; safetyMargin = $CapacitySafetyMargin }
-                if ($availBytes -lt $reqBytes) { Exit-WithCode 15 "insufficient_capacity" "Insufficient space on '$($parsed.MountPoint)': required=$reqBytes, available=$availBytes." }
+                $resolvedByDir[$dir] = @{ VolumeId = "$($parsed.Filesystem)|$($parsed.MountPoint)"; MountPoint = $parsed.MountPoint; AvailableBytes = [long]$parsed.AvailableBytes; Platform = "Linux" }
             }
         } else {
             $volCmd = $masterConn.CreateCommand(); $volCmd.CommandTimeout = $CommandTimeoutSeconds
             $volCmd.CommandText = "SELECT DISTINCT vs.volume_mount_point, vs.available_bytes FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;"
             $volRows = @(); $vr = $volCmd.ExecuteReader()
             try { while ($vr.Read()) { if (-not $vr.IsDBNull(0)) { $volRows += @{ MountPoint = [string]$vr["volume_mount_point"]; AvailableBytes = [long]$vr["available_bytes"] } } } } finally { $vr.Close(); $vr.Dispose(); $volCmd.Dispose() }
-            foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
-                $match = Resolve-MatchingVolumeEntry -DestinationDir $vk -VolumeStatsRows $volRows
+            foreach ($dir in $plan.DestinationDirectories) {
+                $match = Resolve-MatchingVolumeEntry -DestinationDir $dir -VolumeStatsRows $volRows
                 if (-not $match.Ok) { Exit-WithCode 15 "volume_resolution_failed" $match.Reason }
-                $reqBytes = [long]$plan.VolumeRequiredBytes[$vk]; $availBytes = [long]$match.Volume.AvailableBytes
-                $volReport[$vk] = @{ platform = "Windows"; mountPoint = $match.Volume.MountPoint; requiredBytes = $reqBytes; availableBytes = $availBytes; safetyMargin = $CapacitySafetyMargin }
-                if ($availBytes -lt $reqBytes) { Exit-WithCode 15 "insufficient_capacity" "Insufficient space on '$($match.Volume.MountPoint)': required=$reqBytes, available=$availBytes." }
+                $mp = [string]$match.Volume.MountPoint
+                $resolvedByDir[$dir] = @{ VolumeId = $mp.TrimEnd('\', '/').ToUpperInvariant(); MountPoint = $mp; AvailableBytes = [long]$match.Volume.AvailableBytes; Platform = "Windows" }
             }
         }
+        $capResult = Aggregate-CapacityByPhysicalVolume -FileMoves $plan.Moves -ResolvedVolumesByDir $resolvedByDir -SafetyMargin $CapacitySafetyMargin
+        if (-not $capResult.Ok) { Exit-WithCode 15 "insufficient_capacity" $capResult.Reason }
+        $volReport = $capResult.Volumes
 
         $moveSql = ($plan.Moves | ForEach-Object { "MOVE N'$(Escape-SqlStringLiteral $_.LogicalName)' TO N'$(Escape-SqlStringLiteral $_.PhysicalDest)'" }) -join ", "
         $dbIdent = Escape-SqlIdentifier $DestinationDatabase

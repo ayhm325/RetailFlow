@@ -1,8 +1,8 @@
 {
   "policyId": "retailflow-disposable-integration-policy",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "ownerApproved": false,
-  "note": "Template for M0.3 disposable SQL Server 2022 integration container ONLY. Copy outside repo, set exact observed ServerName/MachineName/InstanceName and ownerApproved=true, and pin SHA-256 in RETAILFLOW_TRUSTED_POLICY_SHA256.",
+  "note": "Template for M0.3 disposable SQL Server 2022 integration container ONLY. Copy outside repo, set exact observed ServerName/MachineName/InstanceName, pin approvedImageDigests from actual image inspect, set ownerApproved=true, and pin SHA-256 in RETAILFLOW_TRUSTED_POLICY_SHA256.",
   "approvedTargets": [
     {
       "serverName": "REPLACE_WITH_CONTAINER_HOSTNAME",
@@ -10,7 +10,15 @@
       "instanceName": "DEFAULT",
       "environment": "DisposableIntegration",
       "allowedPurpose": "M0.3-Disposable-Integration",
-      "allowedDestinationDbPrefix": "RF_Int_"
+      "allowedDestinationDbPrefix": "RF_Int_",
+      "approvedDockerContext": "desktop-linux",
+      "approvedImageRepository": "mcr.microsoft.com/mssql/server",
+      "approvedImageDigests": [
+        "sha256:REPLACE_WITH_VERIFIED_64_HEX_IMAGE_DIGEST"
+      ],
+      "expectedArchitecture": "amd64",
+      "expectedHostPort": 14330,
+      "approvedEncryptionCertName": "REPLACE_WITH_DISPOSABLE_TEST_CERT_NAME"
     }
   ]
 }
