@@ -461,6 +461,10 @@
   text-align: right;
   animation: rf-nexa-hero-in 260ms ease both;
 }
+.rf-app-shell--nexacore .rf-nexa-hero__copy[dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+}
 .rf-app-shell--nexacore .rf-nexa-hero__eyebrow {
   display: inline-flex;
   margin-bottom: .85rem;
