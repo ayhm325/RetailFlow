@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import {
   ArrowUpRight,
@@ -14,6 +14,7 @@ import {
   MapPin,
   Package,
   RotateCcw,
+  Search,
   Settings,
   ShoppingCart,
   ShieldAlert,
@@ -21,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Direction } from 'radix-ui';
+import { CommandPalette, type CommandPaletteItem } from '@/components/shared/CommandPalette';
 import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
 import type { StoreAuthStatus } from '@/state/store-session';
 import {
@@ -173,6 +175,7 @@ export function MerchantDashboardPage({
 }: MerchantDashboardPageProps) {
   const { isAr } = useAppPreferences();
   const prefersReducedMotion = useReducedMotion();
+  const [commandOpen, setCommandOpen] = useState(false);
   const visualEffectsReady = useDeferredVisualEffects(
     Boolean(user) && !sessionLoading &&
       authStatus !== 'mfa-enrollment-required' &&
@@ -417,6 +420,20 @@ export function MerchantDashboardPage({
     ? navItems.find(item => item.id === activeSection) ?? null
     : null;
 
+  const commandItems: CommandPaletteItem[] = navItems.map(item => {
+    const Icon = item.icon;
+    return {
+      id: `nav-${item.id}`,
+      group: isAr ? 'أقسام لوحة التاجر' : 'Merchant Sections',
+      label: item.label,
+      keywords: [item.id, item.sectionLabel ?? ''],
+      icon: <Icon className="size-4" />,
+      onSelect: () => {
+        if (item.href) onNavigate(item.href);
+      },
+    };
+  });
+
   return (
     <Direction.Provider dir={isAr ? 'rtl' : 'ltr'}>
       <div
@@ -556,6 +573,18 @@ export function MerchantDashboardPage({
           </span>
         </nav>
         <div className="relative z-10 flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setCommandOpen(true)}
+            aria-label={isAr ? 'فتح البحث السريع (Ctrl+K)' : 'Open command palette (Ctrl+K)'}
+            className="h-7 gap-1.5 border-border bg-[var(--merchant-surface-elevated)] px-2 text-[11px] text-muted-foreground hover:text-foreground"
+          >
+            <Search className="size-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">{isAr ? 'بحث...' : 'Jump...'}</span>
+            <kbd dir="ltr" className="hidden font-mono text-[10px] opacity-75 md:inline">Ctrl+K</kbd>
+          </Button>
           {store?.currencyCode && (
             <span className="inline-flex shrink-0 rounded-md border border-border bg-[var(--merchant-surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
               {store.currencyCode}
@@ -694,6 +723,15 @@ export function MerchantDashboardPage({
         </Suspense>
       </main>
     </div>
+    <CommandPalette
+      open={commandOpen}
+      onOpenChange={setCommandOpen}
+      items={commandItems}
+      isAr={isAr}
+      portalClassName="rf-merchant-portal"
+      title={isAr ? 'الانتقال السريع في لوحة التاجر' : 'Merchant Command Palette'}
+      placeholder={isAr ? 'ابحث عن قسم (الطلبات، المنتجات، الجرد...)' : 'Jump to section (Orders, Products, Stock Counts...)'}
+    />
     </Direction.Provider>
   );
 }

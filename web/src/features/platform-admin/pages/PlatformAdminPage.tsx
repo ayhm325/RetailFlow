@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, RefreshCw } from 'lucide-react';
+import { CheckCircle2, RefreshCw, Search, Store as StoreIcon } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   AppRole,
@@ -14,6 +14,7 @@ import {
 } from '@/api/contracts';
 import { platformApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { CommandPalette, type CommandPaletteItem } from '@/components/shared/CommandPalette';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAppPreferences } from '@/lib/app-preferences';
@@ -82,6 +83,7 @@ export function PlatformAdminPage() {
   const [editStoreType, setEditStoreType] = useState<StoreType | null>(null);
   const [updatingStoreType, setUpdatingStoreType] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | string | null>(null);
 
@@ -515,6 +517,37 @@ export function PlatformAdminPage() {
   const { canApprove, canSuspend, canReject, canInviteMerchant } =
     getPlatformStoreLifecycleCapabilities(storeDetails?.status);
 
+  const commandItems: CommandPaletteItem[] = [
+    {
+      id: 'section-overview',
+      group: isAr ? 'أقسام وحدة التحكم' : 'Console Sections',
+      label: isAr ? 'ملخص المنصة' : 'Platform Overview',
+      onSelect: () => document.querySelector('[aria-label="Platform Overview"], [aria-label="ملخص المنصة"]')?.scrollIntoView({ behavior: 'smooth' }),
+    },
+    {
+      id: 'section-stores',
+      group: isAr ? 'أقسام وحدة التحكم' : 'Console Sections',
+      label: isAr ? 'دليل المتاجر' : 'Store Directory',
+      onSelect: () => document.getElementById('storeSearch')?.focus(),
+    },
+    {
+      id: 'action-refresh',
+      group: isAr ? 'إجراءات سريعة' : 'Quick Actions',
+      label: isAr ? 'تحديث البيانات' : 'Refresh Platform Data',
+      icon: <RefreshCw className="size-4" />,
+      onSelect: () => void refreshAll(),
+    },
+    ...(storesPage?.items ?? []).map(s => ({
+      id: `store-${s.id}`,
+      group: isAr ? 'المتاجر المحمّلة' : 'Loaded Stores',
+      label: s.name,
+      description: `${s.slug} · ${s.currencyCode}`,
+      keywords: [s.slug, s.primaryMerchantEmail ?? '', s.id],
+      icon: <StoreIcon className="size-4" />,
+      onSelect: () => setSelectedStoreId(s.id),
+    })),
+  ];
+
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <header className="rf-admin-hero p-5 sm:p-7">
@@ -539,6 +572,18 @@ export function PlatformAdminPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rf-admin-hero__action"
+              onClick={() => setCommandOpen(true)}
+              aria-label={isAr ? 'فتح البحث السريع (Ctrl+K)' : 'Open command palette (Ctrl+K)'}
+            >
+              <Search className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{isAr ? 'بحث...' : 'Jump...'}</span>
+              <kbd dir="ltr" className="hidden font-mono text-[10px] opacity-75 md:inline">Ctrl+K</kbd>
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -687,6 +732,15 @@ export function PlatformAdminPage() {
         onConfirmRevoke={() => void executeRevokeInvitation()}
         onCloseDeactivate={() => setDeactivateConfirm(null)}
         onConfirmDeactivate={() => void executeDeactivateMerchant()}
+      />
+
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        items={commandItems}
+        isAr={isAr}
+        title={isAr ? 'الانتقال السريع في إدارة المنصة' : 'Platform Admin Command Palette'}
+        placeholder={isAr ? 'ابحث عن قسم أو متجر محمّل...' : 'Jump to a section or loaded store...'}
       />
     </main>
   );
