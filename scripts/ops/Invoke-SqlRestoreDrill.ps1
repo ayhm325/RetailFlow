@@ -702,14 +702,66 @@ try {
         }
         $restoreEndUtc = [DateTimeOffset]::UtcNow
 
+        # F-19: Capture Pre-DBCC database identity INSIDE this child process immediately before DBCC CHECKDB
+        $preDbccCmd = $masterConn.CreateCommand(); $preDbccCmd.CommandTimeout = $CommandTimeoutSeconds
+        $preDbccCmd.CommandText = "SELECT d.name AS DatabaseName, d.database_id AS DatabaseId, drs.database_guid AS DatabaseGuid, drs.family_guid AS FamilyGuid, drs.recovery_fork_guid AS RecoveryForkGuid, d.state_desc AS DatabaseState FROM sys.databases AS d INNER JOIN sys.database_recovery_status AS drs ON drs.database_id = d.database_id WHERE d.name = @db;"
+        [void]$preDbccCmd.Parameters.Add("@db", [System.Data.SqlDbType]::NVarChar, 128)
+        $preDbccCmd.Parameters["@db"].Value = $DestinationDatabase
+        $preDbccIdentity = $null
+        $pr = $preDbccCmd.ExecuteReader()
+        try {
+            if (-not $pr.Read()) { Exit-WithCode 17 "pre_dbcc_identity_missing" "Pre-DBCC database identity not found for '$DestinationDatabase'." }
+            $preDbccIdentity = [ordered]@{
+                DatabaseName     = [string]$pr["DatabaseName"]
+                DatabaseId       = [int]$pr["DatabaseId"]
+                DatabaseGuid     = [string]$pr["DatabaseGuid"]
+                FamilyGuid       = [string]$pr["FamilyGuid"]
+                RecoveryForkGuid = [string]$pr["RecoveryForkGuid"]
+                DatabaseState    = [string]$pr["DatabaseState"]
+                CapturedUtc      = [DateTimeOffset]::UtcNow.ToString("o")
+            }
+        } finally { $pr.Close(); $pr.Dispose(); $preDbccCmd.Dispose() }
+        if ($preDbccIdentity.DatabaseState -ne "ONLINE" -or [string]::IsNullOrWhiteSpace($preDbccIdentity.DatabaseGuid) -or [string]::IsNullOrWhiteSpace($preDbccIdentity.FamilyGuid)) {
+            Exit-WithCode 17 "pre_dbcc_identity_invalid" "Pre-DBCC database identity invalid or database not ONLINE."
+        }
+
         $dbccMessages = New-Object System.Collections.Generic.List[string]
         $infoHandler = [Microsoft.Data.SqlClient.SqlInfoMessageEventHandler]{ param($s, $e) if ($e.Message) { $dbccMessages.Add($e.Message) | Out-Null } }
         $dbccStartUtc = [DateTimeOffset]::UtcNow
         $masterConn.add_InfoMessage($infoHandler)
-        try { Invoke-SqlNonQuery -Connection $masterConn -Sql "DBCC CHECKDB ($dbIdent) WITH ALL_ERRORMSGS;" }
+        try { Invoke-SqlNonQuery -Connection $masterConn -Sql "SET LANGUAGE us_english; DBCC CHECKDB ($dbIdent) WITH ALL_ERRORMSGS;" }
         catch { Exit-WithCode 17 "dbcc_execution_failed" "DBCC CHECKDB threw an exception on '$DestinationDatabase'. Restored DB preserved." }
         finally { $masterConn.remove_InfoMessage($infoHandler) }
         $dbccEndUtc = [DateTimeOffset]::UtcNow
+
+        # F-19: Capture Post-DBCC database identity immediately after DBCC CHECKDB and prove equality
+        $postDbccCmd = $masterConn.CreateCommand(); $postDbccCmd.CommandTimeout = $CommandTimeoutSeconds
+        $postDbccCmd.CommandText = "SELECT d.name AS DatabaseName, d.database_id AS DatabaseId, drs.database_guid AS DatabaseGuid, drs.family_guid AS FamilyGuid, drs.recovery_fork_guid AS RecoveryForkGuid, d.state_desc AS DatabaseState FROM sys.databases AS d INNER JOIN sys.database_recovery_status AS drs ON drs.database_id = d.database_id WHERE d.name = @db;"
+        [void]$postDbccCmd.Parameters.Add("@db", [System.Data.SqlDbType]::NVarChar, 128)
+        $postDbccCmd.Parameters["@db"].Value = $DestinationDatabase
+        $postDbccIdentity = $null
+        $por = $postDbccCmd.ExecuteReader()
+        try {
+            if (-not $por.Read()) { Exit-WithCode 17 "post_dbcc_identity_missing" "Post-DBCC database identity not found for '$DestinationDatabase'." }
+            $postDbccIdentity = [ordered]@{
+                DatabaseName     = [string]$por["DatabaseName"]
+                DatabaseId       = [int]$por["DatabaseId"]
+                DatabaseGuid     = [string]$por["DatabaseGuid"]
+                FamilyGuid       = [string]$por["FamilyGuid"]
+                RecoveryForkGuid = [string]$por["RecoveryForkGuid"]
+                DatabaseState    = [string]$por["DatabaseState"]
+                CapturedUtc      = [DateTimeOffset]::UtcNow.ToString("o")
+            }
+        } finally { $por.Close(); $por.Dispose(); $postDbccCmd.Dispose() }
+        if (
+            $preDbccIdentity.DatabaseId -ne $postDbccIdentity.DatabaseId -or
+            $preDbccIdentity.DatabaseGuid -cne $postDbccIdentity.DatabaseGuid -or
+            $preDbccIdentity.FamilyGuid -cne $postDbccIdentity.FamilyGuid -or
+            $preDbccIdentity.RecoveryForkGuid -cne $postDbccIdentity.RecoveryForkGuid -or
+            $preDbccIdentity.DatabaseName -cne $postDbccIdentity.DatabaseName
+        ) {
+            Exit-WithCode 17 "dbcc_database_identity_changed" "Database identity changed across DBCC CHECKDB execution on '$DestinationDatabase'."
+        }
 
         $dbccRes = Test-DbccCheckDbOutput -Messages @($dbccMessages) -ExpectedDatabase $DestinationDatabase
         if (-not $dbccRes.Ok) { Exit-WithCode 17 "dbcc_verification_failed" $dbccRes.Reason @{ dbccMessages = @($dbccMessages) } }
@@ -737,7 +789,9 @@ try {
                 lastAppliedBackupLsn = [string]$chain.RecoveredLastLSN
                 restoreStartUtc = $restoreStartUtc.ToString("o"); restoreCompleteUtc = $restoreEndUtc.ToString("o")
                 dbccStartUtc = $dbccStartUtc.ToString("o"); dbccCompleteUtc = $dbccEndUtc.ToString("o")
-                dbccAllocationErrors = 0; dbccConsistencyErrors = 0; volumeCapacity = $volReport
+                dbccAllocationErrors = 0; dbccConsistencyErrors = 0
+                preDbccIdentity = $preDbccIdentity; postDbccIdentity = $postDbccIdentity
+                volumeCapacity = $volReport
                 tableCount = $tableCount; appliedMigrationCount = $observedMigs.Count
             }
         } finally { $dstConn.Dispose() }

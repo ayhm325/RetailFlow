@@ -941,6 +941,27 @@ $script:AllowedFileTransitions = @{
     "PreservedForInvestigation" = @()
 }
 
+function Assert-ExactStringSet {
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Expected,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Actual,
+        [Parameter(Mandatory = $true)][string]$SetName
+    )
+    if ($Expected.Count -eq 0) { throw "$SetName expected set cannot be empty." }
+    if ($Actual.Count -eq 0) { throw "$SetName actual set cannot be empty." }
+    if (@($Expected | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) { throw "$SetName expected set contains an empty identity." }
+    if (@($Actual | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) { throw "$SetName actual set contains an empty identity." }
+    if (@($Expected | Group-Object | Where-Object { $_.Count -gt 1 }).Count -gt 0) { throw "$SetName expected set contains duplicate identities." }
+    if (@($Actual | Group-Object | Where-Object { $_.Count -gt 1 }).Count -gt 0) { throw "$SetName actual set contains duplicate identities." }
+    $es = @($Expected | Sort-Object)
+    $as = @($Actual | Sort-Object)
+    if ($es.Count -ne $as.Count) { throw "$SetName identity counts differ (expected=$($es.Count), actual=$($as.Count))." }
+    for ($i = 0; $i -lt $es.Count; $i++) {
+        if ($es[$i] -cne $as[$i]) { throw "$SetName identity sets differ." }
+    }
+    return $true
+}
+
 function New-BackupFileResourceEntry {
     param(
         [Parameter(Mandatory = $true)][string]$RunId,
@@ -951,6 +972,7 @@ function New-BackupFileResourceEntry {
         [string]$TargetIdentity = ""
     )
     return [ordered]@{
+        resourceId           = "${RunId}:${FileRole}:${RelativePath}"
         runId                = $RunId
         relativePath         = $RelativePath
         canonicalPath        = $CanonicalPath
@@ -1453,11 +1475,9 @@ function Test-CandidateManifest {
         }
     }
     if ($ExpectedFileResourceIds.Count -gt 0) {
-        $expFileIds = @($ExpectedFileResourceIds | Sort-Object -Unique)
-        $candFileIds = @($fileArr | ForEach-Object { [string]$_.relativePath } | Sort-Object -Unique)
-        if (@($expFileIds | Where-Object { $candFileIds -notcontains $_ }).Count -gt 0 -or @($candFileIds | Where-Object { $expFileIds -notcontains $_ }).Count -gt 0) {
-            return @{ Ok = $false; Code = "CANDIDATE_FILE_SET_MISMATCH"; Reason = "Candidate Manifest file resource IDs do not match expected trusted set." }
-        }
+        $candFileIds = @($fileArr | ForEach-Object { [string]$_.resourceId })
+        try { [void](Assert-ExactStringSet -Expected $ExpectedFileResourceIds -Actual $candFileIds -SetName "CandidateFiles") }
+        catch { return @{ Ok = $false; Code = "CANDIDATE_FILE_SET_MISMATCH"; Reason = $_.Exception.Message } }
     }
     return @{ Ok = $true; Code = "CANDIDATE_VALID"; Manifest = $m }
 }
@@ -1469,6 +1489,9 @@ function Test-JournalIntegrity {
         [string]$ExpectedEvidenceRoot = "",
         [switch]$ValidateEvidenceFiles
     )
+    if ($ValidateEvidenceFiles -and [string]::IsNullOrWhiteSpace($ExpectedEvidenceRoot)) {
+        return @{ Ok = $false; Reason = "ExpectedEvidenceRoot is mandatory when ValidateEvidenceFiles is enabled." }
+    }
     if (-not (Test-Path -LiteralPath $JournalPath -PathType Leaf)) {
         return @{ Ok = $false; Reason = "Journal file '$JournalPath' does not exist." }
     }
@@ -1549,18 +1572,19 @@ function Test-JournalIntegrity {
             }
         }
         if ($ValidateEvidenceFiles -and -not [string]::IsNullOrWhiteSpace([string]$obj.evidenceRef)) {
+            if ([string]::IsNullOrWhiteSpace($ExpectedEvidenceRoot)) {
+                return @{ Ok = $false; Reason = "ExpectedEvidenceRoot is mandatory when ValidateEvidenceFiles is enabled (journal line $lineNo)." }
+            }
             $evRef = [string]$obj.evidenceRef
             if ($evRef -match '(^|[\\/])\.\.([\\/]|$)') {
                 return @{ Ok = $false; Reason = "Evidence path traversal rejected at journal line $lineNo." }
             }
-            if (-not [string]::IsNullOrWhiteSpace($ExpectedEvidenceRoot)) {
-                $fullEv = if ([System.IO.Path]::IsPathRooted($evRef)) { [System.IO.Path]::GetFullPath($evRef) } else { [System.IO.Path]::GetFullPath((Join-Path $ExpectedEvidenceRoot $evRef)) }
-                $fullRoot = [System.IO.Path]::GetFullPath($ExpectedEvidenceRoot).TrimEnd('\', '/') + "\"
-                if (-not $fullEv.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-                    return @{ Ok = $false; Reason = "Evidence path '$evRef' escapes expected evidence root at journal line $lineNo." }
-                }
-                $evRef = $fullEv
+            $fullEv = if ([System.IO.Path]::IsPathRooted($evRef)) { [System.IO.Path]::GetFullPath($evRef) } else { [System.IO.Path]::GetFullPath((Join-Path $ExpectedEvidenceRoot $evRef)) }
+            $fullRoot = [System.IO.Path]::GetFullPath($ExpectedEvidenceRoot).TrimEnd('\', '/') + "\"
+            if (-not $fullEv.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+                return @{ Ok = $false; Reason = "Evidence path '$evRef' escapes expected evidence root at journal line $lineNo." }
             }
+            $evRef = $fullEv
             if (-not (Test-Path -LiteralPath $evRef -PathType Leaf)) {
                 return @{ Ok = $false; Reason = "Referenced evidence file '$evRef' at journal line $lineNo does not exist." }
             }
@@ -1783,7 +1807,7 @@ function Test-CompletionReceipt {
     $candCheck = Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $TrustedRunId -TrustedRepositorySha $TrustedRepositorySha -TrustedPolicySha256 $TrustedPolicySha256 -ExpectedRequiredScenarioIds $ExpectedRequiredScenarioIds -ExpectedScenarioRegistry $regArr
     if (-not $candCheck.Ok) { return $candCheck }
 
-    $jInt = Test-JournalIntegrity -JournalPath $jPath -ExpectedRunId $TrustedRunId -ValidateEvidenceFiles
+    $jInt = Test-JournalIntegrity -JournalPath $jPath -ExpectedRunId $TrustedRunId -ExpectedEvidenceRoot $ExpectedEvidenceDir -ValidateEvidenceFiles
     if (-not $jInt.Ok) { return @{ Ok = $false; Code = "JOURNAL_INTEGRITY_FAILED"; Reason = $jInt.Reason } }
 
     return @{ Ok = $true; Code = "RECEIPT_VERIFIED"; Receipt = $r }

@@ -587,16 +587,17 @@ try {
             $script:unexpectedFailures++
             return
         }
-        $preDbccIdentity = Get-RestoredDatabaseIdentity $master $DestDb
-        $postDbccIdentity = Get-RestoredDatabaseIdentity $master $DestDb
-        $dEntry.databaseId = $preDbccIdentity.DatabaseId
-        $dEntry.databaseGuid = $preDbccIdentity.DatabaseGuid
-        $dEntry.familyGuid = $preDbccIdentity.FamilyGuid
+        $registeredRestoreIdentity = Get-RestoredDatabaseIdentity $master $DestDb
+        $dEntry.databaseId = $registeredRestoreIdentity.DatabaseId
+        $dEntry.databaseGuid = $registeredRestoreIdentity.DatabaseGuid
+        $dEntry.familyGuid = $registeredRestoreIdentity.FamilyGuid
 
-        # F-19: Validate DBCC execution result from child scenario evidence BEFORE transitioning scenario to PASS!
+        # F-19: Read in-child Pre/Post DBCC snapshots from child JSON evidence (NOT two consecutive parent queries!)
         $scEvPath = Join-Path $scenariosDir "${ScenarioId}.json"
         $dbccEvObj = Get-Content -LiteralPath $scEvPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $dbccEvSha = (Get-FileSha256Hex -FilePath $scEvPath).Sha256
+        $childPre = if ($null -ne $dbccEvObj.details.PSObject.Properties["preDbccIdentity"]) { $dbccEvObj.details.preDbccIdentity } else { $null }
+        $childPost = if ($null -ne $dbccEvObj.details.PSObject.Properties["postDbccIdentity"]) { $dbccEvObj.details.postDbccIdentity } else { $null }
         $dbccExecRecord = @{
             ProcessExitCode      = $exit
             SqlCommandSucceeded  = ($exit -eq 0 -and $dbccEvObj.outcome -eq "LIVE_RESTORE_PASS")
@@ -609,25 +610,28 @@ try {
                 ConsistencyErrors = $dbccEvObj.details.dbccConsistencyErrors
                 DatabaseName      = $DestDb
             }
-            PreDbccIdentity      = $preDbccIdentity
-            PostDbccIdentity     = $postDbccIdentity
+            PreDbccIdentity      = $childPre
+            PostDbccIdentity     = $childPost
             EvidenceVerified     = (-not [string]::IsNullOrWhiteSpace($dbccEvSha))
             EvidenceSha256       = $dbccEvSha
         }
         $dbccVal = Test-DbccExecutionResult -Result $dbccExecRecord -ExpectedResourceId $dEntry.resourceId -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $obsServer
-        if (-not $dbccVal.Ok) {
-            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult $dbccVal.Code -Reason $dbccVal.Reason)
-            [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -EventType "DBCC_VERIFICATION_FAILED" -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "FAILED" -Operation "Test-DbccExecutionResult" -Result $dbccVal.Code -EvidenceRef $scEvPath)
+        $regMatchPre = ($null -ne $childPre -and [string]$childPre.DatabaseGuid -ceq [string]$registeredRestoreIdentity.DatabaseGuid -and [string]$childPre.FamilyGuid -ceq [string]$registeredRestoreIdentity.FamilyGuid)
+        if (-not $dbccVal.Ok -or -not $regMatchPre) {
+            $failCode = if (-not $dbccVal.Ok) { $dbccVal.Code } else { "DBCC_REGISTERED_IDENTITY_MISMATCH" }
+            $failReason = if (-not $dbccVal.Ok) { $dbccVal.Reason } else { "In-child Pre-DBCC identity does not match registered restored database identity." }
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult $failCode -Reason $failReason)
+            [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -EventType "DBCC_VERIFICATION_FAILED" -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "FAILED" -Operation "Test-DbccExecutionResult" -Result $failCode -EvidenceRef $scEvPath)
             $script:dbccAllOk = $false
             $script:unexpectedFailures++
             return
         }
         $dbccResultRecords.Add([ordered]@{
             ResourceId           = $dEntry.resourceId
-            DatabaseName         = $postDbccIdentity.DatabaseName
-            DatabaseId           = $postDbccIdentity.DatabaseId
-            DatabaseGuid         = $postDbccIdentity.DatabaseGuid
-            FamilyGuid           = $postDbccIdentity.FamilyGuid
+            DatabaseName         = [string]$childPost.DatabaseName
+            DatabaseId           = [int]$childPost.DatabaseId
+            DatabaseGuid         = [string]$childPost.DatabaseGuid
+            FamilyGuid           = [string]$childPost.FamilyGuid
             TargetServerIdentity = $obsServer
             Status               = "PASS"
             EvidenceSha256       = $dbccEvSha
@@ -872,7 +876,7 @@ finally {
     }
 
     $manifest.completedUtc = [DateTimeOffset]::UtcNow.ToString("o")
-    $journalCheck = if (Test-Path -LiteralPath $journalPath -PathType Leaf) { Test-JournalIntegrity -JournalPath $journalPath -ExpectedRunId $runId -ValidateEvidenceFiles } else { @{ Ok = $false; Reason = "Journal missing" } }
+    $journalCheck = if (Test-Path -LiteralPath $journalPath -PathType Leaf) { Test-JournalIntegrity -JournalPath $journalPath -ExpectedRunId $runId -ExpectedEvidenceRoot $runEvDir -ValidateEvidenceFiles } else { @{ Ok = $false; Reason = "Journal missing" } }
     $evOk = $journalCheck.Ok -and ($script:evidencePubFailures -eq 0)
     [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "EVIDENCE_FINAL_VERIFY" -Status $(if ($evOk) { "PASS" } else { "FAILED" }) -ActualExit $(if ($evOk) { 0 } else { 1 }))
 

@@ -3,8 +3,8 @@
 **Document:** `Engineering-Continuity-Checkpoint.md` *(Project Root)*  
 **Project:** `ayhm325/RetailFlow`  
 **Updated:** `2026-12-23`  
-**Verified Review Baseline:** `42c3d6aaf934fc2be28816a600f204b7e46810be` (`fix/m0-3-f16-f19-final`)  
-**Active Remediation Branch:** `fix/m0-3-resource-evidence-dbcc-final` (`C:\Users\ayhm3\source\RetailFlow-m03-resource-evidence-dbcc-final`, NOT pushed)  
+**Verified Review Baseline:** `a9c7a761d6c3c8621d776bb320374b5da49e3681` (`fix/m0-3-resource-evidence-dbcc-final`)  
+**Active Remediation Branch:** `fix/m0-3-dbcc-temporal-resource-evidence` (`C:\Users\ayhm3\source\RetailFlow-m03-dbcc-temporal-resource-evidence`, NOT pushed)  
 **Runtime:** Windows PowerShell `5.1.29683.1000` (`Desktop`), `.NET Framework 4.8.10004.0`  
 **Overall M0 Readiness:** **HOLD** | **M1 Target-Model Migration:** **BLOCKED**
 
@@ -14,9 +14,9 @@
 
 | Workstream | Status | Evidence |
 |---|---|---|
-| **M0.3 F-16 & F-19 Final Closure** | **PASS (Code)** | `Test-DbccExecutionResult` gates scenario `PASS` on exit/SQL/zero errors/Pre-Post identity/evidence SHA-256; `$script:AllowedJournalInitialStates`, collision-safe continuity key, evidence path containment, Candidate DB/file resource ID set equality |
+| **M0.3 DBCC Temporal Binding & Resource Evidence** | **PASS (Code)** | In-child Pre/Post DBCC identity snapshots + `SET LANGUAGE us_english`, parent `Registered == Pre == Post` check, file `resourceId` (fixed from `relativePath`), `Assert-ExactStringSet`, mandatory `ExpectedEvidenceRoot` |
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
-| **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=140, Failed=0`)** |
+| **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=147, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
 | **M0.3 SQL Server 2022 Integration (`SQL_INTEGRATION`)** | **BLOCKED** | Owner-approved policy, trusted TLS certificate, and disposable encryption fixtures not provisioned |
 | **M0.4 / M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | Unchanged |

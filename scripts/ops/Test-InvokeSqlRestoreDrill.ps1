@@ -40,6 +40,9 @@ Assert-True ($codeOnly -match 'Convert-ThumbprintBytesToHex') "Converts binary E
 Assert-True ($codeOnly -match 'Aggregate-CapacityByPhysicalVolume') "Aggregates capacity by physical volume (F-14)"
 Assert-True ($codeOnly -match 'Publish-EvidenceAtomicNoOverwrite') "Uses non-overwriting atomic evidence publisher (F-16)"
 Assert-True ($codeOnly -match 'vs\.volume_id') "Queries Windows volume_id from sys.dm_os_volume_stats (F-14)"
+Assert-True ($codeOnly -match 'preDbccIdentity') "Child drill captures Pre-DBCC identity before DBCC (F-19)"
+Assert-True ($codeOnly -match 'postDbccIdentity') "Child drill captures Post-DBCC identity after DBCC (F-19)"
+Assert-True ($codeOnly -match 'SET LANGUAGE us_english') "Child drill sets explicit us_english session language for DBCC summary parser (F-19)"
 Assert-True ($codeOnly -match 'if \(-not \$evSaved\)') "Save-Evidence failure forces non-zero exit (F-16)"
 
 $hRawNoBlock = (Get-Content -Path $harnessPath -Raw) -replace '(?s)<#.*?#>', ''
@@ -269,8 +272,8 @@ try {
             @{ databaseName = "RF_Full"; resourceState = "Cleaned" }
         )
         files               = @(
-            @{ relativePath = "full.bak"; resourceState = "Cleaned" },
-            @{ relativePath = "diff.bak"; resourceState = "Cleaned" }
+            @{ resourceId = "${runId}:FullBackup:full.bak"; relativePath = "full.bak"; resourceState = "Cleaned" },
+            @{ resourceId = "${runId}:DiffBackup:diff.bak"; relativePath = "diff.bak"; resourceState = "Cleaned" }
         )
     }
     Assert-True ((Publish-EvidenceAtomicNoOverwrite -DestinationPath $regPath -EvidenceObject @($fullReg) -RunId $runId).Ok) "Publishes frozen scenario-registry.json"
@@ -353,8 +356,16 @@ try {
     $separateIdEntry = New-DatabaseResourceEntry -RunId $runId -DatabaseName "RF_Full" -ResourceRole "FullRestore" -ExpectedPrefix "RF_" -RepositorySha $sha40 -TargetServerIdentity "sql-iso-01"
     Assert-True ($separateIdEntry.resourceId -eq "${runId}:FullRestore:RF_Full" -and [string]::IsNullOrWhiteSpace($separateIdEntry.databaseGuid)) "DB ResourceId is separate immutable run identity distinct from SQL databaseGuid (F-19)"
 
-    # F-16: Candidate Manifest expected file resource ID set equality check
-    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedFileResourceIds @("full.bak", "missing.bak")).Ok) "Candidate Manifest rejects file resource ID set mismatch (F-16)"
+    # F-16: Candidate Manifest expected file resourceId set equality (NOT relativePath!) + Assert-ExactStringSet
+    Assert-True ((Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedFileResourceIds @("${runId}:FullBackup:full.bak", "${runId}:DiffBackup:diff.bak")).Ok) "Candidate Manifest matches exact file resourceId set (F-16)"
+    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedFileResourceIds @("full.bak", "diff.bak")).Ok) "Candidate Manifest refuses comparing file resourceId against relativePath (F-16)"
+    $dupThrown = $false
+    try { [void](Assert-ExactStringSet -Expected @("a", "a") -Actual @("a") -SetName "TestSet") } catch { $dupThrown = $true }
+    Assert-True $dupThrown "Assert-ExactStringSet rejects duplicate identities before sorting (F-16)"
+    $noRootJ = Test-JournalIntegrity -JournalPath $jFile -ExpectedRunId $runId -ValidateEvidenceFiles
+    Assert-True (-not $noRootJ.Ok) "Journal validator requires ExpectedEvidenceRoot when ValidateEvidenceFiles is set (F-16)"
+    $fileIdEntry = New-BackupFileResourceEntry -RunId $runId -RelativePath "full.bak" -CanonicalPath "/var/opt/mssql/backup/full.bak" -FileRole "FullBackup" -ExpectedSqlOperation "BACKUP"
+    Assert-True ($fileIdEntry.resourceId -eq "${runId}:FullBackup:full.bak" -and $fileIdEntry.resourceId -ne $fileIdEntry.relativePath) "File ResourceId is distinct from relativePath (F-16)"
 
     # F-19: Test-DbccExecutionResult positive & negative matrix
     $idA = @{ DatabaseId = 10; DatabaseGuid = "11111111-1111-1111-1111-111111111111"; FamilyGuid = "99999999-9999-9999-9999-999999999999"; DatabaseName = "RF_Full" }
