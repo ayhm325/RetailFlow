@@ -30,7 +30,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { useCompareProducts } from '@/features/storefront/state/compare-products';
 import { useSavedProducts } from '@/features/storefront/state/saved-products';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { formatMoneyAmount, formatNumber } from '@/lib/format';
+import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 
 interface CustomerAccountViewProps {
   slug: string;
@@ -534,12 +534,16 @@ export function CustomerAccountView({ slug, user, onNavigate }: CustomerAccountV
                           </strong>
                           <p className="text-[11px] text-muted-foreground">
                             {isAr ? 'آخر نشاط:' : 'Last seen:'}{' '}
-                            {new Date(session.lastSeenAtUtc).toLocaleString(locale)}
+                            <span className="tabular-nums">
+                              {formatDateTime(new Date(session.lastSeenAtUtc), locale)}
+                            </span>
                           </p>
                         </div>
                         <span className="text-[11px] text-muted-foreground">
                           {isAr ? 'تنتهي:' : 'Expires:'}{' '}
-                          {new Date(session.expiresAtUtc).toLocaleDateString(locale)}
+                          <span className="tabular-nums">
+                            {formatDateTime(new Date(session.expiresAtUtc), locale, { dateStyle: 'short' })}
+                          </span>
                         </span>
                       </div>
                     ))}

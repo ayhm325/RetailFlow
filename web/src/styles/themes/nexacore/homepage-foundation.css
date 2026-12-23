@@ -190,6 +190,11 @@
   animation: rf-nexa-hero-in 260ms ease both;
 }
 
+.rf-nexa-hero__copy[dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+}
+
 .rf-nexa-hero__eyebrow {
   display: inline-flex;
   margin-bottom: .65rem;

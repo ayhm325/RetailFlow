@@ -4,20 +4,9 @@
 /* the merchant header while that header still used the dark sidebar surface. */
 /* -------------------------------------------------------------------------- */
 
-:root {
-  --background: #ffffff;
-}
-
-body {
-  background: #ffffff;
-}
-
-.rf-app-shell {
-  background: #ffffff;
-}
-
 /* NexaCore changes shared sidebar tokens for its customer area. The page
-   canvas remains white; content cards retain their own subtle surfaces. */
+   canvas remains white; content cards retain their own subtle surfaces.
+   Scoped strictly to NexaCore so tenant overrides never leak to other shells. */
 .rf-app-shell--nexacore {
   --background: #ffffff;
   background: #ffffff;
@@ -1512,11 +1501,11 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   }
 }
 @media (max-width: 390px) {
-  .rf-store-header--nexacore .rf-store-header__wordmark { width: 5.25rem; }
-  .rf-store-header--nexacore .rf-store-header__main > div { grid-template-columns: minmax(4.35rem, auto) minmax(0,1fr) auto; gap: .18rem; }
-  .rf-store-header--nexacore .rf-header-action--icon-only { min-width: 1.35rem; }
-  .rf-store-header--nexacore .rf-header-action__icon { width: 1.45rem; min-width: 1.45rem; }
-  .rf-store-header--nexacore .rf-header-action--language { width: 2rem; min-width: 2rem; max-width: 2rem; height: 2rem; min-height: 2rem; flex-basis: 2rem; }
+  .rf-store-header--nexacore .rf-store-header__wordmark { width: 4.9rem; max-width: 100%; height: auto; object-fit: contain; }
+  .rf-store-header--nexacore .rf-store-header__main > div { width: calc(100% - 1rem); grid-template-columns: 4.9rem minmax(0, 1fr) auto; gap: .25rem; }
+  .rf-store-header--nexacore .rf-header-action--icon-only { min-width: 1.5rem; }
+  .rf-store-header--nexacore .rf-header-action__icon { width: 1.75rem; min-width: 1.75rem; height: 1.75rem; min-height: 1.75rem; }
+  .rf-store-header--nexacore .rf-header-action--language { width: 1.9rem; min-width: 1.9rem; max-width: 1.9rem; height: 1.9rem; min-height: 1.9rem; flex-basis: 1.9rem; }
   .rf-store-header--nexacore .rf-nexa-nav__all { max-width: 6.25rem; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-motion: reduce) {
