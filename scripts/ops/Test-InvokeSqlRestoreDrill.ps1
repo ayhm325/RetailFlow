@@ -268,14 +268,16 @@ try {
         finalStatus         = "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT"
         scenarios           = @($fullReg)
         databases           = @(
-            @{ databaseName = "RF_Src"; resourceState = "Cleaned" },
-            @{ databaseName = "RF_Full"; resourceState = "Cleaned" }
+            @{ resourceId = "${runId}:Source:RF_Src"; databaseName = "RF_Src"; resourceState = "Cleaned" },
+            @{ resourceId = "${runId}:FullRestore:RF_Full"; databaseName = "RF_Full"; resourceState = "Cleaned" }
         )
         files               = @(
             @{ resourceId = "${runId}:FullBackup:full.bak"; relativePath = "full.bak"; resourceState = "Cleaned" },
             @{ resourceId = "${runId}:DiffBackup:diff.bak"; relativePath = "diff.bak"; resourceState = "Cleaned" }
         )
     }
+    $expDbIdsFixture = @("${runId}:Source:RF_Src", "${runId}:FullRestore:RF_Full")
+    $expFileIdsFixture = @("${runId}:FullBackup:full.bak", "${runId}:DiffBackup:diff.bak")
     Assert-True ((Publish-EvidenceAtomicNoOverwrite -DestinationPath $regPath -EvidenceObject @($fullReg) -RunId $runId).Ok) "Publishes frozen scenario-registry.json"
     Assert-True ((Publish-EvidenceAtomicNoOverwrite -DestinationPath $candPath -EvidenceObject $fullCand -RunId $runId).Ok) "Publishes full valid candidate manifest"
 
@@ -288,10 +290,11 @@ try {
 
     $recRes = Publish-CompletionReceipt -ReceiptPath $recPath -RunId $runId -CandidateManifestPath $candPath -JournalPath $jFile -ScenarioRegistryPath $regPath -FinalStatus "COMPLETED" -RepositorySha $sha40 -ApprovedPolicySha256 $trustedPolSha -RequiredScenarioCount 22 -PassedScenarioCount 22 -ResourceVerificationResult "PASS" -CleanupVerificationResult "PASS" -DockerIdentityRequired $true -DockerIdentityResult "PASS" -SqlIntegrationExecuted $true -SqlIntegrationResult "PASS"
     Assert-True ($recRes.Ok) "Publishes v3.0 immutable completion receipt (F-16)"
-    Assert-True ((Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Independent verifier validates v3.0 receipt + full Candidate Manifest using external trusted inputs (F-16)"
-    Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -DockerIdentityRequired $false -SqlIntegrationRequired $true).Ok) "Rejects receipt when dockerIdentityRequired disagrees with trusted input (F-16)"
-    Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 ("e" * 64) -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Rejects receipt with unapproved policy SHA-256 (F-16)"
-    Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds ($script:RequiredM03ScenarioIds + @("EXTRA_REQUIRED_SCENARIO")) -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Rejects receipt when trusted required scenario is missing from frozen registry (F-16)"
+    Assert-True ((Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -ExpectedDatabaseResourceIds $expDbIdsFixture -ExpectedFileResourceIds $expFileIdsFixture -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Independent verifier validates v3.0 receipt + full Candidate Manifest using external trusted inputs (F-16)"
+    Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -ExpectedDatabaseResourceIds $expDbIdsFixture -ExpectedFileResourceIds $expFileIdsFixture -DockerIdentityRequired $false -SqlIntegrationRequired $true).Ok) "Rejects receipt when dockerIdentityRequired disagrees with trusted input (F-16)"
+    Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 ("e" * 64) -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -ExpectedDatabaseResourceIds $expDbIdsFixture -ExpectedFileResourceIds $expFileIdsFixture -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Rejects receipt with unapproved policy SHA-256 (F-16)"
+    Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds ($script:RequiredM03ScenarioIds + @("EXTRA_REQUIRED_SCENARIO")) -ExpectedDatabaseResourceIds $expDbIdsFixture -ExpectedFileResourceIds $expFileIdsFixture -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Rejects receipt when trusted required scenario is missing from frozen registry (F-16)"
+    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -ExpectedScenarioRegistry @($fullReg)).Ok) "Candidate Manifest rejects empty expected DB/file resource sets (F-16)"
     Assert-True (-not (Publish-CompletionReceipt -ReceiptPath $recPath -RunId $runId -CandidateManifestPath $candPath -JournalPath $jFile -ScenarioRegistryPath $regPath -FinalStatus "COMPLETED" -RepositorySha $sha40 -ApprovedPolicySha256 $trustedPolSha).Ok) "Refuses to overwrite existing completion receipt (F-16)"
 
     # String "false" MUST be rejected by strict JSON Boolean validator (no [bool]"false" -> True bug!)
@@ -356,9 +359,17 @@ try {
     $separateIdEntry = New-DatabaseResourceEntry -RunId $runId -DatabaseName "RF_Full" -ResourceRole "FullRestore" -ExpectedPrefix "RF_" -RepositorySha $sha40 -TargetServerIdentity "sql-iso-01"
     Assert-True ($separateIdEntry.resourceId -eq "${runId}:FullRestore:RF_Full" -and [string]::IsNullOrWhiteSpace($separateIdEntry.databaseGuid)) "DB ResourceId is separate immutable run identity distinct from SQL databaseGuid (F-19)"
 
+    # F-16: Mandatory evidenceRef & rooted/UNC rejection inside Test-JournalIntegrity
+    $mandEvJ = Join-Path $tmpTestDir "mand-ev-events.jsonl"
+    [void](Write-JournalEvent -JournalPath $mandEvJ -RunId $runId -SequenceNumber 1 -ScenarioId "DBCC" -EventType "DBCC_VERIFIED" -ResourceType "System" -ResourceId "host" -PreviousState "NOT_RUN" -NewState "PASS" -Operation "DBCC" -Result "OK")
+    Assert-True (-not (Test-JournalIntegrity -JournalPath $mandEvJ -ExpectedRunId $runId -ExpectedEvidenceRoot $tmpTestDir -ValidateEvidenceFiles).Ok) "Journal rejects mandatory DBCC_VERIFIED event missing evidenceRef (F-16)"
+    $uncJ = Join-Path $tmpTestDir "unc-ev-events.jsonl"
+    [void](Write-JournalEvent -JournalPath $uncJ -RunId $runId -SequenceNumber 1 -ScenarioId "PRE" -ResourceType "System" -ResourceId "host" -PreviousState "NOT_RUN" -NewState "PASS" -Operation "OP" -Result "OK" -EvidenceRef "\\server\share\ev.json")
+    Assert-True (-not (Test-JournalIntegrity -JournalPath $uncJ -ExpectedRunId $runId -ExpectedEvidenceRoot $tmpTestDir -ValidateEvidenceFiles).Ok) "Journal rejects UNC evidence path (F-16)"
+
     # F-16: Candidate Manifest expected file resourceId set equality (NOT relativePath!) + Assert-ExactStringSet
-    Assert-True ((Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedFileResourceIds @("${runId}:FullBackup:full.bak", "${runId}:DiffBackup:diff.bak")).Ok) "Candidate Manifest matches exact file resourceId set (F-16)"
-    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedFileResourceIds @("full.bak", "diff.bak")).Ok) "Candidate Manifest refuses comparing file resourceId against relativePath (F-16)"
+    Assert-True ((Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedDatabaseResourceIds $expDbIdsFixture -ExpectedFileResourceIds $expFileIdsFixture).Ok) "Candidate Manifest matches exact file resourceId set (F-16)"
+    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedDatabaseResourceIds $expDbIdsFixture -ExpectedFileResourceIds @("full.bak", "diff.bak")).Ok) "Candidate Manifest refuses comparing file resourceId against relativePath (F-16)"
     $dupThrown = $false
     try { [void](Assert-ExactStringSet -Expected @("a", "a") -Actual @("a") -SetName "TestSet") } catch { $dupThrown = $true }
     Assert-True $dupThrown "Assert-ExactStringSet rejects duplicate identities before sorting (F-16)"
@@ -367,17 +378,22 @@ try {
     $fileIdEntry = New-BackupFileResourceEntry -RunId $runId -RelativePath "full.bak" -CanonicalPath "/var/opt/mssql/backup/full.bak" -FileRole "FullBackup" -ExpectedSqlOperation "BACKUP"
     Assert-True ($fileIdEntry.resourceId -eq "${runId}:FullBackup:full.bak" -and $fileIdEntry.resourceId -ne $fileIdEntry.relativePath) "File ResourceId is distinct from relativePath (F-16)"
 
-    # F-19: Test-DbccExecutionResult positive & negative matrix
-    $idA = @{ DatabaseId = 10; DatabaseGuid = "11111111-1111-1111-1111-111111111111"; FamilyGuid = "99999999-9999-9999-9999-999999999999"; DatabaseName = "RF_Full" }
-    $idB = @{ DatabaseId = 10; DatabaseGuid = "22222222-2222-2222-2222-222222222222"; FamilyGuid = "99999999-9999-9999-9999-999999999999"; DatabaseName = "RF_Full" }
+    # F-19: Test-DbccExecutionResult positive & negative matrix (full 7-field identity contract + Registered == Pre == Post!)
+    $idA = @{ DatabaseId = 10; DatabaseGuid = "11111111-1111-1111-1111-111111111111"; FamilyGuid = "99999999-9999-9999-9999-999999999999"; RecoveryForkGuid = "88888888-8888-8888-8888-888888888888"; DatabaseName = "RF_Full"; DatabaseState = "ONLINE"; TargetServerIdentity = "sql-iso-01" }
+    $idB = @{ DatabaseId = 10; DatabaseGuid = "22222222-2222-2222-2222-222222222222"; FamilyGuid = "99999999-9999-9999-9999-999999999999"; RecoveryForkGuid = "88888888-8888-8888-8888-888888888888"; DatabaseName = "RF_Full"; DatabaseState = "ONLINE"; TargetServerIdentity = "sql-iso-01" }
+    $idOff = $idA.Clone(); $idOff.DatabaseState = "OFFLINE"
     $goodDbccRec = @{
         ProcessExitCode = 0; SqlCommandSucceeded = $true; SqlExceptionOccurred = $false
         ResourceId = $separateIdEntry.resourceId; DatabaseName = "RF_Full"; TargetServerIdentity = "sql-iso-01"
         Summary = @{ AllocationErrors = 0; ConsistencyErrors = 0; DatabaseName = "RF_Full" }
-        PreDbccIdentity = $idA; PostDbccIdentity = $idA
+        RegisteredRestoreIdentity = $idA; PreDbccIdentity = $idA; PostDbccIdentity = $idA
         EvidenceVerified = $true; EvidenceSha256 = ("a" * 64)
     }
-    Assert-True ((Test-DbccExecutionResult -Result $goodDbccRec -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Ok) "Test-DbccExecutionResult accepts verified clean DBCC (F-19)"
+    Assert-True ((Test-DbccExecutionResult -Result $goodDbccRec -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Ok) "Test-DbccExecutionResult accepts verified clean DBCC with 7-field identity (F-19)"
+    $badReg = $goodDbccRec.Clone(); $badReg.RegisteredRestoreIdentity = $idB
+    Assert-True ((Test-DbccExecutionResult -Result $badReg -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Code -eq "DBCC_REGISTERED_IDENTITY_MISMATCH") "Test-DbccExecutionResult rejects Registered != Pre mismatch (F-19)"
+    $badOff = $goodDbccRec.Clone(); $badOff.PreDbccIdentity = $idOff; $badOff.PostDbccIdentity = $idOff
+    Assert-True ((Test-DbccExecutionResult -Result $badOff -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Code -eq "DBCC_DATABASE_NOT_ONLINE") "Test-DbccExecutionResult rejects OFFLINE database (F-19)"
     $badAlloc = $goodDbccRec.Clone(); $badAlloc.Summary = @{ AllocationErrors = 1; ConsistencyErrors = 0; DatabaseName = "RF_Full" }
     Assert-True ((Test-DbccExecutionResult -Result $badAlloc -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Code -eq "DBCC_ALLOCATION_ERRORS") "Test-DbccExecutionResult rejects non-zero allocation errors (F-19)"
     $badCons = $goodDbccRec.Clone(); $badCons.Summary = @{ AllocationErrors = 0; ConsistencyErrors = 2; DatabaseName = "RF_Full" }

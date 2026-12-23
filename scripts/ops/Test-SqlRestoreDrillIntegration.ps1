@@ -588,40 +588,39 @@ try {
             return
         }
         $registeredRestoreIdentity = Get-RestoredDatabaseIdentity $master $DestDb
+        $registeredRestoreIdentity.TargetServerIdentity = $obsServer
         $dEntry.databaseId = $registeredRestoreIdentity.DatabaseId
         $dEntry.databaseGuid = $registeredRestoreIdentity.DatabaseGuid
         $dEntry.familyGuid = $registeredRestoreIdentity.FamilyGuid
 
-        # F-19: Read in-child Pre/Post DBCC snapshots from child JSON evidence (NOT two consecutive parent queries!)
+        # F-19: Read in-child Pre/Post DBCC snapshots from child JSON evidence and verify Registered == Pre == Post
         $scEvPath = Join-Path $scenariosDir "${ScenarioId}.json"
         $dbccEvObj = Get-Content -LiteralPath $scEvPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $dbccEvSha = (Get-FileSha256Hex -FilePath $scEvPath).Sha256
         $childPre = if ($null -ne $dbccEvObj.details.PSObject.Properties["preDbccIdentity"]) { $dbccEvObj.details.preDbccIdentity } else { $null }
         $childPost = if ($null -ne $dbccEvObj.details.PSObject.Properties["postDbccIdentity"]) { $dbccEvObj.details.postDbccIdentity } else { $null }
         $dbccExecRecord = @{
-            ProcessExitCode      = $exit
-            SqlCommandSucceeded  = ($exit -eq 0 -and $dbccEvObj.outcome -eq "LIVE_RESTORE_PASS")
-            SqlExceptionOccurred = ($exit -ne 0)
-            ResourceId           = $dEntry.resourceId
-            DatabaseName         = $DestDb
-            TargetServerIdentity = $obsServer
-            Summary              = @{
+            ProcessExitCode           = $exit
+            SqlCommandSucceeded       = ($null -ne $dbccEvObj.details.PSObject.Properties["dbccAllocationErrors"] -and $null -ne $dbccEvObj.details.PSObject.Properties["dbccConsistencyErrors"])
+            SqlExceptionOccurred      = ($exit -ne 0)
+            ResourceId                = $dEntry.resourceId
+            DatabaseName              = $DestDb
+            TargetServerIdentity      = $obsServer
+            Summary                   = @{
                 AllocationErrors  = $dbccEvObj.details.dbccAllocationErrors
                 ConsistencyErrors = $dbccEvObj.details.dbccConsistencyErrors
                 DatabaseName      = $DestDb
             }
-            PreDbccIdentity      = $childPre
-            PostDbccIdentity     = $childPost
-            EvidenceVerified     = (-not [string]::IsNullOrWhiteSpace($dbccEvSha))
-            EvidenceSha256       = $dbccEvSha
+            RegisteredRestoreIdentity = $registeredRestoreIdentity
+            PreDbccIdentity           = $childPre
+            PostDbccIdentity          = $childPost
+            EvidenceVerified          = (-not [string]::IsNullOrWhiteSpace($dbccEvSha))
+            EvidenceSha256            = $dbccEvSha
         }
         $dbccVal = Test-DbccExecutionResult -Result $dbccExecRecord -ExpectedResourceId $dEntry.resourceId -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $obsServer
-        $regMatchPre = ($null -ne $childPre -and [string]$childPre.DatabaseGuid -ceq [string]$registeredRestoreIdentity.DatabaseGuid -and [string]$childPre.FamilyGuid -ceq [string]$registeredRestoreIdentity.FamilyGuid)
-        if (-not $dbccVal.Ok -or -not $regMatchPre) {
-            $failCode = if (-not $dbccVal.Ok) { $dbccVal.Code } else { "DBCC_REGISTERED_IDENTITY_MISMATCH" }
-            $failReason = if (-not $dbccVal.Ok) { $dbccVal.Reason } else { "In-child Pre-DBCC identity does not match registered restored database identity." }
-            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult $failCode -Reason $failReason)
-            [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -EventType "DBCC_VERIFICATION_FAILED" -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "FAILED" -Operation "Test-DbccExecutionResult" -Result $failCode -EvidenceRef $scEvPath)
+        if (-not $dbccVal.Ok) {
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult $dbccVal.Code -Reason $dbccVal.Reason)
+            [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -EventType "DBCC_VERIFICATION_FAILED" -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "FAILED" -Operation "Test-DbccExecutionResult" -Result $dbccVal.Code -EvidenceRef $scEvPath)
             $script:dbccAllOk = $false
             $script:unexpectedFailures++
             return
@@ -911,7 +910,9 @@ finally {
     $passCount = @($scenarioRegistry | Where-Object { $_.required -eq $true -and $_.status -eq "PASS" }).Count
     $dockerReq = (-not [string]::IsNullOrWhiteSpace($LinuxContainerName))
 
-    $candValidPre = if ($candPub.Ok) { Test-CandidateManifest -CandidateManifestPath $candidateManifestPath -TrustedRunId $runId -TrustedRepositorySha $ExpectedBaselineSha -TrustedPolicySha256 $polSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -ExpectedScenarioRegistry @($scenarioRegistry) } else { @{ Ok = $false; Reason = "Candidate publication failed." } }
+    $expectedDbResIds = @($dbResources | ForEach-Object { [string]$_.resourceId })
+    $expectedFileResIds = @($fileResources | ForEach-Object { [string]$_.resourceId })
+    $candValidPre = if ($candPub.Ok) { Test-CandidateManifest -CandidateManifestPath $candidateManifestPath -TrustedRunId $runId -TrustedRepositorySha $ExpectedBaselineSha -TrustedPolicySha256 $polSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -ExpectedScenarioRegistry @($scenarioRegistry) -ExpectedDatabaseResourceIds $expectedDbResIds -ExpectedFileResourceIds $expectedFileResIds } else { @{ Ok = $false; Reason = "Candidate publication failed." } }
     if ($evOk -and $regPub.Ok -and $candPub.Ok -and $candValidPre.Ok -and $preFinal.FinalStatus -ceq "COMPLETED") {
         $recPub = Publish-CompletionReceipt `
             -ReceiptPath $receiptPath `
@@ -938,6 +939,8 @@ finally {
                 -TrustedRepositorySha $ExpectedBaselineSha `
                 -TrustedPolicySha256 $polSha `
                 -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds `
+                -ExpectedDatabaseResourceIds $expectedDbResIds `
+                -ExpectedFileResourceIds $expectedFileResIds `
                 -DockerIdentityRequired $dockerReq `
                 -SqlIntegrationRequired $true
             $completionReceiptVerified = $indVerify.Ok
