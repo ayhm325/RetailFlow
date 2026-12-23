@@ -1,0 +1,28 @@
+﻿{
+    "phase":  "M0.5-A2-Final-Log-Backup-Command-Review",
+    "capturedUtc":  "2026-12-23T17:01:37.9129812Z",
+    "baselineCommit":  "509319c5b85d09529703831a5a2028e54e9e7dd8",
+    "actualRecoveryModel":  "FULL",
+    "finalLogBackupExecuted":  false,
+    "backupAuthorizationSigned":  false,
+    "recoveryModelChangeAuthorizationSigned":  false,
+    "m0Status":  "HOLD",
+    "m1Status":  "BLOCKED",
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-Command-Review.md",
+                          "sizeBytes":  2797,
+                          "sha256":  "bca9134735bfa05480eb425c6f14ec3cf1fb369ac983fd91d77586d0bac9495c"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-Owner-Approval.md",
+                          "sizeBytes":  1196,
+                          "sha256":  "48c3c367128d575606e11a0347da8d4ae19a86ed6ec61466a71530068a2af569"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Log-Backup-Preflight-Results.json",
+                          "sizeBytes":  779,
+                          "sha256":  "179fefc7638e1ad3ade28c78d636d66048fd7abc6f09f05688da031e29ed4d65"
+                      }
+                  ]
+}

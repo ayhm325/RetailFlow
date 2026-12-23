@@ -1,0 +1,20 @@
+{
+  "capturedUtc": "2026-12-23T17:01:03Z",
+  "baselineCommit": "509319c5b85d09529703831a5a2028e54e9e7dd8",
+  "targetDatabase": "RetailFlowProduct",
+  "databaseId": 12,
+  "stateDesc": "ONLINE",
+  "recoveryModel": "FULL",
+  "logReuseWaitDesc": "LOG_BACKUP",
+  "databaseGuid": "6acdce82-7f4c-4d01-a779-eb576697c35e",
+  "familyGuid": "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+  "sqlServiceIdentity": "NT Service\\MSSQLSERVER",
+  "backupDirectory": "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup",
+  "directoryExists": true,
+  "cDriveFreeGb": 283.35,
+  "aclInspectionStatus": "NOT_VERIFIED",
+  "effectiveWritePermission": "NOT_VERIFIED",
+  "backupCommandExecuted": false,
+  "backupAuthorizationSigned": false,
+  "alterDatabaseAuthorizationSigned": false
+}
