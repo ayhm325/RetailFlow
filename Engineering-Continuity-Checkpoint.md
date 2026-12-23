@@ -18,9 +18,9 @@
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
-| **M0.4 Physical Database Audit** | **PRINCIPAL `PASS` — TOKEN TEST `NOT TESTED`** | `AYHM\RetailFlow_M04_Audit` (`SID_MATCH`, 0 roles, `CONNECT`/`VIEW DEF`/`__EFMigrationsHistory=49`, `Stores=0`); pending owner `Get-Credential` test in [M0.4-Provisioning-Verification-Report.md](./doc/00-governance/M0.4-Provisioning-Verification-Report.md) |
+| **M0.4 Physical Database Audit** | **PREFLIGHT `PASS` — AUDIT `NOT STARTED`** | `AYHM\RetailFlow_M04_Audit` (`S-1-5-21-2840073364-416523710-3623064739-1008`, `SID_MATCH`, 0 roles, `Encrypt=True;TrustServerCertificate=False`, `PREFLIGHT_RESULT=PASS`, `MigrationRows=49` count only, `dbo.Stores=0`, cleanup `NOT VERIFIED`); see [M0.4-Provisioning-Verification-Report.md](./doc/00-governance/M0.4-Provisioning-Verification-Report.md) |
 | **M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | `M0-OP1`, `M0-OP3` (RPO/RTO), `M0-OP4` (`ADR-018` / Target ERD) |
 
 ## Immediate Next Authorized Task
 
-Provision a disposable SQL Server 2022 Linux container (`mcr.microsoft.com/mssql/server:2022-latest` pinned by verified `sha256` digest) with a trusted TLS certificate, owner-approved policy, and disposable encryption certificate fixtures, then execute `scripts/ops/Test-SqlRestoreDrillIntegration.ps1`. **Do not push, merge, or start M1 without explicit approval.**
+Owner review and separate explicit approval of the proposed read-only M0.4 Physical Database Audit scope in [M0.4-Provisioning-Verification-Report.md](./doc/00-governance/M0.4-Provisioning-Verification-Report.md). *(M0.3 Live SQL 2022 Integration is already `COMPLETED` — do not repeat.)* **Do not execute M0.4 queries, M0.5, push, merge, or start M1 without explicit approval.**
