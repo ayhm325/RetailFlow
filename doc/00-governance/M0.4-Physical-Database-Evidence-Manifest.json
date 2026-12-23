@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0",
+  "artifactType": "RetailFlow.M04.PhysicalDatabaseEvidenceManifest",
+  "auditRunId": "m04-readiness-20261223T1327Z",
+  "auditTimestampUtc": "2026-12-23T13:27:03Z",
+  "repositoryRoot": "C:\\Users\\ayhm3\\source\\RetailFlow-ops-m03-m04-readiness",
+  "branch": "ops/m0-3-live-sql-m0-4-readiness",
+  "commitSha": "34e28f78f1203f31d129fb108c7e59df3eee0d55",
+  "m03CompletionReceipt": {
+    "path": "C:\\RetailFlow-M03-Certs\\evidence\\aa87d210cf664da29c5d0fa080fd4124\\completion-receipt.json",
+    "sha256": "94d5db63edc85a484785192a9461a44ebd6f256dd57e1ee53c17a5addfc7f142",
+    "runId": "aa87d210cf664da29c5d0fa080fd4124",
+    "finalStatus": "COMPLETED",
+    "requiredScenarioCount": 22,
+    "passedScenarioCount": 22,
+    "note": "Disposable SQL Server 2022 fixture (rf-m03-sql2022); NOT substituted for the actual RetailFlow database."
+  },
+  "targetDatabaseIdentity": {
+    "status": "NOT_PROVIDED",
+    "serverName": null,
+    "databaseName": null,
+    "readOnlyIdentityVerified": false,
+    "tlsValidated": false,
+    "matchingEnvVarNames": []
+  },
+  "staticApplicationModelEvidence": {
+    "dbContextClass": "RetailFlowDbContext",
+    "implementsIDataProtectionKeyContext": true,
+    "dbSetCount": 40,
+    "entityConfigurationCount": 29,
+    "migrationCount": 49,
+    "firstMigration": "20261125123923_InitialCatalogSlice.cs",
+    "lastMigration": "20261220230205_AddCartAddOperationCreatedAtUtc.cs"
+  },
+  "phaseStatuses": {
+    "phase0_repositoryBaseline": "PASS",
+    "phase1_targetIdentityAndReadOnlyVerification": "BLOCKED",
+    "phase2_physicalDatabaseInventory": "NOT_EXECUTED",
+    "phase3_efCorePhysicalReconciliation": "PARTIAL_STATIC_ONLY",
+    "phase4_integrityAndOperationalIndicators": "NOT_EXECUTED",
+    "phase5_multiTenantCommerceReview": "PARTIAL_STATIC_ONLY",
+    "phase6_securityAndGovernanceAssessment": "BLOCKED"
+  },
+  "overallM04Status": "BLOCKED",
+  "overallM0Status": "HOLD",
+  "m1Status": "BLOCKED",
+  "unverifiedItems": [
+    "Actual RetailFlow SQL Server instance identity, version, edition, and collation",
+    "Effective permissions and read-only enforcement of audit database principal",
+    "Live physical tables, columns, data types, nullability, PK/FK/UK/CHECK constraints, and indexes",
+    "Trusted/disabled constraint status and untrusted foreign keys",
+    "Live __EFMigrationsHistory reconciliation against 49 repository migrations",
+    "Approximate row counts, table sizes, reserved/used storage, and filegroup/autogrowth settings",
+    "Database TDE, DMK, certificate, RLS, dynamic data masking, and SQL Server auditing state",
+    "DataProtectionKeys recovery/backup alignment with encryption key management",
+    "Backup history, recovery model suitability, and retention configuration on actual target DB"
+  ]
+}

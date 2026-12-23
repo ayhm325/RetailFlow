@@ -1,0 +1,36 @@
+﻿{
+    "phase":  "M0.5-A2-SIMPLE-Transition-Authorization-Packet",
+    "capturedUtc":  "2026-12-23T17:24:23.6695121Z",
+    "baselineCommit":  "0ffc2c2bd95545e61d6dd47797350bca019d77fd",
+    "finalLogBackupSetId":  27,
+    "finalLogBackupVerifyOnly":  "VERIFYONLY_PASS",
+    "trnSha256Verified":  "4706A2BEF65B20DC131A32681888B12DE5B06CE29CC1CFCDF218D24F0168961D",
+    "currentRecoveryModel":  "FULL",
+    "simpleTransitionExecuted":  false,
+    "simpleAuthorizationSigned":  false,
+    "restoreDrillStatus":  "NOT_STARTED",
+    "m0Status":  "HOLD",
+    "m1Status":  "BLOCKED",
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-Transition-Evidence-Review.md",
+                          "sizeBytes":  2891,
+                          "sha256":  "72cac624cb19e7bbea4180b8be573b9058787bb7ccb48d117557822f0307ec1c"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-Transition-Owner-Authorization.md",
+                          "sizeBytes":  1393,
+                          "sha256":  "2bae8ef7dc05562e0eca8e1702d894095e43035e82d700d661a6243ecdf21527"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Post-SIMPLE-Full-Backup-Strategy.md",
+                          "sizeBytes":  967,
+                          "sha256":  "82c0f073e35dc1ad66f7e11dfc1c89c045400b85939495db7e24142e637aefda"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-Transition-Preflight.json",
+                          "sizeBytes":  838,
+                          "sha256":  "420dd61a6b1aa6590abd476582b866ee99cfd0f2203c3f67aab4a6380a3bb6f0"
+                      }
+                  ]
+}

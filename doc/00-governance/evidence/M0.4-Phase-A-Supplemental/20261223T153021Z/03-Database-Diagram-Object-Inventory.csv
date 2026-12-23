@@ -1,0 +1,10 @@
+﻿"SchemaName","ObjectId","ObjectName","ObjectType","ObjectTypeDesc","IsMsShipped","ExplicitOwnerName"
+"dbo","1714105147","fn_diagramobjects","FN","SQL_SCALAR_FUNCTION","False",
+"dbo","1682105033","sp_alterdiagram","P ","SQL_STORED_PROCEDURE","False",
+"dbo","1650104919","sp_creatediagram","P ","SQL_STORED_PROCEDURE","False",
+"dbo","1698105090","sp_dropdiagram","P ","SQL_STORED_PROCEDURE","False",
+"dbo","1634104862","sp_helpdiagramdefinition","P ","SQL_STORED_PROCEDURE","False",
+"dbo","1618104805","sp_helpdiagrams","P ","SQL_STORED_PROCEDURE","False",
+"dbo","1666104976","sp_renamediagram","P ","SQL_STORED_PROCEDURE","False",
+"dbo","1554104577","sp_upgraddiagrams","P ","SQL_STORED_PROCEDURE","False",
+"dbo","1570104634","sysdiagrams","U ","USER_TABLE","False",

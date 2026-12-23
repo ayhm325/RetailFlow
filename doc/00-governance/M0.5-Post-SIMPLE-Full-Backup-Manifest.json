@@ -1,0 +1,34 @@
+﻿{
+    "phase":  "M0.5-Post-SIMPLE-Full-Backup-Execution",
+    "capturedUtc":  "2026-12-23T17:42:48.6681887Z",
+    "baselineCommit":  "0ce1aed83eef22236a472be34ca5bd5b44b487af",
+    "backupSetId":  28,
+    "backupType":  "D",
+    "backupStatus":  "EXECUTED_SUCCESS",
+    "verifyOnlyStatus":  "VERIFYONLY_PASS",
+    "osSha256":  "F1AB2DE3B997DD806B5A4076CD904986E6846088CEB4B8B00D1767BBE862EEE6",
+    "fileSizeBytes":  32628736,
+    "storageScope":  "LOCAL_ONLY_C_DRIVE",
+    "recoveryModel":  "SIMPLE",
+    "restoreDrillStatus":  "NOT_STARTED",
+    "productionReadiness":  "BLOCKED",
+    "m0Status":  "HOLD",
+    "m1Status":  "BLOCKED",
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Post-SIMPLE-Full-Backup-Execution-Report.md",
+                          "sizeBytes":  1135,
+                          "sha256":  "d818a247bbb8dc4fb6d4b15f27dcefe4f0d0c84881f08f7f1727a851db1dcd21"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Post-SIMPLE-Full-Backup-Evidence.json",
+                          "sizeBytes":  4330,
+                          "sha256":  "289b334de57c958a7ca855938f13a348be8359dde2cf557e1419c43452457fb1"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Post-SIMPLE-Full-Backup-Verification.md",
+                          "sizeBytes":  1236,
+                          "sha256":  "8bfec055f727d9d692ac6ccf49a01367960403c394192449830db758af4580e6"
+                      }
+                  ]
+}

@@ -1,0 +1,18 @@
+﻿{
+    "recovery_model":  "FULL",
+    "log_backup_time":  "2026-12-20T17:45:40.8600000",
+    "log_backup_lsn":  "00000073:00003F40:0001",
+    "log_checkpoint_lsn":  "00000078:000105E8:0106",
+    "log_since_last_log_backup_mb":  153.214843,
+    "log_end_lsn":  "00000079:0000C890:0001",
+    "database_guid":  "6acdce82-7f4c-4d01-a779-eb576697c35e",
+    "family_guid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+    "recovery_fork_guid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+    "first_recovery_fork_guid":  null,
+    "fork_point_lsn":  null,
+    "last_log_backup_lsn":  115000001619200001,
+    "OriginalLogin":  "MicrosoftAccount\\ayhm325@outlook.com",
+    "SuserSname":  "Ayhm\\ayhm3",
+    "DatabaseUserName":  "dbo",
+    "IsSysadmin":  1
+}

@@ -1,0 +1,35 @@
+﻿{
+    "phase":  "M0.5-Phase-2-Reconciliation",
+    "status":  "PARTIAL",
+    "capturedUtc":  "2026-12-23T16:15:54.2193785Z",
+    "baselineCommit":  "8b280354dd6391a70e326e60a369697fee5d055b",
+    "phase2ManifestSha256":  "5985861386d2a880133422485fc95a958a0511ba0d72bab168492268075fcdde",
+    "backupAMatchesLiveFamilyGuid":  false,
+    "backupBMatchesLiveFamilyGuid":  true,
+    "liveFamilyGuid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+    "wrapperExit1Cause":  "Post-SQL String.ToArray() serialization bug (VERIFYONLY SQL succeeded)",
+    "restoreExecuted":  false,
+    "dbccExecuted":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Phase-2-Reconciliation-Report.md",
+                          "sizeBytes":  3483,
+                          "sha256":  "cbb71f575f2f9b616d6d59fa232ad04c2ade33232d670034cfe197dc98455457"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Backup-Lineage-Comparison.json",
+                          "sizeBytes":  2161,
+                          "sha256":  "4eea3823c14b276ef2c26f571de4bc1a1c4942feb022c3518da75168007d4796"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Phase-2-Command-Execution-Reconciliation.csv",
+                          "sizeBytes":  1581,
+                          "sha256":  "d8b97fcd50da42a6cff91edb4b0f969de25722b132fe106c016ab0d3dda129f1"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Phase-2-Owner-Dependency-Closure.md",
+                          "sizeBytes":  1452,
+                          "sha256":  "b48e0c4a3badfcc74ccb6ea1f43b8f41c789ea489449cbf8835a48ae0cbf5e86"
+                      }
+                  ]
+}

@@ -1,0 +1,20 @@
+{
+  "capturedUtc": "2026-12-23T17:21:06Z",
+  "baselineCommit": "0ffc2c2bd95545e61d6dd47797350bca019d77fd",
+  "executionManifestSha256Verified": "DEB14840748F7AD00F343C9F18DAEDA9A4AABEEC43D695C084A68A8829894CB7",
+  "targetDatabase": "RetailFlowProduct",
+  "databaseId": 12,
+  "stateDesc": "ONLINE",
+  "currentRecoveryModel": "FULL",
+  "logReuseWaitDesc": "NOTHING",
+  "databaseGuid": "6acdce82-7f4c-4d01-a779-eb576697c35e",
+  "familyGuid": "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+  "lastFullBackupSetId": 26,
+  "lastLogBackupSetId": 27,
+  "trnSha256Recomputed": "4706A2BEF65B20DC131A32681888B12DE5B06CE29CC1CFCDF218D24F0168961D",
+  "trnSha256Matches": true,
+  "proposedFilenameTimestamp": "20261223T171108Z",
+  "actualExecutionTimestampUtc": "2026-12-23T17:18:09Z",
+  "alterDatabaseExecuted": false,
+  "simpleAuthorizationSigned": false
+}

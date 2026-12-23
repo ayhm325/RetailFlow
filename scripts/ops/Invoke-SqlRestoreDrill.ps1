@@ -88,7 +88,17 @@ param(
 
     [switch]$AllowLocalDevInsecureTls,
 
-    [switch]$OfflinePreflightOnly
+    [switch]$OfflinePreflightOnly,
+
+    [switch]$RestoreOnly,
+
+    [switch]$DbccOnly,
+
+    [string]$ExpectedRegisteredIdentityJson = "",
+
+    [string]$ExpectedRegisteredIdentityPath = "",
+
+    [string]$RunId = ""
 )
 
 Set-StrictMode -Version Latest
@@ -122,10 +132,11 @@ function Save-Evidence {
     $parent = Split-Path -Parent $EvidenceOutputPath
     if ($parent -and -not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     $endUtc = [DateTimeOffset]::UtcNow
+    $outcomeVal = Resolve-DrillPhaseOutcome -ExitCode $ExitCode -OfflinePreflightOnly:$OfflinePreflightOnly -RestoreOnly:$RestoreOnly -DbccOnly:$DbccOnly
     $report = [ordered]@{
         exitCode            = $ExitCode
         evidenceCategory    = if ($OfflinePreflightOnly) { "OFFLINE_PREFLIGHT" } else { "LIVE_RESTORE_EXECUTION" }
-        outcome             = if ($ExitCode -eq 0 -and $OfflinePreflightOnly) { "OFFLINE_PREFLIGHT_PASS" } elseif ($ExitCode -eq 0) { "LIVE_RESTORE_PASS" } else { "FAILED" }
+        outcome             = $outcomeVal
         summary             = $Summary
         targetEnv           = $TargetEnvironment
         requestedPurpose    = $RequestedPurpose
@@ -137,13 +148,23 @@ function Save-Evidence {
         details             = $Details
         events              = $script:LogEntries
     }
-    $report | ConvertTo-Json -Depth 10 | Set-Content -Path $EvidenceOutputPath -Encoding UTF8
+    $pub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $EvidenceOutputPath -EvidenceObject $report -RunId $script:StartUtc.ToString("yyyyMMddHHmmssfff")
+    if (-not $pub.Ok) {
+        Write-DrillLog -Level "ERROR" -Event "evidence_publish_failed" -Data @{ reason = $pub.Reason; tempPath = $pub.TempPath }
+        return $false
+    }
+    return $true
 }
 
 function Exit-WithCode {
     param([int]$Code, [string]$Event, [string]$Message, [hashtable]$Details = @{})
     Write-DrillLog -Level $(if ($Code -eq 0) { "INFO" } else { "ERROR" }) -Event $Event -Data (@{ message = $Message } + $Details)
-    Save-Evidence -ExitCode $Code -Summary $Message -Details $Details
+    if (-not [string]::IsNullOrWhiteSpace($EvidenceOutputPath)) {
+        $evSaved = Save-Evidence -ExitCode $Code -Summary $Message -Details $Details
+        if (-not $evSaved) {
+            if ($Code -eq 0) { $Code = 19 }
+        }
+    }
     exit $Code
 }
 
@@ -331,9 +352,6 @@ function Test-SingleHeaderIntegrity {
     }
     $encState = Get-BackupEncryptionState -Header $Header
     if (-not $encState.Ok) { return @{ Ok = $false; Reason = "$Label : $($encState.Reason)" } }
-    if ($encState.State -eq "Encrypted" -and $encState.EncryptorType -ne "CERTIFICATE") {
-        return @{ Ok = $false; IsEncrypted = $true; Reason = "$Label uses unsupported encryptor type '$($encState.EncryptorType)'. Only CERTIFICATE encryption is supported." }
-    }
     if ($encState.State -eq "Encrypted" -and [string]::IsNullOrWhiteSpace($CertName)) {
         return @{ Ok = $false; IsEncrypted = $true; Reason = "$Label is encrypted ($($encState.Algorithm)/$($encState.EncryptorType)) but ExpectedEncryptionCertName was not provided." }
     }
@@ -390,18 +408,7 @@ function Test-BackupChainSemantics {
     return @{ Ok = $true; RecoveredLastLSN = $targetLsn; FamilyGUID = $familyGuid; AnyEncrypted = $anyEnc }
 }
 
-function Test-DbccCheckDbOutput {
-    param([AllowEmptyCollection()][string[]]$Messages = @(), [Parameter(Mandatory = $true)][string]$ExpectedDatabase)
-    if ($null -eq $Messages -or $Messages.Count -eq 0) { return @{ Ok = $false; Reason = "DBCC CHECKDB produced no messages; zero-error integrity cannot be proven." } }
-    $matchesCol = [regex]::Matches(($Messages -join "`n"), "CHECKDB found\s+(\d+)\s+allocation errors and\s+(\d+)\s+consistency errors in database '([^']+)'\.")
-    if ($matchesCol.Count -ne 1) { return @{ Ok = $false; Reason = "Expected 1 DBCC summary line, found $($matchesCol.Count)." } }
-    $alloc = [int]$matchesCol[0].Groups[1].Value
-    $cons = [int]$matchesCol[0].Groups[2].Value
-    $db = $matchesCol[0].Groups[3].Value
-    if (-not [string]::Equals($db, $ExpectedDatabase, [System.StringComparison]::OrdinalIgnoreCase)) { return @{ Ok = $false; Reason = "DBCC checked '$db', expected '$ExpectedDatabase'." } }
-    if ($alloc -ne 0 -or $cons -ne 0) { return @{ Ok = $false; AllocationErrors = $alloc; ConsistencyErrors = $cons; Reason = "DBCC reported $alloc allocation and $cons consistency errors." } }
-    return @{ Ok = $true; AllocationErrors = 0; ConsistencyErrors = 0; CheckedDatabase = $db }
-}
+# Test-DbccCheckDbOutput is now centralized in RestoreSafetyLib.ps1 (Defect 2: shared by Child and Parent).
 
 function Build-RestoreMovePlan {
     param([Parameter(Mandatory = $true)][array]$FileList, [Parameter(Mandatory = $true)][string]$DestinationDb, [Parameter(Mandatory = $true)][string]$DataDirectory, [Parameter(Mandatory = $true)][string]$LogDirectory, [double]$SafetyMargin = 1.15)
@@ -409,21 +416,20 @@ function Build-RestoreMovePlan {
     if ($SafetyMargin -lt 1.0) { return @{ Ok = $false; Reason = "CapacitySafetyMargin must be >= 1.0." } }
     $moves = @()
     $seen = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
-    $volReq = @{}
     $dataIdx = 0; $logIdx = 0
     foreach ($f in $FileList) {
         switch ($f.Type) {
-            "D" { $dataIdx++; $ext = if ($dataIdx -eq 1) { ".mdf" } else { ".ndf" }; $sep = if ($DataDirectory.Contains("/")) { "/" } else { "\" }; $dest = $DataDirectory.TrimEnd('\', '/') + $sep + "${DestinationDb}_data_${dataIdx}${ext}"; $volKey = $DataDirectory.TrimEnd('\', '/') }
-            "L" { $logIdx++; $sep = if ($LogDirectory.Contains("/")) { "/" } else { "\" }; $dest = $LogDirectory.TrimEnd('\', '/') + $sep + "${DestinationDb}_log_${logIdx}.ldf"; $volKey = $LogDirectory.TrimEnd('\', '/') }
+            "D" { $dataIdx++; $ext = if ($dataIdx -eq 1) { ".mdf" } else { ".ndf" }; $sep = if ($DataDirectory.Contains("/")) { "/" } else { "\" }; $destDir = $DataDirectory.TrimEnd('\', '/'); $dest = $destDir + $sep + "${DestinationDb}_data_${dataIdx}${ext}" }
+            "L" { $logIdx++; $sep = if ($LogDirectory.Contains("/")) { "/" } else { "\" }; $destDir = $LogDirectory.TrimEnd('\', '/'); $dest = $destDir + $sep + "${DestinationDb}_log_${logIdx}.ldf" }
             default { return @{ Ok = $false; Reason = "Unsupported logical file type '$($f.Type)' for '$($f.LogicalName)'." } }
         }
         if (-not $seen.Add($dest)) { return @{ Ok = $false; Reason = "Duplicate destination path: '$dest'." } }
         $sz = [long]$f.Size
-        if (-not $volReq.ContainsKey($volKey)) { $volReq[$volKey] = [long]0 }
-        $volReq[$volKey] += [long][Math]::Ceiling($sz * $SafetyMargin)
-        $moves += @{ LogicalName = $f.LogicalName; Type = $f.Type; Size = $sz; PhysicalDest = $dest; VolumeKey = $volKey }
+        $reqBytes = [long][Math]::Ceiling($sz * $SafetyMargin)
+        $moves += @{ LogicalName = $f.LogicalName; Type = $f.Type; Size = $sz; RequiredBytes = $reqBytes; PhysicalDest = $dest; DestinationDir = $destDir }
     }
-    return @{ Ok = $true; Moves = $moves; VolumeRequiredBytes = $volReq }
+    $uniqueDirs = @($moves | ForEach-Object { $_.DestinationDir } | Select-Object -Unique)
+    return @{ Ok = $true; Moves = $moves; DestinationDirectories = $uniqueDirs }
 }
 
 function Test-MigrationHistorySet {
@@ -514,6 +520,10 @@ function Read-BackupFileList {
 
 # --- Main Pipeline ---
 try {
+    if ($RestoreOnly -and $DbccOnly) { Exit-WithCode 10 "invalid_phase_mode" "Cannot specify both -RestoreOnly and -DbccOnly." }
+    if ($DbccOnly -and [string]::IsNullOrWhiteSpace($ExpectedRegisteredIdentityJson) -and [string]::IsNullOrWhiteSpace($ExpectedRegisteredIdentityPath)) {
+        Exit-WithCode 10 "registered_identity_missing" "-DbccOnly requires -ExpectedRegisteredIdentityPath or -ExpectedRegisteredIdentityJson."
+    }
     if (-not (Test-NonProductionEnvironment $TargetEnvironment)) { Exit-WithCode 12 "target_env_rejected" "TargetEnvironment '$TargetEnvironment' rejected." }
     if (-not (Test-SafeSqlIdentifier $DestinationDatabase)) { Exit-WithCode 10 "invalid_destination_name" "Invalid DestinationDatabase identifier." }
     if (Test-ProtectedDatabaseName $DestinationDatabase) { Exit-WithCode 12 "protected_destination_rejected" "Protected DestinationDatabase name rejected." }
@@ -552,6 +562,30 @@ try {
         $idCheck = Test-ServerAgainstTrustedPolicy -Policy $polCheck.Policy -ObservedServerName $obsServer -ObservedMachineName $obsMachine -ObservedInstanceName $obsInstance -TargetEnv $TargetEnvironment -Purpose $RequestedPurpose -DestDb $DestinationDatabase
         if (-not $idCheck.Ok) { Exit-WithCode 12 "server_identity_rejected" $idCheck.Reason }
 
+        # F-19: Support real DBCC-only phase (skips RESTORE; validates Registered identity handoff BEFORE DBCC!)
+        $registeredInput = $null
+        if ($DbccOnly) {
+            $regRawJson = ""
+            if (-not [string]::IsNullOrWhiteSpace($ExpectedRegisteredIdentityPath)) {
+                if (-not (Test-Path -LiteralPath $ExpectedRegisteredIdentityPath -PathType Leaf)) {
+                    Exit-WithCode 17 "registered_identity_missing" "ExpectedRegisteredIdentityPath '$ExpectedRegisteredIdentityPath' does not exist."
+                }
+                $regRawJson = Get-Content -LiteralPath $ExpectedRegisteredIdentityPath -Raw -Encoding UTF8
+            } else {
+                $regRawJson = $ExpectedRegisteredIdentityJson
+            }
+            try { $registeredInput = $regRawJson | ConvertFrom-Json }
+            catch { Exit-WithCode 17 "registered_identity_invalid" "ExpectedRegisteredIdentity JSON is malformed." }
+            $reqRunBind = -not [string]::IsNullOrWhiteSpace($RunId)
+            $regChk = Test-DatabaseIdentityContract -Identity $registeredInput -ExpectedDatabaseName $DestinationDatabase -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $RunId -RequireRunId:$reqRunBind -Label "ExpectedRegisteredIdentity"
+            if (-not $regChk.Ok) {
+                Exit-WithCode 17 "registered_identity_invalid" $regChk.Reason
+            }
+            $dbIdent = Escape-SqlIdentifier $DestinationDatabase
+            $restoreStartUtc = $null
+            $restoreEndUtc = $null
+            $volReport = @{}
+        } else {
         $existingDbId = Invoke-SqlScalar -Connection $masterConn -Sql "SELECT DB_ID(@dbName);" -Params @{ "@dbName" = $DestinationDatabase }
         if ($null -ne $existingDbId -and -not ($existingDbId -is [System.DBNull])) { Exit-WithCode 14 "destination_exists" "Destination DB already exists." }
 
@@ -617,41 +651,69 @@ try {
             }
         }
 
-        # M0-R02 / M0.3 Phase D: Cross-platform destination volume capacity check (Windows DMV vs Linux container df probe)
+        # M0-R02 / F-14: Cross-platform physical volume identity resolution & aggregate capacity check
         $hostPlatform = [string](Invoke-SqlScalar -Connection $masterConn -Sql "SELECT CAST(host_platform AS NVARCHAR(32)) FROM sys.dm_os_host_info;")
-        $volReport = @{}
+        $resolvedByDir = @{}
         if ($hostPlatform -match 'Linux') {
             if ([string]::IsNullOrWhiteSpace($LinuxContainerName)) {
                 Exit-WithCode 15 "linux_capacity_probe_missing" "SQL Server runs on Linux where dm_os_volume_stats.volume_mount_point is NULL; supply -LinuxContainerName for isolated container df probe."
             }
+            if ($TargetEnvironment.Trim().Equals("DisposableIntegration", [System.StringComparison]::OrdinalIgnoreCase)) {
+                $polStrict = Test-DisposableIntegrationPolicy -TargetEntry $idCheck.MatchedTarget
+                if (-not $polStrict.Ok) { Exit-WithCode 15 "disposable_policy_incomplete" $polStrict.Reason }
+            }
+            $ctxName = (& docker context show 2>&1).Trim()
+            if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "docker_context_failed" "Failed to query active Docker context." }
+            $ctxEp = (& docker context inspect $ctxName --format '{{.Endpoints.docker.Host}}' 2>&1).Trim()
+            if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "docker_context_inspect_failed" "Failed to inspect Docker context '$ctxName'." }
+            $approvedCtx = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "approvedDockerContext") { [string]$idCheck.MatchedTarget.approvedDockerContext } else { "" }
+            $ctxChk = Test-DockerContextLocal -ContextName $ctxName -DockerEndpoint $ctxEp -ApprovedContextName $approvedCtx
+            if (-not $ctxChk.Ok) { Exit-WithCode 15 "docker_context_rejected" $ctxChk.Reason }
+
             $inspectJson = (& docker inspect $LinuxContainerName 2>&1) -join "`n"
             if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "docker_inspect_failed" "Failed to inspect Linux container '$LinuxContainerName'." }
             $inspectObj = ($inspectJson | ConvertFrom-Json)[0]
-            $cidCheck = Test-DockerContainerIdentity -InspectObj $inspectObj -ExpectedSqlMachineName $obsMachine
+            $imgInspectObj = $null
+            if ($inspectObj.Image) {
+                $imgJson = (& docker image inspect ([string]$inspectObj.Image) 2>&1) -join "`n"
+                if ($LASTEXITCODE -eq 0) { $imgInspectObj = ($imgJson | ConvertFrom-Json)[0] }
+            }
+            $approvedDigests = @()
+            if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "approvedImageDigests" -and $null -ne $idCheck.MatchedTarget.approvedImageDigests) {
+                $approvedDigests = @($idCheck.MatchedTarget.approvedImageDigests)
+            }
+            $expectedArch = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "expectedArchitecture") { [string]$idCheck.MatchedTarget.expectedArchitecture } else { "" }
+            $expectedOs = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "expectedOs") { [string]$idCheck.MatchedTarget.expectedOs } else { "linux" }
+            $expectedPort = if ($idCheck.MatchedTarget.PSObject.Properties.Name -contains "expectedHostPort" -and $idCheck.MatchedTarget.expectedHostPort) { [int]$idCheck.MatchedTarget.expectedHostPort } else { 0 }
+            $cidCheck = Test-DockerContainerIdentity -InspectObj $inspectObj -ExpectedSqlMachineName $obsMachine -ApprovedImageDigests $approvedDigests -ImageInspectObj $imgInspectObj -ExpectedHostPort $expectedPort -ExpectedArchitecture $expectedArch -ExpectedOs $expectedOs
             if (-not $cidCheck.Ok) { Exit-WithCode 15 "docker_identity_rejected" $cidCheck.Reason }
             $verifiedContainerId = $cidCheck.ContainerId
-            foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
-                $dfOut = @(& docker exec $verifiedContainerId df -PB1 -- $vk 2>&1)
-                if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "linux_capacity_probe_failed" "Container df probe failed for '$vk'." }
+            foreach ($dir in $plan.DestinationDirectories) {
+                $dfOut = @(& docker exec $verifiedContainerId df -PB1 -- $dir 2>&1)
+                if ($LASTEXITCODE -ne 0) { Exit-WithCode 15 "linux_capacity_probe_failed" "Container df probe failed for '$dir'." }
                 $parsed = Parse-LinuxDfAvailableBytes -DfLines $dfOut
                 if (-not $parsed.Ok) { Exit-WithCode 15 "linux_capacity_parse_failed" $parsed.Reason }
-                $reqBytes = [long]$plan.VolumeRequiredBytes[$vk]; $availBytes = [long]$parsed.AvailableBytes
-                $volReport[$vk] = @{ platform = "Linux"; mountPoint = $parsed.MountPoint; requiredBytes = $reqBytes; availableBytes = $availBytes; safetyMargin = $CapacitySafetyMargin }
-                if ($availBytes -lt $reqBytes) { Exit-WithCode 15 "insufficient_capacity" "Insufficient space on '$($parsed.MountPoint)': required=$reqBytes, available=$availBytes." }
+                $resolvedByDir[$dir] = @{ VolumeId = $parsed.DeviceId; MountPoint = $parsed.MountPoint; AvailableBytes = [long]$parsed.AvailableBytes; Platform = "Linux" }
             }
         } else {
             $volCmd = $masterConn.CreateCommand(); $volCmd.CommandTimeout = $CommandTimeoutSeconds
-            $volCmd.CommandText = "SELECT DISTINCT vs.volume_mount_point, vs.available_bytes FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;"
+            $volCmd.CommandText = "SELECT DISTINCT vs.volume_id, vs.volume_mount_point, vs.available_bytes FROM sys.master_files mf CROSS APPLY sys.dm_os_volume_stats(mf.database_id, mf.file_id) vs;"
             $volRows = @(); $vr = $volCmd.ExecuteReader()
-            try { while ($vr.Read()) { if (-not $vr.IsDBNull(0)) { $volRows += @{ MountPoint = [string]$vr["volume_mount_point"]; AvailableBytes = [long]$vr["available_bytes"] } } } } finally { $vr.Close(); $vr.Dispose(); $volCmd.Dispose() }
-            foreach ($vk in $plan.VolumeRequiredBytes.Keys) {
-                $match = Resolve-MatchingVolumeEntry -DestinationDir $vk -VolumeStatsRows $volRows
+            try { while ($vr.Read()) { if (-not $vr.IsDBNull(1)) { $volRows += @{ VolumeId = if (-not $vr.IsDBNull(0)) { [string]$vr["volume_id"] } else { "" }; MountPoint = [string]$vr["volume_mount_point"]; AvailableBytes = [long]$vr["available_bytes"] } } } } finally { $vr.Close(); $vr.Dispose(); $volCmd.Dispose() }
+            foreach ($dir in $plan.DestinationDirectories) {
+                $match = Resolve-MatchingVolumeEntry -DestinationDir $dir -VolumeStatsRows $volRows
                 if (-not $match.Ok) { Exit-WithCode 15 "volume_resolution_failed" $match.Reason }
-                $reqBytes = [long]$plan.VolumeRequiredBytes[$vk]; $availBytes = [long]$match.Volume.AvailableBytes
-                $volReport[$vk] = @{ platform = "Windows"; mountPoint = $match.Volume.MountPoint; requiredBytes = $reqBytes; availableBytes = $availBytes; safetyMargin = $CapacitySafetyMargin }
-                if ($availBytes -lt $reqBytes) { Exit-WithCode 15 "insufficient_capacity" "Insufficient space on '$($match.Volume.MountPoint)': required=$reqBytes, available=$availBytes." }
+                $mp = [string]$match.Volume.MountPoint
+                if ([string]::IsNullOrWhiteSpace([string]$match.Volume.VolumeId)) {
+                    Exit-WithCode 15 "volume_identity_unknown" "Storage capacity identity (volume_id) is NULL/empty for mount '$mp'; refusing to fall back to mount-point string."
+                }
+                $vid = ([string]$match.Volume.VolumeId).Trim().ToUpperInvariant()
+                $resolvedByDir[$dir] = @{ VolumeId = $vid; MountPoint = $mp; AvailableBytes = [long]$match.Volume.AvailableBytes; Platform = "Windows" }
             }
         }
+        $capResult = Aggregate-CapacityByPhysicalVolume -FileMoves $plan.Moves -ResolvedVolumesByDir $resolvedByDir -SafetyMargin $CapacitySafetyMargin
+        if (-not $capResult.Ok) { Exit-WithCode 15 "insufficient_capacity" $capResult.Reason }
+        $volReport = $capResult.Volumes
 
         $moveSql = ($plan.Moves | ForEach-Object { "MOVE N'$(Escape-SqlStringLiteral $_.LogicalName)' TO N'$(Escape-SqlStringLiteral $_.PhysicalDest)'" }) -join ", "
         $dbIdent = Escape-SqlIdentifier $DestinationDatabase
@@ -667,21 +729,145 @@ try {
             Invoke-SqlNonQuery -Connection $masterConn -Sql "RESTORE LOG $dbIdent FROM DISK = N'$(Escape-SqlStringLiteral $LogBackupPaths[$i])' WITH FILE = $($logHeaders[$i].Position), CHECKSUM, $logRec;"
         }
         $restoreEndUtc = [DateTimeOffset]::UtcNow
+        } # end if (-not $DbccOnly)
 
-        $dbccMessages = New-Object System.Collections.Generic.List[string]
-        $infoHandler = [Microsoft.Data.SqlClient.SqlInfoMessageEventHandler]{ param($s, $e) if ($e.Message) { $dbccMessages.Add($e.Message) | Out-Null } }
+        # F-19: Support RestoreOnly (emits RESTORE_READY) so Parent registers identity BEFORE DBCC starts
+        if ($RestoreOnly) {
+            Exit-WithCode 0 "restore_ready" "RESTORE_READY: database restored; awaiting Parent ownership verification and identity registration before DBCC phase." @{
+                runId = $RunId
+                controlDatabase = $actualControlDb; observedServer = $obsServer; policyId = $polCheck.Policy.policyId
+                policySha256 = $polCheck.Sha256; expectedBaselineSha = $gitMigs.CommitSha
+                restoreStartUtc = $restoreStartUtc.ToString("o"); restoreCompleteUtc = $restoreEndUtc.ToString("o")
+                volumeCapacity = $volReport
+            }
+        }
+
+        # F-19: Capture Pre-DBCC database identity INSIDE this child process immediately before DBCC CHECKDB
+        $preDbccCmd = $masterConn.CreateCommand(); $preDbccCmd.CommandTimeout = $CommandTimeoutSeconds
+        $preDbccCmd.CommandText = "SELECT d.name AS DatabaseName, d.database_id AS DatabaseId, drs.database_guid AS DatabaseGuid, drs.family_guid AS FamilyGuid, drs.recovery_fork_guid AS RecoveryForkGuid, d.state_desc AS DatabaseState FROM sys.databases AS d INNER JOIN sys.database_recovery_status AS drs ON drs.database_id = d.database_id WHERE d.name = @db;"
+        [void]$preDbccCmd.Parameters.Add("@db", [System.Data.SqlDbType]::NVarChar, 128)
+        $preDbccCmd.Parameters["@db"].Value = $DestinationDatabase
+        $preDbccIdentity = $null
+        $pr = $preDbccCmd.ExecuteReader()
+        try {
+            if (-not $pr.Read()) { Exit-WithCode 17 "pre_dbcc_identity_missing" "Pre-DBCC database identity not found for '$DestinationDatabase'." }
+            $preDbccIdentity = [ordered]@{
+                RunId                = $RunId
+                DatabaseName         = [string]$pr["DatabaseName"]
+                DatabaseId           = [int]$pr["DatabaseId"]
+                DatabaseGuid         = [string]$pr["DatabaseGuid"]
+                FamilyGuid           = [string]$pr["FamilyGuid"]
+                RecoveryForkGuid     = [string]$pr["RecoveryForkGuid"]
+                DatabaseState        = [string]$pr["DatabaseState"]
+                TargetServerIdentity = $obsServer
+                CapturedUtc          = [DateTimeOffset]::UtcNow.ToString("o")
+            }
+        } finally { $pr.Close(); $pr.Dispose(); $preDbccCmd.Dispose() }
+        $reqRunBindPre = -not [string]::IsNullOrWhiteSpace($RunId)
+        $preChk = Test-DatabaseIdentityContract -Identity $preDbccIdentity -ExpectedDatabaseName $DestinationDatabase -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $RunId -RequireRunId:$reqRunBindPre -Label "PreDbccIdentity"
+        if (-not $preChk.Ok) {
+            Exit-WithCode 17 "pre_dbcc_identity_invalid" $preChk.Reason
+        }
+
+        if ($null -ne $registeredInput) {
+            $regPreChk = Test-DatabaseIdentityContract -Identity $registeredInput -CompareTo $preDbccIdentity -ExpectedDatabaseName $DestinationDatabase -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $RunId -RequireRunId:$reqRunBindPre -Label "Registered" -CompareLabel "Pre"
+            if (-not $regPreChk.Ok) {
+                Exit-WithCode 17 "dbcc_pre_identity_mismatch" "Child Pre-DBCC identity does not match Parent-registered identity; aborting before DBCC: $($regPreChk.Reason)"
+            }
+        }
+
+        $dbccMessages = New-Object System.Collections.Generic.List[object]
+        $sqlExceptionOccurred = $false
+        $sqlExceptionDetails = @()
+        $sqlCommandAttempted = $false
+        $sqlCommandCompleted = $false
+        $infoHandler = [Microsoft.Data.SqlClient.SqlInfoMessageEventHandler]{
+            param($s, $e)
+            if ($e.Errors -and $e.Errors.Count -gt 0) {
+                foreach ($err in $e.Errors) {
+                    $dbccMessages.Add([ordered]@{ Sequence = ($dbccMessages.Count + 1); Number = [int]$err.Number; Class = [int]$err.Class; State = [int]$err.State; Procedure = [string]$err.Procedure; LineNumber = [int]$err.LineNumber; Message = [string]$err.Message }) | Out-Null
+                }
+            } elseif ($e.Message) {
+                $dbccMessages.Add([ordered]@{ Sequence = ($dbccMessages.Count + 1); Number = 0; Class = 0; State = 0; Procedure = ""; LineNumber = 0; Message = [string]$e.Message }) | Out-Null
+            }
+        }
         $dbccStartUtc = [DateTimeOffset]::UtcNow
         $masterConn.add_InfoMessage($infoHandler)
-        try { Invoke-SqlNonQuery -Connection $masterConn -Sql "DBCC CHECKDB ($dbIdent) WITH ALL_ERRORMSGS;" }
-        catch { Exit-WithCode 17 "dbcc_execution_failed" "DBCC CHECKDB threw an exception on '$DestinationDatabase'. Restored DB preserved." }
+        try {
+            $sqlCommandAttempted = $true
+            Invoke-SqlNonQuery -Connection $masterConn -Sql "SET LANGUAGE us_english; DBCC CHECKDB ($dbIdent) WITH ALL_ERRORMSGS;"
+            $sqlCommandCompleted = $true
+        }
+        catch [Microsoft.Data.SqlClient.SqlException] {
+            $sqlExceptionOccurred = $true
+            $sqlExceptionDetails = @($_.Exception.Errors | ForEach-Object { [ordered]@{ Number = [int]$_.Number; Class = [int]$_.Class; State = [int]$_.State; Message = [string]$_.Message } })
+            Exit-WithCode 17 "dbcc_sql_exception" "DBCC CHECKDB raised SqlException on '$DestinationDatabase'. Restored DB preserved." @{
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $false
+                sqlExceptionOccurred = $true; sqlExceptionDetails = $sqlExceptionDetails
+                sqlInfoMessages = @($dbccMessages); preDbccIdentity = $preDbccIdentity
+            }
+        }
+        catch {
+            Exit-WithCode 17 "dbcc_execution_failed" "DBCC CHECKDB threw an exception on '$DestinationDatabase'. Restored DB preserved." @{
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $false
+                sqlExceptionOccurred = $false; preDbccIdentity = $preDbccIdentity
+            }
+        }
         finally { $masterConn.remove_InfoMessage($infoHandler) }
         $dbccEndUtc = [DateTimeOffset]::UtcNow
 
-        $dbccRes = Test-DbccCheckDbOutput -Messages @($dbccMessages) -ExpectedDatabase $DestinationDatabase
-        if (-not $dbccRes.Ok) { Exit-WithCode 17 "dbcc_verification_failed" $dbccRes.Reason @{ dbccMessages = @($dbccMessages) } }
+        # F-19: Capture Post-DBCC database identity on the SAME open connection (fail closed if lost)
+        if ($masterConn.State -ne [System.Data.ConnectionState]::Open) {
+            Exit-WithCode 17 "dbcc_connection_binding_lost" "SQL connection closed during DBCC CHECKDB; refusing to reconnect or claim continuous identity binding." @{
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted
+                sqlExceptionOccurred = $sqlExceptionOccurred; preDbccIdentity = $preDbccIdentity
+            }
+        }
+        $postDbccCmd = $masterConn.CreateCommand(); $postDbccCmd.CommandTimeout = $CommandTimeoutSeconds
+        $postDbccCmd.CommandText = "SELECT d.name AS DatabaseName, d.database_id AS DatabaseId, drs.database_guid AS DatabaseGuid, drs.family_guid AS FamilyGuid, drs.recovery_fork_guid AS RecoveryForkGuid, d.state_desc AS DatabaseState FROM sys.databases AS d INNER JOIN sys.database_recovery_status AS drs ON drs.database_id = d.database_id WHERE d.name = @db;"
+        [void]$postDbccCmd.Parameters.Add("@db", [System.Data.SqlDbType]::NVarChar, 128)
+        $postDbccCmd.Parameters["@db"].Value = $DestinationDatabase
+        $postDbccIdentity = $null
+        $por = $postDbccCmd.ExecuteReader()
+        try {
+            if (-not $por.Read()) { Exit-WithCode 17 "post_dbcc_identity_missing" "Post-DBCC database identity not found for '$DestinationDatabase'." }
+            $postDbccIdentity = [ordered]@{
+                RunId                = $RunId
+                DatabaseName         = [string]$por["DatabaseName"]
+                DatabaseId           = [int]$por["DatabaseId"]
+                DatabaseGuid         = [string]$por["DatabaseGuid"]
+                FamilyGuid           = [string]$por["FamilyGuid"]
+                RecoveryForkGuid     = [string]$por["RecoveryForkGuid"]
+                DatabaseState        = [string]$por["DatabaseState"]
+                TargetServerIdentity = $obsServer
+                CapturedUtc          = [DateTimeOffset]::UtcNow.ToString("o")
+            }
+        } finally { $por.Close(); $por.Dispose(); $postDbccCmd.Dispose() }
+        $prePostChk = Test-DatabaseIdentityContract -Identity $preDbccIdentity -CompareTo $postDbccIdentity -ExpectedDatabaseName $DestinationDatabase -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $RunId -RequireRunId:$reqRunBindPre -Label "Pre" -CompareLabel "Post"
+        if (-not $prePostChk.Ok) {
+            Exit-WithCode 17 "dbcc_database_identity_changed" "Database identity changed across DBCC CHECKDB execution on '$DestinationDatabase': $($prePostChk.Reason)"
+        }
+
+        $dbccMsgStrings = @($dbccMessages | ForEach-Object { [string]$_.Message })
+        $dbccRes = Test-DbccCheckDbOutput -Messages $dbccMsgStrings -ExpectedDatabase $DestinationDatabase
+        if (-not $dbccRes.Ok) {
+            Exit-WithCode 17 "dbcc_verification_failed" $dbccRes.Reason @{
+                runId = $RunId; targetServerIdentity = $obsServer
+                dbccMessages = @($dbccMessages); sqlInfoMessages = @($dbccMessages)
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted
+                sqlExceptionOccurred = $sqlExceptionOccurred; sqlExceptionDetails = $sqlExceptionDetails
+                dbccSummaryPresent = [bool]$dbccRes.SummaryPresent; dbccSummaryParsed = [bool]$dbccRes.SummaryParsed
+                dbccDatabaseName = if ($dbccRes.ContainsKey("CheckedDatabase")) { [string]$dbccRes.CheckedDatabase } else { "" }
+                dbccAllocationErrors = if ($dbccRes.ContainsKey("AllocationErrors")) { [int]$dbccRes.AllocationErrors } else { $null }
+                dbccConsistencyErrors = if ($dbccRes.ContainsKey("ConsistencyErrors")) { [int]$dbccRes.ConsistencyErrors } else { $null }
+                dbccSucceeded = $false
+                preDbccIdentity = $preDbccIdentity; postDbccIdentity = $postDbccIdentity
+                sessionLanguage = "us_english"
+            }
+        }
 
         $dstBuilder = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($csCheck.Builder.ConnectionString)
-        $dstBuilder.InitialCatalog = $DestinationDatabase
+        $dstBuilder["Initial Catalog"] = $DestinationDatabase
         $dstConn = New-Object Microsoft.Data.SqlClient.SqlConnection($dstBuilder.ConnectionString)
         try {
             $dstConn.Open()
@@ -694,18 +880,49 @@ try {
             $migCheck = Test-MigrationHistorySet -ExpectedIds $expectedMigrationIds -ObservedIds $observedMigs
             if (-not $migCheck.Ok) { Exit-WithCode 18 "migration_history_mismatch" $migCheck.Reason @{ missing = $migCheck.Missing; unexpected = $migCheck.Unexpected } }
 
-            Exit-WithCode 0 "restore_drill_passed" "Isolated real-backup restore drill, DBCC CHECKDB zero-error verification, and Git-derived migration baseline match PASSED." @{
-                controlDatabase = $actualControlDb; observedServer = $obsServer; policyId = $polCheck.Policy.policyId
-                policySha256 = $polCheck.Sha256; anchorSource = $anchor.Source; expectedBaselineSha = $gitMigs.CommitSha
-                fullBackupFinishUtc = $fullHeader.BackupFinishDate.ToString("o")
-                differentialBackupFinishUtc = if ($diffHeader) { $diffHeader.BackupFinishDate.ToString("o") } else { $null }
-                lastAppliedLogFinishUtc = if ($logHeaders.Count -gt 0) { $logHeaders[-1].BackupFinishDate.ToString("o") } else { $null }
-                lastAppliedBackupLsn = [string]$chain.RecoveredLastLSN
-                restoreStartUtc = $restoreStartUtc.ToString("o"); restoreCompleteUtc = $restoreEndUtc.ToString("o")
-                dbccStartUtc = $dbccStartUtc.ToString("o"); dbccCompleteUtc = $dbccEndUtc.ToString("o")
-                dbccAllocationErrors = 0; dbccConsistencyErrors = 0; volumeCapacity = $volReport
-                tableCount = $tableCount; appliedMigrationCount = $observedMigs.Count
-            }
+            $fullFinStr = if (-not $DbccOnly -and $null -ne $fullHeader) { $fullHeader.BackupFinishDate.ToString("o") } else { $null }
+            $diffFinStr = if (-not $DbccOnly -and $diffHeader) { $diffHeader.BackupFinishDate.ToString("o") } else { $null }
+            $logFinStr = if (-not $DbccOnly -and $logHeaders.Count -gt 0) { $logHeaders[-1].BackupFinishDate.ToString("o") } else { $null }
+            $lastLsnStr = if (-not $DbccOnly -and $null -ne $chain) { [string]$chain.RecoveredLastLSN } else { $null }
+            $restStartStr = if ($null -ne $restoreStartUtc) { $restoreStartUtc.ToString("o") } else { $null }
+            $restEndStr = if ($null -ne $restoreEndUtc) { $restoreEndUtc.ToString("o") } else { $null }
+            $successEvent = if ($DbccOnly) { "dbcc_check_passed" } else { "restore_drill_passed" }
+            $successMsg = if ($DbccOnly) { "DBCC_CHECK_PASS: single-connection Registered/Pre/Post identity, zero-error DBCC CHECKDB, and migration baseline match PASSED." } else { "Isolated real-backup restore drill, DBCC CHECKDB zero-error verification, and Git-derived migration baseline match PASSED." }
+            $exitDetails = @{}
+            $exitDetails["runId"] = $RunId
+            $exitDetails["targetServerIdentity"] = $obsServer
+            $exitDetails["controlDatabase"] = $actualControlDb
+            $exitDetails["observedServer"] = $obsServer
+            $exitDetails["policyId"] = $polCheck.Policy.policyId
+            $exitDetails["policySha256"] = $polCheck.Sha256
+            $exitDetails["anchorSource"] = $anchor.Source
+            $exitDetails["expectedBaselineSha"] = $gitMigs.CommitSha
+            $exitDetails["fullBackupFinishUtc"] = $fullFinStr
+            $exitDetails["differentialBackupFinishUtc"] = $diffFinStr
+            $exitDetails["lastAppliedLogFinishUtc"] = $logFinStr
+            $exitDetails["lastAppliedBackupLsn"] = $lastLsnStr
+            $exitDetails["restoreStartUtc"] = $restStartStr
+            $exitDetails["restoreCompleteUtc"] = $restEndStr
+            $exitDetails["dbccStartUtc"] = $dbccStartUtc.ToString("o")
+            $exitDetails["dbccCompleteUtc"] = $dbccEndUtc.ToString("o")
+            $exitDetails["sqlCommandAttempted"] = [bool]$sqlCommandAttempted
+            $exitDetails["sqlCommandCompleted"] = [bool]$sqlCommandCompleted
+            $exitDetails["sqlExceptionOccurred"] = [bool]$sqlExceptionOccurred
+            $exitDetails["sqlExceptionDetails"] = @($sqlExceptionDetails)
+            $exitDetails["sqlInfoMessages"] = @($dbccMessages.ToArray())
+            $exitDetails["dbccSummaryPresent"] = [bool]$dbccRes.SummaryPresent
+            $exitDetails["dbccSummaryParsed"] = [bool]$dbccRes.SummaryParsed
+            $exitDetails["dbccDatabaseName"] = [string]$dbccRes.CheckedDatabase
+            $exitDetails["dbccAllocationErrors"] = [int]$dbccRes.AllocationErrors
+            $exitDetails["dbccConsistencyErrors"] = [int]$dbccRes.ConsistencyErrors
+            $exitDetails["dbccSucceeded"] = $true
+            $exitDetails["preDbccIdentity"] = $preDbccIdentity
+            $exitDetails["postDbccIdentity"] = $postDbccIdentity
+            $exitDetails["sessionLanguage"] = "us_english"
+            $exitDetails["volumeCapacity"] = $volReport
+            $exitDetails["tableCount"] = [int]$tableCount
+            $exitDetails["appliedMigrationCount"] = [int]$observedMigs.Count
+            Exit-WithCode 0 $successEvent $successMsg $exitDetails
         } finally { $dstConn.Dispose() }
     } finally { $masterConn.Dispose() }
 }

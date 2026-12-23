@@ -1,0 +1,350 @@
+﻿{
+    "auditPhase":  "M0.4-Phase-A-ReadOnly-Physical-Database-Audit",
+    "overallAuditStatus":  "COMPLETED",
+    "isSuccessfulFinalManifest":  true,
+    "runTimestampUtc":  "2026-12-23T15:09:03.9700728Z",
+    "completedTimestampUtc":  "2026-12-23T15:09:06.3339518Z",
+    "repositoryCommitSha":  "cc3074bf85e2c8967ef30440d8a523a72b7685d6",
+    "windowsAuditIdentity":  "Ayhm\\RetailFlow_M04_Audit",
+    "targetGuardPassed":  true,
+    "sqlServerIdentity":  {
+                              "capturedUtc":  "2026-12-23T15:09:04.0831018Z",
+                              "windowsProcessIdentity":  "Ayhm\\RetailFlow_M04_Audit",
+                              "machineName":  "Ayhm",
+                              "serverName":  "Ayhm",
+                              "instanceName":  null,
+                              "isDefaultInstance":  true,
+                              "productVersion":  "17.0.1000.7",
+                              "productLevel":  "RTM",
+                              "edition":  "Standard Developer Edition (64-bit)",
+                              "isIntegratedSecurityOnly":  1,
+                              "originalLogin":  "Ayhm\\RetailFlow_M04_Audit",
+                              "systemUser":  "AYHM\\RetailFlow_M04_Audit",
+                              "currentUser":  "AYHM\\RetailFlow_M04_Audit",
+                              "databaseName":  "RetailFlowProduct",
+                              "databaseId":  12,
+                              "databaseStatus":  "ONLINE",
+                              "encryption":  "Encrypt=True",
+                              "trustServerCertificate":  false,
+                              "endpoint":  "tcp:AYHM,1433"
+                          },
+    "fatalErrorMessage":  null,
+    "failedMandatoryQueryIds":  [
+
+                                ],
+    "connectionClosedVerified":  true,
+    "cleanupErrors":  [
+
+                      ],
+    "resourceDisposalVerified":  true,
+    "credentialsCaptured":  false,
+    "businessRowContentsCaptured":  false,
+    "onlyAuthorizedUserTableRead":  "dbo.__EFMigrationsHistory",
+    "excludedCategories":  [
+                               "sys.dm_db_index_physical_stats",
+                               "sys.dm_db_partition_stats",
+                               "sys.dm_database_encryption_keys",
+                               "TDE certificates and private keys",
+                               "msdb backup history",
+                               "DBCC CHECKDB",
+                               "backup restore",
+                               "filesystem/disk capacity inspection"
+                           ],
+    "queries":  [
+                    {
+                        "queryId":  "Q00",
+                        "purpose":  "Target and authentication identity guard",
+                        "mandatory":  true,
+                        "querySha256":  "1c5e94fbae5dfeb1d56d4d87a010942e1f2425ddfdd95f54ea7425721f8d356c",
+                        "startUtc":  "2026-12-23T15:09:04.0334394Z",
+                        "endUtc":  "2026-12-23T15:09:04.0705092Z",
+                        "durationMs":  35,
+                        "rowCount":  1,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q01",
+                        "purpose":  "Database configuration and state",
+                        "mandatory":  true,
+                        "querySha256":  "fa6aa58f706eb42874053fc16dbfed86d64028b87efadb325e45eb1ab9bedd1c",
+                        "startUtc":  "2026-12-23T15:09:04.1121229Z",
+                        "endUtc":  "2026-12-23T15:09:04.1833815Z",
+                        "durationMs":  70,
+                        "rowCount":  1,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q02",
+                        "purpose":  "Physical database file metadata",
+                        "mandatory":  true,
+                        "querySha256":  "b0135132df0b3ce170f7d3fed5aeefa01613fc596a306c65b7805ee92f0c1dea",
+                        "startUtc":  "2026-12-23T15:09:04.1976885Z",
+                        "endUtc":  "2026-12-23T15:09:04.2330340Z",
+                        "durationMs":  35,
+                        "rowCount":  2,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q03A",
+                        "purpose":  "Complete visible schema inventory including empty schemas",
+                        "mandatory":  true,
+                        "querySha256":  "863ad2429b9311fd9652e228df2f289959e4c07c192abfc60660d6f04841574d",
+                        "startUtc":  "2026-12-23T15:09:04.2371577Z",
+                        "endUtc":  "2026-12-23T15:09:04.3586122Z",
+                        "durationMs":  121,
+                        "rowCount":  13,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q03",
+                        "purpose":  "Visible user objects inventory (metadata only)",
+                        "mandatory":  true,
+                        "querySha256":  "57a00c9a837fababafe8a3e10fade4702c740283e85b5297b126e993322f1700",
+                        "startUtc":  "2026-12-23T15:09:04.3613156Z",
+                        "endUtc":  "2026-12-23T15:09:04.5559462Z",
+                        "durationMs":  194,
+                        "rowCount":  291,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q04",
+                        "purpose":  "Columns and data type metadata",
+                        "mandatory":  true,
+                        "querySha256":  "6fafc6c7b0ec329aee81f9721169069c12cbbef5b4a6880d0ad7961496eea947",
+                        "startUtc":  "2026-12-23T15:09:04.5615362Z",
+                        "endUtc":  "2026-12-23T15:09:04.8982948Z",
+                        "durationMs":  337,
+                        "rowCount":  501,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q05",
+                        "purpose":  "Primary key, unique, check, and default constraints",
+                        "mandatory":  true,
+                        "querySha256":  "e20bdbe02314c2d398e1038382202ecca08d6da2e776be271eba3fb71c58dacf",
+                        "startUtc":  "2026-12-23T15:09:04.9049827Z",
+                        "endUtc":  "2026-12-23T15:09:05.1552176Z",
+                        "durationMs":  250,
+                        "rowCount":  154,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q06",
+                        "purpose":  "Foreign key relationships and trust state",
+                        "mandatory":  true,
+                        "querySha256":  "d87b7cccc7c08dce424dc4332b68d3e53c93cc6ce8847f59bdf6f3d0e3d21afd",
+                        "startUtc":  "2026-12-23T15:09:05.1598433Z",
+                        "endUtc":  "2026-12-23T15:09:05.3708769Z",
+                        "durationMs":  211,
+                        "rowCount":  133,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q07",
+                        "purpose":  "Index definitions (no fragmentation DMVs)",
+                        "mandatory":  true,
+                        "querySha256":  "306b801c887dbeba86f8dd19e939b9d2496f5a25d02d341eddcbc5b76b9046a8",
+                        "startUtc":  "2026-12-23T15:09:05.3747942Z",
+                        "endUtc":  "2026-12-23T15:09:05.7180752Z",
+                        "durationMs":  343,
+                        "rowCount":  391,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q08",
+                        "purpose":  "EF Core migration history (authorized table)",
+                        "mandatory":  true,
+                        "querySha256":  "ae81d08d07acb2de7a87cee79833760adee2aaae7155b7a35d5be4b937bf6256",
+                        "startUtc":  "2026-12-23T15:09:05.7243148Z",
+                        "endUtc":  "2026-12-23T15:09:05.7310075Z",
+                        "durationMs":  6,
+                        "rowCount":  49,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q10",
+                        "purpose":  "Identity and Data Protection table metadata (no row contents)",
+                        "mandatory":  true,
+                        "querySha256":  "f160ee6ad6c64d015a75e8eac48526a6ab594d5041719ee11f361f185e1cf1cc",
+                        "startUtc":  "2026-12-23T15:09:05.7673360Z",
+                        "endUtc":  "2026-12-23T15:09:05.8579351Z",
+                        "durationMs":  90,
+                        "rowCount":  82,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q11",
+                        "purpose":  "Visible database principals",
+                        "mandatory":  true,
+                        "querySha256":  "e03f0f76ff4896297e26fe96f67ade53d3729b7b17bb8dad1480c73daac764f1",
+                        "startUtc":  "2026-12-23T15:09:05.8608502Z",
+                        "endUtc":  "2026-12-23T15:09:05.8784639Z",
+                        "durationMs":  17,
+                        "rowCount":  15,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q12",
+                        "purpose":  "Visible database role memberships",
+                        "mandatory":  true,
+                        "querySha256":  "212dace637a33345489f9a4dfd0da6c597149b9cbb472d3e6a6550e68a62d63e",
+                        "startUtc":  "2026-12-23T15:09:05.8810999Z",
+                        "endUtc":  "2026-12-23T15:09:05.9062940Z",
+                        "durationMs":  25,
+                        "rowCount":  1,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q13",
+                        "purpose":  "Explicit database, object, schema, and column-level permissions",
+                        "mandatory":  true,
+                        "querySha256":  "8d255dac24956bd3ec9a712b641236d58551b62b0fffe2da55839fadfd2e3827",
+                        "startUtc":  "2026-12-23T15:09:05.9083916Z",
+                        "endUtc":  "2026-12-23T15:09:06.0928161Z",
+                        "durationMs":  184,
+                        "rowCount":  252,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q14",
+                        "purpose":  "Effective permissions on DB, roles, visible user tables, and visible user views",
+                        "mandatory":  true,
+                        "querySha256":  "6e379183242fa647ae5b812a302557f6d95fa912e94c9dc514099462177a7edd",
+                        "startUtc":  "2026-12-23T15:09:06.0976977Z",
+                        "endUtc":  "2026-12-23T15:09:06.1860355Z",
+                        "durationMs":  88,
+                        "rowCount":  228,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    },
+                    {
+                        "queryId":  "Q15",
+                        "purpose":  "Approximate row counts from sys.partitions (index_id IN (0,1))",
+                        "mandatory":  true,
+                        "querySha256":  "4585d5ef0dd36bfdf0c56f60e5c27efaa134c13a02849d9cfaf445c830c7f281",
+                        "startUtc":  "2026-12-23T15:09:06.1912099Z",
+                        "endUtc":  "2026-12-23T15:09:06.2703564Z",
+                        "durationMs":  79,
+                        "rowCount":  50,
+                        "isEmptyResult":  false,
+                        "status":  "PASS",
+                        "errorMessage":  null
+                    }
+                ],
+    "artifacts":  [
+                      {
+                          "fileName":  "00-Target-Identity.json",
+                          "sizeBytes":  767,
+                          "sha256":  "633ffb4553e2a36ec8f40937f406b108d8cf5ee5ca5bff31c40c4f6ad54e6dc5"
+                      },
+                      {
+                          "fileName":  "01-Database-Configuration.csv",
+                          "sizeBytes":  507,
+                          "sha256":  "080d52c621678d3baa8db6d2104c58e72119916e4cac346b0bb96c75e704c7dc"
+                      },
+                      {
+                          "fileName":  "02-Database-Files.csv",
+                          "sizeBytes":  596,
+                          "sha256":  "9af8e521113106d96ddcdbfe49b880b65b3bf2e488398d3e9b5f6a26bda600f8"
+                      },
+                      {
+                          "fileName":  "03A-Schemas.csv",
+                          "sizeBytes":  987,
+                          "sha256":  "2b87c06c6e7a890f5e6a01eec2f9782b5aeb33ef29a9da4b317de172ee92aa02"
+                      },
+                      {
+                          "fileName":  "03-Schemas-and-Objects.csv",
+                          "sizeBytes":  44810,
+                          "sha256":  "567d383427f1adea511d15f58dd54d2ea2a06f9587eb2aa66793d84ea556a84d"
+                      },
+                      {
+                          "fileName":  "04-Columns.csv",
+                          "sizeBytes":  60590,
+                          "sha256":  "4b73ba28d7325f070145d031cda21df3b9553172752b01cda4d47cadfd127655"
+                      },
+                      {
+                          "fileName":  "05-Constraints.csv",
+                          "sizeBytes":  22401,
+                          "sha256":  "79293303a8e697f409bd800df63f8326862bcd59f37a0a428b594278be9f3da2"
+                      },
+                      {
+                          "fileName":  "06-Foreign-Keys.csv",
+                          "sizeBytes":  21426,
+                          "sha256":  "0ede5a743fbbb9d3d0e3ac34b6d91c6db89b75b1bd83870e9df8440d12d31169"
+                      },
+                      {
+                          "fileName":  "07-Indexes.csv",
+                          "sizeBytes":  74209,
+                          "sha256":  "c8ba87eea8c4c50ec29395b993d71408c082b1312b75e127669da768bf8e03a6"
+                      },
+                      {
+                          "fileName":  "08-Migration-History.csv",
+                          "sizeBytes":  2919,
+                          "sha256":  "dfe70ae814f0c11ba4fb4cbef316de538dd9fccfcc48163403a97fdd7367a3b2"
+                      },
+                      {
+                          "fileName":  "09-Migration-Reconciliation.csv",
+                          "sizeBytes":  4442,
+                          "sha256":  "24b7c48f5ee20b53648ced1d6a65d72a2d118043edce74ab59da3d64d1c8d8da"
+                      },
+                      {
+                          "fileName":  "10-Identity-DataProtection-Metadata.csv",
+                          "sizeBytes":  7810,
+                          "sha256":  "b5f1c7c7a4e2f2c984131bcfd3a2a2e90c997bbe930a1573886be9aef8f88891"
+                      },
+                      {
+                          "fileName":  "11-Database-Principals.csv",
+                          "sizeBytes":  1471,
+                          "sha256":  "b743a3c7836f45c2845f01781e7331822cde4226712905a5191e7243a91c3dee"
+                      },
+                      {
+                          "fileName":  "12-Database-Role-Membership.csv",
+                          "sizeBytes":  78,
+                          "sha256":  "0c70596c60f85aa2e31940c915f5a4c108359a62143e884de5c71bc3d686c262"
+                      },
+                      {
+                          "fileName":  "13-Explicit-Permissions.csv",
+                          "sizeBytes":  25812,
+                          "sha256":  "c03043c70b049d70430beb5543f57d72b0283303665027b7e4096447b6b058aa"
+                      },
+                      {
+                          "fileName":  "14-Effective-Object-Permissions.csv",
+                          "sizeBytes":  10509,
+                          "sha256":  "7949a337067ddb96807a65c431eb19a69689fdcac65f80969f372fd073e8e5ba"
+                      },
+                      {
+                          "fileName":  "15-Approximate-Table-Row-Counts.csv",
+                          "sizeBytes":  3515,
+                          "sha256":  "be492d788298c10e63d987b6e303c29228affc9a6bdc5ff856ccad3563a9af14"
+                      }
+                  ]
+}

@@ -1,0 +1,32 @@
+﻿{
+    "phase":  "M0.5-A2-Final-Backup-Destination-Assurance",
+    "capturedUtc":  "2026-12-23T17:04:20.5769116Z",
+    "baselineCommit":  "8e35cba9d2be24ef97ddbb305eca1354f64a02ee",
+    "proposedVolume":  "C:",
+    "sameVolumeAsDbFiles":  true,
+    "cFreeGb":  283.35,
+    "aclWritePermission":  "NOT_VERIFIED",
+    "proposedAbsenceVerified":  "NOT_VERIFIED",
+    "destinationClassification":  "NOT_VERIFIED (ACCEPTABLE_LOCAL_ONLY for capacity)",
+    "actualRecoveryModel":  "FULL",
+    "finalLogBackupExecuted":  false,
+    "backupAuthorizationSigned":  false,
+    "recoveryModelChangeAuthorizationSigned":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Backup-Destination-Assurance.md",
+                          "sizeBytes":  2535,
+                          "sha256":  "eda20374fe6a920486f794cb387f64e092a859430275b20329875f10a33f2b81"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Volume-Assessment.json",
+                          "sizeBytes":  1181,
+                          "sha256":  "c4459bb53d3c2c08d2232e66ebcf292005c550f57de3f0f6b1575e04017f9082"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Final-Backup-Command-Final-DRAFT.md",
+                          "sizeBytes":  915,
+                          "sha256":  "81acd00b36c9185a8a428992d755fcb3f6172181d2f8a2901462c25836d93a67"
+                      }
+                  ]
+}

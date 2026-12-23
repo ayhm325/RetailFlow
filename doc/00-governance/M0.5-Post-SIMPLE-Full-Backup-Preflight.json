@@ -1,0 +1,13 @@
+﻿{
+    "capturedUtc":  "2026-12-23T17:35:28.3595605Z",
+    "baselineCommit":  "584ffc3c4a1a4eaa8bef5042e403c0625238f36b",
+    "targetDatabase":  "RetailFlowProduct",
+    "databaseId":  12,
+    "stateDesc":  "ONLINE",
+    "recoveryModel":  "SIMPLE",
+    "cDriveFreeGb":  282.86,
+    "proposedPath":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup\\RetailFlowProduct_post_simple_baseline_20261223T173528Z_4409cc7e.bak",
+    "pathExists":  false,
+    "backupCommandExecuted":  false,
+    "backupAuthorizationSigned":  false
+}

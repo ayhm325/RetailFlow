@@ -1,0 +1,20 @@
+﻿{
+    "capturedUtc":  "2026-12-23T15:30:21.6641715Z",
+    "windowsProcessIdentity":  "Ayhm\\RetailFlow_M04_Audit",
+    "machineName":  "Ayhm",
+    "serverName":  "Ayhm",
+    "instanceName":  null,
+    "isDefaultInstance":  true,
+    "productVersion":  "17.0.1000.7",
+    "productLevel":  "RTM",
+    "edition":  "Standard Developer Edition (64-bit)",
+    "isIntegratedSecurityOnly":  1,
+    "originalLogin":  "Ayhm\\RetailFlow_M04_Audit",
+    "databaseName":  "RetailFlowProduct",
+    "databaseId":  12,
+    "databaseStatus":  "ONLINE",
+    "isEncryptedFlag":  false,
+    "encryption":  "Encrypt=True",
+    "trustServerCertificate":  false,
+    "endpoint":  "tcp:AYHM,1433"
+}

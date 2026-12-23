@@ -1,0 +1,8 @@
+"Operation","Target","SqlIdentity","Instance","SqlResult","SqlError","WrapperExitCode","EvidenceArtifact","Notes"
+"RESTORE VERIFYONLY WITH FILE = 1","BackupA","MicrosoftAccount\ayhm325@outlook.com","Ayhm","VERIFYONLY_PASS (43 ms)","NONE","1 (post-SQL ToArray serialization bug)","M0.5-Phase-2-Backup-Media-Verification-Report.md","SQL succeeded before JSON wrapper threw String.ToArray()"
+"RESTORE VERIFYONLY WITH FILE = 1, CHECKSUM","BackupB","MicrosoftAccount\ayhm325@outlook.com","Ayhm","VERIFYONLY_PASS (40 ms)","NONE","1 (post-SQL ToArray serialization bug)","M0.5-Phase-2-Backup-Media-Verification-Report.md","SQL succeeded before JSON wrapper threw String.ToArray()"
+"RESTORE HEADERONLY","BackupA","MicrosoftAccount\ayhm325@outlook.com","Ayhm","PASS (1 row)","NONE","0","M0.5-Phase-2-Backup-Header-and-File-Inventory.json","Clean follow-up run"
+"RESTORE FILELISTONLY","BackupA","MicrosoftAccount\ayhm325@outlook.com","Ayhm","PASS (2 rows)","NONE","0","M0.5-Phase-2-Backup-Header-and-File-Inventory.json","Clean follow-up run"
+"RESTORE HEADERONLY","BackupB","MicrosoftAccount\ayhm325@outlook.com","Ayhm","PASS (1 row)","NONE","0","M0.5-Phase-2-Backup-Header-and-File-Inventory.json","Clean follow-up run"
+"RESTORE FILELISTONLY","BackupB","MicrosoftAccount\ayhm325@outlook.com","Ayhm","PASS (2 rows)","NONE","0","M0.5-Phase-2-Backup-Header-and-File-Inventory.json","Clean follow-up run"
+"SELECT sys.database_recovery_status","RetailFlowProduct","MicrosoftAccount\ayhm325@outlook.com","Ayhm","PASS (1 row)","NONE","0","M0.5-Backup-Lineage-Comparison.json","Reconciliation run"

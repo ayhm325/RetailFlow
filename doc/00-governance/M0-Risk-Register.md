@@ -1,8 +1,8 @@
 # M0 — Risk Register (M0.3 Remediated)
 
-**Verified `main` SHA:** `a69aabd3a4354bbf321109aea13b1d9a2b0bc152`  
-**Feature Branch:** `feature/m0-2-3-final-restore-hardening`  
-**Verified Unit/Static Count:** **`48/48 PASS`** | **Overall M0 Gate:** **HOLD**
+**Verified Review Baseline:** `7bd190995f389da559494eef3b29229a21afebdb`  
+**Remediation Branch:** `fix/m0-3-final-acceptance-integrity-closure`  
+**Verified Unit/Static Count:** **`121/121 PASS`** | **Overall M0 Gate:** **HOLD**
 
 | ID | Risk | Severity | Status | Evidence / Action | Blocking M1? |
 |---|---|---|---|---|---|
@@ -14,8 +14,21 @@
 | `F-06` | Late TLS validation in harness | High | **Closed in Code (`48/48` PASS)** | Shared `Test-SqlConnectionPreflight` before connect; no bypass for `DisposableIntegration` | No |
 | `F-07` | Unbound Docker container name | High | **Closed in Code (`48/48` PASS; live BLOCKED)** | `Test-DockerContainerIdentity` binds immutable 64-hex ID & `MachineName` | **Yes** *(until M0.3 live)* |
 | `F-08` | Incomplete resource collision preflight | High | **Closed in Code** | All 6 planned DB names collision-checked before DDL | No |
-| `F-09` | Unused `EvidenceOutputPath` | Medium | **Closed in Code** | Atomic temp->validate->rename JSON evidence (`SQL_INTEGRATION`) | No |
+| `F-09` | Unused `EvidenceOutputPath` | Medium | **Closed in Code (`89/89` PASS)** | Append-only `events.jsonl` + non-overwriting atomic publish (`SQL_INTEGRATION`) | No |
+| `F-10`–`F-18` | M0.3 integration harness reliability, ownership reconciliation, DB/file manifests, volume capacity aggregation, Docker digest authenticity, evidence non-overwrite, mandatory encryption gate | Critical / High | **Fixed in Code (`89/89` PASS; live SQL `BLOCKED`)** | See [M0.3-Final-Independent-Verification-Report.md](./M0.3-Final-Independent-Verification-Report.md) | **Yes** *(until M0.3 live)* |
 | `M0-OP1` | No real operational restore drill (`M0.5`) | Critical | **Open — `NOT EXECUTED`** | `RECOVERABILITY NOT PROVEN` | **Yes** |
 | `M0-OP2` | No live physical DB audit (`M0.4`) | Critical | **Open — `NOT EXECUTED`** | Pending authorized read-only access | **Yes** |
 | `M0-OP3` | RPO / RTO **NOT DEFINED** (`M0.6`) | High | **Open — `NOT DEFINED`** | Owner approval required | **Yes** |
 | `M0-OP4` | `ADR-018` / Target ERD `Proposed` (`M0.6`) | High | **Open** | Owner approval required | **Yes** |
+
+---
+
+## Dated Status Addendum (`2026-12-23` — M0.6 Preparation)
+
+> Historical rows above are preserved unchanged from the `7bd1909` baseline. Current operational state is tracked in `Engineering-Continuity-Checkpoint.md` and the M0.5/M0.6 records.
+
+- **`M0-OP1` (M0.5):** Local technical restore drill **`PASS`** (`e148053`, `41ad896`, `851d5ae`); `PRODUCTION_READINESS` remains **`BLOCKED`** (see [M0.5-Remaining-Production-Gaps.md](./M0.5-Remaining-Production-Gaps.md)).
+- **`M0-OP2` (M0.4):** Phase A + Supplemental Security Review **`COMPLETED`** (`ddce80f`, `e96e087`).
+- **`M0-OP3` (M0.6 — RPO/RTO):** **`OPEN — NOT DEFINED`**. Draft tiered recommendations prepared in [M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md](./M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md); owner-approved fields intentionally blank. **Still blocking M1.**
+- **`M0-OP4` (M0.6 — `ADR-018`):** **`OPEN — PENDING_OWNER_DECISION`**. Independent architecture research completed `2026-12-23` (code baseline `5be445d`: duplicate-email `AspNetUsers`, single `store_id` claim, `CK_MerchantInvitations_Role = 2`, `0` `HasQueryFilter` usages); recommends **`Option E` (Phased Hybrid: `MerchantAccount → Store` + Store-owned catalog initially)**. See [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md). `ADR-018` remains `Proposed`. **Still blocking M1.**
+- **Unsigned Decision Record:** [M0.6-Owner-Governance-Decision-Record.md](./M0.6-Owner-Governance-Decision-Record.md) & [M0.6-Governance-Decision-Matrix.csv](./M0.6-Governance-Decision-Matrix.csv).

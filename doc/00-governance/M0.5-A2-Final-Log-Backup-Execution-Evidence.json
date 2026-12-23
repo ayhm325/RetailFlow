@@ -1,0 +1,68 @@
+﻿{
+    "approvalSource":  "OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION",
+    "approvalDate":  "2026-12-23",
+    "backupCommandExecuted":  true,
+    "backupStatus":  "EXECUTED_SUCCESS",
+    "executionStartUtc":  "2026-12-23T17:18:09.2800092Z",
+    "executionEndUtc":  "2026-12-23T17:18:09.6967310Z",
+    "durationMs":  412,
+    "pagesProcessed":  19609,
+    "osFileEvidence":  {
+                           "path":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup\\RetailFlowProduct_pre_simple_transition_20261223T171108Z_6d0b9221.trn",
+                           "exists":  true,
+                           "sizeBytes":  160829440,
+                           "lastWriteUtc":  "2026-12-23T17:18:09.6262422Z",
+                           "sha256":  "4706A2BEF65B20DC131A32681888B12DE5B06CE29CC1CFCDF218D24F0168961D",
+                           "error":  null
+                       },
+    "msdbRecord":  {
+                       "backup_set_id":  27,
+                       "type":  "L",
+                       "backup_start_date":  "2026-12-23T20:18:09.0000000",
+                       "backup_finish_date":  "2026-12-23T20:18:09.0000000",
+                       "backup_size":  160797696,
+                       "first_lsn":  115000001619200001,
+                       "last_lsn":  121000005151200001,
+                       "checkpoint_lsn":  121000005134400001,
+                       "database_backup_lsn":  115000001619200001,
+                       "database_guid":  "6acdce82-7f4c-4d01-a779-eb576697c35e",
+                       "last_recovery_fork_guid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                       "has_backup_checksums":  true,
+                       "is_copy_only":  false,
+                       "position":  1,
+                       "physical_device_name":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup\\RetailFlowProduct_pre_simple_transition_20261223T171108Z_6d0b9221.trn"
+                   },
+    "headerOnly":  {
+                       "Position":  1,
+                       "BackupType":  2,
+                       "DatabaseName":  "RetailFlowProduct",
+                       "BackupStartDate":  "2026-12-23T20:18:09.0000000",
+                       "BackupFinishDate":  "2026-12-23T20:18:09.0000000",
+                       "BackupSize":  160797696,
+                       "FirstLSN":  115000001619200001,
+                       "LastLSN":  121000005151200001,
+                       "CheckpointLSN":  121000005134400001,
+                       "DatabaseBackupLSN":  115000001619200001,
+                       "BindingID":  "6acdce82-7f4c-4d01-a779-eb576697c35e",
+                       "FamilyGUID":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                       "RecoveryForkID":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                       "HasBackupChecksums":  true,
+                       "IsDamaged":  false,
+                       "EncryptorType":  null
+                   },
+    "verifyOnly":  {
+                       "status":  "VERIFYONLY_PASS",
+                       "position":  1,
+                       "message":  "The backup set on file 1 is valid.",
+                       "error":  null
+                   },
+    "postBackupDatabaseState":  {
+                                    "recovery_model_desc":  "FULL",
+                                    "state_desc":  "ONLINE",
+                                    "log_reuse_wait_desc":  "NOTHING",
+                                    "log_backup_time":  "2026-12-23T20:18:09.3800000",
+                                    "log_backup_lsn":  "00000079:0000C938:0001",
+                                    "log_since_last_log_backup_mb":  0.070312
+                                },
+    "alterDatabaseExecuted":  false
+}

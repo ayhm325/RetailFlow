@@ -1,0 +1,28 @@
+﻿{
+    "phase":  "M0.5-Final-Technical-Evidence-Addendum",
+    "capturedUtc":  "2026-12-23T16:23:14.3420639Z",
+    "baselineCommit":  "7ccaae904f4cc9ace68aaa93cc9341ec4470e4b3",
+    "logBackupTime":  "2026-12-20T17:45:40.8600000",
+    "logSinceLastLogBackupMb":  153.214843,
+    "primaryRestoreCandidate":  "BackupB (backup_set_id=26, FamilyGUID=70967d1c-fdd5-44e3-b1a8-96e56a8b8971)",
+    "impersonationDetected":  false,
+    "isSysadmin":  1,
+    "backupRestoreDbccExecuted":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Final-Technical-Evidence-Addendum.md",
+                          "sizeBytes":  2246,
+                          "sha256":  "84836a0c783c3808af97ebaa4525f87e3d36374514c5a250426bfbd413bcbf55"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Log-Backup-State-Evidence.json",
+                          "sizeBytes":  763,
+                          "sha256":  "1c9bc8d8da0b8d1ca79e0460d3694c602c3e3db1d2f9648f2f1b34d1b5051838"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-SQL-Execution-Identity-Reconciliation.md",
+                          "sizeBytes":  1351,
+                          "sha256":  "0533fc9d3aac5abf621ce7225f6f0b5c88f53bb7fa7ff4bc96ab7b55eee9c522"
+                      }
+                  ]
+}
