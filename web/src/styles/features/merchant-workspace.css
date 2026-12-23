@@ -163,6 +163,8 @@ body:has(.rf-app-shell--merchant) {
 
 .rf-app-header--merchant .rf-merchant-topbar__nav {
   display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.25rem;
   border-radius: 9999px;
@@ -180,6 +182,7 @@ body:has(.rf-app-shell--merchant) {
 .rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:any-link,
 .rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:visited {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.45rem;
   min-height: 0;
@@ -189,6 +192,7 @@ body:has(.rf-app-shell--merchant) {
   font-size: 0.78rem;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
   color: #d3ddd6 !important;
   background: transparent;
   border: 1px solid transparent;
@@ -229,13 +233,19 @@ body:has(.rf-app-shell--merchant) {
 }
 
 .rf-app-header--merchant .rf-merchant-topbar__user {
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 0.5rem;
   padding: 0.35rem 0.75rem;
   font-size: 0.76rem;
   font-weight: 500;
   color: #e4ede6;
+}
+
+@media (min-width: 1024px) {
+  .rf-app-header--merchant .rf-merchant-topbar__user {
+    display: inline-flex;
+  }
 }
 
 .rf-app-header--merchant .rf-language-toggle.rf-language-toggle--merchant {
@@ -782,6 +792,20 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][d
 }
 
 @media (max-width: 767px) {
+  .rf-app-header--merchant .rf-merchant-topbar__actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link,
+  .rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:any-link,
+  .rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:visited {
+    padding: 0 0.65rem;
+    font-size: 0.74rem;
+  }
+
   .rf-merchant-shell {
     width: min(100% - 1rem, 96rem);
     padding-block: 0.75rem 2.25rem;

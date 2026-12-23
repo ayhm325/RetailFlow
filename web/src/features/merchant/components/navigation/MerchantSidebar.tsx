@@ -224,7 +224,7 @@ export function MerchantSidebar({
       className={`rf-sidebar ${floating && !isMobileDrawer ? 'rf-sidebar--floating' : ''} ${collapsed ? 'is-collapsed' : ''}`}
     >
       <header className="rf-sidebar-header">
-        <span className="rf-sidebar-brand">
+        <span className="rf-sidebar-brand" dir="auto">
           <bdi dir="auto">{brandName}</bdi>
         </span>
         {isMobileDrawer ? (

@@ -38,7 +38,7 @@ export function MerchantOrdersSection({
   onNavigate: (to: string) => void;
 }) {
   const { isAr, locale } = useAppPreferences();
-  const isCompactViewport = useCompactViewport();
+  const isCompactViewport = useCompactViewport(1023);
 
   const syncSelectedRef = useRef<(items: OrderDto[]) => void>(() => {});
   const setDetailsOrderRef = useRef<(updater: (prev: OrderDto | null) => OrderDto | null) => void>(
