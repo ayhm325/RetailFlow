@@ -297,8 +297,17 @@ try {
     Assert-True $boolBugThrown "Rejects string 'false' for JSON Boolean property (F-16)"
 
     $badJFile = Join-Path $tmpTestDir "bad-events.jsonl"
-    [void](Write-JournalEvent -JournalPath $badJFile -RunId $runId -SequenceNumber 1 -ScenarioId "DB" -ResourceType "Database" -ResourceId "RF_Db" -PreviousState "Created" -NewState "Cleaned" -Operation "DROP" -Result "ILLEGAL")
+    [void](Write-JournalEvent -JournalPath $badJFile -RunId $runId -SequenceNumber 1 -ScenarioId "DB" -ResourceType "Database" -ResourceId "RF_Db" -PreviousState "Planned" -NewState "CreationStarted" -Operation "CREATE" -Result "OK")
+    [void](Write-JournalEvent -JournalPath $badJFile -RunId $runId -SequenceNumber 2 -ScenarioId "DB" -ResourceType "Database" -ResourceId "RF_Db" -PreviousState "Created" -NewState "Cleaned" -Operation "DROP" -Result "ILLEGAL")
     Assert-True (-not (Test-JournalIntegrity -JournalPath $badJFile -ExpectedRunId $runId).Ok) "Journal validator rejects illegal Created -> Cleaned transition (F-16)"
+
+    $badInitJFile = Join-Path $tmpTestDir "bad-init-events.jsonl"
+    [void](Write-JournalEvent -JournalPath $badInitJFile -RunId $runId -SequenceNumber 1 -ScenarioId "DB" -ResourceType "Database" -ResourceId "RF_Db" -PreviousState "Cleaned" -NewState "Cleaned" -Operation "OP" -Result "ILLEGAL")
+    Assert-True (-not (Test-JournalIntegrity -JournalPath $badInitJFile -ExpectedRunId $runId).Ok) "Journal validator rejects invalid initial state Cleaned (F-16)"
+
+    $travJFile = Join-Path $tmpTestDir "trav-events.jsonl"
+    [void](Write-JournalEvent -JournalPath $travJFile -RunId $runId -SequenceNumber 1 -ScenarioId "PRE" -ResourceType "System" -ResourceId "host" -PreviousState "NOT_RUN" -NewState "PASS" -Operation "OP" -Result "OK" -EvidenceRef "../outside.json")
+    Assert-True (-not (Test-JournalIntegrity -JournalPath $travJFile -ExpectedRunId $runId -ExpectedEvidenceRoot $tmpTestDir -ValidateEvidenceFiles).Ok) "Journal validator rejects evidence path traversal (F-16)"
 
     $unkTypeJFile = Join-Path $tmpTestDir "unk-type-events.jsonl"
     [void](Write-JournalEvent -JournalPath $unkTypeJFile -RunId $runId -SequenceNumber 1 -ScenarioId "DB" -ResourceType "RogueType" -ResourceId "X" -PreviousState "A" -NewState "B" -Operation "OP" -Result "OK")
@@ -343,6 +352,31 @@ try {
 
     $separateIdEntry = New-DatabaseResourceEntry -RunId $runId -DatabaseName "RF_Full" -ResourceRole "FullRestore" -ExpectedPrefix "RF_" -RepositorySha $sha40 -TargetServerIdentity "sql-iso-01"
     Assert-True ($separateIdEntry.resourceId -eq "${runId}:FullRestore:RF_Full" -and [string]::IsNullOrWhiteSpace($separateIdEntry.databaseGuid)) "DB ResourceId is separate immutable run identity distinct from SQL databaseGuid (F-19)"
+
+    # F-16: Candidate Manifest expected file resource ID set equality check
+    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedFileResourceIds @("full.bak", "missing.bak")).Ok) "Candidate Manifest rejects file resource ID set mismatch (F-16)"
+
+    # F-19: Test-DbccExecutionResult positive & negative matrix
+    $idA = @{ DatabaseId = 10; DatabaseGuid = "11111111-1111-1111-1111-111111111111"; FamilyGuid = "99999999-9999-9999-9999-999999999999"; DatabaseName = "RF_Full" }
+    $idB = @{ DatabaseId = 10; DatabaseGuid = "22222222-2222-2222-2222-222222222222"; FamilyGuid = "99999999-9999-9999-9999-999999999999"; DatabaseName = "RF_Full" }
+    $goodDbccRec = @{
+        ProcessExitCode = 0; SqlCommandSucceeded = $true; SqlExceptionOccurred = $false
+        ResourceId = $separateIdEntry.resourceId; DatabaseName = "RF_Full"; TargetServerIdentity = "sql-iso-01"
+        Summary = @{ AllocationErrors = 0; ConsistencyErrors = 0; DatabaseName = "RF_Full" }
+        PreDbccIdentity = $idA; PostDbccIdentity = $idA
+        EvidenceVerified = $true; EvidenceSha256 = ("a" * 64)
+    }
+    Assert-True ((Test-DbccExecutionResult -Result $goodDbccRec -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Ok) "Test-DbccExecutionResult accepts verified clean DBCC (F-19)"
+    $badAlloc = $goodDbccRec.Clone(); $badAlloc.Summary = @{ AllocationErrors = 1; ConsistencyErrors = 0; DatabaseName = "RF_Full" }
+    Assert-True ((Test-DbccExecutionResult -Result $badAlloc -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Code -eq "DBCC_ALLOCATION_ERRORS") "Test-DbccExecutionResult rejects non-zero allocation errors (F-19)"
+    $badCons = $goodDbccRec.Clone(); $badCons.Summary = @{ AllocationErrors = 0; ConsistencyErrors = 2; DatabaseName = "RF_Full" }
+    Assert-True ((Test-DbccExecutionResult -Result $badCons -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Code -eq "DBCC_CONSISTENCY_ERRORS") "Test-DbccExecutionResult rejects non-zero consistency errors (F-19)"
+    $badIdChg = $goodDbccRec.Clone(); $badIdChg.PostDbccIdentity = $idB
+    Assert-True ((Test-DbccExecutionResult -Result $badIdChg -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Code -eq "DBCC_DATABASE_IDENTITY_CHANGED") "Test-DbccExecutionResult rejects Pre/Post DatabaseGuid change (F-19)"
+    $badEv = $goodDbccRec.Clone(); $badEv.EvidenceSha256 = ""
+    Assert-True ((Test-DbccExecutionResult -Result $badEv -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Code -eq "DBCC_EVIDENCE_INVALID") "Test-DbccExecutionResult rejects missing evidence SHA-256 (F-19)"
+    $badExit = $goodDbccRec.Clone(); $badExit.ProcessExitCode = 17
+    Assert-True ((Test-DbccExecutionResult -Result $badExit -ExpectedResourceId $separateIdEntry.resourceId -ExpectedDatabaseName "RF_Full" -ExpectedTargetServerIdentity "sql-iso-01").Code -eq "DBCC_PROCESS_FAILED") "Test-DbccExecutionResult rejects non-zero process exit (F-19)"
 
     # F-19: Exact DBCC database identity set equality tests (with DatabaseId, DatabaseGuid, FamilyGuid!)
     $g1 = "11111111-1111-1111-1111-111111111111"

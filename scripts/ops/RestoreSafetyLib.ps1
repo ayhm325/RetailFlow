@@ -289,6 +289,66 @@ function Test-AsymmetricKeyEkmCatalogMetadata {
     return @{ Ok = $true; Code = "EKM_ASYMMETRIC_KEY_VERIFIED"; ProviderName = [string]$row.ProviderName; ProviderGuid = [string]$row.ProviderGuid; Reason = "EKM asymmetric key verified from SQL Server catalog views (NOTE: live SQL EKM execution remains NOT_IMPLEMENTED / BLOCKED)." }
 }
 
+function Test-DbccExecutionResult {
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Result,
+        [Parameter(Mandatory = $true)][string]$ExpectedResourceId,
+        [Parameter(Mandatory = $true)][string]$ExpectedDatabaseName,
+        [Parameter(Mandatory = $true)][string]$ExpectedTargetServerIdentity
+    )
+    if ($null -eq $Result.ProcessExitCode -or [int]$Result.ProcessExitCode -ne 0) {
+        return @{ Ok = $false; Code = "DBCC_PROCESS_FAILED"; Reason = "Child process exit code is non-zero or missing." }
+    }
+    if ($Result.SqlCommandSucceeded -ne $true) {
+        return @{ Ok = $false; Code = "DBCC_SQL_EXECUTION_FAILED"; Reason = "SQL DBCC command did not succeed." }
+    }
+    if ($Result.SqlExceptionOccurred -eq $true) {
+        return @{ Ok = $false; Code = "DBCC_SQL_EXCEPTION"; Reason = "SQL exception occurred during DBCC execution." }
+    }
+    if ([string]$Result.ResourceId -cne $ExpectedResourceId) {
+        return @{ Ok = $false; Code = "DBCC_RESOURCE_ID_MISMATCH"; Reason = "DBCC ResourceId mismatch." }
+    }
+    if ([string]$Result.DatabaseName -cne $ExpectedDatabaseName) {
+        return @{ Ok = $false; Code = "DBCC_DATABASE_NAME_MISMATCH"; Reason = "DBCC DatabaseName mismatch." }
+    }
+    if ([string]$Result.TargetServerIdentity -cne $ExpectedTargetServerIdentity) {
+        return @{ Ok = $false; Code = "DBCC_SERVER_IDENTITY_MISMATCH"; Reason = "DBCC TargetServerIdentity mismatch." }
+    }
+    if ($null -eq $Result.Summary) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_MISSING"; Reason = "DBCC CHECKDB summary is missing." }
+    }
+    if ($null -eq $Result.Summary.AllocationErrors -or ($Result.Summary.AllocationErrors -isnot [int] -and $Result.Summary.AllocationErrors -isnot [long])) {
+        return @{ Ok = $false; Code = "DBCC_ALLOCATION_COUNT_INVALID"; Reason = "AllocationErrors must be an integer." }
+    }
+    if ($null -eq $Result.Summary.ConsistencyErrors -or ($Result.Summary.ConsistencyErrors -isnot [int] -and $Result.Summary.ConsistencyErrors -isnot [long])) {
+        return @{ Ok = $false; Code = "DBCC_CONSISTENCY_COUNT_INVALID"; Reason = "ConsistencyErrors must be an integer." }
+    }
+    if ([int64]$Result.Summary.AllocationErrors -ne 0) {
+        return @{ Ok = $false; Code = "DBCC_ALLOCATION_ERRORS"; Reason = "DBCC reported $($Result.Summary.AllocationErrors) allocation errors." }
+    }
+    if ([int64]$Result.Summary.ConsistencyErrors -ne 0) {
+        return @{ Ok = $false; Code = "DBCC_CONSISTENCY_ERRORS"; Reason = "DBCC reported $($Result.Summary.ConsistencyErrors) consistency errors." }
+    }
+    if ($Result.Summary.DatabaseName -cne $ExpectedDatabaseName) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_DATABASE_MISMATCH"; Reason = "DBCC summary database name does not match expected database." }
+    }
+    if ($null -eq $Result.PreDbccIdentity -or $null -eq $Result.PostDbccIdentity) {
+        return @{ Ok = $false; Code = "DBCC_IDENTITY_SNAPSHOT_MISSING"; Reason = "Pre/Post DBCC identity snapshots are mandatory." }
+    }
+    if (
+        [int]$Result.PreDbccIdentity.DatabaseId -ne [int]$Result.PostDbccIdentity.DatabaseId -or
+        [string]$Result.PreDbccIdentity.DatabaseGuid -cne [string]$Result.PostDbccIdentity.DatabaseGuid -or
+        [string]$Result.PreDbccIdentity.FamilyGuid -cne [string]$Result.PostDbccIdentity.FamilyGuid -or
+        [string]$Result.PreDbccIdentity.DatabaseName -cne [string]$Result.PostDbccIdentity.DatabaseName
+    ) {
+        return @{ Ok = $false; Code = "DBCC_DATABASE_IDENTITY_CHANGED"; Reason = "Database identity changed between Pre-DBCC and Post-DBCC snapshots." }
+    }
+    if ($Result.EvidenceVerified -ne $true -or ([string]$Result.EvidenceSha256) -notmatch '^[0-9a-fA-F]{64}$') {
+        return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "DBCC evidence is not verified or missing a valid 64-hex SHA-256." }
+    }
+    return @{ Ok = $true; Code = "DBCC_VERIFIED"; Reason = "DBCC execution, zero-error summary, Pre/Post identity, and evidence verified." }
+}
+
 function Test-DbccDatabaseIdentitySet {
     param(
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][array]$ExpectedDatabases,
@@ -1244,6 +1304,16 @@ function Write-JournalEvent {
 }
 
 $script:AllowedJournalResourceTypes = @("Database", "BackupFile", "TemporaryFile", "Container", "CertificateFixture", "EvidenceArtifact", "Scenario", "System")
+$script:AllowedJournalInitialStates = @{
+    "Database"           = @("Planned", "CreationStarted")
+    "BackupFile"         = @("Planned", "CreationStarted")
+    "TemporaryFile"      = @("Planned", "CreationStarted")
+    "Scenario"           = @("NOT_RUN", "RUNNING")
+    "Container"          = @("Planned", "CreationStarted", "Verified")
+    "CertificateFixture" = @("Planned", "CreationStarted", "Verified")
+    "EvidenceArtifact"   = @("Planned", "CreationStarted", "Verified")
+    "System"             = @("NOT_RUN", "Planned", "RUNNING", "Verified")
+}
 $script:AllowedGenericTransitions = @{
     "NOT_RUN" = @("RUNNING", "PASS", "FAILED", "BLOCKED", "SKIPPED")
     "Planned" = @("CreationStarted", "Verified", "Failed", "PreservedForInvestigation")
@@ -1268,7 +1338,9 @@ function Test-CandidateManifest {
         [Parameter(Mandatory = $true)][string]$TrustedRepositorySha,
         [Parameter(Mandatory = $true)][string]$TrustedPolicySha256,
         [string[]]$ExpectedRequiredScenarioIds = @(),
-        [array]$ExpectedScenarioRegistry = @()
+        [array]$ExpectedScenarioRegistry = @(),
+        [string[]]$ExpectedDatabaseResourceIds = @(),
+        [string[]]$ExpectedFileResourceIds = @()
     )
     if (-not (Test-Path -LiteralPath $CandidateManifestPath -PathType Leaf)) {
         return @{ Ok = $false; Code = "CANDIDATE_MISSING"; Reason = "Candidate manifest '$CandidateManifestPath' does not exist." }
@@ -1373,6 +1445,20 @@ function Test-CandidateManifest {
             return @{ Ok = $false; Code = "CANDIDATE_BAD_FILE_STATE"; Reason = "File '$flPath' final state '$flState' is not in positive allowlist ($($allowedFinalFileStates -join ', '))." }
         }
     }
+    if ($ExpectedDatabaseResourceIds.Count -gt 0) {
+        $expDbIds = @($ExpectedDatabaseResourceIds | Sort-Object -Unique)
+        $candDbIds = @($dbArr | ForEach-Object { [string]$_.resourceId } | Sort-Object -Unique)
+        if (@($expDbIds | Where-Object { $candDbIds -notcontains $_ }).Count -gt 0 -or @($candDbIds | Where-Object { $expDbIds -notcontains $_ }).Count -gt 0) {
+            return @{ Ok = $false; Code = "CANDIDATE_DB_SET_MISMATCH"; Reason = "Candidate Manifest database resource IDs do not match expected trusted set." }
+        }
+    }
+    if ($ExpectedFileResourceIds.Count -gt 0) {
+        $expFileIds = @($ExpectedFileResourceIds | Sort-Object -Unique)
+        $candFileIds = @($fileArr | ForEach-Object { [string]$_.relativePath } | Sort-Object -Unique)
+        if (@($expFileIds | Where-Object { $candFileIds -notcontains $_ }).Count -gt 0 -or @($candFileIds | Where-Object { $expFileIds -notcontains $_ }).Count -gt 0) {
+            return @{ Ok = $false; Code = "CANDIDATE_FILE_SET_MISMATCH"; Reason = "Candidate Manifest file resource IDs do not match expected trusted set." }
+        }
+    }
     return @{ Ok = $true; Code = "CANDIDATE_VALID"; Manifest = $m }
 }
 
@@ -1380,6 +1466,7 @@ function Test-JournalIntegrity {
     param(
         [Parameter(Mandatory = $true)][string]$JournalPath,
         [Parameter(Mandatory = $true)][string]$ExpectedRunId,
+        [string]$ExpectedEvidenceRoot = "",
         [switch]$ValidateEvidenceFiles
     )
     if (-not (Test-Path -LiteralPath $JournalPath -PathType Leaf)) {
@@ -1420,8 +1507,13 @@ function Test-JournalIntegrity {
         }
         $prevSt = [string]$obj.previousState
         $newSt = [string]$obj.newState
-        $resKey = "$($obj.resourceType)|$($obj.resourceId)"
-        if ($lastStateByResource.ContainsKey($resKey) -and $lastStateByResource[$resKey] -cne $prevSt) {
+        $resKey = "$($obj.runId.Length):$($obj.runId)|$($obj.resourceType.Length):$($obj.resourceType)|$($obj.resourceId.Length):$($obj.resourceId)"
+        if (-not $lastStateByResource.ContainsKey($resKey)) {
+            $allowedInit = $script:AllowedJournalInitialStates[[string]$obj.resourceType]
+            if ($null -eq $allowedInit -or $allowedInit -notcontains $prevSt) {
+                return @{ Ok = $false; Reason = "Invalid initial state '$prevSt' for resourceType '$($obj.resourceType)' at journal line $lineNo." }
+            }
+        } elseif ($lastStateByResource[$resKey] -cne $prevSt) {
             return @{ Ok = $false; Reason = "State discontinuity for '$resKey' at journal line $lineNo (previous event ended in '$($lastStateByResource[$resKey])', current starts from '$prevSt')." }
         }
         if ($obj.resourceType -eq "Database") {
@@ -1458,6 +1550,17 @@ function Test-JournalIntegrity {
         }
         if ($ValidateEvidenceFiles -and -not [string]::IsNullOrWhiteSpace([string]$obj.evidenceRef)) {
             $evRef = [string]$obj.evidenceRef
+            if ($evRef -match '(^|[\\/])\.\.([\\/]|$)') {
+                return @{ Ok = $false; Reason = "Evidence path traversal rejected at journal line $lineNo." }
+            }
+            if (-not [string]::IsNullOrWhiteSpace($ExpectedEvidenceRoot)) {
+                $fullEv = if ([System.IO.Path]::IsPathRooted($evRef)) { [System.IO.Path]::GetFullPath($evRef) } else { [System.IO.Path]::GetFullPath((Join-Path $ExpectedEvidenceRoot $evRef)) }
+                $fullRoot = [System.IO.Path]::GetFullPath($ExpectedEvidenceRoot).TrimEnd('\', '/') + "\"
+                if (-not $fullEv.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    return @{ Ok = $false; Reason = "Evidence path '$evRef' escapes expected evidence root at journal line $lineNo." }
+                }
+                $evRef = $fullEv
+            }
             if (-not (Test-Path -LiteralPath $evRef -PathType Leaf)) {
                 return @{ Ok = $false; Reason = "Referenced evidence file '$evRef' at journal line $lineNo does not exist." }
             }
