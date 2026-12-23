@@ -179,7 +179,7 @@ export function MerchantCustomersSection({
   if (selectedCustomerId) {
     const profileOrdersTotalPages = profileOrders?.totalPages ?? 0;
     return (
-      <section className="space-y-4" aria-label={isAr ? 'ملف العميل' : 'Customer Profile'}>
+      <section className="flex flex-col gap-4" aria-label={isAr ? 'ملف العميل' : 'Customer Profile'}>
         <MerchantPageHeader
           eyebrow={isAr ? 'إدارة العملاء' : 'Customer Profile'}
           title={profile?.displayName ?? (isAr ? 'ملف العميل' : 'Customer Profile')}
@@ -222,7 +222,7 @@ export function MerchantCustomersSection({
         )}
 
         {profileLoading && !profile ? (
-          <div role="status" aria-live="polite" className="space-y-3">
+          <div role="status" aria-live="polite" className="flex flex-col gap-3">
             <Skeleton className="h-28 w-full" />
             <Skeleton className="h-40 w-full" />
           </div>
@@ -339,7 +339,7 @@ export function MerchantCustomersSection({
                 <CardHeader>
                   <CardTitle className="text-base">{isAr ? 'سجل طلبات العميل' : 'Customer Order History'}</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="flex flex-col gap-4">
                   {!profileOrders || profileOrders.items.length === 0 ? (
                     <MerchantEmptyState
                       variant="no-data"
@@ -448,7 +448,7 @@ export function MerchantCustomersSection({
   const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / (customersPage?.pageSize ?? CUSTOMERS_PAGE_SIZE));
 
   return (
-    <section className="space-y-4" aria-label={isAr ? 'العملاء' : 'Customers'}>
+    <section className="flex flex-col gap-4" aria-label={isAr ? 'العملاء' : 'Customers'}>
       <MerchantPageHeader
         eyebrow={isAr ? 'إدارة العملاء' : 'Customers'}
         title={isAr ? 'العملاء المسجلون' : 'Registered Customers'}
@@ -471,7 +471,7 @@ export function MerchantCustomersSection({
       />
 
       <Card>
-        <CardContent className="space-y-4 pt-6">
+        <CardContent className="flex flex-col gap-4 pt-6">
           <div className="flex flex-wrap items-center gap-2.5 px-4 sm:px-6">
             <form
               onSubmit={e => {
@@ -622,7 +622,7 @@ export function MerchantCustomersSection({
               onNavigate={onNavigate}
             />
           ) : loading && !customersPage ? (
-            <div role="status" aria-live="polite" className="space-y-3 px-4 sm:px-6">
+            <div role="status" aria-live="polite" className="flex flex-col gap-3 px-4 sm:px-6">
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
@@ -734,11 +734,11 @@ export function MerchantCustomersSection({
                   </Table>
                 </div>
               ) : (
-                <div className="space-y-3 px-4">
+                <div className="flex flex-col gap-3 px-4">
                   {customersPage.items.map(cust => (
                     <div
                       key={cust.id}
-                      className="space-y-2 rounded-[var(--radius-card)] border border-border bg-well/40 p-4 text-xs"
+                      className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-border bg-well/40 p-4 text-xs"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
