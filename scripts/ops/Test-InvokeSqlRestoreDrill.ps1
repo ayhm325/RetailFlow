@@ -308,6 +308,42 @@ try {
     [void](Write-JournalEvent -JournalPath $badScJFile -RunId $runId -SequenceNumber 1 -ScenarioId "SC1" -ResourceType "Scenario" -ResourceId "SC1" -PreviousState "PASS" -NewState "FAILED" -Operation "OP" -Result "ILLEGAL")
     Assert-True (-not (Test-JournalIntegrity -JournalPath $badScJFile -ExpectedRunId $runId).Ok) "Journal validator rejects illegal Scenario PASS -> FAILED transition (F-16)"
 
+    $discJFile = Join-Path $tmpTestDir "disc-events.jsonl"
+    [void](Write-JournalEvent -JournalPath $discJFile -RunId $runId -SequenceNumber 1 -ScenarioId "DB" -ResourceType "Database" -ResourceId "RF_Db" -PreviousState "Planned" -NewState "CreationStarted" -Operation "CREATE" -Result "STARTED")
+    [void](Write-JournalEvent -JournalPath $discJFile -RunId $runId -SequenceNumber 2 -ScenarioId "DB" -ResourceType "Database" -ResourceId "RF_Db" -PreviousState "Planned" -NewState "CreationStarted" -Operation "CREATE" -Result "DISCONTINUOUS")
+    Assert-True (-not (Test-JournalIntegrity -JournalPath $discJFile -ExpectedRunId $runId).Ok) "Stateful journal validator rejects state discontinuity (F-16)"
+
+    $unkStateCandPath = Join-Path $tmpTestDir "unk-state-cand.json"
+    $unkStateCand = [ordered]@{
+        runId = $runId; expectedBaselineSha = $sha40; policySha256 = $trustedPolSha
+        finalStatus = "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT"
+        scenarios = @($fullReg)
+        databases = @(@{ databaseName = "RF_Src"; resourceState = "UnexpectedState" }, @{ databaseName = "RF_Full"; resourceState = "Cleaned" })
+        files = @(@{ relativePath = "full.bak"; resourceState = "Cleaned" }, @{ relativePath = "diff.bak"; resourceState = "Cleaned" })
+    }
+    [void](Publish-EvidenceAtomicNoOverwrite -DestinationPath $unkStateCandPath -EvidenceObject $unkStateCand -RunId $runId)
+    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $unkStateCandPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha).Ok) "Candidate Manifest positive allowlist rejects UnexpectedState DB (F-16)"
+
+    $failScReg = New-M03ScenarioRegistry
+    foreach ($sc in $failScReg) { [void](Update-M03ScenarioState $failScReg $sc.id "RUNNING"); [void](Update-M03ScenarioState $failScReg $sc.id "PASS" "OK" 0) }
+    $failScReg[0].status = "FAILED"
+    $failScCandPath = Join-Path $tmpTestDir "fail-sc-cand.json"
+    $failScCand = [ordered]@{
+        runId = $runId; expectedBaselineSha = $sha40; policySha256 = $trustedPolSha
+        finalStatus = "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT"
+        scenarios = @($failScReg)
+        databases = @(@{ databaseName = "RF_Src"; resourceState = "Cleaned" }, @{ databaseName = "RF_Full"; resourceState = "Cleaned" })
+        files = @(@{ relativePath = "full.bak"; resourceState = "Cleaned" }, @{ relativePath = "diff.bak"; resourceState = "Cleaned" })
+    }
+    [void](Publish-EvidenceAtomicNoOverwrite -DestinationPath $failScCandPath -EvidenceObject $failScCand -RunId $runId)
+    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $failScCandPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha).Ok) "Candidate Manifest rejects required scenario in FAILED state (F-16)"
+
+    $divCandCheck = Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -ExpectedScenarioRegistry @($failScReg)
+    Assert-True (-not $divCandCheck.Ok) "Candidate Manifest rejects divergence from frozen scenario-registry.json (F-16)"
+
+    $separateIdEntry = New-DatabaseResourceEntry -RunId $runId -DatabaseName "RF_Full" -ResourceRole "FullRestore" -ExpectedPrefix "RF_" -RepositorySha $sha40 -TargetServerIdentity "sql-iso-01"
+    Assert-True ($separateIdEntry.resourceId -eq "${runId}:FullRestore:RF_Full" -and [string]::IsNullOrWhiteSpace($separateIdEntry.databaseGuid)) "DB ResourceId is separate immutable run identity distinct from SQL databaseGuid (F-19)"
+
     # F-19: Exact DBCC database identity set equality tests (with DatabaseId, DatabaseGuid, FamilyGuid!)
     $g1 = "11111111-1111-1111-1111-111111111111"
     $g2 = "22222222-2222-2222-2222-222222222222"

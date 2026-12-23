@@ -760,11 +760,15 @@ function New-DatabaseResourceEntry {
         [bool]$IsSentinel = $false
     )
     return [ordered]@{
+        resourceId            = "${RunId}:${ResourceRole}:${DatabaseName}"
         runId                 = $RunId
         databaseName          = $DatabaseName
         resourceRole          = $ResourceRole
         expectedPrefix        = $ExpectedPrefix
         repositorySha         = $RepositorySha
+        databaseId            = $null
+        databaseGuid          = ""
+        familyGuid            = ""
         createdUtc            = ""
         restoreCreatedUtc     = ""
         resourceState         = "Planned"
@@ -1262,7 +1266,9 @@ function Test-CandidateManifest {
         [Parameter(Mandatory = $true)][string]$CandidateManifestPath,
         [Parameter(Mandatory = $true)][string]$TrustedRunId,
         [Parameter(Mandatory = $true)][string]$TrustedRepositorySha,
-        [Parameter(Mandatory = $true)][string]$TrustedPolicySha256
+        [Parameter(Mandatory = $true)][string]$TrustedPolicySha256,
+        [string[]]$ExpectedRequiredScenarioIds = @(),
+        [array]$ExpectedScenarioRegistry = @()
     )
     if (-not (Test-Path -LiteralPath $CandidateManifestPath -PathType Leaf)) {
         return @{ Ok = $false; Code = "CANDIDATE_MISSING"; Reason = "Candidate manifest '$CandidateManifestPath' does not exist." }
@@ -1291,16 +1297,80 @@ function Test-CandidateManifest {
     if ($scArr.Count -eq 0 -or $dbArr.Count -eq 0 -or $fileArr.Count -eq 0) {
         return @{ Ok = $false; Code = "CANDIDATE_EMPTY_RESOURCES"; Reason = "Candidate manifest must contain non-empty scenarios, databases, and files arrays." }
     }
-    $badDbStates = @("CreationFailed", "OwnershipUnknown", "RestoreFailed", "CleanupFailed")
-    foreach ($db in $dbArr) {
-        if ($db.resourceState -in $badDbStates) {
-            return @{ Ok = $false; Code = "CANDIDATE_BAD_DB_STATE"; Reason = "Database '$($db.databaseName)' is in invalid final state '$($db.resourceState)'." }
+
+    # Validate every scenario inside Candidate Manifest (no duplicates, valid states, required == PASS, exact match vs frozen registry)
+    $seenSc = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
+    $candScById = @{}
+    foreach ($sc in $scArr) {
+        try {
+            $sid = Get-RequiredTypedProperty $sc "id" "NonEmptyString"
+            $sst = Get-RequiredTypedProperty $sc "status" "NonEmptyString"
+            $sreq = Get-RequiredTypedProperty $sc "required" "Boolean"
+        } catch {
+            return @{ Ok = $false; Code = "CANDIDATE_SCENARIO_INVALID"; Reason = "Candidate scenario entry invalid: $($_.Exception.Message)" }
+        }
+        if (-not $seenSc.Add($sid)) {
+            return @{ Ok = $false; Code = "CANDIDATE_SCENARIO_DUPLICATE"; Reason = "Duplicate scenario ID '$sid' in Candidate Manifest." }
+        }
+        if ($script:ValidScenarioStates -notcontains $sst) {
+            return @{ Ok = $false; Code = "CANDIDATE_SCENARIO_BAD_STATE"; Reason = "Invalid scenario status '$sst' for '$sid' in Candidate Manifest." }
+        }
+        if ($sreq -and $sst -cne "PASS") {
+            return @{ Ok = $false; Code = "CANDIDATE_REQUIRED_SCENARIO_NOT_PASS"; Reason = "Required scenario '$sid' has status '$sst' in Candidate Manifest." }
+        }
+        $candScById[$sid] = @{ status = $sst; required = $sreq }
+    }
+    if ($ExpectedRequiredScenarioIds.Count -gt 0) {
+        $expReq = @($ExpectedRequiredScenarioIds | Sort-Object -Unique)
+        $candReq = @($candScById.Keys | Where-Object { $candScById[$_].required -eq $true } | Sort-Object -Unique)
+        if (@($expReq | Where-Object { $candReq -notcontains $_ }).Count -gt 0 -or @($candReq | Where-Object { $expReq -notcontains $_ }).Count -gt 0) {
+            return @{ Ok = $false; Code = "CANDIDATE_SCENARIO_SET_MISMATCH"; Reason = "Candidate Manifest required scenarios do not match trusted required scenario set." }
         }
     }
-    $badFileStates = @("CreationFailed", "Partial", "OwnershipUnknown", "CleanupFailed")
+    if ($ExpectedScenarioRegistry.Count -gt 0) {
+        if ($ExpectedScenarioRegistry.Count -ne $scArr.Count) {
+            return @{ Ok = $false; Code = "CANDIDATE_REGISTRY_COUNT_MISMATCH"; Reason = "Candidate Manifest scenario count ($($scArr.Count)) != frozen registry ($($ExpectedScenarioRegistry.Count))." }
+        }
+        foreach ($rs in $ExpectedScenarioRegistry) {
+            $rid = [string]$rs.id
+            if (-not $candScById.ContainsKey($rid)) {
+                return @{ Ok = $false; Code = "CANDIDATE_REGISTRY_ID_MISSING"; Reason = "Scenario '$rid' from frozen registry missing in Candidate Manifest." }
+            }
+            if ($candScById[$rid].status -cne [string]$rs.status -or $candScById[$rid].required -ne [bool]$rs.required) {
+                return @{ Ok = $false; Code = "CANDIDATE_REGISTRY_DIVERGENCE"; Reason = "Candidate Manifest scenario '$rid' diverges from frozen scenario-registry.json." }
+            }
+        }
+    }
+
+    # POSITIVE Allowlists for final DB and file states (missing/unknown states are REJECTED)
+    $allowedFinalDbStates = @("Cleaned", "PreservedForInvestigation")
+    foreach ($db in $dbArr) {
+        try {
+            $dbName = Get-RequiredTypedProperty $db "databaseName" "NonEmptyString"
+            $dbState = Get-RequiredTypedProperty $db "resourceState" "NonEmptyString"
+        } catch {
+            return @{ Ok = $false; Code = "CANDIDATE_DB_SCHEMA_INVALID"; Reason = "Candidate database entry invalid: $($_.Exception.Message)" }
+        }
+        if ($allowedFinalDbStates -notcontains $dbState) {
+            return @{ Ok = $false; Code = "CANDIDATE_BAD_DB_STATE"; Reason = "Database '$dbName' final state '$dbState' is not in positive allowlist ($($allowedFinalDbStates -join ', '))." }
+        }
+        if ($dbState -ceq "PreservedForInvestigation") {
+            $isSent = ($null -ne $db.PSObject.Properties["isSentinel"] -and $db.isSentinel -eq $true)
+            if (-not $isSent) {
+                return @{ Ok = $false; Code = "CANDIDATE_NON_SENTINEL_PRESERVED"; Reason = "Non-sentinel database '$dbName' was left PreservedForInvestigation." }
+            }
+        }
+    }
+    $allowedFinalFileStates = @("Cleaned")
     foreach ($fl in $fileArr) {
-        if ($fl.resourceState -in $badFileStates) {
-            return @{ Ok = $false; Code = "CANDIDATE_BAD_FILE_STATE"; Reason = "File '$($fl.relativePath)' is in invalid final state '$($fl.resourceState)'." }
+        try {
+            $flPath = Get-RequiredTypedProperty $fl "relativePath" "NonEmptyString"
+            $flState = Get-RequiredTypedProperty $fl "resourceState" "NonEmptyString"
+        } catch {
+            return @{ Ok = $false; Code = "CANDIDATE_FILE_SCHEMA_INVALID"; Reason = "Candidate file entry invalid: $($_.Exception.Message)" }
+        }
+        if ($allowedFinalFileStates -notcontains $flState) {
+            return @{ Ok = $false; Code = "CANDIDATE_BAD_FILE_STATE"; Reason = "File '$flPath' final state '$flState' is not in positive allowlist ($($allowedFinalFileStates -join ', '))." }
         }
     }
     return @{ Ok = $true; Code = "CANDIDATE_VALID"; Manifest = $m }
@@ -1320,6 +1390,7 @@ function Test-JournalIntegrity {
         return @{ Ok = $false; Reason = "Journal file '$JournalPath' is empty." }
     }
     $seenIds = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
+    $lastStateByResource = @{}
     $expectedSeq = 1
     $lineNo = 0
     foreach ($line in $lines) {
@@ -1349,6 +1420,10 @@ function Test-JournalIntegrity {
         }
         $prevSt = [string]$obj.previousState
         $newSt = [string]$obj.newState
+        $resKey = "$($obj.resourceType)|$($obj.resourceId)"
+        if ($lastStateByResource.ContainsKey($resKey) -and $lastStateByResource[$resKey] -cne $prevSt) {
+            return @{ Ok = $false; Reason = "State discontinuity for '$resKey' at journal line $lineNo (previous event ended in '$($lastStateByResource[$resKey])', current starts from '$prevSt')." }
+        }
         if ($obj.resourceType -eq "Database") {
             if (-not $script:AllowedDbTransitions.ContainsKey($prevSt) -or -not $script:AllowedDbTransitions.ContainsKey($newSt)) {
                 return @{ Ok = $false; Reason = "Unknown Database state ('$prevSt' -> '$newSt') at journal line $lineNo." }
@@ -1382,10 +1457,19 @@ function Test-JournalIntegrity {
             }
         }
         if ($ValidateEvidenceFiles -and -not [string]::IsNullOrWhiteSpace([string]$obj.evidenceRef)) {
-            if (-not (Test-Path -LiteralPath ([string]$obj.evidenceRef) -PathType Leaf)) {
-                return @{ Ok = $false; Reason = "Referenced evidence file '$($obj.evidenceRef)' at journal line $lineNo does not exist." }
+            $evRef = [string]$obj.evidenceRef
+            if (-not (Test-Path -LiteralPath $evRef -PathType Leaf)) {
+                return @{ Ok = $false; Reason = "Referenced evidence file '$evRef' at journal line $lineNo does not exist." }
+            }
+            if ((Get-Item -LiteralPath $evRef).Length -le 0) {
+                return @{ Ok = $false; Reason = "Referenced evidence file '$evRef' at journal line $lineNo is empty." }
+            }
+            if ($null -ne $obj.PSObject.Properties["evidenceSha256"] -and -not [string]::IsNullOrWhiteSpace([string]$obj.evidenceSha256)) {
+                try { [void](Get-VerifiedSha256 -LiteralPath $evRef -ExpectedSha256 ([string]$obj.evidenceSha256)) }
+                catch { return @{ Ok = $false; Reason = "Evidence hash mismatch at journal line ${lineNo}: $($_.Exception.Message)" } }
             }
         }
+        $lastStateByResource[$resKey] = $newSt
         $expectedSeq++
     }
     return @{ Ok = $true; EventCount = $lines.Count }
@@ -1592,8 +1676,8 @@ function Test-CompletionReceipt {
         return @{ Ok = $false; Code = "RECEIPT_COUNT_MISMATCH"; Reason = "Scenario count mismatch (expected=$($expReq.Count), req=$reqCnt, pass=$passCnt)." }
     }
 
-    # Validate FULL Candidate Manifest schema and contents (not just its SHA-256!)
-    $candCheck = Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $TrustedRunId -TrustedRepositorySha $TrustedRepositorySha -TrustedPolicySha256 $TrustedPolicySha256
+    # Validate FULL Candidate Manifest schema, positive allowlists, AND exact match vs frozen Scenario Registry
+    $candCheck = Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $TrustedRunId -TrustedRepositorySha $TrustedRepositorySha -TrustedPolicySha256 $TrustedPolicySha256 -ExpectedRequiredScenarioIds $ExpectedRequiredScenarioIds -ExpectedScenarioRegistry $regArr
     if (-not $candCheck.Ok) { return $candCheck }
 
     $jInt = Test-JournalIntegrity -JournalPath $jPath -ExpectedRunId $TrustedRunId -ValidateEvidenceFiles

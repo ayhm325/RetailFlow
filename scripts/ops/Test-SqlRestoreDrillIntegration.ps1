@@ -591,14 +591,20 @@ try {
         $dEntry.databaseId = $dbIdInfo.DatabaseId
         $dEntry.databaseGuid = $dbIdInfo.DatabaseGuid
         $dEntry.familyGuid = $dbIdInfo.FamilyGuid
+        # Read actual DBCC verification evidence from child process scenario JSON (independent of expected manifest entry!)
+        $scEvPath = Join-Path $scenariosDir "${ScenarioId}.json"
+        $dbccEvObj = Get-Content -LiteralPath $scEvPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $dbccPassFromEv = ($dbccEvObj.exitCode -eq 0 -and $dbccEvObj.details.dbccAllocationErrors -eq 0 -and $dbccEvObj.details.dbccConsistencyErrors -eq 0)
+        $dbccEvSha = (Get-FileSha256Hex -FilePath $scEvPath).Sha256
         $dbccResultRecords.Add([ordered]@{
-            ResourceId           = $dEntry.databaseGuid
+            ResourceId           = $dEntry.resourceId
             DatabaseName         = $dbIdInfo.DatabaseName
             DatabaseId           = $dbIdInfo.DatabaseId
             DatabaseGuid         = $dbIdInfo.DatabaseGuid
             FamilyGuid           = $dbIdInfo.FamilyGuid
             TargetServerIdentity = $obsServer
-            Status               = "PASS"
+            Status               = $(if ($dbccPassFromEv) { "PASS" } else { "FAILED" })
+            EvidenceSha256       = $dbccEvSha
         })
         [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "PASS" -ActualExit 0 -ActualResult "RESTORE_OWNERSHIP_DATA_AND_DBCC_VERIFIED")
         [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "PASS" -Operation "DataAssertions" -Result "VERIFIED")
@@ -703,7 +709,7 @@ try {
 
     $expectedRestoredSet = @($dbResources | Where-Object { -not $_.isSentinel -and $_.resourceRole -ne "Source" } | ForEach-Object {
         @{
-            ResourceId           = $_.databaseGuid
+            ResourceId           = $_.resourceId
             DatabaseName         = $_.databaseName
             DatabaseId           = $_.databaseId
             DatabaseGuid         = $_.databaseGuid
@@ -875,7 +881,7 @@ finally {
     $passCount = @($scenarioRegistry | Where-Object { $_.required -eq $true -and $_.status -eq "PASS" }).Count
     $dockerReq = (-not [string]::IsNullOrWhiteSpace($LinuxContainerName))
 
-    $candValidPre = if ($candPub.Ok) { Test-CandidateManifest -CandidateManifestPath $candidateManifestPath -TrustedRunId $runId -TrustedRepositorySha $ExpectedBaselineSha -TrustedPolicySha256 $polSha } else { @{ Ok = $false; Reason = "Candidate publication failed." } }
+    $candValidPre = if ($candPub.Ok) { Test-CandidateManifest -CandidateManifestPath $candidateManifestPath -TrustedRunId $runId -TrustedRepositorySha $ExpectedBaselineSha -TrustedPolicySha256 $polSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -ExpectedScenarioRegistry @($scenarioRegistry) } else { @{ Ok = $false; Reason = "Candidate publication failed." } }
     if ($evOk -and $regPub.Ok -and $candPub.Ok -and $candValidPre.Ok -and $preFinal.FinalStatus -ceq "COMPLETED") {
         $recPub = Publish-CompletionReceipt `
             -ReceiptPath $receiptPath `
