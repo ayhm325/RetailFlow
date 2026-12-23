@@ -18,7 +18,7 @@
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
-| **M0.4 Physical Database Audit** | **BLOCKED / NOT_EXECUTED** | `M0-OP2`: authorized read-only connection to actual RetailFlow DB required |
+| **M0.4 Physical Database Audit** | **BLOCKED** *(static model inventoried; live DB target absent)* | [M0.4-Physical-Database-Audit-Report.md](./doc/00-governance/M0.4-Physical-Database-Audit-Report.md), [M0.4-Physical-Database-Evidence-Manifest.json](./doc/00-governance/M0.4-Physical-Database-Evidence-Manifest.json), [M0.4-Remediation-Backlog.md](./doc/00-governance/M0.4-Remediation-Backlog.md) |
 | **M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | `M0-OP1`, `M0-OP3` (RPO/RTO), `M0-OP4` (`ADR-018` / Target ERD) |
 
 ## Immediate Next Authorized Task
