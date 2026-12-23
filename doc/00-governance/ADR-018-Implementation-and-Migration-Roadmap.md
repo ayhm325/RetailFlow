@@ -38,9 +38,9 @@
 - **Scope:** EF Core Global Query Filters + `SaveChanges` validation, audit all `FromSql`/`ExecuteSql` sites, cache/background-job/storage tenant-context enforcement, OWASP 2-merchant regression suite. *(Optional SQL Server RLS evaluation.)*
 - **Exit Criteria:** Zero cross-tenant leakage across CRUD, nested resources, bulk ops, cache, jobs, and raw SQL tests.
 
-### Stage 3 — Multi-Vertical Commerce Catalog Foundation
-- **Scope:** `StoreVerticalProfile`, `PlatformAttributeTemplate` + `StoreAttributeDefinition`, typed `ProductAttributeValue`/`VariantAttributeValue`, `ProductOptionValue` + `CombinationFingerprint`, explicit `CompareAtPriceMode`, `MediaAsset`/`ProductVariantMedia`.
-- **Exit Criteria:** Additive migrations verified with rollback compatibility; `OrderItem` historical snapshots untouched.
+### Stage 3 — Multi-Vertical Commerce Catalog Foundation (Model C Hybrid)
+- **Scope:** Additive `Catalog` (`MerchantAccount`-owned; 1:1 default `Catalog` backfilled per existing `Store`), `StoreListing` / `StoreVariantOffer` (store-specific price/media/publication), `StoreVerticalProfile`, `PlatformAttributeTemplate` + `StoreAttributeDefinition`, typed `ProductAttributeValue`/`VariantAttributeValue`, `ProductOptionValue` + `CombinationFingerprint`, explicit `CompareAtPriceMode`, `MediaAsset`/`ProductVariantMedia`.
+- **Exit Criteria:** Additive migrations verified with rollback compatibility; `(MerchantAccountId, CatalogId)` compatibility enforced; `OrderItem` historical snapshots untouched. *(No big-bang rewrite of existing composite FKs in Stage 1.)*
 
 ### Stage 4 — Sales Channels & Extended Commerce
 - **Scope:** `SalesChannel`, channel publication & API-key scoping (explicitly enforced on custom routes), `Region`/market rules, coordinated `StockLocation`/`InventoryLevel` work package.

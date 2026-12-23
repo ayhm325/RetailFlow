@@ -53,8 +53,8 @@ erDiagram
 | **`SalesChannel`** | Web storefront, mobile app, POS, marketplace, social commerce; channel publication & API-key scoping | Child of `Store` | **Stage 4** *(do NOT overload `Store`)* |
 | **`StockLocation`** | Physical warehouse/branch holding stock balances | Child of `Store` (future shared supply link possible) | **Stage 3/4** *(defer until reservation/return lifecycle migrates together)* |
 | **`Region` / `Market`** | Country, currency, language, tax, shipping rules | Store-configured commercial rule *(never a Tenant)* | **Stage 4** |
-| **`Catalog` / `Product`** | Sellable definition & metadata | **Store-owned initially** *(preserving 44 composite FKs)* | **Existing** *(evolve additively)* |
-| **`StoreListing` / Shared Catalog** | Optional future merchant-level master product mapped to multiple stores | `MerchantAccount` → `Store` | **Deferred** *(only if shared products confirmed)* |
+| **`Catalog` / `Product`** | Reusable canonical `Product` & `ProductVariant` definitions *(**Model C: Hybrid** — 1+ `Catalogs` per `MerchantAccount`)* | Child of `MerchantAccount` *(additive 1:1 `Catalog`-per-`Store` bridge in Stage 3)* | **Stage 3** *(see [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md))* |
+| **`StoreListing` / `StoreVariantOffer`** | Store-specific assortment, publication, price, media, and merchandising overrides | Child of `Store` referencing compatible `Catalog` | **Stage 3** *(replaces direct-only `Store`-owned catalog target)* |
 
 ---
 

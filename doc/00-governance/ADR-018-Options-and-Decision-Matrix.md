@@ -11,7 +11,7 @@
 - **Option B — Full `MerchantAccount → Store` (Upfront):** Introduce `MerchantAccount` immediately with merchant-level shared catalog and `MerchantAccountId` on all tables.
 - **Option C — `Organization → Project → Store` (commercetools-style):** Add an extra `Project` container between `Organization` and `Store`.
 - **Option D — Store + `StoreMembership` only (no `MerchantAccount`):** Global users join multiple stores via `StoreMembership`; defer commercial owner entity.
-- **Option E — Phased Hybrid (`MerchantAccount → Store` + Store-owned catalog initially):** Add `MerchantAccount` as top-level commercial/security owner above `Store` before external multi-merchant onboarding; retain `StoreId` + Store-owned catalog & 44 composite FKs; add `StoreMembership` (Stage 1), `SalesChannel` (Stage 4), and optional shared catalog only if needed.
+- **Option E — Phased Hybrid (`MerchantAccount → Store` + Target Model C Hybrid Catalog):** Add `MerchantAccount` as top-level commercial/security owner above `Store` in Stage 1 (with `MerchantAccountMembership` + optional `StoreMembership` and **no auto-merge** of duplicate emails). Adopt **Model C** (`MerchantAccount` owns 1+ `Catalogs`; `Store` attaches compatible `Catalog(s)` via `StoreListing` / `StoreVariantOffer`) in **Stage 3** via an additive 1:1 `Catalog`-per-`Store` bridge—rather than permanently locking into Store-owned `Product` (`Model A`). Defer `SalesChannel` and `StockLocation` implementation to Stage 3/4.
 
 ---
 

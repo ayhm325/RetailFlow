@@ -28,15 +28,17 @@
 
 ---
 
-## 2. Explicit Owner Decisions Requested
+## 2. Final Consolidated Owner Decisions Requested (`D1–D5`)
 
-| Decision | Options | Recommended | Owner Decision | Date |
-|---|---|---|---|---|
-| **D1 — Top-level Tenant** | `(A)` Keep `Store-as-Tenant` *(current `ADR-018` text)* vs **`(E)` `MerchantAccount → Store` (Phased Hybrid)** | **`(E)`** | `PENDING` | *(blank)* |
-| **D2 — Catalog Ownership (Initial)** | **`Store-owned` initially** vs `Merchant-level master catalog` upfront | **`Store-owned` initially** | `PENDING` | *(blank)* |
-| **D3 — `SalesChannel` & `StockLocation`** | Build in M1 vs **Defer to Stage 3/4 as separate bounded work packages** | **Defer** | `PENDING` | *(blank)* |
-| **D4 — Multi-Vertical Catalog (ADR-018 pts 1–10, 12–13)** | Accept / Revise / Reject | **Accept (staged, additive-only)** | `PENDING` | *(blank)* |
-| **D5 — Authorize M1 Stage 1 Planning** | Defer / Authorize planning only *(no migrations yet)* | **Defer until D1–D4 signed** | `PENDING` | *(blank)* |
+Reference: [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md)
+
+| Decision | Options | Recommended | Classification | Owner Decision | Date |
+|---|---|---|---|---|---|
+| **D1 — `MerchantAccount` as Tenant boundary** | `(A)` Store-as-Tenant vs **`(E)` `MerchantAccount` as top-level commercial & security boundary** | **`(E)`** | `RECOMMENDED` | `PENDING` | *(blank)* |
+| **D2 — `Store` as operational scope** | Keep `StoreId` on operational commerce entities as secondary auth boundary | **Accept** | `RECOMMENDED` *(partially implemented)* | `PENDING` | *(blank)* |
+| **D3 — Catalog & Product ownership** | `(A)` Store-owned vs `(B)` Single Merchant Catalog vs **`(C)` Hybrid (`MerchantAccount` → 1+ `Catalogs` → `StoreListing`)** | **`(C)` via Stage 3 additive 1:1 bridge** | `RECOMMENDED` | `PENDING` | *(blank)* |
+| **D4 — Global User & Membership** | Global `AppUser` + `MerchantAccountMembership` + optional `StoreMembership` *(**never auto-merge** duplicate emails)* | **Accept** | `RECOMMENDED` | `PENDING` | *(blank)* |
+| **D5 — `SalesChannel` & `StockLocation` separation** | Keep conceptually independent from `Store`; implement in Stage 3/4 | **Accept concept / Defer impl** | `DEFERRED` | `PENDING` | *(blank)* |
 
 ## 3. Governance Status (Unchanged)
 - **`M0-OP3`:** `OWNER_APPROVED_LOCAL_ONLY` (`RPO: 24 h max`, `RTO: 4 h max`, `2026-12-23`)
