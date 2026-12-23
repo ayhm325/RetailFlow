@@ -85,15 +85,22 @@ Assert-True (-not (Test-CertificateThumbprintMatch $hex1 $hex2).Ok) "Rejects mis
 Assert-True ((Get-BackupEncryptionState @{ KeyAlgorithm = "NO_ENCRYPTION"; EncryptorType = ""; EncryptorThumbprint = "" }).State -eq "Unencrypted") "NO_ENCRYPTION -> Unencrypted"
 Assert-True ((Get-BackupEncryptionState @{ KeyAlgorithm = "AES_256"; EncryptorType = "CERTIFICATE"; EncryptorThumbprint = $hex1 }).State -eq "Encrypted") "AES_256 + CERTIFICATE -> Encrypted"
 $akState = Get-BackupEncryptionState @{ KeyAlgorithm = "AES_256"; EncryptorType = "ASYMMETRIC KEY"; EncryptorThumbprint = $hex1 }
-Assert-True ($akState.State -eq "EncryptedAsymmetricKey" -and $akState.SqlServerSupported -eq $true -and -not $akState.Ok) "ASYMMETRIC KEY accurately classified as valid SQL Server encryptor (not unsupported) (F-17)"
+Assert-True ($akState.State -eq "UnsupportedNonEkmAsymmetricKey" -and $akState.SqlServerSupported -eq $false -and -not $akState.Ok) "Non-EKM ASYMMETRIC KEY rejected per Microsoft Learn (F-17)"
+$ekmState = Get-BackupEncryptionState @{ KeyAlgorithm = "AES_256"; EncryptorType = "ASYMMETRIC KEY"; EncryptorThumbprint = $hex1; IsEkmProviderBacked = $true }
+Assert-True ($ekmState.State -eq "EncryptedEkmAsymmetricKey" -and $ekmState.SqlServerSupported -eq $true -and -not $ekmState.Ok) "EKM-backed ASYMMETRIC KEY recognized as SQL Server supported (F-17)"
 $invState = Get-BackupEncryptionState @{ KeyAlgorithm = "AES_256"; EncryptorType = "INVALID_ENCRYPTOR"; EncryptorThumbprint = $hex1 }
 Assert-True ($invState.State -eq "UnsupportedEncryptor" -and $invState.SqlServerSupported -eq $false -and -not $invState.Ok) "Invalid encryptor type rejected as UnsupportedEncryptor (F-17)"
-Assert-True ((Test-EncryptorTypeContract "ASYMMETRIC KEY").Ok) "Encryptor contract recognizes ASYMMETRIC KEY"
+Assert-True ((Test-EncryptorTypeContract "EKM_ASYMMETRIC_KEY").Ok) "Encryptor contract recognizes EKM_ASYMMETRIC_KEY"
+Assert-True (-not (Test-EncryptorTypeContract "ASYMMETRIC KEY").Ok) "Encryptor contract rejects non-EKM ASYMMETRIC KEY (F-17)"
 Assert-True (-not (Test-EncryptorTypeContract "PASSPHRASE").Ok) "Encryptor contract rejects invalid PASSPHRASE"
 Assert-True ((Test-CertificatePolicyMatch "RF_Cert_01" "RF_Cert_01" $hex1 $hex1).Ok) "Certificate policy match succeeds on exact name and thumbprint"
-Assert-True (-not (Test-CertificatePolicyMatch "RF_Cert_01" "RF_Other_Cert").Ok) "Rejects caller override of approvedEncryptionCertName (F-17)"
+Assert-True (-not (Test-CertificatePolicyMatch "RF_Cert_01" "RF_Cert_01" $hex1 "").Ok) "Certificate policy match rejects missing observed thumbprint (F-17)"
+Assert-True (-not (Test-CertificatePolicyMatch "RF_Cert_01" "RF_Cert_01" "" $hex1).Ok) "Certificate policy match rejects missing expected thumbprint (F-17)"
+Assert-True (-not (Test-CertificatePolicyMatch "RF_Cert_01" "RF_Other_Cert" $hex1 $hex1).Ok) "Rejects caller override of approvedEncryptionCertName (F-17)"
 Assert-True (-not (Test-CertificatePrivateKeyState "NA" "NO_PRIVATE_KEY").Ok) "Rejects pvt_key_encryption_type=NA"
 Assert-True ((Test-CertificatePrivateKeyState "MK" "ENCRYPTED_BY_MASTER_KEY").Ok) "Accepts pvt_key_encryption_type=MK"
+Assert-True ((Test-CertificatePrivateKeyState "PW" "ENCRYPTED_BY_PASSWORD").Ok) "Accepts pvt_key_encryption_type=PW"
+Assert-True ((Test-CertificatePrivateKeyState "SK" "ENCRYPTED_BY_SERVICE_MASTER_KEY").Ok) "Accepts pvt_key_encryption_type=SK"
 
 # 6. F-10: Authoritative Scenario State Machine & Resolver Matrix
 $regPos = New-M03ScenarioRegistry
@@ -181,29 +188,51 @@ $goodId = "a" * 64
 $goodDigest = "sha256:" + ("b" * 64)
 $badDigest = "sha256:" + ("c" * 64)
 $imgGood = [pscustomobject]@{ RepoDigests = @("mcr.microsoft.com/mssql/server@$goodDigest"); Architecture = "amd64"; Os = "linux" }
+$imgNoDigest = [pscustomobject]@{ RepoDigests = @(); Architecture = "amd64"; Os = "linux" }
 $imgWrongOs = [pscustomobject]@{ RepoDigests = @("mcr.microsoft.com/mssql/server@$goodDigest"); Architecture = "amd64"; Os = "windows" }
 $cGood = [pscustomobject]@{
     Id = $goodId; State = [pscustomobject]@{ Running = $true }
     Config = [pscustomobject]@{ Image = "mcr.microsoft.com/mssql/server:2022-CU16-ubuntu-22.04"; Hostname = "sql-iso-01" }
     NetworkSettings = [pscustomobject]@{ Ports = [pscustomobject]@{ "1433/tcp" = @([pscustomobject]@{ HostIp = "127.0.0.1"; HostPort = "14330" }) } }
 }
+$cStopped = [pscustomobject]@{ Id = $goodId; State = [pscustomobject]@{ Running = $false }; Config = [pscustomobject]@{ Image = "mcr.microsoft.com/mssql/server:2022-CU16-ubuntu-22.04"; Hostname = "sql-iso-01" } }
+$cWrongHost = [pscustomobject]@{ Id = $goodId; State = [pscustomobject]@{ Running = $true }; Config = [pscustomobject]@{ Image = "mcr.microsoft.com/mssql/server:2022-CU16-ubuntu-22.04"; Hostname = "sql-prod-01" } }
+$cSpoofImg = [pscustomobject]@{ Id = $goodId; State = [pscustomobject]@{ Running = $true }; Config = [pscustomobject]@{ Image = "evil.registry.example/mcr.microsoft.com/mssql/server:2022-latest"; Hostname = "sql-iso-01" } }
+
 Assert-True ((Test-DockerContainerIdentity -InspectObj $cGood -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($goodDigest) -ImageInspectObj $imgGood -ExpectedHostPort 14330 -ExpectedArchitecture "amd64" -ExpectedOs "linux" -ExpectedContainerId $goodId).Ok) "Accepts fully verified MCR SQL 2022 container"
+Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cStopped -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($goodDigest) -ImageInspectObj $imgGood).Ok) "Rejects stopped container (restored regression)"
+Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cWrongHost -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($goodDigest) -ImageInspectObj $imgGood).Ok) "Rejects container hostname mismatch (restored regression)"
+Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cSpoofImg -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($goodDigest) -ImageInspectObj $imgGood).Ok) "Rejects spoofed non-Microsoft registry image (restored regression)"
+Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cGood -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($goodDigest) -ImageInspectObj $imgNoDigest).Ok) "Rejects missing RepoDigests (restored regression)"
+Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cGood -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($badDigest) -ImageInspectObj $imgGood).Ok) "Rejects unapproved image digest (restored regression)"
+Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cGood -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($goodDigest) -ImageInspectObj $imgGood -ExpectedHostPort 14331).Ok) "Rejects wrong host port binding (restored regression)"
 Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cGood -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($goodDigest) -ImageInspectObj $imgWrongOs -ExpectedOs "linux").Ok) "Rejects wrong image OS (F-15)"
 Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cGood -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @() -ImageInspectObj $imgGood).Ok) "Rejects empty approved digest list (F-15)"
 Assert-True (-not (Test-DockerContainerIdentity -InspectObj $cGood -ExpectedSqlMachineName "sql-iso-01" -ApprovedImageDigests @($goodDigest) -ImageInspectObj $imgGood -ExpectedContainerId ("f" * 64)).Ok) "Rejects container ID change/recreation (F-15)"
+Assert-True (-not (Test-DockerContextLocal -ContextName "remote" -DockerEndpoint "tcp://10.0.0.9:2376" -ApprovedContextName "remote").Ok) "Rejects remote tcp:// Docker daemon (restored regression)"
 Assert-True (-not (Test-DockerContextLocal -ContextName "desktop-linux" -DockerEndpoint "npipe:////./pipe/dockerDesktopLinuxEngine" -ApprovedContextName "desktop-linux" -DockerHostEnv "tcp://evil:2375").Ok) "Rejects DOCKER_HOST env override (F-15)"
 
 $goodPol = [pscustomobject]@{
     serverName = "sql-iso-01"; machineName = "sql-iso-01"; instanceName = "DEFAULT"
     environment = "DisposableIntegration"; allowedPurpose = "M0.3-Disposable-Integration"
-    allowedDestinationDbPrefix = "RF_Int_"; approvedDockerContext = "desktop-linux"
+    allowedDestinationDbPrefix = "RF_Int_"; expectedSqlMajorVersion = 16
+    expectedTlsMode = "StrictOrMandatoryNoTrustOverride"
+    approvedDockerContext = "desktop-linux"; approvedDockerEndpointClass = "LocalNamedPipe"
     approvedImageRepository = "mcr.microsoft.com/mssql/server"; approvedImageDigests = @($goodDigest)
     expectedArchitecture = "amd64"; expectedOs = "linux"; expectedHostPort = 14330
-    approvedEncryptionCertName = "RF_Cert_01"
+    containerIdentityMode = "PreProvisioned"; expectedContainerId = $goodId
+    sqlDatabaseIsolation = "DedicatedDisposableInstance"
+    approvedStorageMountPolicy = "VerifiedContainerBackingDevice"
+    expectedEncryptorType = "CERTIFICATE"; expectedEncryptionAlgorithm = "AES_256"
+    approvedEncryptionCertName = "RF_Cert_01"; expectedCertificateThumbprint = $hex1
 }
-Assert-True ((Test-DisposableIntegrationPolicy $goodPol).Ok) "Accepts complete mandatory disposable policy (F-15)"
+Assert-True ((Test-DisposableIntegrationPolicy $goodPol).Ok) "Accepts complete v4.0.0 mandatory disposable policy (F-15)"
 $badPol = $goodPol.PSObject.Copy(); $badPol.approvedImageDigests = @()
 Assert-True (-not (Test-DisposableIntegrationPolicy $badPol).Ok) "Rejects policy with empty approvedImageDigests (F-15)"
+$badPolNoCid = $goodPol.PSObject.Copy(); $badPolNoCid.expectedContainerId = ""
+Assert-True (-not (Test-DisposableIntegrationPolicy $badPolNoCid).Ok) "Rejects PreProvisioned policy missing expectedContainerId (F-15)"
+$badPolNoTp = $goodPol.PSObject.Copy(); $badPolNoTp.expectedCertificateThumbprint = ""
+Assert-True (-not (Test-DisposableIntegrationPolicy $badPolNoTp).Ok) "Rejects CERTIFICATE policy missing expectedCertificateThumbprint (F-17)"
 
 # 11. F-16: Sequenced Journal Integrity & Immutable Completion Receipt
 $tmpTestDir = Join-Path ([System.IO.Path]::GetTempPath()) ("rf-m03-ind-" + [Guid]::NewGuid().ToString("N"))
@@ -211,16 +240,22 @@ New-Item -ItemType Directory -Path $tmpTestDir -Force | Out-Null
 try {
     $jFile = Join-Path $tmpTestDir "events.jsonl"
     [void](Write-JournalEvent -JournalPath $jFile -RunId $runId -SequenceNumber 1 -ScenarioId "PREFLIGHT" -ResourceType "System" -ResourceId "host" -PreviousState "NOT_RUN" -NewState "PASS" -Operation "PREFLIGHT" -Result "OK")
-    [void](Write-JournalEvent -JournalPath $jFile -RunId $runId -SequenceNumber 2 -ScenarioId "SRC" -ResourceType "Database" -ResourceId "RF_Src" -PreviousState "Planned" -NewState "Created" -Operation "CREATE" -Result "OK")
+    [void](Write-JournalEvent -JournalPath $jFile -RunId $runId -SequenceNumber 2 -ScenarioId "SRC" -ResourceType "Database" -ResourceId "RF_Src" -PreviousState "Planned" -NewState "CreationStarted" -Operation "CREATE" -Result "STARTED")
+    [void](Write-JournalEvent -JournalPath $jFile -RunId $runId -SequenceNumber 3 -ScenarioId "SRC" -ResourceType "Database" -ResourceId "RF_Src" -PreviousState "CreationStarted" -NewState "Created" -Operation "CREATE" -Result "OK")
     Assert-True ((Test-JournalIntegrity -JournalPath $jFile -ExpectedRunId $runId).Ok) "Validates sequential journal integrity (F-16)"
     Assert-True (-not (Test-JournalIntegrity -JournalPath $jFile -ExpectedRunId "wrong-run").Ok) "Rejects journal with mismatched RunId (F-16)"
 
     $candPath = Join-Path $tmpTestDir "candidate-manifest.json"
     $recPath = Join-Path $tmpTestDir "completion-receipt.json"
     Assert-True ((Publish-EvidenceAtomicNoOverwrite -DestinationPath $candPath -EvidenceObject @{ runId = $runId; ok = $true } -RunId $runId).Ok) "Publishes candidate manifest with read-back"
-    $recRes = Publish-CompletionReceipt -ReceiptPath $recPath -RunId $runId -CandidateManifestPath $candPath -JournalPath $jFile -FinalStatus "COMPLETED"
+    $recRes = Publish-CompletionReceipt -ReceiptPath $recPath -RunId $runId -CandidateManifestPath $candPath -JournalPath $jFile -FinalStatus "COMPLETED" -RepositorySha $sha40 -RequiredScenarioCount 22 -PassedScenarioCount 22 -ResourceVerificationResult "PASS" -CleanupVerificationResult "PASS" -DockerIdentityResult "PASS" -SqlIntegrationResult "EXECUTED"
     Assert-True ($recRes.Ok) "Publishes and hash-verifies immutable completion receipt (F-16)"
+    Assert-True ((Test-CompletionReceipt -ReceiptPath $recPath -ExpectedRunId $runId).Ok) "Independent verifier validates completion receipt and hashes (F-16)"
     Assert-True (-not (Publish-CompletionReceipt -ReceiptPath $recPath -RunId $runId -CandidateManifestPath $candPath -JournalPath $jFile -FinalStatus "COMPLETED").Ok) "Refuses to overwrite existing completion receipt (F-16)"
+
+    $badJFile = Join-Path $tmpTestDir "bad-events.jsonl"
+    [void](Write-JournalEvent -JournalPath $badJFile -RunId $runId -SequenceNumber 1 -ScenarioId "DB" -ResourceType "Database" -ResourceId "RF_Db" -PreviousState "Created" -NewState "Cleaned" -Operation "DROP" -Result "ILLEGAL")
+    Assert-True (-not (Test-JournalIntegrity -JournalPath $badJFile -ExpectedRunId $runId).Ok) "Journal validator rejects illegal Created -> Cleaned transition (F-16)"
 } finally {
     Remove-Item -LiteralPath $tmpTestDir -Recurse -Force -ErrorAction SilentlyContinue
 }

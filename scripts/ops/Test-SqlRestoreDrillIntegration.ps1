@@ -239,7 +239,7 @@ function Get-BackupSetCount($Conn, [string]$BackupPath) {
     return $count
 }
 
-function Invoke-RestoreDrillScenario([string]$ScenarioId, [string[]]$ExtraArgs, [int]$ExpectedExit, [string]$ExpectedDestDb = "", [string[]]$ResourceRefs = @()) {
+function Invoke-RestoreDrillScenario([string]$ScenarioId, [string[]]$ExtraArgs, [int]$ExpectedExit, [string]$ExpectedDestDb = "", [string[]]$ResourceRefs = @(), [switch]$DeferAcceptance) {
     $scEv = Join-Path $scenariosDir "${ScenarioId}.json"
     $stdoutFile = Join-Path $procLogsDir "${ScenarioId}.out"
     $stderrFile = Join-Path $procLogsDir "${ScenarioId}.err"
@@ -270,6 +270,11 @@ function Invoke-RestoreDrillScenario([string]$ScenarioId, [string[]]$ExtraArgs, 
         } catch { $evValid = $false }
     }
     $ok = ($exitCode -eq $ExpectedExit) -and $evValid
+    if ($ok -and $DeferAcceptance) {
+        # F-19: Keep scenario RUNNING until ownership reconciliation AND recovered data assertions succeed!
+        [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "RUNNING" -Operation "Invoke-SqlRestoreDrill" -Result "EXEC_OK_PENDING_DATA_ASSERTIONS" -EvidenceRef $scEv -Details @{ expectedExit = $ExpectedExit })
+        return $exitCode
+    }
     $st = if ($ok) { "PASS" } else { "FAILED" }
     $actualRes = if ($ok) { "MATCHED_EXPECTED_AND_EVIDENCE_VALID" } elseif ($exitCode -ne $ExpectedExit) { "UNEXPECTED_EXIT_$exitCode" } else { "MISSING_OR_INVALID_CHILD_EVIDENCE" }
     [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status $st -ActualExit $exitCode -ActualResult $actualRes -EvidenceFile $scEv -ResourceRefs $ResourceRefs)
@@ -304,6 +309,12 @@ function Invoke-TrackedBackup([string]$ScenarioId, $MasterConn, [string]$BackupS
             if ($LASTEXITCODE -eq 0 -and ([string]$szOut).Trim() -match '^\d+$') { $sz = [long]([string]$szOut).Trim() }
             $shOut = (& docker exec $ContainerId sha256sum -- $FullPath 2>&1)
             if ($LASTEXITCODE -eq 0 -and ([string]$shOut).Trim() -match '^([0-9a-fA-F]{64})\s+') { $sha = $Matches[1].ToLowerInvariant() }
+        }
+        if ($null -eq $sz -or [string]::IsNullOrWhiteSpace($sha)) {
+            Record-FileTransition $fEntry "Partial" $OpName "MISSING_SIZE_OR_SHA256" $ScenarioId
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualResult "MISSING_FILE_METADATA" -ResourceRefs @($RelPath))
+            $script:unexpectedFailures++
+            return $null
         }
         $setCount = Get-BackupSetCount $MasterConn $FullPath
         Record-FileTransition $fEntry "Created" $OpName "OK" $ScenarioId -SizeBytes $sz -Sha256 $sha -BackupSetMetadata @{ backupSetCount = $setCount }
@@ -532,19 +543,19 @@ try {
         $dEntry = New-DatabaseResourceEntry -RunId $runId -DatabaseName $DestDb -ResourceRole $Role -ExpectedPrefix $allowedPrefix -RepositorySha $ExpectedBaselineSha -TargetServerIdentity $obsServer -CreationOperation "RESTORE DATABASE"
         $dbResources.Add($dEntry)
         Record-DbTransition $dEntry "CreationStarted" "RESTORE DATABASE" "STARTED" $ScenarioId
-        $exit = Invoke-RestoreDrillScenario $ScenarioId $ExtraArgs 0 $DestDb @($DestDb)
+        $exit = Invoke-RestoreDrillScenario $ScenarioId $ExtraArgs 0 $DestDb @($DestDb) -DeferAcceptance
         if ($exit -ne 0) {
             Record-DbTransition $dEntry "RestoreFailed" "RESTORE DATABASE" "EXIT_$exit" $ScenarioId
             $script:dbccAllOk = $false
             return
         }
-        $script:dbccCheckedCount++
         Record-DbTransition $dEntry "Created" "RESTORE DATABASE" "OK" $ScenarioId
         try {
             $rec = Reconcile-RestoredDbOwnershipMarkers $csCheck.Builder.ConnectionString $DestDb "Source" $Role $runId $ExpectedBaselineSha
             Record-DbTransition $dEntry "OwnershipVerified" "Reconcile-RestoredDbOwnershipMarkers" "OK" $ScenarioId -CreatedUtc $rec.SourceCreatedUtc -RestoreCreatedUtc $rec.RestoreCreatedUtc -OwnershipMarkerStatus "RECONCILED_VERIFIED"
         } catch {
             Record-DbTransition $dEntry "OwnershipUnknown" "Reconcile-RestoredDbOwnershipMarkers" "FAILED" $ScenarioId -OwnershipMarkerStatus "MISMATCH"
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualResult "OWNERSHIP_RECONCILIATION_FAILED")
             $script:unexpectedFailures++
             return
         }
@@ -552,9 +563,14 @@ try {
         $missingExp = @($ExpectedRows | Where-Object { $rows -notcontains $_ })
         $foundForb = @($ForbiddenRows | Where-Object { $rows -contains $_ })
         if ($missingExp.Count -gt 0 -or $foundForb.Count -gt 0) {
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualResult "DATA_MISMATCH" -Reason "missing=$($missingExp -join ','), forbidden=$($foundForb -join ',')")
             $script:unexpectedFailures++
-            Write-Warning "Recovered data mismatch on '$DestDb' (missing=$($missingExp -join ','), forbidden=$($foundForb -join ','))."
+            return
         }
+        $script:dbccCheckedCount++
+        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "PASS" -ActualExit 0 -ActualResult "RESTORE_OWNERSHIP_DATA_AND_DBCC_VERIFIED")
+        [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "PASS" -Operation "DataAssertions" -Result "VERIFIED")
+        if (-not (Sync-ManifestAndPublish -AllowSameRunReplace)) { $script:unexpectedFailures++ }
     }
 
     Run-RestoreAndReconcile "E1_FULL_RESTORE" $plannedDbs.FullRestore "FullRestore" @("-FullBackupPath", $fullBak, "-ExpectedSourceDatabase", $srcDb, "-DestinationDatabase", $plannedDbs.FullRestore) @("M03Full") @("M03Diff", "M03Log")
@@ -623,9 +639,10 @@ try {
         $unexpectedFailures++
     }
 
-    # F-17: Certificate-based encryption gate (policy-bound)
+    # F-17: Certificate-based encryption gate (policy-bound with actual SQL thumbprint read)
     if ($EncryptionCertName) {
-        $certPol = Test-CertificatePolicyMatch -PolicyCertName ([string]$targetEntry.approvedEncryptionCertName) -RequestedCertName $EncryptionCertName
+        $obsCertThumb = [string](Scalar-Sql $master "SELECT CONVERT(VARCHAR(40), thumbprint, 2) FROM master.sys.certificates WHERE name = @cn;" @{ "@cn" = $EncryptionCertName })
+        $certPol = Test-CertificatePolicyMatch -PolicyCertName ([string]$targetEntry.approvedEncryptionCertName) -RequestedCertName $EncryptionCertName -ExpectedThumbprint ([string]$targetEntry.expectedCertificateThumbprint) -ObservedThumbprint $obsCertThumb
         if (-not $certPol.Ok) { throw $certPol.Reason }
         $quotedCert = ConvertTo-SqlQuotedIdentifier -Name $EncryptionCertName
         if (-not $quotedCert.Ok) { throw $quotedCert.Reason }
@@ -652,10 +669,11 @@ try {
         }
     }
 
-    if ($dbccAllOk -and $dbccCheckedCount -ge 4) {
-        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "PASS" -ActualExit 0 -ActualResult "CHECKED_$dbccCheckedCount")
+    $expectedRestoredCount = @($dbResources | Where-Object { -not $_.isSentinel -and $_.resourceRole -ne "Source" }).Count
+    if ($dbccAllOk -and $expectedRestoredCount -gt 0 -and $dbccCheckedCount -eq $expectedRestoredCount) {
+        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "PASS" -ActualExit 0 -ActualResult "EXACT_SET_$dbccCheckedCount")
     } else {
-        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "FAILED" -ActualResult "CHECKED_$dbccCheckedCount")
+        [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "FAILED" -ActualResult "EXPECTED_${expectedRestoredCount}_CHECKED_${dbccCheckedCount}")
     }
 }
 finally {
@@ -780,10 +798,15 @@ finally {
     }
 
     $manifest.completedUtc = [DateTimeOffset]::UtcNow.ToString("o")
-    $journalCheck = if (Test-Path -LiteralPath $journalPath -PathType Leaf) { Test-JournalIntegrity -JournalPath $journalPath -ExpectedRunId $runId } else { @{ Ok = $false } }
-    $candPub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $candidateManifestPath -EvidenceObject $manifest -RunId $runId
-    $evOk = $journalCheck.Ok -and $candPub.Ok -and ($script:evidencePubFailures -eq 0)
+    $journalCheck = if (Test-Path -LiteralPath $journalPath -PathType Leaf) { Test-JournalIntegrity -JournalPath $journalPath -ExpectedRunId $runId -ValidateEvidenceFiles } else { @{ Ok = $false; Reason = "Journal missing" } }
+    $evOk = $journalCheck.Ok -and ($script:evidencePubFailures -eq 0)
     [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "EVIDENCE_FINAL_VERIFY" -Status $(if ($evOk) { "PASS" } else { "FAILED" }) -ActualExit $(if ($evOk) { 0 } else { 1 }))
+
+    # Freeze operational snapshot BEFORE publishing immutable candidate-manifest.json (F-16)
+    $manifest.scenarios = @($scenarioRegistry)
+    $manifest.databases = @($dbResources)
+    $manifest.files = @($fileResources)
+    $manifest.orphanedResources = @($orphanedResources)
 
     $preFinal = Resolve-M03FinalStatus `
         -PreflightPassed $preflightPassed `
@@ -801,8 +824,29 @@ finally {
         -RequireDockerIdentity (-not [string]::IsNullOrWhiteSpace($LinuxContainerName)) `
         -DockerIdentityVerified $dockerIdentityVerified
 
-    if ($evOk) {
-        $recPub = Publish-CompletionReceipt -ReceiptPath $receiptPath -RunId $runId -CandidateManifestPath $candidateManifestPath -JournalPath $journalPath -FinalStatus $preFinal.FinalStatus
+    $manifest.finalStatus = if ($preFinal.FinalStatus -eq "COMPLETED") { "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT" } else { $preFinal.FinalStatus }
+    $manifest.finalStatusReasons = @($preFinal.Reasons)
+
+    $candPub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $candidateManifestPath -EvidenceObject $manifest -RunId $runId
+    $reqCount = @($scenarioRegistry | Where-Object { $_.required -eq $true }).Count
+    $passCount = @($scenarioRegistry | Where-Object { $_.required -eq $true -and $_.status -eq "PASS" }).Count
+    $regHash = Get-StringSha256Hex -Text (@($scenarioRegistry) | ConvertTo-Json -Compress -Depth 8)
+
+    if ($evOk -and $candPub.Ok) {
+        $recPub = Publish-CompletionReceipt `
+            -ReceiptPath $receiptPath `
+            -RunId $runId `
+            -CandidateManifestPath $candidateManifestPath `
+            -JournalPath $journalPath `
+            -FinalStatus $preFinal.FinalStatus `
+            -RepositorySha $ExpectedBaselineSha `
+            -ScenarioRegistryHash $regHash `
+            -RequiredScenarioCount $reqCount `
+            -PassedScenarioCount $passCount `
+            -ResourceVerificationResult $(if ($unexpectedFailures -eq 0) { "PASS" } else { "FAILED" }) `
+            -CleanupVerificationResult $(if ($cleanupFailures -eq 0) { "PASS" } else { "FAILED" }) `
+            -DockerIdentityResult $(if ($dockerIdentityVerified) { "PASS" } elseif ($LinuxContainerName) { "FAILED" } else { "NOT_APPLICABLE" }) `
+            -SqlIntegrationResult $(if ($sqlIntegrationExecuted) { "EXECUTED" } else { "NOT_EXECUTED" })
         $completionReceiptVerified = $recPub.Ok
     }
 
@@ -816,17 +860,15 @@ finally {
         -UnexpectedFailures $unexpectedFailures `
         -DockerUnavailable $dockerUnavailable `
         -MutationsStarted $mutationsStarted `
-        -EvidenceValidationPassed $evOk `
+        -EvidenceValidationPassed ($evOk -and $candPub.Ok) `
         -SqlIntegrationExecuted $sqlIntegrationExecuted `
         -CompletionReceiptVerified $completionReceiptVerified `
         -RequireDockerIdentity (-not [string]::IsNullOrWhiteSpace($LinuxContainerName)) `
         -DockerIdentityVerified $dockerIdentityVerified
 
+    # Candidate manifest is immutable once hashed; receipt is the terminal authority.
     $manifest.finalStatus = $final.FinalStatus
     $manifest.finalStatusReasons = @($final.Reasons)
-    if (-not (Sync-ManifestAndPublish -AllowSameRunReplace)) {
-        $manifest.finalStatus = "FAILED"
-    }
     $master.Dispose()
 }
 

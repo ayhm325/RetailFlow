@@ -676,7 +676,10 @@ try {
                 $match = Resolve-MatchingVolumeEntry -DestinationDir $dir -VolumeStatsRows $volRows
                 if (-not $match.Ok) { Exit-WithCode 15 "volume_resolution_failed" $match.Reason }
                 $mp = [string]$match.Volume.MountPoint
-                $vid = if (-not [string]::IsNullOrWhiteSpace([string]$match.Volume.VolumeId)) { ([string]$match.Volume.VolumeId).Trim().ToUpperInvariant() } else { $mp.TrimEnd('\', '/').ToUpperInvariant() }
+                if ([string]::IsNullOrWhiteSpace([string]$match.Volume.VolumeId)) {
+                    Exit-WithCode 15 "volume_identity_unknown" "Storage capacity identity (volume_id) is NULL/empty for mount '$mp'; refusing to fall back to mount-point string."
+                }
+                $vid = ([string]$match.Volume.VolumeId).Trim().ToUpperInvariant()
                 $resolvedByDir[$dir] = @{ VolumeId = $vid; MountPoint = $mp; AvailableBytes = [long]$match.Volume.AvailableBytes; Platform = "Windows" }
             }
         }

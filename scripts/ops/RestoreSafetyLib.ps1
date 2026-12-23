@@ -62,6 +62,18 @@ function Get-FileSha256Hex {
     return @{ Ok = $true; Sha256 = $h }
 }
 
+function Get-StringSha256Hex {
+    param([Parameter(Mandatory = $true)][string]$Text)
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hashBytes = $sha.ComputeHash($bytes)
+        return [System.BitConverter]::ToString($hashBytes).Replace("-", "").ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
 # --- F-04: Cross-Version Binary Thumbprint Handling (PS 5.1 & PS 7 compatible) ---
 function Convert-ThumbprintBytesToHex {
     param($RawValue)
@@ -134,13 +146,13 @@ function Get-BackupEncryptionState {
         return @{ State = "Unknown"; Ok = $false; SqlServerSupported = $true; Reason = "Incomplete or malformed CERTIFICATE encryption metadata (KeyAlgorithm='$alg', ThumbprintLen=$($thumbHex.Length))." }
     }
     if ($encUpper -eq "ASYMMETRIC KEY") {
-        if (($knownAlgorithms -contains $algUpper) -and ($thumbHex -match '^[0-9A-F]{40}$')) {
-            return @{ State = "EncryptedAsymmetricKey"; Algorithm = $algUpper; EncryptorType = "ASYMMETRIC KEY"; ThumbprintHex = $thumbHex; Ok = $false; SqlServerSupported = $true; Reason = "ASYMMETRIC KEY is a valid SQL Server backup encryptor, but automated restore validation in this harness currently supports CERTIFICATE only." }
+        if ($Header.ContainsKey("IsEkmProviderBacked") -and $Header.IsEkmProviderBacked -eq $true -and ($knownAlgorithms -contains $algUpper) -and ($thumbHex -match '^[0-9A-F]{40}$')) {
+            return @{ State = "EncryptedEkmAsymmetricKey"; Algorithm = $algUpper; EncryptorType = "EKM_ASYMMETRIC_KEY"; ThumbprintHex = $thumbHex; Ok = $false; SqlServerSupported = $true; Reason = "EKM_ASYMMETRIC_KEY is a valid SQL Server backup encryptor, but automated restore validation in this harness currently supports CERTIFICATE only." }
         }
-        return @{ State = "Unknown"; Ok = $false; SqlServerSupported = $true; Reason = "Incomplete or malformed ASYMMETRIC KEY encryption metadata (KeyAlgorithm='$alg')." }
+        return @{ State = "UnsupportedNonEkmAsymmetricKey"; Ok = $false; SqlServerSupported = $false; Reason = "SQL Server Backup Encryption supports asymmetric keys only when backed by an Extensible Key Management (EKM) provider." }
     }
     if (-not $typeNone) {
-        return @{ State = "UnsupportedEncryptor"; Ok = $false; SqlServerSupported = $false; Reason = "EncryptorType '$encType' is not a supported SQL Server backup encryptor (expected CERTIFICATE or ASYMMETRIC KEY)." }
+        return @{ State = "UnsupportedEncryptor"; Ok = $false; SqlServerSupported = $false; Reason = "EncryptorType '$encType' is not a supported SQL Server backup encryptor (expected CERTIFICATE or EKM_ASYMMETRIC_KEY)." }
     }
     return @{ State = "Unknown"; Ok = $false; SqlServerSupported = $false; Reason = "Ambiguous, unsupported, or incomplete encryption metadata (KeyAlgorithm='$alg', EncryptorType='$encType')." }
 }
@@ -151,8 +163,11 @@ function Test-EncryptorTypeContract {
         return @{ Ok = $false; Reason = "EncryptorType is empty." }
     }
     $norm = $EncryptorType.Trim().ToUpperInvariant()
-    if ($norm -in @("CERTIFICATE", "ASYMMETRIC KEY")) {
+    if ($norm -in @("CERTIFICATE", "EKM_ASYMMETRIC_KEY")) {
         return @{ Ok = $true; EncryptorType = $norm; AutomatedByCertificateValidator = ($norm -eq "CERTIFICATE") }
+    }
+    if ($norm -eq "ASYMMETRIC KEY") {
+        return @{ Ok = $false; Reason = "Non-EKM ASYMMETRIC KEY is not supported for SQL Server Backup Encryption; use EKM_ASYMMETRIC_KEY with an approved EKM provider." }
     }
     return @{ Ok = $false; Reason = "Unsupported or invalid EncryptorType '$EncryptorType'." }
 }
@@ -183,10 +198,10 @@ function Test-CertificatePolicyMatch {
     if (-not [string]::Equals($PolicyCertName.Trim(), $RequestedCertName.Trim(), [System.StringComparison]::OrdinalIgnoreCase)) {
         return @{ Ok = $false; Reason = "Requested EncryptionCertName '$RequestedCertName' does not match policy approvedEncryptionCertName '$PolicyCertName'." }
     }
-    if (-not [string]::IsNullOrWhiteSpace($ExpectedThumbprint) -and -not [string]::IsNullOrWhiteSpace($ObservedThumbprint)) {
-        return (Test-CertificateThumbprintMatch -BackupHeaderThumbprint $ExpectedThumbprint -InstalledCertThumbprint $ObservedThumbprint)
+    if ([string]::IsNullOrWhiteSpace($ExpectedThumbprint) -or [string]::IsNullOrWhiteSpace($ObservedThumbprint)) {
+        return @{ Ok = $false; Reason = "Both ExpectedThumbprint (policy) and ObservedThumbprint (SQL Server metadata) are mandatory for certificate verification." }
     }
-    return @{ Ok = $true; CertName = $PolicyCertName.Trim() }
+    return (Test-CertificateThumbprintMatch -BackupHeaderThumbprint $ExpectedThumbprint -InstalledCertThumbprint $ObservedThumbprint)
 }
 
 # --- F-06 / F-18: Shared TLS & Control Database Preflight ---
@@ -824,11 +839,20 @@ function Parse-LinuxDfAvailableBytes {
 # --- F-15: Mandatory External Policy Validation, Docker Context & Container Binding ---
 function Test-DisposableIntegrationPolicy {
     param([Parameter(Mandatory = $true)]$TargetEntry)
-    $requiredStrings = @("serverName", "machineName", "instanceName", "environment", "allowedPurpose", "allowedDestinationDbPrefix", "approvedDockerContext", "approvedImageRepository", "expectedArchitecture", "expectedOs", "approvedEncryptionCertName")
+    $requiredStrings = @(
+        "serverName", "machineName", "instanceName", "environment", "allowedPurpose",
+        "allowedDestinationDbPrefix", "approvedDockerContext", "approvedDockerEndpointClass",
+        "approvedImageRepository", "expectedArchitecture", "expectedOs",
+        "expectedTlsMode", "containerIdentityMode", "expectedEncryptorType",
+        "expectedEncryptionAlgorithm", "sqlDatabaseIsolation", "approvedStorageMountPolicy"
+    )
     foreach ($field in $requiredStrings) {
         if (-not ($TargetEntry.PSObject.Properties.Name -contains $field) -or [string]::IsNullOrWhiteSpace([string]$TargetEntry.$field)) {
             return @{ Ok = $false; Reason = "Policy target entry missing mandatory field '$field'." }
         }
+    }
+    if (-not ($TargetEntry.PSObject.Properties.Name -contains "expectedSqlMajorVersion") -or [int]$TargetEntry.expectedSqlMajorVersion -ne 16) {
+        return @{ Ok = $false; Reason = "Policy expectedSqlMajorVersion must be 16 (SQL Server 2022)." }
     }
     if (-not ($TargetEntry.PSObject.Properties.Name -contains "approvedImageDigests") -or $null -eq $TargetEntry.approvedImageDigests -or @($TargetEntry.approvedImageDigests).Count -eq 0) {
         return @{ Ok = $false; Reason = "Policy target entry missing mandatory non-empty 'approvedImageDigests'." }
@@ -843,6 +867,32 @@ function Test-DisposableIntegrationPolicy {
     }
     if (-not ($TargetEntry.PSObject.Properties.Name -contains "expectedHostPort") -or [int]$TargetEntry.expectedHostPort -le 0) {
         return @{ Ok = $false; Reason = "Policy target entry missing mandatory positive 'expectedHostPort'." }
+    }
+    if ([string]$TargetEntry.approvedDockerEndpointClass -notin @("LocalNamedPipe", "LocalUnixSocket")) {
+        return @{ Ok = $false; Reason = "Policy approvedDockerEndpointClass must be 'LocalNamedPipe' or 'LocalUnixSocket'." }
+    }
+    $cMode = [string]$TargetEntry.containerIdentityMode
+    if ($cMode -notin @("PreProvisioned", "HarnessEnrolled")) {
+        return @{ Ok = $false; Reason = "Policy containerIdentityMode must be 'PreProvisioned' or 'HarnessEnrolled'." }
+    }
+    if ($cMode -eq "PreProvisioned") {
+        if (-not ($TargetEntry.PSObject.Properties.Name -contains "expectedContainerId") -or ([string]$TargetEntry.expectedContainerId).Trim() -notmatch '^[0-9a-fA-F]{64}$') {
+            return @{ Ok = $false; Reason = "PreProvisioned container mode requires a valid 64-hex expectedContainerId." }
+        }
+    }
+    $encChk = Test-EncryptorTypeContract -EncryptorType ([string]$TargetEntry.expectedEncryptorType)
+    if (-not $encChk.Ok) { return $encChk }
+    $allowedAlgs = @("AES_128", "AES_192", "AES_256", "TRIPLE_DES_3KEY")
+    if ($allowedAlgs -notcontains ([string]$TargetEntry.expectedEncryptionAlgorithm).Trim().ToUpperInvariant()) {
+        return @{ Ok = $false; Reason = "Policy expectedEncryptionAlgorithm '$($TargetEntry.expectedEncryptionAlgorithm)' is not in allowlist." }
+    }
+    if ($encChk.EncryptorType -eq "CERTIFICATE") {
+        if (-not ($TargetEntry.PSObject.Properties.Name -contains "approvedEncryptionCertName") -or -not (Test-SafeSqlIdentifier ([string]$TargetEntry.approvedEncryptionCertName))) {
+            return @{ Ok = $false; Reason = "CERTIFICATE mode requires a valid SQL identifier 'approvedEncryptionCertName'." }
+        }
+        if (-not ($TargetEntry.PSObject.Properties.Name -contains "expectedCertificateThumbprint") -or (Normalize-ThumbprintHex ([string]$TargetEntry.expectedCertificateThumbprint)) -notmatch '^[0-9A-F]{40}$') {
+            return @{ Ok = $false; Reason = "CERTIFICATE mode requires a valid 40-hex 'expectedCertificateThumbprint'." }
+        }
     }
     return @{ Ok = $true }
 }
@@ -1025,7 +1075,8 @@ function Write-JournalEvent {
 function Test-JournalIntegrity {
     param(
         [Parameter(Mandatory = $true)][string]$JournalPath,
-        [Parameter(Mandatory = $true)][string]$ExpectedRunId
+        [Parameter(Mandatory = $true)][string]$ExpectedRunId,
+        [switch]$ValidateEvidenceFiles
     )
     if (-not (Test-Path -LiteralPath $JournalPath -PathType Leaf)) {
         return @{ Ok = $false; Reason = "Journal file '$JournalPath' does not exist." }
@@ -1052,6 +1103,31 @@ function Test-JournalIntegrity {
         }
         if ([int]$obj.sequenceNumber -ne $expectedSeq) {
             return @{ Ok = $false; Reason = "Out-of-order or missing sequenceNumber at journal line $lineNo (expected $expectedSeq, got $($obj.sequenceNumber))." }
+        }
+        if (-not (Test-ValidIso8601UtcTimestamp ([string]$obj.timestampUtc))) {
+            return @{ Ok = $false; Reason = "Invalid timestampUtc '$($obj.timestampUtc)' at journal line $lineNo." }
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$obj.resourceType) -or [string]::IsNullOrWhiteSpace([string]$obj.resourceId) -or [string]::IsNullOrWhiteSpace([string]$obj.operation) -or [string]::IsNullOrWhiteSpace([string]$obj.result)) {
+            return @{ Ok = $false; Reason = "Missing required event metadata at journal line $lineNo." }
+        }
+        $prevSt = [string]$obj.previousState
+        $newSt = [string]$obj.newState
+        if ($prevSt -ne $newSt) {
+            if ($obj.resourceType -eq "Database" -and $script:AllowedDbTransitions.ContainsKey($prevSt)) {
+                if ($script:AllowedDbTransitions[$prevSt] -notcontains $newSt) {
+                    return @{ Ok = $false; Reason = "Illegal Database transition '$prevSt' -> '$newSt' at journal line $lineNo." }
+                }
+            }
+            if ($obj.resourceType -eq "BackupFile" -and $script:AllowedFileTransitions.ContainsKey($prevSt)) {
+                if ($script:AllowedFileTransitions[$prevSt] -notcontains $newSt) {
+                    return @{ Ok = $false; Reason = "Illegal BackupFile transition '$prevSt' -> '$newSt' at journal line $lineNo." }
+                }
+            }
+        }
+        if ($ValidateEvidenceFiles -and -not [string]::IsNullOrWhiteSpace([string]$obj.evidenceRef)) {
+            if (-not (Test-Path -LiteralPath ([string]$obj.evidenceRef) -PathType Leaf)) {
+                return @{ Ok = $false; Reason = "Referenced evidence file '$($obj.evidenceRef)' at journal line $lineNo does not exist." }
+            }
         }
         $expectedSeq++
     }
@@ -1115,7 +1191,15 @@ function Publish-CompletionReceipt {
         [Parameter(Mandatory = $true)][string]$RunId,
         [Parameter(Mandatory = $true)][string]$CandidateManifestPath,
         [Parameter(Mandatory = $true)][string]$JournalPath,
-        [Parameter(Mandatory = $true)][string]$FinalStatus
+        [Parameter(Mandatory = $true)][string]$FinalStatus,
+        [string]$RepositorySha = "",
+        [string]$ScenarioRegistryHash = "",
+        [int]$RequiredScenarioCount = 0,
+        [int]$PassedScenarioCount = 0,
+        [string]$ResourceVerificationResult = "UNKNOWN",
+        [string]$CleanupVerificationResult = "UNKNOWN",
+        [string]$DockerIdentityResult = "UNKNOWN",
+        [string]$SqlIntegrationResult = "UNKNOWN"
     )
     $mHash = Get-FileSha256Hex -FilePath $CandidateManifestPath
     if (-not $mHash.Ok) { return @{ Ok = $false; Reason = "Candidate manifest missing or unreadable: $($mHash.Reason)" } }
@@ -1123,22 +1207,54 @@ function Publish-CompletionReceipt {
     if (-not $jHash.Ok) { return @{ Ok = $false; Reason = "Journal missing or unreadable: $($jHash.Reason)" } }
 
     $receipt = [ordered]@{
-        schemaVersion          = "1.0"
-        runId                  = $RunId
-        publishedUtc           = [DateTimeOffset]::UtcNow.ToString("o")
-        finalStatus            = $FinalStatus
-        candidateManifestPath  = $CandidateManifestPath
-        candidateManifestSha256 = $mHash.Sha256
-        journalPath            = $JournalPath
-        journalSha256          = $jHash.Sha256
+        schemaVersion              = "2.0"
+        runId                      = $RunId
+        repositorySha              = $RepositorySha
+        scenarioRegistryHash       = $ScenarioRegistryHash
+        eventJournalHash           = $jHash.Sha256
+        journalPath                = $JournalPath
+        candidateManifestPath      = $CandidateManifestPath
+        candidateManifestSha256    = $mHash.Sha256
+        requiredScenarioCount      = $RequiredScenarioCount
+        passedScenarioCount        = $PassedScenarioCount
+        resourceVerificationResult = $ResourceVerificationResult
+        cleanupVerificationResult  = $CleanupVerificationResult
+        dockerIdentityResult       = $DockerIdentityResult
+        sqlIntegrationResult       = $SqlIntegrationResult
+        finalStatus                = $FinalStatus
+        createdUtc                 = [DateTimeOffset]::UtcNow.ToString("o")
     }
     $pub = Publish-EvidenceAtomicNoOverwrite -DestinationPath $ReceiptPath -EvidenceObject $receipt -RunId $RunId
     if (-not $pub.Ok) { return $pub }
 
-    # Read back and verify exact hashes match
-    $rb = Get-Content -LiteralPath $ReceiptPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ([string]$rb.runId -ne $RunId -or [string]$rb.candidateManifestSha256 -ne $mHash.Sha256 -or [string]$rb.journalSha256 -ne $jHash.Sha256) {
-        return @{ Ok = $false; Reason = "Completion receipt read-back hash/RunId verification failed." }
+    $verify = Test-CompletionReceipt -ReceiptPath $ReceiptPath -ExpectedRunId $RunId
+    if (-not $verify.Ok) { return $verify }
+    return @{ Ok = $true; Path = $ReceiptPath; Sha256 = $pub.Sha256; Receipt = $verify.Receipt }
+}
+
+function Test-CompletionReceipt {
+    param(
+        [Parameter(Mandatory = $true)][string]$ReceiptPath,
+        [Parameter(Mandatory = $true)][string]$ExpectedRunId
+    )
+    if (-not (Test-Path -LiteralPath $ReceiptPath -PathType Leaf)) {
+        return @{ Ok = $false; Reason = "Completion receipt '$ReceiptPath' does not exist." }
     }
-    return @{ Ok = $true; Path = $ReceiptPath; Sha256 = $pub.Sha256; Receipt = $rb }
+    try { $r = Get-Content -LiteralPath $ReceiptPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { return @{ Ok = $false; Reason = "Completion receipt JSON is unreadable or invalid." } }
+
+    if ([string]$r.runId -ne $ExpectedRunId) {
+        return @{ Ok = $false; Reason = "Completion receipt RunId '$($r.runId)' does not match expected '$ExpectedRunId'." }
+    }
+    $mHash = Get-FileSha256Hex -FilePath ([string]$r.candidateManifestPath)
+    if (-not $mHash.Ok -or $mHash.Sha256 -ne [string]$r.candidateManifestSha256) {
+        return @{ Ok = $false; Reason = "Candidate manifest hash mismatch against completion receipt." }
+    }
+    $jHash = Get-FileSha256Hex -FilePath ([string]$r.journalPath)
+    if (-not $jHash.Ok -or $jHash.Sha256 -ne [string]$r.eventJournalHash) {
+        return @{ Ok = $false; Reason = "Event journal hash mismatch against completion receipt." }
+    }
+    $jInt = Test-JournalIntegrity -JournalPath ([string]$r.journalPath) -ExpectedRunId $ExpectedRunId
+    if (-not $jInt.Ok) { return @{ Ok = $false; Reason = "Journal failed integrity check: $($jInt.Reason)" } }
+    return @{ Ok = $true; Receipt = $r }
 }
