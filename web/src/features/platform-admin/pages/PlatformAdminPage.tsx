@@ -17,6 +17,7 @@ import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { PlatformAdminAuditLogCard } from '../components/PlatformAdminAuditLogCard';
 import { PlatformAdminAuthCard } from '../components/PlatformAdminAuthCard';
 import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmDialogs';
 import { PlatformAdminCreateStoreCard } from '../components/PlatformAdminCreateStoreCard';
@@ -687,6 +688,12 @@ export function PlatformAdminPage() {
         onConfirmRevoke={() => void executeRevokeInvitation()}
         onCloseDeactivate={() => setDeactivateConfirm(null)}
         onConfirmDeactivate={() => void executeDeactivateMerchant()}
+      />
+
+      <PlatformAdminAuditLogCard
+        isAr={isAr}
+        locale={locale}
+        stores={storesPage?.items ?? []}
       />
     </main>
   );

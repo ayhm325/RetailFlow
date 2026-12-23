@@ -2303,6 +2303,57 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Stores.PlatformAuditLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("ActorEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("MetadataJson")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("TargetStoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TargetStoreSlug")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("IX_PlatformAuditLogs_CreatedAtUtc");
+
+                    b.HasIndex("Action", "CreatedAtUtc")
+                        .HasDatabaseName("IX_PlatformAuditLogs_Action_CreatedAtUtc");
+
+                    b.HasIndex("TargetStoreId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_PlatformAuditLogs_TargetStoreId_CreatedAtUtc");
+
+                    b.ToTable("PlatformAuditLogs", (string)null);
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Stores.Store", b =>
                 {
                     b.Property<Guid>("Id")
