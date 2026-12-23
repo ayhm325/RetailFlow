@@ -4,20 +4,9 @@
 /* the merchant header while that header still used the dark sidebar surface. */
 /* -------------------------------------------------------------------------- */
 
-:root {
-  --background: #ffffff;
-}
-
-body {
-  background: #ffffff;
-}
-
-.rf-app-shell {
-  background: #ffffff;
-}
-
 /* NexaCore changes shared sidebar tokens for its customer area. The page
-   canvas remains white; content cards retain their own subtle surfaces. */
+   canvas remains white; content cards retain their own subtle surfaces.
+   Scoped strictly to NexaCore so tenant overrides never leak to other shells. */
 .rf-app-shell--nexacore {
   --background: #ffffff;
   background: #ffffff;
