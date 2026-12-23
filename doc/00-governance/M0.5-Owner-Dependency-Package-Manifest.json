@@ -1,0 +1,37 @@
+﻿{
+    "phase":  "M0.5-Owner-Dependency-Closure-Package",
+    "status":  "PENDING_OWNER_EVIDENCE",
+    "capturedUtc":  "2026-12-23T16:26:40.9921651Z",
+    "baselineCommit":  "98c06bdcf0db71111b52e092e703d1247271a787",
+    "primaryRestoreCandidate":  "BackupB (backup_set_id=26)",
+    "openDependencies":  7,
+    "restoreAuthorized":  false,
+    "restoreExecuted":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Evidence-Request-Package.md",
+                          "sizeBytes":  3733,
+                          "sha256":  "6e6f6878359aa25e90a959e6af3d5ad367134cdc4a6050259b72b7ccaa314884"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Decision-Record.md",
+                          "sizeBytes":  924,
+                          "sha256":  "c09a09f1f58ad9561990176ea58538f7749dcd040c0a7b0d930a6e35f25ad50c"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-External-Dependency-Evidence-Matrix.csv",
+                          "sizeBytes":  1164,
+                          "sha256":  "74671979b7eb9b4610e98d2226b605fb0ae6334f9dca642184caa9756dff3159"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Restore-Drill-Authorization-Template.md",
+                          "sizeBytes":  1315,
+                          "sha256":  "91074209350c6b1974365caba157a3d90588704eab82962839dfab7d513514d0"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Closure-Checklist.md",
+                          "sizeBytes":  1216,
+                          "sha256":  "6300b68b6bddbff666fd4c97633fa4baf9cb5166ebc74218f1e709721987c342"
+                      }
+                  ]
+}
