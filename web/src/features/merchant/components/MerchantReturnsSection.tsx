@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount } from '@/lib/format';
 import { isAbortError, toApiError } from './merchant-labels';
@@ -211,7 +212,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
               <option value={ReturnRequestStatus.Completed}>{statusLabel(ReturnRequestStatus.Completed)}</option>
             </select>
             <Button type="button" size="sm" variant="outline" onClick={() => void loadReturns()} disabled={loading}>
-              <RefreshCw className="size-4" aria-hidden="true" />
+              <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
           </>
@@ -219,9 +220,9 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
       />
 
       {error && (
-        <div className="space-y-2">
+        <div className="flex flex-col gap-2">
           <ApiErrorBanner error={error} />
-          <Button type="button" size="sm" variant="outline" onClick={() => void loadReturns()}>
+          <Button type="button" size="sm" variant="outline" className="self-start" onClick={() => void loadReturns()}>
             {isAr ? 'إعادة المحاولة' : 'Retry'}
           </Button>
         </div>
@@ -230,8 +231,10 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
       <Card>
         <CardContent className="pt-6">
           {loading ? (
-            <div className="py-8 text-center text-sm text-muted-foreground" role="status">
-              {isAr ? 'جاري تحميل المرتجعات...' : 'Loading returns...'}
+            <div className="flex flex-col gap-3" role="status" aria-label={isAr ? 'جاري تحميل المرتجعات...' : 'Loading returns...'}>
+              <Skeleton className="h-24 w-full rounded-[var(--radius-control)]" />
+              <Skeleton className="h-24 w-full rounded-[var(--radius-control)]" />
+              <Skeleton className="h-24 w-full rounded-[var(--radius-control)]" />
             </div>
           ) : returnsList.length === 0 ? (
             <MerchantEmptyState
@@ -244,13 +247,15 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
               }
             />
           ) : (
-            <div className="space-y-3">
+            <div className="flex flex-col gap-3">
               {returnsList.map(ret => (
-                <div key={ret.id} className="rounded-[var(--radius-control)] border border-border p-3 space-y-2">
+                <div key={ret.id} className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm">{ret.returnNumber}</span>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">
+                          <bdi dir="ltr">{ret.returnNumber}</bdi>
+                        </span>
                         <Badge variant="outline">{statusLabel(ret.status)}</Badge>
                         <Badge variant={ret.refundStatus === ReturnRefundStatus.Completed ? 'default' : 'secondary'}>
                           {ret.refundStatus === ReturnRefundStatus.Completed
@@ -265,10 +270,12 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                           className="underline hover:text-foreground"
                           onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/merchant/orders?orderId=${encodeURIComponent(ret.orderId)}`)}
                         >
-                          {ret.orderNumber}
+                          <bdi dir="ltr">{ret.orderNumber}</bdi>
                         </button>
                         {' · '}
-                        {formatMoneyAmount(ret.eligibleRefundAmount, locale, ret.currencyCode)}
+                        <span className="tabular-nums">
+                          {formatMoneyAmount(ret.eligibleRefundAmount, locale, ret.currencyCode)}
+                        </span>
                       </div>
                     </div>
 

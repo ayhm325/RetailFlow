@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { isAbortError, toApiError } from '../merchant-labels';
 import { MerchantAnimatedCounter } from '../shared/MerchantAnimatedCounter';
@@ -349,7 +350,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
         actions={
           <>
             <Button type="button" size="sm" variant="outline" onClick={() => void loadSessions()} disabled={loading}>
-              <RefreshCw className="size-4" aria-hidden="true" />
+              <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
             <Button type="button" size="sm" effect="specular" onClick={() => void handleCreate()} disabled={busy}>
@@ -363,11 +364,14 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
       {error && <ApiErrorBanner error={error} />}
 
       {loading ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            {isAr ? 'جارٍ تحميل جلسات الجرد...' : 'Loading stock count sessions...'}
-          </CardContent>
-        </Card>
+        <div
+          className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+          role="status"
+          aria-label={isAr ? 'جارٍ تحميل جلسات الجرد...' : 'Loading stock count sessions...'}
+        >
+          <Skeleton className="h-56 w-full rounded-[var(--radius-card)]" />
+          <Skeleton className="h-56 w-full rounded-[var(--radius-card)] lg:col-span-2" />
+        </div>
       ) : sessions.length === 0 ? (
         <Card>
           <CardContent className="pt-6">
@@ -388,7 +392,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
             <CardHeader>
               <CardTitle className="text-sm">{isAr ? 'جلسات الجرد' : 'Count Sessions'}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2 text-xs">
+            <CardContent className="flex flex-col gap-2 text-xs">
               {sessions.map(s => (
                 <button
                   key={s.id}
@@ -397,11 +401,13 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                     setActiveSession(s);
                     syncLineInputs(s);
                   }}
-                  className={`flex w-full items-center justify-between rounded-[var(--radius-control)] border p-2.5 text-start ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border p-2.5 text-start ${
                     activeSession?.id === s.id ? 'border-primary bg-primary/5' : 'border-border'
                   }`}
                 >
-                  <span className="font-semibold">{s.countReference}</span>
+                  <span className="truncate font-semibold">
+                    <bdi dir="ltr">{s.countReference}</bdi>
+                  </span>
                   <Badge variant={s.status === StockCountStatus.Completed ? 'default' : 'secondary'}>
                     {statusLabel(s.status)}
                   </Badge>
@@ -412,12 +418,14 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
 
           <Card className="lg:col-span-2">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <div className="space-y-1">
+              <div className="flex flex-col gap-1">
                 <CardTitle className="text-[15px] font-semibold">
-                  {activeSession?.countReference}
+                  {activeSession?.countReference ? (
+                    <bdi dir="ltr">{activeSession.countReference}</bdi>
+                  ) : null}
                 </CardTitle>
                 {activeSession && typeof activeSession.totalEligibleItems === 'number' && activeSession.totalEligibleItems > 0 && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground tabular-nums">
                     {isAr
                       ? `التغطية: ${activeSession.includedItems ?? totalLines} من ${activeSession.totalEligibleItems} بند (المستبعد: ${activeSession.excludedItems ?? 0})`
                       : `Coverage: ${activeSession.includedItems ?? totalLines} of ${activeSession.totalEligibleItems} items (Excluded: ${activeSession.excludedItems ?? 0})`}
@@ -470,7 +478,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                     <Step title={isAr ? 'مراجعة الفروقات' : 'Pending Review'} />
                     <Step title={isAr ? 'معتمد ومسوّى' : 'Reconciled'} />
                   </Stepper>
-                  <div className="grid grid-cols-3 gap-2 pt-1">
+                  <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
                     <div className="rounded-lg border border-border bg-card px-2.5 py-2">
                       <span className="block text-[11px] text-muted-foreground">{isAr ? 'البنود' : 'Lines'}</span>
                       <MerchantAnimatedCounter value={totalLines} locale={locale} fontSize="1rem" fontWeight={700} />
@@ -505,7 +513,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                           <Badge variant="destructive">{isAr ? 'مرفوض' : 'Rejected'}</Badge>
                         )}
                       </div>
-                      <div className="text-muted-foreground">
+                      <div className="text-muted-foreground tabular-nums">
                         {isAr
                           ? `الأساس: ${baseline} (محجوز: ${line.observedReserved ?? line.snapshotReserved})`
                           : `Baseline: ${baseline} (Reserved: ${line.observedReserved ?? line.snapshotReserved})`}
@@ -516,7 +524,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                     </div>
 
                     {isTerminal || line.lineStatus === StockCountLineStatus.ApprovedApplied ? (
-                      <Badge variant="outline">
+                      <Badge variant="outline" className="tabular-nums">
                         {isAr ? `الفعلي: ${line.countedOnHand ?? '-'}` : `Counted: ${line.countedOnHand ?? '-'}`}
                       </Badge>
                     ) : (
