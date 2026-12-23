@@ -19,7 +19,7 @@
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
 | **M0.4 Physical Database Audit** | **PHASE A + SUPPLEMENTAL `COMPLETED`** | Phase A `20261223T150903Z` (`16/16 PASS`, ZIP `5F0227E4...2061E`, Manifest `a462c868...4cb176`) + Supplemental `20261223T153021Z` (`7/7 PASS`, Manifest `8FDA1ECE...FF8E3`); `IMPERSONATE` self-only (`0` on others), `EXECUTE=1` on 7 diagram helpers via `public`, `IsEncrypted=0` (`dm_database_encryption_keys` `NOT VERIFIED`); see [M0.4-Phase-A-Final-Findings-Report.md](./doc/00-governance/M0.4-Phase-A-Final-Findings-Report.md) |
-| **M0.5 / M0.6** | **M0.5 `PARTIAL` — `SIMPLE` AUTH READY (`NOT SIGNED`)** | Final `BACKUP LOG` (`id=27`) revalidated (`SHA-256 MATCH=True`, `log_reuse_wait_desc=NOTHING`); recovery model **`FULL`** (unchanged); unsigned `ALTER DATABASE` auth ready in [M0.5-A2-SIMPLE-Transition-Owner-Authorization.md](./doc/00-governance/M0.5-A2-SIMPLE-Transition-Owner-Authorization.md) |
+| **M0.5 / M0.6** | **M0.5 `PARTIAL` — A2 `SIMPLE` `EXECUTED_SUCCESS` (LOCAL)** | `RetailFlowProduct` switched `FULL` → `SIMPLE` (`ONLINE`, `log_reuse_wait_desc=NOTHING`, identity unchanged); post-transition Full Backup `NOT EXECUTED`; `PRODUCTION_READINESS` **`BLOCKED`**; Restore Drill `NOT STARTED`; see [M0.5-A2-SIMPLE-Transition-Execution-Report.md](./doc/00-governance/M0.5-A2-SIMPLE-Transition-Execution-Report.md) |
 
 ## Immediate Next Authorized Task
 

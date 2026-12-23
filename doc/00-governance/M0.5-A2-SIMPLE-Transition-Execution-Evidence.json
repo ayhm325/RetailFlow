@@ -1,0 +1,47 @@
+﻿{
+    "approvalSource":  "OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION",
+    "approvalDate":  "2026-12-23",
+    "scope":  "LOCAL_NON_PRODUCTION ONLY",
+    "executedStatement":  "ALTER DATABASE [RetailFlowProduct] SET RECOVERY SIMPLE;",
+    "alterStatus":  "EXECUTED_SUCCESS",
+    "executionStartUtc":  "2026-12-23T17:32:23.8500100Z",
+    "executionEndUtc":  "2026-12-23T17:32:24.9819611Z",
+    "durationMs":  1114,
+    "previousRecoveryModel":  "FULL",
+    "newRecoveryModel":  "SIMPLE",
+    "databaseIdentityUnchanged":  true,
+    "preTransitionFullBackupSetId":  26,
+    "preTransitionLogBackupSetId":  27,
+    "preTransitionTrnSha256":  "4706A2BEF65B20DC131A32681888B12DE5B06CE29CC1CFCDF218D24F0168961D",
+    "postChangeState":  {
+                            "DatabaseName":  "RetailFlowProduct",
+                            "database_id":  12,
+                            "state_desc":  "ONLINE",
+                            "recovery_model_desc":  "SIMPLE",
+                            "log_reuse_wait_desc":  "NOTHING",
+                            "database_guid":  "6acdce82-7f4c-4d01-a779-eb576697c35e",
+                            "family_guid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                            "recovery_fork_guid":  "70967d1c-fdd5-44e3-b1a8-96e56a8b8971",
+                            "LogStatsRecoveryModel":  "SIMPLE",
+                            "log_backup_time":  "1900-01-01T00:00:00.0000000",
+                            "log_backup_lsn":  "00000000:00000000:0000",
+                            "log_since_last_log_backup_mb":  null,
+                            "total_log_size_in_bytes":  209707008,
+                            "used_log_space_in_bytes":  29933568,
+                            "used_log_space_in_percent":  14.2739954
+                        },
+    "databaseFiles":  [
+                          {
+                              "name":  "RetailFlowProduct",
+                              "typeDesc":  "ROWS",
+                              "sizeMb":  72.00
+                          },
+                          {
+                              "name":  "RetailFlowProduct_log",
+                              "typeDesc":  "LOG",
+                              "sizeMb":  200.00
+                          }
+                      ],
+    "postTransitionFullBackupExecuted":  false,
+    "restoreDrillExecuted":  false
+}
