@@ -76,6 +76,7 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
   - Dialog title (`DialogTitle`): `text-lg leading-none font-semibold`
   - Table header (`TableHead`): `0.72rem` / `font-weight: 750` / `uppercase` globally; merchant tables `0.8125rem` / `600` (`letter-spacing: 0` in `[dir="rtl"]`)
 - **Numeric alignment**: apply `tabular-nums` (`font-variant-numeric: tabular-nums`) to prices, quantities, counters, row numbers, and timestamps.
+- **Latin digits (`FE-REQ-11`)**: enforce `numberingSystem: 'latn'` via `src/lib/format.ts` (`createNumberFormatter`, `createDateTimeFormatter`, `formatMoneyAmount`) and normalize numeric inputs via `src/components/ui/numeric-input.tsx`. Monetary formatting uses the authoritative `BACKEND_CURRENCY_MINOR_UNITS` map (`JOD`/`KWD`: 3, `SAR`/`AED`/`USD`/`EUR`/`GBP`: 2, `JPY`: 0) — never infer precision from browser locale.
 
 ---
 
@@ -110,8 +111,8 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
   - Tailwind: `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`, `text-start`, `text-end`.
   - CSS: `padding-inline`, `margin-inline`, `border-inline-start`, `inset-inline-*`.
 - **Directional icon mirroring**: add `rtl:rotate-180` to `ChevronRight`, `ArrowRight`, and `ArrowLeft` (or `transform: scaleX(-1)` in CSS), matching `StoreBreadcrumbs.tsx`, `CartEmptyState.tsx`, and `AppHeaderCategoryNav.tsx`.
-- **LTR isolation**: wrap slugs, error codes, trace IDs, emails, currency codes, phone numbers, and order numbers in `<bdi dir="ltr">`.
-- **Arabic tracking**: set `letter-spacing: 0` on table headers and uppercase-styled labels under `[dir="rtl"]`.
+- **LTR isolation**: wrap slugs, error codes, trace IDs, emails, currency codes, phone numbers, and order numbers in `<bdi dir="ltr">`; use `dir="auto"` for user-entered text of unknown direction.
+- **Arabic tracking & casing**: set `letter-spacing: 0` on table headers and uppercase-styled labels under `[dir="rtl"]`; do not uppercase Arabic labels.
 
 ---
 
