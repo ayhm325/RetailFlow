@@ -845,6 +845,69 @@ function Invoke-DrillChildProcess {
     }
 }
 
+# --- Process Result Contract Validator (IDictionary-safe: supports OrderedDictionary & Hashtable via .Contains()) ---
+function Test-ProcessResultContract {
+    param(
+        [Parameter(Mandatory = $false)]$Result,
+        [string]$Label = "ChildProcess"
+    )
+    if ($null -eq $Result) {
+        return @{ Ok = $false; Code = "PROCESS_RESULT_NULL"; ProcessExitCode = $null; Reason = "$Label result object is null." }
+    }
+    if (-not ($Result -is [System.Collections.IDictionary])) {
+        return @{ Ok = $false; Code = "PROCESS_RESULT_INVALID_TYPE"; ProcessExitCode = $null; Reason = "$Label result must implement System.Collections.IDictionary (got $($Result.GetType().FullName))." }
+    }
+    $boolKeys = @("StartAttempted", "ProcessStarted", "ProcessTerminated", "StdOutCaptureSucceeded", "StdErrCaptureSucceeded", "EvidenceWriteSucceeded", "OverallInvocationSucceeded")
+    $vals = @{}
+    foreach ($k in $boolKeys) {
+        if (-not $Result.Contains($k)) {
+            return @{ Ok = $false; Code = "PROCESS_RESULT_MISSING_FIELD"; ProcessExitCode = $null; Reason = "$Label result missing mandatory key '$k'." }
+        }
+        $v = $Result[$k]
+        if ($v -isnot [bool]) {
+            return @{ Ok = $false; Code = "PROCESS_RESULT_INVALID_FIELD_TYPE"; ProcessExitCode = $null; Reason = "$Label key '$k' must be Boolean (got $(if ($null -eq $v) { 'null' } else { $v.GetType().Name }))." }
+        }
+        $vals[$k] = $v
+    }
+    if (-not $Result.Contains("ProcessExitCode")) {
+        return @{ Ok = $false; Code = "PROCESS_RESULT_MISSING_FIELD"; ProcessExitCode = $null; Reason = "$Label result missing mandatory key 'ProcessExitCode'." }
+    }
+    $rawExit = $Result["ProcessExitCode"]
+    $parsedExit = $null
+    if ($vals["ProcessTerminated"]) {
+        $exitChk = Test-StrictIntegralValue -Value $rawExit
+        if (-not $exitChk.Ok) {
+            return @{ Ok = $false; Code = "PROCESS_RESULT_INVALID_EXIT_CODE"; ProcessExitCode = $null; Reason = "$Label ProcessExitCode invalid after termination: $($exitChk.Reason)" }
+        }
+        $parsedExit = $exitChk.Value
+    } elseif ($null -ne $rawExit) {
+        return @{ Ok = $false; Code = "PROCESS_RESULT_INVALID_EXIT_CODE"; ProcessExitCode = $null; Reason = "$Label ProcessExitCode must be null when ProcessTerminated is false." }
+    }
+
+    if (-not $vals["StartAttempted"] -or -not $vals["ProcessStarted"]) {
+        return @{ Ok = $false; Code = "PROCESS_START_FAILED"; ProcessExitCode = $parsedExit; Reason = "$Label process did not start." }
+    }
+    if (-not $vals["ProcessTerminated"]) {
+        return @{ Ok = $false; Code = "PROCESS_NOT_TERMINATED"; ProcessExitCode = $null; Reason = "$Label process did not terminate." }
+    }
+    if ($parsedExit -ne 0) {
+        return @{ Ok = $false; Code = "PROCESS_NONZERO_EXIT"; ProcessExitCode = $parsedExit; Reason = "$Label exited with non-zero OS exit code $parsedExit." }
+    }
+    if (-not $vals["StdOutCaptureSucceeded"]) {
+        return @{ Ok = $false; Code = "PROCESS_STDOUT_CAPTURE_FAILED"; ProcessExitCode = $parsedExit; Reason = "$Label stdout capture failed." }
+    }
+    if (-not $vals["StdErrCaptureSucceeded"]) {
+        return @{ Ok = $false; Code = "PROCESS_STDERR_CAPTURE_FAILED"; ProcessExitCode = $parsedExit; Reason = "$Label stderr capture failed." }
+    }
+    if (-not $vals["EvidenceWriteSucceeded"]) {
+        return @{ Ok = $false; Code = "PROCESS_EVIDENCE_WRITE_FAILED"; ProcessExitCode = $parsedExit; Reason = "$Label evidence persistence failed." }
+    }
+    if (-not $vals["OverallInvocationSucceeded"]) {
+        return @{ Ok = $false; Code = "PROCESS_OVERALL_FAILED"; ProcessExitCode = $parsedExit; Reason = "$Label OverallInvocationSucceeded is false." }
+    }
+    return @{ Ok = $true; Code = "PROCESS_RESULT_VALID"; ProcessExitCode = $parsedExit; Reason = "$Label completed with exit 0 and verified capture/persistence." }
+}
+
 # --- Defect 3: Reusable Restore/Ownership/Registration/DBCC Orchestration Gate ---
 function Invoke-M03RestoreAndReconcile {
     param(
@@ -869,11 +932,12 @@ function Invoke-M03RestoreAndReconcile {
     )
     # Phase 1: Restore-only Child
     $rProc = & $InvokeRestoreChild
-    $rExit = if ($null -ne $rProc -and $rProc.ContainsKey("ProcessExitCode") -and $null -ne $rProc.ProcessExitCode) { [int]$rProc.ProcessExitCode } else { -1 }
-    if ($rExit -ne 0 -or ($rProc.ContainsKey("OverallInvocationSucceeded") -and -not $rProc.OverallInvocationSucceeded)) {
-        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "RESTORE_PHASE_FAILED" "Restore child failed (exit=$rExit)." }
-        return @{ Ok = $false; Code = "RESTORE_PHASE_FAILED"; Reason = "Restore child failed (exit=$rExit)." }
+    $rProcChk = Test-ProcessResultContract -Result $rProc -Label "RestoreChild"
+    if (-not $rProcChk.Ok) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "RESTORE_PHASE_FAILED" $rProcChk.Reason }
+        return @{ Ok = $false; Code = "RESTORE_PHASE_FAILED"; ProcessResultCode = $rProcChk.Code; ProcessExitCode = $rProcChk.ProcessExitCode; Reason = $rProcChk.Reason }
     }
+    $rExit = $rProcChk.ProcessExitCode
     try { $revObj = & $ReadRestoreReadyEvidence }
     catch {
         if ($null -ne $OnScenarioFail) { & $OnScenarioFail "RESTORE_READY_EVIDENCE_INVALID" $_.Exception.Message }
@@ -918,11 +982,12 @@ function Invoke-M03RestoreAndReconcile {
 
     # Phase 4: DBCC-only Child
     $dProc = & $InvokeDbccChild $handoffPath
-    $dExit = if ($null -ne $dProc -and $dProc.ContainsKey("ProcessExitCode") -and $null -ne $dProc.ProcessExitCode) { [int]$dProc.ProcessExitCode } else { -1 }
-    if ($dExit -ne 0 -or ($dProc.ContainsKey("OverallInvocationSucceeded") -and -not $dProc.OverallInvocationSucceeded)) {
-        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "DBCC_EXECUTION_FAILED" "DBCC child failed (exit=$dExit)." }
-        return @{ Ok = $false; Code = "DBCC_EXECUTION_FAILED"; Reason = "DBCC child failed (exit=$dExit)." }
+    $dProcChk = Test-ProcessResultContract -Result $dProc -Label "DbccChild"
+    if (-not $dProcChk.Ok) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "DBCC_EXECUTION_FAILED" $dProcChk.Reason }
+        return @{ Ok = $false; Code = "DBCC_EXECUTION_FAILED"; ProcessResultCode = $dProcChk.Code; ProcessExitCode = $dProcChk.ProcessExitCode; Reason = $dProcChk.Reason }
     }
+    $dExit = $dProcChk.ProcessExitCode
 
     # Phase 5: Parent validates complete typed DBCC evidence + reparses raw InfoMessages + checks SHA-256
     try { $dbccEvObj = & $ReadDbccEvidence }

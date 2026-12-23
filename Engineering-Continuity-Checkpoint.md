@@ -3,8 +3,8 @@
 **Document:** `Engineering-Continuity-Checkpoint.md` *(Project Root)*  
 **Project:** `ayhm325/RetailFlow`  
 **Updated:** `2026-12-23`  
-**Verified Review Baseline:** `27584b1cc5f5f723f9fbb8052f5c19b588ced5ed` (`fix/m0-3-ownership-evidence-final-closure`)  
-**Active Remediation Branch:** `fix/m0-3-final-acceptance-defects` (`C:\Users\ayhm3\source\RetailFlow-m03-final-acceptance-defects`, NOT pushed)  
+**Verified Review Baseline:** `87284a0589aeaf688411dfe369f1b6c7f935b22b` (`fix/m0-3-final-acceptance-defects`)  
+**Active Remediation Branch:** `fix/m0-3-process-result-contract-closure` (`C:\Users\ayhm3\source\RetailFlow-m03-process-result-contract-closure`, NOT pushed)  
 **Runtime:** Windows PowerShell `5.1.29683.1000` (`Desktop`), `.NET Framework 4.8.10004.0`  
 **Overall M0 Readiness:** **HOLD** | **M1 Target-Model Migration:** **BLOCKED**
 
@@ -14,9 +14,9 @@
 
 | Workstream | Status | Evidence |
 |---|---|---|
-| **M0.3 Final F-16/F-19 Acceptance Defect Closure** | **PARTIAL** *(code & 230/230 unit/orchestration/process PASS; live SQL BLOCKED)* | Canonical `Resolve-DrillPhaseOutcome` (`DBCC_CHECK_PASS`), shared `Test-DbccCheckDbOutput` + `Test-SqlInfoMessageRecords` Parent reparse, extracted `Invoke-M03RestoreAndReconcile` ordering & negative matrix, separated process/stdout/stderr/write result contract |
+| **M0.3 Process Result Contract Closure** | **PARTIAL** *(code & 247/247 unit/E2E-process-orchestration PASS; live SQL BLOCKED)* | `Test-ProcessResultContract` (`IDictionary.Contains()`, zero `.ContainsKey()` on `OrderedDictionary`), real `Invoke-DrillChildProcess` `OrderedDictionary` passed directly into real `Invoke-M03RestoreAndReconcile` |
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
-| **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=230, Failed=0`)** |
+| **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
 | **M0.3 SQL Server 2022 Integration (`SQL_INTEGRATION`)** | **BLOCKED** | Owner-approved policy, trusted TLS certificate, and disposable encryption fixtures not provisioned |
 | **M0.4 / M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | Unchanged |

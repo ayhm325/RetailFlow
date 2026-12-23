@@ -281,7 +281,8 @@ function Invoke-RestoreDrillScenario([string]$ScenarioId, [string[]]$ExtraArgs, 
     if ($SqlClientAssemblyPath) { $baseArgs += @("-SqlClientAssemblyPath", $SqlClientAssemblyPath) }
     $allArgs = $baseArgs + $ExtraArgs
     $procRes = Invoke-DrillChildProcess -FilePath $psExe -Arguments $allArgs -StdoutPath $stdoutFile -StderrPath $stderrFile
-    $exitCode = if ($procRes.Ok) { $procRes.ExitCode } else { -1 }
+    $script:lastRestoreProcResult = $procRes
+    $exitCode = if ($procRes.ProcessTerminated -and $null -ne $procRes.ProcessExitCode) { [int]$procRes.ProcessExitCode } else { -1 }
     $evValid = $false
     if (Test-Path -LiteralPath $scEv -PathType Leaf) {
         try {
@@ -580,8 +581,9 @@ try {
             -TargetServerIdentity $obsServer `
             -ExpectedResourceId $dEntry.resourceId `
             -InvokeRestoreChild {
-                $rExit = Invoke-RestoreDrillScenario $ScenarioId ($ExtraArgs + @("-RestoreOnly")) 0 $DestDb @($DestDb) -DeferAcceptance
-                return @{ ProcessExitCode = $rExit; OverallInvocationSucceeded = ($rExit -eq 0) }
+                $script:lastRestoreProcResult = $null
+                [void](Invoke-RestoreDrillScenario $ScenarioId ($ExtraArgs + @("-RestoreOnly")) 0 $DestDb @($DestDb) -DeferAcceptance)
+                return $script:lastRestoreProcResult
             } `
             -ReadRestoreReadyEvidence {
                 if (-not (Test-Path -LiteralPath $restoreEvPath -PathType Leaf)) { throw "Restore-ready evidence file missing." }

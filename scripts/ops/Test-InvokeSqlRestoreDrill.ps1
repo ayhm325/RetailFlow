@@ -668,16 +668,27 @@ $evStrFalse = $goodDbccEv | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $evStrFa
 Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $evStrFalse -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Parent rejects string 'false' for sqlExceptionOccurred (Def 2)"
 
 # --- Defect 3: Real Invoke-M03RestoreAndReconcile orchestration ordering (ORCHESTRATION / MOCKED DEPENDENCIES) ---
+$mkProcRes = {
+    param([int]$ExitCode = 0)
+    return [ordered]@{
+        StartAttempted = $true; ProcessStarted = $true; ProcessStartException = ""
+        ProcessTerminated = $true; ProcessExitCode = $ExitCode
+        StdOutCaptureSucceeded = $true; StdErrCaptureSucceeded = $true
+        StdOutCaptureError = ""; StdErrCaptureError = ""
+        EvidenceWriteSucceeded = $true; EvidenceWriteError = ""
+        OverallInvocationSucceeded = $true
+    }
+}
 $trace = New-Object System.Collections.Generic.List[string]
 $orchPos = Invoke-M03RestoreAndReconcile `
     -ScenarioId "E1_FULL_RESTORE" -DestDb "RF_Int_Full" -Role "FullRestore" -RunId $runIdC -TargetServerIdentity "sql-iso-01" -ExpectedResourceId "${runIdC}:FullRestore:RF_Int_Full" `
-    -InvokeRestoreChild { $trace.Add("RESTORE_START"); $trace.Add("RESTORE_EXIT"); return @{ ProcessExitCode = 0; OverallInvocationSucceeded = $true } } `
+    -InvokeRestoreChild { $trace.Add("RESTORE_START"); $trace.Add("RESTORE_EXIT"); return (& $mkProcRes 0) } `
     -ReadRestoreReadyEvidence { $trace.Add("RESTORE_READY_READ"); return $goodRev } `
     -ReconcileOwnership { $trace.Add("OWNERSHIP_RECONCILE"); return @{ ok = $true } } `
     -VerifyTargetData { $trace.Add("TARGET_DATA_VERIFY"); return $true } `
     -CaptureRegisteredIdentity { $trace.Add("PARENT_ID_REGISTER"); return $goodIdC } `
     -WriteIdentityHandoff { param($r) $trace.Add("HANDOFF_WRITE"); return "C:\fake\handoff.json" } `
-    -InvokeDbccChild { param($h) $trace.Add("DBCC_START"); $trace.Add("DBCC_EXIT"); return @{ ProcessExitCode = 0; OverallInvocationSucceeded = $true } } `
+    -InvokeDbccChild { param($h) $trace.Add("DBCC_START"); $trace.Add("DBCC_EXIT"); return (& $mkProcRes 0) } `
     -ReadDbccEvidence { $trace.Add("DBCC_EV_READ"); return $goodDbccEv } `
     -ComputeDbccEvidenceSha256 { $trace.Add("DBCC_SHA"); return ("a" * 64) } `
     -VerifyPostDbccReadOnly { $trace.Add("POST_DBCC_READONLY"); return $true } `
@@ -690,13 +701,13 @@ foreach ($failStage in @("RESTORE", "RESTORE_READY", "OWNERSHIP", "TARGET_DATA",
     $tNeg = New-Object System.Collections.Generic.List[string]
     $negRes = Invoke-M03RestoreAndReconcile `
         -ScenarioId "E1_FULL_RESTORE" -DestDb "RF_Int_Full" -Role "FullRestore" -RunId $runIdC -TargetServerIdentity "sql-iso-01" -ExpectedResourceId "${runIdC}:FullRestore:RF_Int_Full" `
-        -InvokeRestoreChild { $tNeg.Add("RESTORE"); if ($failStage -eq "RESTORE") { return @{ ProcessExitCode = 14; OverallInvocationSucceeded = $true } }; return @{ ProcessExitCode = 0; OverallInvocationSucceeded = $true } } `
+        -InvokeRestoreChild { $tNeg.Add("RESTORE"); if ($failStage -eq "RESTORE") { return (& $mkProcRes 14) }; return (& $mkProcRes 0) } `
         -ReadRestoreReadyEvidence { $tNeg.Add("RESTORE_READY"); if ($failStage -eq "RESTORE_READY") { return @{ outcome = "WRONG" } }; return $goodRev } `
         -ReconcileOwnership { $tNeg.Add("OWNERSHIP"); if ($failStage -eq "OWNERSHIP") { throw "marker mismatch" }; return @{ ok = $true } } `
         -VerifyTargetData { $tNeg.Add("TARGET_DATA"); return ($failStage -ne "TARGET_DATA") } `
         -CaptureRegisteredIdentity { $tNeg.Add("REGISTER"); if ($failStage -eq "REGISTER") { throw "id query failed" }; return $goodIdC } `
         -WriteIdentityHandoff { param($r) $tNeg.Add("HANDOFF"); if ($failStage -eq "HANDOFF") { throw "disk full" }; return "handoff.json" } `
-        -InvokeDbccChild { param($h) $tNeg.Add("DBCC"); if ($failStage -eq "DBCC_EXIT") { return @{ ProcessExitCode = 17; OverallInvocationSucceeded = $true } }; return @{ ProcessExitCode = 0; OverallInvocationSucceeded = $true } } `
+        -InvokeDbccChild { param($h) $tNeg.Add("DBCC"); if ($failStage -eq "DBCC_EXIT") { return (& $mkProcRes 17) }; return (& $mkProcRes 0) } `
         -ReadDbccEvidence { $tNeg.Add("DBCC_EV"); if ($failStage -eq "DBCC_EV") { return $evEmptyInfo }; return $goodDbccEv } `
         -ComputeDbccEvidenceSha256 { return ("a" * 64) } `
         -VerifyPostDbccReadOnly { $tNeg.Add("POST_DBCC"); return ($failStage -ne "POST_DBCC") } `
@@ -728,6 +739,87 @@ try {
     Assert-True ($pNonZero.ProcessStarted -and $pNonZero.ProcessTerminated -and $pNonZero.ProcessExitCode -eq 17 -and $pNonZero.StdOutCaptureSucceeded -and $pNonZero.StdErrCaptureSucceeded -and $pNonZero.EvidenceWriteSucceeded) "Non-zero exit preserves actual OS ExitCode=17 and captured streams (Def 4)"
 } finally {
     Remove-Item -LiteralPath $fakeOut, $fakeErr -Force -ErrorAction SilentlyContinue
+}
+
+# 15. Process Result Contract & END_TO_END PROCESS/ORCHESTRATION (Controlled Non-SQL Dependencies)
+$htOk = @{
+    StartAttempted = $true; ProcessStarted = $true; ProcessTerminated = $true; ProcessExitCode = 0
+    StdOutCaptureSucceeded = $true; StdErrCaptureSucceeded = $true; EvidenceWriteSucceeded = $true; OverallInvocationSucceeded = $true
+}
+$odOk = [ordered]@{
+    StartAttempted = $true; ProcessStarted = $true; ProcessTerminated = $true; ProcessExitCode = 0
+    StdOutCaptureSucceeded = $true; StdErrCaptureSucceeded = $true; EvidenceWriteSucceeded = $true; OverallInvocationSucceeded = $true
+}
+Assert-True ((Test-ProcessResultContract -Result $htOk).Ok) "Test-ProcessResultContract accepts valid Hashtable (PRC)"
+Assert-True ((Test-ProcessResultContract -Result $odOk).Ok) "Test-ProcessResultContract accepts valid OrderedDictionary (PRC)"
+Assert-True ((Test-ProcessResultContract -Result ([pscustomobject]$htOk)).Code -eq "PROCESS_RESULT_INVALID_TYPE") "Test-ProcessResultContract rejects PSCustomObject (PRC)"
+Assert-True ((Test-ProcessResultContract -Result $null).Code -eq "PROCESS_RESULT_NULL") "Test-ProcessResultContract rejects null result (PRC)"
+Assert-True ((Test-ProcessResultContract -Result "not-a-dict").Code -eq "PROCESS_RESULT_INVALID_TYPE") "Test-ProcessResultContract rejects unsupported string object (PRC)"
+$htMissKey = $htOk.Clone(); $htMissKey.Remove("ProcessExitCode")
+Assert-True ((Test-ProcessResultContract -Result $htMissKey).Code -eq "PROCESS_RESULT_MISSING_FIELD") "Test-ProcessResultContract rejects missing ProcessExitCode (PRC)"
+$htNullExit = $htOk.Clone(); $htNullExit.ProcessExitCode = $null
+Assert-True ((Test-ProcessResultContract -Result $htNullExit).Code -eq "PROCESS_RESULT_INVALID_EXIT_CODE") "Test-ProcessResultContract rejects null ProcessExitCode after termination (PRC)"
+$htStrExit = $htOk.Clone(); $htStrExit.ProcessExitCode = "0"
+Assert-True ((Test-ProcessResultContract -Result $htStrExit).Code -eq "PROCESS_RESULT_INVALID_EXIT_CODE") "Test-ProcessResultContract rejects string ProcessExitCode (PRC)"
+$htBoolExit = $htOk.Clone(); $htBoolExit.ProcessExitCode = $false
+Assert-True ((Test-ProcessResultContract -Result $htBoolExit).Code -eq "PROCESS_RESULT_INVALID_EXIT_CODE") "Test-ProcessResultContract rejects Boolean ProcessExitCode (PRC)"
+$htNoStart = $htOk.Clone(); $htNoStart.ProcessStarted = $false; $htNoStart.ProcessTerminated = $false; $htNoStart.ProcessExitCode = $null
+Assert-True ((Test-ProcessResultContract -Result $htNoStart).Code -eq "PROCESS_START_FAILED") "Test-ProcessResultContract rejects ProcessStarted=false (PRC)"
+$htNoTerm = $htOk.Clone(); $htNoTerm.ProcessTerminated = $false; $htNoTerm.ProcessExitCode = $null
+Assert-True ((Test-ProcessResultContract -Result $htNoTerm).Code -eq "PROCESS_NOT_TERMINATED") "Test-ProcessResultContract rejects ProcessTerminated=false (PRC)"
+$htMissOverall = $htOk.Clone(); $htMissOverall.Remove("OverallInvocationSucceeded")
+Assert-True ((Test-ProcessResultContract -Result $htMissOverall).Code -eq "PROCESS_RESULT_MISSING_FIELD") "Test-ProcessResultContract rejects missing OverallInvocationSucceeded (PRC)"
+$htFalseOverall = $htOk.Clone(); $htFalseOverall.OverallInvocationSucceeded = $false
+Assert-True ((Test-ProcessResultContract -Result $htFalseOverall).Code -eq "PROCESS_OVERALL_FAILED") "Test-ProcessResultContract rejects OverallInvocationSucceeded=false (PRC)"
+
+# Real END_TO_END: invoke REAL Invoke-DrillChildProcess -> pass ACTUAL returned OrderedDictionary directly into REAL Invoke-M03RestoreAndReconcile
+$e2eDir = Join-Path ([System.IO.Path]::GetTempPath()) ("rf-e2e-prc-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $e2eDir -Force | Out-Null
+try {
+    $psReal = (Get-Process -Id $PID).Path
+    $capturedRestoreObj = $null
+    $capturedDbccObj = $null
+    $e2eRes = Invoke-M03RestoreAndReconcile `
+        -ScenarioId "E1_FULL_RESTORE" -DestDb "RF_Int_Full" -Role "FullRestore" -RunId $runIdC -TargetServerIdentity "sql-iso-01" -ExpectedResourceId "${runIdC}:FullRestore:RF_Int_Full" `
+        -InvokeRestoreChild {
+            $r = Invoke-DrillChildProcess -FilePath $psReal -Arguments @("-NoProfile", "-Command", "Write-Output 'E2E_RESTORE'; exit 0") -StdoutPath (Join-Path $e2eDir "r.out") -StderrPath (Join-Path $e2eDir "r.err")
+            $script:capturedRestoreObj = $r
+            return $r
+        } `
+        -ReadRestoreReadyEvidence { return $goodRev } `
+        -ReconcileOwnership { return @{ ok = $true } } `
+        -VerifyTargetData { return $true } `
+        -CaptureRegisteredIdentity { return $goodIdC } `
+        -WriteIdentityHandoff { param($reg) return (Join-Path $e2eDir "handoff.json") } `
+        -InvokeDbccChild {
+            param($h)
+            $d = Invoke-DrillChildProcess -FilePath $psReal -Arguments @("-NoProfile", "-Command", "Write-Output 'E2E_DBCC'; exit 0") -StdoutPath (Join-Path $e2eDir "d.out") -StderrPath (Join-Path $e2eDir "d.err")
+            $script:capturedDbccObj = $d
+            return $d
+        } `
+        -ReadDbccEvidence { return $goodDbccEv } `
+        -ComputeDbccEvidenceSha256 { return ("a" * 64) } `
+        -VerifyPostDbccReadOnly { return $true }
+    Assert-True ($capturedRestoreObj -is [System.Collections.Specialized.OrderedDictionary] -and $capturedRestoreObj -is [System.Collections.IDictionary]) "Production Invoke-DrillChildProcess returns OrderedDictionary implementing IDictionary (PRC E2E)"
+    Assert-True ($capturedDbccObj -is [System.Collections.Specialized.OrderedDictionary] -and $capturedDbccObj -is [System.Collections.IDictionary]) "DBCC Invoke-DrillChildProcess returns OrderedDictionary implementing IDictionary (PRC E2E)"
+    Assert-True ($e2eRes.Ok -and $e2eRes.Code -eq "SCENARIO_PASS" -and $capturedRestoreObj.ProcessExitCode -eq 0 -and $capturedDbccObj.ProcessExitCode -eq 0) "REAL Invoke-DrillChildProcess OrderedDictionary flows directly into REAL Invoke-M03RestoreAndReconcile -> SCENARIO_PASS (PRC E2E)"
+
+    # End-to-end failure: real non-zero child exit blocks PASS and preserves actual OS exit code 17
+    $e2eFailExit = Invoke-M03RestoreAndReconcile `
+        -ScenarioId "E1_FULL_RESTORE" -DestDb "RF_Int_Full" -Role "FullRestore" -RunId $runIdC -TargetServerIdentity "sql-iso-01" -ExpectedResourceId "${runIdC}:FullRestore:RF_Int_Full" `
+        -InvokeRestoreChild { Invoke-DrillChildProcess -FilePath $psReal -Arguments @("-NoProfile", "-Command", "exit 0") -StdoutPath (Join-Path $e2eDir "rf.out") -StderrPath (Join-Path $e2eDir "rf.err") } `
+        -ReadRestoreReadyEvidence { return $goodRev } `
+        -ReconcileOwnership { return @{ ok = $true } } `
+        -VerifyTargetData { return $true } `
+        -CaptureRegisteredIdentity { return $goodIdC } `
+        -WriteIdentityHandoff { param($reg) return (Join-Path $e2eDir "handoff.json") } `
+        -InvokeDbccChild { param($h) Invoke-DrillChildProcess -FilePath $psReal -Arguments @("-NoProfile", "-Command", "exit 17") -StdoutPath (Join-Path $e2eDir "df.out") -StderrPath (Join-Path $e2eDir "df.err") } `
+        -ReadDbccEvidence { return $goodDbccEv } `
+        -ComputeDbccEvidenceSha256 { return ("a" * 64) } `
+        -VerifyPostDbccReadOnly { return $true }
+    Assert-True (-not $e2eFailExit.Ok -and $e2eFailExit.ProcessExitCode -eq 17 -and $e2eFailExit.ProcessResultCode -eq "PROCESS_NONZERO_EXIT") "REAL Invoke-DrillChildProcess exit 17 flows into orchestrator, blocks PASS, preserves exit 17 (PRC E2E)"
+} finally {
+    Remove-Item -LiteralPath $e2eDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Output "=== M0.3 INDEPENDENT REVIEW UNIT/BEHAVIORAL SUMMARY: Passed=$passed, Failed=$failed ==="
