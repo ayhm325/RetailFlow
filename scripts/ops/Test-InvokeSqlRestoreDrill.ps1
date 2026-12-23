@@ -1,4 +1,4 @@
-Set-StrictMode -Version Latest
+﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $scriptPath = Join-Path $PSScriptRoot "Invoke-SqlRestoreDrill.ps1"
@@ -485,6 +485,120 @@ Assert-True ((Test-DbccCheckDbOutput @("CHECKDB found 0 allocation errors and 0 
 Assert-True (-not (Test-DbccCheckDbOutput @("CHECKDB found 0 allocation errors and 1 consistency errors in database 'RF_Drill_01'.") "RF_Drill_01").Ok) "Rejects non-zero DBCC consistency error"
 Assert-True ((Test-SqlServer2022Version "16.0.4155.1").Ok) "Accepts SQL Server 2022 (major 16)"
 Assert-True (-not (Test-SqlServer2022Version "17.0.1000.1").Ok) "Rejects SQL Server 2025 (major 17)"
+
+# 13. Consolidated Closure Regression Suite — F-19 Identity Contract, Restore-Ready, DBCC Evidence, Process Launch & F-16 Bypass Removal
+$runIdC = [Guid]::NewGuid().ToString("N")
+$gDb = "11111111-2222-3333-4444-555555555551"
+$gFm = "11111111-2222-3333-4444-555555555552"
+$gRk = "11111111-2222-3333-4444-555555555553"
+$gAlt = "99999999-2222-3333-4444-555555555559"
+$goodIdC = @{
+    RunId = $runIdC; DatabaseId = 12; DatabaseGuid = $gDb; FamilyGuid = $gFm; RecoveryForkGuid = $gRk
+    DatabaseName = "RF_Int_Full"; DatabaseState = "ONLINE"; TargetServerIdentity = "sql-iso-01"
+}
+Assert-True ((Test-DatabaseIdentityContract -Identity $goodIdC -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -RequireRunId).Ok) "Identity contract accepts valid 7-field + RunId snapshot (F-19)"
+$idBadRun = $goodIdC.Clone(); $idBadRun.RunId = "other-run"
+Assert-True (-not (Test-DatabaseIdentityContract -Identity $idBadRun -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -RequireRunId).Ok) "Identity contract rejects RunId mismatch (F-19)"
+foreach ($badDbId in @("12", $true, 12.5, [decimal]12, 0, -5, ([long]([int]::MaxValue) + 1))) {
+    $idBadNum = $goodIdC.Clone(); $idBadNum.DatabaseId = $badDbId
+    Assert-True (-not (Test-DatabaseIdentityContract -Identity $idBadNum -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -RequireRunId).Ok) "Identity contract rejects invalid DatabaseId type/value ($($badDbId.GetType().Name):$badDbId) (F-19)"
+}
+foreach ($gField in @("DatabaseGuid", "FamilyGuid", "RecoveryForkGuid")) {
+    $idEmptyG = $goodIdC.Clone(); $idEmptyG[$gField] = [Guid]::Empty.ToString("D")
+    Assert-True (-not (Test-DatabaseIdentityContract -Identity $idEmptyG -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01").Ok) "Identity contract rejects Guid.Empty for $gField (F-19)"
+    $idBadG = $goodIdC.Clone(); $idBadG[$gField] = "not-a-guid"
+    Assert-True (-not (Test-DatabaseIdentityContract -Identity $idBadG -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01").Ok) "Identity contract rejects malformed $gField (F-19)"
+}
+$idBadSrv = $goodIdC.Clone(); $idBadSrv.TargetServerIdentity = "other-server"
+Assert-True (-not (Test-DatabaseIdentityContract -Identity $idBadSrv -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01").Ok) "Identity contract rejects TargetServerIdentity mismatch (F-19)"
+$idBadName = $goodIdC.Clone(); $idBadName.DatabaseName = "RF_Other"
+Assert-True (-not (Test-DatabaseIdentityContract -Identity $idBadName -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01").Ok) "Identity contract rejects DatabaseName mismatch (F-19)"
+$idBadOff = $goodIdC.Clone(); $idBadOff.DatabaseState = "OFFLINE"
+Assert-True (-not (Test-DatabaseIdentityContract -Identity $idBadOff -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01").Ok) "Identity contract rejects OFFLINE state (F-19)"
+$idDiffGuid = $goodIdC.Clone(); $idDiffGuid.DatabaseGuid = $gAlt
+Assert-True (-not (Test-DatabaseIdentityContract -Identity $goodIdC -CompareTo $idDiffGuid -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -RequireRunId).Ok) "Identity contract rejects Registered != Pre DatabaseGuid (F-19)"
+
+# Test-RestoreReadyEvidence positive & negative suite
+$t1Iso = "2026-12-23T10:00:00.0000000+00:00"
+$t2Iso = "2026-12-23T10:01:00.0000000+00:00"
+$goodRev = [pscustomobject]@{
+    exitCode = 0; evidenceCategory = "LIVE_RESTORE_EXECUTION"; outcome = "RESTORE_READY"
+    destinationDb = "RF_Int_Full"; startedUtc = $t1Iso; completedUtc = $t2Iso
+    details = [pscustomobject]@{
+        runId = $runIdC; observedServer = "sql-iso-01"; controlDatabase = "master"
+        policyId = "pol-1"; policySha256 = ("a" * 64); expectedBaselineSha = ("b" * 40)
+        restoreStartUtc = $t1Iso; restoreCompleteUtc = $t2Iso
+    }
+}
+Assert-True ((Test-RestoreReadyEvidence -EvidenceObject $goodRev -ExpectedDestinationDb "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-RestoreReadyEvidence accepts complete valid object (F-19)"
+Assert-True (-not (Test-RestoreReadyEvidence -EvidenceObject $goodRev -ExpectedDestinationDb "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -ObservedProcessExitCode 1).Ok) "Test-RestoreReadyEvidence rejects non-zero Parent OS exit (F-19)"
+Assert-True (-not (Test-RestoreReadyEvidence -EvidenceObject "not-an-object" -ExpectedDestinationDb "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-RestoreReadyEvidence rejects non-object JSON root (F-19)"
+$badRevOut = $goodRev | ConvertTo-Json -Depth 6 | ConvertFrom-Json; $badRevOut.outcome = "LIVE_RESTORE_PASS"
+Assert-True (-not (Test-RestoreReadyEvidence -EvidenceObject $badRevOut -ExpectedDestinationDb "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-RestoreReadyEvidence rejects forged LIVE_RESTORE_PASS outcome (F-19)"
+$badRevRun = $goodRev | ConvertTo-Json -Depth 6 | ConvertFrom-Json; $badRevRun.details.runId = "wrong-run"
+Assert-True (-not (Test-RestoreReadyEvidence -EvidenceObject $badRevRun -ExpectedDestinationDb "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-RestoreReadyEvidence rejects mismatched runId (F-19)"
+$badRevTs = $goodRev | ConvertTo-Json -Depth 6 | ConvertFrom-Json; $badRevTs.details.restoreStartUtc = $t2Iso; $badRevTs.details.restoreCompleteUtc = $t1Iso
+Assert-True (-not (Test-RestoreReadyEvidence -EvidenceObject $badRevTs -ExpectedDestinationDb "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-RestoreReadyEvidence rejects reversed Restore timestamps (F-19)"
+$badRevExit = $goodRev | ConvertTo-Json -Depth 6 | ConvertFrom-Json; $badRevExit.exitCode = 14
+Assert-True (-not (Test-RestoreReadyEvidence -EvidenceObject $badRevExit -ExpectedDestinationDb "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-RestoreReadyEvidence rejects contradictory Child exitCode (F-19)"
+
+# Test-DbccChildEvidenceContract positive & negative suite (synthetic fixtures — NOT live SQL!)
+$goodDbccEv = [pscustomobject]@{
+    exitCode = 0; evidenceCategory = "LIVE_RESTORE_EXECUTION"; outcome = "DBCC_CHECK_PASS"
+    destinationDb = "RF_Int_Full"
+    details = [pscustomobject]@{
+        runId = $runIdC; targetServerIdentity = "sql-iso-01"; sessionLanguage = "us_english"
+        sqlCommandAttempted = $true; sqlCommandCompleted = $true; sqlExceptionOccurred = $false
+        sqlInfoMessages = @([pscustomobject]@{ Sequence = 1; Number = 2501; Class = 0; State = 1; Message = "CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Int_Full'." })
+        dbccSummaryPresent = $true; dbccSummaryParsed = $true; dbccDatabaseName = "RF_Int_Full"
+        dbccAllocationErrors = 0; dbccConsistencyErrors = 0; dbccSucceeded = $true
+        dbccStartUtc = $t1Iso; dbccCompleteUtc = $t2Iso
+        preDbccIdentity = [pscustomobject]$goodIdC; postDbccIdentity = [pscustomobject]$goodIdC
+    }
+}
+Assert-True ((Test-DbccChildEvidenceContract -EvidenceObject $goodDbccEv -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-DbccChildEvidenceContract accepts complete typed synthetic DBCC evidence (F-19)"
+foreach ($dropProp in @("sqlExceptionOccurred", "sqlCommandAttempted", "dbccSummaryPresent", "dbccSummaryParsed")) {
+    $evDrop = $goodDbccEv | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+    $evDrop.details.PSObject.Properties.Remove($dropProp)
+    Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $evDrop -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-DbccChildEvidenceContract rejects missing $dropProp (no false default) (F-19)"
+}
+$evStrBool = $goodDbccEv | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $evStrBool.details.sqlCommandCompleted = "true"
+Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $evStrBool -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-DbccChildEvidenceContract rejects string 'true' for Boolean (F-19)"
+$evExc = $goodDbccEv | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $evExc.details.sqlExceptionOccurred = $true
+Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $evExc -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-DbccChildEvidenceContract rejects sqlExceptionOccurred=true (F-19)"
+$evErrCnt = $goodDbccEv | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $evErrCnt.details.dbccConsistencyErrors = 3
+Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $evErrCnt -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Test-DbccChildEvidenceContract rejects non-zero consistency errors (F-19)"
+
+# Synthetic DBCC parser actual value preservation
+$pOk = Test-DbccCheckDbOutput @("CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Int_Full'.") "RF_Int_Full"
+Assert-True ($pOk.Ok -and $pOk.SummaryPresent -and $pOk.SummaryParsed -and $pOk.AllocationErrors -eq 0 -and $pOk.ConsistencyErrors -eq 0 -and $pOk.CheckedDatabase -eq "RF_Int_Full") "Test-DbccCheckDbOutput returns actual parsed summary fields (F-19)"
+$pMulti = Test-DbccCheckDbOutput @("CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Int_Full'.", "CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Int_Full'.") "RF_Int_Full"
+Assert-True (-not $pMulti.Ok -and $pMulti.SummaryPresent -and -not $pMulti.SummaryParsed) "Test-DbccCheckDbOutput rejects ambiguous multiple summaries (F-19)"
+$pWrongDb = Test-DbccCheckDbOutput @("CHECKDB found 0 allocation errors and 0 consistency errors in database 'OtherDb'.") "RF_Int_Full"
+Assert-True (-not $pWrongDb.Ok -and $pWrongDb.CheckedDatabase -eq "OtherDb") "Test-DbccCheckDbOutput rejects wrong DB summary while preserving parsed name (F-19)"
+$pMiss = Test-DbccCheckDbOutput @("Info message without summary") "RF_Int_Full"
+Assert-True (-not $pMiss.Ok -and -not $pMiss.SummaryPresent -and -not $pMiss.SummaryParsed) "Test-DbccCheckDbOutput rejects missing summary (F-19)"
+
+# F-16: Verify -AllowEmptyResourceSetsForTest bypass removed & prefix-sibling path rejected
+$cmCmd = Get-Command Test-CandidateManifest
+Assert-True (-not $cmCmd.Parameters.ContainsKey("AllowEmptyResourceSetsForTest")) "Test-CandidateManifest no longer exposes AllowEmptyResourceSetsForTest bypass (F-16)"
+$sibBase = Join-Path ([System.IO.Path]::GetTempPath()) ("rf-sib-" + [Guid]::NewGuid().ToString("N"))
+$sibEvil = "${sibBase}-evil\secret.json"
+Assert-True (-not (Test-SafeBackupPath -ApprovedRoot $sibBase -CandidatePath $sibEvil -IsLinuxPath $false).Ok) "Test-SafeBackupPath rejects prefix-sibling escape (F-16)"
+Assert-True (-not (Test-SafeBackupPath -ApprovedRoot $sibBase -CandidatePath "\\server\share\evil.json" -IsLinuxPath $false).Ok) "Test-SafeBackupPath rejects UNC escape from local root (F-16)"
+
+# Real Invoke-DrillChildProcess test with path containing spaces
+$spDir = Join-Path ([System.IO.Path]::GetTempPath()) ("rf space test " + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $spDir -Force | Out-Null
+try {
+    $spOut = Join-Path $spDir "child out.txt"
+    $spErr = Join-Path $spDir "child err.txt"
+    $psSelf = (Get-Process -Id $PID).Path
+    $spRes = Invoke-DrillChildProcess -FilePath $psSelf -Arguments @("-NoProfile", "-Command", "Write-Output 'SPACE_OK'; exit 0") -StdoutPath $spOut -StderrPath $spErr
+    Assert-True ($spRes.Ok -and $spRes.ExitCode -eq 0 -and ((Get-Content -LiteralPath $spOut -Raw).Trim() -eq "SPACE_OK")) "Invoke-DrillChildProcess handles paths with spaces and captures stdout/exit (F-19)"
+} finally {
+    Remove-Item -LiteralPath $spDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 Write-Output "=== M0.3 INDEPENDENT REVIEW UNIT/BEHAVIORAL SUMMARY: Passed=$passed, Failed=$failed ==="
 if ($failed -gt 0) { exit 1 }

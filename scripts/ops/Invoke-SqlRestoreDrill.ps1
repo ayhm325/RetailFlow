@@ -96,7 +96,9 @@ param(
 
     [string]$ExpectedRegisteredIdentityJson = "",
 
-    [string]$ExpectedRegisteredIdentityPath = ""
+    [string]$ExpectedRegisteredIdentityPath = "",
+
+    [string]$RunId = ""
 )
 
 Set-StrictMode -Version Latest
@@ -408,15 +410,26 @@ function Test-BackupChainSemantics {
 
 function Test-DbccCheckDbOutput {
     param([AllowEmptyCollection()][string[]]$Messages = @(), [Parameter(Mandatory = $true)][string]$ExpectedDatabase)
-    if ($null -eq $Messages -or $Messages.Count -eq 0) { return @{ Ok = $false; Reason = "DBCC CHECKDB produced no messages; zero-error integrity cannot be proven." } }
+    if ($null -eq $Messages -or $Messages.Count -eq 0) {
+        return @{ Ok = $false; SummaryPresent = $false; SummaryParsed = $false; Reason = "DBCC CHECKDB produced no messages; zero-error integrity cannot be proven." }
+    }
     $matchesCol = [regex]::Matches(($Messages -join "`n"), "CHECKDB found\s+(\d+)\s+allocation errors and\s+(\d+)\s+consistency errors in database '([^']+)'\.")
-    if ($matchesCol.Count -ne 1) { return @{ Ok = $false; Reason = "Expected 1 DBCC summary line, found $($matchesCol.Count)." } }
+    if ($matchesCol.Count -eq 0) {
+        return @{ Ok = $false; SummaryPresent = $false; SummaryParsed = $false; Reason = "Expected 1 DBCC summary line, found 0." }
+    }
+    if ($matchesCol.Count -ne 1) {
+        return @{ Ok = $false; SummaryPresent = $true; SummaryParsed = $false; Reason = "Expected 1 DBCC summary line, found $($matchesCol.Count)." }
+    }
     $alloc = [int]$matchesCol[0].Groups[1].Value
     $cons = [int]$matchesCol[0].Groups[2].Value
     $db = $matchesCol[0].Groups[3].Value
-    if (-not [string]::Equals($db, $ExpectedDatabase, [System.StringComparison]::OrdinalIgnoreCase)) { return @{ Ok = $false; Reason = "DBCC checked '$db', expected '$ExpectedDatabase'." } }
-    if ($alloc -ne 0 -or $cons -ne 0) { return @{ Ok = $false; AllocationErrors = $alloc; ConsistencyErrors = $cons; Reason = "DBCC reported $alloc allocation and $cons consistency errors." } }
-    return @{ Ok = $true; AllocationErrors = 0; ConsistencyErrors = 0; CheckedDatabase = $db }
+    if (-not [string]::Equals($db, $ExpectedDatabase, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @{ Ok = $false; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db; Reason = "DBCC checked '$db', expected '$ExpectedDatabase'." }
+    }
+    if ($alloc -ne 0 -or $cons -ne 0) {
+        return @{ Ok = $false; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db; Reason = "DBCC reported $alloc allocation and $cons consistency errors." }
+    }
+    return @{ Ok = $true; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db }
 }
 
 function Build-RestoreMovePlan {
@@ -585,21 +598,14 @@ try {
             }
             try { $registeredInput = $regRawJson | ConvertFrom-Json }
             catch { Exit-WithCode 17 "registered_identity_invalid" "ExpectedRegisteredIdentity JSON is malformed." }
-            $gCheck = [Guid]::Empty
-            if (
-                $null -eq $registeredInput.DatabaseId -or [int]$registeredInput.DatabaseId -le 0 -or
-                -not [Guid]::TryParse([string]$registeredInput.DatabaseGuid, [ref]$gCheck) -or $gCheck -eq [Guid]::Empty -or
-                -not [Guid]::TryParse([string]$registeredInput.FamilyGuid, [ref]$gCheck) -or $gCheck -eq [Guid]::Empty -or
-                -not [Guid]::TryParse([string]$registeredInput.RecoveryForkGuid, [ref]$gCheck) -or $gCheck -eq [Guid]::Empty -or
-                [string]$registeredInput.DatabaseName -cne $DestinationDatabase -or
-                [string]$registeredInput.DatabaseState -cne "ONLINE" -or
-                [string]$registeredInput.TargetServerIdentity -cne $obsServer
-            ) {
-                Exit-WithCode 17 "registered_identity_invalid" "ExpectedRegisteredIdentity failed 7-field contract or server/database binding check."
+            $reqRunBind = -not [string]::IsNullOrWhiteSpace($RunId)
+            $regChk = Test-DatabaseIdentityContract -Identity $registeredInput -ExpectedDatabaseName $DestinationDatabase -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $RunId -RequireRunId:$reqRunBind -Label "ExpectedRegisteredIdentity"
+            if (-not $regChk.Ok) {
+                Exit-WithCode 17 "registered_identity_invalid" $regChk.Reason
             }
             $dbIdent = Escape-SqlIdentifier $DestinationDatabase
-            $restoreStartUtc = [DateTimeOffset]::UtcNow
-            $restoreEndUtc = $restoreStartUtc
+            $restoreStartUtc = $null
+            $restoreEndUtc = $null
             $volReport = @{}
         } else {
         $existingDbId = Invoke-SqlScalar -Connection $masterConn -Sql "SELECT DB_ID(@dbName);" -Params @{ "@dbName" = $DestinationDatabase }
@@ -749,7 +755,8 @@ try {
 
         # F-19: Support RestoreOnly (emits RESTORE_READY) so Parent registers identity BEFORE DBCC starts
         if ($RestoreOnly) {
-            Exit-WithCode 0 "restore_ready" "RESTORE_READY: database restored; awaiting Parent identity registration before DBCC phase." @{
+            Exit-WithCode 0 "restore_ready" "RESTORE_READY: database restored; awaiting Parent ownership verification and identity registration before DBCC phase." @{
+                runId = $RunId
                 controlDatabase = $actualControlDb; observedServer = $obsServer; policyId = $polCheck.Policy.policyId
                 policySha256 = $polCheck.Sha256; expectedBaselineSha = $gitMigs.CommitSha
                 restoreStartUtc = $restoreStartUtc.ToString("o"); restoreCompleteUtc = $restoreEndUtc.ToString("o")
@@ -767,6 +774,7 @@ try {
         try {
             if (-not $pr.Read()) { Exit-WithCode 17 "pre_dbcc_identity_missing" "Pre-DBCC database identity not found for '$DestinationDatabase'." }
             $preDbccIdentity = [ordered]@{
+                RunId                = $RunId
                 DatabaseName         = [string]$pr["DatabaseName"]
                 DatabaseId           = [int]$pr["DatabaseId"]
                 DatabaseGuid         = [string]$pr["DatabaseGuid"]
@@ -777,19 +785,16 @@ try {
                 CapturedUtc          = [DateTimeOffset]::UtcNow.ToString("o")
             }
         } finally { $pr.Close(); $pr.Dispose(); $preDbccCmd.Dispose() }
-        if ($preDbccIdentity.DatabaseState -ne "ONLINE" -or [string]::IsNullOrWhiteSpace($preDbccIdentity.DatabaseGuid) -or [string]::IsNullOrWhiteSpace($preDbccIdentity.FamilyGuid)) {
-            Exit-WithCode 17 "pre_dbcc_identity_invalid" "Pre-DBCC database identity invalid or database not ONLINE."
+        $reqRunBindPre = -not [string]::IsNullOrWhiteSpace($RunId)
+        $preChk = Test-DatabaseIdentityContract -Identity $preDbccIdentity -ExpectedDatabaseName $DestinationDatabase -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $RunId -RequireRunId:$reqRunBindPre -Label "PreDbccIdentity"
+        if (-not $preChk.Ok) {
+            Exit-WithCode 17 "pre_dbcc_identity_invalid" $preChk.Reason
         }
 
         if ($null -ne $registeredInput) {
-            if (
-                [int]$registeredInput.DatabaseId -ne $preDbccIdentity.DatabaseId -or
-                [string]$registeredInput.DatabaseGuid -cne $preDbccIdentity.DatabaseGuid -or
-                [string]$registeredInput.FamilyGuid -cne $preDbccIdentity.FamilyGuid -or
-                [string]$registeredInput.RecoveryForkGuid -cne $preDbccIdentity.RecoveryForkGuid -or
-                [string]$registeredInput.TargetServerIdentity -cne $preDbccIdentity.TargetServerIdentity
-            ) {
-                Exit-WithCode 17 "dbcc_pre_identity_mismatch" "Child Pre-DBCC identity does not match Parent-registered identity; aborting before DBCC."
+            $regPreChk = Test-DatabaseIdentityContract -Identity $registeredInput -CompareTo $preDbccIdentity -ExpectedDatabaseName $DestinationDatabase -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $RunId -RequireRunId:$reqRunBindPre -Label "Registered" -CompareLabel "Pre"
+            if (-not $regPreChk.Ok) {
+                Exit-WithCode 17 "dbcc_pre_identity_mismatch" "Child Pre-DBCC identity does not match Parent-registered identity; aborting before DBCC: $($regPreChk.Reason)"
             }
         }
 
@@ -802,10 +807,10 @@ try {
             param($s, $e)
             if ($e.Errors -and $e.Errors.Count -gt 0) {
                 foreach ($err in $e.Errors) {
-                    $dbccMessages.Add([ordered]@{ Number = [int]$err.Number; Class = [int]$err.Class; State = [int]$err.State; LineNumber = [int]$err.LineNumber; Message = [string]$err.Message }) | Out-Null
+                    $dbccMessages.Add([ordered]@{ Sequence = ($dbccMessages.Count + 1); Number = [int]$err.Number; Class = [int]$err.Class; State = [int]$err.State; Procedure = [string]$err.Procedure; LineNumber = [int]$err.LineNumber; Message = [string]$err.Message }) | Out-Null
                 }
             } elseif ($e.Message) {
-                $dbccMessages.Add([ordered]@{ Number = 0; Class = 0; State = 0; LineNumber = 0; Message = [string]$e.Message }) | Out-Null
+                $dbccMessages.Add([ordered]@{ Sequence = ($dbccMessages.Count + 1); Number = 0; Class = 0; State = 0; Procedure = ""; LineNumber = 0; Message = [string]$e.Message }) | Out-Null
             }
         }
         $dbccStartUtc = [DateTimeOffset]::UtcNow
@@ -833,7 +838,13 @@ try {
         finally { $masterConn.remove_InfoMessage($infoHandler) }
         $dbccEndUtc = [DateTimeOffset]::UtcNow
 
-        # F-19: Capture Post-DBCC database identity immediately after DBCC CHECKDB and prove equality
+        # F-19: Capture Post-DBCC database identity on the SAME open connection (fail closed if lost)
+        if ($masterConn.State -ne [System.Data.ConnectionState]::Open) {
+            Exit-WithCode 17 "dbcc_connection_binding_lost" "SQL connection closed during DBCC CHECKDB; refusing to reconnect or claim continuous identity binding." @{
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted
+                sqlExceptionOccurred = $sqlExceptionOccurred; preDbccIdentity = $preDbccIdentity
+            }
+        }
         $postDbccCmd = $masterConn.CreateCommand(); $postDbccCmd.CommandTimeout = $CommandTimeoutSeconds
         $postDbccCmd.CommandText = "SELECT d.name AS DatabaseName, d.database_id AS DatabaseId, drs.database_guid AS DatabaseGuid, drs.family_guid AS FamilyGuid, drs.recovery_fork_guid AS RecoveryForkGuid, d.state_desc AS DatabaseState FROM sys.databases AS d INNER JOIN sys.database_recovery_status AS drs ON drs.database_id = d.database_id WHERE d.name = @db;"
         [void]$postDbccCmd.Parameters.Add("@db", [System.Data.SqlDbType]::NVarChar, 128)
@@ -843,6 +854,7 @@ try {
         try {
             if (-not $por.Read()) { Exit-WithCode 17 "post_dbcc_identity_missing" "Post-DBCC database identity not found for '$DestinationDatabase'." }
             $postDbccIdentity = [ordered]@{
+                RunId                = $RunId
                 DatabaseName         = [string]$por["DatabaseName"]
                 DatabaseId           = [int]$por["DatabaseId"]
                 DatabaseGuid         = [string]$por["DatabaseGuid"]
@@ -853,19 +865,28 @@ try {
                 CapturedUtc          = [DateTimeOffset]::UtcNow.ToString("o")
             }
         } finally { $por.Close(); $por.Dispose(); $postDbccCmd.Dispose() }
-        if (
-            $preDbccIdentity.DatabaseId -ne $postDbccIdentity.DatabaseId -or
-            $preDbccIdentity.DatabaseGuid -cne $postDbccIdentity.DatabaseGuid -or
-            $preDbccIdentity.FamilyGuid -cne $postDbccIdentity.FamilyGuid -or
-            $preDbccIdentity.RecoveryForkGuid -cne $postDbccIdentity.RecoveryForkGuid -or
-            $preDbccIdentity.DatabaseName -cne $postDbccIdentity.DatabaseName
-        ) {
-            Exit-WithCode 17 "dbcc_database_identity_changed" "Database identity changed across DBCC CHECKDB execution on '$DestinationDatabase'."
+        $prePostChk = Test-DatabaseIdentityContract -Identity $preDbccIdentity -CompareTo $postDbccIdentity -ExpectedDatabaseName $DestinationDatabase -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $RunId -RequireRunId:$reqRunBindPre -Label "Pre" -CompareLabel "Post"
+        if (-not $prePostChk.Ok) {
+            Exit-WithCode 17 "dbcc_database_identity_changed" "Database identity changed across DBCC CHECKDB execution on '$DestinationDatabase': $($prePostChk.Reason)"
         }
 
         $dbccMsgStrings = @($dbccMessages | ForEach-Object { [string]$_.Message })
         $dbccRes = Test-DbccCheckDbOutput -Messages $dbccMsgStrings -ExpectedDatabase $DestinationDatabase
-        if (-not $dbccRes.Ok) { Exit-WithCode 17 "dbcc_verification_failed" $dbccRes.Reason @{ dbccMessages = @($dbccMessages); sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted; sqlExceptionOccurred = $sqlExceptionOccurred } }
+        if (-not $dbccRes.Ok) {
+            Exit-WithCode 17 "dbcc_verification_failed" $dbccRes.Reason @{
+                runId = $RunId; targetServerIdentity = $obsServer
+                dbccMessages = @($dbccMessages); sqlInfoMessages = @($dbccMessages)
+                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted
+                sqlExceptionOccurred = $sqlExceptionOccurred; sqlExceptionDetails = $sqlExceptionDetails
+                dbccSummaryPresent = [bool]$dbccRes.SummaryPresent; dbccSummaryParsed = [bool]$dbccRes.SummaryParsed
+                dbccDatabaseName = if ($dbccRes.ContainsKey("CheckedDatabase")) { [string]$dbccRes.CheckedDatabase } else { "" }
+                dbccAllocationErrors = if ($dbccRes.ContainsKey("AllocationErrors")) { [int]$dbccRes.AllocationErrors } else { $null }
+                dbccConsistencyErrors = if ($dbccRes.ContainsKey("ConsistencyErrors")) { [int]$dbccRes.ConsistencyErrors } else { $null }
+                dbccSucceeded = $false
+                preDbccIdentity = $preDbccIdentity; postDbccIdentity = $postDbccIdentity
+                sessionLanguage = "us_english"
+            }
+        }
 
         $dstBuilder = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($csCheck.Builder.ConnectionString)
         $dstBuilder.InitialCatalog = $DestinationDatabase
@@ -882,19 +903,23 @@ try {
             if (-not $migCheck.Ok) { Exit-WithCode 18 "migration_history_mismatch" $migCheck.Reason @{ missing = $migCheck.Missing; unexpected = $migCheck.Unexpected } }
 
             Exit-WithCode 0 "restore_drill_passed" "Isolated real-backup restore drill, DBCC CHECKDB zero-error verification, and Git-derived migration baseline match PASSED." @{
+                runId = $RunId; targetServerIdentity = $obsServer
                 controlDatabase = $actualControlDb; observedServer = $obsServer; policyId = $polCheck.Policy.policyId
                 policySha256 = $polCheck.Sha256; anchorSource = $anchor.Source; expectedBaselineSha = $gitMigs.CommitSha
-                fullBackupFinishUtc = $fullHeader.BackupFinishDate.ToString("o")
-                differentialBackupFinishUtc = if ($diffHeader) { $diffHeader.BackupFinishDate.ToString("o") } else { $null }
-                lastAppliedLogFinishUtc = if ($logHeaders.Count -gt 0) { $logHeaders[-1].BackupFinishDate.ToString("o") } else { $null }
-                lastAppliedBackupLsn = [string]$chain.RecoveredLastLSN
-                restoreStartUtc = $restoreStartUtc.ToString("o"); restoreCompleteUtc = $restoreEndUtc.ToString("o")
+                fullBackupFinishUtc = if (-not $DbccOnly -and $null -ne $fullHeader) { $fullHeader.BackupFinishDate.ToString("o") } else { $null }
+                differentialBackupFinishUtc = if (-not $DbccOnly -and $diffHeader) { $diffHeader.BackupFinishDate.ToString("o") } else { $null }
+                lastAppliedLogFinishUtc = if (-not $DbccOnly -and $logHeaders.Count -gt 0) { $logHeaders[-1].BackupFinishDate.ToString("o") } else { $null }
+                lastAppliedBackupLsn = if (-not $DbccOnly -and $null -ne $chain) { [string]$chain.RecoveredLastLSN } else { $null }
+                restoreStartUtc = if ($null -ne $restoreStartUtc) { $restoreStartUtc.ToString("o") } else { $null }
+                restoreCompleteUtc = if ($null -ne $restoreEndUtc) { $restoreEndUtc.ToString("o") } else { $null }
                 dbccStartUtc = $dbccStartUtc.ToString("o"); dbccCompleteUtc = $dbccEndUtc.ToString("o")
                 sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted
                 sqlExceptionOccurred = $sqlExceptionOccurred; sqlExceptionDetails = $sqlExceptionDetails
-                sqlInfoMessages = @($dbccMessages); dbccSummaryPresent = $true; dbccSummaryParsed = $true
-                dbccDatabaseName = $dbccRes.CheckedDatabase
-                dbccAllocationErrors = 0; dbccConsistencyErrors = 0; dbccSucceeded = $true
+                sqlInfoMessages = @($dbccMessages)
+                dbccSummaryPresent = [bool]$dbccRes.SummaryPresent; dbccSummaryParsed = [bool]$dbccRes.SummaryParsed
+                dbccDatabaseName = [string]$dbccRes.CheckedDatabase
+                dbccAllocationErrors = [int]$dbccRes.AllocationErrors; dbccConsistencyErrors = [int]$dbccRes.ConsistencyErrors
+                dbccSucceeded = $true
                 preDbccIdentity = $preDbccIdentity; postDbccIdentity = $postDbccIdentity
                 sessionLanguage = "us_english"
                 volumeCapacity = $volReport

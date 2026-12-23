@@ -89,6 +89,7 @@ function Get-RequiredObjectProperty {
         $value = $prop.Value
     }
     if ($null -eq $value) { throw "Required property '$Name' is null." }
+    if ($value -is [System.Array]) { return ,$value }
     return $value
 }
 
@@ -138,7 +139,7 @@ function Get-VerifiedSha256 {
 function Write-Utf8NoBomFile {
     param(
         [Parameter(Mandatory = $true)][string]$LiteralPath,
-        [Parameter(Mandatory = $true)][string]$Content
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Content
     )
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($LiteralPath, $Content, $utf8NoBom)
@@ -289,14 +290,378 @@ function Test-AsymmetricKeyEkmCatalogMetadata {
     return @{ Ok = $true; Code = "EKM_ASYMMETRIC_KEY_VERIFIED"; ProviderName = [string]$row.ProviderName; ProviderGuid = [string]$row.ProviderGuid; Reason = "EKM asymmetric key verified from SQL Server catalog views (NOTE: live SQL EKM execution remains NOT_IMPLEMENTED / BLOCKED)." }
 }
 
+function Test-StrictIntegralValue {
+    param(
+        $Value,
+        [switch]$RequirePositive
+    )
+    if ($null -eq $Value -or ($Value -is [System.DBNull])) { return @{ Ok = $false; Reason = "Value is null." } }
+    $allowedTypes = @(
+        [byte], [sbyte], [int16], [uint16], [int32], [uint32], [int64], [uint64]
+    )
+    if ($allowedTypes -notcontains $Value.GetType()) {
+        return @{ Ok = $false; Reason = "Expected an integral numeric type (got $($Value.GetType().Name))." }
+    }
+    try { $num = [int64]$Value } catch { return @{ Ok = $false; Reason = "Integral value overflowed Int64 range." } }
+    if ($RequirePositive -and $num -le 0) { return @{ Ok = $false; Reason = "Value must be positive (got $num)." } }
+    if (-not $RequirePositive -and $num -lt 0) { return @{ Ok = $false; Reason = "Value must be non-negative (got $num)." } }
+    if ($num -gt [int32]::MaxValue) { return @{ Ok = $false; Reason = "Integral value exceeds Int32 range ($num)." } }
+    return @{ Ok = $true; Value = [int32]$num }
+}
+
+function Get-OptionalObjectProperty {
+    param([object]$InputObject, [string]$Name)
+    if ($null -eq $InputObject) { return @{ Present = $false; Value = $null } }
+    if ($InputObject -is [System.Collections.IDictionary]) {
+        if ($InputObject.Contains($Name)) { return @{ Present = $true; Value = $InputObject[$Name] } }
+        return @{ Present = $false; Value = $null }
+    }
+    $prop = $InputObject.PSObject.Properties[$Name]
+    if ($null -ne $prop) { return @{ Present = $true; Value = $prop.Value } }
+    return @{ Present = $false; Value = $null }
+}
+
+function Test-DatabaseIdentityContract {
+    param(
+        [Parameter(Mandatory = $true)][object]$Identity,
+        [Parameter(Mandatory = $true)][string]$ExpectedDatabaseName,
+        [Parameter(Mandatory = $true)][string]$ExpectedTargetServerIdentity,
+        [string]$ExpectedRunId = "",
+        [switch]$RequireRunId,
+        [object]$CompareTo = $null,
+        [string]$Label = "Identity",
+        [string]$CompareLabel = "CompareIdentity"
+    )
+    if ($null -eq $Identity) {
+        return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$Label is null." }
+    }
+    $fields = @("DatabaseId", "DatabaseGuid", "FamilyGuid", "RecoveryForkGuid", "DatabaseName", "DatabaseState", "TargetServerIdentity")
+    $vals = @{}
+    foreach ($f in $fields) {
+        $p = Get-OptionalObjectProperty -InputObject $Identity -Name $f
+        if (-not $p.Present -or $null -eq $p.Value) {
+            return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$Label missing required field '$f'." }
+        }
+        $vals[$f] = $p.Value
+    }
+    $dbIdChk = Test-StrictIntegralValue -Value $vals["DatabaseId"] -RequirePositive
+    if (-not $dbIdChk.Ok) {
+        return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$Label DatabaseId invalid: $($dbIdChk.Reason)" }
+    }
+    $norm = [ordered]@{ DatabaseId = $dbIdChk.Value }
+    foreach ($gf in @("DatabaseGuid", "FamilyGuid", "RecoveryForkGuid")) {
+        if ($vals[$gf] -isnot [string] -or [string]::IsNullOrWhiteSpace($vals[$gf])) {
+            return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$Label $gf must be a non-empty GUID string." }
+        }
+        $gp = [Guid]::Empty
+        if (-not [Guid]::TryParse($vals[$gf].Trim(), [ref]$gp) -or $gp -eq [Guid]::Empty) {
+            return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$Label $gf is malformed or Guid.Empty." }
+        }
+        $norm[$gf] = $gp.ToString("D")
+    }
+    if ($vals["DatabaseName"] -isnot [string] -or [string]::IsNullOrWhiteSpace($vals["DatabaseName"])) {
+        return @{ Ok = $false; Code = "DBCC_DATABASE_NAME_MISMATCH"; Reason = "$Label DatabaseName must be a non-empty string." }
+    }
+    if ($vals["DatabaseName"] -cne $ExpectedDatabaseName) {
+        return @{ Ok = $false; Code = "DBCC_DATABASE_NAME_MISMATCH"; Reason = "$Label DatabaseName '$($vals["DatabaseName"])' != '$ExpectedDatabaseName'." }
+    }
+    $norm["DatabaseName"] = $vals["DatabaseName"]
+
+    if ($vals["DatabaseState"] -isnot [string] -or $vals["DatabaseState"] -cne "ONLINE") {
+        return @{ Ok = $false; Code = "DBCC_DATABASE_NOT_ONLINE"; Reason = "$Label DatabaseState must be ONLINE (got '$($vals["DatabaseState"])')." }
+    }
+    $norm["DatabaseState"] = "ONLINE"
+
+    if ($vals["TargetServerIdentity"] -isnot [string] -or [string]::IsNullOrWhiteSpace($vals["TargetServerIdentity"])) {
+        return @{ Ok = $false; Code = "DBCC_SERVER_IDENTITY_MISMATCH"; Reason = "$Label TargetServerIdentity must be a non-empty string." }
+    }
+    if ($vals["TargetServerIdentity"] -cne $ExpectedTargetServerIdentity) {
+        return @{ Ok = $false; Code = "DBCC_SERVER_IDENTITY_MISMATCH"; Reason = "$Label TargetServerIdentity '$($vals["TargetServerIdentity"])' != '$ExpectedTargetServerIdentity'." }
+    }
+    $norm["TargetServerIdentity"] = $vals["TargetServerIdentity"]
+
+    $runProp = Get-OptionalObjectProperty -InputObject $Identity -Name "RunId"
+    if ($RequireRunId -or -not [string]::IsNullOrWhiteSpace($ExpectedRunId)) {
+        if (-not $runProp.Present -or $runProp.Value -isnot [string] -or [string]::IsNullOrWhiteSpace($runProp.Value)) {
+            return @{ Ok = $false; Code = "DBCC_RUNID_MISMATCH"; Reason = "$Label missing required RunId." }
+        }
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedRunId) -and $runProp.Value -cne $ExpectedRunId) {
+            return @{ Ok = $false; Code = "DBCC_RUNID_MISMATCH"; Reason = "$Label RunId '$($runProp.Value)' != expected '$ExpectedRunId'." }
+        }
+        $norm["RunId"] = $runProp.Value
+    } elseif ($runProp.Present -and $null -ne $runProp.Value -and $runProp.Value -is [string] -and -not [string]::IsNullOrWhiteSpace($runProp.Value)) {
+        $norm["RunId"] = $runProp.Value
+    }
+
+    if ($null -ne $CompareTo) {
+        $cmpCheck = Test-DatabaseIdentityContract -Identity $CompareTo -ExpectedDatabaseName $ExpectedDatabaseName -ExpectedTargetServerIdentity $ExpectedTargetServerIdentity -ExpectedRunId $ExpectedRunId -RequireRunId:$RequireRunId -Label $CompareLabel
+        if (-not $cmpCheck.Ok) { return $cmpCheck }
+        $other = $cmpCheck.Normalized
+        foreach ($cf in @("DatabaseId", "DatabaseGuid", "FamilyGuid", "RecoveryForkGuid", "DatabaseName", "DatabaseState", "TargetServerIdentity")) {
+            if ($norm[$cf] -cne $other[$cf] -and -not ($cf -eq "DatabaseId" -and $norm[$cf] -eq $other[$cf])) {
+                return @{ Ok = $false; Code = "DBCC_IDENTITY_MISMATCH"; Reason = "$Label.$cf ('$($norm[$cf])') != $CompareLabel.$cf ('$($other[$cf])')." }
+            }
+        }
+        if ($RequireRunId -or -not [string]::IsNullOrWhiteSpace($ExpectedRunId)) {
+            if ($norm["RunId"] -cne $other["RunId"]) {
+                return @{ Ok = $false; Code = "DBCC_RUNID_MISMATCH"; Reason = "$Label.RunId ('$($norm["RunId"])') != $CompareLabel.RunId ('$($other["RunId"])')." }
+            }
+        }
+    }
+    return @{ Ok = $true; Code = "IDENTITY_VALID"; Normalized = $norm }
+}
+
+function Test-RestoreReadyEvidence {
+    param(
+        [Parameter(Mandatory = $true)][object]$EvidenceObject,
+        [Parameter(Mandatory = $true)][string]$ExpectedDestinationDb,
+        [Parameter(Mandatory = $true)][string]$ExpectedTargetServerIdentity,
+        [string]$ExpectedRunId = "",
+        [int]$ObservedProcessExitCode = 0
+    )
+    if ($ObservedProcessExitCode -ne 0) {
+        return @{ Ok = $false; Code = "RESTORE_PHASE_FAILED"; Reason = "Parent-observed Restore Child OS exit code is $ObservedProcessExitCode (expected 0)." }
+    }
+    if ($null -eq $EvidenceObject -or $EvidenceObject -is [string] -or $EvidenceObject -is [System.Array] -or $EvidenceObject -is [ValueType]) {
+        return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "Restore-ready evidence JSON root must be an object." }
+    }
+    try {
+        $exitProp = Get-RequiredObjectProperty $EvidenceObject "exitCode"
+        $exitChk = Test-StrictIntegralValue -Value $exitProp
+        if (-not $exitChk.Ok -or $exitChk.Value -ne 0) {
+            return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "Restore-ready exitCode must be integral 0 (consistency check)." }
+        }
+        $cat = Get-RequiredTypedProperty $EvidenceObject "evidenceCategory" "NonEmptyString"
+        $out = Get-RequiredTypedProperty $EvidenceObject "outcome" "NonEmptyString"
+        $dst = Get-RequiredTypedProperty $EvidenceObject "destinationDb" "NonEmptyString"
+        $stUtc = Get-RequiredTypedProperty $EvidenceObject "startedUtc" "NonEmptyString"
+        $cpUtc = Get-RequiredTypedProperty $EvidenceObject "completedUtc" "NonEmptyString"
+        $details = Get-RequiredObjectProperty $EvidenceObject "details"
+    } catch {
+        return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = $_.Exception.Message }
+    }
+    if ($cat -cne "LIVE_RESTORE_EXECUTION") { return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "evidenceCategory must be LIVE_RESTORE_EXECUTION (got '$cat')." } }
+    if ($out -cne "RESTORE_READY") { return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "outcome must be RESTORE_READY (got '$out')." } }
+    if ($dst -cne $ExpectedDestinationDb) { return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "destinationDb '$dst' != expected '$ExpectedDestinationDb'." } }
+    if (-not (Test-ValidIso8601UtcTimestamp $stUtc) -or -not (Test-ValidIso8601UtcTimestamp $cpUtc)) {
+        return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "startedUtc or completedUtc is not a valid ISO-8601 UTC timestamp." }
+    }
+    if ([DateTimeOffset]::Parse($cpUtc) -lt [DateTimeOffset]::Parse($stUtc)) {
+        return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "completedUtc precedes startedUtc." }
+    }
+    try {
+        $obsSrv = Get-RequiredTypedProperty $details "observedServer" "NonEmptyString"
+        $ctrlDb = Get-RequiredTypedProperty $details "controlDatabase" "NonEmptyString"
+        $polId  = Get-RequiredTypedProperty $details "policyId" "NonEmptyString"
+        $polSha = Get-RequiredTypedProperty $details "policySha256" "NonEmptyString"
+        $baseSha = Get-RequiredTypedProperty $details "expectedBaselineSha" "NonEmptyString"
+        $rStart = Get-RequiredTypedProperty $details "restoreStartUtc" "NonEmptyString"
+        $rEnd   = Get-RequiredTypedProperty $details "restoreCompleteUtc" "NonEmptyString"
+    } catch {
+        return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "Restore-ready details invalid: $($_.Exception.Message)" }
+    }
+    if ($obsSrv -cne $ExpectedTargetServerIdentity) { return @{ Ok = $false; Code = "TARGET_SERVER_IDENTITY_MISMATCH"; Reason = "observedServer '$obsSrv' != '$ExpectedTargetServerIdentity'." } }
+    if ($ctrlDb.Trim().ToLowerInvariant() -ne "master") { return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "controlDatabase must be 'master' (got '$ctrlDb')." } }
+    if ($polSha -notmatch '^[0-9a-fA-F]{64}$') { return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "policySha256 must be 64-hex." } }
+    if (-not (Test-ExactGitSha40 $baseSha)) { return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "expectedBaselineSha must be 40-hex." } }
+    if (-not (Test-ValidIso8601UtcTimestamp $rStart) -or -not (Test-ValidIso8601UtcTimestamp $rEnd)) {
+        return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "restoreStartUtc or restoreCompleteUtc is missing or invalid UTC." }
+    }
+    if ([DateTimeOffset]::Parse($rEnd) -lt [DateTimeOffset]::Parse($rStart)) {
+        return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "restoreCompleteUtc precedes restoreStartUtc." }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedRunId)) {
+        $rp = Get-OptionalObjectProperty -InputObject $details -Name "runId"
+        if (-not $rp.Present -or $rp.Value -isnot [string] -or $rp.Value -cne $ExpectedRunId) {
+            return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "Restore-ready details.runId missing or does not match expected RunId '$ExpectedRunId'." }
+        }
+    }
+    return @{
+        Ok                 = $true
+        Code               = "RESTORE_READY_VALID"
+        RestoreStartUtc    = $rStart
+        RestoreCompleteUtc = $rEnd
+        PolicyId           = $polId
+        PolicySha256       = $polSha.ToLowerInvariant()
+        ObservedServer     = $obsSrv
+    }
+}
+
+function Test-DbccChildEvidenceContract {
+    param(
+        [Parameter(Mandatory = $true)][object]$EvidenceObject,
+        [Parameter(Mandatory = $true)][string]$ExpectedDatabaseName,
+        [Parameter(Mandatory = $true)][string]$ExpectedTargetServerIdentity,
+        [Parameter(Mandatory = $true)][object]$RegisteredRestoreIdentity,
+        [string]$ExpectedRunId = "",
+        [int]$ObservedProcessExitCode = 0
+    )
+    if ($ObservedProcessExitCode -ne 0) {
+        return @{ Ok = $false; Code = "DBCC_EXECUTION_FAILED"; Reason = "Parent-observed DBCC Child OS exit code is $ObservedProcessExitCode (expected 0)." }
+    }
+    if ($null -eq $EvidenceObject -or $EvidenceObject -is [string] -or $EvidenceObject -is [System.Array] -or $EvidenceObject -is [ValueType]) {
+        return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "DBCC evidence JSON root must be an object." }
+    }
+    try {
+        $exitProp = Get-RequiredObjectProperty $EvidenceObject "exitCode"
+        $exitChk = Test-StrictIntegralValue -Value $exitProp
+        if (-not $exitChk.Ok -or $exitChk.Value -ne 0) {
+            return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "DBCC evidence exitCode must be integral 0." }
+        }
+        $cat = Get-RequiredTypedProperty $EvidenceObject "evidenceCategory" "NonEmptyString"
+        $out = Get-RequiredTypedProperty $EvidenceObject "outcome" "NonEmptyString"
+        $dst = Get-RequiredTypedProperty $EvidenceObject "destinationDb" "NonEmptyString"
+        $d   = Get-RequiredObjectProperty $EvidenceObject "details"
+    } catch {
+        return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = $_.Exception.Message }
+    }
+    if ($cat -cne "LIVE_RESTORE_EXECUTION") { return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "evidenceCategory must be LIVE_RESTORE_EXECUTION." } }
+    if ($out -cne "DBCC_CHECK_PASS") { return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "outcome must be DBCC_CHECK_PASS (got '$out')." } }
+    if ($dst -cne $ExpectedDatabaseName) { return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "destinationDb '$dst' != '$ExpectedDatabaseName'." } }
+
+    try {
+        $cmdAttempted = Get-RequiredTypedProperty $d "sqlCommandAttempted" "Boolean"
+        $cmdCompleted = Get-RequiredTypedProperty $d "sqlCommandCompleted" "Boolean"
+        $sqlExcOcc    = Get-RequiredTypedProperty $d "sqlExceptionOccurred" "Boolean"
+        $sqlInfoMsgs  = @(Get-RequiredTypedProperty $d "sqlInfoMessages" "Array")
+        $sumPresent   = Get-RequiredTypedProperty $d "dbccSummaryPresent" "Boolean"
+        $sumParsed    = Get-RequiredTypedProperty $d "dbccSummaryParsed" "Boolean"
+        $sumDbName    = Get-RequiredTypedProperty $d "dbccDatabaseName" "NonEmptyString"
+        $allocRaw     = Get-RequiredObjectProperty $d "dbccAllocationErrors"
+        $consRaw      = Get-RequiredObjectProperty $d "dbccConsistencyErrors"
+        $dbccSucc     = Get-RequiredTypedProperty $d "dbccSucceeded" "Boolean"
+        $sessLang     = Get-RequiredTypedProperty $d "sessionLanguage" "NonEmptyString"
+        $dbccStart    = Get-RequiredTypedProperty $d "dbccStartUtc" "NonEmptyString"
+        $dbccEnd      = Get-RequiredTypedProperty $d "dbccCompleteUtc" "NonEmptyString"
+        $preId        = Get-RequiredObjectProperty $d "preDbccIdentity"
+        $postId       = Get-RequiredObjectProperty $d "postDbccIdentity"
+    } catch {
+        return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "DBCC details contract violation: $($_.Exception.Message)" }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedRunId)) {
+        $rp = Get-OptionalObjectProperty -InputObject $d -Name "runId"
+        if (-not $rp.Present -or $rp.Value -isnot [string] -or $rp.Value -cne $ExpectedRunId) {
+            return @{ Ok = $false; Code = "DBCC_RUNID_MISMATCH"; Reason = "DBCC details.runId missing or does not match expected RunId '$ExpectedRunId'." }
+        }
+    }
+    $srvProp = Get-OptionalObjectProperty -InputObject $d -Name "targetServerIdentity"
+    if (-not $srvProp.Present -or $srvProp.Value -isnot [string] -or $srvProp.Value -cne $ExpectedTargetServerIdentity) {
+        return @{ Ok = $false; Code = "TARGET_SERVER_IDENTITY_MISMATCH"; Reason = "DBCC details.targetServerIdentity missing or mismatch." }
+    }
+    $allocChk = Test-StrictIntegralValue -Value $allocRaw
+    $consChk  = Test-StrictIntegralValue -Value $consRaw
+    if (-not $allocChk.Ok) { return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "dbccAllocationErrors invalid: $($allocChk.Reason)" } }
+    if (-not $consChk.Ok) { return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "dbccConsistencyErrors invalid: $($consChk.Reason)" } }
+    if (-not $cmdAttempted -or -not $cmdCompleted) { return @{ Ok = $false; Code = "DBCC_EXECUTION_FAILED"; Reason = "SQL DBCC command was not attempted and completed." } }
+    if ($sqlExcOcc) { return @{ Ok = $false; Code = "DBCC_SQL_EXCEPTION"; Reason = "sqlExceptionOccurred is true." } }
+    if (-not $sumPresent) { return @{ Ok = $false; Code = "DBCC_SUMMARY_MISSING"; Reason = "dbccSummaryPresent is false." } }
+    if (-not $sumParsed) { return @{ Ok = $false; Code = "DBCC_SUMMARY_INVALID"; Reason = "dbccSummaryParsed is false." } }
+    if ($sumDbName -cne $ExpectedDatabaseName) { return @{ Ok = $false; Code = "DBCC_SUMMARY_INVALID"; Reason = "dbccDatabaseName '$sumDbName' != '$ExpectedDatabaseName'." } }
+    if ($allocChk.Value -ne 0 -or $consChk.Value -ne 0) { return @{ Ok = $false; Code = "DBCC_REPORTED_ERRORS"; Reason = "DBCC reported allocation=$($allocChk.Value), consistency=$($consChk.Value)." } }
+    if (-not $dbccSucc) { return @{ Ok = $false; Code = "DBCC_EXECUTION_FAILED"; Reason = "dbccSucceeded is false." } }
+    if ($sessLang -cne "us_english") { return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "sessionLanguage must be 'us_english' (got '$sessLang')." } }
+    if (-not (Test-ValidIso8601UtcTimestamp $dbccStart) -or -not (Test-ValidIso8601UtcTimestamp $dbccEnd) -or [DateTimeOffset]::Parse($dbccEnd) -lt [DateTimeOffset]::Parse($dbccStart)) {
+        return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "dbccStartUtc/dbccCompleteUtc invalid or out of order." }
+    }
+    $reqRun = -not [string]::IsNullOrWhiteSpace($ExpectedRunId)
+    $regPre = Test-DatabaseIdentityContract -Identity $RegisteredRestoreIdentity -CompareTo $preId -ExpectedDatabaseName $ExpectedDatabaseName -ExpectedTargetServerIdentity $ExpectedTargetServerIdentity -ExpectedRunId $ExpectedRunId -RequireRunId:$reqRun -Label "Registered" -CompareLabel "Pre"
+    if (-not $regPre.Ok) { return @{ Ok = $false; Code = "DBCC_PRE_IDENTITY_MISMATCH"; Reason = $regPre.Reason } }
+    $prePost = Test-DatabaseIdentityContract -Identity $preId -CompareTo $postId -ExpectedDatabaseName $ExpectedDatabaseName -ExpectedTargetServerIdentity $ExpectedTargetServerIdentity -ExpectedRunId $ExpectedRunId -RequireRunId:$reqRun -Label "Pre" -CompareLabel "Post"
+    if (-not $prePost.Ok) { return @{ Ok = $false; Code = "DBCC_POST_IDENTITY_MISMATCH"; Reason = $prePost.Reason } }
+
+    return @{
+        Ok                = $true
+        Code              = "DBCC_CHILD_EVIDENCE_VALID"
+        PreDbccIdentity   = $preId
+        PostDbccIdentity  = $postId
+        AllocationErrors  = $allocChk.Value
+        ConsistencyErrors = $consChk.Value
+        CheckedDatabase   = $sumDbName
+        SqlInfoMessages   = $sqlInfoMsgs
+        DbccStartUtc      = $dbccStart
+        DbccCompleteUtc   = $dbccEnd
+    }
+}
+
+function ConvertTo-WindowsProcessArgument {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value)
+    if ($Value.Length -eq 0) { return '""' }
+    if ($Value -notmatch '[\s"]') { return $Value }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    $backslashes = 0
+    foreach ($ch in $Value.ToCharArray()) {
+        if ($ch -eq '\') {
+            $backslashes++
+        } elseif ($ch -eq '"') {
+            [void]$sb.Append('\', ($backslashes * 2) + 1)
+            [void]$sb.Append('"')
+            $backslashes = 0
+        } else {
+            if ($backslashes -gt 0) { [void]$sb.Append('\', $backslashes); $backslashes = 0 }
+            [void]$sb.Append($ch)
+        }
+    }
+    if ($backslashes -gt 0) { [void]$sb.Append('\', $backslashes * 2) }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+function Invoke-DrillChildProcess {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [Parameter(Mandatory = $true)][string]$StdoutPath,
+        [Parameter(Mandatory = $true)][string]$StderrPath,
+        [string]$WorkingDirectory = ""
+    )
+    $parentOut = Split-Path -Parent $StdoutPath
+    if ($parentOut -and -not (Test-Path -LiteralPath $parentOut)) { New-Item -ItemType Directory -Path $parentOut -Force | Out-Null }
+    $parentErr = Split-Path -Parent $StderrPath
+    if ($parentErr -and -not (Test-Path -LiteralPath $parentErr)) { New-Item -ItemType Directory -Path $parentErr -Force | Out-Null }
+
+    $quotedArgs = @($Arguments | ForEach-Object { ConvertTo-WindowsProcessArgument ([string]$_) }) -join ' '
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    $psi.Arguments = $quotedArgs
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) { $psi.WorkingDirectory = $WorkingDirectory }
+
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    try {
+        $started = $proc.Start()
+        if (-not $started) {
+            return @{ Ok = $false; StartFailed = $true; ExitCode = -1; Reason = "Process.Start() returned false." }
+        }
+        $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+        $stderrTask = $proc.StandardError.ReadToEndAsync()
+        $proc.WaitForExit()
+        $stdoutText = $stdoutTask.GetAwaiter().GetResult()
+        $stderrText = $stderrTask.GetAwaiter().GetResult()
+        Write-Utf8NoBomFile -LiteralPath $StdoutPath -Content $stdoutText
+        Write-Utf8NoBomFile -LiteralPath $StderrPath -Content $stderrText
+        return @{ Ok = $true; StartFailed = $false; ExitCode = [int]$proc.ExitCode; StdoutPath = $StdoutPath; StderrPath = $StderrPath }
+    } catch {
+        return @{ Ok = $false; StartFailed = $true; ExitCode = -1; Reason = "Child process execution failed: $($_.Exception.Message)" }
+    } finally {
+        $proc.Dispose()
+    }
+}
+
 function Test-DbccExecutionResult {
     param(
         [Parameter(Mandatory = $true)][hashtable]$Result,
         [Parameter(Mandatory = $true)][string]$ExpectedResourceId,
         [Parameter(Mandatory = $true)][string]$ExpectedDatabaseName,
-        [Parameter(Mandatory = $true)][string]$ExpectedTargetServerIdentity
+        [Parameter(Mandatory = $true)][string]$ExpectedTargetServerIdentity,
+        [string]$ExpectedRunId = ""
     )
-    if ($null -eq $Result.ProcessExitCode -or [int]$Result.ProcessExitCode -ne 0) {
+    $exitChk = Test-StrictIntegralValue -Value $Result.ProcessExitCode
+    if (-not $exitChk.Ok -or $exitChk.Value -ne 0) {
         return @{ Ok = $false; Code = "DBCC_PROCESS_FAILED"; Reason = "Child process exit code is non-zero or missing." }
     }
     if ($Result.SqlCommandSucceeded -isnot [bool] -or $Result.SqlCommandSucceeded -ne $true) {
@@ -317,83 +682,44 @@ function Test-DbccExecutionResult {
     if ($null -eq $Result.Summary) {
         return @{ Ok = $false; Code = "DBCC_SUMMARY_MISSING"; Reason = "DBCC CHECKDB summary is missing." }
     }
-    if ($null -eq $Result.Summary.AllocationErrors -or ($Result.Summary.AllocationErrors -isnot [int] -and $Result.Summary.AllocationErrors -isnot [long])) {
-        return @{ Ok = $false; Code = "DBCC_ALLOCATION_COUNT_INVALID"; Reason = "AllocationErrors must be an integer." }
+    $allocChk = Test-StrictIntegralValue -Value $Result.Summary.AllocationErrors
+    if (-not $allocChk.Ok) {
+        return @{ Ok = $false; Code = "DBCC_ALLOCATION_COUNT_INVALID"; Reason = "AllocationErrors invalid: $($allocChk.Reason)" }
     }
-    if ($null -eq $Result.Summary.ConsistencyErrors -or ($Result.Summary.ConsistencyErrors -isnot [int] -and $Result.Summary.ConsistencyErrors -isnot [long])) {
-        return @{ Ok = $false; Code = "DBCC_CONSISTENCY_COUNT_INVALID"; Reason = "ConsistencyErrors must be an integer." }
+    $consChk = Test-StrictIntegralValue -Value $Result.Summary.ConsistencyErrors
+    if (-not $consChk.Ok) {
+        return @{ Ok = $false; Code = "DBCC_CONSISTENCY_COUNT_INVALID"; Reason = "ConsistencyErrors invalid: $($consChk.Reason)" }
     }
-    if ([int64]$Result.Summary.AllocationErrors -ne 0) {
-        return @{ Ok = $false; Code = "DBCC_ALLOCATION_ERRORS"; Reason = "DBCC reported $($Result.Summary.AllocationErrors) allocation errors." }
+    if ($allocChk.Value -ne 0) {
+        return @{ Ok = $false; Code = "DBCC_ALLOCATION_ERRORS"; Reason = "DBCC reported $($allocChk.Value) allocation errors." }
     }
-    if ([int64]$Result.Summary.ConsistencyErrors -ne 0) {
-        return @{ Ok = $false; Code = "DBCC_CONSISTENCY_ERRORS"; Reason = "DBCC reported $($Result.Summary.ConsistencyErrors) consistency errors." }
+    if ($consChk.Value -ne 0) {
+        return @{ Ok = $false; Code = "DBCC_CONSISTENCY_ERRORS"; Reason = "DBCC reported $($consChk.Value) consistency errors." }
     }
     if ($Result.Summary.DatabaseName -cne $ExpectedDatabaseName) {
         return @{ Ok = $false; Code = "DBCC_SUMMARY_DATABASE_MISMATCH"; Reason = "DBCC summary database name does not match expected database." }
     }
+    if (-not $Result.ContainsKey("RegisteredRestoreIdentity") -or $null -eq $Result.RegisteredRestoreIdentity) {
+        return @{ Ok = $false; Code = "REGISTERED_IDENTITY_MISSING"; Reason = "Parent RegisteredRestoreIdentity is mandatory for DBCC acceptance." }
+    }
     if ($null -eq $Result.PreDbccIdentity -or $null -eq $Result.PostDbccIdentity) {
         return @{ Ok = $false; Code = "DBCC_IDENTITY_SNAPSHOT_MISSING"; Reason = "Pre/Post DBCC identity snapshots are mandatory." }
     }
-    # Validate complete 7-field identity contract on Pre, Post, and optional Registered snapshots
-    $snapsToValidate = @(
-        @{ Label = "Pre"; Snap = $Result.PreDbccIdentity },
-        @{ Label = "Post"; Snap = $Result.PostDbccIdentity }
-    )
-    if ($Result.ContainsKey("RegisteredRestoreIdentity") -and $null -ne $Result.RegisteredRestoreIdentity) {
-        $snapsToValidate += @{ Label = "Registered"; Snap = $Result.RegisteredRestoreIdentity }
+    $reqRun = -not [string]::IsNullOrWhiteSpace($ExpectedRunId)
+    $regPre = Test-DatabaseIdentityContract -Identity $Result.RegisteredRestoreIdentity -CompareTo $Result.PreDbccIdentity -ExpectedDatabaseName $ExpectedDatabaseName -ExpectedTargetServerIdentity $ExpectedTargetServerIdentity -ExpectedRunId $ExpectedRunId -RequireRunId:$reqRun -Label "Registered" -CompareLabel "Pre"
+    if (-not $regPre.Ok) {
+        $code = if ($regPre.Code -eq "DBCC_IDENTITY_MISMATCH") { "DBCC_REGISTERED_IDENTITY_MISMATCH" } else { $regPre.Code }
+        return @{ Ok = $false; Code = $code; Reason = $regPre.Reason }
     }
-    $guidParse = [Guid]::Empty
-    foreach ($sv in $snapsToValidate) {
-        $sn = $sv.Snap; $lbl = $sv.Label
-        if ($null -eq $sn.DatabaseId -or [int]$sn.DatabaseId -le 0) {
-            return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$lbl DatabaseId must be a positive integer." }
-        }
-        if ([string]::IsNullOrWhiteSpace([string]$sn.DatabaseGuid) -or -not [Guid]::TryParse([string]$sn.DatabaseGuid, [ref]$guidParse)) {
-            return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$lbl DatabaseGuid is missing or malformed." }
-        }
-        if ([string]::IsNullOrWhiteSpace([string]$sn.FamilyGuid) -or -not [Guid]::TryParse([string]$sn.FamilyGuid, [ref]$guidParse)) {
-            return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$lbl FamilyGuid is missing or malformed." }
-        }
-        if ([string]::IsNullOrWhiteSpace([string]$sn.RecoveryForkGuid) -or -not [Guid]::TryParse([string]$sn.RecoveryForkGuid, [ref]$guidParse)) {
-            return @{ Ok = $false; Code = "DBCC_IDENTITY_INVALID"; Reason = "$lbl RecoveryForkGuid is missing or malformed." }
-        }
-        if ([string]$sn.DatabaseName -cne $ExpectedDatabaseName) {
-            return @{ Ok = $false; Code = "DBCC_DATABASE_NAME_MISMATCH"; Reason = "$lbl DatabaseName '$($sn.DatabaseName)' != '$ExpectedDatabaseName'." }
-        }
-        if ([string]$sn.DatabaseState -cne "ONLINE") {
-            return @{ Ok = $false; Code = "DBCC_DATABASE_NOT_ONLINE"; Reason = "$lbl DatabaseState must be ONLINE (got '$($sn.DatabaseState)')." }
-        }
-        if ([string]$sn.TargetServerIdentity -cne $ExpectedTargetServerIdentity) {
-            return @{ Ok = $false; Code = "DBCC_SERVER_IDENTITY_MISMATCH"; Reason = "$lbl TargetServerIdentity '$($sn.TargetServerIdentity)' != '$ExpectedTargetServerIdentity'." }
-        }
-    }
-    if (
-        [int]$Result.PreDbccIdentity.DatabaseId -ne [int]$Result.PostDbccIdentity.DatabaseId -or
-        [string]$Result.PreDbccIdentity.DatabaseGuid -cne [string]$Result.PostDbccIdentity.DatabaseGuid -or
-        [string]$Result.PreDbccIdentity.FamilyGuid -cne [string]$Result.PostDbccIdentity.FamilyGuid -or
-        [string]$Result.PreDbccIdentity.RecoveryForkGuid -cne [string]$Result.PostDbccIdentity.RecoveryForkGuid -or
-        [string]$Result.PreDbccIdentity.DatabaseName -cne [string]$Result.PostDbccIdentity.DatabaseName -or
-        [string]$Result.PreDbccIdentity.TargetServerIdentity -cne [string]$Result.PostDbccIdentity.TargetServerIdentity
-    ) {
-        return @{ Ok = $false; Code = "DBCC_DATABASE_IDENTITY_CHANGED"; Reason = "Database identity changed between Pre-DBCC and Post-DBCC snapshots." }
-    }
-    if ($Result.ContainsKey("RegisteredRestoreIdentity") -and $null -ne $Result.RegisteredRestoreIdentity) {
-        $reg = $Result.RegisteredRestoreIdentity
-        if (
-            [int]$reg.DatabaseId -ne [int]$Result.PreDbccIdentity.DatabaseId -or
-            [string]$reg.DatabaseGuid -cne [string]$Result.PreDbccIdentity.DatabaseGuid -or
-            [string]$reg.FamilyGuid -cne [string]$Result.PreDbccIdentity.FamilyGuid -or
-            [string]$reg.RecoveryForkGuid -cne [string]$Result.PreDbccIdentity.RecoveryForkGuid -or
-            [string]$reg.TargetServerIdentity -cne [string]$Result.PreDbccIdentity.TargetServerIdentity
-        ) {
-            return @{ Ok = $false; Code = "DBCC_REGISTERED_IDENTITY_MISMATCH"; Reason = "Child Pre-DBCC identity does not match Parent-registered restore identity." }
-        }
+    $prePost = Test-DatabaseIdentityContract -Identity $Result.PreDbccIdentity -CompareTo $Result.PostDbccIdentity -ExpectedDatabaseName $ExpectedDatabaseName -ExpectedTargetServerIdentity $ExpectedTargetServerIdentity -ExpectedRunId $ExpectedRunId -RequireRunId:$reqRun -Label "Pre" -CompareLabel "Post"
+    if (-not $prePost.Ok) {
+        $code = if ($prePost.Code -eq "DBCC_IDENTITY_MISMATCH") { "DBCC_DATABASE_IDENTITY_CHANGED" } else { $prePost.Code }
+        return @{ Ok = $false; Code = $code; Reason = $prePost.Reason }
     }
     if ($Result.EvidenceVerified -isnot [bool] -or $Result.EvidenceVerified -ne $true -or ([string]$Result.EvidenceSha256) -notmatch '^[0-9a-fA-F]{64}$') {
         return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "DBCC evidence is not verified or missing a valid 64-hex SHA-256." }
     }
-    return @{ Ok = $true; Code = "DBCC_VERIFIED"; Reason = "DBCC execution, zero-error summary, Registered/Pre/Post 7-field identity, and evidence verified." }
+    return @{ Ok = $true; Code = "DBCC_VERIFIED"; Reason = "DBCC execution, zero-error summary, Registered/Pre/Post identity contract, and evidence digest recorded (digest does not imply cryptographic authenticity without an external trust anchor)." }
 }
 
 function Test-DbccDatabaseIdentitySet {
@@ -1422,8 +1748,7 @@ function Test-CandidateManifest {
         [string[]]$ExpectedRequiredScenarioIds = @(),
         [array]$ExpectedScenarioRegistry = @(),
         [string[]]$ExpectedDatabaseResourceIds = @(),
-        [string[]]$ExpectedFileResourceIds = @(),
-        [switch]$AllowEmptyResourceSetsForTest
+        [string[]]$ExpectedFileResourceIds = @()
     )
     if (-not (Test-Path -LiteralPath $CandidateManifestPath -PathType Leaf)) {
         return @{ Ok = $false; Code = "CANDIDATE_MISSING"; Reason = "Candidate manifest '$CandidateManifestPath' does not exist." }
@@ -1528,13 +1853,11 @@ function Test-CandidateManifest {
             return @{ Ok = $false; Code = "CANDIDATE_BAD_FILE_STATE"; Reason = "File '$flPath' final state '$flState' is not in positive allowlist ($($allowedFinalFileStates -join ', '))." }
         }
     }
-    if (-not $AllowEmptyResourceSetsForTest) {
-        if ($null -eq $ExpectedDatabaseResourceIds -or $ExpectedDatabaseResourceIds.Count -eq 0) {
-            return @{ Ok = $false; Code = "CANDIDATE_EXPECTED_DB_SET_EMPTY"; Reason = "ExpectedDatabaseResourceIds is mandatory and cannot be empty." }
-        }
-        if ($null -eq $ExpectedFileResourceIds -or $ExpectedFileResourceIds.Count -eq 0) {
-            return @{ Ok = $false; Code = "CANDIDATE_EXPECTED_FILE_SET_EMPTY"; Reason = "ExpectedFileResourceIds is mandatory and cannot be empty." }
-        }
+    if ($null -eq $ExpectedDatabaseResourceIds -or $ExpectedDatabaseResourceIds.Count -eq 0) {
+        return @{ Ok = $false; Code = "CANDIDATE_EXPECTED_DB_SET_EMPTY"; Reason = "ExpectedDatabaseResourceIds is mandatory and cannot be empty." }
+    }
+    if ($null -eq $ExpectedFileResourceIds -or $ExpectedFileResourceIds.Count -eq 0) {
+        return @{ Ok = $false; Code = "CANDIDATE_EXPECTED_FILE_SET_EMPTY"; Reason = "ExpectedFileResourceIds is mandatory and cannot be empty." }
     }
     if ($ExpectedDatabaseResourceIds.Count -gt 0) {
         $candDbIds = @($dbArr | ForEach-Object { [string]$_.resourceId })

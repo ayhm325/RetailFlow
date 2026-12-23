@@ -233,17 +233,18 @@ function Get-StoreMarkerNames($ConnStr, [string]$DbName) {
 
 function Get-RestoredDatabaseIdentity($Conn, [string]$DbName) {
     $cmd = $Conn.CreateCommand(); $cmd.CommandTimeout = 60
-    $cmd.CommandText = "SELECT d.name, d.database_id, drs.database_guid, drs.family_guid, d.state_desc FROM sys.databases AS d INNER JOIN sys.database_recovery_status AS drs ON drs.database_id = d.database_id WHERE d.name = @db;"
+    $cmd.CommandText = "SELECT d.name, d.database_id, drs.database_guid, drs.family_guid, drs.recovery_fork_guid, d.state_desc FROM sys.databases AS d INNER JOIN sys.database_recovery_status AS drs ON drs.database_id = d.database_id WHERE d.name = @db;"
     [void]$cmd.Parameters.AddWithValue("@db", $DbName)
     $r = $cmd.ExecuteReader()
     try {
         if (-not $r.Read()) { throw "Restored database identity not found in sys.databases/sys.database_recovery_status for '$DbName'." }
         return @{
-            DatabaseName = [string]$r["name"]
-            DatabaseId   = [int]$r["database_id"]
-            DatabaseGuid = [string]$r["database_guid"]
-            FamilyGuid   = [string]$r["family_guid"]
-            StateDesc    = [string]$r["state_desc"]
+            DatabaseName     = [string]$r["name"]
+            DatabaseId       = [int]$r["database_id"]
+            DatabaseGuid     = [string]$r["database_guid"]
+            FamilyGuid       = [string]$r["family_guid"]
+            RecoveryForkGuid = [string]$r["recovery_fork_guid"]
+            DatabaseState    = [string]$r["state_desc"]
         }
     } finally { $r.Close(); $r.Dispose(); $cmd.Dispose() }
 }
@@ -264,7 +265,7 @@ function Invoke-RestoreDrillScenario([string]$ScenarioId, [string[]]$ExtraArgs, 
     $stderrFile = Join-Path $procLogsDir "${ScenarioId}.err"
     [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "RUNNING" -ResourceRefs $ResourceRefs)
     $baseArgs = @(
-        "-NoProfile", "-File", $drillScript,
+        "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $drillScript,
         "-TargetPolicyPath", $TargetPolicyPath,
         "-TrustedPolicyAnchorEnvVar", $TrustedPolicyAnchorEnvVar,
         "-TargetEnvironment", $TargetEnvironment,
@@ -272,14 +273,15 @@ function Invoke-RestoreDrillScenario([string]$ScenarioId, [string[]]$ExtraArgs, 
         "-ExpectedBaselineSha", $ExpectedBaselineSha,
         "-ConnectionStringEnvVar", $ConnectionStringEnvVar,
         "-MinimumExpectedTables", "2",
-        "-EvidenceOutputPath", $scEv
+        "-EvidenceOutputPath", $scEv,
+        "-RunId", $runId
     )
     if ($TrustedPolicyAnchorFile) { $baseArgs += @("-TrustedPolicyAnchorFile", $TrustedPolicyAnchorFile) }
     if ($LinuxContainerName) { $baseArgs += @("-LinuxContainerName", $LinuxContainerName) }
     if ($SqlClientAssemblyPath) { $baseArgs += @("-SqlClientAssemblyPath", $SqlClientAssemblyPath) }
     $allArgs = $baseArgs + $ExtraArgs
-    $proc = Start-Process -FilePath $psExe -ArgumentList $allArgs -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutFile -RedirectStandardError $stderrFile
-    $exitCode = $proc.ExitCode
+    $procRes = Invoke-DrillChildProcess -FilePath $psExe -Arguments $allArgs -StdoutPath $stdoutFile -StderrPath $stderrFile
+    $exitCode = if ($procRes.Ok) { $procRes.ExitCode } else { -1 }
     $evValid = $false
     if (Test-Path -LiteralPath $scEv -PathType Leaf) {
         try {
@@ -567,31 +569,62 @@ try {
         # Phase 1: Restore-only Child (emits RESTORE_READY; never executes DBCC)
         $restoreExit = Invoke-RestoreDrillScenario $ScenarioId ($ExtraArgs + @("-RestoreOnly")) 0 $DestDb @($DestDb) -DeferAcceptance
         $restoreEvPath = Join-Path $scenariosDir "${ScenarioId}.json"
-        $restoreEvOk = $false
-        if ($restoreExit -eq 0 -and (Test-Path -LiteralPath $restoreEvPath -PathType Leaf)) {
-            try {
-                $rev = Get-Content -LiteralPath $restoreEvPath -Raw -Encoding UTF8 | ConvertFrom-Json
-                $restoreEvOk = ($rev.outcome -ceq "RESTORE_READY")
-            } catch { $restoreEvOk = $false }
-        }
-        if (-not $restoreEvOk) {
+        if ($restoreExit -ne 0 -or -not (Test-Path -LiteralPath $restoreEvPath -PathType Leaf)) {
             Record-DbTransition $dEntry "RestoreFailed" "RESTORE DATABASE" "RESTORE_PHASE_FAILED_$restoreExit" $ScenarioId
             [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "RESTORE_PHASE_FAILED")
             $script:dbccAllOk = $false
             $script:unexpectedFailures++
             return
         }
+        try { $revObj = Get-Content -LiteralPath $restoreEvPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+        catch {
+            Record-DbTransition $dEntry "RestoreFailed" "RESTORE DATABASE" "RESTORE_READY_MALFORMED_JSON" $ScenarioId
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "RESTORE_READY_EVIDENCE_INVALID")
+            $script:dbccAllOk = $false
+            $script:unexpectedFailures++
+            return
+        }
+        $revChk = Test-RestoreReadyEvidence -EvidenceObject $revObj -ExpectedDestinationDb $DestDb -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $runId -ObservedProcessExitCode $restoreExit
+        if (-not $revChk.Ok) {
+            Record-DbTransition $dEntry "RestoreFailed" "RESTORE DATABASE" $revChk.Code $ScenarioId
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult $revChk.Code -Reason $revChk.Reason)
+            $script:dbccAllOk = $false
+            $script:unexpectedFailures++
+            return
+        }
         Record-DbTransition $dEntry "Created" "RESTORE DATABASE" "RESTORE_READY" $ScenarioId
 
-        # Phase 2: Parent independently queries and registers restored DB identity BEFORE DBCC starts
+        # Phase 2: Ownership reconciliation (mutates extended properties) & target-data checks BEFORE DBCC
+        try {
+            $rec = Reconcile-RestoredDbOwnershipMarkers $csCheck.Builder.ConnectionString $DestDb "Source" $Role $runId $ExpectedBaselineSha
+            Record-DbTransition $dEntry "OwnershipVerified" "Reconcile-RestoredDbOwnershipMarkers" "OK" $ScenarioId -CreatedUtc $rec.SourceCreatedUtc -RestoreCreatedUtc $rec.RestoreCreatedUtc -OwnershipMarkerStatus "RECONCILED_VERIFIED"
+        } catch {
+            Record-DbTransition $dEntry "OwnershipUnknown" "Reconcile-RestoredDbOwnershipMarkers" "FAILED" $ScenarioId -OwnershipMarkerStatus "MISMATCH"
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualResult "RESTORE_OWNERSHIP_VERIFICATION_FAILED" -Reason $_.Exception.Message)
+            $script:dbccAllOk = $false
+            $script:unexpectedFailures++
+            return
+        }
+        $rows = Get-StoreMarkerNames $csCheck.Builder.ConnectionString $DestDb
+        $missingExp = @($ExpectedRows | Where-Object { $rows -notcontains $_ })
+        $foundForb = @($ForbiddenRows | Where-Object { $rows -contains $_ })
+        if ($missingExp.Count -gt 0 -or $foundForb.Count -gt 0) {
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualResult "DATA_MISMATCH" -Reason "missing=$($missingExp -join ','), forbidden=$($foundForb -join ',')")
+            $script:dbccAllOk = $false
+            $script:unexpectedFailures++
+            return
+        }
+
+        # Phase 3: Parent independently queries and registers restored DB identity AFTER ownership checks & BEFORE DBCC starts
         try {
             $registeredRestoreIdentity = Get-RestoredDatabaseIdentity $master $DestDb
             $registeredRestoreIdentity.RunId = $runId
             $registeredRestoreIdentity.TargetServerIdentity = $obsServer
             $registeredRestoreIdentity.CapturedAtUtc = [DateTimeOffset]::UtcNow.ToString("o")
+            $regContract = Test-DatabaseIdentityContract -Identity $registeredRestoreIdentity -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $runId -RequireRunId -Label "RegisteredRestoreIdentity"
+            if (-not $regContract.Ok) { throw $regContract.Reason }
         } catch {
-            Record-DbTransition $dEntry "OwnershipUnknown" "Get-RestoredDatabaseIdentity" "FAILED" $ScenarioId
-            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "REGISTERED_IDENTITY_INVALID")
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "REGISTERED_IDENTITY_INVALID" -Reason $_.Exception.Message)
             $script:dbccAllOk = $false
             $script:unexpectedFailures++
             return
@@ -602,12 +635,12 @@ try {
         $regHandoffPath = Join-Path $diagDir "${ScenarioId}.registered-identity.json"
         Write-Utf8NoBomFile -LiteralPath $regHandoffPath -Content ($registeredRestoreIdentity | ConvertTo-Json -Depth 6)
 
-        # Phase 3: DBCC-only Child receives Parent-registered identity handoff (never runs RESTORE)
+        # Phase 4: DBCC-only Child receives Parent-registered identity handoff (never runs RESTORE)
         $dbccScEvPath = Join-Path $scenariosDir "${ScenarioId}.dbcc.json"
         $dbccOutFile = Join-Path $procLogsDir "${ScenarioId}.dbcc.out"
         $dbccErrFile = Join-Path $procLogsDir "${ScenarioId}.dbcc.err"
         $dbccArgs = @(
-            "-NoProfile", "-File", $drillScript,
+            "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $drillScript,
             "-TargetPolicyPath", $TargetPolicyPath,
             "-TrustedPolicyAnchorEnvVar", $TrustedPolicyAnchorEnvVar,
             "-TargetEnvironment", $TargetEnvironment,
@@ -617,44 +650,56 @@ try {
             "-MinimumExpectedTables", "2",
             "-EvidenceOutputPath", $dbccScEvPath,
             "-DbccOnly",
+            "-RunId", $runId,
             "-ExpectedRegisteredIdentityPath", $regHandoffPath
         ) + $ExtraArgs
         if ($TrustedPolicyAnchorFile) { $dbccArgs += @("-TrustedPolicyAnchorFile", $TrustedPolicyAnchorFile) }
         if ($LinuxContainerName) { $dbccArgs += @("-LinuxContainerName", $LinuxContainerName) }
         if ($SqlClientAssemblyPath) { $dbccArgs += @("-SqlClientAssemblyPath", $SqlClientAssemblyPath) }
-        $dbccProc = Start-Process -FilePath $psExe -ArgumentList $dbccArgs -NoNewWindow -Wait -PassThru -RedirectStandardOutput $dbccOutFile -RedirectStandardError $dbccErrFile
-        $dbccExit = $dbccProc.ExitCode
+        $dbccProcRes = Invoke-DrillChildProcess -FilePath $psExe -Arguments $dbccArgs -StdoutPath $dbccOutFile -StderrPath $dbccErrFile
+        $dbccExit = if ($dbccProcRes.Ok) { $dbccProcRes.ExitCode } else { -1 }
 
-        # Phase 4: Parent independently validates Child DBCC evidence, provenance, and Registered == Pre == Post
-        if (-not (Test-Path -LiteralPath $dbccScEvPath -PathType Leaf)) {
+        # Phase 5: Parent independently validates complete typed DBCC Child evidence, provenance, and Registered == Pre == Post
+        if (-not $dbccProcRes.Ok -or -not (Test-Path -LiteralPath $dbccScEvPath -PathType Leaf)) {
             [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "DBCC_EVIDENCE_INVALID")
             $script:dbccAllOk = $false; $script:unexpectedFailures++; return
         }
-        $dbccEvObj = Get-Content -LiteralPath $dbccScEvPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        $dbccEvSha = (Get-FileSha256Hex -FilePath $dbccScEvPath).Sha256
-        $childPre = if ($null -ne $dbccEvObj.details.PSObject.Properties["preDbccIdentity"]) { $dbccEvObj.details.preDbccIdentity } else { $null }
-        $childPost = if ($null -ne $dbccEvObj.details.PSObject.Properties["postDbccIdentity"]) { $dbccEvObj.details.postDbccIdentity } else { $null }
-        $sqlCmdOk = ($null -ne $dbccEvObj.details.PSObject.Properties["sqlCommandCompleted"] -and $dbccEvObj.details.sqlCommandCompleted -eq $true -and $dbccEvObj.details.dbccSucceeded -eq $true)
-        $sqlExcFlag = ($null -ne $dbccEvObj.details.PSObject.Properties["sqlExceptionOccurred"] -and $dbccEvObj.details.sqlExceptionOccurred -eq $true)
+        try { $dbccEvObj = Get-Content -LiteralPath $dbccScEvPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+        catch {
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "DBCC_EVIDENCE_INVALID" -Reason "Malformed DBCC JSON.")
+            $script:dbccAllOk = $false; $script:unexpectedFailures++; return
+        }
+        $dbccChildVal = Test-DbccChildEvidenceContract -EvidenceObject $dbccEvObj -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $obsServer -RegisteredRestoreIdentity $registeredRestoreIdentity -ExpectedRunId $runId -ObservedProcessExitCode $dbccExit
+        if (-not $dbccChildVal.Ok) {
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult $dbccChildVal.Code -Reason $dbccChildVal.Reason)
+            [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -EventType "DBCC_VERIFICATION_FAILED" -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "FAILED" -Operation "Test-DbccChildEvidenceContract" -Result $dbccChildVal.Code -EvidenceRef $dbccScEvPath)
+            $script:dbccAllOk = $false; $script:unexpectedFailures++; return
+        }
+        $dbccEvShaRes = Get-FileSha256Hex -FilePath $dbccScEvPath
+        if (-not $dbccEvShaRes.Ok -or $dbccEvShaRes.Sha256 -notmatch '^[0-9a-f]{64}$') {
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "DBCC_EVIDENCE_HASH_FAILURE")
+            $script:dbccAllOk = $false; $script:unexpectedFailures++; return
+        }
+        $dbccEvSha = $dbccEvShaRes.Sha256
         $dbccExecRecord = @{
             ProcessExitCode           = $dbccExit
-            SqlCommandSucceeded       = $sqlCmdOk
-            SqlExceptionOccurred      = $sqlExcFlag
+            SqlCommandSucceeded       = $true
+            SqlExceptionOccurred      = $false
             ResourceId                = $dEntry.resourceId
             DatabaseName              = $DestDb
             TargetServerIdentity      = $obsServer
             Summary                   = @{
-                AllocationErrors  = $dbccEvObj.details.dbccAllocationErrors
-                ConsistencyErrors = $dbccEvObj.details.dbccConsistencyErrors
-                DatabaseName      = [string]$dbccEvObj.details.dbccDatabaseName
+                AllocationErrors  = $dbccChildVal.AllocationErrors
+                ConsistencyErrors = $dbccChildVal.ConsistencyErrors
+                DatabaseName      = $dbccChildVal.CheckedDatabase
             }
             RegisteredRestoreIdentity = $registeredRestoreIdentity
-            PreDbccIdentity           = $childPre
-            PostDbccIdentity          = $childPost
-            EvidenceVerified          = (-not [string]::IsNullOrWhiteSpace($dbccEvSha))
+            PreDbccIdentity           = $dbccChildVal.PreDbccIdentity
+            PostDbccIdentity          = $dbccChildVal.PostDbccIdentity
+            EvidenceVerified          = $true
             EvidenceSha256            = $dbccEvSha
         }
-        $dbccVal = Test-DbccExecutionResult -Result $dbccExecRecord -ExpectedResourceId $dEntry.resourceId -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $obsServer
+        $dbccVal = Test-DbccExecutionResult -Result $dbccExecRecord -ExpectedResourceId $dEntry.resourceId -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $obsServer -ExpectedRunId $runId
         if (-not $dbccVal.Ok) {
             [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult $dbccVal.Code -Reason $dbccVal.Reason)
             [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -EventType "DBCC_VERIFICATION_FAILED" -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "FAILED" -Operation "Test-DbccExecutionResult" -Result $dbccVal.Code -EvidenceRef $dbccScEvPath)
@@ -663,35 +708,36 @@ try {
             return
         }
 
-        try {
-            $rec = Reconcile-RestoredDbOwnershipMarkers $csCheck.Builder.ConnectionString $DestDb "Source" $Role $runId $ExpectedBaselineSha
-            Record-DbTransition $dEntry "OwnershipVerified" "Reconcile-RestoredDbOwnershipMarkers" "OK" $ScenarioId -CreatedUtc $rec.SourceCreatedUtc -RestoreCreatedUtc $rec.RestoreCreatedUtc -OwnershipMarkerStatus "RECONCILED_VERIFIED"
-        } catch {
-            Record-DbTransition $dEntry "OwnershipUnknown" "Reconcile-RestoredDbOwnershipMarkers" "FAILED" $ScenarioId -OwnershipMarkerStatus "MISMATCH"
-            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualResult "OWNERSHIP_RECONCILIATION_FAILED")
-            $script:unexpectedFailures++
-            return
+        # Phase 6: Read-only post-DBCC reconciliation (ZERO mutations after DBCC!)
+        $postMarker = Get-DbOwnershipMarker $csCheck.Builder.ConnectionString $DestDb
+        if ($postMarker.RunId -cne $runId -or $postMarker.Role -cne $Role -or $postMarker.RepositorySha -cne $ExpectedBaselineSha) {
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "POST_DBCC_MARKER_MISMATCH")
+            $script:dbccAllOk = $false; $script:unexpectedFailures++; return
         }
-        $rows = Get-StoreMarkerNames $csCheck.Builder.ConnectionString $DestDb
-        $missingExp = @($ExpectedRows | Where-Object { $rows -notcontains $_ })
-        $foundForb = @($ForbiddenRows | Where-Object { $rows -contains $_ })
-        if ($missingExp.Count -gt 0 -or $foundForb.Count -gt 0) {
-            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualResult "DATA_MISMATCH" -Reason "missing=$($missingExp -join ','), forbidden=$($foundForb -join ',')")
-            $script:unexpectedFailures++
-            return
+        $postRows = Get-StoreMarkerNames $csCheck.Builder.ConnectionString $DestDb
+        $postMissing = @($ExpectedRows | Where-Object { $postRows -notcontains $_ })
+        $postForb = @($ForbiddenRows | Where-Object { $postRows -contains $_ })
+        if ($postMissing.Count -gt 0 -or $postForb.Count -gt 0) {
+            [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "FAILED" -ActualExit 1 -ActualResult "POST_DBCC_DATA_MISMATCH")
+            $script:dbccAllOk = $false; $script:unexpectedFailures++; return
         }
+
         $dbccResultRecords.Add([ordered]@{
             ResourceId           = $dEntry.resourceId
-            DatabaseName         = [string]$childPost.DatabaseName
-            DatabaseId           = [int]$childPost.DatabaseId
-            DatabaseGuid         = [string]$childPost.DatabaseGuid
-            FamilyGuid           = [string]$childPost.FamilyGuid
+            DatabaseName         = [string]$dbccChildVal.PostDbccIdentity.DatabaseName
+            DatabaseId           = [int]$dbccChildVal.PostDbccIdentity.DatabaseId
+            DatabaseGuid         = [string]$dbccChildVal.PostDbccIdentity.DatabaseGuid
+            FamilyGuid           = [string]$dbccChildVal.PostDbccIdentity.FamilyGuid
             TargetServerIdentity = $obsServer
             Status               = "PASS"
             EvidenceSha256       = $dbccEvSha
+            RestoreStartUtc      = $revChk.RestoreStartUtc
+            RestoreCompleteUtc   = $revChk.RestoreCompleteUtc
+            DbccStartUtc         = $dbccChildVal.DbccStartUtc
+            DbccCompleteUtc      = $dbccChildVal.DbccCompleteUtc
         })
         [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status "PASS" -ActualExit 0 -ActualResult "RESTORE_OWNERSHIP_DATA_AND_DBCC_VERIFIED")
-        [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "PASS" -Operation "DataAssertions" -Result "VERIFIED")
+        [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "PASS" -Operation "PostDbccReadOnlyVerification" -Result "VERIFIED")
         if (-not (Sync-ManifestAndPublish -AllowSameRunReplace)) { $script:unexpectedFailures++ }
     }
 
