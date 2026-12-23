@@ -578,12 +578,12 @@ export function MerchantDashboardPage({
             variant="outline"
             size="sm"
             onClick={() => setCommandOpen(true)}
-            aria-label={isAr ? 'فتح البحث السريع (Ctrl+K)' : 'Open command palette (Ctrl+K)'}
+            aria-label={isAr ? 'بحث... Ctrl+K' : 'Jump... Ctrl+K'}
             className="h-7 gap-1.5 border-border bg-[var(--merchant-surface-elevated)] px-2 text-[11px] text-muted-foreground hover:text-foreground"
           >
             <Search className="size-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{isAr ? 'بحث...' : 'Jump...'}</span>
-            <kbd dir="ltr" className="hidden font-mono text-[10px] opacity-75 md:inline">Ctrl+K</kbd>
+            <kbd dir="ltr" aria-hidden="true" className="hidden font-mono text-[10px] opacity-75 md:inline">Ctrl+K</kbd>
           </Button>
           {store?.currencyCode && (
             <span className="inline-flex shrink-0 rounded-md border border-border bg-[var(--merchant-surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">

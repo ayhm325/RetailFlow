@@ -578,11 +578,11 @@ export function PlatformAdminPage() {
               size="sm"
               className="rf-admin-hero__action"
               onClick={() => setCommandOpen(true)}
-              aria-label={isAr ? 'فتح البحث السريع (Ctrl+K)' : 'Open command palette (Ctrl+K)'}
+              aria-label={isAr ? 'بحث... Ctrl+K' : 'Jump... Ctrl+K'}
             >
               <Search className="size-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">{isAr ? 'بحث...' : 'Jump...'}</span>
-              <kbd dir="ltr" className="hidden font-mono text-[10px] opacity-75 md:inline">Ctrl+K</kbd>
+              <kbd dir="ltr" aria-hidden="true" className="hidden font-mono text-[10px] opacity-75 md:inline">Ctrl+K</kbd>
             </Button>
             <Button
               type="button"
