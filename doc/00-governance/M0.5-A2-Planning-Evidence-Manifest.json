@@ -1,0 +1,50 @@
+﻿{
+    "phase":  "M0.5-A2-SIMPLE-Recovery-Model-Plan",
+    "capturedUtc":  "2026-12-23T16:56:12.4503770Z",
+    "baselineCommit":  "aff57586c5404c057d0db7e0b4303718bcd298b3",
+    "provisionalDecision":  "SIMPLE - LOCAL_NON_PRODUCTION",
+    "targetDatabase":  "RetailFlowProduct",
+    "preSwitchBackupGate":  "BLOCKED",
+    "actualRecoveryModel":  "FULL (unchanged)",
+    "databaseOperationExecuted":  false,
+    "productionReadiness":  "BLOCKED",
+    "overallM05Status":  "PARTIAL",
+    "restoreDrillStatus":  "NOT_STARTED",
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-Recovery-Model-Execution-Plan.md",
+                          "sizeBytes":  2534,
+                          "sha256":  "9e223f61d002d079576db50741ae6b493480b06be7eb76558863404891724ed8"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Recovery-Model-Impact-Assessment.md",
+                          "sizeBytes":  2060,
+                          "sha256":  "29e5ebefab700ec25f3dd3507b9dfa431852a9167bf16ee735223cbfad7b1da4"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Pre-Switch-Backup-Gate.md",
+                          "sizeBytes":  1400,
+                          "sha256":  "3870f04d0de55ef951c3537ceab0e715c2e681aec8a7a6a19e34b4d63243442c"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-Execution-Runbook-DRAFT.md",
+                          "sizeBytes":  967,
+                          "sha256":  "b5818eb490d1fa4e8f165a5933b238d454ddfd6072823f60dbdb7f999f85f851"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Return-to-FULL-Plan.md",
+                          "sizeBytes":  905,
+                          "sha256":  "28307233f543adb93f182c9194e182da5b14e178087a828f126d9b4c573701e5"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-SIMPLE-ReadOnly-Preflight.sql",
+                          "sizeBytes":  1672,
+                          "sha256":  "fd86d224ecb1d68fad14d3e9481bb8b41828e5bd0128f80b43a8e5116e25002b"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-A2-Owner-Execution-Authorization.md",
+                          "sizeBytes":  692,
+                          "sha256":  "435f7dd6968e64c32081bc46b868e57c2affa6003dc639637d40254d7da6b2ae"
+                      }
+                  ]
+}
