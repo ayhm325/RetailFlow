@@ -867,7 +867,7 @@ try {
         }
 
         $dstBuilder = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($csCheck.Builder.ConnectionString)
-        $dstBuilder.InitialCatalog = $DestinationDatabase
+        $dstBuilder["Initial Catalog"] = $DestinationDatabase
         $dstConn = New-Object Microsoft.Data.SqlClient.SqlConnection($dstBuilder.ConnectionString)
         try {
             $dstConn.Open()
@@ -880,31 +880,49 @@ try {
             $migCheck = Test-MigrationHistorySet -ExpectedIds $expectedMigrationIds -ObservedIds $observedMigs
             if (-not $migCheck.Ok) { Exit-WithCode 18 "migration_history_mismatch" $migCheck.Reason @{ missing = $migCheck.Missing; unexpected = $migCheck.Unexpected } }
 
+            $fullFinStr = if (-not $DbccOnly -and $null -ne $fullHeader) { $fullHeader.BackupFinishDate.ToString("o") } else { $null }
+            $diffFinStr = if (-not $DbccOnly -and $diffHeader) { $diffHeader.BackupFinishDate.ToString("o") } else { $null }
+            $logFinStr = if (-not $DbccOnly -and $logHeaders.Count -gt 0) { $logHeaders[-1].BackupFinishDate.ToString("o") } else { $null }
+            $lastLsnStr = if (-not $DbccOnly -and $null -ne $chain) { [string]$chain.RecoveredLastLSN } else { $null }
+            $restStartStr = if ($null -ne $restoreStartUtc) { $restoreStartUtc.ToString("o") } else { $null }
+            $restEndStr = if ($null -ne $restoreEndUtc) { $restoreEndUtc.ToString("o") } else { $null }
             $successEvent = if ($DbccOnly) { "dbcc_check_passed" } else { "restore_drill_passed" }
             $successMsg = if ($DbccOnly) { "DBCC_CHECK_PASS: single-connection Registered/Pre/Post identity, zero-error DBCC CHECKDB, and migration baseline match PASSED." } else { "Isolated real-backup restore drill, DBCC CHECKDB zero-error verification, and Git-derived migration baseline match PASSED." }
-            Exit-WithCode 0 $successEvent $successMsg @{
-                runId = $RunId; targetServerIdentity = $obsServer
-                controlDatabase = $actualControlDb; observedServer = $obsServer; policyId = $polCheck.Policy.policyId
-                policySha256 = $polCheck.Sha256; anchorSource = $anchor.Source; expectedBaselineSha = $gitMigs.CommitSha
-                fullBackupFinishUtc = if (-not $DbccOnly -and $null -ne $fullHeader) { $fullHeader.BackupFinishDate.ToString("o") } else { $null }
-                differentialBackupFinishUtc = if (-not $DbccOnly -and $diffHeader) { $diffHeader.BackupFinishDate.ToString("o") } else { $null }
-                lastAppliedLogFinishUtc = if (-not $DbccOnly -and $logHeaders.Count -gt 0) { $logHeaders[-1].BackupFinishDate.ToString("o") } else { $null }
-                lastAppliedBackupLsn = if (-not $DbccOnly -and $null -ne $chain) { [string]$chain.RecoveredLastLSN } else { $null }
-                restoreStartUtc = if ($null -ne $restoreStartUtc) { $restoreStartUtc.ToString("o") } else { $null }
-                restoreCompleteUtc = if ($null -ne $restoreEndUtc) { $restoreEndUtc.ToString("o") } else { $null }
-                dbccStartUtc = $dbccStartUtc.ToString("o"); dbccCompleteUtc = $dbccEndUtc.ToString("o")
-                sqlCommandAttempted = $sqlCommandAttempted; sqlCommandCompleted = $sqlCommandCompleted
-                sqlExceptionOccurred = $sqlExceptionOccurred; sqlExceptionDetails = $sqlExceptionDetails
-                sqlInfoMessages = @($dbccMessages)
-                dbccSummaryPresent = [bool]$dbccRes.SummaryPresent; dbccSummaryParsed = [bool]$dbccRes.SummaryParsed
-                dbccDatabaseName = [string]$dbccRes.CheckedDatabase
-                dbccAllocationErrors = [int]$dbccRes.AllocationErrors; dbccConsistencyErrors = [int]$dbccRes.ConsistencyErrors
-                dbccSucceeded = $true
-                preDbccIdentity = $preDbccIdentity; postDbccIdentity = $postDbccIdentity
-                sessionLanguage = "us_english"
-                volumeCapacity = $volReport
-                tableCount = $tableCount; appliedMigrationCount = $observedMigs.Count
-            }
+            $exitDetails = @{}
+            $exitDetails["runId"] = $RunId
+            $exitDetails["targetServerIdentity"] = $obsServer
+            $exitDetails["controlDatabase"] = $actualControlDb
+            $exitDetails["observedServer"] = $obsServer
+            $exitDetails["policyId"] = $polCheck.Policy.policyId
+            $exitDetails["policySha256"] = $polCheck.Sha256
+            $exitDetails["anchorSource"] = $anchor.Source
+            $exitDetails["expectedBaselineSha"] = $gitMigs.CommitSha
+            $exitDetails["fullBackupFinishUtc"] = $fullFinStr
+            $exitDetails["differentialBackupFinishUtc"] = $diffFinStr
+            $exitDetails["lastAppliedLogFinishUtc"] = $logFinStr
+            $exitDetails["lastAppliedBackupLsn"] = $lastLsnStr
+            $exitDetails["restoreStartUtc"] = $restStartStr
+            $exitDetails["restoreCompleteUtc"] = $restEndStr
+            $exitDetails["dbccStartUtc"] = $dbccStartUtc.ToString("o")
+            $exitDetails["dbccCompleteUtc"] = $dbccEndUtc.ToString("o")
+            $exitDetails["sqlCommandAttempted"] = [bool]$sqlCommandAttempted
+            $exitDetails["sqlCommandCompleted"] = [bool]$sqlCommandCompleted
+            $exitDetails["sqlExceptionOccurred"] = [bool]$sqlExceptionOccurred
+            $exitDetails["sqlExceptionDetails"] = @($sqlExceptionDetails)
+            $exitDetails["sqlInfoMessages"] = @($dbccMessages.ToArray())
+            $exitDetails["dbccSummaryPresent"] = [bool]$dbccRes.SummaryPresent
+            $exitDetails["dbccSummaryParsed"] = [bool]$dbccRes.SummaryParsed
+            $exitDetails["dbccDatabaseName"] = [string]$dbccRes.CheckedDatabase
+            $exitDetails["dbccAllocationErrors"] = [int]$dbccRes.AllocationErrors
+            $exitDetails["dbccConsistencyErrors"] = [int]$dbccRes.ConsistencyErrors
+            $exitDetails["dbccSucceeded"] = $true
+            $exitDetails["preDbccIdentity"] = $preDbccIdentity
+            $exitDetails["postDbccIdentity"] = $postDbccIdentity
+            $exitDetails["sessionLanguage"] = "us_english"
+            $exitDetails["volumeCapacity"] = $volReport
+            $exitDetails["tableCount"] = [int]$tableCount
+            $exitDetails["appliedMigrationCount"] = [int]$observedMigs.Count
+            Exit-WithCode 0 $successEvent $successMsg $exitDetails
         } finally { $dstConn.Dispose() }
     } finally { $masterConn.Dispose() }
 }

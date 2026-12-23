@@ -93,6 +93,21 @@ function Get-RequiredObjectProperty {
     return $value
 }
 
+function Get-TimestampStringProperty {
+    param(
+        [Parameter(Mandatory = $true)][object]$InputObject,
+        [Parameter(Mandatory = $true)][string]$Name
+    )
+    $val = Get-RequiredObjectProperty -InputObject $InputObject -Name $Name
+    if ($val -is [DateTimeOffset]) { return $val.ToUniversalTime().ToString("o") }
+    if ($val -is [DateTime]) {
+        $dto = New-Object DateTimeOffset($val.ToUniversalTime(), [TimeSpan]::Zero)
+        return $dto.ToString("o")
+    }
+    if ($val -is [string] -and -not [string]::IsNullOrWhiteSpace($val)) { return $val }
+    throw "Property '$Name' must be a non-empty ISO-8601 UTC timestamp."
+}
+
 function Get-RequiredTypedProperty {
     param(
         [Parameter(Mandatory = $true)][object]$InputObject,
@@ -434,8 +449,8 @@ function Test-RestoreReadyEvidence {
         $cat = Get-RequiredTypedProperty $EvidenceObject "evidenceCategory" "NonEmptyString"
         $out = Get-RequiredTypedProperty $EvidenceObject "outcome" "NonEmptyString"
         $dst = Get-RequiredTypedProperty $EvidenceObject "destinationDb" "NonEmptyString"
-        $stUtc = Get-RequiredTypedProperty $EvidenceObject "startedUtc" "NonEmptyString"
-        $cpUtc = Get-RequiredTypedProperty $EvidenceObject "completedUtc" "NonEmptyString"
+        $stUtc = Get-TimestampStringProperty $EvidenceObject "startedUtc"
+        $cpUtc = Get-TimestampStringProperty $EvidenceObject "completedUtc"
         $details = Get-RequiredObjectProperty $EvidenceObject "details"
     } catch {
         return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = $_.Exception.Message }
@@ -455,8 +470,8 @@ function Test-RestoreReadyEvidence {
         $polId  = Get-RequiredTypedProperty $details "policyId" "NonEmptyString"
         $polSha = Get-RequiredTypedProperty $details "policySha256" "NonEmptyString"
         $baseSha = Get-RequiredTypedProperty $details "expectedBaselineSha" "NonEmptyString"
-        $rStart = Get-RequiredTypedProperty $details "restoreStartUtc" "NonEmptyString"
-        $rEnd   = Get-RequiredTypedProperty $details "restoreCompleteUtc" "NonEmptyString"
+        $rStart = Get-TimestampStringProperty $details "restoreStartUtc"
+        $rEnd   = Get-TimestampStringProperty $details "restoreCompleteUtc"
     } catch {
         return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = "Restore-ready details invalid: $($_.Exception.Message)" }
     }
@@ -616,8 +631,8 @@ function Test-DbccChildEvidenceContract {
         $consRaw      = Get-RequiredObjectProperty $d "dbccConsistencyErrors"
         $dbccSucc     = Get-RequiredTypedProperty $d "dbccSucceeded" "Boolean"
         $sessLang     = Get-RequiredTypedProperty $d "sessionLanguage" "NonEmptyString"
-        $dbccStart    = Get-RequiredTypedProperty $d "dbccStartUtc" "NonEmptyString"
-        $dbccEnd      = Get-RequiredTypedProperty $d "dbccCompleteUtc" "NonEmptyString"
+        $dbccStart    = Get-TimestampStringProperty $d "dbccStartUtc"
+        $dbccEnd      = Get-TimestampStringProperty $d "dbccCompleteUtc"
         $preId        = Get-RequiredObjectProperty $d "preDbccIdentity"
         $postId       = Get-RequiredObjectProperty $d "postDbccIdentity"
     } catch {
@@ -2548,7 +2563,7 @@ function Test-CompletionReceipt {
         $sqlExec  = Get-RequiredTypedProperty $r "sqlIntegrationExecuted" "Boolean"
         $sqlRes   = Get-RequiredTypedProperty $r "sqlIntegrationResult" "NonEmptyString"
         $finalSt  = Get-RequiredTypedProperty $r "finalStatus" "NonEmptyString"
-        $cUtc     = Get-RequiredTypedProperty $r "createdUtc" "NonEmptyString"
+        $cUtc     = Get-TimestampStringProperty $r "createdUtc"
     } catch {
         return @{ Ok = $false; Code = "RECEIPT_SCHEMA_INVALID"; Reason = $_.Exception.Message }
     }

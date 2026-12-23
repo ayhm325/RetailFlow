@@ -66,9 +66,9 @@ $receiptPath = Join-Path $runEvDir "completion-receipt.json"
 $manifestPath = if (Test-Path -LiteralPath $EvidenceOutputPath -PathType Container) { Join-Path $runEvDir "manifest.json" } else { $EvidenceOutputPath }
 
 $scenarioRegistry = New-M03ScenarioRegistry
-$dbResources = New-Object System.Collections.Generic.List[hashtable]
-$fileResources = New-Object System.Collections.Generic.List[hashtable]
-$orphanedResources = New-Object System.Collections.Generic.List[hashtable]
+$dbResources = New-Object System.Collections.Generic.List[System.Collections.IDictionary]
+$fileResources = New-Object System.Collections.Generic.List[System.Collections.IDictionary]
+$orphanedResources = New-Object System.Collections.Generic.List[System.Collections.IDictionary]
 $script:journalSeq = 0
 $script:evidencePubFailures = 0
 
@@ -144,7 +144,7 @@ function Scalar-Sql($Conn, [string]$Sql, [hashtable]$Params = @{}) {
 }
 
 function Get-DbOwnershipMarker($ConnStr, [string]$DbName) {
-    $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnStr); $b.InitialCatalog = $DbName
+    $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnStr); $b["Initial Catalog"] = $DbName
     $c = New-Object Microsoft.Data.SqlClient.SqlConnection($b.ConnectionString); $c.Open()
     try {
         $cmd = $c.CreateCommand(); $cmd.CommandTimeout = 60
@@ -178,7 +178,7 @@ function Add-SourceDbOwnershipMarkers($ConnStr, [string]$DbName, [string]$Role, 
     if (-not $absent.Ok) { throw $absent.Reason }
 
     $createdUtc = [DateTimeOffset]::UtcNow.ToString("o")
-    $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnStr); $b.InitialCatalog = $DbName
+    $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnStr); $b["Initial Catalog"] = $DbName
     $c = New-Object Microsoft.Data.SqlClient.SqlConnection($b.ConnectionString); $c.Open()
     try {
         $props = [ordered]@{
@@ -205,7 +205,7 @@ function Reconcile-RestoredDbOwnershipMarkers($ConnStr, [string]$DbName, [string
     if (-not $chk.Ok) { throw $chk.Reason }
 
     $restoreCreatedUtc = [DateTimeOffset]::UtcNow.ToString("o")
-    $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnStr); $b.InitialCatalog = $DbName
+    $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnStr); $b["Initial Catalog"] = $DbName
     $c = New-Object Microsoft.Data.SqlClient.SqlConnection($b.ConnectionString); $c.Open()
     try {
         Exec-Sql $c "EXEC sys.sp_updateextendedproperty @name=N'RetailFlow.M0.ResourceRole', @value=@v;" @{ "@v" = $DestinationRole }
@@ -220,7 +220,7 @@ function Reconcile-RestoredDbOwnershipMarkers($ConnStr, [string]$DbName, [string
 }
 
 function Get-StoreMarkerNames($ConnStr, [string]$DbName) {
-    $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnStr); $b.InitialCatalog = $DbName
+    $b = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($ConnStr); $b["Initial Catalog"] = $DbName
     $c = New-Object Microsoft.Data.SqlClient.SqlConnection($b.ConnectionString); $c.Open()
     try {
         $cmd = $c.CreateCommand(); $cmd.CommandText = "SELECT Name FROM dbo.Stores ORDER BY Name;"
@@ -294,16 +294,16 @@ function Invoke-RestoreDrillScenario([string]$ScenarioId, [string[]]$ExtraArgs, 
     $ok = ($exitCode -eq $ExpectedExit) -and $evValid
     if ($ok -and $DeferAcceptance) {
         # F-19: Keep scenario RUNNING until ownership reconciliation AND recovered data assertions succeed!
-        [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "RUNNING" -Operation "Invoke-SqlRestoreDrill" -Result "EXEC_OK_PENDING_DATA_ASSERTIONS" -EvidenceRef $scEv -Details @{ expectedExit = $ExpectedExit })
+        [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState "RUNNING" -Operation "Invoke-SqlRestoreDrill" -Result "EXEC_OK_PENDING_DATA_ASSERTIONS" -EvidenceRef "scenarios\${ScenarioId}.json" -Details @{ expectedExit = $ExpectedExit })
         return $exitCode
     }
     $st = if ($ok) { "PASS" } else { "FAILED" }
     $actualRes = if ($ok) { "MATCHED_EXPECTED_AND_EVIDENCE_VALID" } elseif ($exitCode -ne $ExpectedExit) { "UNEXPECTED_EXIT_$exitCode" } else { "MISSING_OR_INVALID_CHILD_EVIDENCE" }
     [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId $ScenarioId -Status $st -ActualExit $exitCode -ActualResult $actualRes -EvidenceFile $scEv -ResourceRefs $ResourceRefs)
-    [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState $st -Operation "Invoke-SqlRestoreDrill" -Result "ExitCode=$exitCode;EvValid=$evValid" -EvidenceRef $scEv -Details @{ expectedExit = $ExpectedExit })
+    [void](Write-JournalEvent -JournalPath $journalPath -RunId $runId -SequenceNumber (Next-JournalSeq) -ScenarioId $ScenarioId -ResourceType "Scenario" -ResourceId $ScenarioId -PreviousState "RUNNING" -NewState $st -Operation "Invoke-SqlRestoreDrill" -Result "ExitCode=$exitCode;EvValid=$evValid" -EvidenceRef "scenarios\${ScenarioId}.json" -Details @{ expectedExit = $ExpectedExit })
     if (-not (Sync-ManifestAndPublish -AllowSameRunReplace)) { $script:unexpectedFailures++ }
-    if ($ok) { Write-Output "PASS [$exitCode]: $ScenarioId" }
-    else { $script:unexpectedFailures++; Write-Output "FAIL [got=$exitCode, expected=$ExpectedExit, evValid=$evValid]: $ScenarioId" }
+    if ($ok) { [Console]::WriteLine("PASS [$exitCode]: $ScenarioId") }
+    else { $script:unexpectedFailures++; [Console]::WriteLine("FAIL [got=$exitCode, expected=$ExpectedExit, evValid=$evValid]: $ScenarioId") }
     return $exitCode
 }
 
@@ -385,7 +385,7 @@ $dockerIdentityVerified = $false; $sqlIntegrationExecuted = $false; $completionR
 $verifiedContainerId = ""; $allowedPrefix = "RF_Int_"
 $unexpectedFailures = 0; $cleanupFailures = 0; $runDirCreated = $false; $obsServer = ""
 $dbccAllOk = $true
-$dbccResultRecords = New-Object System.Collections.Generic.List[hashtable]
+$dbccResultRecords = New-Object System.Collections.Generic.List[System.Collections.IDictionary]
 
 try {
     $master.Open()
@@ -517,7 +517,7 @@ try {
     Exec-Sql $master "ALTER DATABASE [$srcDb] SET RECOVERY FULL;"
 
     # Seed synthetic schema + git-derived migrations + FULL marker A
-    $sb = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($csCheck.Builder.ConnectionString); $sb.InitialCatalog = $srcDb
+    $sb = New-Object Microsoft.Data.SqlClient.SqlConnectionStringBuilder($csCheck.Builder.ConnectionString); $sb["Initial Catalog"] = $srcDb
     $sc = New-Object Microsoft.Data.SqlClient.SqlConnection($sb.ConnectionString); $sc.Open()
     try {
         Exec-Sql $sc "CREATE TABLE dbo.__EFMigrationsHistory (MigrationId nvarchar(150) NOT NULL PRIMARY KEY, ProductVersion nvarchar(32) NOT NULL); CREATE TABLE dbo.Stores (Id uniqueidentifier NOT NULL PRIMARY KEY, Name nvarchar(200) NOT NULL);"
@@ -543,13 +543,13 @@ try {
     $multiEntry = New-BackupFileResourceEntry -RunId $runId -RelativePath "multi.bak" -CanonicalPath $multiBak -FileRole "MultiSetBackup" -ExpectedSqlOperation "BACKUP DATABASE (NOINIT)" -TargetIdentity $obsServer
     $fileResources.Add($multiEntry)
     Record-FileTransition $multiEntry "CreationStarted" "BACKUP DATABASE (set 1)" "STARTED" "E4B_MULTISET_FILE2_RESTORE"
-    Exec-Sql $master "BACKUP DATABASE [$srcDb] TO DISK = N'$multiBakSql' WITH CHECKSUM;"
+    Exec-Sql $master "BACKUP DATABASE [$srcDb] TO DISK = N'$multiBakSql' WITH COPY_ONLY, CHECKSUM;"
 
     $sc = New-Object Microsoft.Data.SqlClient.SqlConnection($sb.ConnectionString); $sc.Open()
     try { Exec-Sql $sc "INSERT INTO dbo.Stores (Id, Name) VALUES (NEWID(), N'M03Diff');" } finally { $sc.Dispose() }
     $null = Invoke-TrackedBackup "BACKUP_DIFF_CREATE" $master "BACKUP DATABASE [$srcDb] TO DISK = N'$diffBakSql' WITH DIFFERENTIAL, CHECKSUM;" "diff.bak" $diffBak "DiffBackup" "BACKUP DATABASE WITH DIFFERENTIAL" $verifiedContainerId
 
-    Exec-Sql $master "BACKUP DATABASE [$srcDb] TO DISK = N'$multiBakSql' WITH CHECKSUM, NOINIT;"
+    Exec-Sql $master "BACKUP DATABASE [$srcDb] TO DISK = N'$multiBakSql' WITH COPY_ONLY, CHECKSUM, NOINIT;"
     $multiCount = Get-BackupSetCount $master $multiBak
     if ($multiCount -ne 2) {
         Record-FileTransition $multiEntry "Partial" "BACKUP DATABASE (set 2 NOINIT)" "UNEXPECTED_SET_COUNT_$multiCount" "E4B_MULTISET_FILE2_RESTORE"
@@ -590,6 +590,9 @@ try {
                 return (Get-Content -LiteralPath $restoreEvPath -Raw -Encoding UTF8 | ConvertFrom-Json)
             } `
             -ReconcileOwnership {
+                if ($dEntry.resourceState -eq "CreationStarted") {
+                    Record-DbTransition $dEntry "Created" "RESTORE DATABASE" "RESTORE_READY" $ScenarioId
+                }
                 $rec = Reconcile-RestoredDbOwnershipMarkers $csCheck.Builder.ConnectionString $DestDb "Source" $Role $runId $ExpectedBaselineSha
                 Record-DbTransition $dEntry "OwnershipVerified" "Reconcile-RestoredDbOwnershipMarkers" "OK" $ScenarioId -CreatedUtc $rec.SourceCreatedUtc -RestoreCreatedUtc $rec.RestoreCreatedUtc -OwnershipMarkerStatus "RECONCILED_VERIFIED"
                 return $rec
@@ -788,6 +791,7 @@ try {
         }
     })
     $dbccSetCheck = Test-DbccDatabaseIdentitySet -ExpectedDatabases $expectedRestoredSet -DbccResults @($dbccResultRecords)
+    [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "RUNNING")
     if ($dbccAllOk -and $dbccSetCheck.Ok) {
         [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "DBCC_CHECKDB_ALL_RESTORES" -Status "PASS" -ActualExit 0 -ActualResult "EXACT_IDENTITY_SET_VERIFIED_$($dbccSetCheck.VerifiedCount)")
     } else {
@@ -802,6 +806,11 @@ finally {
         foreach ($entry in $dbResources) {
             if ($entry.isSentinel -eq $true) {
                 $orphanedResources.Add([ordered]@{ name = $entry.databaseName; resourceType = "Database"; intentionalSentinel = $true; reason = "CollisionSentinel intentionally preserved." })
+                continue
+            }
+            if ($entry.resourceState -in @("RestoreFailed", "OwnershipUnknown", "CreationFailed", "PreservedForInvestigation", "CleanupFailed", "Cleaned")) {
+                $dbCleanOk = $false; $cleanupFailures++
+                $orphanedResources.Add([ordered]@{ name = $entry.databaseName; resourceType = "Database"; intentionalSentinel = $false; reason = "Database left in state '$($entry.resourceState)'; preserved for investigation." })
                 continue
             }
             try {
@@ -838,7 +847,9 @@ finally {
                 }
             } catch {
                 $dbCleanOk = $false; $cleanupFailures++
-                Record-DbTransition $entry "CleanupFailed" "DROP DATABASE" "FAILED" "CLEANUP_DATABASES" -CleanupStatus "FAILED" -CleanupError $_.Exception.GetType().Name
+                if ($entry.resourceState -eq "CleanupStarted") {
+                    Record-DbTransition $entry "CleanupFailed" "DROP DATABASE" "FAILED" "CLEANUP_DATABASES" -CleanupStatus "FAILED" -CleanupError $_.Exception.GetType().Name
+                }
                 $orphanedResources.Add([ordered]@{ name = $entry.databaseName; resourceType = "Database"; intentionalSentinel = $false; reason = "Cleanup exception ($($_.Exception.GetType().Name))." })
             }
         }
@@ -918,6 +929,7 @@ finally {
     $manifest.completedUtc = [DateTimeOffset]::UtcNow.ToString("o")
     $journalCheck = if (Test-Path -LiteralPath $journalPath -PathType Leaf) { Test-JournalIntegrity -JournalPath $journalPath -ExpectedRunId $runId -ExpectedEvidenceRoot $runEvDir -ValidateEvidenceFiles } else { @{ Ok = $false; Reason = "Journal missing" } }
     $evOk = $journalCheck.Ok -and ($script:evidencePubFailures -eq 0)
+    [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "EVIDENCE_FINAL_VERIFY" -Status "RUNNING")
     [void](Update-M03ScenarioState -Registry $scenarioRegistry -ScenarioId "EVIDENCE_FINAL_VERIFY" -Status $(if ($evOk) { "PASS" } else { "FAILED" }) -ActualExit $(if ($evOk) { 0 } else { 1 }))
 
     # Freeze operational snapshot BEFORE publishing immutable candidate-manifest.json (F-16)

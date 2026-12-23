@@ -3,9 +3,9 @@
 **Document:** `Engineering-Continuity-Checkpoint.md` *(Project Root)*  
 **Project:** `ayhm325/RetailFlow`  
 **Updated:** `2026-12-23`  
-**Verified Review Baseline:** `87284a0589aeaf688411dfe369f1b6c7f935b22b` (`fix/m0-3-final-acceptance-defects`)  
-**Active Remediation Branch:** `fix/m0-3-process-result-contract-closure` (`C:\Users\ayhm3\source\RetailFlow-m03-process-result-contract-closure`, NOT pushed)  
-**Runtime:** Windows PowerShell `5.1.29683.1000` (`Desktop`), `.NET Framework 4.8.10004.0`  
+**Verified Review Baseline:** `449986c7e7a6744229d9ae91b004983be4187b18` (`fix/m0-3-process-result-contract-closure`)  
+**Active Branch:** `ops/m0-3-live-sql-m0-4-readiness` (`C:\Users\ayhm3\source\RetailFlow-ops-m03-m04-readiness`, NOT pushed)  
+**Runtime:** Windows PowerShell `5.1.29683.1000` (`Desktop`) / PowerShell 7 (`pwsh`) for live SQL 2022 integration  
 **Overall M0 Readiness:** **HOLD** | **M1 Target-Model Migration:** **BLOCKED**
 
 ---
@@ -14,12 +14,12 @@
 
 | Workstream | Status | Evidence |
 |---|---|---|
-| **M0.3 Process Result Contract Closure** | **PARTIAL** *(code & 247/247 unit/E2E-process-orchestration PASS; live SQL BLOCKED)* | `Test-ProcessResultContract` (`IDictionary.Contains()`, zero `.ContainsKey()` on `OrderedDictionary`), real `Invoke-DrillChildProcess` `OrderedDictionary` passed directly into real `Invoke-M03RestoreAndReconcile` |
+| **M0.3 Live SQL Server 2022 Integration (`SQL_INTEGRATION`)** | **COMPLETED (`22/22 PASS`)** | RunId `aa87d210cf664da29c5d0fa080fd4124`, `rf-m03-sql2022` (`16.0.4335.5`), trusted TLS, owner-approved `v4.0.0` policy, `UnexpectedFailures=0`, `CleanupFailures=0`, `ReceiptVerified=True` (`94d5db63...`) |
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
-| **M0.3 SQL Server 2022 Integration (`SQL_INTEGRATION`)** | **BLOCKED** | Owner-approved policy, trusted TLS certificate, and disposable encryption fixtures not provisioned |
-| **M0.4 / M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | Unchanged |
+| **M0.4 Physical Database Audit** | **BLOCKED / NOT_EXECUTED** | `M0-OP2`: authorized read-only connection to actual RetailFlow DB required |
+| **M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | `M0-OP1`, `M0-OP3` (RPO/RTO), `M0-OP4` (`ADR-018` / Target ERD) |
 
 ## Immediate Next Authorized Task
 
