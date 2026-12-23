@@ -14,7 +14,7 @@ import { merchantApi } from '@/api/endpoints';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
 import { MerchantFinanceSection } from './MerchantFinanceSection';
 import { MerchantReturnsSection } from './MerchantReturnsSection';
-import { MerchantStockCountsSection } from './MerchantStockCountsSection';
+import { MerchantStockCountsSection } from './inventory/MerchantStockCountsSection';
 
 vi.mock('@/api/endpoints', () => ({
   merchantApi: {

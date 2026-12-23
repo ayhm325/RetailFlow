@@ -47,7 +47,7 @@ import {
   getDeliveryFailureReasonLabel,
   isConcurrencyConflictError,
   toApiError,
-} from './merchant-labels';
+} from '../merchant-labels';
 
 interface MerchantOrderRecoveryPanelProps {
   slug: string;

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductStatus, StoreType, type PublicStoreIdentityDto } from '@/api/contracts';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
 import { MerchantSettingsSection } from '@/features/merchant/components/settings/MerchantSettingsSection';
-import { ProductMediaDialog } from '@/features/merchant/components/ProductMediaDialog';
+import { ProductMediaDialog } from '@/features/merchant/components/products/ProductMediaDialog';
 
 function jsonRes(payload: unknown, status = 200) {
   return new Response(status === 204 ? null : JSON.stringify(payload), {

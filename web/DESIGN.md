@@ -1,0 +1,139 @@
+# RetailFlow Web Design System (`DESIGN.md`)
+
+Single source of truth for verified styling tokens, typography, RTL/LTR conventions, UI states, and responsive patterns in `web/`.
+
+RetailFlow uses **Tailwind CSS v4** (`@theme inline` in `src/styles/base/tokens.css`). There is no `tailwind.config.*`. Component configuration lives in `components.json`.
+
+---
+
+## 1. Style Scopes
+
+Do not mix tokens across scopes. Each surface overrides `:root` intentionally:
+
+| Scope | Selector | Source | Character |
+| --- | --- | --- | --- |
+| **Base / Crafted Commerce** | `:root` | `src/styles/base/tokens.css` | Warm neutrals, oxblood primary |
+| **Editorial Density** | `[data-density="editorial"]` | `src/styles/base/tokens.css` | Crisp surface, tighter radii for dense tables |
+| **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | Dark Graphite & Emerald, sculpted pill buttons |
+| **Platform Admin Console** | `:root[data-console="platform"]` | `src/styles/features/platform-admin-console.css` | Cool slate/indigo console |
+| **NexaCore Storefront** | `.rf-app-shell--nexacore` | `src/styles/themes/nexacore/refresh.css`, `white-shell-polish.css` | White canvas, retail red accent |
+
+---
+
+## 2. Color Tokens & Semantic Usage
+
+Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-foreground`, `border-border`) instead of hardcoded hex values.
+
+### Base (`:root`)
+
+| Role | Token | Value |
+| --- | --- | --- |
+| Canvas | `--background` | `#ffffff` |
+| Surface | `--card`, `--popover` | `#fffdfa` |
+| Recessed surface | `--well` | `#eee7dd` |
+| Muted surface | `--muted` | `#eee8df` |
+| Primary text | `--foreground`, `--card-foreground` | `#261d1b` |
+| Muted text | `--muted-foreground` | `#6f6058` |
+| Primary brand | `--primary` / `--primary-foreground` | `#842b3b` / `#fffaf6` |
+| Secondary | `--secondary` / `--secondary-foreground` | `#e9dfd3` / `#332522` |
+| Accent | `--accent` / `--accent-foreground` | `#a96f49` / `#fffaf6` |
+| Border / Input / Ring | `--border` / `--input` / `--ring` | `#e4dacf` / `#b7a69a` / `#842b3b` |
+| Success | `--ok-bg` / `--ok-ink` | `#e8f1e9` / `#315b3d` |
+| Warning | `--warn-bg` / `--warn-ink` | `#fbf0db` / `#81551d` |
+| Danger | `--destructive` / `--destructive-foreground` | `#a62d35` / `#fffaf6` |
+
+`Badge` (`src/components/ui/variants.ts`) also supports `info` (`--info-bg` fallback `#e8f0f6` / `--info-ink` fallback `#234d6e`) and `neutral` (`--neu-bg` fallback `#eee8df` / `--neu-ink` fallback `#4c3834`).
+
+### Scoped Overrides
+
+| Token | Merchant (Dark) | Platform Admin | NexaCore Storefront |
+| --- | --- | --- | --- |
+| `--background` | `#101512` | `#f4f5fa` | `#ffffff` (pinned in `white-shell-polish.css`) |
+| `--card` | `#19211C` | `#ffffff` | `#ffffff` |
+| `--well` | `#202B24` | `#eef0f7` | `#f1f3f6` |
+| `--border` | `#303E35` | `#e3e6f0` | `#e2e6ec` |
+| `--primary` | `#35B985` | `#3b3fc4` | `#cf2638` |
+| `--accent` | `#D6AB68` | `#0b7a70` | `#e44a58` |
+| `--destructive` | `#C94A4A` | `#c42b3c` | `#c92536` |
+| `--ok-bg` / `--ok-ink` | `#183D2E` / `#35B985` | `#e6f6ef` / `#146142` | `#eaf6ef` / `#267349` |
+| `--warn-bg` / `--warn-ink` | `#3A301F` / `#E9B65C` | `#fdf3e1` / `#8a5300` | `#fff5e5` / `#91601b` |
+| `--err-bg` / `--err-ink` | `#3A2223` / `#E17777` | — | — |
+| `--info-bg` / `--info-ink` | `#19312D` / `#72C6B4` | — | — |
+
+---
+
+## 3. Typography & Hierarchy
+
+- **Font stacks**
+  - Global base (`application-foundations.css`): `Inter, "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif`
+  - Merchant Workbench: `'Inter', 'IBM Plex Sans Arabic', 'Noto Sans Arabic', system-ui, sans-serif`
+  - Platform Admin Console: `"IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif` (`@fontsource/ibm-plex-sans-arabic` weights 400–700 loaded via `use-platform-console-theme.ts`)
+- **Scale & hierarchy**
+  - Body text: `0.9375rem` (15px), `line-height: 1.65`
+  - Headings (`h1`–`h6`): `text-wrap: pretty`, `letter-spacing: -0.035em` (platform card titles `-0.01em`)
+  - Card title (`CardTitle`): `text-base leading-snug font-semibold`
+  - Card description (`CardDescription`): `text-sm text-muted-foreground`
+  - Dialog title (`DialogTitle`): `text-lg leading-none font-semibold`
+  - Table header (`TableHead`): `0.72rem` / `font-weight: 750` / `uppercase` globally; merchant tables `0.8125rem` / `600` (`letter-spacing: 0` in `[dir="rtl"]`)
+- **Numeric alignment**: apply `tabular-nums` (`font-variant-numeric: tabular-nums`) to prices, quantities, counters, row numbers, and timestamps.
+- **Latin digits (`FE-REQ-11`)**: enforce `numberingSystem: 'latn'` via `src/lib/format.ts` (`createNumberFormatter`, `createDateTimeFormatter`, `formatMoneyAmount`) and normalize numeric inputs via `src/components/ui/numeric-input.tsx`. Monetary formatting uses the authoritative `BACKEND_CURRENCY_MINOR_UNITS` map (`JOD`/`KWD`: 3, `SAR`/`AED`/`USD`/`EUR`/`GBP`: 2, `JPY`: 0) — never infer precision from browser locale.
+
+---
+
+## 4. Spacing, Border Radius & Elevation
+
+### Border Radius Tokens
+
+| Token | Base | Editorial | Merchant | Platform Admin |
+| --- | --- | --- | --- | --- |
+| `--radius-card` | `20px` | `12px` | `14px` | `18px` |
+| `--radius-control` | `13px` | `9px` | `10px` | `11px` |
+| `--radius-pill` | `999px` | `999px` | `999px` / `9999px` | `999px` |
+
+### Elevation
+
+- `--shadow-ambient`: default cards and table containers
+- `--shadow-raised`: interactive/hovered cards
+- `--shadow-overlay`: dialogs and modals
+
+### Card Spacing & Nesting
+
+- Standard `Card` (`src/components/ui/card.tsx`): `py-5`, `gap-5`; `CardHeader` / `CardContent` / `CardFooter`: `px-5`; `CardHeader`: `gap-1.5`.
+- Standard grid gaps: `gap-3` (filter bars, stat strips) and `gap-4` (sections and card grids).
+- **Avoid nested bordered cards**: inside merchant `Card` components, `[data-slot="table-container"]` automatically strips its inner border, border-radius, and shadow (flush editorial table). Reuse this flush pattern instead of placing bordered cards inside bordered cards.
+
+---
+
+## 5. RTL / LTR Rules
+
+- Default document direction is Arabic RTL (`<html lang="ar" dir="rtl">` in `index.html`).
+- **Logical properties only**:
+  - Tailwind: `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`, `text-start`, `text-end`.
+  - CSS: `padding-inline`, `margin-inline`, `border-inline-start`, `inset-inline-*`.
+- **Directional icon mirroring**: add `rtl:rotate-180` to `ChevronRight`, `ArrowRight`, and `ArrowLeft` (or `transform: scaleX(-1)` in CSS), matching `StoreBreadcrumbs.tsx`, `CartEmptyState.tsx`, and `AppHeaderCategoryNav.tsx`.
+- **LTR isolation**: wrap slugs, error codes, trace IDs, emails, currency codes, phone numbers, and order numbers in `<bdi dir="ltr">`; use `dir="auto"` for user-entered text of unknown direction.
+- **Arabic tracking & casing**: set `letter-spacing: 0` on table headers and uppercase-styled labels under `[dir="rtl"]`; do not uppercase Arabic labels.
+
+---
+
+## 6. Standard UI States
+
+- **Loading skeletons**: use `<Skeleton />` (`data-slot="skeleton"`, `animate-pulse rounded-[var(--radius-control)] bg-well`), sized to match the replaced block (e.g., `h-36 w-full`).
+- **Empty states** (`CartEmptyState.tsx`, `CustomerOrdersEmptyState.tsx`): centered `Card`, `py-14`, `size-16 rounded-full border border-border bg-well text-accent` icon circle, `text-lg font-bold` heading, muted description, primary action button with `ArrowLeft rtl:rotate-180`.
+- **No-results states** (`PlatformAdminStoreDirectoryCard.tsx`): `rounded-[var(--radius-control)] border border-dashed border-border p-6 text-center text-sm` with bold title and muted recovery hint.
+- **Error & conflict banners**:
+  - API errors (`ApiErrorBanner.tsx`): `role="alert"`, `border-destructive/40 bg-destructive/10 p-3.5`, status/code `Badge`s, field error list, `<bdi dir="ltr">` trace ID.
+  - Session/tenant conflict (`SessionRecoveryBanner.tsx`): `role="alert"`, `border-warn-ink/35 bg-warn-bg p-4` for tenant mismatch; `border-destructive/35 bg-destructive/10` for sign-out failure.
+  - Route errors (`RouteErrorBoundary.tsx`): centered `Card` with retry and reload actions.
+- **Disabled & busy buttons**: `buttonVariants` applies `disabled:pointer-events-none disabled:opacity-50`. For async busy states, pass `disabled={loading}` and pair with `<RefreshCw className="size-4 animate-spin" />` (e.g., `StoreCommercePages.tsx`). Minimum button height is `2.625rem` (`2.375rem` for `sm`); inputs are `2.875rem`.
+
+---
+
+## 7. Responsive Rules
+
+- Minimum supported viewport width: `320px`.
+- **Desktop table vs. mobile card view** (`PlatformAdminStoreDirectoryCard.tsx`):
+  - Desktop (`>= 768px`): `<div className="hidden overflow-x-auto md:block">` with full data table.
+  - Mobile (`< 768px`): `<div className="space-y-3 md:hidden">` with stacked `rounded-[var(--radius-control)] border border-border p-3` cards showing title, status `Badge`, compact metadata line, and full-width action button.
+- Mobile navigation and filter drawer toggles use `lg:hidden`.
+- Respect `prefers-reduced-motion: reduce` on transitions and animations.

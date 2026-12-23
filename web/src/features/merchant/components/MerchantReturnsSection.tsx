@@ -8,7 +8,7 @@ import {
   type CustomerReturnDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
-import Stepper, { Step } from '@/components/Stepper';
+import Stepper, { Step } from '@/components/effects/Stepper';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

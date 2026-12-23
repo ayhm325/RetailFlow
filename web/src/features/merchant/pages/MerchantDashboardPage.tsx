@@ -105,7 +105,7 @@ const MerchantReturnsSection = lazy(() =>
   }))
 );
 const MerchantStockCountsSection = lazy(() =>
-  import('@/features/merchant/components/MerchantStockCountsSection').then(module => ({
+  import('@/features/merchant/components/inventory/MerchantStockCountsSection').then(module => ({
     default: module.MerchantStockCountsSection,
   }))
 );

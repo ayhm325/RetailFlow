@@ -27,7 +27,7 @@ import {
   SectionErrorState,
 } from '../MerchantFeedbackBanners';
 import { useCompactViewport } from '../use-compact-viewport';
-import { ProductMediaDialog } from '../ProductMediaDialog';
+import { ProductMediaDialog } from './ProductMediaDialog';
 import { MerchantProductActions } from './MerchantProductActions';
 import { MerchantProductFormDialog } from './MerchantProductFormDialog';
 import { MerchantProductInventoryAndArchiveDialogs } from './MerchantProductInventoryAndArchiveDialogs';

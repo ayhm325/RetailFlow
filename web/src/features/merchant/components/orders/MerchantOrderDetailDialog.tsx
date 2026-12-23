@@ -8,7 +8,7 @@ import {
   type OrderDto,
   type OrderStatusHistoryDto,
 } from '@/api/contracts';
-import Stepper, { Step } from '@/components/Stepper';
+import Stepper, { Step } from '@/components/effects/Stepper';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
-import { MerchantOrderRecoveryPanel } from '../MerchantOrderRecoveryPanel';
+import { MerchantOrderRecoveryPanel } from './MerchantOrderRecoveryPanel';
 import {
   getAttemptStatusPresentation,
   getDeliveryFailureCategoryLabel,

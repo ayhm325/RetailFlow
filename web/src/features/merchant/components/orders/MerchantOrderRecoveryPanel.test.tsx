@@ -14,7 +14,7 @@ import {
   type OrderDto,
 } from '@/api/contracts';
 import { AppPreferencesContext, type AppPreferencesContextValue } from '@/lib/app-preferences';
-import { MerchantOrderRecoveryPanel } from '@/features/merchant/components/MerchantOrderRecoveryPanel';
+import { MerchantOrderRecoveryPanel } from '@/features/merchant/components/orders/MerchantOrderRecoveryPanel';
 
 function jsonRes(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
