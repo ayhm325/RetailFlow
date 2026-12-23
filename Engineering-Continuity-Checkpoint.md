@@ -18,9 +18,9 @@
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
-| **M0.4 Physical Database Audit** | **PREFLIGHT `PASS` — AUDIT `NOT STARTED`** | `AYHM\RetailFlow_M04_Audit` (`S-1-5-21-2840073364-416523710-3623064739-1008`, `SID_MATCH`, 0 roles, `Encrypt=True;TrustServerCertificate=False`, `PREFLIGHT_RESULT=PASS`, `MigrationRows=49` count only, `dbo.Stores=0`, cleanup `NOT VERIFIED`); see [M0.4-Provisioning-Verification-Report.md](./doc/00-governance/M0.4-Provisioning-Verification-Report.md) |
+| **M0.4 Physical Database Audit** | **PHASE A `PARTIAL/FAILED` — FIX READY FOR RERUN** | First live run (`20261223T145758Z`) passed `TARGET_GUARD=PASS` (`Q00`–`Q06` artifacts preserved) then failed on `Q07` (`FillFactor` keyword) + `.Count` unwrap error; fixed in script `188972C2...884338` (`16/16` isolated tests PASS); see [M0.4-Phase-A-Runtime-Failure-Incident-Note.md](./doc/00-governance/M0.4-Phase-A-Runtime-Failure-Incident-Note.md) |
 | **M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | `M0-OP1`, `M0-OP3` (RPO/RTO), `M0-OP4` (`ADR-018` / Target ERD) |
 
 ## Immediate Next Authorized Task
 
-Owner review and separate explicit approval of the proposed read-only M0.4 Physical Database Audit scope in [M0.4-Provisioning-Verification-Report.md](./doc/00-governance/M0.4-Provisioning-Verification-Report.md). *(M0.3 Live SQL 2022 Integration is already `COMPLETED` — do not repeat.)* **Do not execute M0.4 queries, M0.5, push, merge, or start M1 without explicit approval.**
+Owner review and rerun of corrected [Invoke-M04PhaseAAudit.ps1](file:///C:/Users/Public/RetailFlow-M04-PhaseA/Invoke-M04PhaseAAudit.ps1) (`SHA-256: 188972C2030242F41B68EEA6D0D8041BE2DE784BC95599076DFBE5D6D8884338`) via `runas /user:AYHM\RetailFlow_M04_Audit`. **Do not execute M0.5, push, merge, or start M1 without explicit approval.**
