@@ -5,7 +5,7 @@ import { ProductImage } from '@/components/shared/ProductImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useNexaTiltPhysics } from '@/features/storefront/components/useNexaTiltPhysics';
-import { formatMoneyAmount } from '@/lib/format';
+import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
 
 // A stable page-load reference keeps the 'New' badge calculation pure during React renders.
@@ -185,7 +185,7 @@ export function StoreProductCard({
           <h2 className="rf-product-card__name line-clamp-2">
             {productHref && onOpenPage ? (
               <a href={productHref} onClick={openProductLink} className="text-start transition-colors hover:text-primary">
-                {item.name}
+                <bdi dir="auto">{item.name}</bdi>
               </a>
             ) : (
               <button
@@ -193,7 +193,7 @@ export function StoreProductCard({
                 onClick={() => (onOpenPage ? onOpenPage(item.id) : onOpenDetails(item.id))}
                 className="cursor-pointer text-start transition-colors hover:text-primary"
               >
-                {item.name}
+                <bdi dir="auto">{item.name}</bdi>
               </button>
             )}
           </h2>
@@ -203,7 +203,7 @@ export function StoreProductCard({
             <div className="rf-product-card__rating" aria-label={isAr ? `التقييم ${item.rating} من 5` : `Rated ${item.rating} out of 5`}>
               <Star className="size-3.5" fill="currentColor" aria-hidden="true" />
               <bdi dir="ltr">{item.rating?.toFixed(1)}</bdi>
-              {typeof item.reviewCount === 'number' && <small>({item.reviewCount.toLocaleString(locale)})</small>}
+              {typeof item.reviewCount === 'number' && <small className="tabular-nums">({formatNumber(item.reviewCount, locale)})</small>}
             </div>
           )}
           <div className="rf-product-card__price-row">
