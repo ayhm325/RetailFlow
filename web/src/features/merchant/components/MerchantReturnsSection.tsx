@@ -23,6 +23,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount } from '@/lib/format';
@@ -179,7 +186,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <MerchantPageHeader
         eyebrow={isAr ? 'ما بعد البيع' : 'After-Sales'}
         title={isAr ? 'المرتجعات والاسترداد' : 'Customer Returns & Refunds'}
@@ -195,22 +202,29 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
         }
         actions={
           <>
-            <select
-              aria-label={isAr ? 'تصفية حسب حالة الإرجاع' : 'Filter by return status'}
+            <Select
+              dir={isAr ? 'rtl' : 'ltr'}
               value={String(statusFilter)}
-              onChange={e =>
-                setStatusFilter(e.target.value === 'all' ? 'all' : (Number(e.target.value) as ReturnRequestStatus))
+              onValueChange={val =>
+                setStatusFilter(val === 'all' ? 'all' : (Number(val) as ReturnRequestStatus))
               }
-              className="h-9 rounded-[var(--radius-control)] border border-input bg-card px-2.5 text-xs"
             >
-              <option value="all">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
-              <option value={ReturnRequestStatus.Requested}>{statusLabel(ReturnRequestStatus.Requested)}</option>
-              <option value={ReturnRequestStatus.Approved}>{statusLabel(ReturnRequestStatus.Approved)}</option>
-              <option value={ReturnRequestStatus.Rejected}>{statusLabel(ReturnRequestStatus.Rejected)}</option>
-              <option value={ReturnRequestStatus.Received}>{statusLabel(ReturnRequestStatus.Received)}</option>
-              <option value={ReturnRequestStatus.Inspected}>{statusLabel(ReturnRequestStatus.Inspected)}</option>
-              <option value={ReturnRequestStatus.Completed}>{statusLabel(ReturnRequestStatus.Completed)}</option>
-            </select>
+              <SelectTrigger
+                aria-label={isAr ? 'تصفية حسب حالة الإرجاع' : 'Filter by return status'}
+                className="h-9 min-w-[148px] text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{isAr ? 'جميع الحالات' : 'All Statuses'}</SelectItem>
+                <SelectItem value={String(ReturnRequestStatus.Requested)}>{statusLabel(ReturnRequestStatus.Requested)}</SelectItem>
+                <SelectItem value={String(ReturnRequestStatus.Approved)}>{statusLabel(ReturnRequestStatus.Approved)}</SelectItem>
+                <SelectItem value={String(ReturnRequestStatus.Rejected)}>{statusLabel(ReturnRequestStatus.Rejected)}</SelectItem>
+                <SelectItem value={String(ReturnRequestStatus.Received)}>{statusLabel(ReturnRequestStatus.Received)}</SelectItem>
+                <SelectItem value={String(ReturnRequestStatus.Inspected)}>{statusLabel(ReturnRequestStatus.Inspected)}</SelectItem>
+                <SelectItem value={String(ReturnRequestStatus.Completed)}>{statusLabel(ReturnRequestStatus.Completed)}</SelectItem>
+              </SelectContent>
+            </Select>
             <Button type="button" size="sm" variant="outline" onClick={() => void loadReturns()} disabled={loading}>
               <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -401,7 +415,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
             <DialogTitle>{isAr ? 'فحص عناصر المرتجع' : 'Inspect Return Items'}</DialogTitle>
             <DialogDescription>{inspectTarget?.returnNumber}</DialogDescription>
           </DialogHeader>
-          <form onSubmit={e => void handleInspectSubmit(e)} className="space-y-3">
+          <form onSubmit={e => void handleInspectSubmit(e)} className="flex flex-col gap-3">
             {inspectTarget?.items.map(item => {
               const currentDisposition = dispositions[item.id] ?? ReturnItemDisposition.Restockable;
               const needsTargetSelect =
@@ -410,7 +424,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
               const availableTargets = item.availableRestockTargets ?? [];
 
               return (
-                <div key={item.id} className="space-y-2 rounded-lg border border-border/60 p-2.5 text-xs">
+                <div key={item.id} className="flex flex-col gap-2 rounded-lg border border-border/60 p-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">
                       {item.productName} × {item.quantity}
@@ -443,7 +457,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                   </div>
 
                   {needsTargetSelect && (
-                    <div className="space-y-1">
+                    <div className="flex flex-col gap-1">
                       <Label htmlFor={`ret-target-${item.id}`} className="text-[11px] text-muted-foreground">
                         {isAr ? 'وجهة إعادة التخزين (المتغير المستهدف)' : 'Restock Target Variant'}
                       </Label>
@@ -505,8 +519,8 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                 : ''}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={e => void handleRefundSubmit(e)} className="space-y-3">
-            <div className="space-y-1">
+          <form onSubmit={e => void handleRefundSubmit(e)} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
               <Label htmlFor="ret-refund-ref">{isAr ? 'مرجع الإيصال / التحويل' : 'Refund Reference / Receipt'}</Label>
               <Input
                 id="ret-refund-ref"
