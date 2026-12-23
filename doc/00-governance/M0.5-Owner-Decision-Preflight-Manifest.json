@@ -1,0 +1,49 @@
+﻿{
+    "phase":  "M0.5-Owner-Decision-Preparation-and-Backup-Hash-Preflight",
+    "capturedUtc":  "2026-12-23T16:51:01.2807014Z",
+    "baselineCommit":  "c968f1f12190b64633f13e0e20ca46f441c238f9",
+    "localNonProductionStatus":  "DECISIONS_PENDING",
+    "productionReadinessStatus":  "BLOCKED",
+    "overallM05Status":  "PARTIAL",
+    "restoreDrillStatus":  "NOT_STARTED",
+    "backupBOsSha256Status":  "NOT_ACCESSIBLE",
+    "decisionsApproved":  false,
+    "operationalChangesExecuted":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Decision-Analysis.md",
+                          "sizeBytes":  1355,
+                          "sha256":  "9f8c55a2fc831df10eab7ce7ddffa85425e57804b207d5fa909abe848a55fc3d"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Recovery-Model-Owner-Recommendation.md",
+                          "sizeBytes":  1263,
+                          "sha256":  "85cfd0d0ed05423b99db4d4a3bcd83beb984afc25c948b5322b4af1658851390"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-DataProtection-Owner-Decision.md",
+                          "sizeBytes":  1492,
+                          "sha256":  "f0c96e252f71501f0d24935f9f9ceff4bf80204cf29a69d657d51f3f737fba64"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Local-Risk-Acceptance-Decision.md",
+                          "sizeBytes":  1052,
+                          "sha256":  "586acc7f7473a6531e3ed0915ac4884fef4532d589ba1aed36c5706dac00e829"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-RPO-RTO-Decision-Proposal.md",
+                          "sizeBytes":  929,
+                          "sha256":  "348a9bee6c48216ea4ac5af70dadfa9ee1d95d605218b8b5417b9cc5d09cd6a6"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Restore-Drill-Authorization-Preflight.md",
+                          "sizeBytes":  1041,
+                          "sha256":  "bf4b78b375e8c3cd3fd39e6a7a7f31e476b787309a341c7bd92c447b01001e0c"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Backup-B-SHA256-Preflight.json",
+                          "sizeBytes":  414,
+                          "sha256":  "fe5ceaeff2321772c88446c2ef6d541bb349d0369c68be79a68e164fe6ce38c1"
+                      }
+                  ]
+}

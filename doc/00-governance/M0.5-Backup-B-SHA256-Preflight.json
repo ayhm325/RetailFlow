@@ -1,0 +1,10 @@
+﻿{
+    "capturedUtc":  "2026-12-23T16:50:35.5566929Z",
+    "windowsIdentity":  "AYHM\\ayhm3",
+    "exactPath":  "C:\\Program Files\\Microsoft SQL Server\\MSSQL17.MSSQLSERVER\\MSSQL\\Backup\\RetailFlowProduct_pre_phase1_20261220_174540.bak",
+    "accessResult":  "NOT_ACCESSIBLE",
+    "fileSizeBytes":  null,
+    "sha256":  null,
+    "errorMessage":  "Access is denied",
+    "status":  "NOT_VERIFIED"
+}
