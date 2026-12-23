@@ -18,9 +18,9 @@
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
-| **M0.4 Physical Database Audit** | **PHASE A `PARTIAL/FAILED` — FIX READY FOR RERUN** | First live run (`20261223T145758Z`) passed `TARGET_GUARD=PASS` (`Q00`–`Q06` artifacts preserved) then failed on `Q07` (`FillFactor` keyword) + `.Count` unwrap error; fixed in script `188972C2...884338` (`16/16` isolated tests PASS); see [M0.4-Phase-A-Runtime-Failure-Incident-Note.md](./doc/00-governance/M0.4-Phase-A-Runtime-Failure-Incident-Note.md) |
+| **M0.4 Physical Database Audit** | **PHASE A `COMPLETED`** | Run `20261223T150903Z` (`16/16 PASS`, `17/17` SHA-256 verified, `resourceDisposalVerified=True`, `49/49` migrations `MATCH`, `0` disabled/untrusted FKs/constraints, `199/200` table verbs `0`, only `__EFMigrationsHistory SELECT=1`); `Manifest SHA-256: A462C868...4CB176`; see [M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md](./doc/00-governance/M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md) |
 | **M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | `M0-OP1`, `M0-OP3` (RPO/RTO), `M0-OP4` (`ADR-018` / Target ERD) |
 
 ## Immediate Next Authorized Task
 
-Owner review and rerun of corrected [Invoke-M04PhaseAAudit.ps1](file:///C:/Users/Public/RetailFlow-M04-PhaseA/Invoke-M04PhaseAAudit.ps1) (`SHA-256: 188972C2030242F41B68EEA6D0D8041BE2DE784BC95599076DFBE5D6D8884338`) via `runas /user:AYHM\RetailFlow_M04_Audit`. **Do not execute M0.5, push, merge, or start M1 without explicit approval.**
+Owner independent review of [M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md](./doc/00-governance/M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md) and decision on whether to authorize M0.4 Phase B / optional DMV scopes or proceed to M0.5 planning. **Do not execute M0.5, push, merge, or start M1 without explicit approval.**
