@@ -1,0 +1,34 @@
+﻿{
+    "phase":  "M0.5-Owner-Evidence-Intake-Validation",
+    "outcome":  "NO_OWNER_EVIDENCE_RECEIVED",
+    "intakePath":  "doc/00-governance/owner-evidence/incoming/",
+    "intakeExists":  false,
+    "intakeFileCount":  0,
+    "capturedUtc":  "2026-12-23T16:29:07.9985474Z",
+    "baselineCommit":  "8d10cd5b749bd8bb95a72c2e0c9e97fe652308fe",
+    "gatesClosed":  0,
+    "gatesOpen":  7,
+    "restoreDrillExecuted":  false,
+    "artifacts":  [
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Evidence-Validation-Report.md",
+                          "sizeBytes":  2175,
+                          "sha256":  "7fc29bba136388b751c4531639a2daf7994d1208de2b7e313cba2a5345717882"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Evidence-Register.csv",
+                          "sizeBytes":  2251,
+                          "sha256":  "709fa853562458428dc7e6ab222cf6ecbd8e93420f2d0e2a4efc8521304597fd"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Dependency-Gate-Assessment.md",
+                          "sizeBytes":  802,
+                          "sha256":  "36b5882ef144ad5e13913851ec7d183a0d516d14c8d2e506f191d69d18f5c6ce"
+                      },
+                      {
+                          "relativePath":  "doc/00-governance/M0.5-Owner-Decision-Acceptance-Record.md",
+                          "sizeBytes":  825,
+                          "sha256":  "de943cc8951b01db9530f66d7fd9ae18e4ae178290b04d0072b24e71f2d1393a"
+                      }
+                  ]
+}
