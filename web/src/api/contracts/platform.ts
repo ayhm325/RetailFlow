@@ -126,3 +126,31 @@ export interface AcceptMerchantInvitationCommand {
   displayName: string;
   password: string;
 }
+
+export interface PlatformAuditLogDto {
+  id: string;
+  actorUserId: string | null;
+  actorEmail: string | null;
+  action: string;
+  targetStoreId: string | null;
+  targetStoreSlug: string | null;
+  summary: string;
+  metadataJson: string | null;
+  createdAtUtc: string;
+}
+
+export interface PlatformAuditLogQuery {
+  action?: string;
+  targetStoreId?: string;
+  fromUtc?: string;
+  toUtc?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PagedPlatformAuditLogsDto {
+  items: PlatformAuditLogDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}

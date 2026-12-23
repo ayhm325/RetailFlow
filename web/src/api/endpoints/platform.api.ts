@@ -4,7 +4,9 @@ import type {
   ConfirmEmailCommand,
   CreateMerchantInvitationCommand,
   CreateStoreCommand,
+  PagedPlatformAuditLogsDto,
   PagedPlatformStoresDto,
+  PlatformAuditLogQuery,
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
   PlatformOverviewDto,
@@ -137,4 +139,18 @@ export const platformApi = {
 
   deactivateUser: (userId: string) =>
     apiRequest<void>(`/api/platform/users/${enc(userId)}/deactivate`, { method: 'POST' }),
+
+  listAuditLogs: (params: PlatformAuditLogQuery = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (params.action?.trim()) query.set('action', params.action.trim());
+    if (params.targetStoreId?.trim()) query.set('targetStoreId', params.targetStoreId.trim());
+    if (params.fromUtc?.trim()) query.set('fromUtc', params.fromUtc.trim());
+    if (params.toUtc?.trim()) query.set('toUtc', params.toUtc.trim());
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    const qs = query.toString();
+    return apiRequest<PagedPlatformAuditLogsDto>(`/api/platform/audit-logs${qs ? `?${qs}` : ''}`, {
+      signal,
+    });
+  },
 };

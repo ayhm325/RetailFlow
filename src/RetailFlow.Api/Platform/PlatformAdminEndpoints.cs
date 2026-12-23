@@ -26,6 +26,28 @@ public static class PlatformAdminEndpoints
             return TypedResults.Ok(overview);
         });
 
+        platformRoot.MapGet("/audit-logs", async Task<IResult> (
+            string? action,
+            Guid? targetStoreId,
+            DateTimeOffset? fromUtc,
+            DateTimeOffset? toUtc,
+            int? page,
+            int? pageSize,
+            IPlatformAuditLogService auditLogService,
+            CancellationToken ct) =>
+        {
+            var result = await auditLogService.ListAsync(
+                new PlatformAuditLogQuery(
+                    Action: action,
+                    TargetStoreId: targetStoreId,
+                    FromUtc: fromUtc,
+                    ToUtc: toUtc,
+                    Page: page ?? 1,
+                    PageSize: pageSize ?? 20),
+                ct);
+            return TypedResults.Ok(result);
+        });
+
         var group = app.MapGroup("/api/platform/stores")
             .WithTags("PlatformAdmin")
             .RequireAuthorization("PlatformAdmin")
@@ -81,20 +103,32 @@ public static class PlatformAdminEndpoints
 
         group.MapPost("", async Task<IResult> (
             CreateStoreCommand command,
+            ClaimsPrincipal user,
             IPlatformStoreService platformService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
             var store = await platformService.CreateStoreAsync(command, ct);
             loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                 .LogInformation("Audit: StoreCreated StoreId={StoreId}", store.Id);
+            await RecordAuditAsync(
+                auditLogService,
+                user,
+                "StoreCreated",
+                $"Created store '{store.Slug}'.",
+                store.Id,
+                store.Slug,
+                ct);
             return TypedResults.Created($"/api/stores/{store.Slug}", store);
         });
 
         group.MapPut("/{storeId:guid}", async Task<IResult> (
             Guid storeId,
             UpdatePlatformStoreCommand command,
+            ClaimsPrincipal user,
             IPlatformStoreService platformService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -109,12 +143,22 @@ public static class PlatformAdminEndpoints
                     "Audit: StoreUpdated StoreId={StoreId} StoreType={StoreType}",
                     storeId,
                     updated.StoreType);
+            await RecordAuditAsync(
+                auditLogService,
+                user,
+                "StoreUpdated",
+                $"Updated store '{updated.Slug}' type to {updated.StoreType}.",
+                storeId,
+                updated.Slug,
+                ct);
             return TypedResults.Ok(updated);
         });
 
         group.MapPost("/{storeId:guid}/approve", async Task<IResult> (
             Guid storeId,
+            ClaimsPrincipal user,
             IPlatformStoreService platformService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -123,6 +167,14 @@ public static class PlatformAdminEndpoints
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                     .LogInformation("Audit: StoreApproved StoreId={StoreId}", storeId);
+                await RecordAuditAsync(
+                    auditLogService,
+                    user,
+                    "StoreApproved",
+                    $"Approved store {storeId}.",
+                    storeId,
+                    null,
+                    ct);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -130,7 +182,9 @@ public static class PlatformAdminEndpoints
 
         group.MapPost("/{storeId:guid}/reject", async Task<IResult> (
             Guid storeId,
+            ClaimsPrincipal user,
             IPlatformStoreService platformService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -139,6 +193,14 @@ public static class PlatformAdminEndpoints
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                     .LogInformation("Audit: StoreRejected StoreId={StoreId}", storeId);
+                await RecordAuditAsync(
+                    auditLogService,
+                    user,
+                    "StoreRejected",
+                    $"Rejected store {storeId}.",
+                    storeId,
+                    null,
+                    ct);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -146,7 +208,9 @@ public static class PlatformAdminEndpoints
 
         group.MapPost("/{storeId:guid}/suspend", async Task<IResult> (
             Guid storeId,
+            ClaimsPrincipal user,
             IPlatformStoreService platformService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -155,6 +219,14 @@ public static class PlatformAdminEndpoints
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                     .LogInformation("Audit: StoreSuspended StoreId={StoreId}", storeId);
+                await RecordAuditAsync(
+                    auditLogService,
+                    user,
+                    "StoreSuspended",
+                    $"Suspended store {storeId}.",
+                    storeId,
+                    null,
+                    ct);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -165,6 +237,7 @@ public static class PlatformAdminEndpoints
             CreateMerchantInvitationCommand command,
             ClaimsPrincipal user,
             IPlatformStoreService platformService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -190,6 +263,14 @@ public static class PlatformAdminEndpoints
                     storeId,
                     invitation.Id,
                     actorUserId);
+            await RecordAuditAsync(
+                auditLogService,
+                user,
+                "MerchantInvitationCreated",
+                $"Created merchant invitation {invitation.Id} for store {storeId}.",
+                storeId,
+                null,
+                ct);
 
             return TypedResults.Created($"/api/platform/stores/{storeId}/invitations/{invitation.Id}", invitation);
         });
@@ -197,7 +278,9 @@ public static class PlatformAdminEndpoints
         group.MapPost("/{storeId:guid}/invitations/{invitationId:guid}/resend", async Task<IResult> (
             Guid storeId,
             Guid invitationId,
+            ClaimsPrincipal user,
             IPlatformStoreService platformService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -212,6 +295,14 @@ public static class PlatformAdminEndpoints
                     "Audit: MerchantInvitationResent StoreId={StoreId} InvitationId={InvitationId}",
                     storeId,
                     invitationId);
+            await RecordAuditAsync(
+                auditLogService,
+                user,
+                "MerchantInvitationResent",
+                $"Resent merchant invitation {invitationId} for store {storeId}.",
+                storeId,
+                null,
+                ct);
 
             return TypedResults.Ok(invitation);
         });
@@ -219,7 +310,9 @@ public static class PlatformAdminEndpoints
         group.MapPost("/{storeId:guid}/invitations/{invitationId:guid}/revoke", async Task<IResult> (
             Guid storeId,
             Guid invitationId,
+            ClaimsPrincipal user,
             IPlatformStoreService platformService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -231,6 +324,14 @@ public static class PlatformAdminEndpoints
                         "Audit: MerchantInvitationRevoked StoreId={StoreId} InvitationId={InvitationId}",
                         storeId,
                         invitationId);
+                await RecordAuditAsync(
+                    auditLogService,
+                    user,
+                    "MerchantInvitationRevoked",
+                    $"Revoked merchant invitation {invitationId} for store {storeId}.",
+                    storeId,
+                    null,
+                    ct);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -240,7 +341,9 @@ public static class PlatformAdminEndpoints
         group.MapPost("/{storeId:guid}/merchant-owner", async Task<IResult> (
             Guid storeId,
             CreateMerchantUserCommand command,
+            ClaimsPrincipal actor,
             IAuthService authService,
+            IPlatformAuditLogService auditLogService,
             IHostEnvironment environment,
             IConfiguration configuration,
             ILoggerFactory loggerFactory,
@@ -256,13 +359,21 @@ public static class PlatformAdminEndpoints
                     statusCode: StatusCodes.Status410Gone);
             }
 
-            var user = await authService.CreateMerchantOwnerAsync(storeId, command, ct);
+            var createdUser = await authService.CreateMerchantOwnerAsync(storeId, command, ct);
             loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                 .LogWarning(
                     "Audit: LegacyMerchantOwnerCreated StoreId={StoreId} UserId={UserId}",
                     storeId,
-                    user.UserId);
-            return TypedResults.Created($"/api/platform/stores/{storeId}/merchant-owner", user);
+                    createdUser.UserId);
+            await RecordAuditAsync(
+                auditLogService,
+                actor,
+                "LegacyMerchantOwnerCreated",
+                $"Created legacy merchant owner {createdUser.UserId} for store {storeId}.",
+                storeId,
+                null,
+                ct);
+            return TypedResults.Created($"/api/platform/stores/{storeId}/merchant-owner", createdUser);
         });
 
         var usersGroup = app.MapGroup("/api/platform/users")
@@ -272,7 +383,9 @@ public static class PlatformAdminEndpoints
 
         usersGroup.MapPost("/{userId:guid}/deactivate", async Task<IResult> (
             Guid userId,
+            ClaimsPrincipal actor,
             IAuthService authService,
+            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
@@ -281,11 +394,45 @@ public static class PlatformAdminEndpoints
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                     .LogInformation("Audit: UserDeactivated TargetUserId={TargetUserId}", userId);
+                await RecordAuditAsync(
+                    auditLogService,
+                    actor,
+                    "UserDeactivated",
+                    $"Deactivated user account {userId}.",
+                    null,
+                    null,
+                    ct);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
         return app;
+    }
+
+    private static Task RecordAuditAsync(
+        IPlatformAuditLogService auditLogService,
+        ClaimsPrincipal actor,
+        string action,
+        string summary,
+        Guid? targetStoreId,
+        string? targetStoreSlug,
+        CancellationToken cancellationToken)
+    {
+        var actorIdClaim = actor.FindFirstValue(ClaimTypes.NameIdentifier);
+        Guid? actorUserId = Guid.TryParse(actorIdClaim, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : null;
+        var actorEmail = actor.FindFirstValue(ClaimTypes.Email);
+
+        return auditLogService.RecordAsync(
+            new RecordPlatformAuditLogCommand(
+                Action: action,
+                Summary: summary,
+                ActorUserId: actorUserId,
+                ActorEmail: actorEmail,
+                TargetStoreId: targetStoreId,
+                TargetStoreSlug: targetStoreSlug),
+            cancellationToken);
     }
 }

@@ -196,6 +196,7 @@ public static class DependencyInjection
         services.AddScoped<IStockCountService, StockCountService>();
         services.AddScoped<IMerchantCatalogService, MerchantCatalogService>();
         services.AddScoped<IPlatformStoreService, PlatformStoreService>();
+        services.AddScoped<IPlatformAuditLogService, PlatformAuditLogService>();
         services.AddScoped<ICartService, CartService>();
         services.AddScoped<ICustomerSavedProductService, CustomerSavedProductService>();
         services.AddScoped<ICheckoutService, CheckoutService>();

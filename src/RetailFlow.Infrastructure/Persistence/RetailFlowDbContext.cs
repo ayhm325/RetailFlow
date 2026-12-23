@@ -105,6 +105,8 @@ public sealed class RetailFlowDbContext
 
     public DbSet<MerchantInvitation> MerchantInvitations => Set<MerchantInvitation>();
 
+    public DbSet<PlatformAuditLog> PlatformAuditLogs => Set<PlatformAuditLog>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
