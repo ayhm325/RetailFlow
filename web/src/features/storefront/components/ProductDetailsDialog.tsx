@@ -201,7 +201,7 @@ export function ProductDetailsDialog({
                 <div className="min-h-0 space-y-3.5 md:flex-1 md:overflow-y-auto md:pe-1">
                   <DialogHeader className="space-y-1.5 text-start">
                     <div className="flex items-center justify-between gap-3 pe-8">
-                      <span className="text-[11px] font-semibold tracking-wider text-accent uppercase">
+                      <span className="text-[11px] font-semibold tracking-wider text-primary uppercase">
                         {detail.categoryName}
                       </span>
                       {onToggleSaved && (
