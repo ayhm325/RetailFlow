@@ -1,31 +1,35 @@
-import { useSyncExternalStore } from 'react';
-
-const COMPACT_MEDIA_QUERY = '(max-width: 767px)';
-
-function subscribe(callback: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return () => {};
-  }
-  const mql = window.matchMedia(COMPACT_MEDIA_QUERY);
-  mql.addEventListener('change', callback);
-  return () => mql.removeEventListener('change', callback);
-}
-
-function getSnapshot(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia(COMPACT_MEDIA_QUERY).matches;
-}
+import { useCallback, useSyncExternalStore } from 'react';
 
 function getServerSnapshot(): boolean {
   return false;
 }
 
 /**
- * Subscribes to `(max-width: 767px)` via `useSyncExternalStore` so mobile-only
- * layouts mount only on compact viewports without duplicate controls in the DOM.
+ * Subscribes to `(max-width: ${maxWidthPx}px)` via `useSyncExternalStore` so
+ * mobile/tablet-only layouts mount only on compact viewports without duplicate
+ * controls in the DOM. Defaults to `767px` (below Tailwind `md`).
  */
-export function useCompactViewport(): boolean {
+export function useCompactViewport(maxWidthPx = 767): boolean {
+  const query = `(max-width: ${maxWidthPx}px)`;
+
+  const subscribe = useCallback(
+    (callback: () => void): (() => void) => {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+        return () => {};
+      }
+      const mql = window.matchMedia(query);
+      mql.addEventListener('change', callback);
+      return () => mql.removeEventListener('change', callback);
+    },
+    [query]
+  );
+
+  const getSnapshot = useCallback((): boolean => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia(query).matches;
+  }, [query]);
+
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

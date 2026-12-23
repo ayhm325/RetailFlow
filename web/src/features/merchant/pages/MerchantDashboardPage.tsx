@@ -495,7 +495,7 @@ export function MerchantDashboardPage({
       />
 
       <main className="rf-merchant-main relative z-10 min-w-0 flex-1 space-y-5">
-        <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card/90 px-4 py-2.5">
+        <div className="relative z-20 flex flex-nowrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-border bg-card/90 px-3 py-2.5 sm:gap-3 sm:px-4">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[var(--radius-card)]">
           {visualEffectsReady ? (
             <OptionalVisualEffectBoundary>
@@ -527,7 +527,7 @@ export function MerchantDashboardPage({
         </div>
         <nav
           aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
-          className="relative z-10 flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+          className="relative z-10 flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs text-muted-foreground sm:gap-1.5"
         >
           <a
             href={`/s/${encodeURIComponent(slug)}`}
@@ -555,9 +555,9 @@ export function MerchantDashboardPage({
             {activeNavItem ? activeNavItem.label : (isAr ? 'قسم غير موجود' : 'Section Not Found')}
           </span>
         </nav>
-        <div className="relative z-10 flex items-center gap-2.5">
+        <div className="relative z-10 flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {store?.currencyCode && (
-            <span className="hidden rounded-md border border-border bg-[var(--merchant-surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-muted-foreground sm:inline-flex">
+            <span className="inline-flex shrink-0 rounded-md border border-border bg-[var(--merchant-surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
               {store.currencyCode}
             </span>
           )}

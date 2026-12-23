@@ -412,7 +412,7 @@ export function MerchantOverviewSection({
 
       {/* 6. Recent Orders & Top Performing Products */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-7" data-testid="recent-orders-card">
+        <Card className="lg:col-span-12" data-testid="recent-orders-card">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-lg">
               <ShoppingCart className="size-4 text-primary" aria-hidden="true" />
@@ -515,7 +515,7 @@ export function MerchantOverviewSection({
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-5" data-testid="top-products-card">
+        <Card className="lg:col-span-12" data-testid="top-products-card">
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-lg">

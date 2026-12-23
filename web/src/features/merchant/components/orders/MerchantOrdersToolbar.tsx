@@ -161,7 +161,7 @@ export function MerchantOrdersToolbar({
           role="region"
           tabIndex={0}
           aria-label={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
-          className="w-full min-w-0 max-w-full overflow-x-auto pb-1"
+          className="w-full min-w-0 max-w-full overflow-x-auto pb-1.5 pe-4"
         >
           <PillNav
             items={quickTabs.map(t => ({ label: t.label, href: `#${t.id}` }))}

@@ -187,7 +187,9 @@ export function AppHeader({
             </span>
             <span className="flex min-w-0 flex-col text-start leading-tight">
               <span className="flex items-center gap-2">
-                <span className="rf-merchant-topbar__brand-name truncate text-sm font-bold tracking-tight">{store?.storeName ?? 'RetailFlow'}</span>
+                <span className="rf-merchant-topbar__brand-name truncate text-sm font-bold tracking-tight" dir="auto">
+                  <bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi>
+                </span>
                 <span className="rf-merchant-topbar__role hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide sm:inline-flex">
                   <span className="size-1.5 animate-pulse rounded-full bg-[#49CC98]" aria-hidden="true" />
                   {isAr ? 'مساحة التاجر' : 'Merchant'}

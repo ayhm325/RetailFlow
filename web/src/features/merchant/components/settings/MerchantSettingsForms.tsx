@@ -121,7 +121,7 @@ export function MerchantSettingsForms({
               {isAr ? 'تظهر صورة الشعار في المتجر العام بعد الحفظ.' : 'The logo is displayed on the public storefront after saving.'}
             </p>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="settingsBrandName">{isAr ? 'اسم المتجر' : 'Store Name'}</Label>
                 <Input
