@@ -21,7 +21,7 @@ export function MerchantInventoryMovementsSection({
   slug: string;
   onNavigate: (to: string) => void;
 }) {
-  const isCompactViewport = useCompactViewport();
+  const isCompactViewport = useCompactViewport(1023);
   const data = useMerchantInventoryMovementsData(slug);
 
   return (

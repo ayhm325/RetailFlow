@@ -26,34 +26,34 @@ export function MerchantProductActions({
   onArchive,
 }: MerchantProductActionsProps) {
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      <Button size="sm" variant="outline" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onEdit(product)}>
-        <Edit3 className="size-3.5" aria-hidden="true" />
+    <div className="grid grid-cols-2 gap-1.5 sm:min-w-[232px]">
+      <Button size="sm" variant="outline" className="min-h-8 w-full justify-center px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onEdit(product)}>
+        <Edit3 className="size-3.5 shrink-0" aria-hidden="true" />
         <span>{isAr ? 'تعديل' : 'Edit'}</span>
       </Button>
       {!product.hasVariants && (
-        <Button size="sm" variant="secondary" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onUpdateInventory(product)}>
-          <Boxes className="size-3.5" aria-hidden="true" />
+        <Button size="sm" variant="secondary" className="min-h-8 w-full justify-center px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onUpdateInventory(product)}>
+          <Boxes className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{isAr ? 'تحديث المخزون' : 'Inventory'}</span>
         </Button>
       )}
       {onManageVariants && (
-        <Button size="sm" variant="secondary" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onManageVariants(product)}>
-          <Layers className="size-3.5" aria-hidden="true" />
+        <Button size="sm" variant="secondary" className="min-h-8 w-full justify-center px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onManageVariants(product)}>
+          <Layers className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{isAr ? 'المتغيرات' : 'Variants'}</span>
         </Button>
       )}
-      <Button size="sm" variant="outline" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onManageMedia(product)}>
-        <ImagePlus className="size-3.5" aria-hidden="true" />
+      <Button size="sm" variant="outline" className="min-h-8 w-full justify-center px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onManageMedia(product)}>
+        <ImagePlus className="size-3.5 shrink-0" aria-hidden="true" />
         <span>{isAr ? 'الصور' : 'Media'}</span>
       </Button>
       {product.status === ProductStatus.Draft && (
-        <Button size="sm" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onTransitionStatus(product, 'publish')}>
+        <Button size="sm" className="min-h-8 w-full justify-center px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onTransitionStatus(product, 'publish')}>
           {isAr ? 'نشر' : 'Publish'}
         </Button>
       )}
       {(product.status === ProductStatus.Published || product.status === ProductStatus.Archived) && (
-        <Button size="sm" variant="outline" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onTransitionStatus(product, 'draft')}>
+        <Button size="sm" variant="outline" className="min-h-8 w-full justify-center px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onTransitionStatus(product, 'draft')}>
           {isAr ? 'تحويل لمسودة' : 'Move to Draft'}
         </Button>
       )}
@@ -62,7 +62,7 @@ export function MerchantProductActions({
           size="sm"
           variant="ghost"
           specularProps={{ webgl: false }}
-          className="min-h-8 px-2.5 text-xs text-[var(--merchant-danger)] hover:bg-[var(--merchant-danger-soft)] hover:text-[var(--merchant-danger)]"
+          className="min-h-8 w-full justify-center px-2.5 text-xs text-[var(--merchant-danger)] hover:bg-[var(--merchant-danger-soft)] hover:text-[var(--merchant-danger)]"
           disabled={isBusy}
           onClick={() => onArchive(product)}
         >
