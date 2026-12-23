@@ -185,7 +185,7 @@ export function StoreProductCard({
           <h2 className="rf-product-card__name line-clamp-2">
             {productHref && onOpenPage ? (
               <a href={productHref} onClick={openProductLink} className="text-start transition-colors hover:text-primary">
-                {item.name}
+                <bdi dir="auto">{item.name}</bdi>
               </a>
             ) : (
               <button
@@ -193,7 +193,7 @@ export function StoreProductCard({
                 onClick={() => (onOpenPage ? onOpenPage(item.id) : onOpenDetails(item.id))}
                 className="cursor-pointer text-start transition-colors hover:text-primary"
               >
-                {item.name}
+                <bdi dir="auto">{item.name}</bdi>
               </button>
             )}
           </h2>

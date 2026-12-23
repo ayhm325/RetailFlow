@@ -58,7 +58,7 @@ export function StoreIntroduction({ store, isAr, onBrowseCatalog }: StoreIntrodu
       <section className="rf-nexa-hero" aria-label={isAr ? 'واجهة المتجر' : 'Storefront hero'}>
         <img key={slide.image} className="rf-nexa-hero__background" src={slide.image} alt="" fetchPriority="high" decoding="async" />
         <div className="rf-nexa-hero__inner">
-          <div className="rf-nexa-hero__copy" key={activeSlide}>
+          <div className="rf-nexa-hero__copy" key={activeSlide} dir={isAr ? 'rtl' : 'ltr'}>
             <span className="rf-nexa-hero__eyebrow">{isAr ? slide.eyebrow.ar : slide.eyebrow.en}</span>
             <h1
               className="rf-nexa-hero__title"
@@ -104,7 +104,7 @@ export function StoreIntroduction({ store, isAr, onBrowseCatalog }: StoreIntrodu
     <section aria-label={isAr ? 'مقدمة المتجر' : 'Store introduction'} className="rf-store-hero">
       <div className="h-1 w-full bg-primary" aria-hidden="true" />
       <div className="rf-store-hero__inner">
-        <div className="rf-store-hero__copy">
+        <div className="rf-store-hero__copy" dir={isAr ? 'rtl' : 'ltr'}>
           <span className="rf-store-hero__eyebrow">{isAr ? 'تسوّق من المتجر' : 'SHOP THIS STORE'}</span>
           <h1 className="rf-store-hero__title"><bdi dir="auto">{store.storeName}</bdi></h1>
           <p className="rf-store-hero__description">{isAr ? 'اكتشف المنتجات واختر ما يناسبك.' : 'Discover products and find what works for you.'}</p>
