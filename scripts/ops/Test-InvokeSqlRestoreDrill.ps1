@@ -549,7 +549,7 @@ $goodDbccEv = [pscustomobject]@{
     details = [pscustomobject]@{
         runId = $runIdC; targetServerIdentity = "sql-iso-01"; sessionLanguage = "us_english"
         sqlCommandAttempted = $true; sqlCommandCompleted = $true; sqlExceptionOccurred = $false
-        sqlInfoMessages = @([pscustomobject]@{ Sequence = 1; Number = 2501; Class = 0; State = 1; Message = "CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Int_Full'." })
+        sqlInfoMessages = @([pscustomobject]@{ Sequence = 1; Number = 2501; Class = 0; State = 1; Procedure = ""; LineNumber = 1; Message = "CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Int_Full'." })
         dbccSummaryPresent = $true; dbccSummaryParsed = $true; dbccDatabaseName = "RF_Int_Full"
         dbccAllocationErrors = 0; dbccConsistencyErrors = 0; dbccSucceeded = $true
         dbccStartUtc = $t1Iso; dbccCompleteUtc = $t2Iso
@@ -598,6 +598,136 @@ try {
     Assert-True ($spRes.Ok -and $spRes.ExitCode -eq 0 -and ((Get-Content -LiteralPath $spOut -Raw).Trim() -eq "SPACE_OK")) "Invoke-DrillChildProcess handles paths with spaces and captures stdout/exit (F-19)"
 } finally {
     Remove-Item -LiteralPath $spDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# 14. Final Acceptance Defect Closure — Producer/Consumer Outcome, InfoMessage Reparse, Orchestration Ordering & Process Result Contract
+# --- Defect 1: Real Save-Evidence producer -> disk JSON -> Parent Test-DbccChildEvidenceContract ---
+Assert-True ((Resolve-DrillPhaseOutcome -ExitCode 0 -RestoreOnly) -ceq "RESTORE_READY") "Canonical RestoreOnly outcome is RESTORE_READY (Def 1)"
+Assert-True ((Resolve-DrillPhaseOutcome -ExitCode 0 -DbccOnly) -ceq "DBCC_CHECK_PASS") "Canonical DbccOnly outcome is DBCC_CHECK_PASS (Def 1)"
+Assert-True ((Resolve-DrillPhaseOutcome -ExitCode 1 -DbccOnly) -ceq "FAILED") "Canonical non-zero DbccOnly outcome is FAILED (Def 1)"
+
+$prodDir = Join-Path ([System.IO.Path]::GetTempPath()) ("rf-prod-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $prodDir -Force | Out-Null
+try {
+    $saveEvAst = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq "Save-Evidence" }, $false)[0]
+    $prodEvPath = Join-Path $prodDir "child-dbcc-emitted.json"
+    $prodScript = {
+        param($SaveAstText, $OutPath, $RunIdVal, $IdObj, $T1, $T2)
+        Invoke-Expression $SaveAstText
+        $EvidenceOutputPath = $OutPath
+        $OfflinePreflightOnly = $false; $RestoreOnly = $false; $DbccOnly = $true
+        $TargetEnvironment = "DisposableIntegration"; $RequestedPurpose = "M0.3-Disposable-Integration"
+        $ExpectedBaselineSha = ("b" * 40); $DestinationDatabase = "RF_Int_Full"
+        $script:StartUtc = [DateTimeOffset]::Parse($T1)
+        $script:LogEntries = New-Object System.Collections.Generic.List[object]
+        $details = [ordered]@{
+            runId = $RunIdVal; targetServerIdentity = "sql-iso-01"; sessionLanguage = "us_english"
+            sqlCommandAttempted = $true; sqlCommandCompleted = $true; sqlExceptionOccurred = $false
+            sqlExceptionDetails = @()
+            sqlInfoMessages = @(
+                [ordered]@{ Sequence = 1; Number = 0; Class = 0; State = 0; Procedure = ""; LineNumber = 1; Message = "DBCC results for 'RF_Int_Full'." },
+                [ordered]@{ Sequence = 2; Number = 2501; Class = 0; State = 1; Procedure = ""; LineNumber = 1; Message = "CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Int_Full'." }
+            )
+            dbccSummaryPresent = $true; dbccSummaryParsed = $true; dbccDatabaseName = "RF_Int_Full"
+            dbccAllocationErrors = 0; dbccConsistencyErrors = 0; dbccSucceeded = $true
+            dbccStartUtc = $T1; dbccCompleteUtc = $T2
+            preDbccIdentity = $IdObj; postDbccIdentity = $IdObj
+        }
+        return (Save-Evidence -ExitCode 0 -Summary "DBCC_CHECK_PASS test" -Details $details)
+    }
+    $savedOk = & $prodScript $saveEvAst.Extent.Text $prodEvPath $runIdC $goodIdC $t1Iso $t2Iso
+    $emittedObj = Get-Content -LiteralPath $prodEvPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert-True ($savedOk -eq $true -and $emittedObj.outcome -ceq "DBCC_CHECK_PASS") "Real Save-Evidence producer emits canonical DBCC_CHECK_PASS JSON to disk (Def 1)"
+    $p2c = Test-DbccChildEvidenceContract -EvidenceObject $emittedObj -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0
+    Assert-True ($p2c.Ok) "Real Parent Test-DbccChildEvidenceContract accepts JSON emitted by real Child Save-Evidence producer (Def 1)"
+    $emittedRestoreOut = $emittedObj | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $emittedRestoreOut.outcome = "RESTORE_READY"
+    Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $emittedRestoreOut -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Parent rejects RESTORE_READY outcome supplied as DBCC evidence (Def 1)"
+    Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $emittedObj -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 17).Ok) "Parent rejects non-zero OS exit even when Child JSON outcome is DBCC_CHECK_PASS (Def 1)"
+} finally {
+    Remove-Item -LiteralPath $prodDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# --- Defect 2: Raw SQL InfoMessage structural validation & Parent re-parsing ---
+$validInfo1 = [ordered]@{ Sequence = 1; Number = 0; Class = 0; State = 0; Procedure = ""; LineNumber = 1; Message = "DBCC results for 'RF_Int_Full'." }
+$validInfo2 = [ordered]@{ Sequence = 2; Number = 2501; Class = 0; State = 1; Procedure = ""; LineNumber = 1; Message = "CHECKDB found 0 allocation errors and 0 consistency errors in database 'RF_Int_Full'." }
+Assert-True ((Test-SqlInfoMessageRecords -Messages @($validInfo1, $validInfo2)).Ok) "Test-SqlInfoMessageRecords accepts ordered valid InfoMessage objects (Def 2)"
+Assert-True (-not (Test-SqlInfoMessageRecords -Messages @()).Ok) "Test-SqlInfoMessageRecords rejects empty array (Def 2)"
+Assert-True (-not (Test-SqlInfoMessageRecords -Messages @($null)).Ok) "Test-SqlInfoMessageRecords rejects null element (Def 2)"
+Assert-True (-not (Test-SqlInfoMessageRecords -Messages @("plain string")).Ok) "Test-SqlInfoMessageRecords rejects plain string instead of object (Def 2)"
+Assert-True (-not (Test-SqlInfoMessageRecords -Messages @([ordered]@{ Sequence = 1; Number = 0; Class = 0; State = 0; Procedure = ""; LineNumber = 1; Message = "   " })).Ok) "Test-SqlInfoMessageRecords rejects whitespace Message text (Def 2)"
+Assert-True (-not (Test-SqlInfoMessageRecords -Messages @($validInfo1, $validInfo1)).Ok) "Test-SqlInfoMessageRecords rejects duplicate Sequence values (Def 2)"
+
+$evDisagreeCnt = $goodDbccEv | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+$evDisagreeCnt.details.sqlInfoMessages = @([pscustomobject]@{ Sequence = 1; Number = 2501; Class = 0; State = 1; Procedure = ""; LineNumber = 1; Message = "CHECKDB found 1 allocation errors and 0 consistency errors in database 'RF_Int_Full'." })
+Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $evDisagreeCnt -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Parent rejects Child claiming 0/0 when raw InfoMessages report 1 allocation error (Def 2)"
+
+$evEmptyInfo = $goodDbccEv | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $evEmptyInfo.details.sqlInfoMessages = @()
+Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $evEmptyInfo -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Parent rejects Child claiming dbccSucceeded=true with empty sqlInfoMessages (Def 2)"
+
+$evStrFalse = $goodDbccEv | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $evStrFalse.details.sqlExceptionOccurred = "false"
+Assert-True (-not (Test-DbccChildEvidenceContract -EvidenceObject $evStrFalse -ExpectedDatabaseName "RF_Int_Full" -ExpectedTargetServerIdentity "sql-iso-01" -RegisteredRestoreIdentity $goodIdC -ExpectedRunId $runIdC -ObservedProcessExitCode 0).Ok) "Parent rejects string 'false' for sqlExceptionOccurred (Def 2)"
+
+# --- Defect 3: Real Invoke-M03RestoreAndReconcile orchestration ordering (ORCHESTRATION / MOCKED DEPENDENCIES) ---
+$trace = New-Object System.Collections.Generic.List[string]
+$orchPos = Invoke-M03RestoreAndReconcile `
+    -ScenarioId "E1_FULL_RESTORE" -DestDb "RF_Int_Full" -Role "FullRestore" -RunId $runIdC -TargetServerIdentity "sql-iso-01" -ExpectedResourceId "${runIdC}:FullRestore:RF_Int_Full" `
+    -InvokeRestoreChild { $trace.Add("RESTORE_START"); $trace.Add("RESTORE_EXIT"); return @{ ProcessExitCode = 0; OverallInvocationSucceeded = $true } } `
+    -ReadRestoreReadyEvidence { $trace.Add("RESTORE_READY_READ"); return $goodRev } `
+    -ReconcileOwnership { $trace.Add("OWNERSHIP_RECONCILE"); return @{ ok = $true } } `
+    -VerifyTargetData { $trace.Add("TARGET_DATA_VERIFY"); return $true } `
+    -CaptureRegisteredIdentity { $trace.Add("PARENT_ID_REGISTER"); return $goodIdC } `
+    -WriteIdentityHandoff { param($r) $trace.Add("HANDOFF_WRITE"); return "C:\fake\handoff.json" } `
+    -InvokeDbccChild { param($h) $trace.Add("DBCC_START"); $trace.Add("DBCC_EXIT"); return @{ ProcessExitCode = 0; OverallInvocationSucceeded = $true } } `
+    -ReadDbccEvidence { $trace.Add("DBCC_EV_READ"); return $goodDbccEv } `
+    -ComputeDbccEvidenceSha256 { $trace.Add("DBCC_SHA"); return ("a" * 64) } `
+    -VerifyPostDbccReadOnly { $trace.Add("POST_DBCC_READONLY"); return $true } `
+    -OnScenarioPass { param($cv, $sh) $trace.Add("SCENARIO_PASS") } `
+    -OnScenarioFail { param($c, $r) $trace.Add("SCENARIO_FAIL:$c") }
+$expectedOrder = "RESTORE_START,RESTORE_EXIT,RESTORE_READY_READ,OWNERSHIP_RECONCILE,TARGET_DATA_VERIFY,PARENT_ID_REGISTER,HANDOFF_WRITE,DBCC_START,DBCC_EXIT,DBCC_EV_READ,DBCC_SHA,POST_DBCC_READONLY,SCENARIO_PASS"
+Assert-True ($orchPos.Ok -and (($trace -join ',') -ceq $expectedOrder)) "Orchestration executes exact Ownership -> Data -> Registration -> Handoff -> DBCC -> Post-ReadOnly -> PASS order (Def 3)"
+
+foreach ($failStage in @("RESTORE", "RESTORE_READY", "OWNERSHIP", "TARGET_DATA", "REGISTER", "HANDOFF", "DBCC_EXIT", "DBCC_EV", "POST_DBCC")) {
+    $tNeg = New-Object System.Collections.Generic.List[string]
+    $negRes = Invoke-M03RestoreAndReconcile `
+        -ScenarioId "E1_FULL_RESTORE" -DestDb "RF_Int_Full" -Role "FullRestore" -RunId $runIdC -TargetServerIdentity "sql-iso-01" -ExpectedResourceId "${runIdC}:FullRestore:RF_Int_Full" `
+        -InvokeRestoreChild { $tNeg.Add("RESTORE"); if ($failStage -eq "RESTORE") { return @{ ProcessExitCode = 14; OverallInvocationSucceeded = $true } }; return @{ ProcessExitCode = 0; OverallInvocationSucceeded = $true } } `
+        -ReadRestoreReadyEvidence { $tNeg.Add("RESTORE_READY"); if ($failStage -eq "RESTORE_READY") { return @{ outcome = "WRONG" } }; return $goodRev } `
+        -ReconcileOwnership { $tNeg.Add("OWNERSHIP"); if ($failStage -eq "OWNERSHIP") { throw "marker mismatch" }; return @{ ok = $true } } `
+        -VerifyTargetData { $tNeg.Add("TARGET_DATA"); return ($failStage -ne "TARGET_DATA") } `
+        -CaptureRegisteredIdentity { $tNeg.Add("REGISTER"); if ($failStage -eq "REGISTER") { throw "id query failed" }; return $goodIdC } `
+        -WriteIdentityHandoff { param($r) $tNeg.Add("HANDOFF"); if ($failStage -eq "HANDOFF") { throw "disk full" }; return "handoff.json" } `
+        -InvokeDbccChild { param($h) $tNeg.Add("DBCC"); if ($failStage -eq "DBCC_EXIT") { return @{ ProcessExitCode = 17; OverallInvocationSucceeded = $true } }; return @{ ProcessExitCode = 0; OverallInvocationSucceeded = $true } } `
+        -ReadDbccEvidence { $tNeg.Add("DBCC_EV"); if ($failStage -eq "DBCC_EV") { return $evEmptyInfo }; return $goodDbccEv } `
+        -ComputeDbccEvidenceSha256 { return ("a" * 64) } `
+        -VerifyPostDbccReadOnly { $tNeg.Add("POST_DBCC"); return ($failStage -ne "POST_DBCC") } `
+        -OnScenarioPass { param($cv, $sh) $tNeg.Add("PASS") } `
+        -OnScenarioFail { param($c, $r) $tNeg.Add("FAIL") }
+    $noPass = (-not $negRes.Ok) -and ($tNeg -notcontains "PASS") -and ($tNeg -contains "FAIL")
+    $blockedDownstream = if ($failStage -in @("RESTORE", "RESTORE_READY", "OWNERSHIP", "TARGET_DATA")) { ($tNeg -notcontains "REGISTER") -and ($tNeg -notcontains "DBCC") } elseif ($failStage -in @("REGISTER", "HANDOFF")) { ($tNeg -notcontains "DBCC") } else { $true }
+    Assert-True ($noPass -and $blockedDownstream) "Orchestration failure at $failStage blocks downstream stages and PASS (Def 3)"
+}
+
+# --- Defect 4: Process start / termination / stdout / stderr / evidence write separation ---
+$fakeOut = Join-Path ([System.IO.Path]::GetTempPath()) ("rf-p4-" + [Guid]::NewGuid().ToString("N") + ".out")
+$fakeErr = "$fakeOut.err"
+$mkFakeProc = { param($code) return ([pscustomobject]@{ ExitCode = $code } | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { } -PassThru | Add-Member -MemberType ScriptMethod -Name Dispose -Value { } -PassThru) }
+try {
+    $pStartFail = Invoke-DrillChildProcess -FilePath "x" -Arguments @("a") -StdoutPath $fakeOut -StderrPath $fakeErr -ProcessStarter { throw "CreateProcess denied" }
+    Assert-True (-not $pStartFail.ProcessStarted -and -not $pStartFail.ProcessTerminated -and $null -eq $pStartFail.ProcessExitCode -and -not [string]::IsNullOrWhiteSpace($pStartFail.ProcessStartException)) "Process start failure does not fabricate ExitCode (Def 4)"
+
+    $pStdOutFail = Invoke-DrillChildProcess -FilePath "x" -Arguments @("a") -StdoutPath $fakeOut -StderrPath $fakeErr -ProcessStarter { & $mkFakeProc 0 } -StdOutReader { throw "stdout pipe broken" } -StdErrReader { "ok" }
+    Assert-True ($pStdOutFail.ProcessStarted -and $pStdOutFail.ProcessTerminated -and $pStdOutFail.ProcessExitCode -eq 0 -and -not $pStdOutFail.StdOutCaptureSucceeded -and $pStdOutFail.StdErrCaptureSucceeded -and -not $pStdOutFail.OverallInvocationSucceeded) "stdout failure preserves ProcessStarted/ExitCode=0 and StdErrCaptureSucceeded=true (Def 4)"
+
+    $pStdErrFail = Invoke-DrillChildProcess -FilePath "x" -Arguments @("a") -StdoutPath $fakeOut -StderrPath $fakeErr -ProcessStarter { & $mkFakeProc 0 } -StdOutReader { "ok" } -StdErrReader { throw "stderr pipe broken" }
+    Assert-True ($pStdErrFail.ProcessStarted -and $pStdErrFail.ProcessTerminated -and $pStdErrFail.ProcessExitCode -eq 0 -and $pStdErrFail.StdOutCaptureSucceeded -and -not $pStdErrFail.StdErrCaptureSucceeded -and -not $pStdErrFail.OverallInvocationSucceeded) "stderr failure preserves ProcessStarted/ExitCode=0 and StdOutCaptureSucceeded=true (Def 4)"
+
+    $pWriteFail = Invoke-DrillChildProcess -FilePath "x" -Arguments @("a") -StdoutPath $fakeOut -StderrPath $fakeErr -ProcessStarter { & $mkFakeProc 0 } -StdOutReader { "ok" } -StdErrReader { "" } -FileWriter { throw "disk full" }
+    Assert-True ($pWriteFail.ProcessStarted -and $pWriteFail.ProcessTerminated -and $pWriteFail.ProcessExitCode -eq 0 -and $pWriteFail.StdOutCaptureSucceeded -and $pWriteFail.StdErrCaptureSucceeded -and -not $pWriteFail.EvidenceWriteSucceeded -and -not $pWriteFail.OverallInvocationSucceeded) "Evidence write failure preserves ProcessStarted/ExitCode=0 and stream states (Def 4)"
+
+    $pNonZero = Invoke-DrillChildProcess -FilePath "x" -Arguments @("a") -StdoutPath $fakeOut -StderrPath $fakeErr -ProcessStarter { & $mkFakeProc 17 } -StdOutReader { "out" } -StdErrReader { "err" }
+    Assert-True ($pNonZero.ProcessStarted -and $pNonZero.ProcessTerminated -and $pNonZero.ProcessExitCode -eq 17 -and $pNonZero.StdOutCaptureSucceeded -and $pNonZero.StdErrCaptureSucceeded -and $pNonZero.EvidenceWriteSucceeded) "Non-zero exit preserves actual OS ExitCode=17 and captured streams (Def 4)"
+} finally {
+    Remove-Item -LiteralPath $fakeOut, $fakeErr -Force -ErrorAction SilentlyContinue
 }
 
 Write-Output "=== M0.3 INDEPENDENT REVIEW UNIT/BEHAVIORAL SUMMARY: Passed=$passed, Failed=$failed ==="

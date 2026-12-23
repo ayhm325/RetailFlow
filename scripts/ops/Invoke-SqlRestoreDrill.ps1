@@ -132,7 +132,7 @@ function Save-Evidence {
     $parent = Split-Path -Parent $EvidenceOutputPath
     if ($parent -and -not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     $endUtc = [DateTimeOffset]::UtcNow
-    $outcomeVal = if ($ExitCode -eq 0 -and $OfflinePreflightOnly) { "OFFLINE_PREFLIGHT_PASS" } elseif ($ExitCode -eq 0 -and $RestoreOnly) { "RESTORE_READY" } elseif ($ExitCode -eq 0 -and $DbccOnly) { "DBCC_CHECK_PASS" } elseif ($ExitCode -eq 0) { "LIVE_RESTORE_PASS" } else { "FAILED" }
+    $outcomeVal = Resolve-DrillPhaseOutcome -ExitCode $ExitCode -OfflinePreflightOnly:$OfflinePreflightOnly -RestoreOnly:$RestoreOnly -DbccOnly:$DbccOnly
     $report = [ordered]@{
         exitCode            = $ExitCode
         evidenceCategory    = if ($OfflinePreflightOnly) { "OFFLINE_PREFLIGHT" } else { "LIVE_RESTORE_EXECUTION" }
@@ -408,29 +408,7 @@ function Test-BackupChainSemantics {
     return @{ Ok = $true; RecoveredLastLSN = $targetLsn; FamilyGUID = $familyGuid; AnyEncrypted = $anyEnc }
 }
 
-function Test-DbccCheckDbOutput {
-    param([AllowEmptyCollection()][string[]]$Messages = @(), [Parameter(Mandatory = $true)][string]$ExpectedDatabase)
-    if ($null -eq $Messages -or $Messages.Count -eq 0) {
-        return @{ Ok = $false; SummaryPresent = $false; SummaryParsed = $false; Reason = "DBCC CHECKDB produced no messages; zero-error integrity cannot be proven." }
-    }
-    $matchesCol = [regex]::Matches(($Messages -join "`n"), "CHECKDB found\s+(\d+)\s+allocation errors and\s+(\d+)\s+consistency errors in database '([^']+)'\.")
-    if ($matchesCol.Count -eq 0) {
-        return @{ Ok = $false; SummaryPresent = $false; SummaryParsed = $false; Reason = "Expected 1 DBCC summary line, found 0." }
-    }
-    if ($matchesCol.Count -ne 1) {
-        return @{ Ok = $false; SummaryPresent = $true; SummaryParsed = $false; Reason = "Expected 1 DBCC summary line, found $($matchesCol.Count)." }
-    }
-    $alloc = [int]$matchesCol[0].Groups[1].Value
-    $cons = [int]$matchesCol[0].Groups[2].Value
-    $db = $matchesCol[0].Groups[3].Value
-    if (-not [string]::Equals($db, $ExpectedDatabase, [System.StringComparison]::OrdinalIgnoreCase)) {
-        return @{ Ok = $false; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db; Reason = "DBCC checked '$db', expected '$ExpectedDatabase'." }
-    }
-    if ($alloc -ne 0 -or $cons -ne 0) {
-        return @{ Ok = $false; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db; Reason = "DBCC reported $alloc allocation and $cons consistency errors." }
-    }
-    return @{ Ok = $true; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db }
-}
+# Test-DbccCheckDbOutput is now centralized in RestoreSafetyLib.ps1 (Defect 2: shared by Child and Parent).
 
 function Build-RestoreMovePlan {
     param([Parameter(Mandatory = $true)][array]$FileList, [Parameter(Mandatory = $true)][string]$DestinationDb, [Parameter(Mandatory = $true)][string]$DataDirectory, [Parameter(Mandatory = $true)][string]$LogDirectory, [double]$SafetyMargin = 1.15)
@@ -902,7 +880,9 @@ try {
             $migCheck = Test-MigrationHistorySet -ExpectedIds $expectedMigrationIds -ObservedIds $observedMigs
             if (-not $migCheck.Ok) { Exit-WithCode 18 "migration_history_mismatch" $migCheck.Reason @{ missing = $migCheck.Missing; unexpected = $migCheck.Unexpected } }
 
-            Exit-WithCode 0 "restore_drill_passed" "Isolated real-backup restore drill, DBCC CHECKDB zero-error verification, and Git-derived migration baseline match PASSED." @{
+            $successEvent = if ($DbccOnly) { "dbcc_check_passed" } else { "restore_drill_passed" }
+            $successMsg = if ($DbccOnly) { "DBCC_CHECK_PASS: single-connection Registered/Pre/Post identity, zero-error DBCC CHECKDB, and migration baseline match PASSED." } else { "Isolated real-backup restore drill, DBCC CHECKDB zero-error verification, and Git-derived migration baseline match PASSED." }
+            Exit-WithCode 0 $successEvent $successMsg @{
                 runId = $RunId; targetServerIdentity = $obsServer
                 controlDatabase = $actualControlDb; observedServer = $obsServer; policyId = $polCheck.Policy.policyId
                 policySha256 = $polCheck.Sha256; anchorSource = $anchor.Source; expectedBaselineSha = $gitMigs.CommitSha

@@ -487,6 +487,91 @@ function Test-RestoreReadyEvidence {
     }
 }
 
+# --- Defect 1: Canonical Child Phase Outcome Contract ---
+function Resolve-DrillPhaseOutcome {
+    param(
+        [Parameter(Mandatory = $true)][int]$ExitCode,
+        [switch]$OfflinePreflightOnly,
+        [switch]$RestoreOnly,
+        [switch]$DbccOnly
+    )
+    if ($ExitCode -ne 0) { return "FAILED" }
+    if ($OfflinePreflightOnly) { return "OFFLINE_PREFLIGHT_PASS" }
+    if ($RestoreOnly) { return "RESTORE_READY" }
+    if ($DbccOnly) { return "DBCC_CHECK_PASS" }
+    return "LIVE_RESTORE_PASS"
+}
+
+# --- Defect 2: Canonical Shared DBCC Parser & Raw InfoMessage Validator ---
+function Test-DbccCheckDbOutput {
+    param([AllowEmptyCollection()][string[]]$Messages = @(), [Parameter(Mandatory = $true)][string]$ExpectedDatabase)
+    if ($null -eq $Messages -or $Messages.Count -eq 0) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_MISSING"; SummaryPresent = $false; SummaryParsed = $false; Reason = "DBCC CHECKDB produced no messages; zero-error integrity cannot be proven." }
+    }
+    $matchesCol = [regex]::Matches(($Messages -join "`n"), "CHECKDB found\s+(\d+)\s+allocation errors and\s+(\d+)\s+consistency errors in database '([^']+)'\.")
+    if ($matchesCol.Count -eq 0) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_MISSING"; SummaryPresent = $false; SummaryParsed = $false; Reason = "Expected 1 DBCC summary line, found 0." }
+    }
+    if ($matchesCol.Count -ne 1) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_AMBIGUOUS"; SummaryPresent = $true; SummaryParsed = $false; Reason = "Expected 1 DBCC summary line, found $($matchesCol.Count)." }
+    }
+    $alloc = [int]$matchesCol[0].Groups[1].Value
+    $cons = [int]$matchesCol[0].Groups[2].Value
+    $db = $matchesCol[0].Groups[3].Value
+    if (-not [string]::Equals($db, $ExpectedDatabase, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_DATABASE_MISMATCH"; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db; Reason = "DBCC checked '$db', expected '$ExpectedDatabase'." }
+    }
+    if ($alloc -ne 0 -or $cons -ne 0) {
+        return @{ Ok = $false; Code = "DBCC_REPORTED_ERRORS"; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db; Reason = "DBCC reported $alloc allocation and $cons consistency errors." }
+    }
+    return @{ Ok = $true; Code = "DBCC_SUMMARY_VALID"; SummaryPresent = $true; SummaryParsed = $true; AllocationErrors = $alloc; ConsistencyErrors = $cons; CheckedDatabase = $db }
+}
+
+function Test-SqlInfoMessageRecords {
+    param([Parameter(Mandatory = $true)][AllowNull()][AllowEmptyCollection()][object[]]$Messages)
+    if ($null -eq $Messages -or $Messages.Count -eq 0) {
+        return @{ Ok = $false; Code = "DBCC_INFO_MESSAGES_EMPTY"; Reason = "sqlInfoMessages must be non-empty for successful DBCC verification." }
+    }
+    $texts = New-Object System.Collections.Generic.List[string]
+    $lastSeq = 0
+    $idx = 0
+    foreach ($rec in $Messages) {
+        $idx++
+        if ($null -eq $rec -or $rec -is [string] -or $rec -is [System.Array] -or $rec -is [ValueType]) {
+            return @{ Ok = $false; Code = "DBCC_INFO_MESSAGE_INVALID"; Reason = "InfoMessage record #$idx must be a structured object." }
+        }
+        $msgProp = Get-OptionalObjectProperty -InputObject $rec -Name "Message"
+        if (-not $msgProp.Present -or $msgProp.Value -isnot [string] -or [string]::IsNullOrWhiteSpace($msgProp.Value)) {
+            return @{ Ok = $false; Code = "DBCC_INFO_MESSAGE_INVALID"; Reason = "InfoMessage record #$idx missing non-empty Message string." }
+        }
+        foreach ($intField in @("Number", "Class", "State", "LineNumber")) {
+            $fp = Get-OptionalObjectProperty -InputObject $rec -Name $intField
+            if (-not $fp.Present) {
+                return @{ Ok = $false; Code = "DBCC_INFO_MESSAGE_INVALID"; Reason = "InfoMessage record #$idx missing required field '$intField'." }
+            }
+            $ic = Test-StrictIntegralValue -Value $fp.Value
+            if (-not $ic.Ok) {
+                return @{ Ok = $false; Code = "DBCC_INFO_MESSAGE_INVALID"; Reason = "InfoMessage record #$idx field '$intField' invalid: $($ic.Reason)" }
+            }
+        }
+        $procProp = Get-OptionalObjectProperty -InputObject $rec -Name "Procedure"
+        if (-not $procProp.Present -or $null -eq $procProp.Value -or $procProp.Value -isnot [string]) {
+            return @{ Ok = $false; Code = "DBCC_INFO_MESSAGE_INVALID"; Reason = "InfoMessage record #$idx missing string field 'Procedure'." }
+        }
+        $seqProp = Get-OptionalObjectProperty -InputObject $rec -Name "Sequence"
+        if (-not $seqProp.Present) {
+            return @{ Ok = $false; Code = "DBCC_INFO_MESSAGE_INVALID"; Reason = "InfoMessage record #$idx missing required field 'Sequence'." }
+        }
+        $sc = Test-StrictIntegralValue -Value $seqProp.Value -RequirePositive
+        if (-not $sc.Ok -or $sc.Value -le $lastSeq) {
+            return @{ Ok = $false; Code = "DBCC_INFO_MESSAGE_SEQUENCE_INVALID"; Reason = "InfoMessage record #$idx Sequence must be strictly increasing positive integer (prev=$lastSeq)." }
+        }
+        $lastSeq = $sc.Value
+        $texts.Add($msgProp.Value)
+    }
+    return @{ Ok = $true; MessageTexts = @($texts); RecordCount = $texts.Count }
+}
+
 function Test-DbccChildEvidenceContract {
     param(
         [Parameter(Mandatory = $true)][object]$EvidenceObject,
@@ -563,6 +648,20 @@ function Test-DbccChildEvidenceContract {
     if (-not (Test-ValidIso8601UtcTimestamp $dbccStart) -or -not (Test-ValidIso8601UtcTimestamp $dbccEnd) -or [DateTimeOffset]::Parse($dbccEnd) -lt [DateTimeOffset]::Parse($dbccStart)) {
         return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = "dbccStartUtc/dbccCompleteUtc invalid or out of order." }
     }
+    # Defect 2: Independently validate every raw InfoMessage record and RE-PARSE with canonical Test-DbccCheckDbOutput
+    $infoVal = Test-SqlInfoMessageRecords -Messages $sqlInfoMsgs
+    if (-not $infoVal.Ok) { return @{ Ok = $false; Code = $infoVal.Code; Reason = $infoVal.Reason } }
+    $reparse = Test-DbccCheckDbOutput -Messages $infoVal.MessageTexts -ExpectedDatabase $ExpectedDatabaseName
+    if (-not $reparse.Ok) { return @{ Ok = $false; Code = $reparse.Code; Reason = "Parent InfoMessage reparse failed: $($reparse.Reason)" } }
+    if ([bool]$reparse.SummaryPresent -ne $sumPresent -or [bool]$reparse.SummaryParsed -ne $sumParsed) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_DISAGREEMENT"; Reason = "Child summary flags disagree with Parent reparsed InfoMessages." }
+    }
+    if ([string]$reparse.CheckedDatabase -cne $sumDbName) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_DISAGREEMENT"; Reason = "Child dbccDatabaseName ('$sumDbName') != Parent reparsed ('$($reparse.CheckedDatabase)')." }
+    }
+    if ([int]$reparse.AllocationErrors -ne $allocChk.Value -or [int]$reparse.ConsistencyErrors -ne $consChk.Value) {
+        return @{ Ok = $false; Code = "DBCC_SUMMARY_DISAGREEMENT"; Reason = "Child error counts ($($allocChk.Value)/$($consChk.Value)) != Parent reparsed ($($reparse.AllocationErrors)/$($reparse.ConsistencyErrors))." }
+    }
     $reqRun = -not [string]::IsNullOrWhiteSpace($ExpectedRunId)
     $regPre = Test-DatabaseIdentityContract -Identity $RegisteredRestoreIdentity -CompareTo $preId -ExpectedDatabaseName $ExpectedDatabaseName -ExpectedTargetServerIdentity $ExpectedTargetServerIdentity -ExpectedRunId $ExpectedRunId -RequireRunId:$reqRun -Label "Registered" -CompareLabel "Pre"
     if (-not $regPre.Ok) { return @{ Ok = $false; Code = "DBCC_PRE_IDENTITY_MISMATCH"; Reason = $regPre.Reason } }
@@ -613,42 +712,279 @@ function Invoke-DrillChildProcess {
         [Parameter(Mandatory = $true)][string[]]$Arguments,
         [Parameter(Mandatory = $true)][string]$StdoutPath,
         [Parameter(Mandatory = $true)][string]$StderrPath,
-        [string]$WorkingDirectory = ""
+        [string]$WorkingDirectory = "",
+        [scriptblock]$ProcessStarter = $null,
+        [scriptblock]$StdOutReader = $null,
+        [scriptblock]$StdErrReader = $null,
+        [scriptblock]$FileWriter = $null
     )
+    $res = [ordered]@{
+        StartAttempted             = $true
+        ProcessStarted             = $false
+        ProcessStartException      = ""
+        ProcessTerminated          = $false
+        ProcessExitCode            = $null
+        StdOutCaptureSucceeded     = $false
+        StdErrCaptureSucceeded     = $false
+        StdOutCaptureError         = ""
+        StdErrCaptureError         = ""
+        EvidenceWriteSucceeded     = $false
+        EvidenceWriteError         = ""
+        OverallInvocationSucceeded = $false
+        Ok                         = $false
+        StartFailed                = $false
+        ExitCode                   = $null
+        StdoutPath                 = $StdoutPath
+        StderrPath                 = $StderrPath
+        Reason                     = ""
+    }
+
     $parentOut = Split-Path -Parent $StdoutPath
-    if ($parentOut -and -not (Test-Path -LiteralPath $parentOut)) { New-Item -ItemType Directory -Path $parentOut -Force | Out-Null }
     $parentErr = Split-Path -Parent $StderrPath
-    if ($parentErr -and -not (Test-Path -LiteralPath $parentErr)) { New-Item -ItemType Directory -Path $parentErr -Force | Out-Null }
+    try {
+        if ($parentOut -and -not (Test-Path -LiteralPath $parentOut)) { New-Item -ItemType Directory -Path $parentOut -Force | Out-Null }
+        if ($parentErr -and -not (Test-Path -LiteralPath $parentErr)) { New-Item -ItemType Directory -Path $parentErr -Force | Out-Null }
+    } catch {
+        $res.EvidenceWriteError = "Failed creating output directory: $($_.Exception.Message)"
+        $res.Reason = $res.EvidenceWriteError
+        return $res
+    }
 
     $quotedArgs = @($Arguments | ForEach-Object { ConvertTo-WindowsProcessArgument ([string]$_) }) -join ' '
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $FilePath
-    $psi.Arguments = $quotedArgs
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) { $psi.WorkingDirectory = $WorkingDirectory }
-
-    $proc = New-Object System.Diagnostics.Process
-    $proc.StartInfo = $psi
+    $proc = $null
+    $stdoutTask = $null
+    $stderrTask = $null
     try {
-        $started = $proc.Start()
-        if (-not $started) {
-            return @{ Ok = $false; StartFailed = $true; ExitCode = -1; Reason = "Process.Start() returned false." }
+        if ($null -ne $ProcessStarter) {
+            $proc = & $ProcessStarter $FilePath $quotedArgs $WorkingDirectory
+            if ($null -eq $proc) {
+                $res.ProcessStartException = "ProcessStarter returned null."
+                $res.StartFailed = $true
+                $res.Reason = $res.ProcessStartException
+                return $res
+            }
+        } else {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $FilePath
+            $psi.Arguments = $quotedArgs
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) { $psi.WorkingDirectory = $WorkingDirectory }
+            $proc = New-Object System.Diagnostics.Process
+            $proc.StartInfo = $psi
+            if (-not $proc.Start()) {
+                $res.ProcessStartException = "Process.Start() returned false."
+                $res.StartFailed = $true
+                $res.Reason = $res.ProcessStartException
+                return $res
+            }
         }
-        $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
-        $stderrTask = $proc.StandardError.ReadToEndAsync()
-        $proc.WaitForExit()
-        $stdoutText = $stdoutTask.GetAwaiter().GetResult()
-        $stderrText = $stderrTask.GetAwaiter().GetResult()
-        Write-Utf8NoBomFile -LiteralPath $StdoutPath -Content $stdoutText
-        Write-Utf8NoBomFile -LiteralPath $StderrPath -Content $stderrText
-        return @{ Ok = $true; StartFailed = $false; ExitCode = [int]$proc.ExitCode; StdoutPath = $StdoutPath; StderrPath = $StderrPath }
+        $res.ProcessStarted = $true
     } catch {
-        return @{ Ok = $false; StartFailed = $true; ExitCode = -1; Reason = "Child process execution failed: $($_.Exception.Message)" }
+        $res.ProcessStartException = $_.Exception.Message
+        $res.StartFailed = $true
+        $res.Reason = "Process failed to start: $($_.Exception.Message)"
+        if ($null -ne $proc -and $proc -is [System.IDisposable]) { $proc.Dispose() }
+        return $res
+    }
+
+    $stdoutText = ""
+    $stderrText = ""
+    try {
+        if ($null -eq $StdOutReader) { $stdoutTask = $proc.StandardOutput.ReadToEndAsync() }
+        if ($null -eq $StdErrReader) { $stderrTask = $proc.StandardError.ReadToEndAsync() }
+        $proc.WaitForExit()
+        $res.ProcessTerminated = $true
+        $res.ProcessExitCode = [int]$proc.ExitCode
+        $res.ExitCode = [int]$proc.ExitCode
+
+        try {
+            $stdoutText = if ($null -ne $StdOutReader) { [string](& $StdOutReader $proc) } else { [string]$stdoutTask.GetAwaiter().GetResult() }
+            $res.StdOutCaptureSucceeded = $true
+        } catch {
+            $res.StdOutCaptureError = $_.Exception.Message
+        }
+
+        try {
+            $stderrText = if ($null -ne $StdErrReader) { [string](& $StdErrReader $proc) } else { [string]$stderrTask.GetAwaiter().GetResult() }
+            $res.StdErrCaptureSucceeded = $true
+        } catch {
+            $res.StdErrCaptureError = $_.Exception.Message
+        }
+
+        $outWriteOk = $false; $errWriteOk = $false
+        $writeErrors = New-Object System.Collections.Generic.List[string]
+        try {
+            if ($null -ne $FileWriter) { & $FileWriter $StdoutPath $stdoutText } else { Write-Utf8NoBomFile -LiteralPath $StdoutPath -Content $stdoutText }
+            $outWriteOk = $true
+        } catch { $writeErrors.Add("stdout: $($_.Exception.Message)") }
+        try {
+            if ($null -ne $FileWriter) { & $FileWriter $StderrPath $stderrText } else { Write-Utf8NoBomFile -LiteralPath $StderrPath -Content $stderrText }
+            $errWriteOk = $true
+        } catch { $writeErrors.Add("stderr: $($_.Exception.Message)") }
+        if ($outWriteOk -and $errWriteOk) {
+            $res.EvidenceWriteSucceeded = $true
+        } else {
+            $res.EvidenceWriteError = ($writeErrors -join "; ")
+        }
+
+        $res.OverallInvocationSucceeded = ($res.ProcessStarted -and $res.ProcessTerminated -and $res.StdOutCaptureSucceeded -and $res.StdErrCaptureSucceeded -and $res.EvidenceWriteSucceeded)
+        $res.Ok = $res.OverallInvocationSucceeded
+        if (-not $res.Ok) {
+            $reasons = New-Object System.Collections.Generic.List[string]
+            if (-not $res.StdOutCaptureSucceeded) { $reasons.Add("StdOutCaptureFailed: $($res.StdOutCaptureError)") }
+            if (-not $res.StdErrCaptureSucceeded) { $reasons.Add("StdErrCaptureFailed: $($res.StdErrCaptureError)") }
+            if (-not $res.EvidenceWriteSucceeded) { $reasons.Add("EvidenceWriteFailed: $($res.EvidenceWriteError)") }
+            $res.Reason = ($reasons -join "; ")
+        }
+        return $res
     } finally {
-        $proc.Dispose()
+        if ($null -ne $proc -and $proc -is [System.IDisposable]) { $proc.Dispose() }
+    }
+}
+
+# --- Defect 3: Reusable Restore/Ownership/Registration/DBCC Orchestration Gate ---
+function Invoke-M03RestoreAndReconcile {
+    param(
+        [Parameter(Mandatory = $true)][string]$ScenarioId,
+        [Parameter(Mandatory = $true)][string]$DestDb,
+        [Parameter(Mandatory = $true)][string]$Role,
+        [Parameter(Mandatory = $true)][string]$RunId,
+        [Parameter(Mandatory = $true)][string]$TargetServerIdentity,
+        [Parameter(Mandatory = $true)][string]$ExpectedResourceId,
+        [Parameter(Mandatory = $true)][scriptblock]$InvokeRestoreChild,
+        [Parameter(Mandatory = $true)][scriptblock]$ReadRestoreReadyEvidence,
+        [Parameter(Mandatory = $true)][scriptblock]$ReconcileOwnership,
+        [Parameter(Mandatory = $true)][scriptblock]$VerifyTargetData,
+        [Parameter(Mandatory = $true)][scriptblock]$CaptureRegisteredIdentity,
+        [Parameter(Mandatory = $true)][scriptblock]$WriteIdentityHandoff,
+        [Parameter(Mandatory = $true)][scriptblock]$InvokeDbccChild,
+        [Parameter(Mandatory = $true)][scriptblock]$ReadDbccEvidence,
+        [Parameter(Mandatory = $true)][scriptblock]$ComputeDbccEvidenceSha256,
+        [Parameter(Mandatory = $true)][scriptblock]$VerifyPostDbccReadOnly,
+        [scriptblock]$OnScenarioPass = $null,
+        [scriptblock]$OnScenarioFail = $null
+    )
+    # Phase 1: Restore-only Child
+    $rProc = & $InvokeRestoreChild
+    $rExit = if ($null -ne $rProc -and $rProc.ContainsKey("ProcessExitCode") -and $null -ne $rProc.ProcessExitCode) { [int]$rProc.ProcessExitCode } else { -1 }
+    if ($rExit -ne 0 -or ($rProc.ContainsKey("OverallInvocationSucceeded") -and -not $rProc.OverallInvocationSucceeded)) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "RESTORE_PHASE_FAILED" "Restore child failed (exit=$rExit)." }
+        return @{ Ok = $false; Code = "RESTORE_PHASE_FAILED"; Reason = "Restore child failed (exit=$rExit)." }
+    }
+    try { $revObj = & $ReadRestoreReadyEvidence }
+    catch {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "RESTORE_READY_EVIDENCE_INVALID" $_.Exception.Message }
+        return @{ Ok = $false; Code = "RESTORE_READY_EVIDENCE_INVALID"; Reason = $_.Exception.Message }
+    }
+    $revChk = Test-RestoreReadyEvidence -EvidenceObject $revObj -ExpectedDestinationDb $DestDb -ExpectedTargetServerIdentity $TargetServerIdentity -ExpectedRunId $RunId -ObservedProcessExitCode $rExit
+    if (-not $revChk.Ok) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail $revChk.Code $revChk.Reason }
+        return $revChk
+    }
+
+    # Phase 2: Ownership reconciliation (mutates markers) & target-data checks BEFORE registration & DBCC
+    try { $ownRes = & $ReconcileOwnership }
+    catch {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "RESTORE_OWNERSHIP_VERIFICATION_FAILED" $_.Exception.Message }
+        return @{ Ok = $false; Code = "RESTORE_OWNERSHIP_VERIFICATION_FAILED"; Reason = $_.Exception.Message }
+    }
+    try { $dataOk = & $VerifyTargetData }
+    catch {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "DATA_MISMATCH" $_.Exception.Message }
+        return @{ Ok = $false; Code = "DATA_MISMATCH"; Reason = $_.Exception.Message }
+    }
+    if (-not $dataOk) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "DATA_MISMATCH" "Target data verification failed." }
+        return @{ Ok = $false; Code = "DATA_MISMATCH"; Reason = "Target data verification failed." }
+    }
+
+    # Phase 3: Parent registers identity & writes per-run handoff BEFORE DBCC launches
+    try {
+        $regId = & $CaptureRegisteredIdentity
+        $regChk = Test-DatabaseIdentityContract -Identity $regId -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $TargetServerIdentity -ExpectedRunId $RunId -RequireRunId -Label "RegisteredRestoreIdentity"
+        if (-not $regChk.Ok) { throw $regChk.Reason }
+    } catch {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "REGISTERED_IDENTITY_INVALID" $_.Exception.Message }
+        return @{ Ok = $false; Code = "REGISTERED_IDENTITY_INVALID"; Reason = $_.Exception.Message }
+    }
+    try { $handoffPath = & $WriteIdentityHandoff $regId }
+    catch {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "IDENTITY_HANDOFF_FAILED" $_.Exception.Message }
+        return @{ Ok = $false; Code = "IDENTITY_HANDOFF_FAILED"; Reason = $_.Exception.Message }
+    }
+
+    # Phase 4: DBCC-only Child
+    $dProc = & $InvokeDbccChild $handoffPath
+    $dExit = if ($null -ne $dProc -and $dProc.ContainsKey("ProcessExitCode") -and $null -ne $dProc.ProcessExitCode) { [int]$dProc.ProcessExitCode } else { -1 }
+    if ($dExit -ne 0 -or ($dProc.ContainsKey("OverallInvocationSucceeded") -and -not $dProc.OverallInvocationSucceeded)) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "DBCC_EXECUTION_FAILED" "DBCC child failed (exit=$dExit)." }
+        return @{ Ok = $false; Code = "DBCC_EXECUTION_FAILED"; Reason = "DBCC child failed (exit=$dExit)." }
+    }
+
+    # Phase 5: Parent validates complete typed DBCC evidence + reparses raw InfoMessages + checks SHA-256
+    try { $dbccEvObj = & $ReadDbccEvidence }
+    catch {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "DBCC_EVIDENCE_INVALID" $_.Exception.Message }
+        return @{ Ok = $false; Code = "DBCC_EVIDENCE_INVALID"; Reason = $_.Exception.Message }
+    }
+    $childVal = Test-DbccChildEvidenceContract -EvidenceObject $dbccEvObj -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $TargetServerIdentity -RegisteredRestoreIdentity $regId -ExpectedRunId $RunId -ObservedProcessExitCode $dExit
+    if (-not $childVal.Ok) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail $childVal.Code $childVal.Reason }
+        return $childVal
+    }
+    try { $sha256 = [string](& $ComputeDbccEvidenceSha256) }
+    catch {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "DBCC_EVIDENCE_HASH_FAILURE" $_.Exception.Message }
+        return @{ Ok = $false; Code = "DBCC_EVIDENCE_HASH_FAILURE"; Reason = $_.Exception.Message }
+    }
+    if ($sha256 -notmatch '^[0-9a-fA-F]{64}$') {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "DBCC_EVIDENCE_HASH_FAILURE" "Invalid SHA-256 digest." }
+        return @{ Ok = $false; Code = "DBCC_EVIDENCE_HASH_FAILURE"; Reason = "Invalid SHA-256 digest." }
+    }
+    $execRec = @{
+        ProcessExitCode           = $dExit
+        SqlCommandSucceeded       = $true
+        SqlExceptionOccurred      = $false
+        ResourceId                = $ExpectedResourceId
+        DatabaseName              = $DestDb
+        TargetServerIdentity      = $TargetServerIdentity
+        Summary                   = @{ AllocationErrors = $childVal.AllocationErrors; ConsistencyErrors = $childVal.ConsistencyErrors; DatabaseName = $childVal.CheckedDatabase }
+        RegisteredRestoreIdentity = $regId
+        PreDbccIdentity           = $childVal.PreDbccIdentity
+        PostDbccIdentity          = $childVal.PostDbccIdentity
+        EvidenceVerified          = $true
+        EvidenceSha256            = $sha256.ToLowerInvariant()
+    }
+    $dbccVal = Test-DbccExecutionResult -Result $execRec -ExpectedResourceId $ExpectedResourceId -ExpectedDatabaseName $DestDb -ExpectedTargetServerIdentity $TargetServerIdentity -ExpectedRunId $RunId
+    if (-not $dbccVal.Ok) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail $dbccVal.Code $dbccVal.Reason }
+        return $dbccVal
+    }
+
+    # Phase 6: Post-DBCC read-only verification (ZERO mutations after DBCC)
+    try { $postOk = & $VerifyPostDbccReadOnly }
+    catch {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "POST_DBCC_READONLY_FAILED" $_.Exception.Message }
+        return @{ Ok = $false; Code = "POST_DBCC_READONLY_FAILED"; Reason = $_.Exception.Message }
+    }
+    if (-not $postOk) {
+        if ($null -ne $OnScenarioFail) { & $OnScenarioFail "POST_DBCC_READONLY_FAILED" "Post-DBCC read-only verification failed." }
+        return @{ Ok = $false; Code = "POST_DBCC_READONLY_FAILED"; Reason = "Post-DBCC read-only verification failed." }
+    }
+
+    if ($null -ne $OnScenarioPass) { & $OnScenarioPass $childVal $sha256.ToLowerInvariant() }
+    return @{
+        Ok                   = $true
+        Code                 = "SCENARIO_PASS"
+        RegisteredIdentity   = $regId
+        DbccValidation       = $childVal
+        EvidenceSha256       = $sha256.ToLowerInvariant()
+        RestoreStartUtc      = $revChk.RestoreStartUtc
+        RestoreCompleteUtc   = $revChk.RestoreCompleteUtc
+        OwnershipResult      = $ownRes
     }
 }
 
