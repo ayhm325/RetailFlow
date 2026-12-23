@@ -157,6 +157,7 @@ export function PlatformAdminStoreDirectoryCard({
                     <th className="py-2 pe-3 text-start font-medium">{isAr ? 'العملة' : 'Currency'}</th>
                     <th className="py-2 pe-3 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
                     <th className="py-2 pe-3 text-start font-medium">{isAr ? 'التاجر' : 'Merchant Owner'}</th>
+                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'التصنيفات' : 'Categories'}</th>
                     <th className="py-2 pe-3 text-start font-medium">{isAr ? 'المنتجات' : 'Products'}</th>
                     <th className="py-2 pe-3 text-start font-medium">{isAr ? 'تاريخ الإنشاء' : 'Created'}</th>
                     <th className="py-2 text-end font-medium">{isAr ? 'إجراء' : 'Action'}</th>
@@ -197,13 +198,37 @@ export function PlatformAdminStoreDirectoryCard({
                         </Badge>
                       </td>
                       <td className="py-2.5 pe-3 text-xs">
-                        {s.primaryMerchantEmail ? (
-                          <bdi dir="ltr">{s.primaryMerchantEmail}</bdi>
-                        ) : (
-                          <span className="text-muted-foreground">
-                            {isAr ? 'غير معيّن' : 'Unassigned'}
-                          </span>
-                        )}
+                        <div className="flex flex-col gap-1">
+                          {s.primaryMerchantEmail ? (
+                            <bdi dir="ltr">{s.primaryMerchantEmail}</bdi>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              {isAr ? 'غير معيّن' : 'Unassigned'}
+                            </span>
+                          )}
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[11px] text-muted-foreground tabular-nums">
+                              {isAr
+                                ? `تجار نشطون: ${formatNumber(s.activeMerchantCount, locale)}`
+                                : `Active: ${formatNumber(s.activeMerchantCount, locale)}`}
+                            </span>
+                            {s.activeMerchantCount === 0 && (
+                              <Badge variant="warning" className="text-[10px]">
+                                {isAr ? 'بلا مالك' : 'No Owner'}
+                              </Badge>
+                            )}
+                            {s.pendingInvitationCount > 0 && (
+                              <Badge variant="secondary" className="text-[10px] tabular-nums">
+                                {isAr
+                                  ? `دعوة معلّقة (${formatNumber(s.pendingInvitationCount, locale)})`
+                                  : `Invite Pending (${formatNumber(s.pendingInvitationCount, locale)})`}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 pe-3 tabular-nums">
+                        {formatNumber(s.categoryCount, locale)}
                       </td>
                       <td className="py-2.5 pe-3 tabular-nums">
                         {formatNumber(s.productCount, locale)}
@@ -249,8 +274,30 @@ export function PlatformAdminStoreDirectoryCard({
                   </div>
                   <p className="text-xs text-muted-foreground">
                     <bdi dir="ltr">{s.slug}</bdi> · <bdi dir="ltr">{s.currencyCode}</bdi> ·{' '}
-                    {formatNumber(s.productCount, locale)} {isAr ? 'منتج' : 'products'}
+                    <span className="tabular-nums">{formatNumber(s.categoryCount, locale)}</span>{' '}
+                    {isAr ? 'تصنيف' : 'categories'} ·{' '}
+                    <span className="tabular-nums">{formatNumber(s.productCount, locale)}</span>{' '}
+                    {isAr ? 'منتج' : 'products'}
                   </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-muted-foreground tabular-nums">
+                      {isAr
+                        ? `تجار نشطون: ${formatNumber(s.activeMerchantCount, locale)}`
+                        : `Active owners: ${formatNumber(s.activeMerchantCount, locale)}`}
+                    </span>
+                    {s.activeMerchantCount === 0 && (
+                      <Badge variant="warning" className="text-[10px]">
+                        {isAr ? 'بلا مالك' : 'No Owner'}
+                      </Badge>
+                    )}
+                    {s.pendingInvitationCount > 0 && (
+                      <Badge variant="secondary" className="text-[10px] tabular-nums">
+                        {isAr
+                          ? `دعوة معلّقة (${formatNumber(s.pendingInvitationCount, locale)})`
+                          : `Invite Pending (${formatNumber(s.pendingInvitationCount, locale)})`}
+                      </Badge>
+                    )}
+                  </div>
                   <Button
                     type="button"
                     size="sm"

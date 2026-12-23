@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatNumber } from '@/lib/format';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { getPlatformStoreStatusLabel } from '../view-models/platform-admin.view-model';
 
 interface PlatformAdminStoreDetailsCardProps {
@@ -109,7 +109,47 @@ export function PlatformAdminStoreDetailsCard({
                 <span className="tabular-nums">{formatNumber(storeDetails.categoryCount, locale)}</span>{' '}
                 · {isAr ? 'المنتجات:' : 'Products:'}{' '}
                 <span className="tabular-nums">{formatNumber(storeDetails.productCount, locale)}</span>
+                {' · '}
+                {isAr ? 'أُنشئ:' : 'Created:'}{' '}
+                <span className="tabular-nums">{formatDateTime(new Date(storeDetails.createdAtUtc), locale)}</span>
               </p>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <Badge variant={storeDetails.deliveryEnabled ? 'success' : 'secondary'}>
+                  {storeDetails.deliveryEnabled
+                    ? isAr ? 'التوصيل مفعّل' : 'Delivery Enabled'
+                    : isAr ? 'التوصيل معطّل' : 'Delivery Disabled'}
+                </Badge>
+                <Badge variant={storeDetails.pickupEnabled ? 'success' : 'secondary'}>
+                  {storeDetails.pickupEnabled
+                    ? isAr ? 'الاستلام مفعّل' : 'Pickup Enabled'
+                    : isAr ? 'الاستلام معطّل' : 'Pickup Disabled'}
+                </Badge>
+              </div>
+              {(storeDetails.contactEmail || storeDetails.contactPhone || storeDetails.publicAddress) && (
+                <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                  {(storeDetails.contactEmail || storeDetails.contactPhone) && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                      {storeDetails.contactEmail && (
+                        <span>
+                          {isAr ? 'البريد:' : 'Email:'}{' '}
+                          <bdi dir="ltr">{storeDetails.contactEmail}</bdi>
+                        </span>
+                      )}
+                      {storeDetails.contactPhone && (
+                        <span className="tabular-nums">
+                          {isAr ? 'الهاتف:' : 'Phone:'}{' '}
+                          <bdi dir="ltr">{storeDetails.contactPhone}</bdi>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {storeDetails.publicAddress && (
+                    <span>
+                      {isAr ? 'العنوان العام:' : 'Address:'} {storeDetails.publicAddress}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 pt-1">
                 <a
                   href={`/s/${encodeURIComponent(storeDetails.slug)}`}
