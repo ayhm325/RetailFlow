@@ -1,0 +1,19 @@
+﻿BACKUP_STATUS=EXECUTED_SUCCESS
+START_UTC=2026-12-23T17:18:09.2800092Z
+END_UTC=2026-12-23T17:18:09.6967310Z
+DURATION_MS=412
+TARGET_PATH=C:\Program Files\Microsoft SQL Server\MSSQL17.MSSQLSERVER\MSSQL\Backup\RetailFlowProduct_pre_simple_transition_20261223T171108Z_6d0b9221.trn
+ERROR=
+---SQL_MESSAGES---
+10 percent processed.
+20 percent processed.
+30 percent processed.
+40 percent processed.
+50 percent processed.
+60 percent processed.
+70 percent processed.
+80 percent processed.
+90 percent processed.
+100 percent processed.
+Processed 19609 pages for database 'RetailFlowProduct', file 'RetailFlowProduct_log' on file 1.
+BACKUP LOG successfully processed 19609 pages in 0.247 seconds (620.208 MB/sec).
