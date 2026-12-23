@@ -92,6 +92,33 @@ function Get-RequiredObjectProperty {
     return $value
 }
 
+function Get-RequiredTypedProperty {
+    param(
+        [Parameter(Mandatory = $true)][object]$InputObject,
+        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][string]$Name,
+        [Parameter(Mandatory = $true)][ValidateSet("Boolean", "Integer", "NonEmptyString", "Array")][string]$ExpectedType
+    )
+    $val = Get-RequiredObjectProperty -InputObject $InputObject -Name $Name
+    switch ($ExpectedType) {
+        "Boolean" {
+            if ($val -isnot [bool]) { throw "Property '$Name' must be a JSON Boolean (got $($val.GetType().Name))." }
+            return $val
+        }
+        "Integer" {
+            if ($val -isnot [int] -and $val -isnot [long]) { throw "Property '$Name' must be a JSON Integer (got $($val.GetType().Name))." }
+            return [int]$val
+        }
+        "NonEmptyString" {
+            if ($val -isnot [string] -or [string]::IsNullOrWhiteSpace($val)) { throw "Property '$Name' must be a non-empty JSON String." }
+            return $val
+        }
+        "Array" {
+            if ($val -is [string] -or $val -isnot [System.Collections.IEnumerable]) { throw "Property '$Name' must be a JSON Array." }
+            return @($val | ForEach-Object { $_ })
+        }
+    }
+}
+
 function Get-VerifiedSha256 {
     param(
         [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][string]$LiteralPath,
@@ -232,15 +259,20 @@ function Test-CertificatePrivateKeyState {
 function Test-AsymmetricKeyEkmCatalogMetadata {
     param(
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][array]$CatalogRows,
-        [Parameter(Mandatory = $true)][string]$ExpectedProviderGuid
+        [Parameter(Mandatory = $true)][string]$ExpectedProviderGuid,
+        [Parameter(Mandatory = $true)][string]$ExpectedThumbprint
     )
     if ($null -eq $CatalogRows -or $CatalogRows.Count -eq 0) {
-        return @{ Ok = $false; Code = "ENCRYPTOR_NOT_FOUND"; Reason = "No matching row in master.sys.asymmetric_keys for backup EncryptorThumbprint." }
+        return @{ Ok = $false; Code = "ENCRYPTOR_NOT_FOUND"; Reason = "No visible row in master.sys.asymmetric_keys for backup EncryptorThumbprint (verify VIEW DEFINITION permissions as well)." }
     }
     if ($CatalogRows.Count -gt 1) {
         return @{ Ok = $false; Code = "ENCRYPTOR_AMBIGUOUS"; Reason = "Multiple matching rows ($($CatalogRows.Count)) in master.sys.asymmetric_keys for backup EncryptorThumbprint." }
     }
     $row = $CatalogRows[0]
+    $tpMatch = Test-CertificateThumbprintMatch -BackupHeaderThumbprint $ExpectedThumbprint -InstalledCertThumbprint ([string]$row.ThumbprintHex)
+    if (-not $tpMatch.Ok) {
+        return @{ Ok = $false; Code = "ENCRYPTOR_THUMBPRINT_MISMATCH"; Reason = "Asymmetric key thumbprint does not match backup header EncryptorThumbprint: $($tpMatch.Reason)" }
+    }
     $provType = ([string]$row.provider_type).Trim()
     if ([string]::IsNullOrWhiteSpace($provType) -or $provType -cne "CRYPTOGRAPHIC PROVIDER") {
         return @{ Ok = $false; Code = "NON_EKM_ASYMMETRIC_KEY_REJECTED"; Reason = "Asymmetric key provider_type is '$provType'; SQL Server Backup Encryption requires 'CRYPTOGRAPHIC PROVIDER' (EKM)." }
@@ -254,7 +286,7 @@ function Test-AsymmetricKeyEkmCatalogMetadata {
     if ($row.ProviderIsEnabled -ne $true) {
         return @{ Ok = $false; Code = "EKM_PROVIDER_DISABLED"; Reason = "EKM cryptographic provider '$($row.ProviderName)' is disabled." }
     }
-    return @{ Ok = $true; Code = "EKM_ASYMMETRIC_KEY_VERIFIED"; ProviderName = [string]$row.ProviderName; ProviderGuid = [string]$row.ProviderGuid; Reason = "EKM asymmetric key verified from SQL Server catalog views." }
+    return @{ Ok = $true; Code = "EKM_ASYMMETRIC_KEY_VERIFIED"; ProviderName = [string]$row.ProviderName; ProviderGuid = [string]$row.ProviderGuid; Reason = "EKM asymmetric key verified from SQL Server catalog views (NOTE: live SQL EKM execution remains NOT_IMPLEMENTED / BLOCKED)." }
 }
 
 function Test-DbccDatabaseIdentitySet {
@@ -272,6 +304,9 @@ function Test-DbccDatabaseIdentitySet {
         if ([string]::IsNullOrWhiteSpace($rid) -or -not $seenExpected.Add($rid)) {
             return @{ Ok = $false; Code = "DBCC_EXPECTED_DUPLICATE_ID"; Reason = "Duplicate or empty expected ResourceId '$rid'." }
         }
+        if ([string]::IsNullOrWhiteSpace([string]$ed.DatabaseName) -or [string]::IsNullOrWhiteSpace([string]$ed.TargetServerIdentity) -or [string]::IsNullOrWhiteSpace([string]$ed.DatabaseGuid) -or [string]::IsNullOrWhiteSpace([string]$ed.FamilyGuid) -or $null -eq $ed.DatabaseId -or [int]$ed.DatabaseId -le 0) {
+            return @{ Ok = $false; Code = "DBCC_EXPECTED_IDENTITY_INCOMPLETE"; Reason = "Expected database '$rid' is missing DatabaseName, TargetServerIdentity, DatabaseId, DatabaseGuid, or FamilyGuid." }
+        }
         $expectedById[$rid] = $ed
     }
     $seenVerified = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
@@ -279,6 +314,9 @@ function Test-DbccDatabaseIdentitySet {
         $rid = [string]$dr.ResourceId
         if ([string]::IsNullOrWhiteSpace($rid) -or -not $seenVerified.Add($rid)) {
             return @{ Ok = $false; Code = "DBCC_RESULT_DUPLICATE_ID"; Reason = "Duplicate or empty DBCC result ResourceId '$rid'." }
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$dr.DatabaseName) -or [string]::IsNullOrWhiteSpace([string]$dr.TargetServerIdentity)) {
+            return @{ Ok = $false; Code = "DBCC_RESULT_IDENTITY_INCOMPLETE"; Reason = "DBCC result '$rid' has empty DatabaseName or TargetServerIdentity." }
         }
         if ([string]$dr.Status -cne "PASS") {
             return @{ Ok = $false; Code = "DBCC_RESULT_NOT_PASS"; Reason = "DBCC result for '$rid' has status '$($dr.Status)'." }
@@ -292,6 +330,15 @@ function Test-DbccDatabaseIdentitySet {
         }
         if (-not [string]::Equals([string]$dr.TargetServerIdentity, [string]$exp.TargetServerIdentity, [System.StringComparison]::OrdinalIgnoreCase)) {
             return @{ Ok = $false; Code = "DBCC_SERVER_IDENTITY_MISMATCH"; Reason = "DBCC record '$rid' target server '$($dr.TargetServerIdentity)' != '$($exp.TargetServerIdentity)'." }
+        }
+        if ([int]$dr.DatabaseId -ne [int]$exp.DatabaseId) {
+            return @{ Ok = $false; Code = "DBCC_DATABASE_ID_MISMATCH"; Reason = "DBCC record '$rid' database_id '$($dr.DatabaseId)' != '$($exp.DatabaseId)'." }
+        }
+        if (-not [string]::Equals([string]$dr.DatabaseGuid, [string]$exp.DatabaseGuid, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return @{ Ok = $false; Code = "DBCC_DATABASE_GUID_MISMATCH"; Reason = "DBCC record '$rid' database_guid '$($dr.DatabaseGuid)' != '$($exp.DatabaseGuid)'." }
+        }
+        if (-not [string]::Equals([string]$dr.FamilyGuid, [string]$exp.FamilyGuid, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return @{ Ok = $false; Code = "DBCC_FAMILY_GUID_MISMATCH"; Reason = "DBCC record '$rid' family_guid '$($dr.FamilyGuid)' != '$($exp.FamilyGuid)'." }
         }
     }
     $missing = @($seenExpected | Where-Object { -not $seenVerified.Contains($_) })
@@ -1193,6 +1240,71 @@ function Write-JournalEvent {
 }
 
 $script:AllowedJournalResourceTypes = @("Database", "BackupFile", "TemporaryFile", "Container", "CertificateFixture", "EvidenceArtifact", "Scenario", "System")
+$script:AllowedGenericTransitions = @{
+    "NOT_RUN" = @("RUNNING", "PASS", "FAILED", "BLOCKED", "SKIPPED")
+    "Planned" = @("CreationStarted", "Verified", "Failed", "PreservedForInvestigation")
+    "CreationStarted" = @("Created", "Verified", "Failed", "PreservedForInvestigation")
+    "Created" = @("Verified", "CleanupStarted", "Failed", "PreservedForInvestigation")
+    "RUNNING" = @("PASS", "FAILED", "BLOCKED", "SKIPPED")
+    "Verified" = @("CleanupStarted", "Verified", "PreservedForInvestigation")
+    "CleanupStarted" = @("Cleaned", "CleanupFailed", "PreservedForInvestigation")
+    "PASS" = @()
+    "FAILED" = @()
+    "BLOCKED" = @()
+    "SKIPPED" = @()
+    "Cleaned" = @()
+    "CleanupFailed" = @()
+    "PreservedForInvestigation" = @()
+}
+
+function Test-CandidateManifest {
+    param(
+        [Parameter(Mandatory = $true)][string]$CandidateManifestPath,
+        [Parameter(Mandatory = $true)][string]$TrustedRunId,
+        [Parameter(Mandatory = $true)][string]$TrustedRepositorySha,
+        [Parameter(Mandatory = $true)][string]$TrustedPolicySha256
+    )
+    if (-not (Test-Path -LiteralPath $CandidateManifestPath -PathType Leaf)) {
+        return @{ Ok = $false; Code = "CANDIDATE_MISSING"; Reason = "Candidate manifest '$CandidateManifestPath' does not exist." }
+    }
+    try { $m = Get-Content -LiteralPath $CandidateManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { return @{ Ok = $false; Code = "CANDIDATE_INVALID_JSON"; Reason = "Candidate manifest JSON is invalid." } }
+
+    try {
+        $rId     = Get-RequiredTypedProperty $m "runId" "NonEmptyString"
+        $repoSha = Get-RequiredTypedProperty $m "expectedBaselineSha" "NonEmptyString"
+        $polSha  = Get-RequiredTypedProperty $m "policySha256" "NonEmptyString"
+        $fSt     = Get-RequiredTypedProperty $m "finalStatus" "NonEmptyString"
+        $scArr   = @(Get-RequiredTypedProperty $m "scenarios" "Array")
+        $dbArr   = @(Get-RequiredTypedProperty $m "databases" "Array")
+        $fileArr = @(Get-RequiredTypedProperty $m "files" "Array")
+    } catch {
+        return @{ Ok = $false; Code = "CANDIDATE_SCHEMA_INVALID"; Reason = $_.Exception.Message }
+    }
+
+    if ($rId -cne $TrustedRunId) { return @{ Ok = $false; Code = "CANDIDATE_RUNID_MISMATCH"; Reason = "Candidate runId mismatch." } }
+    if ($repoSha -cne $TrustedRepositorySha) { return @{ Ok = $false; Code = "CANDIDATE_REPO_SHA_MISMATCH"; Reason = "Candidate expectedBaselineSha mismatch." } }
+    if ($polSha.ToLowerInvariant() -cne $TrustedPolicySha256.ToLowerInvariant()) { return @{ Ok = $false; Code = "CANDIDATE_POLICY_SHA_MISMATCH"; Reason = "Candidate policySha256 mismatch." } }
+    if ($fSt -cne "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT") {
+        return @{ Ok = $false; Code = "CANDIDATE_STATUS_INVALID"; Reason = "Candidate finalStatus must be OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT (got '$fSt')." }
+    }
+    if ($scArr.Count -eq 0 -or $dbArr.Count -eq 0 -or $fileArr.Count -eq 0) {
+        return @{ Ok = $false; Code = "CANDIDATE_EMPTY_RESOURCES"; Reason = "Candidate manifest must contain non-empty scenarios, databases, and files arrays." }
+    }
+    $badDbStates = @("CreationFailed", "OwnershipUnknown", "RestoreFailed", "CleanupFailed")
+    foreach ($db in $dbArr) {
+        if ($db.resourceState -in $badDbStates) {
+            return @{ Ok = $false; Code = "CANDIDATE_BAD_DB_STATE"; Reason = "Database '$($db.databaseName)' is in invalid final state '$($db.resourceState)'." }
+        }
+    }
+    $badFileStates = @("CreationFailed", "Partial", "OwnershipUnknown", "CleanupFailed")
+    foreach ($fl in $fileArr) {
+        if ($fl.resourceState -in $badFileStates) {
+            return @{ Ok = $false; Code = "CANDIDATE_BAD_FILE_STATE"; Reason = "File '$($fl.relativePath)' is in invalid final state '$($fl.resourceState)'." }
+        }
+    }
+    return @{ Ok = $true; Code = "CANDIDATE_VALID"; Manifest = $m }
+}
 
 function Test-JournalIntegrity {
     param(
@@ -1245,12 +1357,28 @@ function Test-JournalIntegrity {
                 return @{ Ok = $false; Reason = "Illegal Database transition '$prevSt' -> '$newSt' at journal line $lineNo." }
             }
         }
-        if ($obj.resourceType -eq "BackupFile") {
+        if ($obj.resourceType -eq "BackupFile" -or $obj.resourceType -eq "TemporaryFile") {
             if (-not $script:AllowedFileTransitions.ContainsKey($prevSt) -or -not $script:AllowedFileTransitions.ContainsKey($newSt)) {
-                return @{ Ok = $false; Reason = "Unknown BackupFile state ('$prevSt' -> '$newSt') at journal line $lineNo." }
+                return @{ Ok = $false; Reason = "Unknown BackupFile/TemporaryFile state ('$prevSt' -> '$newSt') at journal line $lineNo." }
             }
             if ($prevSt -ne $newSt -and $script:AllowedFileTransitions[$prevSt] -notcontains $newSt) {
-                return @{ Ok = $false; Reason = "Illegal BackupFile transition '$prevSt' -> '$newSt' at journal line $lineNo." }
+                return @{ Ok = $false; Reason = "Illegal BackupFile/TemporaryFile transition '$prevSt' -> '$newSt' at journal line $lineNo." }
+            }
+        }
+        if ($obj.resourceType -eq "Scenario") {
+            if (-not $script:AllowedScenarioTransitions.ContainsKey($prevSt) -or -not $script:AllowedScenarioTransitions.ContainsKey($newSt)) {
+                return @{ Ok = $false; Reason = "Unknown Scenario state ('$prevSt' -> '$newSt') at journal line $lineNo." }
+            }
+            if ($prevSt -ne $newSt -and $script:AllowedScenarioTransitions[$prevSt] -notcontains $newSt) {
+                return @{ Ok = $false; Reason = "Illegal Scenario transition '$prevSt' -> '$newSt' at journal line $lineNo." }
+            }
+        }
+        if ($obj.resourceType -in @("Container", "CertificateFixture", "EvidenceArtifact", "System")) {
+            if (-not $script:AllowedGenericTransitions.ContainsKey($prevSt) -or -not $script:AllowedGenericTransitions.ContainsKey($newSt)) {
+                return @{ Ok = $false; Reason = "Unknown $($obj.resourceType) state ('$prevSt' -> '$newSt') at journal line $lineNo." }
+            }
+            if ($prevSt -ne $newSt -and $script:AllowedGenericTransitions[$prevSt] -notcontains $newSt) {
+                return @{ Ok = $false; Reason = "Illegal $($obj.resourceType) transition '$prevSt' -> '$newSt' at journal line $lineNo." }
             }
         }
         if ($ValidateEvidenceFiles -and -not [string]::IsNullOrWhiteSpace([string]$obj.evidenceRef)) {
@@ -1386,25 +1514,30 @@ function Test-CompletionReceipt {
     catch { return @{ Ok = $false; Code = "RECEIPT_INVALID_JSON"; Reason = "Completion receipt JSON is unreadable or invalid." } }
 
     try {
-        $sv       = [string](Get-RequiredObjectProperty $r "schemaVersion")
-        $atype    = [string](Get-RequiredObjectProperty $r "artifactType")
-        $rId      = [string](Get-RequiredObjectProperty $r "runId")
-        $repoSha  = [string](Get-RequiredObjectProperty $r "repositorySha")
-        $polSha   = [string](Get-RequiredObjectProperty $r "approvedPolicySha256")
-        $regSha   = [string](Get-RequiredObjectProperty $r "scenarioRegistrySha256")
-        $jSha     = [string](Get-RequiredObjectProperty $r "eventJournalSha256")
-        $mSha     = [string](Get-RequiredObjectProperty $r "candidateManifestSha256")
-        $reqCnt   = [int](Get-RequiredObjectProperty $r "requiredScenarioCount")
-        $passCnt  = [int](Get-RequiredObjectProperty $r "passedScenarioCount")
-        $resVer   = [string](Get-RequiredObjectProperty $r "resourceVerificationResult")
-        $clnVer   = [string](Get-RequiredObjectProperty $r "cleanupVerificationResult")
-        $dckRes   = [string](Get-RequiredObjectProperty $r "dockerIdentityResult")
-        $sqlExec  = [bool](Get-RequiredObjectProperty $r "sqlIntegrationExecuted")
-        $sqlRes   = [string](Get-RequiredObjectProperty $r "sqlIntegrationResult")
-        $finalSt  = [string](Get-RequiredObjectProperty $r "finalStatus")
-        $cUtc     = [string](Get-RequiredObjectProperty $r "createdUtc")
+        $sv       = Get-RequiredTypedProperty $r "schemaVersion" "NonEmptyString"
+        $atype    = Get-RequiredTypedProperty $r "artifactType" "NonEmptyString"
+        $rId      = Get-RequiredTypedProperty $r "runId" "NonEmptyString"
+        $repoSha  = Get-RequiredTypedProperty $r "repositorySha" "NonEmptyString"
+        $polSha   = Get-RequiredTypedProperty $r "approvedPolicySha256" "NonEmptyString"
+        $regSha   = Get-RequiredTypedProperty $r "scenarioRegistrySha256" "NonEmptyString"
+        $jSha     = Get-RequiredTypedProperty $r "eventJournalSha256" "NonEmptyString"
+        $mSha     = Get-RequiredTypedProperty $r "candidateManifestSha256" "NonEmptyString"
+        $reqCnt   = Get-RequiredTypedProperty $r "requiredScenarioCount" "Integer"
+        $passCnt  = Get-RequiredTypedProperty $r "passedScenarioCount" "Integer"
+        $resVer   = Get-RequiredTypedProperty $r "resourceVerificationResult" "NonEmptyString"
+        $clnVer   = Get-RequiredTypedProperty $r "cleanupVerificationResult" "NonEmptyString"
+        $dckReq   = Get-RequiredTypedProperty $r "dockerIdentityRequired" "Boolean"
+        $dckRes   = Get-RequiredTypedProperty $r "dockerIdentityResult" "NonEmptyString"
+        $sqlExec  = Get-RequiredTypedProperty $r "sqlIntegrationExecuted" "Boolean"
+        $sqlRes   = Get-RequiredTypedProperty $r "sqlIntegrationResult" "NonEmptyString"
+        $finalSt  = Get-RequiredTypedProperty $r "finalStatus" "NonEmptyString"
+        $cUtc     = Get-RequiredTypedProperty $r "createdUtc" "NonEmptyString"
     } catch {
         return @{ Ok = $false; Code = "RECEIPT_SCHEMA_INVALID"; Reason = $_.Exception.Message }
+    }
+
+    if ($dckReq -ne $DockerIdentityRequired) {
+        return @{ Ok = $false; Code = "RECEIPT_DOCKER_REQUIRED_MISMATCH"; Reason = "Receipt dockerIdentityRequired ($dckReq) != trusted ($DockerIdentityRequired)." }
     }
 
     if ($sv -cne "3.0" -or $atype -cne "RetailFlow.M03.CompletionReceipt") {
@@ -1459,7 +1592,11 @@ function Test-CompletionReceipt {
         return @{ Ok = $false; Code = "RECEIPT_COUNT_MISMATCH"; Reason = "Scenario count mismatch (expected=$($expReq.Count), req=$reqCnt, pass=$passCnt)." }
     }
 
-    $jInt = Test-JournalIntegrity -JournalPath $jPath -ExpectedRunId $TrustedRunId
+    # Validate FULL Candidate Manifest schema and contents (not just its SHA-256!)
+    $candCheck = Test-CandidateManifest -CandidateManifestPath $candPath -TrustedRunId $TrustedRunId -TrustedRepositorySha $TrustedRepositorySha -TrustedPolicySha256 $TrustedPolicySha256
+    if (-not $candCheck.Ok) { return $candCheck }
+
+    $jInt = Test-JournalIntegrity -JournalPath $jPath -ExpectedRunId $TrustedRunId -ValidateEvidenceFiles
     if (-not $jInt.Ok) { return @{ Ok = $false; Code = "JOURNAL_INTEGRITY_FAILED"; Reason = $jInt.Reason } }
 
     return @{ Ok = $true; Code = "RECEIPT_VERIFIED"; Receipt = $r }

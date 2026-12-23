@@ -231,6 +231,23 @@ function Get-StoreMarkerNames($ConnStr, [string]$DbName) {
     } finally { $c.Dispose() }
 }
 
+function Get-RestoredDatabaseIdentity($Conn, [string]$DbName) {
+    $cmd = $Conn.CreateCommand(); $cmd.CommandTimeout = 60
+    $cmd.CommandText = "SELECT d.name, d.database_id, drs.database_guid, drs.family_guid, d.state_desc FROM sys.databases AS d INNER JOIN sys.database_recovery_status AS drs ON drs.database_id = d.database_id WHERE d.name = @db;"
+    [void]$cmd.Parameters.AddWithValue("@db", $DbName)
+    $r = $cmd.ExecuteReader()
+    try {
+        if (-not $r.Read()) { throw "Restored database identity not found in sys.databases/sys.database_recovery_status for '$DbName'." }
+        return @{
+            DatabaseName = [string]$r["name"]
+            DatabaseId   = [int]$r["database_id"]
+            DatabaseGuid = [string]$r["database_guid"]
+            FamilyGuid   = [string]$r["family_guid"]
+            StateDesc    = [string]$r["state_desc"]
+        }
+    } finally { $r.Close(); $r.Dispose(); $cmd.Dispose() }
+}
+
 function Get-BackupSetCount($Conn, [string]$BackupPath) {
     $bpSql = $BackupPath.Replace("'", "''")
     $cmd = $Conn.CreateCommand(); $cmd.CommandTimeout = 120
@@ -570,9 +587,16 @@ try {
             $script:unexpectedFailures++
             return
         }
+        $dbIdInfo = Get-RestoredDatabaseIdentity $master $DestDb
+        $dEntry.databaseId = $dbIdInfo.DatabaseId
+        $dEntry.databaseGuid = $dbIdInfo.DatabaseGuid
+        $dEntry.familyGuid = $dbIdInfo.FamilyGuid
         $dbccResultRecords.Add([ordered]@{
-            ResourceId           = $DestDb
-            DatabaseName         = $DestDb
+            ResourceId           = $dEntry.databaseGuid
+            DatabaseName         = $dbIdInfo.DatabaseName
+            DatabaseId           = $dbIdInfo.DatabaseId
+            DatabaseGuid         = $dbIdInfo.DatabaseGuid
+            FamilyGuid           = $dbIdInfo.FamilyGuid
             TargetServerIdentity = $obsServer
             Status               = "PASS"
         })
@@ -678,7 +702,14 @@ try {
     }
 
     $expectedRestoredSet = @($dbResources | Where-Object { -not $_.isSentinel -and $_.resourceRole -ne "Source" } | ForEach-Object {
-        @{ ResourceId = $_.databaseName; DatabaseName = $_.databaseName; TargetServerIdentity = $_.targetServerIdentity }
+        @{
+            ResourceId           = $_.databaseGuid
+            DatabaseName         = $_.databaseName
+            DatabaseId           = $_.databaseId
+            DatabaseGuid         = $_.databaseGuid
+            FamilyGuid           = $_.familyGuid
+            TargetServerIdentity = $_.targetServerIdentity
+        }
     })
     $dbccSetCheck = Test-DbccDatabaseIdentitySet -ExpectedDatabases $expectedRestoredSet -DbccResults @($dbccResultRecords)
     if ($dbccAllOk -and $dbccSetCheck.Ok) {
@@ -844,7 +875,8 @@ finally {
     $passCount = @($scenarioRegistry | Where-Object { $_.required -eq $true -and $_.status -eq "PASS" }).Count
     $dockerReq = (-not [string]::IsNullOrWhiteSpace($LinuxContainerName))
 
-    if ($evOk -and $regPub.Ok -and $candPub.Ok -and $preFinal.FinalStatus -ceq "COMPLETED") {
+    $candValidPre = if ($candPub.Ok) { Test-CandidateManifest -CandidateManifestPath $candidateManifestPath -TrustedRunId $runId -TrustedRepositorySha $ExpectedBaselineSha -TrustedPolicySha256 $polSha } else { @{ Ok = $false; Reason = "Candidate publication failed." } }
+    if ($evOk -and $regPub.Ok -and $candPub.Ok -and $candValidPre.Ok -and $preFinal.FinalStatus -ceq "COMPLETED") {
         $recPub = Publish-CompletionReceipt `
             -ReceiptPath $receiptPath `
             -RunId $runId `
@@ -873,6 +905,10 @@ finally {
                 -DockerIdentityRequired $dockerReq `
                 -SqlIntegrationRequired $true
             $completionReceiptVerified = $indVerify.Ok
+            if (-not $completionReceiptVerified) {
+                $manifest.finalStatus = "COMPLETION_UNVERIFIED"
+                $manifest.finalStatusReasons = @("Post-publication receipt verification failed: $($indVerify.Reason)")
+            }
         }
     } else {
         # Never emit a CompletionReceipt for non-completed runs; write execution-result.json instead.

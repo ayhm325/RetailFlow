@@ -87,12 +87,13 @@ Assert-True ((Get-BackupEncryptionState @{ KeyAlgorithm = "AES_256"; EncryptorTy
 $akState = Get-BackupEncryptionState @{ KeyAlgorithm = "AES_256"; EncryptorType = "ASYMMETRIC KEY"; EncryptorThumbprint = $hex1 }
 Assert-True ($akState.State -eq "AsymmetricKeyCatalogLookupRequired" -and -not $akState.Ok -and $null -eq $akState.SqlServerSupported) "RESTORE HEADERONLY ASYMMETRIC KEY requires SQL catalog lookup (no invented IsEkmProviderBacked) (F-17)"
 $ekmGuid = "11111111-2222-3333-4444-555555555555"
-Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ provider_type = "CRYPTOGRAPHIC PROVIDER"; ProviderName = "TestEKM"; ProviderGuid = $ekmGuid; ProviderIsEnabled = $true }) -ExpectedProviderGuid $ekmGuid).Code -eq "EKM_ASYMMETRIC_KEY_VERIFIED") "Catalog row with CRYPTOGRAPHIC PROVIDER + enabled matching GUID -> EKM_ASYMMETRIC_KEY_VERIFIED (F-17)"
-Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ provider_type = ""; ProviderName = ""; ProviderGuid = ""; ProviderIsEnabled = $false }) -ExpectedProviderGuid $ekmGuid).Code -eq "NON_EKM_ASYMMETRIC_KEY_REJECTED") "Catalog row with NULL provider_type -> NON_EKM_ASYMMETRIC_KEY_REJECTED (F-17)"
-Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ provider_type = "CRYPTOGRAPHIC PROVIDER"; ProviderName = "TestEKM"; ProviderGuid = $ekmGuid; ProviderIsEnabled = $false }) -ExpectedProviderGuid $ekmGuid).Code -eq "EKM_PROVIDER_DISABLED") "Disabled EKM provider rejected (F-17)"
-Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ provider_type = "CRYPTOGRAPHIC PROVIDER"; ProviderName = "TestEKM"; ProviderGuid = "99999999-9999-9999-9999-999999999999"; ProviderIsEnabled = $true }) -ExpectedProviderGuid $ekmGuid).Code -eq "EKM_PROVIDER_MISMATCH") "Wrong EKM provider GUID rejected (F-17)"
-Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @() -ExpectedProviderGuid $ekmGuid).Code -eq "ENCRYPTOR_NOT_FOUND") "Empty asymmetric_keys catalog result -> ENCRYPTOR_NOT_FOUND (F-17)"
-Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ provider_type = "CRYPTOGRAPHIC PROVIDER" }, @{ provider_type = "CRYPTOGRAPHIC PROVIDER" }) -ExpectedProviderGuid $ekmGuid).Code -eq "ENCRYPTOR_AMBIGUOUS") "Duplicate asymmetric_keys catalog match -> ENCRYPTOR_AMBIGUOUS (F-17)"
+Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ ThumbprintHex = $hex1; provider_type = "CRYPTOGRAPHIC PROVIDER"; ProviderName = "TestEKM"; ProviderGuid = $ekmGuid; ProviderIsEnabled = $true }) -ExpectedProviderGuid $ekmGuid -ExpectedThumbprint $hex1).Code -eq "EKM_ASYMMETRIC_KEY_VERIFIED") "Catalog row with matching thumbprint + CRYPTOGRAPHIC PROVIDER + enabled GUID -> EKM_ASYMMETRIC_KEY_VERIFIED (F-17)"
+Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ ThumbprintHex = $hex2; provider_type = "CRYPTOGRAPHIC PROVIDER"; ProviderName = "TestEKM"; ProviderGuid = $ekmGuid; ProviderIsEnabled = $true }) -ExpectedProviderGuid $ekmGuid -ExpectedThumbprint $hex1).Code -eq "ENCRYPTOR_THUMBPRINT_MISMATCH") "EKM catalog row with wrong thumbprint rejected (F-17)"
+Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ ThumbprintHex = $hex1; provider_type = ""; ProviderName = ""; ProviderGuid = ""; ProviderIsEnabled = $false }) -ExpectedProviderGuid $ekmGuid -ExpectedThumbprint $hex1).Code -eq "NON_EKM_ASYMMETRIC_KEY_REJECTED") "Catalog row with NULL provider_type -> NON_EKM_ASYMMETRIC_KEY_REJECTED (F-17)"
+Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ ThumbprintHex = $hex1; provider_type = "CRYPTOGRAPHIC PROVIDER"; ProviderName = "TestEKM"; ProviderGuid = $ekmGuid; ProviderIsEnabled = $false }) -ExpectedProviderGuid $ekmGuid -ExpectedThumbprint $hex1).Code -eq "EKM_PROVIDER_DISABLED") "Disabled EKM provider rejected (F-17)"
+Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ ThumbprintHex = $hex1; provider_type = "CRYPTOGRAPHIC PROVIDER"; ProviderName = "TestEKM"; ProviderGuid = "99999999-9999-9999-9999-999999999999"; ProviderIsEnabled = $true }) -ExpectedProviderGuid $ekmGuid -ExpectedThumbprint $hex1).Code -eq "EKM_PROVIDER_MISMATCH") "Wrong EKM provider GUID rejected (F-17)"
+Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @() -ExpectedProviderGuid $ekmGuid -ExpectedThumbprint $hex1).Code -eq "ENCRYPTOR_NOT_FOUND") "Empty asymmetric_keys catalog result -> ENCRYPTOR_NOT_FOUND (F-17)"
+Assert-True ((Test-AsymmetricKeyEkmCatalogMetadata -CatalogRows @(@{ ThumbprintHex = $hex1; provider_type = "CRYPTOGRAPHIC PROVIDER" }, @{ ThumbprintHex = $hex1; provider_type = "CRYPTOGRAPHIC PROVIDER" }) -ExpectedProviderGuid $ekmGuid -ExpectedThumbprint $hex1).Code -eq "ENCRYPTOR_AMBIGUOUS") "Duplicate asymmetric_keys catalog match -> ENCRYPTOR_AMBIGUOUS (F-17)"
 $invState = Get-BackupEncryptionState @{ KeyAlgorithm = "AES_256"; EncryptorType = "INVALID_ENCRYPTOR"; EncryptorThumbprint = $hex1 }
 Assert-True ($invState.State -eq "UnsupportedEncryptor" -and $invState.SqlServerSupported -eq $false -and -not $invState.Ok) "Invalid encryptor type rejected as UnsupportedEncryptor (F-17)"
 Assert-True ((Test-EncryptorTypeContract "EKM_ASYMMETRIC_KEY").Ok) "Encryptor contract recognizes EKM_ASYMMETRIC_KEY"
@@ -251,23 +252,49 @@ try {
     Assert-True (-not (Test-JournalIntegrity -JournalPath $jFile -ExpectedRunId "wrong-run").Ok) "Rejects journal with mismatched RunId (F-16)"
 
     $candPath = Join-Path $tmpTestDir "candidate-manifest.json"
+    $stubCandPath = Join-Path $tmpTestDir "stub-candidate.json"
     $regPath = Join-Path $tmpTestDir "scenario-registry.json"
     $recPath = Join-Path $tmpTestDir "completion-receipt.json"
     $trustedPolSha = "d" * 64
     $fullReg = New-M03ScenarioRegistry
     foreach ($sc in $fullReg) { [void](Update-M03ScenarioState $fullReg $sc.id "RUNNING"); [void](Update-M03ScenarioState $fullReg $sc.id "PASS" "OK" 0) }
+    $fullCand = [ordered]@{
+        runId               = $runId
+        expectedBaselineSha = $sha40
+        policySha256        = $trustedPolSha
+        finalStatus         = "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT"
+        scenarios           = @($fullReg)
+        databases           = @(
+            @{ databaseName = "RF_Src"; resourceState = "Cleaned" },
+            @{ databaseName = "RF_Full"; resourceState = "Cleaned" }
+        )
+        files               = @(
+            @{ relativePath = "full.bak"; resourceState = "Cleaned" },
+            @{ relativePath = "diff.bak"; resourceState = "Cleaned" }
+        )
+    }
     Assert-True ((Publish-EvidenceAtomicNoOverwrite -DestinationPath $regPath -EvidenceObject @($fullReg) -RunId $runId).Ok) "Publishes frozen scenario-registry.json"
-    Assert-True ((Publish-EvidenceAtomicNoOverwrite -DestinationPath $candPath -EvidenceObject @{ runId = $runId; finalStatus = "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT" } -RunId $runId).Ok) "Publishes candidate manifest with read-back"
+    Assert-True ((Publish-EvidenceAtomicNoOverwrite -DestinationPath $candPath -EvidenceObject $fullCand -RunId $runId).Ok) "Publishes full valid candidate manifest"
+
+    # Stub candidate manifest MUST be rejected!
+    [void](Publish-EvidenceAtomicNoOverwrite -DestinationPath $stubCandPath -EvidenceObject @{ runId = $runId; finalStatus = "OPERATIONAL_CHECKS_PASSED_PENDING_COMPLETION_RECEIPT" } -RunId $runId)
+    Assert-True (-not (Test-CandidateManifest -CandidateManifestPath $stubCandPath -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha).Ok) "Rejects stub Candidate Manifest missing scenarios/databases/files (F-16)"
 
     # Non-COMPLETED receipt must be refused
     Assert-True (-not (Publish-CompletionReceipt -ReceiptPath $recPath -RunId $runId -CandidateManifestPath $candPath -JournalPath $jFile -ScenarioRegistryPath $regPath -FinalStatus "FAILED" -RepositorySha $sha40 -ApprovedPolicySha256 $trustedPolSha).Ok) "Refuses to issue CompletionReceipt for FAILED run (F-16)"
 
     $recRes = Publish-CompletionReceipt -ReceiptPath $recPath -RunId $runId -CandidateManifestPath $candPath -JournalPath $jFile -ScenarioRegistryPath $regPath -FinalStatus "COMPLETED" -RepositorySha $sha40 -ApprovedPolicySha256 $trustedPolSha -RequiredScenarioCount 22 -PassedScenarioCount 22 -ResourceVerificationResult "PASS" -CleanupVerificationResult "PASS" -DockerIdentityRequired $true -DockerIdentityResult "PASS" -SqlIntegrationExecuted $true -SqlIntegrationResult "PASS"
     Assert-True ($recRes.Ok) "Publishes v3.0 immutable completion receipt (F-16)"
-    Assert-True ((Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Independent verifier validates v3.0 receipt using external trusted inputs (F-16)"
+    Assert-True ((Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Independent verifier validates v3.0 receipt + full Candidate Manifest using external trusted inputs (F-16)"
+    Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -DockerIdentityRequired $false -SqlIntegrationRequired $true).Ok) "Rejects receipt when dockerIdentityRequired disagrees with trusted input (F-16)"
     Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 ("e" * 64) -ExpectedRequiredScenarioIds $script:RequiredM03ScenarioIds -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Rejects receipt with unapproved policy SHA-256 (F-16)"
     Assert-True (-not (Test-CompletionReceipt -ReceiptPath $recPath -ExpectedEvidenceDir $tmpTestDir -TrustedRunId $runId -TrustedRepositorySha $sha40 -TrustedPolicySha256 $trustedPolSha -ExpectedRequiredScenarioIds ($script:RequiredM03ScenarioIds + @("EXTRA_REQUIRED_SCENARIO")) -DockerIdentityRequired $true -SqlIntegrationRequired $true).Ok) "Rejects receipt when trusted required scenario is missing from frozen registry (F-16)"
     Assert-True (-not (Publish-CompletionReceipt -ReceiptPath $recPath -RunId $runId -CandidateManifestPath $candPath -JournalPath $jFile -ScenarioRegistryPath $regPath -FinalStatus "COMPLETED" -RepositorySha $sha40 -ApprovedPolicySha256 $trustedPolSha).Ok) "Refuses to overwrite existing completion receipt (F-16)"
+
+    # String "false" MUST be rejected by strict JSON Boolean validator (no [bool]"false" -> True bug!)
+    $boolBugThrown = $false
+    try { [void](Get-RequiredTypedProperty ([pscustomobject]@{ sqlIntegrationExecuted = "false" }) "sqlIntegrationExecuted" "Boolean") } catch { $boolBugThrown = $true }
+    Assert-True $boolBugThrown "Rejects string 'false' for JSON Boolean property (F-16)"
 
     $badJFile = Join-Path $tmpTestDir "bad-events.jsonl"
     [void](Write-JournalEvent -JournalPath $badJFile -RunId $runId -SequenceNumber 1 -ScenarioId "DB" -ResourceType "Database" -ResourceId "RF_Db" -PreviousState "Created" -NewState "Cleaned" -Operation "DROP" -Result "ILLEGAL")
@@ -277,25 +304,32 @@ try {
     [void](Write-JournalEvent -JournalPath $unkTypeJFile -RunId $runId -SequenceNumber 1 -ScenarioId "DB" -ResourceType "RogueType" -ResourceId "X" -PreviousState "A" -NewState "B" -Operation "OP" -Result "OK")
     Assert-True (-not (Test-JournalIntegrity -JournalPath $unkTypeJFile -ExpectedRunId $runId).Ok) "Journal validator rejects unknown ResourceType (closed allowlist) (F-16)"
 
-    # F-19: Exact DBCC database identity set equality tests
+    $badScJFile = Join-Path $tmpTestDir "bad-sc-events.jsonl"
+    [void](Write-JournalEvent -JournalPath $badScJFile -RunId $runId -SequenceNumber 1 -ScenarioId "SC1" -ResourceType "Scenario" -ResourceId "SC1" -PreviousState "PASS" -NewState "FAILED" -Operation "OP" -Result "ILLEGAL")
+    Assert-True (-not (Test-JournalIntegrity -JournalPath $badScJFile -ExpectedRunId $runId).Ok) "Journal validator rejects illegal Scenario PASS -> FAILED transition (F-16)"
+
+    # F-19: Exact DBCC database identity set equality tests (with DatabaseId, DatabaseGuid, FamilyGuid!)
+    $g1 = "11111111-1111-1111-1111-111111111111"
+    $g2 = "22222222-2222-2222-2222-222222222222"
+    $fg = "99999999-9999-9999-9999-999999999999"
     $expDbs = @(
-        @{ ResourceId = "db_full"; DatabaseName = "RF_Full"; TargetServerIdentity = "sql-iso-01" },
-        @{ ResourceId = "db_diff"; DatabaseName = "RF_Diff"; TargetServerIdentity = "sql-iso-01" }
+        @{ ResourceId = $g1; DatabaseName = "RF_Full"; DatabaseId = 10; DatabaseGuid = $g1; FamilyGuid = $fg; TargetServerIdentity = "sql-iso-01" },
+        @{ ResourceId = $g2; DatabaseName = "RF_Diff"; DatabaseId = 11; DatabaseGuid = $g2; FamilyGuid = $fg; TargetServerIdentity = "sql-iso-01" }
     )
     $goodDbcc = @(
-        @{ ResourceId = "db_full"; DatabaseName = "RF_Full"; TargetServerIdentity = "sql-iso-01"; Status = "PASS" },
-        @{ ResourceId = "db_diff"; DatabaseName = "RF_Diff"; TargetServerIdentity = "sql-iso-01"; Status = "PASS" }
+        @{ ResourceId = $g1; DatabaseName = "RF_Full"; DatabaseId = 10; DatabaseGuid = $g1; FamilyGuid = $fg; TargetServerIdentity = "sql-iso-01"; Status = "PASS" },
+        @{ ResourceId = $g2; DatabaseName = "RF_Diff"; DatabaseId = 11; DatabaseGuid = $g2; FamilyGuid = $fg; TargetServerIdentity = "sql-iso-01"; Status = "PASS" }
     )
-    $wrongIdDbcc = @(
-        @{ ResourceId = "db_full"; DatabaseName = "RF_Full"; TargetServerIdentity = "sql-iso-01"; Status = "PASS" },
-        @{ ResourceId = "db_other"; DatabaseName = "RF_Other"; TargetServerIdentity = "sql-iso-01"; Status = "PASS" }
+    $wrongGuidDbcc = @(
+        @{ ResourceId = $g1; DatabaseName = "RF_Full"; DatabaseId = 10; DatabaseGuid = "33333333-3333-3333-3333-333333333333"; FamilyGuid = $fg; TargetServerIdentity = "sql-iso-01"; Status = "PASS" },
+        @{ ResourceId = $g2; DatabaseName = "RF_Diff"; DatabaseId = 11; DatabaseGuid = $g2; FamilyGuid = $fg; TargetServerIdentity = "sql-iso-01"; Status = "PASS" }
     )
     $wrongSrvDbcc = @(
-        @{ ResourceId = "db_full"; DatabaseName = "RF_Full"; TargetServerIdentity = "sql-iso-01"; Status = "PASS" },
-        @{ ResourceId = "db_diff"; DatabaseName = "RF_Diff"; TargetServerIdentity = "other-sql"; Status = "PASS" }
+        @{ ResourceId = $g1; DatabaseName = "RF_Full"; DatabaseId = 10; DatabaseGuid = $g1; FamilyGuid = $fg; TargetServerIdentity = "sql-iso-01"; Status = "PASS" },
+        @{ ResourceId = $g2; DatabaseName = "RF_Diff"; DatabaseId = 11; DatabaseGuid = $g2; FamilyGuid = $fg; TargetServerIdentity = "other-sql"; Status = "PASS" }
     )
-    Assert-True ((Test-DbccDatabaseIdentitySet -ExpectedDatabases $expDbs -DbccResults $goodDbcc).Ok) "Exact DBCC identity set match passes (F-19)"
-    Assert-True (-not (Test-DbccDatabaseIdentitySet -ExpectedDatabases $expDbs -DbccResults $wrongIdDbcc).Ok) "Equal count but wrong DB identity rejected (F-19)"
+    Assert-True ((Test-DbccDatabaseIdentitySet -ExpectedDatabases $expDbs -DbccResults $goodDbcc).Ok) "Exact DBCC identity set match with DatabaseGuid/FamilyGuid/DatabaseId passes (F-19)"
+    Assert-True (-not (Test-DbccDatabaseIdentitySet -ExpectedDatabases $expDbs -DbccResults $wrongGuidDbcc).Ok) "Same DB name/id but wrong DatabaseGuid rejected (F-19)"
     Assert-True (-not (Test-DbccDatabaseIdentitySet -ExpectedDatabases $expDbs -DbccResults $wrongSrvDbcc).Ok) "DBCC result from wrong target server rejected (F-19)"
 } finally {
     Remove-Item -LiteralPath $tmpTestDir -Recurse -Force -ErrorAction SilentlyContinue
