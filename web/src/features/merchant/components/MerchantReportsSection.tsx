@@ -15,6 +15,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import {
@@ -28,6 +36,7 @@ import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MERCHANT_THEME_COLORS } from './shared/merchant-theme-colors';
 
 function PillNavTabButton({
   href: _href,
@@ -173,10 +182,10 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
             theme="dark"
             size="sm"
             surface="solid"
-            highlightColor="#35B985"
-            highlightTextColor="#0B120E"
-            barColor="#19211C"
-            textColor="#A5B2A8"
+            highlightColor={MERCHANT_THEME_COLORS.primary}
+            highlightTextColor={MERCHANT_THEME_COLORS.primaryForeground}
+            barColor={MERCHANT_THEME_COLORS.surface}
+            textColor={MERCHANT_THEME_COLORS.textSecondary}
             collapse="never"
             intro={false}
             ariaLabel={isAr ? 'أقسام التقارير' : 'Report sections'}
@@ -389,7 +398,7 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
                     label={isAr ? 'مبيعات المنتجات المؤكدة' : 'Confirmed Product Sales'}
                     unit={salesReport.currencyCode}
                     defaultIndex={Math.max(0, salesReport.dailySeries.length - 1)}
-                    color="#35B985"
+                    color={MERCHANT_THEME_COLORS.primary}
                     width={680}
                     height={160}
                     strokeWidth={2}
@@ -421,30 +430,28 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
               </CardHeader>
               <CardContent>
                 {salesReport.byCategory.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{isAr ? 'لا توجد مبيعات مصنفة.' : 'No category sales in range.'}</p>
+                  <p className="px-5 text-xs text-muted-foreground">{isAr ? 'لا توجد مبيعات مصنفة.' : 'No category sales in range.'}</p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-start text-xs">
-                      <thead>
-                        <tr className="border-b border-border text-muted-foreground">
-                          <th className="py-2 text-start">{isAr ? 'التصنيف' : 'Category'}</th>
-                          <th className="py-2 text-end">{isAr ? 'الوحدات' : 'Units'}</th>
-                          <th className="py-2 text-end">{isAr ? 'المبيعات' : 'Sales'}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {salesReport.byCategory.map(row => (
-                          <tr key={row.categoryId} className="border-b border-border/50">
-                            <td className="py-2 font-medium">{row.categoryName}</td>
-                            <td className="py-2 text-end">{row.unitsSold}</td>
-                            <td className="py-2 text-end">
-                              {formatMoneyAmount(row.confirmedProductSales, isAr ? 'ar-JO' : 'en-US', salesReport.currencyCode)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table className="text-xs">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{isAr ? 'التصنيف' : 'Category'}</TableHead>
+                        <TableHead className="text-end">{isAr ? 'الوحدات' : 'Units'}</TableHead>
+                        <TableHead className="text-end">{isAr ? 'المبيعات' : 'Sales'}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {salesReport.byCategory.map(row => (
+                        <TableRow key={row.categoryId}>
+                          <TableCell className="font-medium">{row.categoryName}</TableCell>
+                          <TableCell className="text-end tabular-nums">{row.unitsSold}</TableCell>
+                          <TableCell className="text-end tabular-nums">
+                            {formatMoneyAmount(row.confirmedProductSales, isAr ? 'ar-JO' : 'en-US', salesReport.currencyCode)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
             </Card>
@@ -455,30 +462,28 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
               </CardHeader>
               <CardContent>
                 {salesReport.topProducts.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{isAr ? 'لا توجد مبيعات منتجات.' : 'No product sales in range.'}</p>
+                  <p className="px-5 text-xs text-muted-foreground">{isAr ? 'لا توجد مبيعات منتجات.' : 'No product sales in range.'}</p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-start text-xs">
-                      <thead>
-                        <tr className="border-b border-border text-muted-foreground">
-                          <th className="py-2 text-start">{isAr ? 'المنتج' : 'Product'}</th>
-                          <th className="py-2 text-end">{isAr ? 'الوحدات' : 'Units'}</th>
-                          <th className="py-2 text-end">{isAr ? 'المبيعات' : 'Sales'}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {salesReport.topProducts.map(row => (
-                          <tr key={row.productId} className="border-b border-border/50">
-                            <td className="py-2 font-medium">{row.productName}</td>
-                            <td className="py-2 text-end">{row.unitsSold}</td>
-                            <td className="py-2 text-end">
-                              {formatMoneyAmount(row.confirmedProductSales, isAr ? 'ar-JO' : 'en-US', salesReport.currencyCode)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table className="text-xs">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{isAr ? 'المنتج' : 'Product'}</TableHead>
+                        <TableHead className="text-end">{isAr ? 'الوحدات' : 'Units'}</TableHead>
+                        <TableHead className="text-end">{isAr ? 'المبيعات' : 'Sales'}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {salesReport.topProducts.map(row => (
+                        <TableRow key={row.productId}>
+                          <TableCell className="font-medium">{row.productName}</TableCell>
+                          <TableCell className="text-end tabular-nums">{row.unitsSold}</TableCell>
+                          <TableCell className="text-end tabular-nums">
+                            {formatMoneyAmount(row.confirmedProductSales, isAr ? 'ar-JO' : 'en-US', salesReport.currencyCode)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </CardContent>
             </Card>

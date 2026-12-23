@@ -156,7 +156,7 @@ export function MerchantProductFormDialog({
           </DialogHeader>
 
           <form onSubmit={onSubmitProductForm} className="flex min-h-0 flex-1 flex-col" noValidate>
-            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+            <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 sm:px-6">
               {formApiError && <ApiErrorBanner error={formApiError} />}
 
               {/* Section 1: Basic Info */}
@@ -377,13 +377,13 @@ export function MerchantProductFormDialog({
               </div>
 
               {formValidationError && (
-                <p role="alert" className="text-xs font-medium text-destructive">
+                <p id="mProdFormError" role="alert" className="text-xs font-medium text-destructive">
                   {formValidationError}
                 </p>
               )}
             </div>
 
-            <DialogFooter className="shrink-0 border-t border-border bg-card px-6 py-4">
+            <DialogFooter className="shrink-0 border-t border-border bg-card px-4 py-3.5 sm:px-6 sm:py-4">
               <Button
                 type="button"
                 variant="outline"

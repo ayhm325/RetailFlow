@@ -232,7 +232,7 @@ export function MerchantOrderRecoveryPanel({
   };
 
   return (
-    <div className="space-y-4 border-t border-border pt-4">
+    <div className="flex flex-col gap-4 border-t border-border pt-4">
       <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
         <ShieldAlert className="size-4 text-primary" aria-hidden="true" />
         <span>{isAr ? 'عمليات الاسترداد ومعالجة الاستثناءات' : 'Exception & Recovery Operations'}</span>
@@ -255,7 +255,7 @@ export function MerchantOrderRecoveryPanel({
       )}
 
       {canUpdateDestination && (
-        <div className="space-y-2 rounded-[var(--radius-control)] border border-border/70 p-3 text-xs">
+        <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-border/70 p-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 font-semibold text-foreground">
               <MapPin className="size-3.5 text-primary" aria-hidden="true" />
@@ -344,7 +344,7 @@ export function MerchantOrderRecoveryPanel({
       )}
 
       {canResolveCorrection && latestFailedAttempt && (
-        <div className="space-y-2 rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg/30 p-3 text-xs">
+        <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg/30 p-3 text-xs">
           <p className="font-semibold text-foreground">
             {isAr ? 'اعتماد تصحيح بيانات التوصيل' : 'Resolve Delivery Correction'}
           </p>
@@ -403,7 +403,7 @@ export function MerchantOrderRecoveryPanel({
       )}
 
       {canRetryDelivery && latestFailedAttempt && (
-        <div className="space-y-2 rounded-[var(--radius-control)] border border-border/70 p-3 text-xs">
+        <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-border/70 p-3 text-xs">
           <p className="flex items-center gap-1.5 font-semibold text-foreground">
             <RotateCcw className="size-3.5 text-primary" aria-hidden="true" />
             <span>{isAr ? 'إعادة محاولة التوصيل' : 'Retry Delivery'}</span>
@@ -568,7 +568,7 @@ export function MerchantOrderRecoveryPanel({
       })}
 
       {canCancelByMerchant && (
-        <div className="space-y-2 rounded-[var(--radius-control)] border border-destructive/30 p-3 text-xs">
+        <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-destructive/30 p-3 text-xs">
           <p className="flex items-center gap-1.5 font-semibold text-destructive">
             <XCircle className="size-3.5" aria-hidden="true" />
             <span>{isAr ? 'إلغاء الطلب من قِبل التاجر' : 'Cancel Order (Merchant)'}</span>

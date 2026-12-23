@@ -18,6 +18,7 @@ import {
   MerchantActiveFilterChips,
   type ActiveFilterChip,
 } from '../shared/MerchantActiveFilterChips';
+import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
 import { MerchantSavedOrderViewsBar } from './MerchantSavedOrderViewsBar';
 
 function PillNavOrderButton({
@@ -173,10 +174,10 @@ export function MerchantOrdersToolbar({
             theme="dark"
             size="sm"
             surface="solid"
-            highlightColor="#35B985"
-            highlightTextColor="#0B120E"
-            barColor="#101512"
-            textColor="#A5B2A8"
+            highlightColor={MERCHANT_THEME_COLORS.primary}
+            highlightTextColor={MERCHANT_THEME_COLORS.primaryForeground}
+            barColor={MERCHANT_THEME_COLORS.background}
+            textColor={MERCHANT_THEME_COLORS.textSecondary}
             collapse="never"
             intro={false}
             ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}

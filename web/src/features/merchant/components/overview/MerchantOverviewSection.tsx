@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
   Banknote,
@@ -46,6 +47,7 @@ import { MerchantOrderPipelineCard } from './MerchantOrderPipelineCard';
 import { MerchantOverviewBento } from './MerchantOverviewBento';
 import { type SalesChartMetric } from './MerchantSalesAreaChart';
 import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
 import { MerchantStatusBadge } from '../shared/MerchantStatusBadge';
 import { SectionErrorState } from '../MerchantFeedbackBanners';
 
@@ -82,6 +84,7 @@ export function MerchantOverviewSection({
   const [chartMetric, setChartMetric] = useState<SalesChartMetric>('sales');
   const [detailsOrder, setDetailsOrder] = useState<OrderDto | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
 
   const base = `/s/${encodeURIComponent(slug)}/merchant`;
   const rawSummary = summarySlice.data;
@@ -172,17 +175,17 @@ export function MerchantOverviewSection({
             <OptionalVisualEffectBoundary>
               <Suspense fallback={null}>
                 <Silk
-                  color="#183D2E"
-                  sheenColor="#35B985"
-                  speed={2.4}
+                  color={MERCHANT_THEME_COLORS.primarySoft}
+                  sheenColor={MERCHANT_THEME_COLORS.primary}
+                  speed={prefersReducedMotion ? 0 : 2.4}
                   scale={1.2}
                   rotation={0.12}
                   sheen={0.32}
                   depth={0.5}
                   glow={0.18}
                   noiseIntensity={0.9}
-                  mouseInteraction={true}
-                  clickRipple={true}
+                  mouseInteraction={!prefersReducedMotion}
+                  clickRipple={!prefersReducedMotion}
                   intro={false}
                   ripple={1}
                   wave={1}
@@ -194,7 +197,7 @@ export function MerchantOverviewSection({
               </Suspense>
             </OptionalVisualEffectBoundary>
           ) : null}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#101512]/70 via-[#101512]/55 to-[#101512]/75" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[var(--merchant-background)]/70 via-[var(--merchant-background)]/55 to-[var(--merchant-background)]/75" />
         </div>
         <div className="relative z-10 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
@@ -349,7 +352,7 @@ export function MerchantOverviewSection({
                   {/* Visual Collection Ratio Bar */}
                   <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--merchant-background)] p-0.5" aria-hidden="true">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#2ea374] to-[#49CC98] transition-all duration-500"
+                      className="h-full rounded-full bg-gradient-to-r from-[var(--merchant-primary-active)] to-[var(--merchant-primary-hover)] transition-[width] duration-500"
                       style={{ width: `${collectedPct}%` }}
                     />
                   </div>
@@ -574,7 +577,7 @@ export function MerchantOverviewSection({
                     return (
                       <li
                         key={`${item.productId}-${item.sku ?? ''}`}
-                        className="relative overflow-hidden rounded-xl border border-border/75 bg-[var(--merchant-background)]/65 px-3 py-2.5 transition-all hover:border-[var(--merchant-primary)]/45 hover:bg-[var(--merchant-surface-elevated)]/70"
+                        className="relative overflow-hidden rounded-xl border border-border/75 bg-[var(--merchant-background)]/65 px-3 py-2.5 transition-[border-color,background-color] hover:border-[var(--merchant-primary)]/45 hover:bg-[var(--merchant-surface-elevated)]/70"
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -629,7 +632,7 @@ export function MerchantOverviewSection({
                         </div>
                         <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--merchant-surface)]" aria-hidden="true">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-[#2ea374] to-[#72C6B4]"
+                            className="h-full rounded-full bg-gradient-to-r from-[var(--merchant-primary-active)] to-[var(--merchant-info)]"
                             style={{ width: `${sharePct}%` }}
                           />
                         </div>

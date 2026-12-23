@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { useReducedMotion } from 'motion/react';
 import {
   ArrowUpRight,
   BadgeCheck,
@@ -30,6 +31,7 @@ import {
 import { MerchantNotificationBell } from '@/features/merchant/components/notifications/MerchantNotificationBell';
 import { MerchantSidebar, type MerchantNavItem } from '@/features/merchant/components/navigation/MerchantSidebar';
 import { MerchantEmptyState } from '@/features/merchant/components/shared/MerchantEmptyState';
+import { MERCHANT_THEME_COLORS } from '@/features/merchant/components/shared/merchant-theme-colors';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -170,6 +172,7 @@ export function MerchantDashboardPage({
   onNavigate,
 }: MerchantDashboardPageProps) {
   const { isAr } = useAppPreferences();
+  const prefersReducedMotion = useReducedMotion();
   const visualEffectsReady = useDeferredVisualEffects(
     Boolean(user) && !sessionLoading &&
       authStatus !== 'mfa-enrollment-required' &&
@@ -428,7 +431,7 @@ export function MerchantDashboardPage({
           <OptionalVisualEffectBoundary>
             <Suspense fallback={null}>
         <Dither
-          waveColor="#35b985"
+          waveColor={MERCHANT_THEME_COLORS.primary}
           backgroundColor="transparent"
           ditherMode="bayer"
           colorNum={5}
@@ -444,10 +447,10 @@ export function MerchantDashboardPage({
           brightness={0.05}
           mouseStrength={1}
           trail={0.5}
-          enableMouseInteraction={true}
-          clickRipple={true}
+          enableMouseInteraction={!prefersReducedMotion}
+          clickRipple={!prefersReducedMotion}
           intro={false}
-          disableAnimation={false}
+          disableAnimation={Boolean(prefersReducedMotion)}
         />
             </Suspense>
           </OptionalVisualEffectBoundary>
@@ -498,17 +501,17 @@ export function MerchantDashboardPage({
             <OptionalVisualEffectBoundary>
               <Suspense fallback={null}>
           <Silk
-            color="#183D2E"
-            sheenColor="#35B985"
-            speed={2.4}
+            color={MERCHANT_THEME_COLORS.primarySoft}
+            sheenColor={MERCHANT_THEME_COLORS.primary}
+            speed={prefersReducedMotion ? 0 : 2.4}
             scale={1.2}
             rotation={0.12}
             sheen={0.32}
             depth={0.5}
             glow={0.18}
             noiseIntensity={0.9}
-            mouseInteraction={true}
-            clickRipple={true}
+            mouseInteraction={!prefersReducedMotion}
+            clickRipple={!prefersReducedMotion}
             intro={false}
             ripple={1}
             wave={1}
@@ -520,7 +523,7 @@ export function MerchantDashboardPage({
               </Suspense>
             </OptionalVisualEffectBoundary>
           ) : null}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#101512]/70 via-[#101512]/55 to-[#101512]/75" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[var(--merchant-background)]/70 via-[var(--merchant-background)]/55 to-[var(--merchant-background)]/75" />
         </div>
         <nav
           aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}

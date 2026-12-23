@@ -133,7 +133,7 @@ export function MerchantActionCenterCard({
               return (
                 <li
                   key={item.id}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border border-s-4 bg-[var(--merchant-background)]/75 px-3.5 py-2.5 text-xs transition-all hover:border-[var(--merchant-primary)]/45 hover:bg-[var(--merchant-surface-elevated)]/70 ${
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border border-s-4 bg-[var(--merchant-background)]/75 px-3.5 py-2.5 text-xs transition-[border-color,background-color] hover:border-[var(--merchant-primary)]/45 hover:bg-[var(--merchant-surface-elevated)]/70 ${
                     item.severity === 'critical'
                       ? 'border-s-[var(--merchant-danger)]'
                       : item.severity === 'high' || item.severity === 'warning'

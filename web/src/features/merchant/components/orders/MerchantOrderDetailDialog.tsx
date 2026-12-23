@@ -29,6 +29,7 @@ import {
   getOrderStatusPresentation,
 } from '../merchant-labels';
 import { MerchantStatusBadge } from '../shared/MerchantStatusBadge';
+import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
 import { MerchantOrderPackingSlip } from './MerchantOrderPackingSlip';
 
 interface MerchantOrderDetailDialogProps {
@@ -103,9 +104,9 @@ export function MerchantOrderDetailDialog({
       }}
     >
       <DialogContent className="rf-merchant-portal flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="shrink-0 px-6 pe-12 pt-6 pb-4 print:hidden">
+        <DialogHeader className="shrink-0 px-4 pe-12 pt-5 pb-4 sm:px-6 sm:pt-6 print:hidden">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <DialogTitle className="flex flex-wrap items-center gap-2">
                 <span>{isAr ? 'تفاصيل الطلب' : 'Order Details'}</span>
                 {detailsOrder && (
@@ -134,10 +135,12 @@ export function MerchantOrderDetailDialog({
                 {detailsOrder && (
                   <>
                     {isAr ? 'تاريخ الإنشاء: ' : 'Created: '}
-                    {formatDateTime(new Date(detailsOrder.createdAtUtc), locale, {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    })}
+                    <span className="tabular-nums">
+                      {formatDateTime(new Date(detailsOrder.createdAtUtc), locale, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </span>
                     {' • '}
                     {detailsOrder.customerDisplayName ? (
                       <>
@@ -191,7 +194,7 @@ export function MerchantOrderDetailDialog({
         )}
 
         {detailsOrder && !showPackingSlip && (
-          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4 text-sm">
+          <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 text-sm sm:px-6">
             {detailsLoading && (
               <p role="status" className="text-xs text-muted-foreground">
                 {isAr ? 'جارٍ تحديث بيانات الطلب...' : 'Refreshing order details...'}
@@ -241,7 +244,7 @@ export function MerchantOrderDetailDialog({
                     disableStepIndicators={true}
                     showFooter={false}
                     theme="dark"
-                    accentColor="#35B985"
+                    accentColor={MERCHANT_THEME_COLORS.primary}
                     frame={false}
                     radius={10}
                     width="100%"
@@ -337,8 +340,8 @@ export function MerchantOrderDetailDialog({
               </div>
             )}
 
-            <div className="space-y-2">
-              <h3 className="font-semibold text-foreground">
+            <div className="flex flex-col gap-2">
+              <h3 className="font-semibold text-foreground tabular-nums">
                 {isAr ? 'عناصر الطلب' : 'Order Items'} (
                 {formatNumber(detailsOrder.items.length, locale)})
               </h3>
@@ -348,7 +351,7 @@ export function MerchantOrderDetailDialog({
                     key={item.orderItemId || `${item.productId}-${idx}`}
                     className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-xs"
                   >
-                    <div className="space-y-0.5">
+                    <div className="flex min-w-0 flex-col gap-0.5">
                       <div className="font-semibold text-foreground">{item.productName}</div>
                       {item.variantSummary && (
                         <div className="text-[11px] font-medium text-muted-foreground">{item.variantSummary}</div>
@@ -359,7 +362,7 @@ export function MerchantOrderDetailDialog({
                             <bdi dir="ltr">{item.sku}</bdi>
                           </span>
                         )}
-                        <span>
+                        <span className="tabular-nums">
                           {formatNumber(item.quantity, locale)} ×{' '}
                           {formatMoneyAmount(item.unitPrice, locale, detailsOrder.currencyCode)}{' '}
                           <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
@@ -369,7 +372,7 @@ export function MerchantOrderDetailDialog({
                         </Badge>
                       </div>
                     </div>
-                    <div className="font-semibold text-foreground">
+                    <div className="font-semibold text-foreground tabular-nums">
                       {formatMoneyAmount(item.lineTotal, locale, detailsOrder.currencyCode)}{' '}
                       <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
                     </div>
@@ -378,21 +381,21 @@ export function MerchantOrderDetailDialog({
               </div>
             </div>
 
-            <div className="space-y-1 rounded-[var(--radius-control)] bg-well/60 p-3 text-xs">
-              <div className="flex justify-between">
+            <div className="flex flex-col gap-1 rounded-[var(--radius-control)] bg-well/60 p-3 text-xs">
+              <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">
                   {isAr ? 'المجموع الفرعي' : 'Subtotal'}
                 </span>
-                <span>
+                <span className="tabular-nums">
                   {formatMoneyAmount(detailsOrder.subtotal, locale, detailsOrder.currencyCode)}{' '}
                   <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-muted-foreground">
                   {isAr ? 'رسوم التوصيل' : 'Delivery Fee'}
                 </span>
-                <span>
+                <span className="tabular-nums">
                   {formatMoneyAmount(
                     detailsOrder.deliveryFee,
                     locale,
@@ -401,9 +404,9 @@ export function MerchantOrderDetailDialog({
                   <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
                 </span>
               </div>
-              <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold text-foreground">
+              <div className="flex justify-between gap-2 border-t border-border pt-1.5 text-sm font-bold text-foreground">
                 <span>{isAr ? 'الإجمالي' : 'Total'}</span>
-                <span>
+                <span className="tabular-nums">
                   {formatMoneyAmount(detailsOrder.total, locale, detailsOrder.currencyCode)}{' '}
                   <bdi dir="ltr">{detailsOrder.currencyCode}</bdi>
                 </span>
@@ -468,7 +471,7 @@ export function MerchantOrderDetailDialog({
                             <Badge variant={attPres.variant}>{attPres.label}</Badge>
                           </div>
                         </div>
-                        <div className="text-muted-foreground">
+                        <div className="text-muted-foreground tabular-nums">
                           {isAr ? 'التجهيز:' : 'Prepared:'}{' '}
                           {formatDateTime(new Date(att.preparedAtUtc), locale, {
                             dateStyle: 'short',
@@ -521,7 +524,7 @@ export function MerchantOrderDetailDialog({
               onRefreshOrder={() => onRefreshOrder(detailsOrder.id)}
             />
 
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2">
               <h3 className="flex items-center gap-1.5 font-semibold text-foreground">
                 <Clock className="size-4 text-muted-foreground" aria-hidden="true" />
                 <span>{isAr ? 'السجل الزمني لحالة الطلب' : 'Order History Timeline'}</span>
@@ -533,13 +536,13 @@ export function MerchantOrderDetailDialog({
                     : 'No historical status events recorded for this order.'}
                 </p>
               ) : (
-                <ol className="space-y-2 rounded-[var(--radius-control)] border border-border p-3 text-xs">
+                <ol className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-border p-3 text-xs">
                   {detailsOrder.history.map(entry => (
                     <li
                       key={entry.id}
                       className="flex flex-wrap items-start justify-between gap-2 border-b border-border/60 pb-2 last:border-b-0 last:pb-0"
                     >
-                      <div className="space-y-0.5">
+                      <div className="flex flex-col gap-0.5">
                         <div className="font-semibold text-foreground">
                           {getHistoryEventTitle(entry, isAr)}
                         </div>
@@ -553,7 +556,7 @@ export function MerchantOrderDetailDialog({
                       </div>
                       <time
                         dateTime={entry.occurredAtUtc}
-                        className="shrink-0 font-mono text-[11px] text-muted-foreground"
+                        className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums"
                       >
                         {formatDateTime(new Date(entry.occurredAtUtc), locale, {
                           dateStyle: 'short',

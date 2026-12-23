@@ -304,7 +304,7 @@ export function MerchantProductVariantsDialog({
 
         {product && (
           <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4 text-sm">
+            <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 text-sm sm:px-6">
               <ApiErrorBanner error={apiError} />
               {validationError && (
                 <p role="alert" className="rounded-[var(--radius-control)] border border-destructive/40 bg-destructive/10 p-3 text-xs font-medium text-destructive">
@@ -441,12 +441,12 @@ export function MerchantProductVariantsDialog({
                   </div>
 
                   {/* Variant Matrix */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-semibold text-foreground">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-semibold text-foreground tabular-nums">
                         {isAr ? 'مصفوفة المتغيرات' : 'Variant Matrix'} ({formatNumber(variants.length, locale)})
                       </h3>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-muted-foreground tabular-nums">
                         {isAr ? 'السعر الأساسي للمنتج:' : 'Base product price:'}{' '}
                         {formatMoneyAmount(product.price, locale, product.currencyCode)}{' '}
                         <bdi dir="ltr">{product.currencyCode}</bdi>
@@ -460,7 +460,7 @@ export function MerchantProductVariantsDialog({
                           : 'Click "Generate & Preview Combinations" above to build your variant matrix.'}
                       </p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="flex flex-col gap-2">
                         {variants.map((v, idx) => {
                           const onHandNum = Number(v.onHandInput);
                           const available = Number.isFinite(onHandNum) ? Math.max(0, onHandNum - v.reserved) : 0;
@@ -469,11 +469,11 @@ export function MerchantProductVariantsDialog({
                               key={v.key}
                               className="grid gap-2 rounded-[var(--radius-control)] border border-border p-3 sm:grid-cols-12 sm:items-end"
                             >
-                              <div className="sm:col-span-3 space-y-1">
+                              <div className="flex flex-col gap-1 sm:col-span-3">
                                 <div className="text-xs font-semibold text-foreground">
                                   {v.optionValues.map(ov => `${ov.optionName}: ${ov.value}`).join(' / ')}
                                 </div>
-                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
                                   <Badge variant={v.isActive ? 'success' : 'neutral'}>
                                     {v.isActive ? (isAr ? 'نشط' : 'Active') : isAr ? 'معطل' : 'Inactive'}
                                   </Badge>
@@ -484,7 +484,7 @@ export function MerchantProductVariantsDialog({
                                 </div>
                               </div>
 
-                              <div className="sm:col-span-3 space-y-1">
+                              <div className="flex flex-col gap-1 sm:col-span-3">
                                 <Label htmlFor={`var-sku-${idx}`} className="text-xs">SKU</Label>
                                 <Input
                                   id={`var-sku-${idx}`}
@@ -492,6 +492,7 @@ export function MerchantProductVariantsDialog({
                                   maxLength={64}
                                   disabled={submitting}
                                   placeholder="SKU-..."
+                                  dir="ltr"
                                   onChange={e =>
                                     setVariants(prev =>
                                       prev.map((item, i) => (i === idx ? { ...item, sku: e.target.value } : item))
@@ -570,7 +571,7 @@ export function MerchantProductVariantsDialog({
               )}
             </div>
 
-            <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
+            <DialogFooter className="shrink-0 border-t border-border px-4 py-3.5 sm:px-6 sm:py-4">
               <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>

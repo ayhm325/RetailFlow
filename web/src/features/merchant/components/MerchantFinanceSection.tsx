@@ -30,6 +30,7 @@ import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MERCHANT_THEME_COLORS } from './shared/merchant-theme-colors';
 
 interface MerchantFinanceSectionProps {
   slug: string;
@@ -263,9 +264,8 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-[15px] font-semibold">
-                  {isAr
-                    ? `مسار تسوية الجلسة (${latestSession.sessionReference})`
-                    : `COD Reconciliation Progression (${latestSession.sessionReference})`}
+                  {isAr ? 'مسار تسوية الجلسة' : 'COD Reconciliation Progression'}{' '}
+                  <bdi dir="ltr">{`(${latestSession.sessionReference})`}</bdi>
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -278,7 +278,7 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
                   disableStepIndicators={true}
                   showFooter={false}
                   theme="dark"
-                  accentColor="#35B985"
+                  accentColor={MERCHANT_THEME_COLORS.primary}
                   frame={false}
                   radius={12}
                   width="100%"
@@ -314,12 +314,14 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
                     }
                   />
                 ) : (
-                  <div className="space-y-2 text-xs">
+                  <div className="flex flex-col gap-2 text-xs">
                     {sessions.map(s => (
                       <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border p-2.5">
-                        <div className="space-y-0.5">
-                          <div className="font-semibold text-foreground">{s.sessionReference}</div>
-                          <div className="text-muted-foreground">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="font-semibold text-foreground">
+                            <bdi dir="ltr">{s.sessionReference}</bdi>
+                          </div>
+                          <div className="text-muted-foreground tabular-nums">
                             {isAr ? 'المتوقع: ' : 'Expected: '}
                             {formatMoneyAmount(s.expectedAmount, locale, s.currencyCode)}
                             {s.status !== CashSessionStatus.Open && (
@@ -381,12 +383,12 @@ export function MerchantFinanceSection({ slug }: MerchantFinanceSectionProps) {
                     {isAr ? 'لا توجد قيود تحصيل مسجلة بعد.' : 'No COD collection ledger entries yet.'}
                   </p>
                 ) : (
-                  <div className="space-y-2 text-xs">
+                  <div className="flex flex-col gap-2 text-xs">
                     {ledger.map(entry => (
-                      <div key={entry.id} className="flex items-center justify-between border-b border-border/50 py-1.5">
-                        <div>
+                      <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 py-1.5">
+                        <div className="min-w-0">
                           <div className="font-medium text-foreground">
-                            {entry.orderNumber} · {entry.collectionReference}
+                            <bdi dir="ltr">{entry.orderNumber}</bdi> · <bdi dir="ltr">{entry.collectionReference}</bdi>
                           </div>
                           <div className="text-[11px] text-muted-foreground">
                             {entry.entryType === CodLedgerEntryType.Collection
