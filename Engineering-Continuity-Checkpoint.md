@@ -18,7 +18,7 @@
 | **EKM Live SQL Integration** | **NOT_IMPLEMENTED / BLOCKED** | Certificate encryption remains the supported live harness path |
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
-| **M0.4 Physical Database Audit** | **PROVISIONED — LOGIN `BLOCKED`** (`IsIntegratedSecurityOnly=1`) | `RetailFlowProduct` verified (`DB_ID=12`, `ONLINE`, compat `170`); `RetailFlow_M04_Audit` provisioned (`SID_MATCH`, least privilege, 0 roles); see [M0.4-Provisioning-Verification-Report.md](./doc/00-governance/M0.4-Provisioning-Verification-Report.md) |
+| **M0.4 Physical Database Audit** | **BLOCKED** *(awaiting elevated creation of `AYHM\RetailFlow_M04_Audit`)* | `IS_WIN_AUTH_ONLY=1`, `IS_LOCAL_ADMIN=False`, old SQL login has 0 owned objects (safe to drop); see [M0.4-Provisioning-Verification-Report.md](./doc/00-governance/M0.4-Provisioning-Verification-Report.md) |
 | **M0.5 / M0.6** | **NOT EXECUTED / NOT APPROVED** | `M0-OP1`, `M0-OP3` (RPO/RTO), `M0-OP4` (`ADR-018` / Target ERD) |
 
 ## Immediate Next Authorized Task
