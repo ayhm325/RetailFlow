@@ -108,6 +108,6 @@
 ## ADR-018 post-amendment governance reconciliation — 2026-12-24
 
 - `ADR-019` was accepted as a partial amendment of original `ADR-018` Decisions 6–12. Its Model C / MerchantAccount ownership decisions are binding for those clauses.
-- The complete `ADR-018` package remains `PROPOSED` because Decisions 1–5 and 13 still require the documented consistency review and explicit owner acceptance. The remaining clarifications are tracked in [ADR-018-Post-ADR019-Architecture-Review.md](../00-governance/ADR-018-Post-ADR019-Architecture-Review.md).
+- The complete `ADR-018` package remains `PROPOSED` because original Decisions 1, 3, 4, and 13 still require the documented consistency review and explicit full-package owner acceptance. Clarifications to original Decisions 2 and 5 were owner-approved on 2026-12-24 and incorporated in [ADR-018-Post-ADR019-Architecture-Review.md](../00-governance/ADR-018-Post-ADR019-Architecture-Review.md).
 - The former Option E / Store-owned-catalog recommendation and older Store-as-commercial-tenant conclusions are historical where they conflict with ADR-019. The separate M0 Risk Register `F-01` (Unsafe destination DB cleanup) is unchanged and must not be confused with `ADR-018-F-01` (closed ADR-record authority contradiction).
 - Governance remains: `M0-OP4=PENDING_OWNER_DECISION`; `M0=HOLD`; `M1=BLOCKED`; `PRODUCTION_READINESS=BLOCKED`.
