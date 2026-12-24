@@ -77,7 +77,9 @@ export function PlatformAdminPage() {
   const [revokeConfirm, setRevokeConfirm] = useState<PlatformMerchantInvitationDto | null>(null);
   const [deactivateConfirm, setDeactivateConfirm] = useState<PlatformMerchantAccountDto | null>(null);
   const [deactivateBusy, setDeactivateBusy] = useState(false);
-  const [lifecycleConfirm, setLifecycleConfirm] = useState<'approve' | 'suspend' | 'reject' | null>(
+  const [reactivateConfirm, setReactivateConfirm] = useState<PlatformMerchantAccountDto | null>(null);
+  const [reactivateBusy, setReactivateBusy] = useState(false);
+  const [lifecycleConfirm, setLifecycleConfirm] = useState<'approve' | 'reactivate' | 'suspend' | 'reject' | null>(
     null,
   );
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
@@ -327,7 +329,10 @@ export function PlatformAdminPage() {
     try {
       if (lifecycleConfirm === 'approve') {
         await platformApi.approveStore(storeDetails.id);
-        setStatusMsg(isAr ? 'تم اعتماد/تفعيل المتجر بنجاح.' : 'Store approved and activated.');
+        setStatusMsg(isAr ? 'تم اعتماد المتجر بنجاح.' : 'Store approved and activated.');
+      } else if (lifecycleConfirm === 'reactivate') {
+        await platformApi.reactivateStore(storeDetails.id);
+        setStatusMsg(isAr ? 'تمت إعادة تفعيل المتجر بنجاح.' : 'Store reactivated.');
       } else if (lifecycleConfirm === 'suspend') {
         await platformApi.suspendStore(storeDetails.id);
         setStatusMsg(isAr ? 'تم تعليق المتجر.' : 'Store suspended.');
@@ -449,7 +454,7 @@ export function PlatformAdminPage() {
     setStatusMsg(null);
     setDeactivateBusy(true);
     try {
-      await platformApi.deactivateUser(deactivateConfirm.userId);
+      await platformApi.deactivateMerchantOwner(storeDetails.id, deactivateConfirm.userId);
       setStatusMsg(
         isAr
           ? `تم تعطيل حساب التاجر ${deactivateConfirm.email}.`
@@ -461,6 +466,27 @@ export function PlatformAdminPage() {
       setError(err as ApiError);
     } finally {
       setDeactivateBusy(false);
+    }
+  };
+
+  const executeReactivateMerchant = async () => {
+    if (!storeDetails || !reactivateConfirm) return;
+    setError(null);
+    setStatusMsg(null);
+    setReactivateBusy(true);
+    try {
+      await platformApi.reactivateMerchantOwner(storeDetails.id, reactivateConfirm.userId);
+      setStatusMsg(
+        isAr
+          ? `تمت إعادة تفعيل حساب التاجر ${reactivateConfirm.email}.`
+          : `Merchant account ${reactivateConfirm.email} reactivated.`,
+      );
+      setReactivateConfirm(null);
+      await refreshAll(storeDetails.id);
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      setReactivateBusy(false);
     }
   };
 
@@ -689,6 +715,7 @@ export function PlatformAdminPage() {
             onResendInvitation={inv => void handleResendInvitation(inv)}
             onRevokeInvitation={setRevokeConfirm}
             onDeactivateMerchant={setDeactivateConfirm}
+            onReactivateMerchant={setReactivateConfirm}
           />
         </div>
       )}
@@ -727,12 +754,16 @@ export function PlatformAdminPage() {
         invitationActionId={invitationActionId}
         deactivateConfirm={deactivateConfirm}
         deactivateBusy={deactivateBusy}
+        reactivateConfirm={reactivateConfirm}
+        reactivateBusy={reactivateBusy}
         onCloseLifecycle={() => setLifecycleConfirm(null)}
         onConfirmLifecycle={() => void executeLifecycleAction()}
         onCloseRevoke={() => setRevokeConfirm(null)}
         onConfirmRevoke={() => void executeRevokeInvitation()}
         onCloseDeactivate={() => setDeactivateConfirm(null)}
         onConfirmDeactivate={() => void executeDeactivateMerchant()}
+        onCloseReactivate={() => setReactivateConfirm(null)}
+        onConfirmReactivate={() => void executeReactivateMerchant()}
       />
 
       <PlatformAdminAuditLogCard

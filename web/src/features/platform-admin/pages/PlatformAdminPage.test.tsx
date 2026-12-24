@@ -333,7 +333,7 @@ describe('PlatformAdminPage Forgot Password', () => {
 
     // 2. Approve Store via Confirmation Dialog
     fireEvent.click(screen.getByRole('button', { name: 'Approve Store' }));
-    await waitFor(() => expect(screen.getByText('Confirm Store Approval / Reactivation')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Confirm Store Approval')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(screen.getAllByText('Active (Approved)').length).toBeGreaterThan(0));
 
@@ -355,5 +355,165 @@ describe('PlatformAdminPage Forgot Password', () => {
 
     expect(Object.keys(localStorage)).toEqual(['retailflow.lang']);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it('uses store-scoped merchant deactivate/reactivate endpoints and /reactivate for suspended stores', async () => {
+    const storeId = '22222222-2222-2222-2222-222222222222';
+    const merchantId = '33333333-3333-3333-3333-333333333333';
+    let storeStatus = 3; // Suspended
+    let merchantActive = true;
+
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/platform/auth/me')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              userId: 'admin-1',
+              email: 'admin@retailflow.local',
+              displayName: 'Platform Admin',
+              role: 3,
+              roles: ['PlatformAdmin'],
+              mfaRequiredForPlatformAccess: false,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.endsWith('/api/platform/overview')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              totalStores: 1,
+              activeStores: storeStatus === 2 ? 1 : 0,
+              pendingApprovalStores: 0,
+              suspendedStores: storeStatus === 3 ? 1 : 0,
+              rejectedStores: 0,
+              totalProducts: 0,
+              storesWithoutActiveMerchantOwner: merchantActive ? 0 : 1,
+              pendingInvitations: 0,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.includes('/api/platform/audit-logs')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ items: [], totalCount: 0, page: 1, pageSize: 20 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      }
+      if (url.includes('/api/platform/stores?')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: storeId,
+                  name: 'Cedar Craft',
+                  slug: 'cedar',
+                  storeType: 1,
+                  status: storeStatus,
+                  currencyCode: 'JOD',
+                  productCount: 0,
+                  categoryCount: 0,
+                  primaryMerchantEmail: 'owner@cedar.test',
+                  activeMerchantCount: merchantActive ? 1 : 0,
+                  pendingInvitationCount: 0,
+                  createdAtUtc: '2026-12-01T00:00:00Z',
+                },
+              ],
+              totalCount: 1,
+              page: 1,
+              pageSize: 10,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.endsWith(`/api/platform/stores/${storeId}`)) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: storeId,
+              name: 'Cedar Craft',
+              slug: 'cedar',
+              storeType: 1,
+              status: storeStatus,
+              currencyCode: 'JOD',
+              timeZoneId: 'Asia/Amman',
+              deliveryEnabled: true,
+              pickupEnabled: true,
+              categoryCount: 0,
+              productCount: 0,
+              createdAtUtc: '2026-12-01T00:00:00Z',
+              merchants: [
+                {
+                  userId: merchantId,
+                  displayName: 'Cedar Owner',
+                  email: 'owner@cedar.test',
+                  role: 'MerchantOwner',
+                  isActive: merchantActive,
+                  emailConfirmed: true,
+                  mfaEnrollmentStatus: 'Enrolled',
+                  createdAtUtc: '2026-12-02T00:00:00Z',
+                },
+              ],
+              invitations: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.endsWith(`/api/platform/stores/${storeId}/reactivate`)) {
+        storeStatus = 2;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url.endsWith(`/api/platform/stores/${storeId}/merchants/${merchantId}/deactivate`)) {
+        merchantActive = false;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url.endsWith(`/api/platform/stores/${storeId}/merchants/${merchantId}/reactivate`)) {
+        merchantActive = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesProvider>
+        <LangToggleProbe />
+        <PlatformAdminPage />
+      </AppPreferencesProvider>
+    );
+
+    fireEvent.click(document.getElementById('platToggleLang')!);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reactivate Store' })).toBeTruthy());
+
+    // 1. Reactivate suspended store calls /reactivate (not /approve)
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate Store' }));
+    await waitFor(() => expect(screen.getByText('Confirm Store Reactivation')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(screen.getAllByText('Active (Approved)').length).toBeGreaterThan(0));
+    expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/reactivate`))).toBe(true);
+    expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/approve`))).toBe(false);
+
+    // 2. Deactivate merchant calls store-scoped /merchants/{userId}/deactivate
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+    await waitFor(() => expect(screen.getByText('Confirm Account Deactivation')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate Account' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reactivate' })).toBeTruthy());
+    expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/merchants/${merchantId}/deactivate`))).toBe(true);
+    expect(fetchMock.mock.calls.some(c => String(c[0]).includes('/api/platform/users/'))).toBe(false);
+
+    // 3. Reactivate merchant calls store-scoped /merchants/{userId}/reactivate
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    await waitFor(() => expect(screen.getByText('Confirm Account Reactivation')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate Account' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Deactivate' })).toBeTruthy());
+    expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/merchants/${merchantId}/reactivate`))).toBe(true);
   });
 });

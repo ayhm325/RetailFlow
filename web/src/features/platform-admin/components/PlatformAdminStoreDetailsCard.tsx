@@ -28,7 +28,7 @@ interface PlatformAdminStoreDetailsCardProps {
   editStoreType: StoreType | null;
   updatingStoreType: boolean;
   onCopyStoreId: (id: string) => void;
-  onLifecycleAction: (action: 'approve' | 'suspend' | 'reject') => void;
+  onLifecycleAction: (action: 'approve' | 'reactivate' | 'suspend' | 'reject') => void;
   onEditStoreTypeChange: (nextType: StoreType) => void;
   onSaveStoreType: () => void;
 }
@@ -173,7 +173,9 @@ export function PlatformAdminStoreDetailsCard({
                 type="button"
                 size="sm"
                 disabled={!canApprove || lifecycleBusy}
-                onClick={() => onLifecycleAction('approve')}
+                onClick={() =>
+                  onLifecycleAction(storeDetails.status === 3 ? 'reactivate' : 'approve')
+                }
               >
                 {storeDetails.status === 3
                   ? isAr

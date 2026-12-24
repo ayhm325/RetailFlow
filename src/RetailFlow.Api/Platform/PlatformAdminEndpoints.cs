@@ -158,23 +158,33 @@ public static class PlatformAdminEndpoints
             Guid storeId,
             ClaimsPrincipal user,
             IPlatformStoreService platformService,
-            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var ok = await platformService.ApproveStoreAsync(storeId, ct);
+            var actor = ExtractAuditActor(user);
+            var ok = await platformService.ApproveStoreAsync(storeId, actor, ct);
             if (ok)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                     .LogInformation("Audit: StoreApproved StoreId={StoreId}", storeId);
-                await RecordAuditAsync(
-                    auditLogService,
-                    user,
-                    "StoreApproved",
-                    $"Approved store {storeId}.",
-                    storeId,
-                    null,
-                    ct);
+            }
+
+            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+        });
+
+        group.MapPost("/{storeId:guid}/reactivate", async Task<IResult> (
+            Guid storeId,
+            ClaimsPrincipal user,
+            IPlatformStoreService platformService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var actor = ExtractAuditActor(user);
+            var ok = await platformService.ReactivateStoreAsync(storeId, actor, ct);
+            if (ok)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
+                    .LogInformation("Audit: StoreReactivated StoreId={StoreId}", storeId);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -184,23 +194,15 @@ public static class PlatformAdminEndpoints
             Guid storeId,
             ClaimsPrincipal user,
             IPlatformStoreService platformService,
-            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var ok = await platformService.RejectStoreAsync(storeId, ct);
+            var actor = ExtractAuditActor(user);
+            var ok = await platformService.RejectStoreAsync(storeId, actor, ct);
             if (ok)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                     .LogInformation("Audit: StoreRejected StoreId={StoreId}", storeId);
-                await RecordAuditAsync(
-                    auditLogService,
-                    user,
-                    "StoreRejected",
-                    $"Rejected store {storeId}.",
-                    storeId,
-                    null,
-                    ct);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -210,26 +212,76 @@ public static class PlatformAdminEndpoints
             Guid storeId,
             ClaimsPrincipal user,
             IPlatformStoreService platformService,
-            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var ok = await platformService.SuspendStoreAsync(storeId, ct);
+            var actor = ExtractAuditActor(user);
+            var ok = await platformService.SuspendStoreAsync(storeId, actor, ct);
             if (ok)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
                     .LogInformation("Audit: StoreSuspended StoreId={StoreId}", storeId);
-                await RecordAuditAsync(
-                    auditLogService,
-                    user,
-                    "StoreSuspended",
-                    $"Suspended store {storeId}.",
-                    storeId,
-                    null,
-                    ct);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+        });
+
+        group.MapPost("/{storeId:guid}/merchants/{userId:guid}/deactivate", async Task<IResult> (
+            Guid storeId,
+            Guid userId,
+            ClaimsPrincipal actorPrincipal,
+            IAuthService authService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var actor = ExtractAuditActor(actorPrincipal);
+            var status = await authService.DeactivateMerchantOwnerAsync(
+                storeId,
+                userId,
+                actor.UserId,
+                actor.Email,
+                ct);
+
+            if (status == AccountGovernanceStatus.Succeeded)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
+                    .LogInformation(
+                        "Audit: MerchantOwnerDeactivated StoreId={StoreId} TargetUserId={TargetUserId}",
+                        storeId,
+                        userId);
+                return TypedResults.NoContent();
+            }
+
+            return MapGovernanceResult(status);
+        });
+
+        group.MapPost("/{storeId:guid}/merchants/{userId:guid}/reactivate", async Task<IResult> (
+            Guid storeId,
+            Guid userId,
+            ClaimsPrincipal actorPrincipal,
+            IAuthService authService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var actor = ExtractAuditActor(actorPrincipal);
+            var status = await authService.ReactivateMerchantOwnerAsync(
+                storeId,
+                userId,
+                actor.UserId,
+                actor.Email,
+                ct);
+
+            if (status == AccountGovernanceStatus.Succeeded)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
+                    .LogInformation(
+                        "Audit: MerchantOwnerReactivated StoreId={StoreId} TargetUserId={TargetUserId}",
+                        storeId,
+                        userId);
+                return TypedResults.NoContent();
+            }
+
+            return MapGovernanceResult(status);
         });
 
         group.MapPost("/{storeId:guid}/invitations", async Task<IResult> (
@@ -383,32 +435,60 @@ public static class PlatformAdminEndpoints
 
         usersGroup.MapPost("/{userId:guid}/deactivate", async Task<IResult> (
             Guid userId,
-            ClaimsPrincipal actor,
+            ClaimsPrincipal actorPrincipal,
             IAuthService authService,
-            IPlatformAuditLogService auditLogService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var ok = await authService.DeactivateUserAsync(userId, ct);
-            if (ok)
+            var actor = ExtractAuditActor(actorPrincipal);
+            var status = await authService.DeactivatePlatformAdminAsync(
+                userId,
+                actor.UserId,
+                actor.Email,
+                ct);
+
+            if (status == AccountGovernanceStatus.Succeeded)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
-                    .LogInformation("Audit: UserDeactivated TargetUserId={TargetUserId}", userId);
-                await RecordAuditAsync(
-                    auditLogService,
-                    actor,
-                    "UserDeactivated",
-                    $"Deactivated user account {userId}.",
-                    null,
-                    null,
-                    ct);
+                    .LogInformation("Audit: PlatformAdminDeactivated TargetUserId={TargetUserId}", userId);
+                return TypedResults.NoContent();
             }
 
-            return ok ? TypedResults.NoContent() : TypedResults.NotFound();
+            return MapGovernanceResult(status);
         });
 
         return app;
     }
+
+    private static PlatformAuditActor ExtractAuditActor(ClaimsPrincipal actor)
+    {
+        var actorIdClaim = actor.FindFirstValue(ClaimTypes.NameIdentifier);
+        Guid? actorUserId = Guid.TryParse(actorIdClaim, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : null;
+        return new PlatformAuditActor(actorUserId, actor.FindFirstValue(ClaimTypes.Email));
+    }
+
+    private static IResult MapGovernanceResult(AccountGovernanceStatus status) => status switch
+    {
+        AccountGovernanceStatus.NotFound => TypedResults.NotFound(),
+        AccountGovernanceStatus.Forbidden => TypedResults.Forbid(),
+        AccountGovernanceStatus.WrongScopeOrRole => TypedResults.Problem(
+            title: "Unsupported account scope",
+            detail: "This endpoint only governs PlatformAdmin accounts. Use /api/platform/stores/{storeId}/merchants/{userId}/deactivate for MerchantOwner accounts.",
+            statusCode: StatusCodes.Status403Forbidden),
+        AccountGovernanceStatus.SelfDeactivationBlocked => TypedResults.Problem(
+            title: "Self-deactivation is not allowed",
+            detail: "You cannot deactivate your own active account.",
+            statusCode: StatusCodes.Status409Conflict),
+        AccountGovernanceStatus.LastPlatformAdminBlocked => TypedResults.Problem(
+            title: "Cannot deactivate last PlatformAdmin",
+            detail: "At least one active PlatformAdmin account must remain enabled.",
+            statusCode: StatusCodes.Status409Conflict),
+        _ => TypedResults.Problem(
+            title: "Account governance operation failed",
+            statusCode: StatusCodes.Status409Conflict)
+    };
 
     private static Task RecordAuditAsync(
         IPlatformAuditLogService auditLogService,

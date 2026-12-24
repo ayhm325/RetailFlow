@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { AlertTriangle, MailPlus, UserMinus } from 'lucide-react';
+import { AlertTriangle, MailPlus, UserCheck, UserMinus } from 'lucide-react';
 import type {
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
@@ -26,6 +26,7 @@ interface PlatformAdminStoreInvitationsCardProps {
   onResendInvitation: (invitation: PlatformMerchantInvitationDto) => void;
   onRevokeInvitation: (invitation: PlatformMerchantInvitationDto) => void;
   onDeactivateMerchant: (merchant: PlatformMerchantAccountDto) => void;
+  onReactivateMerchant: (merchant: PlatformMerchantAccountDto) => void;
 }
 
 export function PlatformAdminStoreInvitationsCard({
@@ -41,6 +42,7 @@ export function PlatformAdminStoreInvitationsCard({
   onResendInvitation,
   onRevokeInvitation,
   onDeactivateMerchant,
+  onReactivateMerchant,
 }: PlatformAdminStoreInvitationsCardProps) {
   return (
     <Card>
@@ -229,7 +231,7 @@ export function PlatformAdminStoreInvitationsCard({
                               ? 'معطّل'
                               : 'Deactivated'}
                         </Badge>
-                        {m.isActive && (
+                        {m.isActive ? (
                           <Button
                             type="button"
                             size="sm"
@@ -238,6 +240,16 @@ export function PlatformAdminStoreInvitationsCard({
                           >
                             <UserMinus className="size-3.5" aria-hidden="true" />
                             <span>{isAr ? 'تعطيل' : 'Deactivate'}</span>
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => onReactivateMerchant(m)}
+                          >
+                            <UserCheck className="size-3.5" aria-hidden="true" />
+                            <span>{isAr ? 'إعادة تفعيل' : 'Reactivate'}</span>
                           </Button>
                         )}
                       </div>

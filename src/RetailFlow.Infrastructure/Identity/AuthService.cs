@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Application.Identity;
+using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Persistence;
@@ -53,6 +54,7 @@ public sealed partial class AuthService : IAuthService
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<AuthService> _logger;
+    private readonly IPlatformAuditLogService _auditLogService;
 
     public AuthService(
         RetailFlowDbContext dbContext,
@@ -69,7 +71,8 @@ public sealed partial class AuthService : IAuthService
         IOptions<PlatformSecurityOptions> platformSecurityOptions,
         IHttpContextAccessor httpContextAccessor,
         TimeProvider timeProvider,
-        ILogger<AuthService> logger)
+        ILogger<AuthService> logger,
+        IPlatformAuditLogService auditLogService)
     {
         _dbContext = dbContext;
         _userManager = userManager;
@@ -86,5 +89,6 @@ public sealed partial class AuthService : IAuthService
         _httpContextAccessor = httpContextAccessor;
         _timeProvider = timeProvider;
         _logger = logger;
+        _auditLogService = auditLogService;
     }
 }

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Net.Mail;
 using System.Security.Cryptography;
 
@@ -23,16 +24,19 @@ public sealed class PlatformStoreService : IPlatformStoreService
 
     private readonly RetailFlowDbContext _dbContext;
     private readonly IDataProtectionProvider _dataProtectionProvider;
+    private readonly IPlatformAuditLogService? _auditLogService;
     private readonly TimeProvider _timeProvider;
 
     public PlatformStoreService(
         RetailFlowDbContext dbContext,
         IDataProtectionProvider dataProtectionProvider,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IPlatformAuditLogService? auditLogService = null)
     {
         _dbContext = dbContext;
         _dataProtectionProvider = dataProtectionProvider;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _auditLogService = auditLogService;
     }
 
     public async Task<PlatformOverviewDto> GetOverviewAsync(CancellationToken cancellationToken)
@@ -390,10 +394,18 @@ public sealed class PlatformStoreService : IPlatformStoreService
         return await GetStoreDetailsAsync(storeId, cancellationToken);
     }
 
+    public Task<bool> ApproveStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken) =>
+        ApproveStoreAsync(storeId, actor: null, cancellationToken);
+
     public async Task<bool> ApproveStoreAsync(
         Guid storeId,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
         var store = await _dbContext.Stores
             .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
 
@@ -404,13 +416,76 @@ public sealed class PlatformStoreService : IPlatformStoreService
 
         store.Approve();
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "StoreApproved",
+                    Summary: $"Approved store {store.Id}.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: store.Id,
+                    TargetStoreSlug: store.Slug),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
         return true;
     }
 
-    public async Task<bool> RejectStoreAsync(
+    public Task<bool> ReactivateStoreAsync(
         Guid storeId,
+        CancellationToken cancellationToken) =>
+        ReactivateStoreAsync(storeId, actor: null, cancellationToken);
+
+    public async Task<bool> ReactivateStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+        var store = await _dbContext.Stores
+            .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
+
+        if (store is null)
+        {
+            return false;
+        }
+
+        store.Reactivate();
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "StoreReactivated",
+                    Summary: $"Reactivated store {store.Id}.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: store.Id,
+                    TargetStoreSlug: store.Slug),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    public Task<bool> RejectStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken) =>
+        RejectStoreAsync(storeId, actor: null, cancellationToken);
+
+    public async Task<bool> RejectStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken)
+    {
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
         var store = await _dbContext.Stores
             .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
 
@@ -431,13 +506,36 @@ public sealed class PlatformStoreService : IPlatformStoreService
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "StoreRejected",
+                    Summary: $"Rejected store {store.Id}.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: store.Id,
+                    TargetStoreSlug: store.Slug),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
         return true;
     }
 
+    public Task<bool> SuspendStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken) =>
+        SuspendStoreAsync(storeId, actor: null, cancellationToken);
+
     public async Task<bool> SuspendStoreAsync(
         Guid storeId,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
         var store = await _dbContext.Stores
             .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
 
@@ -448,6 +546,21 @@ public sealed class PlatformStoreService : IPlatformStoreService
 
         store.Suspend();
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "StoreSuspended",
+                    Summary: $"Suspended store {store.Id}.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: store.Id,
+                    TargetStoreSlug: store.Slug),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
         return true;
     }
 

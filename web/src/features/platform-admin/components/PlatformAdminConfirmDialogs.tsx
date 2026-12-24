@@ -16,18 +16,22 @@ import {
 interface PlatformAdminConfirmDialogsProps {
   isAr: boolean;
   storeDetails: PlatformStoreDetailsDto | null;
-  lifecycleConfirm: 'approve' | 'suspend' | 'reject' | null;
+  lifecycleConfirm: 'approve' | 'reactivate' | 'suspend' | 'reject' | null;
   lifecycleBusy: boolean;
   revokeConfirm: PlatformMerchantInvitationDto | null;
   invitationActionId: string | null;
   deactivateConfirm: PlatformMerchantAccountDto | null;
   deactivateBusy: boolean;
+  reactivateConfirm: PlatformMerchantAccountDto | null;
+  reactivateBusy: boolean;
   onCloseLifecycle: () => void;
   onConfirmLifecycle: () => void;
   onCloseRevoke: () => void;
   onConfirmRevoke: () => void;
   onCloseDeactivate: () => void;
   onConfirmDeactivate: () => void;
+  onCloseReactivate: () => void;
+  onConfirmReactivate: () => void;
 }
 
 export function PlatformAdminConfirmDialogs({
@@ -39,12 +43,16 @@ export function PlatformAdminConfirmDialogs({
   invitationActionId,
   deactivateConfirm,
   deactivateBusy,
+  reactivateConfirm,
+  reactivateBusy,
   onCloseLifecycle,
   onConfirmLifecycle,
   onCloseRevoke,
   onConfirmRevoke,
   onCloseDeactivate,
   onConfirmDeactivate,
+  onCloseReactivate,
+  onConfirmReactivate,
 }: PlatformAdminConfirmDialogsProps) {
   return (
     <>
@@ -54,15 +62,19 @@ export function PlatformAdminConfirmDialogs({
             <DialogTitle>
               {lifecycleConfirm === 'approve'
                 ? isAr
-                  ? 'تأكيد اعتماد / تفعيل المتجر'
-                  : 'Confirm Store Approval / Reactivation'
-                : lifecycleConfirm === 'suspend'
+                  ? 'تأكيد اعتماد المتجر'
+                  : 'Confirm Store Approval'
+                : lifecycleConfirm === 'reactivate'
                   ? isAr
-                    ? 'تأكيد تعليق المتجر'
-                    : 'Confirm Store Suspension'
-                  : isAr
-                    ? 'تأكيد رفض المتجر'
-                    : 'Confirm Store Rejection'}
+                    ? 'تأكيد إعادة تفعيل المتجر'
+                    : 'Confirm Store Reactivation'
+                  : lifecycleConfirm === 'suspend'
+                    ? isAr
+                      ? 'تأكيد تعليق المتجر'
+                      : 'Confirm Store Suspension'
+                    : isAr
+                      ? 'تأكيد رفض المتجر'
+                      : 'Confirm Store Rejection'}
             </DialogTitle>
             <DialogDescription>
               {storeDetails ? `${storeDetails.name} (${storeDetails.slug})` : ''}
@@ -132,6 +144,28 @@ export function PlatformAdminConfirmDialogs({
               onClick={onConfirmDeactivate}
             >
               {isAr ? 'تعطيل الحساب' : 'Deactivate Account'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={reactivateConfirm !== null} onOpenChange={open => !open && onCloseReactivate()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{isAr ? 'تأكيد إعادة تفعيل حساب التاجر' : 'Confirm Account Reactivation'}</DialogTitle>
+            <DialogDescription>
+              {reactivateConfirm ? `${reactivateConfirm.displayName} (${reactivateConfirm.email})` : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onCloseReactivate}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              disabled={reactivateBusy}
+              onClick={onConfirmReactivate}
+            >
+              {isAr ? 'إعادة تفعيل الحساب' : 'Reactivate Account'}
             </Button>
           </DialogFooter>
         </DialogContent>

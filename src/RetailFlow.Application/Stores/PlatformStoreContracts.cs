@@ -106,6 +106,10 @@ public sealed record PlatformStoreDetailsDto(
 
 public sealed record CreateMerchantInvitationCommand(string Email);
 
+public sealed record PlatformAuditActor(
+    Guid? UserId,
+    string? Email);
+
 public sealed record UpdatePlatformStoreCommand(
     StoreType StoreType,
     bool? DeliveryEnabled = null,
@@ -145,12 +149,36 @@ public interface IPlatformStoreService
         Guid storeId,
         CancellationToken cancellationToken);
 
+    Task<bool> ApproveStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
+    Task<bool> ReactivateStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<bool> ReactivateStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
     Task<bool> RejectStoreAsync(
+        Guid storeId,
+        CancellationToken cancellationToken);
+
+    Task<bool> RejectStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
+    Task<bool> SuspendStoreAsync(
         Guid storeId,
         CancellationToken cancellationToken);
 
     Task<bool> SuspendStoreAsync(
         Guid storeId,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken);
 
     Task<PlatformMerchantInvitationDto?> CreateMerchantInvitationAsync(

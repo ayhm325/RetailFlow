@@ -45,7 +45,8 @@ public sealed class DomainInvariantsTests
         Assert.Equal(StoreStatus.Suspended, store.Status);
         Assert.False(store.IsPubliclyAccessible);
 
-        store.Approve();
+        Assert.Throws<InvalidOperationException>(() => store.Approve());
+        store.Reactivate();
         Assert.Equal(StoreStatus.Active, store.Status);
 
         Assert.Throws<InvalidOperationException>(() => store.Reject());

@@ -107,6 +107,9 @@ export const platformApi = {
   approveStore: (storeId: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/approve`, { method: 'POST' }),
 
+  reactivateStore: (storeId: string) =>
+    apiRequest<void>(`/api/platform/stores/${enc(storeId)}/reactivate`, { method: 'POST' }),
+
   rejectStore: (storeId: string, reason?: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/reject`, {
       method: 'POST',
@@ -118,6 +121,18 @@ export const platformApi = {
       method: 'POST',
       body: { reason: reason ?? null },
     }),
+
+  deactivateMerchantOwner: (storeId: string, userId: string) =>
+    apiRequest<void>(
+      `/api/platform/stores/${enc(storeId)}/merchants/${enc(userId)}/deactivate`,
+      { method: 'POST' },
+    ),
+
+  reactivateMerchantOwner: (storeId: string, userId: string) =>
+    apiRequest<void>(
+      `/api/platform/stores/${enc(storeId)}/merchants/${enc(userId)}/reactivate`,
+      { method: 'POST' },
+    ),
 
   inviteMerchantOwner: (storeId: string, payload: CreateMerchantInvitationCommand) =>
     apiRequest<PlatformMerchantInvitationDto>(

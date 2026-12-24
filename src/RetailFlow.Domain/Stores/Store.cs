@@ -98,10 +98,21 @@ public sealed class Store
 
     public void Approve()
     {
-        if (Status != StoreStatus.PendingApproval && Status != StoreStatus.Suspended)
+        if (Status != StoreStatus.PendingApproval)
         {
             throw new InvalidOperationException(
-                $"Cannot approve or reactivate store from status '{Status}'.");
+                $"Cannot approve store from status '{Status}'.");
+        }
+
+        Status = StoreStatus.Active;
+    }
+
+    public void Reactivate()
+    {
+        if (Status != StoreStatus.Suspended)
+        {
+            throw new InvalidOperationException(
+                $"Cannot reactivate store from status '{Status}'.");
         }
 
         Status = StoreStatus.Active;
