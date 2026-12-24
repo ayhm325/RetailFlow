@@ -2,7 +2,7 @@
 
 **Document set:** Project documentation index  
 **Current source baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
-**Documentation branch:** `docs/m0-op4-post-adr019-reconciliation` (M0-OP4 post-ADR-019 reconciliation; PR being prepared)  
+**Documentation branch:** `docs/m0-op4-post-adr019-reconciliation` (M0-OP4 post-ADR-019 reconciliation; Draft PR #133 open)  
 **Date:** 2026-12-24  
 **Status:** Current index; ADR-019 partial amendment accepted; full ADR-018 remains Proposed; M0-OP4 pending owner decision. M0=HOLD; M1=BLOCKED.  
 **Documents under `doc/`:** Previous count of 136 Markdown files belongs to the PR #110 documentation snapshot; current tree count has not been re-inventoried.
