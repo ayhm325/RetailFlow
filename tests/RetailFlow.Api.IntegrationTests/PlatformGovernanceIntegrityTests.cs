@@ -350,4 +350,23 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             Assert.Contains("\"'+formula\"", csv);
         }
     }
+
+    [Fact]
+    public async Task OperationsHealth_ReturnsSafeRedactedSummaryWithoutSecrets()
+    {
+        await using var s = _fixture.CreateAsyncScope();
+        var ops = s.ServiceProvider.GetRequiredService<IPlatformOperationsService>();
+        var health = await ops.GetHealthAsync(CancellationToken.None);
+
+        Assert.False(string.IsNullOrWhiteSpace(health.Status));
+        Assert.False(string.IsNullOrWhiteSpace(health.EnvironmentName));
+        Assert.NotNull(health.Components);
+        Assert.NotNull(health.EmailOutbox);
+        foreach (var comp in health.Components)
+        {
+            Assert.DoesNotContain("Password=", comp.Description ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Server=", comp.Description ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Exception", comp.Description ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }

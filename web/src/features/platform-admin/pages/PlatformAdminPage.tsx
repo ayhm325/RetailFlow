@@ -23,6 +23,7 @@ import { PlatformAdminAuthCard } from '../components/PlatformAdminAuthCard';
 import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmDialogs';
 import { PlatformAdminCreateStoreCard } from '../components/PlatformAdminCreateStoreCard';
 import { PlatformAdminMfaEnrollment } from '../components/PlatformAdminMfaEnrollment';
+import { PlatformAdminOperationsCard } from '../components/PlatformAdminOperationsCard';
 import {
   PlatformAdminOverviewMetrics,
   type PlatformOverviewMetricAction,
@@ -978,6 +979,8 @@ export function PlatformAdminPage() {
         stores={storesPage?.items ?? []}
         refreshKey={auditRefreshKey}
       />
+
+      <PlatformAdminOperationsCard isAr={isAr} locale={locale} />
 
       <CommandPalette
         open={commandOpen}

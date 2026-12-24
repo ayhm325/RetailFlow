@@ -26,6 +26,14 @@ public static class PlatformAdminEndpoints
             return TypedResults.Ok(overview);
         });
 
+        platformRoot.MapGet("/operations/health", async Task<IResult> (
+            IPlatformOperationsService operationsService,
+            CancellationToken ct) =>
+        {
+            var health = await operationsService.GetHealthAsync(ct);
+            return TypedResults.Ok(health);
+        });
+
         platformRoot.MapGet("/audit-logs", async Task<IResult> (
             string? action,
             Guid? targetStoreId,
