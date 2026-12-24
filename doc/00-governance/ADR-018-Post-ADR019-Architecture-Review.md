@@ -1,7 +1,7 @@
 # M0-OP4 — ADR-018 Post-ADR-019 Architecture Review
 
-**Review status:** `ENGINEERING REVIEW OF ORIGINAL DECISIONS 1, 3, 4, AND 13 RECORDED; FINAL CROSS-DOCUMENT REVIEW AND FULL OWNER ACCEPTANCE PENDING`  
-**Decision status:** `PARTIAL OWNER APPROVAL — ORIGINAL ADR-018 DECISIONS 2 AND 5 CLARIFICATIONS ACCEPTED (2026-12-24); NO FULL ADR-018 ACCEPTANCE`  
+**Review status:** `ORIGINAL DECISIONS 1, 3, 4, AND 13 OWNER-APPROVED (2026-12-24); FINAL CROSS-DOCUMENT REVIEW AND FORMAL FULL-PACKAGE ACCEPTANCE PENDING`  
+**Decision status:** `ALL SURVIVING ORIGINAL ADR-018 DECISION CLAUSES OWNER-APPROVED (2026-12-24); ORIGINAL DECISIONS 6–12 GOVERNED BY ACCEPTED ADR-019; FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`  
 **Review date:** 2026-12-24  
 **Repository:** `ayhm325/RetailFlow`  
 **Reviewed baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
@@ -246,7 +246,7 @@ M0-OP4 should remain open until all of the following are evidenced:
 4. The target model and migration roadmap agree on ownership, keys, constraints, transaction invariants, stages, and deferred capabilities, including StoreVerticalProfile and the explicitly deferred Store-scoped ProductGroup contract.
 5. Current-source evidence is updated from the exact reviewed `main` SHA; old 48-table/41-DbSet counts are not reused as current facts.
 6. A final independent review confirms no contradiction among ADRs, governance registers, target model, roadmap, security review, traceability matrix, and implementation baseline; it also verifies the latest PR CI result and closes or explicitly dispositions the Electronics starter's partial-customization/concurrency test gaps.
-7. The Project Owner explicitly accepts the complete amended ADR-018 package and the governance record is updated with date and scope.
+7. The Project Owner separately accepts the complete amended ADR-018 document package after the final consistency review; the four decision approvals already recorded must not be treated as this package-level sign-off.
 
 Passing these documentation and architecture criteria closes only the M0-OP4 decision package after owner approval. It does not itself approve M0 GO or authorize M1.
 
@@ -256,7 +256,7 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 |---|---|---|---|
 | 1 | Reconcile stale governance and architecture references to ADR-019 | Historical notices, corrected links, current-source baseline note | Review only |
 | 2 | Incorporate the approved D2/D5 clarifications in ADR-018, Target Domain Model, Roadmap, and governance records | Consistent owner-approved architecture contract | **Completed in this PR; pending CI/review** |
-| 3 | Record the independent engineering review of original Decisions 1, 3, 4, and 13 | Recommendations and evidence boundaries recorded; owner disposition pending | Completed in this PR; not owner-approved |
+| 3 | Record the independent engineering review and owner decisions for original Decisions 1, 3, 4, and 13 | Recommendations approved with stated boundaries | Owner-approved 2026-12-24; recorded in governance register |
 | 4 | Complete final consistency review across ADRs, target model, roadmap, security, governance matrix, and traceability; verify latest PR CI and disposition the partial-customization/concurrency test gaps | Review findings closed or explicitly dispositioned | M0-OP4 evidence; pending latest-head CI |
 | 5 | Submit the reconciled ADR-018 package for explicit Project Owner acceptance | Proposed ADR package + decision record | Owner approval |
 | 6 | Evaluate M0 GO separately against all M0 operational and security evidence | Separate M0 GO decision record | Separate owner approval |
@@ -268,7 +268,7 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 
 ## 10. Review sign-off
 
-**Engineering recommendation:** `D2/D5 CLARIFICATIONS OWNER-APPROVED; ENGINEERING RECOMMENDATIONS FOR D1/D3/D4/D13 RECORDED — FULL ADR-018 ACCEPTANCE AND M0-OP4 CLOSURE STILL OPEN`
+**Engineering recommendation:** `ORIGINAL ADR-018 DECISIONS 1–5 AND 13 OWNER-APPROVED WITH RECORDED SCOPES; DECISIONS 6–12 GOVERNED BY ACCEPTED ADR-019 — FORMAL FULL-PACKAGE ACCEPTANCE AND M0-OP4 CLOSURE STILL OPEN`
 
 **Still not approved by this document:**
 - Full ADR-018 acceptance
