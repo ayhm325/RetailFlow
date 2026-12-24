@@ -1,6 +1,6 @@
 # ADR-019: Model C Multi-Tenant, Catalog, Pricing, and Membership Amendment (Amends ADR-018)
 
-**Status:** **Proposed** — Owner Review & Formal Acceptance Required *(partially amends `ADR-018` Decisions 6–12 once accepted)*  
+**Status:** **Accepted — Project Owner Approved (`2026-12-24`)** *(partial amendment of `ADR-018` Decisions 6–12; `ADR-018` Decisions 1–5 and 13 remain unaffected)*  
 **Date:** `2026-12-24`  
 **Owner / Approver:** Project Owner  
 **Amends:** [ADR-018: Multi-Vertical Commerce Core and Catalog Architecture](./ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) *(Decisions `6–12` only; Decisions `1–5` and `13` remain unaffected)*  
@@ -23,7 +23,8 @@ Independent review identified that original `ADR-018` Decisions `6–12` (lines 
 - **`2026-12-22`:** Original `ADR-018` authored (`Proposed`).
 - **`2026-12-23`:** Project Owner explicitly approved individual decisions **`D1–D6`** (`OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION`).
 - **`2026-12-24`:** Project Owner authorized **Option 2 (Dedicated Amendment ADR)** to draft `ADR-019` (`Proposed`).
-- **Not yet authorized:** Formal acceptance of `ADR-019`, formal acceptance of the complete `ADR-018` package, `M0-OP4` closure, `M0 GO`, `M1` implementation, or `PRODUCTION_READINESS`.
+- **`2026-12-24`:** Project Owner formally accepted **`ADR-019`** as a partial amendment of `ADR-018` Decisions `6–12` and authorized closure of the ADR-record authority contradiction (`ADR-018-F-01`).
+- **Not authorized by this acceptance:** Acceptance of the complete `ADR-018` package, closure of `M0-OP4`, `M0 GO`, `M1` implementation, or `PRODUCTION_READINESS`.
 
 ## 4. Clause-by-Clause Amendment Table (Original `ADR-018`, Decisions `6–12`)
 
@@ -89,6 +90,8 @@ Independent review identified that original `ADR-018` Decisions `6–12` (lines 
 
 ## 11. Acceptance & Supersession Conditions
 
-- **Current Status:** **`Proposed`** *(clause-level supersession is **NOT** yet authoritative until formally accepted through the repository's ADR process)*.
-- **Drafting `ADR-019` does NOT:** close `F-01` by itself, accept `ADR-018` or `ADR-019`, close `M0-OP4`, approve `M0 GO`, authorize `M1`, or establish `PRODUCTION_READINESS`.
-- **Governance states (unchanged):** `D1–D6 = APPROVED (2026-12-23)` | `ADR-018 = PROPOSED` | `ADR-019 = PROPOSED` | `M0-OP4 = PENDING_OWNER_DECISION` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY`.
+- **Current Status:** **`Accepted`** — formally approved by the Project Owner on **`2026-12-24`**. This Amendment is authoritative for the partial amendment defined in Section 4.
+- **Supersession scope:** The replacement rules in Section 4 supersede the conflicting original `ADR-018` Decisions `6–12` only. Original Decisions `1–5` and `13` remain unchanged and are not accepted or rejected by this Amendment.
+- **`ADR-018-F-01` — CLOSED (`2026-12-24`):** The authoritative-record contradiction between original `ADR-018` Decisions `6–12` and owner-approved `D1–D6` is resolved by this formally accepted Amendment. This closure is specific to the ADR-018 architecture/governance finding. It does **not** close or alter the separate `F-01` in `doc/00-governance/M0-Risk-Register.md` (unsafe destination DB cleanup).
+- **This acceptance does NOT:** accept the complete original `ADR-018` package, close `M0-OP4`, authorize migrations or application/database implementation, approve `M0 GO`, authorize `M1`, or establish `PRODUCTION_READINESS`.
+- **Governance states (unchanged):** `D1–D6 = APPROVED (2026-12-23)` | `ADR-018 = PROPOSED` *(original record; full-package acceptance pending)* | `ADR-019 = ACCEPTED (2026-12-24; partial amendment)` | `ADR-018-F-01 = CLOSED` | `M0-OP4 = PENDING_OWNER_DECISION` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY`.

@@ -8,7 +8,7 @@
 - **Actual current HEAD (verified `2026-12-23`):** `b81bc4b90ccfffa592ed54847642d51afb18c06a` on branch **`feat/platform-audit-log...origin/main`**
 - **Actual current working-tree state:** **DIRTY** *(active user-owned work in progress adding `PlatformAuditLogs`: 7 modified files + 8 untracked files including `20261223195940_AddPlatformAuditLogs.cs` — completely untouched by this review; prior claim of a "clean working tree" at `b81bc4b` is corrected here)*
 
-> **Authoritative references:** Structure & PK/AK/FK inventories live in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md). Migration sequencing lives in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md). Original [ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) is **not overwritten** and remains `Proposed`.
+> **Authoritative references:** Structure & PK/AK/FK inventories live in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md). Migration sequencing lives in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md). Original [ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) is **not overwritten** and remains `Proposed` as a complete package; its Decisions `6–12` are partially superseded by [accepted ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) (`2026-12-24`), which closes `ADR-018-F-01` only.
 
 ---
 
