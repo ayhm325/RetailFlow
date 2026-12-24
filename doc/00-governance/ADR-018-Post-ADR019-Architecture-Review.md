@@ -76,11 +76,18 @@ Consequently, historical documents that describe the earlier `48 EF tables / 41 
 
 ### 4.1 Decision 1 — vertical-neutral shared commerce core
 
-**Finding:** sound and consistent with the approved multi-vertical product direction.
+**Finding:** sound and consistent with the Project Owner's approved multi-vertical product direction. The shared commerce core should model stable commerce concepts once; a vertical is a business/product classification and an input to default experience, not a separate application, database, tenant, or sales channel.
 
-**Recommendation:** retain. Shared primitives should remain vertical-neutral; sector-specific behavior should be expressed through bounded capabilities/modules with explicit enablement and validated configuration. Do not turn the shared Product entity or universal API contracts into a collection of sector-specific columns and branches.
+**Recommendation:** retain, with these boundaries made explicit:
 
-**Required clarification for full acceptance:** define the boundary between a capability/module and a tenant-specific configuration value. The ADR should require explicit module ownership, versioned configuration/schema contracts where applicable, and authorization/tenant scoping. It should not imply that arbitrary merchant code or executable extensions are supported.
+- Keep shared commerce invariants and lifecycle behavior vertical-neutral. Sector differences must not be scattered through endpoint branches, Store names/slugs, themes, or the existing Physical/OnlineOnly StoreType.
+- Use typed, explicitly owned extension data for genuine sector-specific facts. Do not add a growing set of nullable sector columns to the universal Product contract, and do not use opaque JSON as the authoritative store for identifiers, money, inventory, order state, or other integrity-sensitive facts.
+- Keep canonical product classification/attributes distinct from Store-owned merchandising Categories and storefront navigation. A Category is not automatically a Vertical, and a Vertical is not a SalesChannel.
+- Avoid per-vertical database schemas, application forks, and automatic creation of a new Product model for every sector.
+
+**Required clarification for full acceptance:** sector-specific behavior must have a named business owner, a bounded domain responsibility, explicit data ownership, versioned configuration/schema contracts where applicable, and tenant-aware authorization. This decision does not imply arbitrary merchant-supplied executable code or a public third-party extension marketplace.
+
+**Evidence basis:** commercetools describes a central Product Catalog and separate Store assortments through Product Selections; Shopify's Standard Product Taxonomy connects product categories to category-specific attributes while preserving a structured product model. These are useful patterns, not schemas RetailFlow should copy.
 
 ### 4.2 Decision 2 — Store PrimaryVertical profile
 
@@ -105,29 +112,46 @@ This clarification is recorded in [ADR-018](../02-architecture/adr/ADR-018-Multi
 
 ### 4.3 Decision 3 — explicit capabilities/modules
 
-**Finding:** sound and aligned with a vertical-neutral core.
+**Finding:** the principle is sound, but the current wording conflates two different concepts and does not define the security or ownership boundary. The current Product Host does not yet implement a general capability registry or vertical module engine.
 
-**Recommendation:** retain with a clear separation between:
-- platform-supported capability definitions;
-- vertical-to-capability defaults;
-- Store-level enablement/overrides;
-- module-owned domain behavior and persistence.
+**Recommendation:** retain the principle, but define the terms and their relationship before full ADR acceptance:
 
-A Store name, slug, URL, theme, or `StoreType` must not be used as a proxy for vertical or capability authorization. A UI toggle alone must never grant server-side capability access.
+- A **Capability** describes a feature that may be available or enabled at a defined business scope. A **Module** is a code/domain ownership boundary that implements domain behavior. They are related but are not necessarily one-to-one: one module may implement several capabilities, and one capability may cross stable module contracts.
+- Keep these policy layers separate: platform availability; vertical-provided defaults; MerchantAccount/Store (and, only when introduced, SalesChannel) enablement or configuration; commercial entitlement if plans are later introduced; and the current user's authorization to perform a specific action.
+- A vertical default is a recommendation/onboarding default. It must not silently grant a commercial entitlement, elevate a role, or authorize a user. Capability enablement is not authorization.
+- The server must enforce capability state and resource authorization in Application/API paths. Hiding a button or route in React is presentation behavior and never a security boundary.
+- Give each capability an explicit ownership scope and lifecycle. Do not assume every future capability is Store-scoped; some may belong to the Platform or MerchantAccount, while SalesChannel scope remains deferred with Stage 4.
+- Prefer a **modular monolith** within the existing RetailFlow API/Application/Domain/Infrastructure deployment as the initial implementation shape: clear domain ownership, stable contracts, explicit dependencies, tests, and module-owned persistence. Do not introduce a runtime plugin loader, arbitrary merchant code, or independently deployed microservices solely to satisfy the word Module. Revisit distribution only when independent deployment, scaling, fault isolation, or team ownership justifies its operational cost.
+- Version configuration contracts where persisted settings can evolve. Disabling a capability must stop new use through server-side policy without deleting historical commerce records or silently changing order/inventory facts.
+
+**Required acceptance criteria:** identify the authority that enables each capability; verify disabled capabilities are rejected server-side; prove a capability cannot be used across another MerchantAccount/Store; separate feature enablement from membership/role checks; validate dependency/version incompatibilities; and preserve data on disablement. Do not create generic Capability tables or a generic plugin platform until concrete capability use cases and scope ownership justify them.
 
 ### 4.4 Decision 4 — optional Electronics starter taxonomy
 
-**Finding:** consistent with current implementation.
+**Finding:** the optional/blank-by-default direction matches the current code, but the phrase Electronics starter taxonomy needs a precise implementation boundary.
 
-The current helper is optional, blank-by-default, and additive-only; its comments explicitly state that it is not auto-invoked during Store creation and must not overwrite merchant customizations. The corresponding `ElectronicsCatalogDefaultsTests` source exists.
+**Current-source evidence (main @ f129f0b0fd90138ebac63e2f703b26cd486ec61d):**
 
-**Recommendation:** retain. The acceptance contract should preserve:
-- a newly created Store has no forced electronics taxonomy;
-- explicit provisioning is idempotent;
-- existing merchant names, hierarchy, sort order, descriptions, images, and icons are not overwritten;
-- the feature remains a template/provisioning capability, not an Electronics-only domain assumption.
+- PlatformStoreService.CreateStoreAsync does not invoke ElectronicsCatalogDefaults.AddMissing; the integration test creates a Store and verifies it starts with zero Categories, Brands, and Products.
+- ElectronicsCatalogDefaults.AddMissing currently creates Store-owned Categories and Brands only. It does not create a canonical Catalog, canonical taxonomy, Products, a CommerceVertical, or a general-purpose vertical template engine.
+- CategoryConfiguration and BrandConfiguration define unique (StoreId, Slug) indexes. These protect database uniqueness for each Store.
+- ElectronicsCatalogDefaultsTests verifies blank Store creation, an explicit seed invocation, a second sequential invocation creating zero additional rows, and preservation of a customized category on that second invocation.
 
-The presence of a test file is not, by itself, a substitute for recording a passing test run when this requirement is formally closed.
+**Evidence limitations discovered in the source review:**
+
+- The test does not cover a partially populated Store containing merchant-customized rows with matching starter slugs before the first seed invocation.
+- The test does not exercise two concurrent calls for the same Store.
+- The helper performs read-then-add operations. The unique indexes prevent duplicate persisted slugs, but a concurrent competing invocation can still lose the insert race and fail with a uniqueness exception; the indexes do not make both calls complete successfully or provide an idempotent retry protocol.
+
+**Recommendation:** retain Decision 4 as an optional, explicitly provisioned starter merchandising taxonomy, subject to the following contract:
+
+1. New Stores remain blank by default; no automatic Electronics inference from Store name, slug, StoreType, products, or tenant identity.
+2. The current helper's scope is described accurately as Store Categories and Brands, not a canonical Catalog or global taxonomy.
+3. Repeated sequential provisioning is idempotent and additive-only. Existing merchant-managed fields and hierarchy are never overwritten.
+4. Before provisioning is exposed to concurrent/retriable requests, serialize the operation per Store or implement a bounded unique-conflict re-read/reconciliation strategy. Add a concurrency integration test proving no duplicates and a well-defined successful outcome.
+5. Add a first-run partial-customization test and require the latest PR CI integration suite to pass before recording implementation verification as complete.
+
+This finding does not require changing production code in this documentation PR. It distinguishes a sound optional-template decision from the narrower guarantees currently demonstrated by the helper and its test.
 
 ### 4.5 Decision 5 — Attribute, Option, Variant, ProductGroup
 
@@ -147,23 +171,27 @@ The accepted ADR-019 D4 attribute ownership model remains binding: Catalog-level
 
 ## 5. Decision 13 — authoritative reference reconciliation
 
-Original Decision 13 points to three documents that were written before ADR-019 and still contain Store-as-tenant recommendations:
+Original Decision 13 previously pointed to three documents written before ADR-019. Their Store-as-commercial-tenant conclusions conflict with the accepted Model C amendment and are not current architecture authority:
 
-- `doc/05-data/Target-Data-Model-and-ERD.md`
-- `doc/05-data/Commerce-Data-Model-Review-and-Decision-Register.md`
-- `doc/02-architecture/Commerce-Reference-Architecture-Study.md`
+- doc/05-data/Target-Data-Model-and-ERD.md
+- doc/05-data/Commerce-Data-Model-Review-and-Decision-Register.md
+- doc/02-architecture/Commerce-Reference-Architecture-Study.md
 
-Those documents contain useful historical implementation observations and commerce patterns, but their Store-as-commercial-tenant conclusions are **not current authority** after ADR-019. They must not be used as normative instructions for M1.
+They remain useful for historical implementation observations and non-conflicting commerce patterns, but must not be used as normative M1 instructions.
 
-**Recommended source-of-truth hierarchy for the complete ADR-018 package:**
+**Recommended authority and evidence hierarchy:**
 
-1. Accepted ADR-019 for amended Decisions 6–12.
-2. ADR-018 itself for Decisions 1–5 and 13, only after full owner acceptance.
-3. ADR-018 Target Domain Model as the proposed logical Model C definition, subject to the explicit clarifications in Section 4.
-4. ADR-018 Implementation & Migration Roadmap as a proposed sequence, not migration authorization.
-5. Older ERD, Data Model Review, and Commerce Reference Architecture Study as historical/supporting research only where they do not conflict with ADR-019 or the reconciled target model.
+1. **Accepted decision authority:** accepted ADR-019 is binding for original ADR-018 Decisions 6–12 that it explicitly amends. The explicit owner-approved clarifications to original Decisions 2 and 5 are binding within their stated scope and are recorded in the Owner Decision Proposal; they do not constitute acceptance of the complete ADR-018 package.
+2. **Unamended ADR decisions:** original ADR-018 Decisions 1, 3, 4, and 13 remain Proposed until the Project Owner explicitly accepts the complete reconciled package.
+3. **Target design:** ADR-018 Target Domain Model is the proposed logical Model C structure. It is subordinate to accepted ADR decisions and is not a physical schema or migration specification by itself.
+4. **Migration planning:** ADR-018 Implementation & Migration Roadmap describes a proposed sequence and verification conditions only. It is not permission to create migrations, alter a database, or start M1.
+5. **Implemented application behavior:** the exact Git commit's source code, EF Core configurations, migrations, and tests establish what is implemented in the repository. Documentation and ADRs cannot override observed code.
+6. **Deployed database behavior:** an authorized, timestamped, read-only inspection of the target database establishes live schema/data state. A DbContext declaration or EF model snapshot does not prove that a live database has the same schema or migration state.
+7. **Historical/supporting research:** the older ERD, Data Model Review, and Commerce Reference Architecture Study remain supporting references only where they do not conflict with accepted ADR-019 or the reconciled Model C target.
 
-**Draft reconciliation recorded:** original ADR-018 Decision 13 now points to the reconciled Model C Target Domain Model, the Implementation & Migration Roadmap, and accepted ADR-019 for its amended clauses. The older ERD, Data Model Review, and Reference Architecture Study remain linked as historical/supporting research only where non-conflicting. Decision 13 itself remains Proposed pending full-package owner acceptance; the reference update does not authorize implementation.
+**Conflict rule:** use accepted ADRs to determine the approved target direction; use the exact source/migration baseline to describe repository implementation; use authorized database evidence to describe a live environment. Never use one of those evidence classes as a substitute for another.
+
+**Draft reconciliation recorded:** original ADR-018 Decision 13 now points to the Target Domain Model, the Implementation & Migration Roadmap, and accepted ADR-019 while preserving the historical/supporting status of older references. Decision 13 remains Proposed pending full-package owner acceptance.
 
 ## 6. Security, integrity, and operability assessment
 
@@ -212,10 +240,10 @@ M0-OP4 should remain open until all of the following are evidenced:
 
 1. The complete ADR-018 text is reconciled with accepted ADR-019; no superseded Store-as-tenant / Option E wording remains presented as current authority.
 2. The owner-approved clarifications to original ADR-018 Decisions 2 and 5 are reflected consistently in the original ADR, Target Domain Model, Roadmap, and governance records.
-3. Original Decisions 1, 3, 4, and 13 receive final engineering review; Decision 13's normative references point to the current authority hierarchy.
+3. Original Decisions 1, 3, 4, and 13 receive final engineering review: Decision 1 defines the vertical-neutral core boundary; Decision 3 separates Capability, Module, enablement, entitlement, and authorization; Decision 4 distinguishes sequential idempotence from concurrent provisioning safety; and Decision 13 defines the authority/evidence hierarchy.
 4. The target model and migration roadmap agree on ownership, keys, constraints, transaction invariants, stages, and deferred capabilities, including StoreVerticalProfile and the explicitly deferred Store-scoped ProductGroup contract.
 5. Current-source evidence is updated from the exact reviewed `main` SHA; old 48-table/41-DbSet counts are not reused as current facts.
-6. A final independent review confirms no contradiction among ADRs, governance registers, target model, roadmap, security review, traceability matrix, and implementation baseline.
+6. A final independent review confirms no contradiction among ADRs, governance registers, target model, roadmap, security review, traceability matrix, and implementation baseline; it also verifies the latest PR CI result and closes or explicitly dispositions the Electronics starter's partial-customization/concurrency test gaps.
 7. The Project Owner explicitly accepts the complete amended ADR-018 package and the governance record is updated with date and scope.
 
 Passing these documentation and architecture criteria closes only the M0-OP4 decision package after owner approval. It does not itself approve M0 GO or authorize M1.
