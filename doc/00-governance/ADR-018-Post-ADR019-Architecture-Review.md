@@ -51,9 +51,9 @@ The reviewed source snapshot is the current `main` commit shown in the header. T
 | MerchantAccount | Current `RetailFlowDbContext` exposes 42 DbSet declarations and no `MerchantAccount`, `MerchantAccountMembership`, `StoreMembership`, `Catalog`, `StoreCatalog`, `StoreListing`, or `StoreVariantOffer` set. | Model C is a target design, not implemented schema. |
 | Store ownership | `Store` has no `MerchantAccountId` or PrimaryVertical property. | Stage 1 is not implemented. |
 | Identity | `RetailFlowIdentityUser.StoreId` remains nullable and is the current store association. | Global AppUser + memberships are not implemented. |
-| Tenant authorization | `TenantClaimMatchEndpointFilter` compares the `store_id` claim with the resolved Store. | Current authorization assumes one active Store per merchant identity; it is not the accepted future membership model. |
+| Tenant authorization | `TenantClaimMatchEndpointFilter` compares the request's `store_id` claim with the resolved Store. | The current filter expresses a single active Store context per request; it does not implement the accepted future MerchantAccount/Store membership authorization model. |
 | Invitations | `MerchantInvitationConfiguration` retains `CK_MerchantInvitations_Role = [Role] = 2`. | Current invitation contract remains MerchantOwner-only. |
-| Query filters | Current `RetailFlowDbContext.OnModelCreating` applies entity configurations but does not configure EF Core global tenant query filters. | Do not assume default query-level tenant filtering exists. |
+| Query filters | Current `RetailFlowDbContext.OnModelCreating` contains no `HasQueryFilter` configuration; a repository code search also returned no source-code matches. | Do not assume default query-level tenant filtering exists; repeat the full source scan before M1. |
 | Vertical starter | `ElectronicsCatalogDefaults` is documented as optional and additive-only; it is not automatically invoked by Store creation. | This matches ADR-018 Decision 4's blank-by-default principle. |
 
 ### 3.1 Current schema-count reconciliation
@@ -131,14 +131,17 @@ The presence of a test file is not, by itself, a substitute for recording a pass
 
 ### 4.5 Decision 5 — Attribute, Option, Variant, ProductGroup
 
-**Finding:** the first three concepts are compatible with ADR-019's Catalog/Store ownership split. ProductGroup is not represented in the current Model C Target Domain Model, so Decision 5 is incomplete as a target-model contract.
+**Finding:** Attribute, Option, and Variant have compatible definitions under the accepted Catalog/Store ownership split. ProductGroup is explicitly named in original ADR-018 Decision 5 and has a separate conceptual definition in the historical target ERD, but it is not represented in the current Model C Target Domain Model.
 
-**Required owner clarification:** state whether ProductGroup is in the accepted target scope or explicitly deferred. If retained, distinguish it from:
-- **ProductVariant:** a purchasable combination of option values for one Product;
-- **ProductGroup:** a relationship/grouping among distinct canonical Products;
-- **Store merchandising collection/group:** a Store-specific presentation arrangement.
+The supporting ERD defines `ProductGroup/ProductGroupMember` as an optional grouping of **distinct related Products/models for one storefront presentation** when those Products are not true variants of the same Product. It explicitly distinguishes ProductGroup from both:
+- **ProductVariant:** a valid, purchasable combination of option values belonging to one Product;
+- **ProductCollection/ProductCollectionItem:** a merchandising grouping such as New Arrivals, Summer Offers, or Best Sellers.
 
-**Recommendation:** do not introduce a ProductGroup table in the first migration merely to satisfy a conceptual label. Defer its physical implementation until a concrete use case and ownership boundary are approved. If the group represents a relationship among canonical products, Catalog ownership is the natural candidate; if it is purely a Store-specific merchandising presentation, model it in the Store selling/presentation layer instead. Do not use one ambiguous table for both meanings.
+These are three different concepts and must not be collapsed into one generic grouping table.
+
+**Required owner clarification:** decide whether ProductGroup remains in the complete target architecture as a deferred capability or is removed from scope. If retained, its ownership and visibility must be defined under Model C: can the group only contain Products from one Catalog, or may a Store-specific presentation group select Products from one or more Catalogs attached to that Store? The current Model C target does not settle this.
+
+**Recommendation:** preserve ProductGroup as a distinct, optional presentation concept, but defer its physical schema and API implementation until a concrete storefront use case and ownership rule are approved. Do not add a ProductGroup table during the first Model C migration merely to satisfy the term in Decision 5. If approved later, define explicit Catalog/Store scoping and referential integrity for ProductGroupMember; do not use a polymorphic `OwnerType + OwnerId` relation. Keep ProductCollection as a separate Store merchandising concept.
 
 The accepted ADR-019 D4 attribute ownership model remains binding: Catalog-level typed definitions/values for canonical Product/Variant facts, and Store-level definitions only for Store-listing merchandising values. Do not restore the old ambiguous nullable mixed-scope definition.
 
