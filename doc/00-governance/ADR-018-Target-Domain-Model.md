@@ -4,6 +4,8 @@
 **Updated:** `2026-12-23` *(authoritative structural reference; see [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md) for evidence and [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md) for migration sequencing)*  
 **Evidence Baseline (Backend/Schema):** `b8a091b` — EF Core `10.0.16`, `48` EF tables, `76` FKs, **`44` true composite FKs** (`22` Product/Variant/Option), `2` `ProductSkuRegistry` triggers, `49` migrations.
 
+> **Source and consistency note (2026-12-24):** This is the proposed logical Model C target and does not authorize schema changes. Its historical `b8a091b` counts must not be treated as current-main counts. The current source snapshot reviewed at `f129f0b0fd90138ebac63e2f703b26cd486ec61d` has 42 DbSet declarations and 49 model-snapshot `ToTable` mappings; FK/trigger/live-database counts require a fresh, explicit audit before any M1 brief. Two items still require owner clarification before full ADR-018 acceptance: Store PrimaryVertical versus Catalog.PrimaryVertical/StoreSupportedVerticals, and ProductGroup ownership/scope. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
+
 ---
 
 ## 1. Strategic Target Hierarchy
