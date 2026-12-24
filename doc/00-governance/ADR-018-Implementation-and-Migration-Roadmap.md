@@ -93,5 +93,5 @@
 ---
 
 ## Governance Gate & M1 Entry Conditions
-- `M0 = HOLD` | `M0-OP4 = PENDING_OWNER_DECISION` *(`D1–D6` **`APPROVED`** `2026-12-23`; original ADR-018 Decisions 2 and 5 clarifications **OWNER-APPROVED** `2026-12-24`; gate open until remaining decisions, final review & full ADR acceptance)* | `ADR-018 = PROPOSED` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
+- `M0 = HOLD` | `M0-OP4 = PENDING_FORMAL_PACKAGE_ACCEPTANCE` *(ADR-019 D1–D6 accepted; all surviving original ADR-018 decisions 1–5 and 13 owner-approved within their recorded scope; final consistency review and formal package acceptance remain open)* | `ADR-018 = PROPOSED` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
 - **M1 cannot start until:** (1) explicit Owner acceptance of the full `ADR-018` package, (2) `M0` formally approved `GO`, (3) `M0-OP4` gate formally closed, (4) required owner authorizations obtained, (5) implementation-specific brief approved, and (6) recovery/rollback evidence available.
