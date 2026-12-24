@@ -3,6 +3,7 @@ using System.Security.Claims;
 using RetailFlow.Api.Hosting;
 using RetailFlow.Application.Identity;
 using RetailFlow.Application.Stores;
+using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
 
 namespace RetailFlow.Api.Platform;
@@ -25,6 +26,51 @@ public static class PlatformAdminEndpoints
             var overview = await platformService.GetOverviewAsync(ct);
             return TypedResults.Ok(overview);
         });
+
+        platformRoot.MapGet("/admins", async Task<IResult> (
+            IPlatformAccessService accessService,
+            CancellationToken ct) =>
+        {
+            var admins = await accessService.ListAdminsAsync(ct);
+            return TypedResults.Ok(admins);
+        }).RequireAuthorization(IdentityRoleNames.PlatformSuperAdmin);
+
+        platformRoot.MapPost("/admins/{userId:guid}/roles", async Task<IResult> (
+            Guid userId,
+            UpdatePlatformAdminRolesCommand command,
+            HttpContext httpContext,
+            ClaimsPrincipal actorPrincipal,
+            IPlatformAccessService accessService,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            var actor = ExtractAuditActor(httpContext, actorPrincipal);
+            var status = await accessService.UpdateAdminRolesAsync(userId, command.Roles, actor, ct);
+            if (status == PlatformRoleUpdateStatus.Succeeded)
+            {
+                loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
+                    .LogInformation("Audit: PlatformAdminRolesUpdated TargetUserId={TargetUserId}", userId);
+                return TypedResults.NoContent();
+            }
+
+            return status switch
+            {
+                PlatformRoleUpdateStatus.NotFound => TypedResults.NotFound(),
+                PlatformRoleUpdateStatus.InvalidRole => TypedResults.Problem(
+                    title: "Invalid platform role",
+                    detail: "Roles must be one or more of PlatformSuperAdmin, PlatformOperations, PlatformSupport, PlatformSecurity.",
+                    statusCode: StatusCodes.Status400BadRequest),
+                PlatformRoleUpdateStatus.NotPlatformAccount => TypedResults.Problem(
+                    title: "Unsupported account scope",
+                    detail: "Only platform accounts can receive scoped platform roles.",
+                    statusCode: StatusCodes.Status403Forbidden),
+                PlatformRoleUpdateStatus.LastSuperAdminBlocked => TypedResults.Problem(
+                    title: "Cannot remove last PlatformSuperAdmin",
+                    detail: "At least one active PlatformSuperAdmin account must remain enabled.",
+                    statusCode: StatusCodes.Status409Conflict),
+                _ => TypedResults.Problem(statusCode: StatusCodes.Status409Conflict)
+            };
+        }).RequireAuthorization(IdentityRoleNames.PlatformSuperAdmin);
 
         platformRoot.MapGet("/operations/health", async Task<IResult> (
             IPlatformOperationsService operationsService,
@@ -95,7 +141,7 @@ public static class PlatformAdminEndpoints
                 ct);
             var fileName = $"platform-audit-log-{DateTimeOffset.UtcNow:yyyy-MM-dd}.csv";
             return TypedResults.File(bytes, "text/csv; charset=utf-8", fileName);
-        });
+        }).RequireAuthorization(IdentityRoleNames.PlatformSecurity);
 
         var group = app.MapGroup("/api/platform/stores")
             .WithTags("PlatformAdmin")

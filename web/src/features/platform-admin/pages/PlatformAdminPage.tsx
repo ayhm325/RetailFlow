@@ -18,6 +18,7 @@ import { CommandPalette, type CommandPaletteItem } from '@/components/shared/Com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAppPreferences } from '@/lib/app-preferences';
+import { PlatformAdminAccessCard } from '../components/PlatformAdminAccessCard';
 import { PlatformAdminAuditLogCard } from '../components/PlatformAdminAuditLogCard';
 import { PlatformAdminAuthCard } from '../components/PlatformAdminAuthCard';
 import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmDialogs';
@@ -981,6 +982,13 @@ export function PlatformAdminPage() {
       />
 
       <PlatformAdminOperationsCard isAr={isAr} locale={locale} />
+
+      <PlatformAdminAccessCard
+        isAr={isAr}
+        locale={locale}
+        canManageRoles={admin.role === AppRole.PlatformAdmin}
+        currentAdminId={admin.userId}
+      />
 
       <CommandPalette
         open={commandOpen}

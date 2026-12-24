@@ -191,3 +191,17 @@ export interface PlatformOperationsHealthDto {
   components: PlatformHealthComponentDto[];
   emailOutbox: PlatformEmailOutboxSummaryDto;
 }
+
+export interface PlatformAdminAccountDto {
+  id: string;
+  email: string;
+  fullName: string;
+  roles: string[];
+  isActive: boolean;
+  mfaEnabled: boolean;
+  createdAtUtc: string;
+}
+
+export interface UpdatePlatformAdminRolesCommand {
+  roles: string[];
+}

@@ -6,6 +6,7 @@ import type {
   CreateStoreCommand,
   PagedPlatformAuditLogsDto,
   PagedPlatformStoresDto,
+  PlatformAdminAccountDto,
   PlatformAuditLogQuery,
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
@@ -15,6 +16,7 @@ import type {
   PlatformStoreDto,
   PlatformStoreListQuery,
   ResetPasswordCommand,
+  UpdatePlatformAdminRolesCommand,
   UpdatePlatformStoreCommand,
 } from '../contracts';
 import { enc, normalizeAuthenticatedUser, type RawAuthenticatedUser } from './shared';
@@ -69,6 +71,15 @@ export const platformApi = {
 
   getOperationsHealth: (signal?: AbortSignal) =>
     apiRequest<PlatformOperationsHealthDto>('/api/platform/operations/health', { signal }),
+
+  listPlatformAdmins: (signal?: AbortSignal) =>
+    apiRequest<PlatformAdminAccountDto[]>('/api/platform/admins', { signal }),
+
+  updatePlatformAdminRoles: (userId: string, payload: UpdatePlatformAdminRolesCommand) =>
+    apiRequest<void>(`/api/platform/admins/${enc(userId)}/roles`, {
+      method: 'POST',
+      body: payload,
+    }),
 
   listStores: (params: PlatformStoreListQuery = {}, signal?: AbortSignal) => {
     const query = new URLSearchParams();

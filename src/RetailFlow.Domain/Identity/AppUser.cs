@@ -13,6 +13,24 @@ public static class IdentityRoleNames
     public const string MerchantOwner = nameof(AppRole.MerchantOwner);
     public const string PlatformAdmin = nameof(AppRole.PlatformAdmin);
 
+    // Scoped Platform RBAC roles (legacy PlatformAdmin remains authorized as PlatformSuperAdmin).
+    public const string PlatformSuperAdmin = nameof(PlatformSuperAdmin);
+    public const string PlatformOperations = nameof(PlatformOperations);
+    public const string PlatformSupport = nameof(PlatformSupport);
+    public const string PlatformSecurity = nameof(PlatformSecurity);
+
+    public static readonly IReadOnlyList<string> PlatformScopedRoles =
+    [
+        PlatformSuperAdmin,
+        PlatformOperations,
+        PlatformSupport,
+        PlatformSecurity,
+    ];
+
+    public static bool IsPlatformScopedRole(string? roleName) =>
+        !string.IsNullOrWhiteSpace(roleName) &&
+        PlatformScopedRoles.Contains(roleName.Trim(), StringComparer.OrdinalIgnoreCase);
+
     public static string FromAppRole(AppRole role) => role switch
     {
         AppRole.Customer => Customer,
