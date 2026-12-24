@@ -33,6 +33,19 @@ These two clarifications amend only the interpretation and target-model detail o
 
 ---
 
+## 1.2 Engineering Review of Remaining Original ADR-018 Decisions
+
+The following are **engineering recommendations only**. They are not owner approvals, do not change the status of the original ADR-018 clauses, and do not authorize implementation.
+
+| Original ADR-018 decision | Independent engineering recommendation | Conditions / boundaries | Owner status |
+|---|---|---|---|
+| **Decision 1 — vertical-neutral shared core** | **Recommend acceptance.** Keep common commerce primitives and invariants shared across verticals; express true sector differences through typed, explicitly owned capabilities rather than per-vertical application/schema forks or scattered Product/API branches. | Keep Vertical distinct from StoreType, SalesChannel, tenant identity, and authorization. Do not use opaque JSON for integrity-sensitive commerce facts or permit arbitrary merchant code by implication. | `PENDING_OWNER_ACCEPTANCE` |
+| **Decision 3 — explicit capabilities/modules** | **Recommend acceptance with clarified terminology.** Capability is a feature availability/activation concept; Module is a code/domain ownership boundary. They are related but not necessarily one-to-one. Start with a modular monolith in the existing RetailFlow deployment. | Separate platform availability, vertical defaults, scoped enablement/configuration, future commercial entitlement, and user/resource authorization. Vertical defaults and UI toggles never grant permission. No generic registry/plugin loader/microservices until a concrete use case justifies them. | `PENDING_OWNER_ACCEPTANCE` |
+| **Decision 4 — optional Electronics starter taxonomy** | **Recommend acceptance.** Keep explicit, optional, blank-by-default, additive-only starter provisioning. | Current helper creates Store Categories and Brands only. Sequential repeat behavior is tested; partial pre-existing customization and concurrent invocation are not. Unique indexes prevent duplicate persisted slugs but do not guarantee concurrent calls both succeed. Require per-Store serialization or a bounded retry/reconciliation protocol plus integration tests before exposing concurrent provisioning. | `PENDING_OWNER_ACCEPTANCE` |
+| **Decision 13 — authoritative references** | **Recommend acceptance.** Use accepted ADR-019 for amended original Decisions 6–12; keep the owner-approved D2/D5 clarifications scoped; make the Target Domain Model the proposed logical design and the Roadmap a planning artifact only. | Separate approved target decisions from actual source/migration evidence and from live-database evidence. Older ERD/research documents remain historical/supporting where non-conflicting. No implementation authorization follows from reference reconciliation. | `PENDING_OWNER_ACCEPTANCE` |
+
+The detailed evidence and conflict hierarchy are recorded in [ADR-018-Post-ADR019-Architecture-Review.md](./ADR-018-Post-ADR019-Architecture-Review.md). The four original decisions above remain Proposed until the Project Owner explicitly accepts the complete reconciled ADR-018 package.
+
 ## 2. Explicit Scope Boundaries & Unchanged States
 
 - **What `D1–D6` approval does NOT authorize:** EF Core migrations, application code changes, database changes, `AspNetUsers` email merges, Brand consolidation, or starting M1. *(Full `ADR-018` acceptance is a separate step after final document reconciliation review.)*
