@@ -32,3 +32,16 @@
 - **`M0-OP3` (M0.6 — RPO/RTO):** **`OPEN — NOT DEFINED`**. Draft tiered recommendations prepared in [M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md](./M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md); owner-approved fields intentionally blank. **Still blocking M1.**
 - **`M0-OP4` (M0.6 — `ADR-018`):** **`OPEN — PENDING_OWNER_DECISION`**. Independent architecture research completed `2026-12-23` (code baseline `5be445d`: duplicate-email `AspNetUsers`, single `store_id` claim, `CK_MerchantInvitations_Role = 2`, `0` `HasQueryFilter` usages); recommends **`Option E` (Phased Hybrid: `MerchantAccount → Store` + Store-owned catalog initially)**. See [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md). `ADR-018` remains `Proposed`. **Still blocking M1.**
 - **Unsigned Decision Record:** [M0.6-Owner-Governance-Decision-Record.md](./M0.6-Owner-Governance-Decision-Record.md) & [M0.6-Governance-Decision-Matrix.csv](./M0.6-Governance-Decision-Matrix.csv).
+
+
+## Dated Status Addendum (2026-12-24 — Post-ADR-019)
+
+The Project Owner accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) as a partial amendment of ADR-018 Decisions 6–12. The earlier Option E recommendation in the 2026-12-23 preparation note is historical and is no longer the current target where it assumes Store-owned canonical Catalog/Product data; accepted ADR-019 D3 establishes Model C. D1–D6 are accepted, but original ADR-018 Decisions 1–5 and 13 still require final review and full-package owner acceptance.
+
+- `M0-OP4`: remains **OPEN — PENDING_OWNER_DECISION**. See [Post-ADR-019 Architecture Review](./ADR-018-Post-ADR019-Architecture-Review.md).
+- `ADR-018`: remains **PROPOSED** as a complete package.
+- `ADR-018-F-01`: **CLOSED** (ADR-record authority contradiction only).
+- `M0`: **HOLD**; `M1`: **BLOCKED**; `PRODUCTION_READINESS`: **BLOCKED**.
+- The separate risk-register `F-01` (Unsafe destination DB cleanup) remains Critical and is not changed by ADR-019 or this documentation update.
+
+This addendum does not accept the full ADR-018 package, authorize M0 GO, authorize M1 planning/implementation, or change any operational risk status.
