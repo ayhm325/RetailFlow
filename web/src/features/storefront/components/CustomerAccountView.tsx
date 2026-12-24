@@ -321,8 +321,10 @@ export function CustomerAccountView({ slug, user, onNavigate }: CustomerAccountV
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <strong className="text-sm font-bold"><bdi>{latestOrder.orderNumber}</bdi></strong>
-                        <Badge variant="secondary">
-                          {new Date(latestOrder.createdAtUtc).toLocaleDateString(locale)}
+                        <Badge variant="secondary" className="tabular-nums">
+                          {formatDateTime(new Date(latestOrder.createdAtUtc), locale, {
+                            dateStyle: 'medium',
+                          })}
                         </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">

@@ -94,7 +94,7 @@ export function AcceptInvitationPage({ slug, onNavigate }: AcceptInvitationPageP
         <CardHeader className="rf-admin-hero rounded-none border-0 border-b border-white/10 py-6">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-lg text-white">
-              <KeyRound className="size-4 text-[#8ff0e3]" aria-hidden="true" />
+              <KeyRound className="size-4 text-emerald-200" aria-hidden="true" />
               <span>{isAr ? 'قبول دعوة مالك المتجر' : 'Accept Merchant Owner Invitation'}</span>
             </CardTitle>
             <Badge variant="outline" className="rf-admin-hero__chip">

@@ -92,9 +92,9 @@ export function MerchantProductsList({
                     {formatNumber(rowNumber, locale)}
                   </TableCell>
                   <TableCell className="max-w-[220px] whitespace-normal">
-                    <div className="font-semibold text-foreground">{product.name}</div>
+                    <div dir="auto" className="font-semibold text-foreground">{product.name}</div>
                     {product.description && (
-                      <div className="line-clamp-1 text-xs text-muted-foreground">
+                      <div dir="auto" className="line-clamp-1 text-xs text-muted-foreground">
                         {product.description}
                       </div>
                     )}
@@ -158,7 +158,7 @@ export function MerchantProductsList({
                     <span className="me-1.5 text-xs font-medium text-muted-foreground tabular-nums">
                       #{formatNumber(rowNumber, locale)}
                     </span>
-                    {product.name}
+                    <bdi dir="auto">{product.name}</bdi>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>{catLabel}</span>

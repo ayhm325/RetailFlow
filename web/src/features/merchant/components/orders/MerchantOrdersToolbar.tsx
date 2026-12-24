@@ -163,25 +163,27 @@ export function MerchantOrdersToolbar({
           aria-label={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
           className="w-full min-w-0 max-w-full overflow-x-auto pb-1.5 pe-4"
         >
-          <PillNav
-            items={quickTabs.map(t => ({ label: t.label, href: `#${t.id}` }))}
-            activeHref={activeTab ? `#${activeTab.id}` : undefined}
-            linkComponent={PillNavOrderButton}
-            onItemClick={item => {
-              const targetId = (item.href ?? '').replace('#', '');
-              quickTabs.find(t => t.id === targetId)?.onSelect();
-            }}
-            theme="dark"
-            size="sm"
-            surface="solid"
-            highlightColor={MERCHANT_THEME_COLORS.primary}
-            highlightTextColor={MERCHANT_THEME_COLORS.primaryForeground}
-            barColor={MERCHANT_THEME_COLORS.background}
-            textColor={MERCHANT_THEME_COLORS.textSecondary}
-            collapse="never"
-            intro={false}
-            ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
-          />
+          <div className="w-max min-w-full">
+            <PillNav
+              items={quickTabs.map(t => ({ label: t.label, href: `#${t.id}` }))}
+              activeHref={activeTab ? `#${activeTab.id}` : undefined}
+              linkComponent={PillNavOrderButton}
+              onItemClick={item => {
+                const targetId = (item.href ?? '').replace('#', '');
+                quickTabs.find(t => t.id === targetId)?.onSelect();
+              }}
+              theme="dark"
+              size="sm"
+              surface="solid"
+              highlightColor={MERCHANT_THEME_COLORS.primary}
+              highlightTextColor={MERCHANT_THEME_COLORS.primaryForeground}
+              barColor={MERCHANT_THEME_COLORS.background}
+              textColor={MERCHANT_THEME_COLORS.textSecondary}
+              collapse="never"
+              intro={false}
+              ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
+            />
+          </div>
         </div>
 
         {hasActiveFilters && (

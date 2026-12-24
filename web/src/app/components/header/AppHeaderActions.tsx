@@ -119,9 +119,10 @@ export function AppHeaderActions({
           <a href={comparePath} onClick={event => followLocalLink(event, comparePath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--icon-only ${activePath.endsWith('/compare') ? 'is-active' : ''}`} aria-label={isAr ? `مقارنة ${compareCount}` : `Compare ${compareCount}`}>
             <span className="rf-header-action__icon rf-ruby-specular"><HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={20} strokeWidth={1.85} aria-hidden="true" /><span className="rf-header-count">{compareCount || ''}</span></span>
           </a>
-          <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--cart rf-ruby-specular ${activePath.endsWith('/cart') ? 'is-active' : ''}`} aria-label={cartAccessibleLabel}>
-            <span className="rf-header-action__icon"><HugeiconsIcon icon={ShoppingCart02Icon} size={20} strokeWidth={1.85} aria-hidden="true" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
-            <span className="rf-header-action__cart-label"><b>{isAr ? 'السلة' : 'Cart'}</b><small><bdi dir="ltr">{cartFormattedSubtotal} {cartCurrencyCode}</bdi></small></span>
+          <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--cart rf-ruby-specular ${activePath.endsWith('/cart') ? 'is-active' : ''}`}>
+            <span className="sr-only">{cartAccessibleLabel}</span>
+            <span className="rf-header-action__icon" aria-hidden="true"><HugeiconsIcon icon={ShoppingCart02Icon} size={20} strokeWidth={1.85} aria-hidden="true" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
+            <span className="rf-header-action__cart-label" aria-hidden="true"><b>{isAr ? 'السلة' : 'Cart'}</b><small><bdi dir="ltr">{cartFormattedSubtotal} {cartCurrencyCode}</bdi></small></span>
           </a>
           {user ? (
             <div className="rf-profile-menu-wrap" ref={profileMenuRef}>
@@ -131,12 +132,12 @@ export function AppHeaderActions({
                 className="rf-header-action rf-header-action--profile rf-ruby-specular"
                 aria-haspopup="menu"
                 aria-expanded={profileMenuOpen}
-                aria-label={isAr ? 'قائمة الحساب' : 'Account menu'}
               >
-                <span className="rf-header-action__icon">
+                <span className="rf-header-action__icon" aria-hidden="true">
                   <span className="rf-header-avatar">{(user.displayName?.trim().slice(0, 1) || 'A').toUpperCase()}</span>
                 </span>
                 <span>{user.displayName?.trim() || (isAr ? 'حسابي' : 'Account')}</span>
+                <span className="sr-only">{isAr ? 'قائمة الحساب' : 'Account menu'}</span>
               </button>
               {profileMenuOpen && (
                 <div className="rf-profile-menu" role="menu" aria-label={isAr ? 'خيارات الحساب' : 'Account options'}>

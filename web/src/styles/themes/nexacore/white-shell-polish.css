@@ -1174,6 +1174,9 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
 }
 .rf-app-shell--nexacore .rf-store-footer--nexacore .rf-store-footer__links a,
 .rf-app-shell--nexacore .rf-store-footer--nexacore .rf-footer-contact a {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
   color: #cbd5e1;
   transition: color .18s ease, transform .18s ease;
 }
@@ -1501,11 +1504,12 @@ body:has(.rf-app-shell--nexacore) [data-slot="select-content"] [data-slot="selec
   }
 }
 @media (max-width: 390px) {
-  .rf-store-header--nexacore .rf-store-header__wordmark { width: 4.9rem; max-width: 100%; height: auto; object-fit: contain; }
-  .rf-store-header--nexacore .rf-store-header__main > div { width: calc(100% - 1rem); grid-template-columns: 4.9rem minmax(0, 1fr) auto; gap: .25rem; }
+  .rf-store-header--nexacore .rf-store-header__wordmark { width: 4.15rem; max-width: 100%; height: auto; object-fit: contain; }
+  .rf-store-header--nexacore .rf-store-header__main > div { width: calc(100% - .75rem); grid-template-columns: 4.15rem minmax(0, 1fr) auto; gap: .2rem; }
+  .rf-store-header--nexacore .rf-header-actions { gap: .2rem; }
   .rf-store-header--nexacore .rf-header-action--icon-only { min-width: 1.5rem; }
-  .rf-store-header--nexacore .rf-header-action__icon { width: 1.75rem; min-width: 1.75rem; height: 1.75rem; min-height: 1.75rem; }
-  .rf-store-header--nexacore .rf-header-action--language { width: 1.9rem; min-width: 1.9rem; max-width: 1.9rem; height: 1.9rem; min-height: 1.9rem; flex-basis: 1.9rem; }
+  .rf-store-header--nexacore .rf-header-action__icon { width: 1.65rem; min-width: 1.65rem; height: 1.65rem; min-height: 1.65rem; }
+  .rf-store-header--nexacore .rf-header-action--language { width: 1.7rem; min-width: 1.7rem; max-width: 1.7rem; height: 1.7rem; min-height: 1.7rem; flex-basis: 1.7rem; font-size: .58rem; }
   .rf-store-header--nexacore .rf-nexa-nav__all { max-width: 6.25rem; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-motion: reduce) {

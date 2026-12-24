@@ -495,7 +495,7 @@ export function ProductDetailsPage({
                 {activeInfoTab === 'description' ? (
                   <div className="rf-product-info-tabs__panel" role="tabpanel">
                     <h2>{isAr ? 'نظرة عامة' : 'Overview'}</h2>
-                    <p>{detail.description?.trim() || (isAr ? 'لم تتم إضافة وصف لهذا المنتج بعد.' : 'A description has not been added for this product yet.')}</p>
+                    <p dir="auto">{detail.description?.trim() || (isAr ? 'لم تتم إضافة وصف لهذا المنتج بعد.' : 'A description has not been added for this product yet.')}</p>
                     {detail.features && detail.features.length > 0 && <ul className="rf-product-feature-list">{detail.features.map((feature, index) => <li key={`${index}-${feature}`}><CheckCircle2 className="size-4" />{feature}</li>)}</ul>}
                   </div>
                 ) : (

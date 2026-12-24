@@ -232,6 +232,7 @@ export function PlatformAdminStoreDetailsCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="shrink-0 whitespace-nowrap"
                   disabled={
                     updatingStoreType ||
                     (editStoreType ?? storeDetails.storeType) === storeDetails.storeType
