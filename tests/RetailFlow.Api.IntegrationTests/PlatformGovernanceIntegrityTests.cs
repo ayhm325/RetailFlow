@@ -206,7 +206,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
     public async Task StoreLifecycle_SeparatesReactivateFromApprove_AndRollsBackOnAuditFailure()
     {
         var store = await CreatePendingStoreAsync("govlc");
-        var actor = new PlatformAuditActor(Guid.NewGuid(), "admin@test.local");
+        var actor = new PlatformAuditActor(Guid.NewGuid(), "admin@test.local", "trace-wp-pa-02", "127.0.0.1");
 
         // Audit failure rolls back ApproveStore
         await using (var s = _fixture.CreateAsyncScope())
@@ -226,22 +226,63 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             Assert.Equal(StoreStatus.PendingApproval, current.Status);
         }
 
-        // Real Approve -> Suspend -> Reactivate records StoreReactivated (not duplicate StoreApproved)
+        // Real Approve -> Suspend (revokes merchant sessions + stores reason) -> Reactivate (clears reason, logs StoreReactivated)
+        var merchant = await CreateMerchantAsync(store.Id, "sus");
+        string? stampBeforeSuspend;
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            stampBeforeSuspend = await db.Users.Where(u => u.Id == merchant.UserId).Select(u => u.SecurityStamp).SingleAsync();
+            db.SessionTickets.Add(SessionTicket.Create(
+                key: $"suspend-ticket-{Guid.NewGuid():N}",
+                userId: merchant.UserId,
+                storeId: store.Id,
+                value: [1, 2, 3],
+                expiresAtUtc: DateTimeOffset.UtcNow.AddHours(1),
+                lastSeenAtUtc: DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
         await using (var s = _fixture.CreateAsyncScope())
         {
             var platform = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
             Assert.True(await platform.ApproveStoreAsync(store.Id, actor, CancellationToken.None));
-            Assert.True(await platform.SuspendStoreAsync(store.Id, actor, CancellationToken.None));
-            // Approve from Suspended must be rejected
-            await Assert.ThrowsAsync<InvalidOperationException>(
-                () => platform.ApproveStoreAsync(store.Id, actor, CancellationToken.None));
-            // Reactivate from Suspended succeeds
-            Assert.True(await platform.ReactivateStoreAsync(store.Id, actor, CancellationToken.None));
+            Assert.True(await platform.SuspendStoreAsync(store.Id, actor, "Compliance review hold", CancellationToken.None));
         }
 
         await using (var s = _fixture.CreateAsyncScope())
         {
             var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var suspendedStore = await db.Stores.AsNoTracking().SingleAsync(x => x.Id == store.Id);
+            Assert.Equal("Compliance review hold", suspendedStore.StatusReason);
+            Assert.NotNull(suspendedStore.StatusChangedAtUtc);
+
+            var stampAfterSuspend = await db.Users.Where(u => u.Id == merchant.UserId).Select(u => u.SecurityStamp).SingleAsync();
+            Assert.NotEqual(stampBeforeSuspend, stampAfterSuspend);
+            Assert.Equal(0, await db.SessionTickets.CountAsync(t => t.UserId == merchant.UserId && t.StoreId == store.Id));
+
+            var suspendLog = await db.PlatformAuditLogs.AsNoTracking()
+                .SingleAsync(l => l.TargetStoreId == store.Id && l.Action == "StoreSuspended");
+            Assert.Equal("Compliance review hold", suspendLog.Reason);
+            Assert.Equal("trace-wp-pa-02", suspendLog.CorrelationId);
+            Assert.Equal("127.0.0.1", suspendLog.IpAddress);
+        }
+
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var platform = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            // Approve from Suspended must be rejected
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => platform.ApproveStoreAsync(store.Id, actor, CancellationToken.None));
+            // Reactivate from Suspended succeeds and clears StatusReason
+            Assert.True(await platform.ReactivateStoreAsync(store.Id, actor, "Review completed", CancellationToken.None));
+        }
+
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var reactivated = await db.Stores.AsNoTracking().SingleAsync(x => x.Id == store.Id);
+            Assert.Null(reactivated.StatusReason);
             var logs = await db.PlatformAuditLogs.AsNoTracking()
                 .Where(l => l.TargetStoreId == store.Id)
                 .Select(l => l.Action)
@@ -256,7 +297,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         await using (var s = _fixture.CreateAsyncScope())
         {
             var platform = s.ServiceProvider.GetRequiredService<IPlatformStoreService>();
-            Assert.True(await platform.RejectStoreAsync(rejected.Id, actor, CancellationToken.None));
+            Assert.True(await platform.RejectStoreAsync(rejected.Id, actor, "Invalid business license", CancellationToken.None));
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => platform.ApproveStoreAsync(rejected.Id, actor, CancellationToken.None));
             await Assert.ThrowsAsync<InvalidOperationException>(

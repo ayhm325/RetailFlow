@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, ShieldCheck } from 'lucide-react';
+import { Download, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type { PagedPlatformAuditLogsDto, PlatformStoreListItemDto } from '@/api/contracts';
 import { platformApi } from '@/api/endpoints';
@@ -31,14 +31,24 @@ const AUDIT_ACTIONS = [
   'StoreCreated',
   'StoreUpdated',
   'StoreApproved',
+  'StoreReactivated',
   'StoreRejected',
   'StoreSuspended',
   'MerchantInvitationCreated',
   'MerchantInvitationResent',
   'MerchantInvitationRevoked',
+  'MerchantOwnerDeactivated',
+  'MerchantOwnerReactivated',
+  'PlatformAdminDeactivated',
   'UserDeactivated',
   'LegacyMerchantOwnerCreated',
 ] as const;
+
+function sanitizeCsvCell(value: string | null | undefined): string {
+  const raw = value ?? '';
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
 
 interface PlatformAdminAuditLogCardProps {
   isAr: boolean;
@@ -58,6 +68,7 @@ export function PlatformAdminAuditLogCard({
   const [error, setError] = useState<ApiError | string | null>(null);
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [storeFilter, setStoreFilter] = useState<string>('all');
+  const [actorFilter, setActorFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
@@ -75,6 +86,7 @@ export function PlatformAdminAuditLogCard({
           {
             action: actionFilter === 'all' ? undefined : actionFilter,
             targetStoreId: storeFilter === 'all' ? undefined : storeFilter,
+            actorEmail: actorFilter.trim() || undefined,
             fromUtc: fromDate ? new Date(`${fromDate}T00:00:00Z`).toISOString() : undefined,
             toUtc: toDate ? new Date(`${toDate}T23:59:59Z`).toISOString() : undefined,
             page,
@@ -91,8 +103,48 @@ export function PlatformAdminAuditLogCard({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [actionFilter, storeFilter, fromDate, toDate, page]
+    [actionFilter, storeFilter, actorFilter, fromDate, toDate, page]
   );
+
+  const handleExportCsv = () => {
+    if (!data || data.items.length === 0) return;
+    const header = [
+      'TimestampUtc',
+      'Action',
+      'ActorEmail',
+      'ActorUserId',
+      'TargetStoreSlug',
+      'TargetStoreId',
+      'Summary',
+      'Reason',
+      'CorrelationId',
+      'IpAddress',
+    ];
+    const rows = data.items.map(entry =>
+      [
+        sanitizeCsvCell(entry.createdAtUtc),
+        sanitizeCsvCell(entry.action),
+        sanitizeCsvCell(entry.actorEmail),
+        sanitizeCsvCell(entry.actorUserId),
+        sanitizeCsvCell(entry.targetStoreSlug),
+        sanitizeCsvCell(entry.targetStoreId),
+        sanitizeCsvCell(entry.summary),
+        sanitizeCsvCell(entry.reason),
+        sanitizeCsvCell(entry.correlationId),
+        sanitizeCsvCell(entry.ipAddress),
+      ].join(',')
+    );
+    const csvContent = `\uFEFF${[header.join(','), ...rows].join('\r\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `platform-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -121,20 +173,32 @@ export function PlatformAdminAuditLogCard({
               : 'Persistent record of sensitive administrative operations (never stores secrets or tokens).'}
           </CardDescription>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={loading}
-          onClick={() => void loadLogs()}
-        >
-          <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden="true" />
-          <span>{isAr ? 'تحديث' : 'Refresh'}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!data || data.items.length === 0}
+            onClick={handleExportCsv}
+          >
+            <Download className="size-3.5" aria-hidden="true" />
+            <span>{isAr ? 'تصدير CSV' : 'Download CSV'}</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void loadLogs()}
+          >
+            <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden="true" />
+            <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="flex flex-col gap-1">
             <Label htmlFor="auditActionFilter">{isAr ? 'الإجراء' : 'Action'}</Label>
             <Select
@@ -181,6 +245,21 @@ export function PlatformAdminAuditLogCard({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="auditActorFilter">{isAr ? 'بريد المنفّذ' : 'Actor Email'}</Label>
+            <Input
+              id="auditActorFilter"
+              type="text"
+              dir="ltr"
+              value={actorFilter}
+              placeholder="admin@..."
+              onChange={e => {
+                setActorFilter(e.target.value);
+                setPage(1);
+              }}
+            />
           </div>
 
           <div className="flex flex-col gap-1">
@@ -271,7 +350,22 @@ export function PlatformAdminAuditLogCard({
                           <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{entry.summary}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-foreground">{entry.summary}</span>
+                          {entry.reason && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {isAr ? 'السبب:' : 'Reason:'} {entry.reason}
+                            </span>
+                          )}
+                          {entry.correlationId && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {isAr ? 'التتبع:' : 'Trace:'}{' '}
+                              <bdi dir="ltr" className="font-mono">{entry.correlationId}</bdi>
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -293,6 +387,17 @@ export function PlatformAdminAuditLogCard({
                     </span>
                   </div>
                   <p className="text-foreground">{entry.summary}</p>
+                  {entry.reason && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {isAr ? 'السبب:' : 'Reason:'} {entry.reason}
+                    </p>
+                  )}
+                  {entry.correlationId && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {isAr ? 'التتبع:' : 'Trace:'}{' '}
+                      <bdi dir="ltr" className="font-mono">{entry.correlationId}</bdi>
+                    </p>
+                  )}
                   <p className="text-[11px] text-muted-foreground">
                     {isAr ? 'المنفّذ:' : 'Actor:'}{' '}
                     <bdi dir="ltr">{entry.actorEmail ?? entry.actorUserId ?? '—'}</bdi>

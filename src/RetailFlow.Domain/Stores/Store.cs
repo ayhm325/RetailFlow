@@ -3,6 +3,8 @@ namespace RetailFlow.Domain.Stores;
 public sealed class Store
 {
     public const int MaxLogoUrlLength = 500;
+    public const int MinStatusReasonLength = 5;
+    public const int MaxStatusReasonLength = 500;
 
     private Store()
     {
@@ -19,6 +21,10 @@ public sealed class Store
     public StoreType StoreType { get; private set; }
 
     public StoreStatus Status { get; private set; }
+
+    public string? StatusReason { get; private set; }
+
+    public DateTimeOffset? StatusChangedAtUtc { get; private set; }
 
     public string? LogoUrl { get; private set; }
 
@@ -96,7 +102,7 @@ public sealed class Store
         StoreType = storeType;
     }
 
-    public void Approve()
+    public void Approve(DateTimeOffset? changedAtUtc = null)
     {
         if (Status != StoreStatus.PendingApproval)
         {
@@ -105,9 +111,11 @@ public sealed class Store
         }
 
         Status = StoreStatus.Active;
+        StatusReason = null;
+        StatusChangedAtUtc = (changedAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
     }
 
-    public void Reactivate()
+    public void Reactivate(DateTimeOffset? changedAtUtc = null)
     {
         if (Status != StoreStatus.Suspended)
         {
@@ -116,9 +124,11 @@ public sealed class Store
         }
 
         Status = StoreStatus.Active;
+        StatusReason = null;
+        StatusChangedAtUtc = (changedAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
     }
 
-    public void Reject()
+    public void Reject(string reason, DateTimeOffset? changedAtUtc = null)
     {
         if (Status != StoreStatus.PendingApproval)
         {
@@ -126,10 +136,12 @@ public sealed class Store
                 $"Cannot reject store from status '{Status}'.");
         }
 
+        StatusReason = ValidateStatusReason(reason);
         Status = StoreStatus.Rejected;
+        StatusChangedAtUtc = (changedAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
     }
 
-    public void Suspend()
+    public void Suspend(string reason, DateTimeOffset? changedAtUtc = null)
     {
         if (Status != StoreStatus.Active)
         {
@@ -137,7 +149,22 @@ public sealed class Store
                 $"Cannot suspend store from status '{Status}'.");
         }
 
+        StatusReason = ValidateStatusReason(reason);
         Status = StoreStatus.Suspended;
+        StatusChangedAtUtc = (changedAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
+    }
+
+    public static string ValidateStatusReason(string? reason)
+    {
+        var trimmed = reason?.Trim() ?? string.Empty;
+        if (trimmed.Length < MinStatusReasonLength || trimmed.Length > MaxStatusReasonLength)
+        {
+            throw new ArgumentException(
+                $"Status reason must be between {MinStatusReasonLength} and {MaxStatusReasonLength} characters.",
+                nameof(reason));
+        }
+
+        return trimmed;
     }
 
     public static string NormalizeSlug(string slug)

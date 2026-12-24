@@ -201,20 +201,29 @@ public interface IAuthService
         Guid userId,
         Guid? actorUserId,
         string? actorEmail,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null);
 
     Task<AccountGovernanceStatus> ReactivateMerchantOwnerAsync(
         Guid storeId,
         Guid userId,
         Guid? actorUserId,
         string? actorEmail,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null);
 
     Task<AccountGovernanceStatus> DeactivatePlatformAdminAsync(
         Guid userId,
         Guid? actorUserId,
         string? actorEmail,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null);
 
     Task RequestPasswordResetAsync(
         string email,

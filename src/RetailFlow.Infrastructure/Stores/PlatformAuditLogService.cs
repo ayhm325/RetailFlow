@@ -38,7 +38,10 @@ public sealed class PlatformAuditLogService : IPlatformAuditLogService
             actorEmail: command.ActorEmail,
             targetStoreId: command.TargetStoreId,
             targetStoreSlug: command.TargetStoreSlug,
-            metadataJson: command.MetadataJson);
+            metadataJson: command.MetadataJson,
+            reason: command.Reason,
+            correlationId: command.CorrelationId,
+            ipAddress: command.IpAddress);
 
         _dbContext.PlatformAuditLogs.Add(entry);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -84,6 +87,12 @@ public sealed class PlatformAuditLogService : IPlatformAuditLogService
             dbQuery = dbQuery.Where(x => x.CreatedAtUtc <= toUtc);
         }
 
+        if (!string.IsNullOrWhiteSpace(query.ActorEmail))
+        {
+            var actorEmail = query.ActorEmail.Trim();
+            dbQuery = dbQuery.Where(x => x.ActorEmail != null && x.ActorEmail.Contains(actorEmail));
+        }
+
         var totalCount = await dbQuery.CountAsync(cancellationToken);
         var items = await dbQuery
             .OrderByDescending(x => x.CreatedAtUtc)
@@ -99,7 +108,10 @@ public sealed class PlatformAuditLogService : IPlatformAuditLogService
                 x.TargetStoreSlug,
                 x.Summary,
                 x.MetadataJson,
-                x.CreatedAtUtc))
+                x.CreatedAtUtc,
+                x.Reason,
+                x.CorrelationId,
+                x.IpAddress))
             .ToListAsync(cancellationToken);
 
         return new PagedPlatformAuditLogsDto(items, totalCount, page, pageSize);

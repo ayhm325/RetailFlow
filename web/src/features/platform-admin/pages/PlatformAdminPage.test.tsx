@@ -362,6 +362,7 @@ describe('PlatformAdminPage Forgot Password', () => {
     const merchantId = '33333333-3333-3333-3333-333333333333';
     let storeStatus = 3; // Suspended
     let merchantActive = true;
+    let auditCalls = 0;
 
     const fetchMock = vi.fn<typeof fetch>((input) => {
       const url = typeof input === 'string' ? input : input.toString();
@@ -398,11 +399,35 @@ describe('PlatformAdminPage Forgot Password', () => {
         );
       }
       if (url.includes('/api/platform/audit-logs')) {
+        auditCalls += 1;
         return Promise.resolve(
-          new Response(JSON.stringify({ items: [], totalCount: 0, page: 1, pageSize: 20 }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          })
+          new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: 'al-1',
+                  actorUserId: 'admin-1',
+                  actorEmail: 'admin@retailflow.local',
+                  action: 'StoreSuspended',
+                  targetStoreId: storeId,
+                  targetStoreSlug: 'cedar',
+                  summary: 'Suspended store',
+                  reason: 'Compliance review hold',
+                  correlationId: 'trace-abc-123',
+                  ipAddress: '127.0.0.1',
+                  metadataJson: null,
+                  createdAtUtc: '2026-12-24T10:00:00Z',
+                },
+              ],
+              totalCount: 1,
+              page: 1,
+              pageSize: 20,
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          )
         );
       }
       if (url.includes('/api/platform/stores?')) {
@@ -449,6 +474,8 @@ describe('PlatformAdminPage Forgot Password', () => {
               categoryCount: 0,
               productCount: 0,
               createdAtUtc: '2026-12-01T00:00:00Z',
+              statusReason: storeStatus === 3 ? 'Compliance review hold' : null,
+              statusChangedAtUtc: storeStatus === 3 ? '2026-12-24T09:00:00Z' : null,
               merchants: [
                 {
                   userId: merchantId,
@@ -492,21 +519,34 @@ describe('PlatformAdminPage Forgot Password', () => {
 
     fireEvent.click(document.getElementById('platToggleLang')!);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Reactivate Store' })).toBeTruthy());
+    // Status reason banner renders for suspended store + audit row renders reason and correlationId
+    expect(screen.getAllByText(/Compliance review hold/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('trace-abc-123').length).toBeGreaterThan(0);
+    const initialAuditCalls = auditCalls;
 
-    // 1. Reactivate suspended store calls /reactivate (not /approve)
+    // 1. Reactivate suspended store calls /reactivate (not /approve) and refreshes audit log
     fireEvent.click(screen.getByRole('button', { name: 'Reactivate Store' }));
     await waitFor(() => expect(screen.getByText('Confirm Store Reactivation')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(screen.getAllByText('Active (Approved)').length).toBeGreaterThan(0));
+    await waitFor(() => expect(auditCalls).toBeGreaterThan(initialAuditCalls));
     expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/reactivate`))).toBe(true);
     expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/approve`))).toBe(false);
 
-    // 2. Deactivate merchant calls store-scoped /merchants/{userId}/deactivate
+    // 2. Deactivate merchant requires valid reason (5..500 chars) and calls store-scoped route
     fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
     await waitFor(() => expect(screen.getByText('Confirm Account Deactivation')).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Deactivate Account' }));
+    const deactivateBtn = screen.getByRole('button', { name: 'Deactivate Account' });
+    expect(deactivateBtn.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Deactivation reason/i), { target: { value: 'abc' } });
+    expect(deactivateBtn.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Deactivation reason/i), { target: { value: 'Security review completed' } });
+    expect(deactivateBtn.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(deactivateBtn);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Reactivate' })).toBeTruthy());
-    expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/merchants/${merchantId}/deactivate`))).toBe(true);
+    const deactivateCall = fetchMock.mock.calls.find(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/merchants/${merchantId}/deactivate`));
+    expect(deactivateCall).toBeTruthy();
+    expect(JSON.parse(String((deactivateCall?.[1] as RequestInit)?.body))).toEqual({ reason: 'Security review completed' });
     expect(fetchMock.mock.calls.some(c => String(c[0]).includes('/api/platform/users/'))).toBe(false);
 
     // 3. Reactivate merchant calls store-scoped /merchants/{userId}/reactivate

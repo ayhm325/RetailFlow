@@ -55,6 +55,8 @@ export interface PlatformStoreListItemDto {
   activeMerchantCount: number;
   pendingInvitationCount: number;
   createdAtUtc: string;
+  statusReason?: string | null;
+  statusChangedAtUtc?: string | null;
 }
 
 export interface PagedPlatformStoresDto {
@@ -109,6 +111,8 @@ export interface PlatformStoreDetailsDto {
   createdAtUtc: string;
   merchants: PlatformMerchantAccountDto[];
   invitations: PlatformMerchantInvitationDto[];
+  statusReason?: string | null;
+  statusChangedAtUtc?: string | null;
 }
 
 export interface CreateMerchantInvitationCommand {
@@ -137,11 +141,15 @@ export interface PlatformAuditLogDto {
   summary: string;
   metadataJson: string | null;
   createdAtUtc: string;
+  reason?: string | null;
+  correlationId?: string | null;
+  ipAddress?: string | null;
 }
 
 export interface PlatformAuditLogQuery {
   action?: string;
   targetStoreId?: string;
+  actorEmail?: string;
   fromUtc?: string;
   toUtc?: string;
   page?: number;
