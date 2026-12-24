@@ -263,7 +263,7 @@ export function ProductDetailsDialog({
                   </div>
 
                   <div className="space-y-2.5 pb-1">
-                    <p className="text-sm leading-relaxed text-foreground/90">
+                    <p dir="auto" className="text-sm leading-relaxed text-foreground/90">
                       {detail.description ||
                         (isAr ? 'لا يوجد وصف إضافي لهذا المنتج.' : 'No description provided.')}
                     </p>

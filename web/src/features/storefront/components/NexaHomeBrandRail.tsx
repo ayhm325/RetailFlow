@@ -58,7 +58,7 @@ export function NexaHomeBrandRail({ brands, isAr, onOpenBrand, onViewAll }: Nexa
         <button type="button" className="rf-nexa-brands__scroll" onClick={() => scroll(isAr ? 1 : -1)} aria-label={isAr ? 'العلامات السابقة' : 'Previous brands'}><ArrowLeft className="size-4" /></button>
         <div className="rf-nexa-brands__grid" ref={trackRef}>
           {visibleBrands.map(brand => (
-            <button type="button" className="rf-nexa-brand-tile" key={brand.id} onClick={() => onOpenBrand(brand.slug)} aria-label={`${isAr ? 'تصفح منتجات' : 'Browse'} ${brand.name}`}>
+            <button type="button" className="rf-nexa-brand-tile" key={brand.id} onClick={() => onOpenBrand(brand.slug)}>
               <span className="rf-nexa-brand-tile__stage">
                 <span className="rf-nexa-brand-tile__logo">
                   <BrandLogoArtwork key={brand.logoUrl ?? ''} logoUrl={brand.logoUrl} name={brand.name} />

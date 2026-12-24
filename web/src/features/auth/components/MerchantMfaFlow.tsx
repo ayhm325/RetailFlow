@@ -442,7 +442,7 @@ export function MerchantMfaFlow({
               disabled={busy}
               onClick={() => void handleCancel()}
             >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden="true" />
               <span>{isAr ? 'العودة إلى تسجيل الدخول' : 'Back to Sign In'}</span>
             </Button>
           </CardContent>
@@ -542,7 +542,7 @@ export function MerchantMfaFlow({
               disabled={busy}
               onClick={() => void handleCancel()}
             >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              <ArrowLeft className="size-3.5 rtl:rotate-180" aria-hidden="true" />
               <span>{isAr ? 'العودة إلى تسجيل الدخول' : 'Back to Sign In'}</span>
             </Button>
           </div>

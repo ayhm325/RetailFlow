@@ -117,6 +117,7 @@ export function CommandPalette({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
+        showCloseButton={false}
         className={`gap-0 overflow-hidden p-0 sm:max-w-lg ${portalClassName ?? ''}`}
         onOpenAutoFocus={e => {
           e.preventDefault();
@@ -182,10 +183,10 @@ export function CommandPalette({
                         aria-selected={isActive}
                         onMouseEnter={() => setActiveIndex(index)}
                         onClick={() => selectItem(item)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-start text-xs transition-colors ${
+                        className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border-0 px-2.5 py-2 text-start text-xs shadow-none transition-colors ${
                           isActive
                             ? 'bg-primary/15 text-foreground'
-                            : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                            : 'bg-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">

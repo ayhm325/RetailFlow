@@ -300,23 +300,41 @@
 .rf-nexa-hero__pagination {
   position: absolute;
   z-index: 4;
-  inset-block-end: .65rem;
+  inset-block-end: .35rem;
   inset-inline-start: 50%;
   display: flex;
   align-items: center;
-  gap: .38rem;
+  gap: .15rem;
   transform: translateX(-50%);
 }
 
 .rf-nexa-hero__pagination button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  border: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0;
+}
+
+.rf-nexa-hero__pagination button::after {
+  content: '';
+  display: block;
   width: .38rem;
   height: .38rem;
   border-radius: 99px;
-  background: rgba(244, 246, 249, .45);
+  background: rgba(244, 246, 249, .55);
   transition: width 150ms ease, background 150ms ease;
 }
 
-.rf-nexa-hero__pagination button.is-active { width: .9rem; background: #cf2638; }
+.rf-nexa-hero__pagination button.is-active::after {
+  width: .9rem;
+  background: #cf2638;
+}
 
 @keyframes rf-nexa-hero-in {
   from { opacity: .45; transform: translateY(5px); }

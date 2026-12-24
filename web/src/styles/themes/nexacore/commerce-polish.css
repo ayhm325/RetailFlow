@@ -424,7 +424,7 @@
 }
 
 .rf-app-shell--nexacore .rf-product-card__brand {
-  color: #8a94a3;
+  color: #556070;
   font-size: .65rem;
   font-weight: 850;
   letter-spacing: .075em;
@@ -445,7 +445,7 @@
 }
 
 .rf-app-shell--nexacore .rf-product-card__description {
-  color: #7b8796;
+  color: #525f70;
   font-size: .69rem;
   line-height: 1.55;
 }
@@ -458,13 +458,13 @@
   border-radius: 999px;
   background: #fff8eb;
   padding: .18rem .48rem;
-  color: #a66a12;
+  color: #85530b;
   font-size: .68rem;
   font-weight: 800;
 }
 
 .rf-app-shell--nexacore .rf-product-card__rating small {
-  color: #98a2b3;
+  color: #536171;
   font-weight: 600;
 }
 
@@ -487,7 +487,7 @@
 }
 
 .rf-app-shell--nexacore .rf-product-card__old-price {
-  color: #98a2b3;
+  color: #536171;
   font-size: .72rem;
   font-weight: 600;
 }

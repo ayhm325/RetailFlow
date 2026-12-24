@@ -59,9 +59,9 @@ export function CartItemRow({
               </span>
             </span>
             {item.sku && (
-              <span>
-                SKU: <bdi dir="ltr" className="font-mono">{item.sku}</bdi>
-              </span>
+              <bdi dir="ltr" className="font-mono">
+                SKU: <span>{item.sku}</span>
+              </bdi>
             )}
           </div>
 

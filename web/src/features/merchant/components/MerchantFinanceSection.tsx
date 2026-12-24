@@ -275,7 +275,12 @@ export function MerchantFinanceSection({ slug, onOverviewCountsChange }: Merchan
                       fontWeight={700}
                     />
                   ) : (
-                    formatMoneyAmount(overview.netVarianceAmount, locale, currency)
+                    <span className="inline-flex items-baseline gap-1.5">
+                      <span>{formatMoneyAmount(overview.netVarianceAmount, locale, currency)}</span>
+                      <bdi dir="ltr" className="text-xs font-medium text-muted-foreground">
+                        {currency}
+                      </bdi>
+                    </span>
                   )}
                 </CardTitle>
               </CardHeader>
@@ -330,7 +335,10 @@ export function MerchantFinanceSection({ slug, onOverviewCountsChange }: Merchan
                       : `Open: ${formatNumber(overview.openSessionsCount, locale)}`}
                   </Badge>
                   {overview.discrepancySessionsCount > 0 && (
-                    <Badge variant="destructive" className="tabular-nums">
+                    <Badge
+                      variant="outline"
+                      className="border-[var(--err-ink)]/35 bg-[var(--err-bg)] text-[var(--err-ink)] tabular-nums"
+                    >
                       {isAr
                         ? `فروقات: ${formatNumber(overview.discrepancySessionsCount, locale)}`
                         : `Discrepancies: ${formatNumber(overview.discrepancySessionsCount, locale)}`}

@@ -195,7 +195,7 @@ describe('WP-MD-06 MerchantOrderDetailDialog & Packing Slip', () => {
       </AppPreferencesContext.Provider>
     );
 
-    const step5 = screen.getByRole('button', { name: 'Step 5: مكتمل' });
+    const step5 = screen.getByRole('button', { name: /مكتمل/ });
     expect(step5.getAttribute('data-status')).toBe('complete');
   });
 });
