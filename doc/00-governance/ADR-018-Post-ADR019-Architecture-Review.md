@@ -34,7 +34,7 @@ This resolves the former ADR-record authority contradiction. The Project Owner a
 | ADR-019 | **Accepted** — partial amendment of ADR-018 Decisions 6–12 | Binding for its amended clauses. |
 | ADR-018 | **Proposed** as a complete package | Original Decisions 1–5 and 13 have owner approval within their recorded scopes; original Decisions 6–12 are governed by accepted ADR-019. Formal package-level acceptance remains separate and pending. |
 | ADR-018-F-01 | **Closed** | This is the ADR-record authority contradiction only. |
-| M0-OP4 | **PENDING_OWNER_DECISION** | Remains open until remaining decision reconciliation, independent consistency review, and explicit full-package owner acceptance. |
+| M0-OP4 | **PENDING_FORMAL_PACKAGE_ACCEPTANCE** | All surviving decision clauses have owner approval; remains open until final independent consistency review and separate formal acceptance of the complete ADR-018 package. |
 | M0 | **HOLD** | No GO decision is made here. |
 | M1 | **BLOCKED** | No migration planning or implementation is authorized by this review. |
 | Production Readiness | **BLOCKED** | No production-readiness claim is made. |
