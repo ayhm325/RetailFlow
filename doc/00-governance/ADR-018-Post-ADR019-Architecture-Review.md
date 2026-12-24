@@ -1,7 +1,7 @@
 # M0-OP4 — ADR-018 Post-ADR-019 Architecture Review
 
-**Review status:** `ENGINEERING REVIEW COMPLETE — OWNER CLARIFICATIONS REQUIRED`  
-**Decision status:** `NO NEW OWNER APPROVAL`  
+**Review status:** `UPDATED — ORIGINAL ADR-018 DECISIONS 2 AND 5 CLARIFICATIONS OWNER-APPROVED; FULL PACKAGE REVIEW OPEN`  
+**Decision status:** `PARTIAL OWNER APPROVAL — ORIGINAL ADR-018 DECISIONS 2 AND 5 CLARIFICATIONS ACCEPTED (2026-12-24); NO FULL ADR-018 ACCEPTANCE`  
 **Review date:** 2026-12-24  
 **Repository:** `ayhm325/RetailFlow`  
 **Reviewed baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
@@ -23,18 +23,18 @@ The accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.
 - Store-specific prices, listings, inventory, and operational records.
 - SalesChannel and StockLocation as distinct concepts, with implementation deferred to Stage 4.
 
-This resolves the former ADR-record authority contradiction. It does **not** complete M0-OP4, because original Decisions 1–5 and 13 remain Proposed and their supporting artifacts still contain material ambiguity or stale recommendations.
+This resolves the former ADR-record authority contradiction. The Project Owner has now also approved the clarifications to original ADR-018 Decisions 2 and 5 described in Sections 4.2 and 4.5. Original Decisions 1, 3, 4, and 13 still require final review; the full ADR-018 package remains Proposed and M0-OP4 is not closed.
 
-**Engineering recommendation:** retain Model C as the already owner-approved target for Decisions 6–12; do not reopen or silently weaken it. Complete M0-OP4 by reconciling Decisions 1–5 and 13 with that authority, resolving the two specific modeling clarifications in Section 4, and obtaining explicit Project Owner acceptance of the complete amended ADR-018 package. Only then should the separate M0 GO gate be evaluated.
+**Engineering recommendation:** retain Model C as the already owner-approved target for Decisions 6–12; do not reopen or silently weaken it. The D2 and D5 clarifications are approved and must be reflected consistently in ADR-018, the Target Domain Model, and the Roadmap. Complete M0-OP4 by reviewing original Decisions 1, 3, 4, and 13, reconciling all supporting artifacts, and obtaining explicit Project Owner acceptance of the complete amended ADR-018 package. Only then should the separate M0 GO gate be evaluated.
 
 ## 2. Authority and decision boundary
 
 | Artifact / item | Current authority | Treatment in this review |
 |---|---|---|
 | ADR-019 | **Accepted** — partial amendment of ADR-018 Decisions 6–12 | Binding for its amended clauses. |
-| ADR-018 | **Proposed** as a complete package | Decisions 1–5 and 13 still require review and explicit acceptance. |
+| ADR-018 | **Proposed** as a complete package | Original Decisions 1, 3, 4, and 13 remain open for review; clarifications to Decisions 2 and 5 are owner-approved (2026-12-24) but do not accept the complete package. |
 | ADR-018-F-01 | **Closed** | This is the ADR-record authority contradiction only. |
-| M0-OP4 | **PENDING_OWNER_DECISION** | Remains open until the complete package and required clarifications are accepted. |
+| M0-OP4 | **PENDING_OWNER_DECISION** | Remains open until remaining decision reconciliation, independent consistency review, and explicit full-package owner acceptance. |
 | M0 | **HOLD** | No GO decision is made here. |
 | M1 | **BLOCKED** | No migration planning or implementation is authorized by this review. |
 | Production Readiness | **BLOCKED** | No production-readiness claim is made. |
@@ -90,7 +90,7 @@ Consequently, historical documents that describe the earlier `48 EF tables / 41 
 - The current Model C Target Domain Model classifies a canonical Catalog with `Catalog.PrimaryVerticalId` and separately records allowed verticals through `StoreSupportedVerticals`.
 - A Store may attach compatible Catalogs from more than one vertical. The current Model C target document does not define where the Store-level onboarding PrimaryVertical is persisted.
 
-**Recommended owner clarification (not yet approved):**
+**Owner-approved clarification (`2026-12-24`):**
 
 1. Retain a one-to-one **`StoreVerticalProfile`** for each Store, with `PrimaryVerticalId`, selection state (for example `Selected` / `NeedsSelection`), and versioned onboarding defaults.
 2. Keep `Catalog.PrimaryVerticalId` as the canonical classification of each Catalog; do not derive the Store's onboarding PrimaryVertical from whichever Catalog happens to be default.
@@ -99,9 +99,9 @@ Consequently, historical documents that describe the earlier `48 EF tables / 41 
 5. Permit additional non-default Catalog attachments from other verticals only when the vertical is explicitly enabled for that Store.
 6. Keep `StoreType` (Physical / OnlineOnly) separate from commerce vertical.
 
-**Recommendation:** persist the onboarding choice in `StoreVerticalProfile`, rather than deriving it from the default Catalog. This preserves a stable onboarding/default experience when a Store later attaches or switches Catalogs, while `StoreSupportedVerticals` controls the actual multi-vertical compatibility boundary. A vertical selection change must be an explicit, audited business operation; it must not silently reclassify existing Catalogs, Products, orders, or historical records.
+**Accepted target rule:** persist the onboarding choice in a one-to-one `StoreVerticalProfile`, independent of the Default Catalog record. The profile stores an effective vertical, selection status, and versioned onboarding defaults. For legacy Stores, the neutral `General Retail` fallback is a technical placeholder marked `NeedsSelection`, not an inferred or merchant-selected business sector. New Stores must explicitly choose a vertical. The profile's effective vertical must exist in `StoreSupportedVerticals`; the Default Catalog must match that vertical; additional Catalogs may use other supported verticals. Changing a selected PrimaryVertical is an explicit, audited operation that atomically provisions/replaces the Default Catalog and never mutates the vertical classification of a shared Catalog or historical commerce records.
 
-The older `Target-Data-Model-and-ERD.md` already describes a Store-scoped `StoreVerticalProfile`, but that file is historical after ADR-019 and must not be copied as a physical schema specification. The approved logical invariant needs to be restated in the current Model C target model before full ADR-018 acceptance.
+This clarification is recorded in [ADR-018](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md), the [Target Domain Model](./ADR-018-Target-Domain-Model.md), and the [Implementation Roadmap](./ADR-018-Implementation-and-Migration-Roadmap.md). It does not authorize their physical implementation.
 
 ### 4.3 Decision 3 — explicit capabilities/modules
 
@@ -139,9 +139,9 @@ The supporting ERD defines `ProductGroup/ProductGroupMember` as an optional grou
 
 These are three different concepts and must not be collapsed into one generic grouping table.
 
-**Required owner clarification:** decide whether ProductGroup remains in the complete target architecture as a deferred capability or is removed from scope. If retained, define the ownership and membership boundary under Model C: which Store may present each group, and how the group is limited to sellable Products actually attached to that Store.
+**Owner-approved clarification (`2026-12-24`):** retain ProductGroup as a distinct, optional Store-scoped storefront presentation concept for distinct related Products/models that are not variants of the same Product. When implemented, `ProductGroupMembers` reference Store-scoped `StoreListings` using same-`StoreId` composite ownership. A group may include listings from different Catalogs attached to that Store, but never from another Store. This prevents a Store from grouping a Product that is not listed in that Store.
 
-**Recommendation:** retain ProductGroup as a distinct, optional storefront presentation concept, but defer its physical schema and API implementation until a concrete use case is approved. When implemented, make the group **Store-scoped** and make its members reference Store-scoped `StoreListings` (rather than directly referencing canonical Catalog Products). This allows each Store to curate its own presentation of related products while canonical Product ownership remains with the Catalog, and permits composite `(StoreId, StoreListingId)` referential integrity. It also prevents a Store from grouping a Product that is not actually listed in that Store. Do not add ProductGroup during the first Model C migration merely to satisfy the concept in Decision 5. Keep ProductCollection as a separate merchandising concept.
+**Implementation boundary:** the physical schema, API, admin UI, storefront UI, and tests are deferred to a separate future work package after Stage 3B and an approved use-case brief. ProductGroup is not a `ProductVariant`, `ProductCollection`, sale Bundle/Kit, or order/inventory unit. Do not add ProductGroup tables during the first Model C migration. Keep ProductCollection as a separate merchandising concept.
 
 The accepted ADR-019 D4 attribute ownership model remains binding: Catalog-level typed definitions/values for canonical Product/Variant facts, and Store-level definitions only for Store-listing merchandising values. Do not restore the old ambiguous nullable mixed-scope definition.
 
@@ -208,13 +208,12 @@ These sources validate architectural patterns; none is a mandate to copy another
 M0-OP4 should remain open until all of the following are evidenced:
 
 1. The complete ADR-018 text is reconciled with accepted ADR-019; no superseded Store-as-tenant / Option E wording remains presented as current authority.
-2. The Project Owner resolves the PrimaryVertical / Catalog.PrimaryVertical / StoreSupportedVertical relationship.
-3. The Project Owner explicitly retains or defers ProductGroup and its ownership semantics.
-4. Decision 13's normative references are updated to the current authority hierarchy.
-5. The target model and migration roadmap agree on ownership, keys, constraints, transaction invariants, stages, and deferred capabilities.
-6. Current-source evidence is updated from the exact reviewed `main` SHA; old 48-table/41-DbSet counts are not reused as current facts.
-7. A final independent review confirms no contradiction among ADRs, governance registers, target model, roadmap, security review, traceability matrix, and implementation baseline.
-8. The Project Owner explicitly accepts the complete amended ADR-018 package and the governance record is updated with date and scope.
+2. The owner-approved clarifications to original ADR-018 Decisions 2 and 5 are reflected consistently in the original ADR, Target Domain Model, Roadmap, and governance records.
+3. Original Decisions 1, 3, 4, and 13 receive final engineering review; Decision 13's normative references point to the current authority hierarchy.
+4. The target model and migration roadmap agree on ownership, keys, constraints, transaction invariants, stages, and deferred capabilities, including StoreVerticalProfile and the explicitly deferred Store-scoped ProductGroup contract.
+5. Current-source evidence is updated from the exact reviewed `main` SHA; old 48-table/41-DbSet counts are not reused as current facts.
+6. A final independent review confirms no contradiction among ADRs, governance registers, target model, roadmap, security review, traceability matrix, and implementation baseline.
+7. The Project Owner explicitly accepts the complete amended ADR-018 package and the governance record is updated with date and scope.
 
 Passing these documentation and architecture criteria closes only the M0-OP4 decision package after owner approval. It does not itself approve M0 GO or authorize M1.
 
@@ -223,11 +222,12 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 | Step | Work | Deliverable | Gate |
 |---|---|---|---|
 | 1 | Reconcile stale governance and architecture references to ADR-019 | Historical notices, corrected links, current-source baseline note | Review only |
-| 2 | Finalize the PrimaryVertical and ProductGroup clarifications | Explicit proposed text in ADR-018 / target model | Owner decision required |
-| 3 | Independent consistency review across ADR, target model, roadmap, security, and traceability | No unresolved normative contradictions | M0-OP4 evidence |
-| 4 | Submit the reconciled ADR-018 package for explicit Project Owner acceptance | Proposed ADR package + decision record | Owner approval |
-| 5 | Evaluate M0 GO separately against all M0 operational and security evidence | Separate M0 GO decision record | Separate owner approval |
-| 6 | Only after M0 GO, prepare an implementation-specific M1 brief and recovery/rollback plan | M1 implementation brief | Separate authorization |
+| 2 | Incorporate the approved D2/D5 clarifications in ADR-018, Target Domain Model, Roadmap, and governance records | Consistent owner-approved architecture contract | Documentation review |
+| 3 | Final-review original Decisions 1, 3, 4, and 13 and reconcile all supporting references | No unresolved normative contradictions | M0-OP4 evidence |
+| 4 | Independent consistency review across ADRs, target model, roadmap, security, and traceability | Review findings closed or explicitly dispositioned | M0-OP4 evidence |
+| 5 | Submit the reconciled ADR-018 package for explicit Project Owner acceptance | Proposed ADR package + decision record | Owner approval |
+| 6 | Evaluate M0 GO separately against all M0 operational and security evidence | Separate M0 GO decision record | Separate owner approval |
+| 7 | Only after M0 GO, prepare an implementation-specific M1 brief and recovery/rollback plan | M1 implementation brief | Separate authorization |
 
 **No schema migration, application-code change, duplicate-email data cleanup, production database inspection, or M1 implementation is included in this review.** Any read-only production database audit requires separately authorized access and a documented safe connection path.
 
@@ -235,9 +235,9 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 
 ## 10. Review sign-off
 
-**Engineering recommendation:** `CONDITIONALLY READY FOR OWNER CLARIFICATIONS — NOT READY FOR M0-OP4 CLOSURE`
+**Engineering recommendation:** `D2/D5 CLARIFICATIONS OWNER-APPROVED AND READY FOR DOCUMENT INCORPORATION — FULL ADR-018 / M0-OP4 STILL OPEN`
 
-**Not approved by this document:**
+**Still not approved by this document:**
 - Full ADR-018 acceptance
 - M0-OP4 closure
 - M0 GO
@@ -245,4 +245,4 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 - Production readiness
 
 **Prepared against:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
-**Review PR:** to be opened from `docs/m0-op4-post-adr019-reconciliation`.
+**Review PR:** [#133](https://github.com/ayhm325/RetailFlow/pull/133) — Draft, not merged.
