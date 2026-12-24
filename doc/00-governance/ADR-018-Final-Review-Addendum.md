@@ -12,7 +12,6 @@
 
 > **Current-source reconciliation notice (2026-12-24):** The 48-table / 41-DbSet / 49-migration figures and the application HEAD/working-tree notes in this addendum describe its historical evidence baseline; they are not current-main counts. The reviewed current `main` snapshot is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`, with 42 DbSet declarations and 49 model-snapshot `ToTable` mappings, including the later `PlatformAuditLogs` table. The exact current migration inventory, FK inventory, live database state, and production migration state require separate repeatable verification. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
 
-> **Current-source reconciliation notice (2026-12-24):** The 48-table / 41-DbSet / 49-migration figures and the application HEAD/working-tree notes in this addendum describe its historical evidence baseline; they are not current-main counts. The reviewed current `main` snapshot is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`, with 42 DbSet declarations and 49 model-snapshot `ToTable` mappings, including the later `PlatformAuditLogs` table. The exact current migration inventory, FK inventory, live database state, and production migration state require separate repeatable verification. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
 
 ---
 
