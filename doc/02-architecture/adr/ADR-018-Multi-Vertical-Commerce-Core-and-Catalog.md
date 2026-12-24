@@ -1,7 +1,7 @@
 # ADR-018: Multi-Vertical Commerce Core and Catalog Architecture
 
-**Status:** Proposed — product direction approved; technical model requires review  
-**Partial Amendment Notice (`2026-12-24`):** [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) is **Accepted** and supersedes the conflicting content of Decisions `6–12` only. This original ADR is retained for historical traceability; Decisions `1–5` and `13` remain unaffected, and the complete `ADR-018` package remains `Proposed` pending separate owner acceptance.  
+**Status:** Proposed — product direction approved; full technical package review remains open  
+**Partial Amendment / Clarification Notice (`2026-12-24`):** [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) is **Accepted** and supersedes the conflicting content of Decisions `6–12` only. The Project Owner also approved clarifications to original Decisions `2` and `5` on `2026-12-24`; those clarifications are recorded below and in the owner decision register. Original Decisions `1`, `3`, `4`, and `13` still require final review, and the complete `ADR-018` package remains `Proposed` pending separate owner acceptance.  
 **Date:** 2026-12-22  
 **Owner / Approver:** Project Owner  
 **Supersedes:** The electronics-only interpretation of ADR-011; it does not remove the optional Electronics starter template.
@@ -28,7 +28,7 @@ The current Product Host already supports store-scoped commerce, catalog entitie
 ## Decision
 
 1. RetailFlow's shared core will be vertical-neutral.
-2. Each Store will have a PrimaryVertical profile that supplies onboarding defaults, taxonomy suggestions, and capability defaults. The primary vertical is not a permanent restriction on which categories the merchant may sell.
+2. Each Store has exactly one `StoreVerticalProfile` carrying its effective `PrimaryVerticalId`, selection status, and versioned onboarding defaults. It supplies onboarding defaults, taxonomy suggestions, and capability defaults; it is not a permanent restriction on the categories the merchant may sell. Each Catalog has its own canonical `PrimaryVerticalId`. A Store may attach Catalogs from other verticals only when those verticals are explicitly listed in `StoreSupportedVerticals`. The Store's Default Catalog must match its profile's effective PrimaryVertical. Existing stores without an explicit merchant selection use the neutral `General Retail` fallback with `NeedsSelection`; this is not inferred from store names, slugs, or sample products. New-store onboarding requires an explicit vertical selection. A change to the selected PrimaryVertical is an explicit, audited operation that must provision/attach a compatible Default Catalog atomically; it must not reclassify a shared Catalog or rewrite historical commerce records.
 3. Vertical-specific behavior will be enabled through explicit capabilities/modules and will not be implemented as scattered checks on Store name, slug, or StoreType.
 4. Electronics starter taxonomy is optional, not a default for every new Store. Current store creation remains blank-by-default; if an operator explicitly provisions the electronics starter, it must be idempotent and additive-only and must never overwrite merchant customizations.
 5. Catalog will distinguish:
@@ -98,4 +98,4 @@ Rejected. The reference projects differ in licensing, domain assumptions, normal
 
 ## Approval boundary
 
-The product direction in Context is owner-approved. **Decisions `6–12` in this original record are partially superseded by accepted `ADR-019` (`2026-12-24`); consult that Amendment for the current binding rules in that scope.** The original technical recommendations in Decisions `1–5` and `13` remain **Proposed** for separate owner review. In particular, the original Store-as-tenant and deferred MerchantAccount-membership wording is historical and is not the current direction for the amended clauses. The complete original `ADR-018` package remains `Proposed`. No application implementation or EF Core migration is authorized by this ADR or by acceptance of the partial Amendment alone.
+The product direction in Context is owner-approved. **Decisions `6–12` in this original record are partially superseded by accepted `ADR-019` (`2026-12-24`); consult that Amendment for the current binding rules in that scope.** The original technical package remains **Proposed**. Owner-approved clarifications to Decisions `2` and `5` are recorded on `2026-12-24`; original Decisions `1`, `3`, `4`, and `13` still require final review and complete-package acceptance. In particular, the original Store-as-tenant and deferred MerchantAccount-membership wording is historical and is not the current direction for the amended clauses. The complete original `ADR-018` package remains `Proposed`. No application implementation or EF Core migration is authorized by this ADR or by acceptance of the partial Amendment alone.
