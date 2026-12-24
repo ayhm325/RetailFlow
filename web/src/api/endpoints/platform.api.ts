@@ -1,4 +1,4 @@
-import { apiRequest } from '../client';
+import { apiRequest, apiRequestBlob } from '../client';
 import type {
   AuthMessageResponse,
   ConfirmEmailCommand,
@@ -163,6 +163,10 @@ export const platformApi = {
     if (params.action?.trim()) query.set('action', params.action.trim());
     if (params.targetStoreId?.trim()) query.set('targetStoreId', params.targetStoreId.trim());
     if (params.actorEmail?.trim()) query.set('actorEmail', params.actorEmail.trim());
+    if (params.targetType?.trim()) query.set('targetType', params.targetType.trim());
+    if (params.targetId?.trim()) query.set('targetId', params.targetId.trim());
+    if (params.outcome?.trim()) query.set('outcome', params.outcome.trim());
+    if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.fromUtc?.trim()) query.set('fromUtc', params.fromUtc.trim());
     if (params.toUtc?.trim()) query.set('toUtc', params.toUtc.trim());
     if (params.page) query.set('page', String(params.page));
@@ -171,5 +175,20 @@ export const platformApi = {
     return apiRequest<PagedPlatformAuditLogsDto>(`/api/platform/audit-logs${qs ? `?${qs}` : ''}`, {
       signal,
     });
+  },
+
+  exportAuditLogsCsv: (params: PlatformAuditLogQuery = {}) => {
+    const query = new URLSearchParams();
+    if (params.action?.trim()) query.set('action', params.action.trim());
+    if (params.targetStoreId?.trim()) query.set('targetStoreId', params.targetStoreId.trim());
+    if (params.actorEmail?.trim()) query.set('actorEmail', params.actorEmail.trim());
+    if (params.targetType?.trim()) query.set('targetType', params.targetType.trim());
+    if (params.targetId?.trim()) query.set('targetId', params.targetId.trim());
+    if (params.outcome?.trim()) query.set('outcome', params.outcome.trim());
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.fromUtc?.trim()) query.set('fromUtc', params.fromUtc.trim());
+    if (params.toUtc?.trim()) query.set('toUtc', params.toUtc.trim());
+    const qs = query.toString();
+    return apiRequestBlob(`/api/platform/audit-logs/export${qs ? `?${qs}` : ''}`);
   },
 };

@@ -30,6 +30,10 @@ public static class PlatformAdminEndpoints
             string? action,
             Guid? targetStoreId,
             string? actorEmail,
+            string? targetType,
+            string? targetId,
+            string? outcome,
+            string? search,
             DateTimeOffset? fromUtc,
             DateTimeOffset? toUtc,
             int? page,
@@ -45,9 +49,44 @@ public static class PlatformAdminEndpoints
                     ToUtc: toUtc,
                     Page: page ?? 1,
                     PageSize: pageSize ?? 20,
-                    ActorEmail: actorEmail),
+                    ActorEmail: actorEmail,
+                    TargetType: targetType,
+                    TargetId: targetId,
+                    Outcome: outcome,
+                    Search: search),
                 ct);
             return TypedResults.Ok(result);
+        });
+
+        platformRoot.MapGet("/audit-logs/export", async Task<IResult> (
+            string? action,
+            Guid? targetStoreId,
+            string? actorEmail,
+            string? targetType,
+            string? targetId,
+            string? outcome,
+            string? search,
+            DateTimeOffset? fromUtc,
+            DateTimeOffset? toUtc,
+            IPlatformAuditLogService auditLogService,
+            CancellationToken ct) =>
+        {
+            var bytes = await auditLogService.ExportCsvAsync(
+                new PlatformAuditLogQuery(
+                    Action: action,
+                    TargetStoreId: targetStoreId,
+                    FromUtc: fromUtc,
+                    ToUtc: toUtc,
+                    Page: 1,
+                    PageSize: 5000,
+                    ActorEmail: actorEmail,
+                    TargetType: targetType,
+                    TargetId: targetId,
+                    Outcome: outcome,
+                    Search: search),
+                ct);
+            var fileName = $"platform-audit-log-{DateTimeOffset.UtcNow:yyyy-MM-dd}.csv";
+            return TypedResults.File(bytes, "text/csv; charset=utf-8", fileName);
         });
 
         var group = app.MapGroup("/api/platform/stores")
@@ -572,6 +611,12 @@ public static class PlatformAdminEndpoints
             : null;
         var actorEmail = actor.FindFirstValue(ClaimTypes.Email);
 
+        var targetType = action.StartsWith("MerchantInvitation", StringComparison.Ordinal)
+            ? PlatformAuditLog.TargetTypeInvitation
+            : action.Contains("MerchantOwner", StringComparison.Ordinal)
+                ? PlatformAuditLog.TargetTypeMerchantUser
+                : PlatformAuditLog.TargetTypeStore;
+
         return auditLogService.RecordAsync(
             new RecordPlatformAuditLogCommand(
                 Action: action,
@@ -579,7 +624,10 @@ public static class PlatformAdminEndpoints
                 ActorUserId: actorUserId,
                 ActorEmail: actorEmail,
                 TargetStoreId: targetStoreId,
-                TargetStoreSlug: targetStoreSlug),
+                TargetStoreSlug: targetStoreSlug,
+                TargetType: targetType,
+                TargetId: targetStoreId?.ToString(),
+                Outcome: PlatformAuditLog.OutcomeSucceeded),
             cancellationToken);
     }
 }
