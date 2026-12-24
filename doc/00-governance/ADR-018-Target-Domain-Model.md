@@ -1,6 +1,6 @@
 # ADR-018 — Target Domain Model (Harmonized Model C)
 
-**Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); ADR-018 D2/D5 CLARIFICATIONS OWNER-APPROVED (2026-12-24); FULL ADR ACCEPTANCE PENDING`** *(see [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md) for the authoritative decision register)*  
+**Status:** **`PROPOSED — ADR-019 D1–D6 ACCEPTED; ORIGINAL ADR-018 DECISIONS 1–5 AND 13 OWNER-APPROVED WITH RECORDED SCOPES (2026-12-24); FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`** *(see [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md) for the authoritative decision register)*  
 **Updated:** `2026-12-24` *(authoritative structural reference; see [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md) for evidence and [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md) for migration sequencing)*  
 **Evidence Baseline (Backend/Schema):** `b8a091b` — EF Core `10.0.16`, `48` EF tables, `76` FKs, **`44` true composite FKs** (`22` Product/Variant/Option), `2` `ProductSkuRegistry` triggers, `49` migrations.
 
