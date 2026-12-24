@@ -1,6 +1,6 @@
 # ADR-018 — Owner Decision Proposal (`M0-OP4`)
 
-**Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); FULL ADR ACCEPTANCE PENDING`** *(original `ADR-018` remains `Proposed`; `M0-OP4` remains `PENDING_OWNER_DECISION` pending final document review)*  
+**Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); ORIGINAL ADR-018 DECISIONS 2 AND 5 CLARIFICATIONS OWNER-APPROVED (2026-12-24); FULL ADR ACCEPTANCE PENDING`** *(original `ADR-018` remains `Proposed`; `M0-OP4` remains `PENDING_OWNER_DECISION` pending final document review)*  
 **Updated:** `2026-12-24` *(authoritative owner decision register for `D1–D6`; structure in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md); sequencing in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md); evidence in [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md))*  
 **Approval Source:** `OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION` (`2026-12-23`)
 
@@ -19,6 +19,18 @@
 | **D5** | Global Identity & Membership | **`AppUser → MerchantAccountMembership → StoreMembership`**. Multiple `MerchantAccounts` per user with different scoped roles (`Owner`, `Admin`, `Store Manager`, `Store Staff`; `Admin` ≠ unlimited `Owner`). Parent revocation invalidates child access at runtime/auth *(not enforced by SQL FK alone)*. Separate `StoreCustomerProfile` (`AppUserId` optional for guests; never auto-merged/globalized). Resource-based auth, least privilege, deny by default, server-side checks. | **`APPROVED`** | `2026-12-23` |
 | **D6** | `SalesChannel` & `StockLocation` | Conceptually independent from `Store`; initially scoped to a single `Store` (`1:N` each), with explicit availability/fulfillment eligibility between them. Cross-Store shared inventory deferred. **Implementation deferred to Stage 4** (coordinated lifecycle design required). | **`APPROVED`** *(Deferred to Stage 4)* | `2026-12-23` |
 
+
+## 1.1 Additional Owner-Approved Clarifications to Original ADR-018 (`2026-12-24`)
+
+These two clarifications amend only the interpretation and target-model detail of original ADR-018 Decisions 2 and 5. They do not change the already accepted ADR-019 D1–D6, do not accept the full ADR-018 package, and do not authorize M1 implementation.
+
+| Original ADR-018 Decision | Owner-approved clarification | Owner Decision | Date |
+|---|---|---|---|
+| **Decision 2 — Store PrimaryVertical** | Each Store has one `StoreVerticalProfile` (1:1) with an effective `PrimaryVerticalId`, `SelectionStatus` (`Selected` / `NeedsSelection`), and versioned onboarding defaults. The profile's vertical must be in `StoreSupportedVerticals`; the Store's Default Catalog must match the profile's effective vertical; additional Catalogs may use other explicitly supported verticals. Existing Stores without an explicit merchant choice use a neutral `General Retail` fallback marked `NeedsSelection`, never inferred from names/slugs/sample data. New-store onboarding requires an explicit selection. Changing the selected PrimaryVertical is an audited operation that atomically provisions/replaces the Default Catalog and does not mutate shared Catalog classification or historical records. | **`OWNER_APPROVED_CLARIFICATION`** | `2026-12-24` |
+| **Decision 5 — ProductGroup** | Retain `ProductGroup` as an optional Store-scoped storefront presentation grouping of distinct related Products, distinct from `ProductVariant`, `ProductCollection`, and sale Bundles/Kits. When implemented, `ProductGroupMembers` reference `StoreListings` using same-`StoreId` composite ownership; groups may include listings from different Catalogs attached to that Store. Physical schema/API/UI are deferred to a separate future work package after Stage 3B and an approved use-case brief. | **`OWNER_APPROVED_CLARIFICATION`** | `2026-12-24` |
+
+**Approval source:** Project Owner explicit instruction in the RetailFlow engineering conversation on `2026-12-24` to implement the two recommendations in the post-ADR-019 architecture review.
+
 ---
 
 ## 2. Explicit Scope Boundaries & Unchanged States
@@ -36,7 +48,7 @@
 ### Governance Status (Formal Gates Unchanged)
 - `M0 = HOLD`
 - `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` (`LOCAL_NON_PRODUCTION` `RPO: 24 h max`, `RTO: 4 h max`, `2026-12-23`)
-- `M0-OP4 = PENDING_OWNER_DECISION` *(all six owner decisions `D1–D6` are **`APPROVED`** as of `2026-12-23`; gate remains open until final document review and full ADR acceptance — no new governance state invented)*
+- `M0-OP4 = PENDING_OWNER_DECISION` *(D1–D6 approved `2026-12-23`; original ADR-018 Decisions 2 and 5 clarifications approved `2026-12-24`; gate remains open until remaining package reconciliation, independent final review, and full ADR acceptance)*
 - `ADR-018 = PROPOSED`
 - `M1 = BLOCKED`
 - `PRODUCTION_READINESS = BLOCKED`
