@@ -9,7 +9,7 @@
 
 > **Important:** This branch updates documentation only. It does not alter Product Host source code, EF Core entities/configurations, migrations, SQL schema, production data, or deployment. The proposed Multi-Vertical Catalog model is not implemented in the current database. Test/CI/security/production evidence keeps its original commit and run scope.
 
-> **Governance reconciliation (2026-12-24):** PR #131 is merged and its complete CI run passed. PR #132 is also merged; the latest `main` baseline is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`. ADR-019 is Accepted as a partial amendment of ADR-018 Decisions 6–12; the full ADR-018 package remains Proposed, M0-OP4 remains `PENDING_OWNER_DECISION`, M0 remains `HOLD`, M1 remains `BLOCKED`, and Production Readiness remains `BLOCKED`. Historical repository counts and evidence below retain their original scope unless explicitly revalidated.
+> **Governance reconciliation (2026-12-24):** PR #131 is merged and its complete CI run passed. PR #132 is also merged; the latest `main` baseline is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`. ADR-019 is Accepted as a partial amendment of ADR-018 Decisions 6–12; all surviving original ADR-018 decision clauses 1–5 and 13 have owner approval within their recorded scopes, while the complete ADR-018 document package remains Proposed pending final consistency review and separate formal acceptance; M0-OP4 remains `PENDING_FORMAL_PACKAGE_ACCEPTANCE`, M0 remains `HOLD`, M1 remains `BLOCKED`, and Production Readiness remains `BLOCKED`. Historical repository counts and evidence below retain their original scope unless explicitly revalidated.
 
 ## Start here
 
