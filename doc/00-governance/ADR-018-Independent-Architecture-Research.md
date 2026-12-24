@@ -7,6 +7,8 @@
 
 > **Evidence boundary:** All vendor claims below distinguish **documented product behavior** from **RetailFlow architectural interpretation**.
 
+> **Historical research notice (2026-12-24):** This research predates accepted ADR-019. Its Option E recommendation (MerchantAccount above Store while retaining Store-owned Catalog/Product initially) is superseded as a composite target by owner-approved ADR-019 D1–D6, especially D3 Model C. The code observations and vendor/Microsoft/OWASP references remain useful only after revalidation against the current source baseline and only where they do not conflict with ADR-019. Do not use this document's old baseline or Option E conclusion as current authority. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
+
 ---
 
 ## 1. Commerce Platform Comparison
