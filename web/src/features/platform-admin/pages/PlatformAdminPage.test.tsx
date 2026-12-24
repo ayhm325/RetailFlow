@@ -556,4 +556,142 @@ describe('PlatformAdminPage Forgot Password', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Deactivate' })).toBeTruthy());
     expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith(`/api/platform/stores/${storeId}/merchants/${merchantId}/reactivate`))).toBe(true);
   });
+
+  it('supports clickable KPI deep-link filters and Tenant 360 tab switching', async () => {
+    const storeId = '44444444-4444-4444-4444-444444444444';
+    const requestedStatuses: string[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/platform/auth/me')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              userId: 'admin-1',
+              email: 'admin@retailflow.local',
+              displayName: 'Platform Admin',
+              role: 3,
+              roles: ['PlatformAdmin'],
+              mfaRequiredForPlatformAccess: false,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.endsWith('/api/platform/overview')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              totalStores: 2,
+              activeStores: 1,
+              pendingApprovalStores: 1,
+              suspendedStores: 0,
+              rejectedStores: 0,
+              totalProducts: 10,
+              storesWithoutActiveMerchantOwner: 1,
+              pendingInvitations: 0,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.includes('/api/platform/audit-logs')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ items: [], totalCount: 0, page: 1, pageSize: 20 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      }
+      if (url.includes('/api/platform/stores?')) {
+        const parsed = new URL(url, 'http://localhost');
+        requestedStatuses.push(parsed.searchParams.get('status') ?? 'all');
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: storeId,
+                  name: 'Alpha Store',
+                  slug: 'alpha',
+                  storeType: 1,
+                  status: 2,
+                  currencyCode: 'JOD',
+                  productCount: 10,
+                  categoryCount: 2,
+                  primaryMerchantEmail: 'owner@alpha.test',
+                  activeMerchantCount: 1,
+                  pendingInvitationCount: 0,
+                  createdAtUtc: '2026-12-01T00:00:00Z',
+                },
+              ],
+              totalCount: 1,
+              page: 1,
+              pageSize: 10,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (url.endsWith(`/api/platform/stores/${storeId}`)) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: storeId,
+              name: 'Alpha Store',
+              slug: 'alpha',
+              storeType: 1,
+              status: 2,
+              currencyCode: 'JOD',
+              timeZoneId: 'Asia/Amman',
+              deliveryEnabled: true,
+              pickupEnabled: true,
+              categoryCount: 2,
+              productCount: 10,
+              createdAtUtc: '2026-12-01T00:00:00Z',
+              merchants: [],
+              invitations: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesProvider>
+        <LangToggleProbe />
+        <PlatformAdminPage />
+      </AppPreferencesProvider>
+    );
+
+    fireEvent.click(document.getElementById('platToggleLang')!);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Pending Approval/i })).toBeTruthy());
+
+    // Click Pending Approval KPI -> sends status=1 and shows outside-filter notice for active store
+    fireEvent.click(screen.getByRole('button', { name: /Pending Approval/i }));
+    await waitFor(() => expect(requestedStatuses).toContain('1'));
+
+    // Click Without Active Merchant KPI -> shows no-owner banner
+    fireEvent.click(screen.getByRole('button', { name: /Without Active Merchant/i }));
+    await waitFor(() =>
+      expect(screen.getByText(/Showing stores without an active Merchant Owner/i)).toBeTruthy()
+    );
+    expect(screen.getByText(/currently selected store is outside the active filter/i)).toBeTruthy();
+
+    // Switch Tenant 360 tabs
+    fireEvent.click(screen.getByRole('tab', { name: 'Owners & Invitations' }));
+    expect(screen.getByText('Merchant Owners & Invitations')).toBeTruthy();
+    expect(screen.queryByText('Store Details & Lifecycle')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Lifecycle' }));
+    expect(screen.getByText('Store Details & Lifecycle')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Audit Activity' }));
+    await waitFor(() =>
+      expect(screen.getAllByText('Platform Audit & Evidence Center').length).toBeGreaterThanOrEqual(2)
+    );
+  });
 });
