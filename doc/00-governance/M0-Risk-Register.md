@@ -36,7 +36,7 @@
 
 ## Dated Status Addendum (2026-12-24 — Post-ADR-019)
 
-The Project Owner accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) as a partial amendment of ADR-018 Decisions 6–12. The earlier Option E recommendation in the 2026-12-23 preparation note is historical and is no longer the current target where it assumes Store-owned canonical Catalog/Product data; accepted ADR-019 D3 establishes Model C. D1–D6 are accepted, but original ADR-018 Decisions 1–5 and 13 still require final review and full-package owner acceptance.
+The Project Owner accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) as a partial amendment of ADR-018 Decisions 6–12. The earlier Option E recommendation in the 2026-12-23 preparation note is historical and is no longer the current target where it assumes Store-owned canonical Catalog/Product data; accepted ADR-019 D3 establishes Model C. D1–D6 are accepted. Original ADR-018 Decisions 2 and 5 received additional owner-approved clarifications on 2026-12-24; original Decisions 1, 3, 4, and 13 still require final review and full-package owner acceptance.
 
 - `M0-OP4`: remains **OPEN — PENDING_OWNER_DECISION**. See [Post-ADR-019 Architecture Review](./ADR-018-Post-ADR019-Architecture-Review.md).
 - `ADR-018`: remains **PROPOSED** as a complete package.
