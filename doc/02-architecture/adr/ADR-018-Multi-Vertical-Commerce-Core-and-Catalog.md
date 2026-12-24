@@ -1,6 +1,7 @@
 # ADR-018: Multi-Vertical Commerce Core and Catalog Architecture
 
 **Status:** Proposed — product direction approved; technical model requires review  
+**Partial Amendment Notice (`2026-12-24`):** [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) is **Accepted** and supersedes the conflicting content of Decisions `6–12` only. This original ADR is retained for historical traceability; Decisions `1–5` and `13` remain unaffected, and the complete `ADR-018` package remains `Proposed` pending separate owner acceptance.  
 **Date:** 2026-12-22  
 **Owner / Approver:** Project Owner  
 **Supersedes:** The electronics-only interpretation of ADR-011; it does not remove the optional Electronics starter template.
@@ -95,4 +96,4 @@ Rejected. The reference projects differ in licensing, domain assumptions, normal
 
 ## Approval boundary
 
-The product direction in Context is owner-approved. The technical recommendations above are **Proposed** for owner review. In particular, Store-as-tenant and the decision to defer multi-store MerchantAccount membership need explicit owner acceptance before the target data model is considered approved. No application implementation or EF Core migration is authorized by this ADR alone.
+The product direction in Context is owner-approved. **Decisions `6–12` in this original record are partially superseded by accepted `ADR-019` (`2026-12-24`); consult that Amendment for the current binding rules in that scope.** The original technical recommendations in Decisions `1–5` and `13` remain **Proposed** for separate owner review. In particular, the original Store-as-tenant and deferred MerchantAccount-membership wording is historical and is not the current direction for the amended clauses. The complete original `ADR-018` package remains `Proposed`. No application implementation or EF Core migration is authorized by this ADR or by acceptance of the partial Amendment alone.
