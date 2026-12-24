@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 using RetailFlow.Application.Catalog;
@@ -20,6 +21,7 @@ using RetailFlow.Domain.Inventory;
 using RetailFlow.Domain.Orders;
 using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Identity;
+using RetailFlow.Infrastructure.Orders;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.IntegrationTests;
@@ -441,18 +443,42 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
             cancelReq.Content = JsonContent.Create(new { Reason = "Cancel" });
             var cancelled = await (await merch.SendAsync(cancelReq)).Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
 
-            // Concurrent conflicting disposition resolution on 2 DbContexts: one Restockable, one Lost
+            int initialOnHandA;
+            int initialReservedA;
+            int initialOnHandB;
+            int initialReservedB;
+            int initialHistoryCount;
+            await using (var initialDb = _fixture.CreateDbContext())
+            {
+                var initInvA = await initialDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeId && i.ProductId == prodAId);
+                var initInvB = await initialDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeId && i.ProductId == prodBId);
+                initialOnHandA = initInvA.OnHand;
+                initialReservedA = initInvA.Reserved;
+                initialOnHandB = initInvB.OnHand;
+                initialReservedB = initInvB.Reserved;
+                initialHistoryCount = await initialDb.Orders
+                    .AsNoTracking()
+                    .Where(o => o.Id == dispatched.Id)
+                    .Select(o => o.History.Count)
+                    .SingleAsync();
+            }
+
+            // Concurrent conflicting disposition resolution on 2 DbContexts:
+            // t1: Product A = Restockable, Product B = Damaged
+            // t2: Product A = Lost,        Product B = Lost
+            var actor1Id = Guid.NewGuid();
+            var actor2Id = Guid.NewGuid();
             await using var scope1 = _fixture.CreateAsyncScope();
             await using var scope2 = _fixture.CreateAsyncScope();
             var svc1 = scope1.ServiceProvider.GetRequiredService<IOrderService>();
             var svc2 = scope2.ServiceProvider.GetRequiredService<IOrderService>();
 
             var t1 = svc1.ResolveInventoryDispositionAsync(
-                storeId, Guid.NewGuid(), dispatched.Id, attempt1Id,
+                storeId, actor1Id, dispatched.Id, attempt1Id,
                 [new(itemAId, ReturnDisposition.Restockable, "OK"), new(itemBId, ReturnDisposition.Damaged, "Dmg")],
                 IfMatchPrecondition.FromVersion(cancelled!.Version), CancellationToken.None);
             var t2 = svc2.ResolveInventoryDispositionAsync(
-                storeId, Guid.NewGuid(), dispatched.Id, attempt1Id,
+                storeId, actor2Id, dispatched.Id, attempt1Id,
                 [new(itemAId, ReturnDisposition.Lost, "Lost"), new(itemBId, ReturnDisposition.Lost, "Lost")],
                 IfMatchPrecondition.FromVersion(cancelled.Version), CancellationToken.None);
 
@@ -464,21 +490,269 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
                 results.Count(ex => ex is null) == 1,
                 $"Expected 1 winner, got r0={results[0]?.GetType().Name}:{results[0]?.Message} | r1={results[1]?.GetType().Name}:{results[1]?.Message}");
             var loser = results.Single(ex => ex is not null)!;
-            Assert.True(
-                loser is OrderConcurrencyConflictException or OrderPreconditionException,
-                $"Expected concurrency/precondition conflict, got {loser.GetType().Name}:{loser.Message}");
-            Assert.IsType<DbUpdateConcurrencyException>(loser.InnerException);
+            AssertValidDispositionConflictException(loser, dispatched.Id);
+
+            var t1Won = results[0] is null;
+            var winningActorId = t1Won ? actor1Id : actor2Id;
 
             await using var verifyDb = _fixture.CreateDbContext();
-            var invA = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prodAId);
-            var invB = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.ProductId == prodBId);
-            Assert.Equal(0, invA.Reserved);
-            Assert.Equal(0, invB.Reserved);
-            Assert.Equal(8, invB.OnHand); // Damaged or Lost -> decremented exactly once (10 - 2 = 8)
+            var finalOrder = await verifyDb.Orders
+                .AsNoTracking()
+                .Include(o => o.Items)
+                .Include(o => o.History)
+                .Include(o => o.FulfillmentAttempts)
+                .ThenInclude(a => a.Items)
+                .AsSplitQuery()
+                .SingleAsync(o => o.StoreId == storeId && o.Id == dispatched.Id);
+
+            var finalAttempt = finalOrder.FulfillmentAttempts.Single(a => a.Id == attempt1Id);
+            var attemptItemA = finalAttempt.Items.Single(ai => ai.OrderItemId == itemAId);
+            var attemptItemB = finalAttempt.Items.Single(ai => ai.OrderItemId == itemBId);
+            var orderItemA = finalOrder.Items.Single(i => i.Id == itemAId);
+            var orderItemB = finalOrder.Items.Single(i => i.Id == itemBId);
+
+            Assert.Equal(t1Won ? ReturnDisposition.Restockable : ReturnDisposition.Lost, attemptItemA.ReturnDisposition);
+            Assert.Equal(t1Won ? ReturnDisposition.Damaged : ReturnDisposition.Lost, attemptItemB.ReturnDisposition);
+            Assert.Equal(t1Won ? InventoryReservationStatus.Released : InventoryReservationStatus.WrittenOff, orderItemA.ReservationStatus);
+            Assert.Equal(InventoryReservationStatus.WrittenOff, orderItemB.ReservationStatus);
+            Assert.Equal(initialHistoryCount + 1, finalOrder.History.Count);
+            Assert.Single(finalOrder.History, h => h.Note == "Inventory disposition resolved");
+
+            var invA = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeId && i.ProductId == prodAId);
+            var invB = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeId && i.ProductId == prodBId);
+            Assert.True(invA.OnHand >= 0 && invA.Reserved >= 0);
+            Assert.True(invB.OnHand >= 0 && invB.Reserved >= 0);
+            Assert.Equal(initialReservedA - orderItemA.Quantity, invA.Reserved);
+            Assert.Equal(initialReservedB - orderItemB.Quantity, invB.Reserved);
+            Assert.Equal(t1Won ? initialOnHandA : initialOnHandA - orderItemA.Quantity, invA.OnHand);
+            Assert.Equal(initialOnHandB - orderItemB.Quantity, invB.OnHand);
+
+            var adjustments = await verifyDb.InventoryAdjustments
+                .AsNoTracking()
+                .Where(a => a.StoreId == storeId && a.OrderId == dispatched.Id)
+                .ToListAsync();
+
+            if (t1Won)
+            {
+                var adjB = Assert.Single(adjustments);
+                Assert.Equal(storeId, adjB.StoreId);
+                Assert.Equal(dispatched.Id, adjB.OrderId);
+                Assert.Equal(prodBId, adjB.ProductId);
+                Assert.Equal(itemBId, adjB.OrderItemId);
+                Assert.Equal(attemptItemB.Id, adjB.FulfillmentAttemptItemId);
+                Assert.Equal(InventoryAdjustmentOperationType.WriteOffDamaged, adjB.OperationType);
+                Assert.Equal(-orderItemB.Quantity, adjB.OnHandDelta);
+                Assert.Equal(-orderItemB.Quantity, adjB.ReservedDelta);
+                Assert.Equal(winningActorId, adjB.ActorUserId);
+            }
+            else
+            {
+                Assert.Equal(2, adjustments.Count);
+
+                var adjA = Assert.Single(adjustments, a => a.OrderItemId == itemAId);
+                Assert.Equal(storeId, adjA.StoreId);
+                Assert.Equal(dispatched.Id, adjA.OrderId);
+                Assert.Equal(prodAId, adjA.ProductId);
+                Assert.Equal(attemptItemA.Id, adjA.FulfillmentAttemptItemId);
+                Assert.Equal(InventoryAdjustmentOperationType.WriteOffLost, adjA.OperationType);
+                Assert.Equal(-orderItemA.Quantity, adjA.OnHandDelta);
+                Assert.Equal(-orderItemA.Quantity, adjA.ReservedDelta);
+                Assert.Equal(winningActorId, adjA.ActorUserId);
+
+                var adjB = Assert.Single(adjustments, a => a.OrderItemId == itemBId);
+                Assert.Equal(storeId, adjB.StoreId);
+                Assert.Equal(dispatched.Id, adjB.OrderId);
+                Assert.Equal(prodBId, adjB.ProductId);
+                Assert.Equal(attemptItemB.Id, adjB.FulfillmentAttemptItemId);
+                Assert.Equal(InventoryAdjustmentOperationType.WriteOffLost, adjB.OperationType);
+                Assert.Equal(-orderItemB.Quantity, adjB.OnHandDelta);
+                Assert.Equal(-orderItemB.Quantity, adjB.ReservedDelta);
+                Assert.Equal(winningActorId, adjB.ActorUserId);
+            }
         }
         finally
         {
             await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SqlConcurrency_ResolveInventoryDisposition_BarrierForcesOptimisticConcurrencyConflict_AndRollsBackAtomically(bool bumpOrderRowVersion)
+    {
+        var (storeId, slug, prodAId, prodBId, zoneId, merch, cust) = await SetupStoreAndClientsAsync(10, 10);
+        try
+        {
+            var dispatched = await PlaceAndDispatchOrderAsync(slug, prodAId, prodBId, zoneId, merch, cust, 2, 2);
+            using var failResp = await merch.PostAsJsonAsync(
+                $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/fulfillment",
+                new { NextStatus = FulfillmentStatus.Failed, FailureReasonCode = DeliveryFailureReasonCode.CustomerUnavailable });
+            var failed = await failResp.Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+            var attempt1Id = failed!.FulfillmentAttempts![0].Id;
+            var itemAId = failed.Items.Single(i => i.ProductId == prodAId).OrderItemId;
+            var itemBId = failed.Items.Single(i => i.ProductId == prodBId).OrderItemId;
+
+            using var cancelReq = new HttpRequestMessage(HttpMethod.Post, $"/api/stores/{slug}/merchant/orders/{dispatched.Id}/cancel");
+            cancelReq.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{failed.Version}\""));
+            cancelReq.Content = JsonContent.Create(new { Reason = "Cancel" });
+            var cancelled = await (await merch.SendAsync(cancelReq)).Content.ReadFromJsonAsync<OrderDto>(JsonOptions);
+
+            int initialOnHandA;
+            int initialReservedA;
+            int initialOnHandB;
+            int initialReservedB;
+            int initialHistoryCount;
+            await using (var initialDb = _fixture.CreateDbContext())
+            {
+                var initInvA = await initialDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeId && i.ProductId == prodAId);
+                var initInvB = await initialDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeId && i.ProductId == prodBId);
+                initialOnHandA = initInvA.OnHand;
+                initialReservedA = initInvA.Reserved;
+                initialOnHandB = initInvB.OnHand;
+                initialReservedB = initInvB.Reserved;
+                initialHistoryCount = await initialDb.Orders
+                    .AsNoTracking()
+                    .Where(o => o.Id == dispatched.Id)
+                    .Select(o => o.History.Count)
+                    .SingleAsync();
+            }
+
+            // Use a single-context SaveChanges barrier to avoid deadlocking the exclusive inventory sp_getapplock
+            // held by SaveOrderChangesAsync across two simultaneous ResolveInventoryDispositionAsync transactions.
+            var interceptor = new DispositionBarrierSaveChangesInterceptor(async (_, ct) =>
+            {
+                await using var competingDb = _fixture.CreateDbContext();
+                if (bumpOrderRowVersion)
+                {
+                    await competingDb.Orders
+                        .Where(o => o.StoreId == storeId && o.Id == dispatched.Id)
+                        .ExecuteUpdateAsync(s => s.SetProperty(o => o.CancellationReason, "Concurrent bump"), ct);
+                }
+                else
+                {
+                    await competingDb.InventoryItems
+                        .Where(i => i.StoreId == storeId && i.ProductId == prodBId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(i => i.OnHand, initialOnHandB + 1), ct);
+                }
+            });
+
+            var options = new DbContextOptionsBuilder<RetailFlowDbContext>()
+                .UseSqlServer(_fixture.ConnectionString)
+                .AddInterceptors(interceptor)
+                .Options;
+            await using var interceptedDb = new RetailFlowDbContext(options);
+            await using var scope = _fixture.CreateAsyncScope();
+            var service = new OrderService(interceptedDb, scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>());
+
+            var exception = await Record.ExceptionAsync(() =>
+                service.ResolveInventoryDispositionAsync(
+                    storeId,
+                    Guid.NewGuid(),
+                    dispatched.Id,
+                    attempt1Id,
+                    [new(itemAId, ReturnDisposition.Restockable, "OK"), new(itemBId, ReturnDisposition.Damaged, "Dmg")],
+                    IfMatchPrecondition.FromVersion(cancelled!.Version),
+                    CancellationToken.None));
+
+            Assert.NotNull(exception);
+            if (bumpOrderRowVersion)
+            {
+                var precondEx = Assert.IsType<OrderPreconditionException>(exception);
+                Assert.False(precondEx.IsMissingPrecondition);
+                Assert.IsType<DbUpdateConcurrencyException>(precondEx.InnerException);
+            }
+            else
+            {
+                var concurrencyEx = Assert.IsType<OrderConcurrencyConflictException>(exception);
+                Assert.Equal(dispatched.Id, concurrencyEx.OrderId);
+                Assert.Equal(nameof(IOrderService.ResolveInventoryDispositionAsync), concurrencyEx.Operation);
+                Assert.IsType<DbUpdateConcurrencyException>(concurrencyEx.InnerException);
+            }
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var finalOrder = await verifyDb.Orders
+                .AsNoTracking()
+                .Include(o => o.Items)
+                .Include(o => o.History)
+                .Include(o => o.FulfillmentAttempts)
+                .ThenInclude(a => a.Items)
+                .AsSplitQuery()
+                .SingleAsync(o => o.StoreId == storeId && o.Id == dispatched.Id);
+
+            var finalAttempt = finalOrder.FulfillmentAttempts.Single(a => a.Id == attempt1Id);
+            Assert.All(finalAttempt.Items, ai => Assert.Equal(ReturnDisposition.Pending, ai.ReturnDisposition));
+            Assert.All(finalOrder.Items, oi => Assert.Equal(InventoryReservationStatus.ReturnPending, oi.ReservationStatus));
+            Assert.Equal(initialHistoryCount, finalOrder.History.Count);
+            Assert.DoesNotContain(finalOrder.History, h => h.Note == "Inventory disposition resolved");
+
+            var invA = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeId && i.ProductId == prodAId);
+            var invB = await verifyDb.InventoryItems.AsNoTracking().SingleAsync(i => i.StoreId == storeId && i.ProductId == prodBId);
+            Assert.Equal(initialOnHandA, invA.OnHand);
+            Assert.Equal(initialReservedA, invA.Reserved);
+            Assert.Equal(bumpOrderRowVersion ? initialOnHandB : initialOnHandB + 1, invB.OnHand);
+            Assert.Equal(initialReservedB, invB.Reserved);
+
+            var adjustments = await verifyDb.InventoryAdjustments
+                .AsNoTracking()
+                .Where(a => a.StoreId == storeId && a.OrderId == dispatched.Id)
+                .ToListAsync();
+            Assert.Empty(adjustments);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(storeId);
+        }
+    }
+
+    private static void AssertValidDispositionConflictException(Exception loser, Guid expectedOrderId)
+    {
+        switch (loser)
+        {
+            case OrderConcurrencyConflictException concurrencyEx:
+                Assert.Equal(expectedOrderId, concurrencyEx.OrderId);
+                Assert.Equal(nameof(IOrderService.ResolveInventoryDispositionAsync), concurrencyEx.Operation);
+                Assert.IsType<DbUpdateConcurrencyException>(concurrencyEx.InnerException);
+                break;
+
+            case OrderPreconditionException preconditionEx:
+                Assert.False(preconditionEx.IsMissingPrecondition);
+                if (preconditionEx.InnerException is not null)
+                {
+                    Assert.IsType<DbUpdateConcurrencyException>(preconditionEx.InnerException);
+                }
+                break;
+
+            case OrderStateConflictException:
+                break;
+
+            default:
+                Assert.Fail(
+                    $"Expected OrderConcurrencyConflictException, OrderPreconditionException, or OrderStateConflictException, got {loser.GetType().Name}: {loser.Message}");
+                break;
+        }
+    }
+
+    private sealed class DispositionBarrierSaveChangesInterceptor : SaveChangesInterceptor
+    {
+        private readonly Func<DbContext, CancellationToken, Task> _onSaving;
+
+        public DispositionBarrierSaveChangesInterceptor(Func<DbContext, CancellationToken, Task> onSaving)
+        {
+            _onSaving = onSaving;
+        }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context is not null)
+            {
+                await _onSaving(eventData.Context, cancellationToken);
+            }
+
+            return result;
         }
     }
 
