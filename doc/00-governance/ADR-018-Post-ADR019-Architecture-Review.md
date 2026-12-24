@@ -72,7 +72,7 @@ Consequently, historical documents that describe the earlier `48 EF tables / 41 
 - `src/RetailFlow.Infrastructure/Persistence/Configurations/MerchantInvitationConfiguration.cs`
 - `src/RetailFlow.Infrastructure/Catalog/ElectronicsCatalogDefaults.cs`
 
-## 4. Review of the still-unamended decisions
+## 4. Review of original ADR-018 Decisions 1–5
 
 ### 4.1 Decision 1 — vertical-neutral shared commerce core
 
@@ -131,9 +131,9 @@ The presence of a test file is not, by itself, a substitute for recording a pass
 
 ### 4.5 Decision 5 — Attribute, Option, Variant, ProductGroup
 
-**Finding:** Attribute, Option, and Variant have compatible definitions under the accepted Catalog/Store ownership split. ProductGroup is explicitly named in original ADR-018 Decision 5 and has a separate conceptual definition in the historical target ERD, but it is not represented in the current Model C Target Domain Model.
+**Finding:** Attribute, Option, and Variant have compatible definitions under the accepted Catalog/Store ownership split. ProductGroup is explicitly named in original ADR-018 Decision 5 and has a distinct conceptual definition in the historical target ERD. The Project Owner has now approved its Store-scoped presentation semantics and deferral; the current Model C Target Domain Model records the proposed keys/FKs and future-work boundary, while physical schema/API implementation remains deferred.
 
-The supporting ERD defines `ProductGroup/ProductGroupMember` as an optional grouping of **distinct related Products/models for one storefront presentation** when those Products are not true variants of the same Product. It explicitly distinguishes ProductGroup from both:
+The supporting ERD defines `ProductGroup/ProductGroupMember` as an optional grouping of **distinct related Products/models for one storefront presentation** when those Products are not true variants of the same Product. The owner-approved Model C clarification implements that concept at the Store selling layer by referencing StoreListings. It explicitly distinguishes ProductGroup from both:
 - **ProductVariant:** a valid, purchasable combination of option values belonging to one Product;
 - **ProductCollection/ProductCollectionItem:** a merchandising grouping such as New Arrivals, Summer Offers, or Best Sellers.
 
@@ -225,7 +225,7 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 | Step | Work | Deliverable | Gate |
 |---|---|---|---|
 | 1 | Reconcile stale governance and architecture references to ADR-019 | Historical notices, corrected links, current-source baseline note | Review only |
-| 2 | Incorporate the approved D2/D5 clarifications in ADR-018, Target Domain Model, Roadmap, and governance records | Consistent owner-approved architecture contract | Documentation review |
+| 2 | Incorporate the approved D2/D5 clarifications in ADR-018, Target Domain Model, Roadmap, and governance records | Consistent owner-approved architecture contract | **Completed in this PR; pending CI/review** |
 | 3 | Final-review original Decisions 1, 3, 4, and 13 and reconcile all supporting references | No unresolved normative contradictions | M0-OP4 evidence |
 | 4 | Independent consistency review across ADRs, target model, roadmap, security, and traceability | Review findings closed or explicitly dispositioned | M0-OP4 evidence |
 | 5 | Submit the reconciled ADR-018 package for explicit Project Owner acceptance | Proposed ADR package + decision record | Owner approval |
@@ -238,7 +238,7 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 
 ## 10. Review sign-off
 
-**Engineering recommendation:** `D2/D5 CLARIFICATIONS OWNER-APPROVED AND READY FOR DOCUMENT INCORPORATION — FULL ADR-018 / M0-OP4 STILL OPEN`
+**Engineering recommendation:** `D2/D5 CLARIFICATIONS OWNER-APPROVED AND INCORPORATED IN THE DRAFT — FULL ADR-018 / M0-OP4 STILL OPEN`
 
 **Still not approved by this document:**
 - Full ADR-018 acceptance
