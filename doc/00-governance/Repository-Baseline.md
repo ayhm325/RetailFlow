@@ -4,6 +4,8 @@
 
 > **تحديث 2026-12-22 (Canonical Docs Sync):** أُعيد احتساب إحصاءات شجرة المستودع والترحيلات و`DbSet`s مباشرة من `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`. السجلات التاريخية المؤرخة في `doc/06-security/` و`doc/05-data/Phase-*` تبقى لقطات تاريخية ولم يُعَد كتابتها.
 
+> **Current-main delta check (2026-12-24):** The detailed inventory below remains the verified `2026-12-22` snapshot at `ce338fb`; it is not a complete re-baselining of current `main`. A focused source check at `f129f0b0fd90138ebac63e2f703b26cd486ec61d` found **42 DbSet declarations** and **49 model-snapshot `ToTable` mappings**, including `PlatformAuditLogs`. Re-count migrations, FKs, triggers, API endpoints, files, packages, and live schema before using any older figures as current evidence. The accepted ADR-019 target is not implemented in the Product Host schema.
+
 ## ملخص التكوين
 
 | البند | ما شوهد في الشجرة |
