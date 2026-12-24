@@ -6,6 +6,8 @@
 **Owner / Approver:** Project Owner  
 **Supersedes:** The electronics-only interpretation of ADR-011; it does not remove the optional Electronics starter template.
 
+> **Post-ADR-019 authority note (2026-12-24):** Decision 13's three linked documents below predate the accepted Model C amendment and still contain Store-as-commercial-tenant recommendations. They are retained as historical/supporting evidence only where non-conflicting; they are not normative authority for the amended clauses. For the current Model C target, read [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md), the [proposed Target Domain Model](../../00-governance/ADR-018-Target-Domain-Model.md), the [proposed Implementation & Migration Roadmap](../../00-governance/ADR-018-Implementation-and-Migration-Roadmap.md), and the [Post-ADR-019 M0-OP4 Review](../../00-governance/ADR-018-Post-ADR019-Architecture-Review.md). This note does not accept Decisions 1–5 or 13 and does not authorize implementation.
+
 ## Context
 
 The product owner approved positioning RetailFlow as a multi-tenant, multi-vertical commerce SaaS ("mini-Shopify"). Merchants must be able to operate independently branded stores for different retail sectors (for example Electronics, Fashion, Grocery, and Pets) using a shared platform.
