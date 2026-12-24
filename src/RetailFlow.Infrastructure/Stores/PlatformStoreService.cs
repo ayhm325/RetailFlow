@@ -435,7 +435,10 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     TargetStoreId: store.Id,
                     TargetStoreSlug: store.Slug,
                     CorrelationId: actor?.CorrelationId,
-                    IpAddress: actor?.IpAddress),
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeStore,
+                    TargetId: store.Id.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
                 cancellationToken);
         }
 
@@ -486,7 +489,10 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     TargetStoreSlug: store.Slug,
                     Reason: reason,
                     CorrelationId: actor?.CorrelationId,
-                    IpAddress: actor?.IpAddress),
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeStore,
+                    TargetId: store.Id.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
                 cancellationToken);
         }
 
@@ -546,7 +552,10 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     TargetStoreSlug: store.Slug,
                     Reason: store.StatusReason,
                     CorrelationId: actor?.CorrelationId,
-                    IpAddress: actor?.IpAddress),
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeStore,
+                    TargetId: store.Id.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
                 cancellationToken);
         }
 
@@ -620,7 +629,10 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     TargetStoreSlug: store.Slug,
                     Reason: store.StatusReason,
                     CorrelationId: actor?.CorrelationId,
-                    IpAddress: actor?.IpAddress),
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeStore,
+                    TargetId: store.Id.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
                 cancellationToken);
         }
 

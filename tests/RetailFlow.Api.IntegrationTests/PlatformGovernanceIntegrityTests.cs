@@ -28,6 +28,9 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
 
         public Task<PagedPlatformAuditLogsDto> ListAsync(PlatformAuditLogQuery query, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<byte[]> ExportCsvAsync(PlatformAuditLogQuery query, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private async Task<Store> CreatePendingStoreAsync(string slugPrefix)
@@ -302,6 +305,49 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
                 () => platform.ApproveStoreAsync(rejected.Id, actor, CancellationToken.None));
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => platform.ReactivateStoreAsync(rejected.Id, actor, CancellationToken.None));
+        }
+    }
+
+    [Fact]
+    public async Task AuditLog_FiltersByTargetTypeAndOutcome_AndExportsBomSafeCsv()
+    {
+        var store = await CreatePendingStoreAsync("govcsv");
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var audit = s.ServiceProvider.GetRequiredService<IPlatformAuditLogService>();
+            await audit.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "StoreSuspended",
+                    Summary: "=cmd|'/C calc'!A0",
+                    ActorEmail: "csv-admin@test.local",
+                    TargetStoreId: store.Id,
+                    TargetStoreSlug: store.Slug,
+                    Reason: "+formula",
+                    TargetType: PlatformAuditLog.TargetTypeStore,
+                    TargetId: store.Id.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
+                CancellationToken.None);
+
+            var filtered = await audit.ListAsync(
+                new PlatformAuditLogQuery(
+                    TargetType: PlatformAuditLog.TargetTypeStore,
+                    TargetId: store.Id.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded,
+                    Search: "csv-admin@test.local"),
+                CancellationToken.None);
+            Assert.Single(filtered.Items);
+
+            var bytes = await audit.ExportCsvAsync(
+                new PlatformAuditLogQuery(TargetStoreId: store.Id),
+                CancellationToken.None);
+            Assert.True(bytes.Length >= 3);
+            Assert.Equal(0xEF, bytes[0]);
+            Assert.Equal(0xBB, bytes[1]);
+            Assert.Equal(0xBF, bytes[2]);
+
+            var csv = System.Text.Encoding.UTF8.GetString(bytes[3..]);
+            Assert.Contains("\"'=cmd|'/C calc'!A0\"", csv);
+            Assert.Contains("\"'+formula\"", csv);
         }
     }
 }

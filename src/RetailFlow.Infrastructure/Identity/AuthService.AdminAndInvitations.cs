@@ -252,7 +252,10 @@ public sealed partial class AuthService
                     TargetStoreSlug: storeSlug,
                     Reason: reason,
                     CorrelationId: correlationId,
-                    IpAddress: ipAddress),
+                    IpAddress: ipAddress,
+                    TargetType: PlatformAuditLog.TargetTypeMerchantUser,
+                    TargetId: userId.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
                 cancellationToken);
 
             await tx.CommitAsync(cancellationToken);
@@ -355,7 +358,10 @@ public sealed partial class AuthService
                     TargetStoreSlug: storeSlug,
                     Reason: reason,
                     CorrelationId: correlationId,
-                    IpAddress: ipAddress),
+                    IpAddress: ipAddress,
+                    TargetType: PlatformAuditLog.TargetTypeMerchantUser,
+                    TargetId: userId.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
                 cancellationToken);
 
             await tx.CommitAsync(cancellationToken);
@@ -474,7 +480,10 @@ public sealed partial class AuthService
                 ActorEmail: actorEmail,
                 Reason: reason,
                 CorrelationId: correlationId,
-                IpAddress: ipAddress),
+                IpAddress: ipAddress,
+                TargetType: PlatformAuditLog.TargetTypePlatformUser,
+                TargetId: userId.ToString(),
+                Outcome: PlatformAuditLog.OutcomeSucceeded),
             cancellationToken);
 
         await tx.CommitAsync(cancellationToken);

@@ -9,7 +9,19 @@ public sealed class PlatformAuditLog
     public const int MaxReasonLength = 500;
     public const int MaxCorrelationIdLength = 128;
     public const int MaxIpAddressLength = 64;
+    public const int MaxTargetTypeLength = 32;
+    public const int MaxTargetIdLength = 128;
+    public const int MaxOutcomeLength = 24;
     public const int MaxMetadataJsonLength = 2000;
+
+    public const string OutcomeSucceeded = "Succeeded";
+    public const string OutcomeRejected = "Rejected";
+    public const string OutcomeFailed = "Failed";
+
+    public const string TargetTypeStore = "Store";
+    public const string TargetTypeMerchantUser = "MerchantUser";
+    public const string TargetTypePlatformUser = "PlatformUser";
+    public const string TargetTypeInvitation = "Invitation";
 
     private PlatformAuditLog()
     {
@@ -27,6 +39,9 @@ public sealed class PlatformAuditLog
     public string? Reason { get; private set; }
     public string? CorrelationId { get; private set; }
     public string? IpAddress { get; private set; }
+    public string? TargetType { get; private set; }
+    public string? TargetId { get; private set; }
+    public string Outcome { get; private set; } = OutcomeSucceeded;
     public string? MetadataJson { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
@@ -42,7 +57,10 @@ public sealed class PlatformAuditLog
         string? metadataJson = null,
         string? reason = null,
         string? correlationId = null,
-        string? ipAddress = null)
+        string? ipAddress = null,
+        string? targetType = null,
+        string? targetId = null,
+        string? outcome = null)
     {
         if (id == Guid.Empty)
         {
@@ -69,6 +87,9 @@ public sealed class PlatformAuditLog
         var trimmedReason = NormalizeOptional(reason, MaxReasonLength, nameof(reason));
         var trimmedCorrelationId = NormalizeOptional(correlationId, MaxCorrelationIdLength, nameof(correlationId));
         var trimmedIpAddress = NormalizeOptional(ipAddress, MaxIpAddressLength, nameof(ipAddress));
+        var trimmedTargetType = NormalizeOptional(targetType, MaxTargetTypeLength, nameof(targetType));
+        var trimmedTargetId = NormalizeOptional(targetId, MaxTargetIdLength, nameof(targetId));
+        var trimmedOutcome = NormalizeOptional(outcome, MaxOutcomeLength, nameof(outcome)) ?? OutcomeSucceeded;
 
         return new PlatformAuditLog
         {
@@ -82,6 +103,9 @@ public sealed class PlatformAuditLog
             Reason = trimmedReason,
             CorrelationId = trimmedCorrelationId,
             IpAddress = trimmedIpAddress,
+            TargetType = trimmedTargetType,
+            TargetId = trimmedTargetId,
+            Outcome = trimmedOutcome,
             MetadataJson = trimmedMetadata,
             CreatedAtUtc = createdAtUtc.ToUniversalTime(),
         };

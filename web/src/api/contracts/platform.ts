@@ -144,12 +144,19 @@ export interface PlatformAuditLogDto {
   reason?: string | null;
   correlationId?: string | null;
   ipAddress?: string | null;
+  targetType?: string | null;
+  targetId?: string | null;
+  outcome?: string;
 }
 
 export interface PlatformAuditLogQuery {
   action?: string;
   targetStoreId?: string;
   actorEmail?: string;
+  targetType?: string;
+  targetId?: string;
+  outcome?: string;
+  search?: string;
   fromUtc?: string;
   toUtc?: string;
   page?: number;
