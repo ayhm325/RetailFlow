@@ -1,13 +1,15 @@
 # RetailFlow — Engineering Documentation
 
 **Document set:** Project documentation index  
-**Current source baseline:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`  
-**Documentation branch:** `docs/reference-architecture-target-erd` (PR #110; open draft)  
-**Date:** 2026-12-22  
-**Status:** Current index; target architecture documents remain proposed.  
-**Documents under `doc/`:** 136 Markdown files on this branch (131 on the source `main` baseline before this documentation PR).
+**Current source baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
+**Documentation branch:** `docs/m0-op4-post-adr019-reconciliation` (M0-OP4 post-ADR-019 reconciliation; PR being prepared)  
+**Date:** 2026-12-24  
+**Status:** Current index; ADR-019 partial amendment accepted; full ADR-018 remains Proposed; M0-OP4 pending owner decision. M0=HOLD; M1=BLOCKED.  
+**Documents under `doc/`:** Previous count of 136 Markdown files belongs to the PR #110 documentation snapshot; current tree count has not been re-inventoried.
 
 > **Important:** This branch updates documentation only. It does not alter Product Host source code, EF Core entities/configurations, migrations, SQL schema, production data, or deployment. The proposed Multi-Vertical Catalog model is not implemented in the current database. Test/CI/security/production evidence keeps its original commit and run scope.
+
+> **Governance reconciliation (2026-12-24):** PR #131 is merged and its complete CI run passed. PR #132 is also merged; the latest `main` baseline is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`. ADR-019 is Accepted as a partial amendment of ADR-018 Decisions 6–12; the full ADR-018 package remains Proposed, M0-OP4 remains `PENDING_OWNER_DECISION`, M0 remains `HOLD`, M1 remains `BLOCKED`, and Production Readiness remains `BLOCKED`. Historical repository counts and evidence below retain their original scope unless explicitly revalidated.
 
 ## Start here
 
@@ -17,7 +19,7 @@
 | Understand the current .NET architecture | [Architecture Overview](./02-architecture/Architecture-Overview.md), [Architecture Diagrams](./02-architecture/Architecture-Diagrams.md) |
 | Review the multi-vertical reference study | [Commerce Reference Architecture Study](./02-architecture/Commerce-Reference-Architecture-Study.md) |
 | Review the proposed catalog and database design | [Target Data Model and ERD](./05-data/Target-Data-Model-and-ERD.md) and [Commerce Data Model Review](./05-data/Commerce-Data-Model-Review-and-Decision-Register.md) |
-| Review the architectural decision | [ADR-018](./02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) |
+| Review the architectural decision | [ADR-018](./02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md), [ADR-019](./02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md), and [Post-ADR-019 M0-OP4 Review](./00-governance/ADR-018-Post-ADR019-Architecture-Review.md) |
 | Check the actual current schema | [Data Dictionary](./05-data/Data-Dictionary.md), [Database Architecture](./05-data/Database-Architecture.md), [EF Migrations](./05-data/EF-Migrations.md) |
 | Check API routes and contracts | [API Reference](./04-api/API-Reference.md), [API Errors and Validation](./04-api/API-Errors-and-Validation.md) |
 | Check security posture and open gates | [Security Index](./06-security/README.md), [Security Sign-Off](./06-security/Security-Sign-Off.md) |
