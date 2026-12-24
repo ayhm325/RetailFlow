@@ -6,6 +6,8 @@
 
 > **Overall complexity warning:** Do **not** describe the full migration as Low–Medium. **Stage 2 is `MEDIUM–HIGH / TIER 3`** and **Stage 3B is `HIGH` risk** requiring expand-and-contract, parity checks, and rollback evidence.
 
+> **Baseline qualification (2026-12-24):** The `b8a091b` schema counts in this roadmap are historical evidence, not a verified count of current `main` or any live database. The current source snapshot at `f129f0b0fd90138ebac63e2f703b26cd486ec61d` has 42 DbSet declarations and 49 model-snapshot `ToTable` mappings, including `PlatformAuditLogs`; FK, trigger, migration-history and live-database inventories must be revalidated before an M1 implementation brief. Stage definitions below remain proposed planning only; they do not authorize execution. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
+
 ---
 
 ## Stage 1 — Merchant Foundation *(Risk: Low–Medium)*
