@@ -111,6 +111,46 @@ Do **not** apply one current-state invariant indiscriminately across all five de
     *(Equivalent: `SERIALIZABLE` isolation for listing conversion + offer/inventory mutation.)*
   - **Required automated tests:** Positive/negative tests for simple vs variant identity; **historical-preservation tests** proving `OrderItems`, `InventoryAdjustments`, and `StockCountLines` remain valid after simple→variant conversion; active `CartItem` non-silent-reinterpretation test; retired-offer checkout/cart rejection test; concurrent simple-inventory creation vs first-offer creation/retirement race tests.
 
+
+
+## 2.2 Store Vertical Profile & Catalog Compatibility Invariants
+
+The one-to-one `StoreVerticalProfile` separates the Store's onboarding/default vertical from the vertical classification of each canonical Catalog.
+
+- **Profile cardinality:** every Store has exactly one `StoreVerticalProfile`, keyed by `StoreId`. The profile stores an effective `PrimaryVerticalId`, `SelectionStatus` (`Selected` / `NeedsSelection`), and versioned onboarding defaults/configuration.
+- **Legacy Store fallback:** existing Stores without an explicit merchant choice receive the neutral `General Retail` vertical and a `NeedsSelection` profile. This is a technical fallback, not an inferred or merchant-selected vertical. Seed `StoreSupportedVerticals(StoreId, GeneralRetailVerticalId)` for these Stores. Never infer the choice from Store name, slug, category, or sample products.
+- **New Store onboarding:** requires an explicit vertical choice. Create the `Selected` profile and its `StoreSupportedVerticals` membership before provisioning the Default Catalog.
+- **Database-enforced rule:** `StoreVerticalProfiles(StoreId, PrimaryVerticalId)` references `StoreSupportedVerticals(StoreId, VerticalId)`. The composite FK prevents a profile from selecting a vertical that the Store has not enabled.
+- **Domain/application transaction rules:** (1) the Store's Default Catalog `PrimaryVerticalId` must match the profile's effective `PrimaryVerticalId`; (2) every Catalog attached to a Store must have a vertical in that Store's `StoreSupportedVerticals`; (3) Catalog attachment must also satisfy the existing same-`MerchantAccount` composite-FK rules. Cross-table vertical compatibility is not a SQL `CHECK` constraint.
+- **Additional Catalogs:** a Store may attach Catalogs from additional verticals only after explicit allow-list membership. A Catalog's own `PrimaryVerticalId` is canonical and must not be mutated to satisfy a Store's onboarding profile.
+- **Changing the selected vertical:** requires an explicit, audited business operation that prepares a compatible replacement Default Catalog and updates the profile/attachment atomically. Do not reclassify a shared Catalog or rewrite Products, orders, or other historical commerce facts.
+- **Separate concepts:** `StoreType` (Physical / OnlineOnly) is not a commerce vertical and must not be used as a vertical proxy.
+
+**Required automated tests before Stage 3A acceptance:**
+1. Exactly one profile is created for each Store.
+2. Existing Stores receive the neutral fallback plus `NeedsSelection`, without inferring a sector from their existing data.
+3. New Store creation fails closed when no explicit vertical selection is supplied.
+4. A profile cannot reference a vertical absent from the same Store's `StoreSupportedVerticals` set (database composite-FK test).
+5. A Store's Default Catalog must match its profile's effective PrimaryVertical.
+6. A supported non-default Catalog from another vertical can be attached to the Store.
+7. An unsupported vertical and a cross-`MerchantAccount` Catalog attachment are rejected.
+8. Changing PrimaryVertical and replacing the Default Catalog succeeds atomically; a failure rolls back both profile and catalog-default changes.
+9. A shared Catalog's vertical classification is never changed by one Store's profile update.
+
+## 2.3 Deferred Store-Scoped ProductGroup Contract
+
+`ProductGroup` is a presentation-only relationship among distinct related Products for one Storefront. It is not a ProductVariant, ProductCollection, sale Bundle/Kit, order line, inventory identity, or pricing unit.
+
+- A `ProductGroup` belongs to exactly one Store.
+- Each `ProductGroupMember` references a `StoreListing` from that same Store, not a canonical Product directly. Composite `(StoreId, ProductGroupId)` and `(StoreId, StoreListingId)` FKs enforce same-Store ownership.
+- Listings from different Catalogs may be grouped only if they are attached to that same Store.
+- A ProductGroup does not publish a StoreListing. Storefront visibility still follows the StoreListing's own publication/availability state; inactive or unpublished members must not become visible through the group.
+- ProductGroup membership does not change checkout, price resolution, stock identity, order snapshots, or inventory behavior. If a future requirement needs one purchasable bundle/kit, it requires a separate commerce contract.
+
+**Deferred implementation:** the proposed `ProductGroups` / `ProductGroupMembers` keys and FKs are recorded in Sections 3–4 for architectural completeness, but physical tables, API contracts, admin/storefront UI, and tests are deferred to a separate use-case-driven work package after Stage 3B. They are not part of the first Model C migration.
+
+**Required future-work-package tests:** reject cross-Store membership at the database boundary; reject duplicate listing membership within one group; do not allow grouping a listing not attached to the Store; never auto-publish a member; ensure unpublished/archived listings are not exposed by a group; and prove grouping has no side effects on checkout, pricing, inventory, carts, or order history.
+
 ---
 
 ## 3. Principal Key / Alternate Key Inventory
