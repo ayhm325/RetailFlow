@@ -166,6 +166,13 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
         Guid adminId;
         await using (var s = _fixture.CreateAsyncScope())
         {
+            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            await auth.EnsurePlatformAdminAsync(
+                $"gov-admin-{Guid.NewGuid():N}@test.local",
+                "Gov Platform Admin",
+                "ValidStrong!Password99",
+                CancellationToken.None);
+
             var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             var adminRole = await db.Roles.AsNoTracking()
                 .SingleAsync(r => r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant());
@@ -181,6 +188,9 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
 
             var selfResult = await auth.DeactivatePlatformAdminAsync(adminId, adminId, "admin@test.local", CancellationToken.None);
             Assert.Equal(AccountGovernanceStatus.SelfDeactivationBlocked, selfResult);
+
+            var otherActorResult = await auth.DeactivatePlatformAdminAsync(adminId, Guid.NewGuid(), "other@test.local", CancellationToken.None);
+            Assert.Equal(AccountGovernanceStatus.LastPlatformAdminBlocked, otherActorResult);
 
             var merchantEndpointOnAdmin = await auth.DeactivateMerchantOwnerAsync(
                 store.Id,
