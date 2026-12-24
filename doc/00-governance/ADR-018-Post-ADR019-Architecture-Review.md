@@ -84,24 +84,24 @@ Consequently, historical documents that describe the earlier `48 EF tables / 41 
 
 ### 4.2 Decision 2 — Store PrimaryVertical profile
 
-**Finding:** the intent is valid, but the current ADR wording and the Model C target artifacts do not state one consistent relationship.
+**Finding:** the product intent is valid, but the current ADR wording and the Model C target artifacts do not state one consistent relationship.
 
-- Original Decision 2 says each Store has a PrimaryVertical profile for onboarding defaults, taxonomy suggestions, and capability defaults.
-- The Model C target model classifies a Catalog with `Catalog.PrimaryVerticalId` and separately records allowed verticals through `StoreSupportedVerticals`.
-- It permits a Store to attach compatible catalogs from more than one vertical.
-
-These concepts can coexist, but the invariant is not currently explicit.
+- Original Decision 2 says each Store has a PrimaryVertical profile for onboarding defaults, taxonomy suggestions, and capability defaults; it is not a permanent restriction on the categories the merchant may sell.
+- The current Model C Target Domain Model classifies a canonical Catalog with `Catalog.PrimaryVerticalId` and separately records allowed verticals through `StoreSupportedVerticals`.
+- A Store may attach compatible Catalogs from more than one vertical. The current Model C target document does not define where the Store-level onboarding PrimaryVertical is persisted.
 
 **Recommended owner clarification (not yet approved):**
 
-1. A Store has one **default/onboarding PrimaryVertical** used for its initial setup and default experience.
-2. A Catalog has its own **canonical PrimaryVertical**; this classifies the canonical catalog, not the Store's complete selling scope.
-3. `StoreSupportedVerticals` is the explicit allow-list of verticals that the Store is permitted to attach.
-4. The Store's default Catalog must match its default/onboarding PrimaryVertical.
-5. Additional non-default Catalog attachments may use another vertical only when that vertical is explicitly enabled for the Store.
-6. `StoreType` remains Physical/OnlineOnly and is not a vertical.
+1. Retain a one-to-one **`StoreVerticalProfile`** for each Store, with `PrimaryVerticalId`, selection state (for example `Selected` / `NeedsSelection`), and versioned onboarding defaults.
+2. Keep `Catalog.PrimaryVerticalId` as the canonical classification of each Catalog; do not derive the Store's onboarding PrimaryVertical from whichever Catalog happens to be default.
+3. Keep `StoreSupportedVerticals(StoreId, VerticalId)` as the explicit allow-list of verticals that a Store may attach.
+4. Require the Store's default Catalog vertical to match its selected `StoreVerticalProfile.PrimaryVerticalId`.
+5. Permit additional non-default Catalog attachments from other verticals only when the vertical is explicitly enabled for that Store.
+6. Keep `StoreType` (Physical / OnlineOnly) separate from commerce vertical.
 
-Before full ADR acceptance, choose and document whether the Store's PrimaryVertical is persisted as an explicit Store profile/value or derived from its default Catalog. **Recommendation:** retain an explicit onboarding profile if the business needs a stable default independent of future catalog attachments; otherwise derive it from the default Catalog to avoid duplicate state. Do not introduce both sources without a defined consistency invariant.
+**Recommendation:** persist the onboarding choice in `StoreVerticalProfile`, rather than deriving it from the default Catalog. This preserves a stable onboarding/default experience when a Store later attaches or switches Catalogs, while `StoreSupportedVerticals` controls the actual multi-vertical compatibility boundary. A vertical selection change must be an explicit, audited business operation; it must not silently reclassify existing Catalogs, Products, orders, or historical records.
+
+The older `Target-Data-Model-and-ERD.md` already describes a Store-scoped `StoreVerticalProfile`, but that file is historical after ADR-019 and must not be copied as a physical schema specification. The approved logical invariant needs to be restated in the current Model C target model before full ADR-018 acceptance.
 
 ### 4.3 Decision 3 — explicit capabilities/modules
 
@@ -139,9 +139,9 @@ The supporting ERD defines `ProductGroup/ProductGroupMember` as an optional grou
 
 These are three different concepts and must not be collapsed into one generic grouping table.
 
-**Required owner clarification:** decide whether ProductGroup remains in the complete target architecture as a deferred capability or is removed from scope. If retained, its ownership and visibility must be defined under Model C: can the group only contain Products from one Catalog, or may a Store-specific presentation group select Products from one or more Catalogs attached to that Store? The current Model C target does not settle this.
+**Required owner clarification:** decide whether ProductGroup remains in the complete target architecture as a deferred capability or is removed from scope. If retained, define the ownership and membership boundary under Model C: which Store may present each group, and how the group is limited to sellable Products actually attached to that Store.
 
-**Recommendation:** preserve ProductGroup as a distinct, optional presentation concept, but defer its physical schema and API implementation until a concrete storefront use case and ownership rule are approved. Do not add a ProductGroup table during the first Model C migration merely to satisfy the term in Decision 5. If approved later, define explicit Catalog/Store scoping and referential integrity for ProductGroupMember; do not use a polymorphic `OwnerType + OwnerId` relation. Keep ProductCollection as a separate Store merchandising concept.
+**Recommendation:** retain ProductGroup as a distinct, optional storefront presentation concept, but defer its physical schema and API implementation until a concrete use case is approved. When implemented, make the group **Store-scoped** and make its members reference Store-scoped `StoreListings` (rather than directly referencing canonical Catalog Products). This allows each Store to curate its own presentation of related products while canonical Product ownership remains with the Catalog, and permits composite `(StoreId, StoreListingId)` referential integrity. It also prevents a Store from grouping a Product that is not actually listed in that Store. Do not add ProductGroup during the first Model C migration merely to satisfy the concept in Decision 5. Keep ProductCollection as a separate merchandising concept.
 
 The accepted ADR-019 D4 attribute ownership model remains binding: Catalog-level typed definitions/values for canonical Product/Variant facts, and Store-level definitions only for Store-listing merchandising values. Do not restore the old ambiguous nullable mixed-scope definition.
 
