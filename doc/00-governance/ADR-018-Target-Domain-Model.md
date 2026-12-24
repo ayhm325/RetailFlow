@@ -6,7 +6,6 @@
 
 > **Source and consistency note (2026-12-24):** This is the proposed logical Model C target and does not authorize schema changes. Its historical `b8a091b` counts must not be treated as current-main counts. The current source snapshot reviewed at `f129f0b0fd90138ebac63e2f703b26cd486ec61d` has 42 DbSet declarations and 49 model-snapshot `ToTable` mappings; FK/trigger/live-database counts require a fresh, explicit audit before any M1 brief. Two items still require owner clarification before full ADR-018 acceptance: Store PrimaryVertical versus Catalog.PrimaryVertical/StoreSupportedVerticals, and ProductGroup ownership/scope. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
 
-> **Source and consistency note (2026-12-24):** This is the proposed logical Model C target and does not authorize schema changes. Its historical `b8a091b` counts must not be treated as current-main counts. The current source snapshot reviewed at `f129f0b0fd90138ebac63e2f703b26cd486ec61d` has 42 DbSet declarations and 49 model-snapshot `ToTable` mappings; FK/trigger/live-database counts require a fresh, explicit audit before any M1 brief. Two items still require owner clarification before full ADR-018 acceptance: Store PrimaryVertical versus Catalog.PrimaryVertical/StoreSupportedVerticals, and ProductGroup ownership/scope. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
 
 ---
 
