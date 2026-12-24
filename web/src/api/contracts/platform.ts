@@ -169,3 +169,25 @@ export interface PagedPlatformAuditLogsDto {
   page: number;
   pageSize: number;
 }
+
+export interface PlatformHealthComponentDto {
+  name: string;
+  status: 'Healthy' | 'Degraded' | 'Unhealthy' | string;
+  durationMs: number;
+  description?: string | null;
+}
+
+export interface PlatformEmailOutboxSummaryDto {
+  pendingCount: number;
+  failedCount: number;
+  oldestPendingAtUtc?: string | null;
+}
+
+export interface PlatformOperationsHealthDto {
+  status: 'Healthy' | 'Degraded' | 'Unhealthy' | string;
+  checkedAtUtc: string;
+  environmentName: string;
+  apiVersion: string;
+  components: PlatformHealthComponentDto[];
+  emailOutbox: PlatformEmailOutboxSummaryDto;
+}

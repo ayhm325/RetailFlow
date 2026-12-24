@@ -9,6 +9,7 @@ import type {
   PlatformAuditLogQuery,
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
+  PlatformOperationsHealthDto,
   PlatformOverviewDto,
   PlatformStoreDetailsDto,
   PlatformStoreDto,
@@ -65,6 +66,9 @@ export const platformApi = {
 
   getOverview: (signal?: AbortSignal) =>
     apiRequest<PlatformOverviewDto>('/api/platform/overview', { signal }),
+
+  getOperationsHealth: (signal?: AbortSignal) =>
+    apiRequest<PlatformOperationsHealthDto>('/api/platform/operations/health', { signal }),
 
   listStores: (params: PlatformStoreListQuery = {}, signal?: AbortSignal) => {
     const query = new URLSearchParams();
