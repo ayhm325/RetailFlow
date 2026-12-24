@@ -267,7 +267,8 @@ describe('WP-MER-03-02 Shared Merchant Components', () => {
         enPrefs
       );
       expect(screen.getByRole('alert')).toBeInTheDocument();
-      expect(screen.getByText('CONCURRENCY_CONFLICT')).toBeInTheDocument();
+      expect(screen.queryByText('CONCURRENCY_CONFLICT')).not.toBeInTheDocument();
+      expect(screen.queryByText('Version mismatch')).not.toBeInTheDocument();
       expect(onRetryRefresh).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: 'Refresh Now' }));
       expect(onRetryRefresh).toHaveBeenCalledTimes(1);

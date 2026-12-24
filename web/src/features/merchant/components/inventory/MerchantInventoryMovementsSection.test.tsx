@@ -182,7 +182,7 @@ describe('WP-MD-03 MerchantInventoryMovementsSection', () => {
       </AppPreferencesContext.Provider>
     );
 
-    await waitFor(() => expect(screen.getByText('Database timeout')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The service is temporarily unavailable. Please try again shortly.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() =>
       expect(screen.getByText('No inventory movements recorded yet.')).toBeInTheDocument()

@@ -289,6 +289,6 @@ describe('DES-02 Customer Journey (Cart, Checkout, Orders, Details, Cancel)', ()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel Order' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Cancellation' }));
 
-    await waitFor(() => expect(screen.getByText(/412/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/This data was changed elsewhere/)).toBeInTheDocument());
   });
 });

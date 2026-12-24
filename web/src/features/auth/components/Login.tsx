@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '@/api/client';
+import { getUserFacingErrorMessage } from '@/api/error-messages';
 import { AppRole, type AuthenticatedUserDto, type MfaChallengeType } from '@/api/contracts';
 import { storeAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
@@ -27,43 +28,14 @@ function formatAuthError(err: unknown, isAr: boolean): string {
     return err;
   }
 
-  if (err instanceof ApiError) {
-    if (err.status === 401) {
-      if (err.code === 'invalid_two_factor') {
-        return isAr
-          ? 'رمز التحقق الثنائي غير صحيح. يرجى المحاولة مرة أخرى.'
-          : 'The verification code is incorrect. Please try again.';
-      }
-      return isAr
-        ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة. يرجى التحقق والمحاولة مرة أخرى.'
-        : 'Incorrect email or password. Please check your credentials and try again.';
-    }
-
-    if (err.status === 429) {
-      return isAr
-        ? 'تم تجاوز عدد المحاولات المسموح بها. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.'
-        : 'Too many attempts. Please wait a moment and try again.';
-    }
-
-    if (err.status === 503) {
-      return isAr
-        ? 'الخدمة غير متاحة مؤقتاً. يرجى المحاولة بعد قليل.'
-        : 'Service is temporarily unavailable. Please try again shortly.';
-    }
-
-    if (err.errors) {
-      const firstMessages = Object.values(err.errors).flat().filter(Boolean);
-      if (firstMessages.length > 0) {
-        return firstMessages[0];
-      }
-    }
-
-    return err.detail || err.message;
+  // A bare 401 from a sign-in form means rejected credentials, not an expired session.
+  if (err instanceof ApiError && err.status === 401 && !err.code && !err.title) {
+    return isAr
+      ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة. يرجى التحقق والمحاولة مرة أخرى.'
+      : 'Incorrect email or password. Please check your credentials and try again.';
   }
 
-  return isAr
-    ? 'تعذر إتمام العملية حالياً. يرجى المحاولة مرة أخرى.'
-    : 'Unable to complete the request right now. Please try again.';
+  return getUserFacingErrorMessage(err, isAr);
 }
 
 export function Login({

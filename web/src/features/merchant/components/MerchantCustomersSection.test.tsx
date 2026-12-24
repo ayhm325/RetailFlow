@@ -168,7 +168,7 @@ describe('WP-MD-04 MerchantCustomersSection', () => {
       </AppPreferencesContext.Provider>
     );
 
-    await waitFor(() => expect(screen.getByText('Server error')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The service is temporarily unavailable. Please try again shortly.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByText('No registered customers yet.')).toBeInTheDocument());
   });

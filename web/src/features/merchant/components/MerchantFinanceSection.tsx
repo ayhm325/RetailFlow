@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Banknote, CheckCircle2, Lock, PlusCircle, RefreshCw } from 'lucide-react';
 import type { ApiError } from '@/api/client';
+import { getUserFacingErrorMessage } from '@/api/error-messages';
 import {
   CashSessionStatus,
   CodLedgerEntryType,
@@ -137,8 +138,12 @@ export function MerchantFinanceSection({ slug, onOverviewCountsChange }: Merchan
       setClosingSession(null);
       await loadFinance();
     } catch (err) {
-      const apiErr = toApiError(err, 'Failed to close session');
-      setCloseError(apiErr.detail || apiErr.message);
+      setCloseError(
+        getUserFacingErrorMessage(
+          toApiError(err, isAr ? 'تعذر إغلاق الجلسة.' : 'Failed to close session.'),
+          isAr
+        )
+      );
     } finally {
       setActionBusy(false);
     }

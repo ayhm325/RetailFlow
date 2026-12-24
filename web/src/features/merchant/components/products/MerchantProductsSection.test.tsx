@@ -135,7 +135,7 @@ describe('CAT-009 MerchantProductsSection', () => {
 
     // Initial load API failure -> SectionErrorState with Retry
     rejectFirst(new ApiError(503, { title: 'Backend unavailable', detail: 'Backend unavailable' }));
-    expect(await screen.findByText('Backend unavailable')).toBeInTheDocument();
+    expect(await screen.findByText('The service is temporarily unavailable. Please try again shortly.')).toBeInTheDocument();
 
     // Retry -> Populated product list & data correctness
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));

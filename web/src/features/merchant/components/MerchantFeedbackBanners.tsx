@@ -1,7 +1,6 @@
 import { AlertTriangle, CheckCircle2, Lock, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAppPreferences } from '@/lib/app-preferences';
 
@@ -32,25 +31,15 @@ export function ConcurrencyConflictBanner({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-warn-ink">
                 {isAr
-                  ? 'تعارض تزامن — تغيرت البيانات من جلسة أخرى'
-                  : 'Concurrency Conflict — Record Changed Elsewhere'}
+                  ? 'تغيرت البيانات من مكان آخر'
+                  : 'This record was changed elsewhere'}
               </span>
-              {error.code && (
-                <Badge variant="warning">
-                  <bdi dir="ltr">{error.code}</bdi>
-                </Badge>
-              )}
             </div>
             <p className="text-sm text-foreground/90">
               {isAr
                 ? 'تم تعديل هذا السجل أثناء تنفيذ العملية، لذا لم يُعد إرسال التغيير تلقائياً حفاظاً على سلامة البيانات. راجع الحالة المحدثة قبل المحاولة مجدداً.'
                 : 'This record changed before your action completed. Your change was not retried automatically; review the updated state before trying again.'}
             </p>
-            {error.detail && (
-              <p className="text-xs text-muted-foreground">
-                <bdi dir="ltr">{error.detail}</bdi>
-              </p>
-            )}
             {refreshFailed && (
               <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
                 <span>

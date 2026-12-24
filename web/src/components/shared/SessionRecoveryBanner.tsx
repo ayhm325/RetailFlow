@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, LogOut, RefreshCw, ShieldAlert } from 'lucide-react';
 import type { ApiError } from '@/api/client';
+import { getUserFacingErrorMessage } from '@/api/error-messages';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -67,7 +68,7 @@ export function SessionRecoveryBanner({
               <p className="font-semibold text-foreground">
                 {isAr ? 'تعذر تسجيل الخروج' : 'Sign-Out Failed'}
               </p>
-              <p className="text-xs text-muted-foreground">{logoutError.message}</p>
+              <p className="text-xs text-muted-foreground">{getUserFacingErrorMessage(logoutError, isAr)}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
