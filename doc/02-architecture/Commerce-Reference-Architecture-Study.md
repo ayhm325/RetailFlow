@@ -5,6 +5,8 @@
 **Repository baseline:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`  
 **Working branch:** `docs/reference-architecture-target-erd`
 
+> **Post-ADR-019 reference notice (2026-12-24):** The platform comparisons and general commerce patterns in this study remain useful supporting research. However, its O-01 recommendation to retain Store as the commercial tenant and defer MerchantAccount is superseded by accepted ADR-019 D1/D5; its original Store-only tenancy baseline is historical. Do not use the old O-01 recommendation as current architecture authority. See [ADR-019](./adr/ADR-019-ADR-018-Model-C-Amendment.md), the [Model C Target Domain Model](../00-governance/ADR-018-Target-Domain-Model.md), and the [Post-ADR-019 M0-OP4 Review](../00-governance/ADR-018-Post-ADR019-Architecture-Review.md).
+
 ## 1. Purpose and scope
 
 This study translates the approved product direction into an evidence-based architecture for RetailFlow:
