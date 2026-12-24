@@ -6,7 +6,7 @@
 **Current GitHub source baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
 **Active GitHub work branch:** `docs/m0-op4-post-adr019-reconciliation` *(documentation-only M0-OP4 review; Draft PR #133 open)*  
 **Runtime:** Windows PowerShell `5.1.29683.1000` (`Desktop`) / PowerShell 7 (`pwsh`) for live SQL 2022 integration  
-**Overall M0 Readiness:** **HOLD** | **M0-OP4:** **PENDING_OWNER_DECISION** | **M1 Target-Model Migration:** **BLOCKED**
+**Overall M0 Readiness:** **HOLD** | **M0-OP4:** **PENDING_FORMAL_PACKAGE_ACCEPTANCE** | **M1 Target-Model Migration:** **BLOCKED**
 
 > **Current GitHub state — 2026-12-24:** PR #131 is merged at `56317c16bc585d0260285d23aa5dc281063a98ab`; its post-merge CI run `51561306211` completed with all jobs successful. PR #132 is merged at `f129f0b0fd90138ebac63e2f703b26cd486ec61d`. On that latest `main`, RetailFlow CI run `51564065631` was still in progress at checkpoint creation; Security/Supply Chain run `51564065767` passed. This checkpoint's older local SQL/M0.3 details below are historical records and do not imply the current GitHub worktree or production DB was inspected.
 >
@@ -23,7 +23,7 @@
 | **Unit / Behavioral Verification (`UNIT_STATIC`)** | **PASS** | `scripts/ops/Test-InvokeSqlRestoreDrill.ps1` -> **Exit `0` (`Passed=247, Failed=0`)** |
 | **PSScriptAnalyzer** | **NOT_EXECUTED** | Not installed |
 | **M0.4 Physical Database Audit** | **PHASE A + SUPPLEMENTAL `COMPLETED`** | Phase A `20261223T150903Z` (`16/16 PASS`, ZIP `5F0227E4...2061E`, Manifest `a462c868...4cb176`) + Supplemental `20261223T153021Z` (`7/7 PASS`, Manifest `8FDA1ECE...FF8E3`); `IMPERSONATE` self-only (`0` on others), `EXECUTE=1` on 7 diagram helpers via `public`, `IsEncrypted=0` (`dm_database_encryption_keys` `NOT VERIFIED`); see [M0.4-Phase-A-Final-Findings-Report.md](./doc/00-governance/M0.4-Phase-A-Final-Findings-Report.md) |
-| **M0.5 / M0.6** | **M0.5 LOCAL DRILL `PASS`; `M0-OP3: OWNER_APPROVED_LOCAL_ONLY`; `M0-OP4: PENDING_OWNER_DECISION`** | Local restore (`DBCC PASS`, `49/49` migrations, unencrypted Dev DP canary `PASS`); prod DP **`NOT_VERIFIED`**; `PRODUCTION_READINESS` **`BLOCKED`**. `LOCAL_NON_PRODUCTION` `RPO: 24 h max` / `RTO: 4 h max` approved `2026-12-23` (ops schedule/monitoring pending; same-disk `C:` limit). The 2026-12-23 Option E recommendation is historical and superseded where it conflicts with accepted ADR-019 Model C; use [ADR-018-Post-ADR019-Architecture-Review.md](./doc/00-governance/ADR-018-Post-ADR019-Architecture-Review.md). |
+| **M0.5 / M0.6** | **M0.5 LOCAL DRILL `PASS`; `M0-OP3: OWNER_APPROVED_LOCAL_ONLY`; `M0-OP4: PENDING_FORMAL_PACKAGE_ACCEPTANCE`** | Local restore (`DBCC PASS`, `49/49` migrations, unencrypted Dev DP canary `PASS`); prod DP **`NOT_VERIFIED`**; `PRODUCTION_READINESS` **`BLOCKED`**. `LOCAL_NON_PRODUCTION` `RPO: 24 h max` / `RTO: 4 h max` approved `2026-12-23` (ops schedule/monitoring pending; same-disk `C:` limit). The 2026-12-23 Option E recommendation is historical and superseded where it conflicts with accepted ADR-019 Model C; use [ADR-018-Post-ADR019-Architecture-Review.md](./doc/00-governance/ADR-018-Post-ADR019-Architecture-Review.md). |
 
 ## Immediate Next Authorized Task
 
