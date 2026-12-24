@@ -5,7 +5,6 @@
 
 **Scale:** `1` (Poor) to `5` (Excellent).
 
-> **Historical decision-matrix notice (2026-12-24):** This matrix predates the Project Owner's approval of D1–D6 and acceptance of ADR-019. Its Option E score/recommendation is no longer a current recommendation: the Store-owned-catalog / 1:1 bridge portion is superseded by accepted ADR-019 D3 (Model C). The accepted D1/D5 ownership and membership decisions are authoritative in ADR-019. Preserve this matrix as historical option analysis; do not use its scores as a current decision or as evidence that the complete ADR-018 package is accepted. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
 
 ---
 
