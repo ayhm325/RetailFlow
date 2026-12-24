@@ -163,7 +163,7 @@ Those documents contain useful historical implementation observations and commer
 4. ADR-018 Implementation & Migration Roadmap as a proposed sequence, not migration authorization.
 5. Older ERD, Data Model Review, and Commerce Reference Architecture Study as historical/supporting research only where they do not conflict with ADR-019 or the reconciled target model.
 
-**Required action:** amend Decision 13's references during final ADR preparation so it points to the current Model C target and roadmap, and clearly labels the older Store-as-tenant artifacts as historical. Preserve their historical findings rather than rewriting them as if Model C had always been the decision.
+**Draft reconciliation recorded:** original ADR-018 Decision 13 now points to the reconciled Model C Target Domain Model, the Implementation & Migration Roadmap, and accepted ADR-019 for its amended clauses. The older ERD, Data Model Review, and Reference Architecture Study remain linked as historical/supporting research only where non-conflicting. Decision 13 itself remains Proposed pending full-package owner acceptance; the reference update does not authorize implementation.
 
 ## 6. Security, integrity, and operability assessment
 
