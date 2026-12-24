@@ -30,5 +30,18 @@
 - **`M0-OP1` (M0.5):** Local technical restore drill **`PASS`** (`e148053`, `41ad896`, `851d5ae`); `PRODUCTION_READINESS` remains **`BLOCKED`** (see [M0.5-Remaining-Production-Gaps.md](./M0.5-Remaining-Production-Gaps.md)).
 - **`M0-OP2` (M0.4):** Phase A + Supplemental Security Review **`COMPLETED`** (`ddce80f`, `e96e087`).
 - **`M0-OP3` (M0.6 — RPO/RTO):** **`OPEN — NOT DEFINED`**. Draft tiered recommendations prepared in [M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md](./M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md); owner-approved fields intentionally blank. **Still blocking M1.**
-- **`M0-OP4` (M0.6 — `ADR-018`):** **`OPEN — PENDING_OWNER_DECISION`**. Independent architecture research completed `2026-12-23` (code baseline `5be445d`: duplicate-email `AspNetUsers`, single `store_id` claim, `CK_MerchantInvitations_Role = 2`, `0` `HasQueryFilter` usages); recommends **`Option E` (Phased Hybrid: `MerchantAccount → Store` + Store-owned catalog initially)**. See [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md). `ADR-018` remains `Proposed`. **Still blocking M1.**
+- **`M0-OP4` (M0.6 — `ADR-018`):** **`OPEN — PENDING_FORMAL_PACKAGE_ACCEPTANCE`**. The 2026-12-23 Option E recommendation is historical and superseded where it conflicts with accepted ADR-019 D1–D6, especially Model C. All surviving original ADR-018 decision clauses 1–5 and 13 now have owner approval within their recorded scopes; the complete document package remains `Proposed` pending final consistency review and separate formal package acceptance. **Still blocking M1.**
 - **Unsigned Decision Record:** [M0.6-Owner-Governance-Decision-Record.md](./M0.6-Owner-Governance-Decision-Record.md) & [M0.6-Governance-Decision-Matrix.csv](./M0.6-Governance-Decision-Matrix.csv).
+
+
+## Dated Status Addendum (2026-12-24 — Post-ADR-019)
+
+The Project Owner accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) as a partial amendment of ADR-018 Decisions 6–12. The earlier Option E recommendation in the 2026-12-23 preparation note is historical and is no longer the current target where it assumes Store-owned canonical Catalog/Product data; accepted ADR-019 D3 establishes Model C. D1–D6 are accepted. Original ADR-018 Decisions 2 and 5 received scoped owner-approved clarifications on 2026-12-24, and original Decisions 1, 3, 4, and 13 were explicitly owner-approved on 2026-12-24. Formal full-package acceptance and the final cross-document review remain outstanding.
+
+- `M0-OP4`: remains **OPEN — PENDING_FORMAL_PACKAGE_ACCEPTANCE** until final consistency review and separate formal acceptance of the complete ADR-018 document package. See [Post-ADR-019 Architecture Review](./ADR-018-Post-ADR019-Architecture-Review.md).
+- `ADR-018`: remains **PROPOSED** as a complete package.
+- `ADR-018-F-01`: **CLOSED** (ADR-record authority contradiction only).
+- `M0`: **HOLD**; `M1`: **BLOCKED**; `PRODUCTION_READINESS`: **BLOCKED**.
+- The separate risk-register `F-01` (Unsafe destination DB cleanup) remains Critical and is not changed by ADR-019 or this documentation update.
+
+This addendum does not accept the full ADR-018 package, authorize M0 GO, authorize M1 planning/implementation, or change any operational risk status.

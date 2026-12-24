@@ -9,6 +9,9 @@
 - [Target Data Model and ERD](./Target-Data-Model-and-ERD.md)
 - [ADR-018](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md)
 
+> **Historical review notice (2026-12-24):** This review's Store-as-commercial-tenant and deferred MerchantAccount recommendations are pre-ADR-019 conclusions. They are superseded by accepted ADR-019 D1–D6 where conflicting. The code observations and non-conflicting catalog/integrity findings remain historical evidence and must be revalidated before reuse. This file is not the current Model C target or an M1 migration authority. See [ADR-018-Target-Domain-Model.md](../00-governance/ADR-018-Target-Domain-Model.md) and [Post-ADR-019 M0-OP4 Review](../00-governance/ADR-018-Post-ADR019-Architecture-Review.md).
+
+
 ## 1. Executive review verdict
 
 The proposed direction is sound, but the first ERD draft needs several precision changes before it can become a physical SQL Server schema.

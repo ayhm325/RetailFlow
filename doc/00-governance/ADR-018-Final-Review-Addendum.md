@@ -1,6 +1,6 @@
 # ADR-018 — Final Architecture Closure & Review Addendum
 
-**Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); FULL ADR ACCEPTANCE PENDING`**  
+**Status:** **`PROPOSED — ADR-019 D1–D6 ACCEPTED; ORIGINAL ADR-018 DECISIONS 1–5 AND 13 OWNER-APPROVED WITH RECORDED SCOPES; FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`**  
 **Date:** `2026-12-23`  
 **Governance Repo:** `ops/m0-3-live-sql-m0-4-readiness` @ `e0560b89889e8afe210e5d8f1dd7a8a97ce72de4` *(`main` @ `5be445d`)*  
 **Application Repo — Verified Baselines (Read-Only):**
@@ -9,6 +9,9 @@
 - **Actual current working-tree state:** **DIRTY** *(active user-owned work in progress adding `PlatformAuditLogs`: 7 modified files + 8 untracked files including `20261223195940_AddPlatformAuditLogs.cs` — completely untouched by this review; prior claim of a "clean working tree" at `b81bc4b` is corrected here)*
 
 > **Authoritative references:** Structure & PK/AK/FK inventories live in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md). Migration sequencing lives in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md). Original [ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) is **not overwritten** and remains `Proposed` as a complete package; its Decisions `6–12` are partially superseded by [accepted ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) (`2026-12-24`), which closes `ADR-018-F-01` only.
+
+> **Current-source reconciliation notice (2026-12-24):** The 48-table / 41-DbSet / 49-migration figures and the application HEAD/working-tree notes in this addendum describe its historical evidence baseline; they are not current-main counts. The reviewed current `main` snapshot is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`, with 42 DbSet declarations and 49 model-snapshot `ToTable` mappings, including the later `PlatformAuditLogs` table. The exact current migration inventory, FK inventory, live database state, and production migration state require separate repeatable verification. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
+
 
 ---
 
@@ -76,5 +79,5 @@
 ---
 
 ## 5. Governance Status & M1 Entry Conditions (Formal Gates Unchanged)
-- `M0 = HOLD` | `M0-OP4 = PENDING_OWNER_DECISION` *(`D1–D6` **`APPROVED`** `2026-12-23`; gate remains open until final document review & full ADR acceptance)* | `ADR-018 = PROPOSED` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
+- `M0 = HOLD` | `M0-OP4 = PENDING_FORMAL_PACKAGE_ACCEPTANCE` *(ADR-019 D1–D6 accepted; all surviving original ADR-018 decision clauses 1–5 and 13 owner-approved within scope; final consistency review and formal package acceptance remain open)* | `ADR-018 = PROPOSED` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
 - **M1 cannot start until:** (1) explicit Owner acceptance of the full `ADR-018` package, (2) `M0` formally approved `GO`, (3) `M0-OP4` gate formally closed, (4) required owner authorizations obtained, (5) implementation-specific brief approved, and (6) recovery/rollback evidence available.

@@ -4,6 +4,8 @@
 **Application Baseline Inspected (Read-Only):** `5be445d121457e77a231264aa576152d0a6b42df`  
 **Prior M0.4 Schema Context:** `50` user tables (`37` with `StoreId`, `13` global/reference/framework), `76` FKs (`44` composite FKs), `49` migrations (`MATCH`).
 
+> **Historical security assessment notice (2026-12-24):** This assessment's source findings are explicitly tied to application baseline `5be445d` and must not be presented as a current-main audit. Its Store-centric identity/tenant assumptions are superseded where they conflict with accepted ADR-019 D1/D2/D5 and the Model C target. The security controls and test categories remain useful proposed defense-in-depth requirements, subject to current-source revalidation. The current baseline findings and unresolved design boundaries are in [ADR-018-Post-ADR019-Architecture-Review.md](./ADR-018-Post-ADR019-Architecture-Review.md). No code, SQL, RLS, or production security control is implemented or approved by this historical assessment.
+
 ---
 
 ## 1. Current RetailFlow Security Audit Findings (Source-Verified)
