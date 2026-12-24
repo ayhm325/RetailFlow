@@ -1,8 +1,10 @@
 # ADR-018 — Owner Decision Proposal (`M0-OP4`)
 
 **Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); FULL ADR ACCEPTANCE PENDING`** *(original `ADR-018` remains `Proposed`; `M0-OP4` remains `PENDING_OWNER_DECISION` pending final document review)*  
-**Updated:** `2026-12-23` *(authoritative owner decision register for `D1–D6`; structure in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md); sequencing in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md); evidence in [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md))*  
+**Updated:** `2026-12-24` *(authoritative owner decision register for `D1–D6`; structure in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md); sequencing in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md); evidence in [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md))*  
 **Approval Source:** `OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION` (`2026-12-23`)
+
+> **Governance update (2026-12-24):** The Project Owner formally accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) as a partial amendment of original ADR-018 Decisions 6–12. The D1–D6 register below records those accepted amendment decisions; it does **not** mean the original ADR-018 complete 13-point package is accepted. Original ADR-018 Decisions 1–5 and 13 still require final reconciliation and explicit full-package acceptance. Current engineering assessment and owner clarifications are recorded in [ADR-018-Post-ADR019-Architecture-Review.md](./ADR-018-Post-ADR019-Architecture-Review.md). M0-OP4 remains pending; M0=HOLD; M1=BLOCKED.
 
 ---
 
