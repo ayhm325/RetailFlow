@@ -369,4 +369,65 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             Assert.DoesNotContain("Exception", comp.Description ?? string.Empty, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [Fact]
+    public async Task PlatformRbac_ValidatesRoles_ProtectsLastSuperAdmin_AndRecordsAudit()
+    {
+        Guid adminId;
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            await auth.EnsurePlatformAdminAsync(
+                $"rbac-admin-{Guid.NewGuid():N}@test.local",
+                "RBAC Super Admin",
+                "ValidStrong!Password99",
+                CancellationToken.None);
+
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var adminRole = await db.Roles.AsNoTracking()
+                .SingleAsync(r => r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant());
+            adminId = await db.UserRoles.AsNoTracking()
+                .Where(ur => ur.RoleId == adminRole.Id)
+                .Select(ur => ur.UserId)
+                .FirstAsync();
+        }
+
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var access = s.ServiceProvider.GetRequiredService<IPlatformAccessService>();
+            var actor = new PlatformAuditActor(adminId, "rbac@test.local", "trace-rbac", "127.0.0.1");
+
+            var admins = await access.ListAdminsAsync(CancellationToken.None);
+            Assert.Contains(admins, a => a.Id == adminId);
+
+            // Invalid role rejected
+            var invalid = await access.UpdateAdminRolesAsync(adminId, ["FakeRole"], actor, CancellationToken.None);
+            Assert.Equal(PlatformRoleUpdateStatus.InvalidRole, invalid);
+
+            // Cannot remove PlatformSuperAdmin from last active super admin
+            var lastBlocked = await access.UpdateAdminRolesAsync(
+                adminId,
+                [IdentityRoleNames.PlatformSupport],
+                actor,
+                CancellationToken.None);
+            Assert.Equal(PlatformRoleUpdateStatus.LastSuperAdminBlocked, lastBlocked);
+
+            // Granting PlatformSuperAdmin + PlatformSecurity succeeds and writes audit
+            var ok = await access.UpdateAdminRolesAsync(
+                adminId,
+                [IdentityRoleNames.PlatformSuperAdmin, IdentityRoleNames.PlatformSecurity],
+                actor,
+                CancellationToken.None);
+            Assert.Equal(PlatformRoleUpdateStatus.Succeeded, ok);
+        }
+
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var db = s.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            Assert.True(await db.PlatformAuditLogs.AnyAsync(
+                l => l.Action == "PlatformAdminRolesUpdated"
+                     && l.TargetType == PlatformAuditLog.TargetTypePlatformUser
+                     && l.TargetId == adminId.ToString()));
+        }
+    }
 }
