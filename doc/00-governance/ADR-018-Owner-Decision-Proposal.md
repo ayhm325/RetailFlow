@@ -61,7 +61,7 @@ The independent evidence and rationale remain in [ADR-018-Post-ADR019-Architectu
 ### Governance Status (Formal Gates Unchanged)
 - `M0 = HOLD`
 - `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` (`LOCAL_NON_PRODUCTION` `RPO: 24 h max`, `RTO: 4 h max`, `2026-12-23`)
-- `M0-OP4 = PENDING_OWNER_DECISION` *(D1–D6 approved `2026-12-23`; original ADR-018 Decisions 2 and 5 clarifications approved `2026-12-24`; gate remains open until remaining package reconciliation, independent final review, and full ADR acceptance)*
+- `M0-OP4 = PENDING_FORMAL_PACKAGE_ACCEPTANCE` *(ADR-019 D1–D6 accepted; all surviving original ADR-018 decision clauses 1–5 and 13 owner-approved within their recorded scope; gate remains open until final cross-document consistency review and separate formal full-package acceptance)*
 - `ADR-018 = PROPOSED`
 - `M1 = BLOCKED`
 - `PRODUCTION_READINESS = BLOCKED`
