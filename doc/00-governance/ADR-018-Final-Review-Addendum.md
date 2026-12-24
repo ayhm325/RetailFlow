@@ -1,6 +1,6 @@
 # ADR-018 — Final Architecture Closure & Review Addendum
 
-**Status:** **`PROPOSED — D1–D6 OWNER-APPROVED (2026-12-23); FULL ADR ACCEPTANCE PENDING`**  
+**Status:** **`PROPOSED — ADR-019 D1–D6 ACCEPTED; ORIGINAL ADR-018 DECISIONS 1–5 AND 13 OWNER-APPROVED WITH RECORDED SCOPES; FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`**  
 **Date:** `2026-12-23`  
 **Governance Repo:** `ops/m0-3-live-sql-m0-4-readiness` @ `e0560b89889e8afe210e5d8f1dd7a8a97ce72de4` *(`main` @ `5be445d`)*  
 **Application Repo — Verified Baselines (Read-Only):**
@@ -79,5 +79,5 @@
 ---
 
 ## 5. Governance Status & M1 Entry Conditions (Formal Gates Unchanged)
-- `M0 = HOLD` | `M0-OP4 = PENDING_OWNER_DECISION` *(`D1–D6` **`APPROVED`** `2026-12-23`; gate remains open until final document review & full ADR acceptance)* | `ADR-018 = PROPOSED` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
+- `M0 = HOLD` | `M0-OP4 = PENDING_FORMAL_PACKAGE_ACCEPTANCE` *(ADR-019 D1–D6 accepted; all surviving original ADR-018 decision clauses 1–5 and 13 owner-approved within scope; final consistency review and formal package acceptance remain open)* | `ADR-018 = PROPOSED` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
 - **M1 cannot start until:** (1) explicit Owner acceptance of the full `ADR-018` package, (2) `M0` formally approved `GO`, (3) `M0-OP4` gate formally closed, (4) required owner authorizations obtained, (5) implementation-specific brief approved, and (6) recovery/rollback evidence available.
