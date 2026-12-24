@@ -14,11 +14,21 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatNumber } from '@/lib/format';
 
+export type PlatformOverviewMetricAction =
+  | 'all'
+  | 'active'
+  | 'pending'
+  | 'suspended'
+  | 'rejected'
+  | 'noOwner';
+
 export interface PlatformAdminOverviewMetricsProps {
   overview: PlatformOverviewDto | null;
   loading: boolean;
   isAr: boolean;
   locale: string;
+  activeFilterKey?: PlatformOverviewMetricAction | null;
+  onMetricClick?: (action: PlatformOverviewMetricAction) => void;
 }
 
 interface MetricDefinition {
@@ -27,14 +37,17 @@ interface MetricDefinition {
   icon: ComponentType<{ className?: string }>;
   iconTone: string;
   valueClassName?: string;
+  action?: PlatformOverviewMetricAction;
 }
 
-/** Pure presentation for the platform-wide KPI summary. */
+/** Interactive presentation for the platform-wide KPI summary with deep-link filtering. */
 export function PlatformAdminOverviewMetrics({
   overview,
   loading,
   isAr,
   locale,
+  activeFilterKey,
+  onMetricClick,
 }: PlatformAdminOverviewMetricsProps) {
   if (loading && !overview) {
     return (
@@ -56,6 +69,7 @@ export function PlatformAdminOverviewMetrics({
       label: isAr ? 'إجمالي المتاجر' : 'Total Stores',
       icon: Store,
       iconTone: 'bg-primary/10 text-primary',
+      action: 'all',
     },
     {
       key: 'activeStores',
@@ -63,6 +77,7 @@ export function PlatformAdminOverviewMetrics({
       icon: CheckCircle2,
       iconTone: 'bg-[var(--ok-bg)] text-[var(--ok-ink)]',
       valueClassName: 'text-[var(--ok-ink)]',
+      action: 'active',
     },
     {
       key: 'pendingApprovalStores',
@@ -70,6 +85,7 @@ export function PlatformAdminOverviewMetrics({
       icon: Clock,
       iconTone: 'bg-[var(--warn-bg)] text-[var(--warn-ink)]',
       valueClassName: 'text-[var(--warn-ink)]',
+      action: 'pending',
     },
     {
       key: 'pendingInvitations',
@@ -82,12 +98,14 @@ export function PlatformAdminOverviewMetrics({
       label: isAr ? 'متاجر معلّقة' : 'Suspended Stores',
       icon: PauseCircle,
       iconTone: 'bg-well text-muted-foreground',
+      action: 'suspended',
     },
     {
       key: 'rejectedStores',
       label: isAr ? 'متاجر مرفوضة' : 'Rejected Stores',
       icon: XCircle,
       iconTone: 'bg-destructive/10 text-destructive',
+      action: 'rejected',
     },
     {
       key: 'totalProducts',
@@ -100,6 +118,7 @@ export function PlatformAdminOverviewMetrics({
       label: isAr ? 'متاجر بلا تاجر نشط' : 'Without Active Merchant',
       icon: UserX,
       iconTone: 'bg-[var(--warn-bg)] text-[var(--warn-ink)]',
+      action: 'noOwner',
     },
   ];
 
@@ -108,22 +127,55 @@ export function PlatformAdminOverviewMetrics({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {metrics.map(metric => {
           const Icon = metric.icon;
+          const isInteractive = Boolean(metric.action && onMetricClick);
+          const isActive = Boolean(metric.action && activeFilterKey === metric.action);
+          const inner = (
+            <CardContent className="flex items-center justify-between gap-3 p-4">
+              <div className="flex min-w-0 flex-col gap-0.5 text-start">
+                <p className="truncate text-xs font-medium text-muted-foreground">{metric.label}</p>
+                <p
+                  className={`text-[1.75rem] leading-tight font-bold tracking-tight tabular-nums ${
+                    metric.valueClassName ?? 'text-foreground'
+                  }`}
+                >
+                  {formatNumber(overview[metric.key] as number, locale)}
+                </p>
+              </div>
+              <span
+                className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${metric.iconTone}`}
+                aria-hidden="true"
+              >
+                <Icon className="size-5" />
+              </span>
+            </CardContent>
+          );
+
+          if (isInteractive && metric.action) {
+            return (
+              <button
+                key={metric.key}
+                type="button"
+                onClick={() => onMetricClick!(metric.action!)}
+                aria-pressed={isActive}
+                aria-label={`${metric.label}: ${formatNumber(overview[metric.key] as number, locale)}`}
+                className={`rounded-[var(--radius-card)] text-start outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                  isActive ? 'ring-2 ring-primary' : ''
+                }`}
+              >
+                <Card
+                  className={`rf-admin-metric h-full rounded-[var(--radius-card)] transition-colors hover:border-primary/50 ${
+                    isActive ? 'border-primary/60' : ''
+                  }`}
+                >
+                  {inner}
+                </Card>
+              </button>
+            );
+          }
+
           return (
             <Card key={metric.key} className="rf-admin-metric rounded-[var(--radius-card)]">
-              <CardContent className="flex items-center justify-between gap-3 p-4">
-                <div className="min-w-0 space-y-0.5">
-                  <p className="truncate text-xs font-medium text-muted-foreground">{metric.label}</p>
-                  <p className={`text-[1.75rem] leading-tight font-bold tracking-tight tabular-nums ${metric.valueClassName ?? 'text-foreground'}`}>
-                    {formatNumber(overview[metric.key] as number, locale)}
-                  </p>
-                </div>
-                <span
-                  className={`inline-flex size-11 shrink-0 items-center justify-center rounded-2xl ${metric.iconTone}`}
-                  aria-hidden="true"
-                >
-                  <Icon className="size-5" />
-                </span>
-              </CardContent>
+              {inner}
             </Card>
           );
         })}

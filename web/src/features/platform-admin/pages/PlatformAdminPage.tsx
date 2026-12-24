@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2, RefreshCw, Search, Store as StoreIcon } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
@@ -23,7 +23,10 @@ import { PlatformAdminAuthCard } from '../components/PlatformAdminAuthCard';
 import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmDialogs';
 import { PlatformAdminCreateStoreCard } from '../components/PlatformAdminCreateStoreCard';
 import { PlatformAdminMfaEnrollment } from '../components/PlatformAdminMfaEnrollment';
-import { PlatformAdminOverviewMetrics } from '../components/PlatformAdminOverviewMetrics';
+import {
+  PlatformAdminOverviewMetrics,
+  type PlatformOverviewMetricAction,
+} from '../components/PlatformAdminOverviewMetrics';
 import { PlatformAdminStoreDetailsCard } from '../components/PlatformAdminStoreDetailsCard';
 import { PlatformAdminStoreDirectoryCard } from '../components/PlatformAdminStoreDirectoryCard';
 import { PlatformAdminStoreInvitationsCard } from '../components/PlatformAdminStoreInvitationsCard';
@@ -50,8 +53,12 @@ export function PlatformAdminPage() {
   const [storesPage, setStoresPage] = useState<PagedPlatformStoresDto | null>(null);
   const [storesLoading, setStoresLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [noOwnerFilterOnly, setNoOwnerFilterOnly] = useState(false);
+  const [activeTenantTab, setActiveTenantTab] = useState<'overview' | 'owners' | 'lifecycle' | 'audit'>('overview');
+  const directorySectionRef = useRef<HTMLDivElement | null>(null);
   const [sortBy, setSortBy] = useState<NonNullable<PlatformStoreListQuery['sort']>>('created_desc');
   const [page, setPage] = useState(1);
 
@@ -175,6 +182,13 @@ export function PlatformAdminPage() {
   }, [admin]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
     if (!admin || admin.mfaRequiredForPlatformAccess) return;
     const controller = new AbortController();
     platformApi
@@ -182,7 +196,7 @@ export function PlatformAdminPage() {
         {
           page,
           pageSize: 10,
-          search: searchTerm.trim() || undefined,
+          search: debouncedSearchTerm.trim() || undefined,
           status: statusFilter === 'all' ? null : Number(statusFilter),
           storeType: typeFilter === 'all' ? null : (Number(typeFilter) as StoreType),
           sort: sortBy,
@@ -199,7 +213,7 @@ export function PlatformAdminPage() {
         if (!controller.signal.aborted) setError(err as ApiError);
       });
     return () => controller.abort();
-  }, [admin, page, searchTerm, statusFilter, typeFilter, sortBy]);
+  }, [admin, page, debouncedSearchTerm, statusFilter, typeFilter, sortBy]);
 
   useEffect(() => {
     if (!admin || admin.mfaRequiredForPlatformAccess || !selectedStoreId) return;
@@ -546,6 +560,63 @@ export function PlatformAdminPage() {
   const { canApprove, canSuspend, canReject, canInviteMerchant } =
     getPlatformStoreLifecycleCapabilities(storeDetails?.status);
 
+  const handleMetricClick = (action: PlatformOverviewMetricAction) => {
+    setPage(1);
+    if (action === 'all') {
+      setSearchTerm('');
+      setDebouncedSearchTerm('');
+      setStatusFilter('all');
+      setTypeFilter('all');
+      setNoOwnerFilterOnly(false);
+    } else if (action === 'active') {
+      setStatusFilter('2');
+      setNoOwnerFilterOnly(false);
+    } else if (action === 'pending') {
+      setStatusFilter('1');
+      setNoOwnerFilterOnly(false);
+    } else if (action === 'suspended') {
+      setStatusFilter('3');
+      setNoOwnerFilterOnly(false);
+    } else if (action === 'rejected') {
+      setStatusFilter('4');
+      setNoOwnerFilterOnly(false);
+    } else if (action === 'noOwner') {
+      setStatusFilter('all');
+      setNoOwnerFilterOnly(true);
+    }
+    if (typeof directorySectionRef.current?.scrollIntoView === 'function') {
+      directorySectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const activeMetricKey: PlatformOverviewMetricAction | null = noOwnerFilterOnly
+    ? 'noOwner'
+    : statusFilter === '1'
+      ? 'pending'
+      : statusFilter === '2'
+        ? 'active'
+        : statusFilter === '3'
+          ? 'suspended'
+          : statusFilter === '4'
+            ? 'rejected'
+            : statusFilter === 'all' && !searchTerm.trim() && typeFilter === 'all'
+              ? 'all'
+              : null;
+
+  const displayedStoresPage = storesPage && noOwnerFilterOnly
+    ? {
+        ...storesPage,
+        items: storesPage.items.filter(s => s.activeMerchantCount === 0),
+      }
+    : storesPage;
+
+  const selectedStoreOutsideFilter = Boolean(
+    selectedStoreId &&
+      displayedStoresPage &&
+      !displayedStoresPage.items.some(s => s.id === selectedStoreId) &&
+      (debouncedSearchTerm.trim() || statusFilter !== 'all' || typeFilter !== 'all' || noOwnerFilterOnly),
+  );
+
   const commandItems: CommandPaletteItem[] = [
     {
       id: 'section-overview',
@@ -650,76 +721,209 @@ export function PlatformAdminPage() {
         loading={overviewLoading}
         isAr={isAr}
         locale={locale}
+        activeFilterKey={activeMetricKey}
+        onMetricClick={handleMetricClick}
       />
 
-      <PlatformAdminStoreDirectoryCard
-        isAr={isAr}
-        locale={locale}
-        searchTerm={searchTerm}
-        statusFilter={statusFilter}
-        typeFilter={typeFilter}
-        sortBy={sortBy}
-        page={page}
-        totalPages={totalPages}
-        storesPage={storesPage}
-        storesLoading={storesLoading}
-        selectedStoreId={selectedStoreId}
-        onSearchTermChange={value => {
-          setSearchTerm(value);
-          setPage(1);
-        }}
-        onStatusFilterChange={value => {
-          setStatusFilter(value);
-          setPage(1);
-        }}
-        onTypeFilterChange={value => {
-          setTypeFilter(value);
-          setPage(1);
-        }}
-        onSortByChange={value => {
-          setSortBy(value);
-          setPage(1);
-        }}
-        onPageChange={setPage}
-        onSelectStore={setSelectedStoreId}
-      />
+      <div ref={directorySectionRef} className="scroll-mt-4 flex flex-col gap-2">
+        {noOwnerFilterOnly && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--warn-ink)]/35 bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--warn-ink)]">
+            <span>
+              {isAr
+                ? 'عرض المتاجر التي لا تملك تاجراً نشطاً ضمن الصفحة الحالية.'
+                : 'Showing stores without an active Merchant Owner on the current page.'}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setNoOwnerFilterOnly(false)}
+            >
+              {isAr ? 'إلغاء الفلتر' : 'Clear Filter'}
+            </Button>
+          </div>
+        )}
+        <PlatformAdminStoreDirectoryCard
+          isAr={isAr}
+          locale={locale}
+          searchTerm={searchTerm}
+          statusFilter={statusFilter}
+          typeFilter={typeFilter}
+          sortBy={sortBy}
+          page={page}
+          totalPages={totalPages}
+          storesPage={displayedStoresPage}
+          storesLoading={storesLoading}
+          selectedStoreId={selectedStoreId}
+          onSearchTermChange={value => {
+            setSearchTerm(value);
+            setPage(1);
+          }}
+          onStatusFilterChange={value => {
+            setStatusFilter(value);
+            setNoOwnerFilterOnly(false);
+            setPage(1);
+          }}
+          onTypeFilterChange={value => {
+            setTypeFilter(value);
+            setPage(1);
+          }}
+          onSortByChange={value => {
+            setSortBy(value);
+            setPage(1);
+          }}
+          onPageChange={setPage}
+          onSelectStore={id => {
+            setSelectedStoreId(id);
+            setActiveTenantTab('overview');
+          }}
+        />
+      </div>
 
       {selectedStoreId && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <PlatformAdminStoreDetailsCard
-            isAr={isAr}
-            locale={locale}
-            detailsLoading={detailsLoading}
-            storeDetails={storeDetails}
-            copiedId={copiedId}
-            canApprove={canApprove}
-            canSuspend={canSuspend}
-            canReject={canReject}
-            lifecycleBusy={lifecycleBusy}
-            editStoreType={editStoreType}
-            updatingStoreType={updatingStoreType}
-            onCopyStoreId={id => void handleCopyStoreId(id)}
-            onLifecycleAction={setLifecycleConfirm}
-            onEditStoreTypeChange={setEditStoreType}
-            onSaveStoreType={() => void handleSaveStoreType()}
-          />
+        <section aria-label={isAr ? 'مساحة عمل المتجر المحدد' : 'Selected store workspace'} className="flex flex-col gap-4">
+          {selectedStoreOutsideFilter && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+            >
+              <span>
+                {isAr
+                  ? 'المتجر المحدد حالياً خارج نتائج الفلتر الحالي.'
+                  : 'The currently selected store is outside the active filter results.'}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setSelectedStoreId(displayedStoresPage?.items[0]?.id ?? null)}
+              >
+                {isAr ? 'مسح التحديد' : 'Reset Selection'}
+              </Button>
+            </div>
+          )}
 
-          <PlatformAdminStoreInvitationsCard
-            isAr={isAr}
-            locale={locale}
-            storeDetails={storeDetails}
-            canInviteMerchant={canInviteMerchant}
-            inviteEmail={inviteEmail}
-            inviting={inviting}
-            invitationActionId={invitationActionId}
-            onInviteEmailChange={setInviteEmail}
-            onInviteMerchant={handleInviteMerchant}
-            onResendInvitation={inv => void handleResendInvitation(inv)}
-            onRevokeInvitation={setRevokeConfirm}
-            onDeactivateMerchant={setDeactivateConfirm}
-            onReactivateMerchant={setReactivateConfirm}
-          />
-        </div>
+          <div
+            role="tablist"
+            aria-label={isAr ? 'تبويبات تفاصيل المتجر' : 'Store 360 tabs'}
+            className="flex flex-wrap items-center gap-1.5 border-b border-border pb-2"
+          >
+            {(
+              [
+                { id: 'overview', label: isAr ? 'نظرة عامة' : 'Overview' },
+                { id: 'owners', label: isAr ? 'الملاك والدعوات' : 'Owners & Invitations' },
+                { id: 'lifecycle', label: isAr ? 'دورة الحياة' : 'Lifecycle' },
+                { id: 'audit', label: isAr ? 'سجل النشاط' : 'Audit Activity' },
+              ] as const
+            ).map(tab => {
+              const active = activeTenantTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTenantTab(tab.id)}
+                  className={`rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] ${
+                    active
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div role="tabpanel">
+            {activeTenantTab === 'overview' && (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <PlatformAdminStoreDetailsCard
+                  isAr={isAr}
+                  locale={locale}
+                  detailsLoading={detailsLoading}
+                  storeDetails={storeDetails}
+                  copiedId={copiedId}
+                  canApprove={canApprove}
+                  canSuspend={canSuspend}
+                  canReject={canReject}
+                  lifecycleBusy={lifecycleBusy}
+                  editStoreType={editStoreType}
+                  updatingStoreType={updatingStoreType}
+                  onCopyStoreId={id => void handleCopyStoreId(id)}
+                  onLifecycleAction={setLifecycleConfirm}
+                  onEditStoreTypeChange={setEditStoreType}
+                  onSaveStoreType={() => void handleSaveStoreType()}
+                />
+
+                <PlatformAdminStoreInvitationsCard
+                  isAr={isAr}
+                  locale={locale}
+                  storeDetails={storeDetails}
+                  canInviteMerchant={canInviteMerchant}
+                  inviteEmail={inviteEmail}
+                  inviting={inviting}
+                  invitationActionId={invitationActionId}
+                  onInviteEmailChange={setInviteEmail}
+                  onInviteMerchant={handleInviteMerchant}
+                  onResendInvitation={inv => void handleResendInvitation(inv)}
+                  onRevokeInvitation={setRevokeConfirm}
+                  onDeactivateMerchant={setDeactivateConfirm}
+                  onReactivateMerchant={setReactivateConfirm}
+                />
+              </div>
+            )}
+
+            {activeTenantTab === 'owners' && (
+              <PlatformAdminStoreInvitationsCard
+                isAr={isAr}
+                locale={locale}
+                storeDetails={storeDetails}
+                canInviteMerchant={canInviteMerchant}
+                inviteEmail={inviteEmail}
+                inviting={inviting}
+                invitationActionId={invitationActionId}
+                onInviteEmailChange={setInviteEmail}
+                onInviteMerchant={handleInviteMerchant}
+                onResendInvitation={inv => void handleResendInvitation(inv)}
+                onRevokeInvitation={setRevokeConfirm}
+                onDeactivateMerchant={setDeactivateConfirm}
+                onReactivateMerchant={setReactivateConfirm}
+              />
+            )}
+
+            {activeTenantTab === 'lifecycle' && (
+              <PlatformAdminStoreDetailsCard
+                isAr={isAr}
+                locale={locale}
+                detailsLoading={detailsLoading}
+                storeDetails={storeDetails}
+                copiedId={copiedId}
+                canApprove={canApprove}
+                canSuspend={canSuspend}
+                canReject={canReject}
+                lifecycleBusy={lifecycleBusy}
+                editStoreType={editStoreType}
+                updatingStoreType={updatingStoreType}
+                onCopyStoreId={id => void handleCopyStoreId(id)}
+                onLifecycleAction={setLifecycleConfirm}
+                onEditStoreTypeChange={setEditStoreType}
+                onSaveStoreType={() => void handleSaveStoreType()}
+              />
+            )}
+
+            {activeTenantTab === 'audit' && (
+              <PlatformAdminAuditLogCard
+                isAr={isAr}
+                locale={locale}
+                stores={storesPage?.items ?? []}
+                refreshKey={auditRefreshKey}
+                defaultStoreId={selectedStoreId}
+              />
+            )}
+          </div>
+        </section>
       )}
 
       <PlatformAdminCreateStoreCard
