@@ -16,6 +16,9 @@ internal sealed class PlatformAuditLogConfiguration : IEntityTypeConfiguration<P
         builder.Property(x => x.TargetStoreId);
         builder.Property(x => x.TargetStoreSlug).HasMaxLength(PlatformAuditLog.MaxTargetStoreSlugLength);
         builder.Property(x => x.Summary).HasMaxLength(PlatformAuditLog.MaxSummaryLength).IsRequired();
+        builder.Property(x => x.Reason).HasMaxLength(PlatformAuditLog.MaxReasonLength);
+        builder.Property(x => x.CorrelationId).HasMaxLength(PlatformAuditLog.MaxCorrelationIdLength);
+        builder.Property(x => x.IpAddress).HasMaxLength(PlatformAuditLog.MaxIpAddressLength);
         builder.Property(x => x.MetadataJson).HasMaxLength(PlatformAuditLog.MaxMetadataJsonLength);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
 

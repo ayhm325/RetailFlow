@@ -87,6 +87,7 @@ export function PlatformAdminPage() {
   const [updatingStoreType, setUpdatingStoreType] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [auditRefreshKey, setAuditRefreshKey] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | string | null>(null);
 
@@ -216,6 +217,7 @@ export function PlatformAdminPage() {
 
   const refreshAll = async (focusStoreId?: string) => {
     const targetId = focusStoreId ?? selectedStoreId;
+    setAuditRefreshKey(k => k + 1);
     await Promise.all([
       loadOverview(),
       loadStores(),
@@ -321,7 +323,7 @@ export function PlatformAdminPage() {
     }
   };
 
-  const executeLifecycleAction = async () => {
+  const executeLifecycleAction = async (reason?: string) => {
     if (!lifecycleConfirm || !storeDetails) return;
     setError(null);
     setStatusMsg(null);
@@ -331,13 +333,13 @@ export function PlatformAdminPage() {
         await platformApi.approveStore(storeDetails.id);
         setStatusMsg(isAr ? 'تم اعتماد المتجر بنجاح.' : 'Store approved and activated.');
       } else if (lifecycleConfirm === 'reactivate') {
-        await platformApi.reactivateStore(storeDetails.id);
+        await platformApi.reactivateStore(storeDetails.id, reason);
         setStatusMsg(isAr ? 'تمت إعادة تفعيل المتجر بنجاح.' : 'Store reactivated.');
       } else if (lifecycleConfirm === 'suspend') {
-        await platformApi.suspendStore(storeDetails.id);
+        await platformApi.suspendStore(storeDetails.id, reason ?? '');
         setStatusMsg(isAr ? 'تم تعليق المتجر.' : 'Store suspended.');
       } else {
-        await platformApi.rejectStore(storeDetails.id);
+        await platformApi.rejectStore(storeDetails.id, reason ?? '');
         setStatusMsg(
           isAr
             ? 'تم رفض المتجر وإلغاء أي دعوات معلقة مرتبطة به.'
@@ -448,13 +450,13 @@ export function PlatformAdminPage() {
     }
   };
 
-  const executeDeactivateMerchant = async () => {
+  const executeDeactivateMerchant = async (reason: string) => {
     if (!storeDetails || !deactivateConfirm) return;
     setError(null);
     setStatusMsg(null);
     setDeactivateBusy(true);
     try {
-      await platformApi.deactivateMerchantOwner(storeDetails.id, deactivateConfirm.userId);
+      await platformApi.deactivateMerchantOwner(storeDetails.id, deactivateConfirm.userId, reason);
       setStatusMsg(
         isAr
           ? `تم تعطيل حساب التاجر ${deactivateConfirm.email}.`
@@ -757,11 +759,11 @@ export function PlatformAdminPage() {
         reactivateConfirm={reactivateConfirm}
         reactivateBusy={reactivateBusy}
         onCloseLifecycle={() => setLifecycleConfirm(null)}
-        onConfirmLifecycle={() => void executeLifecycleAction()}
+        onConfirmLifecycle={reason => void executeLifecycleAction(reason)}
         onCloseRevoke={() => setRevokeConfirm(null)}
         onConfirmRevoke={() => void executeRevokeInvitation()}
         onCloseDeactivate={() => setDeactivateConfirm(null)}
-        onConfirmDeactivate={() => void executeDeactivateMerchant()}
+        onConfirmDeactivate={reason => void executeDeactivateMerchant(reason)}
         onCloseReactivate={() => setReactivateConfirm(null)}
         onConfirmReactivate={() => void executeReactivateMerchant()}
       />
@@ -770,6 +772,7 @@ export function PlatformAdminPage() {
         isAr={isAr}
         locale={locale}
         stores={storesPage?.items ?? []}
+        refreshKey={auditRefreshKey}
       />
 
       <CommandPalette

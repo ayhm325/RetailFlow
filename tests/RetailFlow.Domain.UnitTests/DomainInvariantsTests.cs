@@ -41,7 +41,7 @@ public sealed class DomainInvariantsTests
         Assert.Equal(StoreStatus.Active, store.Status);
         Assert.True(store.IsPubliclyAccessible);
 
-        store.Suspend();
+        store.Suspend("Temporary review hold.");
         Assert.Equal(StoreStatus.Suspended, store.Status);
         Assert.False(store.IsPubliclyAccessible);
 
@@ -49,7 +49,7 @@ public sealed class DomainInvariantsTests
         store.Reactivate();
         Assert.Equal(StoreStatus.Active, store.Status);
 
-        Assert.Throws<InvalidOperationException>(() => store.Reject());
+        Assert.Throws<InvalidOperationException>(() => store.Reject("Invalid documents."));
     }
 
     [Fact]
@@ -290,12 +290,12 @@ public sealed class DomainInvariantsTests
     public void Store_InvalidRepeatedOrForbiddenLifecycleTransitions_Throw()
     {
         var pending = Store.Create(Guid.NewGuid(), "Pending", "pending", StoreType.OnlineOnly, StoreStatus.PendingApproval, DateTimeOffset.UtcNow);
-        Assert.Throws<InvalidOperationException>(() => pending.Suspend());
+        Assert.Throws<InvalidOperationException>(() => pending.Suspend("Compliance hold."));
 
-        pending.Reject();
+        pending.Reject("Incomplete documents.");
         Assert.Equal(StoreStatus.Rejected, pending.Status);
         Assert.Throws<InvalidOperationException>(() => pending.Approve());
-        Assert.Throws<InvalidOperationException>(() => pending.Reject());
+        Assert.Throws<InvalidOperationException>(() => pending.Reject("Already rejected."));
 
         var active = Store.Create(Guid.NewGuid(), "Active", "active", StoreType.OnlineOnly, StoreStatus.PendingApproval, DateTimeOffset.UtcNow);
         active.Approve();

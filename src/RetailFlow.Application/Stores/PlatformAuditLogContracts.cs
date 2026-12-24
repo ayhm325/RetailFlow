@@ -9,7 +9,10 @@ public sealed record PlatformAuditLogDto(
     string? TargetStoreSlug,
     string Summary,
     string? MetadataJson,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string? Reason = null,
+    string? CorrelationId = null,
+    string? IpAddress = null);
 
 public sealed record PlatformAuditLogQuery(
     string? Action = null,
@@ -17,7 +20,8 @@ public sealed record PlatformAuditLogQuery(
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 20,
+    string? ActorEmail = null);
 
 public sealed record PagedPlatformAuditLogsDto(
     IReadOnlyList<PlatformAuditLogDto> Items,
@@ -32,7 +36,10 @@ public sealed record RecordPlatformAuditLogCommand(
     string? ActorEmail = null,
     Guid? TargetStoreId = null,
     string? TargetStoreSlug = null,
-    string? MetadataJson = null);
+    string? MetadataJson = null,
+    string? Reason = null,
+    string? CorrelationId = null,
+    string? IpAddress = null);
 
 public interface IPlatformAuditLogService
 {

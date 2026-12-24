@@ -29,6 +29,7 @@ public static class PlatformAdminEndpoints
         platformRoot.MapGet("/audit-logs", async Task<IResult> (
             string? action,
             Guid? targetStoreId,
+            string? actorEmail,
             DateTimeOffset? fromUtc,
             DateTimeOffset? toUtc,
             int? page,
@@ -43,7 +44,8 @@ public static class PlatformAdminEndpoints
                     FromUtc: fromUtc,
                     ToUtc: toUtc,
                     Page: page ?? 1,
-                    PageSize: pageSize ?? 20),
+                    PageSize: pageSize ?? 20,
+                    ActorEmail: actorEmail),
                 ct);
             return TypedResults.Ok(result);
         });
@@ -156,12 +158,13 @@ public static class PlatformAdminEndpoints
 
         group.MapPost("/{storeId:guid}/approve", async Task<IResult> (
             Guid storeId,
+            HttpContext httpContext,
             ClaimsPrincipal user,
             IPlatformStoreService platformService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var actor = ExtractAuditActor(user);
+            var actor = ExtractAuditActor(httpContext, user);
             var ok = await platformService.ApproveStoreAsync(storeId, actor, ct);
             if (ok)
             {
@@ -174,13 +177,15 @@ public static class PlatformAdminEndpoints
 
         group.MapPost("/{storeId:guid}/reactivate", async Task<IResult> (
             Guid storeId,
+            GovernanceReasonRequest? body,
+            HttpContext httpContext,
             ClaimsPrincipal user,
             IPlatformStoreService platformService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var actor = ExtractAuditActor(user);
-            var ok = await platformService.ReactivateStoreAsync(storeId, actor, ct);
+            var actor = ExtractAuditActor(httpContext, user);
+            var ok = await platformService.ReactivateStoreAsync(storeId, actor, body?.Reason, ct);
             if (ok)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
@@ -192,13 +197,20 @@ public static class PlatformAdminEndpoints
 
         group.MapPost("/{storeId:guid}/reject", async Task<IResult> (
             Guid storeId,
+            GovernanceReasonRequest? body,
+            HttpContext httpContext,
             ClaimsPrincipal user,
             IPlatformStoreService platformService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var actor = ExtractAuditActor(user);
-            var ok = await platformService.RejectStoreAsync(storeId, actor, ct);
+            if (!TryValidateReason(body?.Reason, out var reason, out var errorResult))
+            {
+                return errorResult!;
+            }
+
+            var actor = ExtractAuditActor(httpContext, user);
+            var ok = await platformService.RejectStoreAsync(storeId, actor, reason, ct);
             if (ok)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
@@ -210,13 +222,20 @@ public static class PlatformAdminEndpoints
 
         group.MapPost("/{storeId:guid}/suspend", async Task<IResult> (
             Guid storeId,
+            GovernanceReasonRequest? body,
+            HttpContext httpContext,
             ClaimsPrincipal user,
             IPlatformStoreService platformService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var actor = ExtractAuditActor(user);
-            var ok = await platformService.SuspendStoreAsync(storeId, actor, ct);
+            if (!TryValidateReason(body?.Reason, out var reason, out var errorResult))
+            {
+                return errorResult!;
+            }
+
+            var actor = ExtractAuditActor(httpContext, user);
+            var ok = await platformService.SuspendStoreAsync(storeId, actor, reason, ct);
             if (ok)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
@@ -229,18 +248,28 @@ public static class PlatformAdminEndpoints
         group.MapPost("/{storeId:guid}/merchants/{userId:guid}/deactivate", async Task<IResult> (
             Guid storeId,
             Guid userId,
+            GovernanceReasonRequest? body,
+            HttpContext httpContext,
             ClaimsPrincipal actorPrincipal,
             IAuthService authService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var actor = ExtractAuditActor(actorPrincipal);
+            if (!TryValidateReason(body?.Reason, out var reason, out var errorResult))
+            {
+                return errorResult!;
+            }
+
+            var actor = ExtractAuditActor(httpContext, actorPrincipal);
             var status = await authService.DeactivateMerchantOwnerAsync(
                 storeId,
                 userId,
                 actor.UserId,
                 actor.Email,
-                ct);
+                ct,
+                reason: reason,
+                correlationId: actor.CorrelationId,
+                ipAddress: actor.IpAddress);
 
             if (status == AccountGovernanceStatus.Succeeded)
             {
@@ -258,18 +287,23 @@ public static class PlatformAdminEndpoints
         group.MapPost("/{storeId:guid}/merchants/{userId:guid}/reactivate", async Task<IResult> (
             Guid storeId,
             Guid userId,
+            GovernanceReasonRequest? body,
+            HttpContext httpContext,
             ClaimsPrincipal actorPrincipal,
             IAuthService authService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var actor = ExtractAuditActor(actorPrincipal);
+            var actor = ExtractAuditActor(httpContext, actorPrincipal);
             var status = await authService.ReactivateMerchantOwnerAsync(
                 storeId,
                 userId,
                 actor.UserId,
                 actor.Email,
-                ct);
+                ct,
+                reason: body?.Reason,
+                correlationId: actor.CorrelationId,
+                ipAddress: actor.IpAddress);
 
             if (status == AccountGovernanceStatus.Succeeded)
             {
@@ -435,17 +469,27 @@ public static class PlatformAdminEndpoints
 
         usersGroup.MapPost("/{userId:guid}/deactivate", async Task<IResult> (
             Guid userId,
+            GovernanceReasonRequest? body,
+            HttpContext httpContext,
             ClaimsPrincipal actorPrincipal,
             IAuthService authService,
             ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
-            var actor = ExtractAuditActor(actorPrincipal);
+            if (!TryValidateReason(body?.Reason, out var reason, out var errorResult))
+            {
+                return errorResult!;
+            }
+
+            var actor = ExtractAuditActor(httpContext, actorPrincipal);
             var status = await authService.DeactivatePlatformAdminAsync(
                 userId,
                 actor.UserId,
                 actor.Email,
-                ct);
+                ct,
+                reason: reason,
+                correlationId: actor.CorrelationId,
+                ipAddress: actor.IpAddress);
 
             if (status == AccountGovernanceStatus.Succeeded)
             {
@@ -460,13 +504,36 @@ public static class PlatformAdminEndpoints
         return app;
     }
 
-    private static PlatformAuditActor ExtractAuditActor(ClaimsPrincipal actor)
+    private static PlatformAuditActor ExtractAuditActor(HttpContext httpContext, ClaimsPrincipal actor)
     {
         var actorIdClaim = actor.FindFirstValue(ClaimTypes.NameIdentifier);
         Guid? actorUserId = Guid.TryParse(actorIdClaim, out var parsed) && parsed != Guid.Empty
             ? parsed
             : null;
-        return new PlatformAuditActor(actorUserId, actor.FindFirstValue(ClaimTypes.Email));
+        var correlationId = string.IsNullOrWhiteSpace(httpContext.TraceIdentifier)
+            ? null
+            : httpContext.TraceIdentifier.Trim();
+        // Trust only the direct connection RemoteIpAddress; never parse raw X-Forwarded-For headers here.
+        var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
+        return new PlatformAuditActor(actorUserId, actor.FindFirstValue(ClaimTypes.Email), correlationId, ipAddress);
+    }
+
+    private static bool TryValidateReason(string? rawReason, out string normalized, out IResult? errorResult)
+    {
+        var trimmed = rawReason?.Trim() ?? string.Empty;
+        if (trimmed.Length < Store.MinStatusReasonLength || trimmed.Length > Store.MaxStatusReasonLength)
+        {
+            normalized = string.Empty;
+            errorResult = TypedResults.Problem(
+                title: "Invalid governance reason",
+                detail: $"A reason between {Store.MinStatusReasonLength} and {Store.MaxStatusReasonLength} characters is required.",
+                statusCode: StatusCodes.Status400BadRequest);
+            return false;
+        }
+
+        normalized = trimmed;
+        errorResult = null;
+        return true;
     }
 
     private static IResult MapGovernanceResult(AccountGovernanceStatus status) => status switch

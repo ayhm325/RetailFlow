@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type {
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
@@ -12,6 +13,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+
+const MIN_REASON_LENGTH = 5;
+const MAX_REASON_LENGTH = 500;
 
 interface PlatformAdminConfirmDialogsProps {
   isAr: boolean;
@@ -25,11 +31,11 @@ interface PlatformAdminConfirmDialogsProps {
   reactivateConfirm: PlatformMerchantAccountDto | null;
   reactivateBusy: boolean;
   onCloseLifecycle: () => void;
-  onConfirmLifecycle: () => void;
+  onConfirmLifecycle: (reason?: string) => void;
   onCloseRevoke: () => void;
   onConfirmRevoke: () => void;
   onCloseDeactivate: () => void;
-  onConfirmDeactivate: () => void;
+  onConfirmDeactivate: (reason: string) => void;
   onCloseReactivate: () => void;
   onConfirmReactivate: () => void;
 }
@@ -54,9 +60,35 @@ export function PlatformAdminConfirmDialogs({
   onCloseReactivate,
   onConfirmReactivate,
 }: PlatformAdminConfirmDialogsProps) {
+  const [lifecycleReason, setLifecycleReason] = useState('');
+  const [deactivateReason, setDeactivateReason] = useState('');
+
+  const requiresLifecycleReason =
+    lifecycleConfirm === 'suspend' || lifecycleConfirm === 'reject';
+  const trimmedLifecycleReason = lifecycleReason.trim();
+  const isLifecycleReasonValid =
+    !requiresLifecycleReason ||
+    (trimmedLifecycleReason.length >= MIN_REASON_LENGTH &&
+      trimmedLifecycleReason.length <= MAX_REASON_LENGTH);
+
+  const trimmedDeactivateReason = deactivateReason.trim();
+  const isDeactivateReasonValid =
+    trimmedDeactivateReason.length >= MIN_REASON_LENGTH &&
+    trimmedDeactivateReason.length <= MAX_REASON_LENGTH;
+
+  const handleCloseLifecycle = () => {
+    setLifecycleReason('');
+    onCloseLifecycle();
+  };
+
+  const handleCloseDeactivate = () => {
+    setDeactivateReason('');
+    onCloseDeactivate();
+  };
+
   return (
     <>
-      <Dialog open={lifecycleConfirm !== null} onOpenChange={open => !open && onCloseLifecycle()}>
+      <Dialog open={lifecycleConfirm !== null} onOpenChange={open => !open && handleCloseLifecycle()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -80,11 +112,37 @@ export function PlatformAdminConfirmDialogs({
               {storeDetails ? `${storeDetails.name} (${storeDetails.slug})` : ''}
             </DialogDescription>
           </DialogHeader>
+          {requiresLifecycleReason && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="lifecycleReasonInput">
+                {isAr ? 'سبب الإجراء (إلزامي، 5–500 حرف)' : 'Reason (required, 5–500 chars)'}
+              </Label>
+              <Textarea
+                id="lifecycleReasonInput"
+                value={lifecycleReason}
+                maxLength={MAX_REASON_LENGTH}
+                onChange={e => setLifecycleReason(e.target.value)}
+                placeholder={
+                  isAr
+                    ? 'أدخل سبباً واضحاً لهذا الإجراء الإداري...'
+                    : 'Enter a clear reason for this governance action...'
+                }
+                rows={3}
+              />
+              {trimmedLifecycleReason.length > 0 && !isLifecycleReasonValid && (
+                <p className="text-xs text-destructive" role="alert">
+                  {isAr
+                    ? 'يجب أن يكون السبب بين 5 و500 حرف.'
+                    : 'Reason must be between 5 and 500 characters.'}
+                </p>
+              )}
+            </div>
+          )}
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              onClick={onCloseLifecycle}
+              onClick={handleCloseLifecycle}
               disabled={lifecycleBusy}
             >
               {isAr ? 'إلغاء' : 'Cancel'}
@@ -92,8 +150,12 @@ export function PlatformAdminConfirmDialogs({
             <Button
               type="button"
               variant={lifecycleConfirm === 'reject' ? 'destructive' : 'default'}
-              onClick={onConfirmLifecycle}
-              disabled={lifecycleBusy}
+              onClick={() => {
+                const reason = requiresLifecycleReason ? trimmedLifecycleReason : undefined;
+                setLifecycleReason('');
+                onConfirmLifecycle(reason);
+              }}
+              disabled={lifecycleBusy || !isLifecycleReasonValid}
             >
               {isAr ? 'تأكيد' : 'Confirm'}
             </Button>
@@ -125,7 +187,7 @@ export function PlatformAdminConfirmDialogs({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={deactivateConfirm !== null} onOpenChange={open => !open && onCloseDeactivate()}>
+      <Dialog open={deactivateConfirm !== null} onOpenChange={open => !open && handleCloseDeactivate()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{isAr ? 'تأكيد تعطيل حساب التاجر' : 'Confirm Account Deactivation'}</DialogTitle>
@@ -133,21 +195,50 @@ export function PlatformAdminConfirmDialogs({
               {deactivateConfirm ? `${deactivateConfirm.displayName} (${deactivateConfirm.email})` : ''}
             </DialogDescription>
           </DialogHeader>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="deactivateReasonInput">
+              {isAr ? 'سبب التعطيل (إلزامي، 5–500 حرف)' : 'Deactivation reason (required, 5–500 chars)'}
+            </Label>
+            <Textarea
+              id="deactivateReasonInput"
+              value={deactivateReason}
+              maxLength={MAX_REASON_LENGTH}
+              onChange={e => setDeactivateReason(e.target.value)}
+              placeholder={
+                isAr
+                  ? 'أدخل سبب تعطيل حساب التاجر...'
+                  : 'Enter the reason for deactivating this merchant account...'
+              }
+              rows={3}
+            />
+            {trimmedDeactivateReason.length > 0 && !isDeactivateReasonValid && (
+              <p className="text-xs text-destructive" role="alert">
+                {isAr
+                  ? 'يجب أن يكون السبب بين 5 و500 حرف.'
+                  : 'Reason must be between 5 and 500 characters.'}
+              </p>
+            )}
+          </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onCloseDeactivate}>
+            <Button type="button" variant="outline" onClick={handleCloseDeactivate}>
               {isAr ? 'إلغاء' : 'Cancel'}
             </Button>
             <Button
               type="button"
               variant="destructive"
-              disabled={deactivateBusy}
-              onClick={onConfirmDeactivate}
+              disabled={deactivateBusy || !isDeactivateReasonValid}
+              onClick={() => {
+                const reason = trimmedDeactivateReason;
+                setDeactivateReason('');
+                onConfirmDeactivate(reason);
+              }}
             >
               {isAr ? 'تعطيل الحساب' : 'Deactivate Account'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
       <Dialog open={reactivateConfirm !== null} onOpenChange={open => !open && onCloseReactivate()}>
         <DialogContent>
           <DialogHeader>

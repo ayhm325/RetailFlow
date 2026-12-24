@@ -6,6 +6,9 @@ public sealed class PlatformAuditLog
     public const int MaxActorEmailLength = 256;
     public const int MaxTargetStoreSlugLength = 100;
     public const int MaxSummaryLength = 500;
+    public const int MaxReasonLength = 500;
+    public const int MaxCorrelationIdLength = 128;
+    public const int MaxIpAddressLength = 64;
     public const int MaxMetadataJsonLength = 2000;
 
     private PlatformAuditLog()
@@ -21,6 +24,9 @@ public sealed class PlatformAuditLog
     public Guid? TargetStoreId { get; private set; }
     public string? TargetStoreSlug { get; private set; }
     public string Summary { get; private set; }
+    public string? Reason { get; private set; }
+    public string? CorrelationId { get; private set; }
+    public string? IpAddress { get; private set; }
     public string? MetadataJson { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
@@ -33,7 +39,10 @@ public sealed class PlatformAuditLog
         string? actorEmail = null,
         Guid? targetStoreId = null,
         string? targetStoreSlug = null,
-        string? metadataJson = null)
+        string? metadataJson = null,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null)
     {
         if (id == Guid.Empty)
         {
@@ -57,6 +66,9 @@ public sealed class PlatformAuditLog
         var trimmedEmail = NormalizeOptional(actorEmail, MaxActorEmailLength, nameof(actorEmail));
         var trimmedSlug = NormalizeOptional(targetStoreSlug, MaxTargetStoreSlugLength, nameof(targetStoreSlug));
         var trimmedMetadata = NormalizeOptional(metadataJson, MaxMetadataJsonLength, nameof(metadataJson));
+        var trimmedReason = NormalizeOptional(reason, MaxReasonLength, nameof(reason));
+        var trimmedCorrelationId = NormalizeOptional(correlationId, MaxCorrelationIdLength, nameof(correlationId));
+        var trimmedIpAddress = NormalizeOptional(ipAddress, MaxIpAddressLength, nameof(ipAddress));
 
         return new PlatformAuditLog
         {
@@ -67,6 +79,9 @@ public sealed class PlatformAuditLog
             TargetStoreId = targetStoreId == Guid.Empty ? null : targetStoreId,
             TargetStoreSlug = trimmedSlug,
             Summary = trimmedSummary,
+            Reason = trimmedReason,
+            CorrelationId = trimmedCorrelationId,
+            IpAddress = trimmedIpAddress,
             MetadataJson = trimmedMetadata,
             CreatedAtUtc = createdAtUtc.ToUniversalTime(),
         };

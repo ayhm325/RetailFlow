@@ -158,7 +158,10 @@ public sealed partial class AuthService
         Guid userId,
         Guid? actorUserId,
         string? actorEmail,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null)
     {
         if (storeId == Guid.Empty || userId == Guid.Empty)
         {
@@ -246,7 +249,10 @@ public sealed partial class AuthService
                     ActorUserId: actorUserId,
                     ActorEmail: actorEmail,
                     TargetStoreId: storeId,
-                    TargetStoreSlug: storeSlug),
+                    TargetStoreSlug: storeSlug,
+                    Reason: reason,
+                    CorrelationId: correlationId,
+                    IpAddress: ipAddress),
                 cancellationToken);
 
             await tx.CommitAsync(cancellationToken);
@@ -270,7 +276,10 @@ public sealed partial class AuthService
         Guid userId,
         Guid? actorUserId,
         string? actorEmail,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null)
     {
         if (storeId == Guid.Empty || userId == Guid.Empty)
         {
@@ -343,7 +352,10 @@ public sealed partial class AuthService
                     ActorUserId: actorUserId,
                     ActorEmail: actorEmail,
                     TargetStoreId: storeId,
-                    TargetStoreSlug: storeSlug),
+                    TargetStoreSlug: storeSlug,
+                    Reason: reason,
+                    CorrelationId: correlationId,
+                    IpAddress: ipAddress),
                 cancellationToken);
 
             await tx.CommitAsync(cancellationToken);
@@ -366,7 +378,10 @@ public sealed partial class AuthService
         Guid userId,
         Guid? actorUserId,
         string? actorEmail,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null)
     {
         if (userId == Guid.Empty)
         {
@@ -456,7 +471,10 @@ public sealed partial class AuthService
                 Action: "PlatformAdminDeactivated",
                 Summary: $"Deactivated platform admin account {userId}.",
                 ActorUserId: actorUserId,
-                ActorEmail: actorEmail),
+                ActorEmail: actorEmail,
+                Reason: reason,
+                CorrelationId: correlationId,
+                IpAddress: ipAddress),
             cancellationToken);
 
         await tx.CommitAsync(cancellationToken);

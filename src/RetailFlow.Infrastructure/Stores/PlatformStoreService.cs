@@ -189,7 +189,9 @@ public sealed class PlatformStoreService : IPlatformStoreService
                  select u.Id).Count(),
                 _dbContext.MerchantInvitations.Count(
                     i => i.StoreId == s.Id && i.Status == MerchantInvitationStatus.Pending && i.ExpiresAtUtc > nowUtc),
-                s.CreatedAtUtc))
+                s.CreatedAtUtc,
+                s.StatusReason,
+                s.StatusChangedAtUtc))
             .ToListAsync(cancellationToken);
 
         return new PagedPlatformStoresDto(items, totalCount, query.Page, query.PageSize);
@@ -219,6 +221,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
                 s.ContactEmail,
                 s.ContactPhone,
                 s.CreatedAtUtc,
+                s.StatusReason,
+                s.StatusChangedAtUtc,
                 CurrencyCode = s.Settings != null ? s.Settings.CurrencyCode : string.Empty,
                 TimeZoneId = s.Settings != null ? s.Settings.TimeZoneId : string.Empty,
                 DeliveryEnabled = s.Settings != null && s.Settings.DeliveryEnabled,
@@ -258,7 +262,9 @@ public sealed class PlatformStoreService : IPlatformStoreService
             store.ProductCount,
             store.CreatedAtUtc,
             merchants,
-            invitations);
+            invitations,
+            store.StatusReason,
+            store.StatusChangedAtUtc);
     }
 
     public async Task<IReadOnlyList<PlatformMerchantAccountDto>?> ListStoreMerchantsAsync(
@@ -414,7 +420,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
             return false;
         }
 
-        store.Approve();
+        var nowUtc = _timeProvider.GetUtcNow();
+        store.Approve(nowUtc);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         if (_auditLogService is not null)
@@ -426,7 +433,9 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     ActorUserId: actor?.UserId,
                     ActorEmail: actor?.Email,
                     TargetStoreId: store.Id,
-                    TargetStoreSlug: store.Slug),
+                    TargetStoreSlug: store.Slug,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress),
                 cancellationToken);
         }
 
@@ -437,11 +446,18 @@ public sealed class PlatformStoreService : IPlatformStoreService
     public Task<bool> ReactivateStoreAsync(
         Guid storeId,
         CancellationToken cancellationToken) =>
-        ReactivateStoreAsync(storeId, actor: null, cancellationToken);
+        ReactivateStoreAsync(storeId, actor: null, reason: null, cancellationToken);
+
+    public Task<bool> ReactivateStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken) =>
+        ReactivateStoreAsync(storeId, actor, reason: null, cancellationToken);
 
     public async Task<bool> ReactivateStoreAsync(
         Guid storeId,
         PlatformAuditActor? actor,
+        string? reason,
         CancellationToken cancellationToken)
     {
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
@@ -454,7 +470,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
             return false;
         }
 
-        store.Reactivate();
+        var nowUtc = _timeProvider.GetUtcNow();
+        store.Reactivate(nowUtc);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         if (_auditLogService is not null)
@@ -466,7 +483,10 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     ActorUserId: actor?.UserId,
                     ActorEmail: actor?.Email,
                     TargetStoreId: store.Id,
-                    TargetStoreSlug: store.Slug),
+                    TargetStoreSlug: store.Slug,
+                    Reason: reason,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress),
                 cancellationToken);
         }
 
@@ -477,11 +497,18 @@ public sealed class PlatformStoreService : IPlatformStoreService
     public Task<bool> RejectStoreAsync(
         Guid storeId,
         CancellationToken cancellationToken) =>
-        RejectStoreAsync(storeId, actor: null, cancellationToken);
+        RejectStoreAsync(storeId, actor: null, reason: "Rejected by platform admin.", cancellationToken);
+
+    public Task<bool> RejectStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken) =>
+        RejectStoreAsync(storeId, actor, reason: "Rejected by platform admin.", cancellationToken);
 
     public async Task<bool> RejectStoreAsync(
         Guid storeId,
         PlatformAuditActor? actor,
+        string reason,
         CancellationToken cancellationToken)
     {
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
@@ -494,9 +521,9 @@ public sealed class PlatformStoreService : IPlatformStoreService
             return false;
         }
 
-        store.Reject();
-
         var nowUtc = _timeProvider.GetUtcNow();
+        store.Reject(reason, nowUtc);
+
         var pendingInvitations = await _dbContext.MerchantInvitations
             .Where(i => i.StoreId == storeId && i.Status == MerchantInvitationStatus.Pending)
             .ToListAsync(cancellationToken);
@@ -516,7 +543,10 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     ActorUserId: actor?.UserId,
                     ActorEmail: actor?.Email,
                     TargetStoreId: store.Id,
-                    TargetStoreSlug: store.Slug),
+                    TargetStoreSlug: store.Slug,
+                    Reason: store.StatusReason,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress),
                 cancellationToken);
         }
 
@@ -527,11 +557,18 @@ public sealed class PlatformStoreService : IPlatformStoreService
     public Task<bool> SuspendStoreAsync(
         Guid storeId,
         CancellationToken cancellationToken) =>
-        SuspendStoreAsync(storeId, actor: null, cancellationToken);
+        SuspendStoreAsync(storeId, actor: null, reason: "Suspended by platform admin.", cancellationToken);
+
+    public Task<bool> SuspendStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken) =>
+        SuspendStoreAsync(storeId, actor, reason: "Suspended by platform admin.", cancellationToken);
 
     public async Task<bool> SuspendStoreAsync(
         Guid storeId,
         PlatformAuditActor? actor,
+        string reason,
         CancellationToken cancellationToken)
     {
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
@@ -544,8 +581,32 @@ public sealed class PlatformStoreService : IPlatformStoreService
             return false;
         }
 
-        store.Suspend();
+        var nowUtc = _timeProvider.GetUtcNow();
+        store.Suspend(reason, nowUtc);
+
+        // Atomically rotate SecurityStamp and delete active SessionTickets for all merchant users of this store.
+        var merchantUsers = await (
+            from u in _dbContext.Users
+            join ur in _dbContext.UserRoles on u.Id equals ur.UserId
+            join r in _dbContext.Roles on ur.RoleId equals r.Id
+            where u.StoreId == storeId && r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+            select u)
+            .ToListAsync(cancellationToken);
+
+        foreach (var merchant in merchantUsers)
+        {
+            merchant.SecurityStamp = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var merchantIds = merchantUsers.Select(u => u.Id).ToList();
+        if (merchantIds.Count > 0)
+        {
+            await _dbContext.SessionTickets
+                .Where(t => merchantIds.Contains(t.UserId) && t.StoreId == storeId)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
 
         if (_auditLogService is not null)
         {
@@ -556,7 +617,10 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     ActorUserId: actor?.UserId,
                     ActorEmail: actor?.Email,
                     TargetStoreId: store.Id,
-                    TargetStoreSlug: store.Slug),
+                    TargetStoreSlug: store.Slug,
+                    Reason: store.StatusReason,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress),
                 cancellationToken);
         }
 

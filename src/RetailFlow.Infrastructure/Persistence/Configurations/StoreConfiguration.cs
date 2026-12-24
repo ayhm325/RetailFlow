@@ -38,6 +38,12 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
             .HasConversion<short>()
             .IsRequired();
 
+        builder.Property(x => x.StatusReason)
+            .HasMaxLength(Store.MaxStatusReasonLength);
+
+        builder.Property(x => x.StatusChangedAtUtc)
+            .HasPrecision(3);
+
         builder.Property(x => x.LogoUrl)
             .HasMaxLength(Store.MaxLogoUrlLength);
 

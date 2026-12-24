@@ -107,25 +107,28 @@ export const platformApi = {
   approveStore: (storeId: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/approve`, { method: 'POST' }),
 
-  reactivateStore: (storeId: string) =>
-    apiRequest<void>(`/api/platform/stores/${enc(storeId)}/reactivate`, { method: 'POST' }),
+  reactivateStore: (storeId: string, reason?: string) =>
+    apiRequest<void>(`/api/platform/stores/${enc(storeId)}/reactivate`, {
+      method: 'POST',
+      body: { reason: reason ?? null },
+    }),
 
-  rejectStore: (storeId: string, reason?: string) =>
+  rejectStore: (storeId: string, reason: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/reject`, {
       method: 'POST',
-      body: { reason: reason ?? null },
+      body: { reason },
     }),
 
-  suspendStore: (storeId: string, reason?: string) =>
+  suspendStore: (storeId: string, reason: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/suspend`, {
       method: 'POST',
-      body: { reason: reason ?? null },
+      body: { reason },
     }),
 
-  deactivateMerchantOwner: (storeId: string, userId: string) =>
+  deactivateMerchantOwner: (storeId: string, userId: string, reason: string) =>
     apiRequest<void>(
       `/api/platform/stores/${enc(storeId)}/merchants/${enc(userId)}/deactivate`,
-      { method: 'POST' },
+      { method: 'POST', body: { reason } },
     ),
 
   reactivateMerchantOwner: (storeId: string, userId: string) =>
@@ -159,6 +162,7 @@ export const platformApi = {
     const query = new URLSearchParams();
     if (params.action?.trim()) query.set('action', params.action.trim());
     if (params.targetStoreId?.trim()) query.set('targetStoreId', params.targetStoreId.trim());
+    if (params.actorEmail?.trim()) query.set('actorEmail', params.actorEmail.trim());
     if (params.fromUtc?.trim()) query.set('fromUtc', params.fromUtc.trim());
     if (params.toUtc?.trim()) query.set('toUtc', params.toUtc.trim());
     if (params.page) query.set('page', String(params.page));
