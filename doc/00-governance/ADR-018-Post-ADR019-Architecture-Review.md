@@ -23,16 +23,16 @@ The accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.
 - Store-specific prices, listings, inventory, and operational records.
 - SalesChannel and StockLocation as distinct concepts, with implementation deferred to Stage 4.
 
-This resolves the former ADR-record authority contradiction. The Project Owner has now also approved the clarifications to original ADR-018 Decisions 2 and 5 described in Sections 4.2 and 4.5. Original Decisions 1, 3, 4, and 13 still require final review; the full ADR-018 package remains Proposed and M0-OP4 is not closed.
+This resolves the former ADR-record authority contradiction. The Project Owner approved the clarifications to original ADR-018 Decisions 2 and 5 and separately approved original Decisions 1, 3, 4, and 13 on 2026-12-24. The full ADR-018 document package remains Proposed pending final cross-document consistency review and separate formal package acceptance; M0-OP4 is not closed.
 
-**Engineering recommendation:** retain Model C as the already owner-approved target for Decisions 6–12; do not reopen or silently weaken it. The D2 and D5 clarifications are approved and must be reflected consistently in ADR-018, the Target Domain Model, and the Roadmap. Complete M0-OP4 by reviewing original Decisions 1, 3, 4, and 13, reconciling all supporting artifacts, and obtaining explicit Project Owner acceptance of the complete amended ADR-018 package. Only then should the separate M0 GO gate be evaluated.
+**Engineering recommendation:** retain Model C as the already owner-approved target for Decisions 6–12; do not reopen or silently weaken it. The D2 and D5 clarifications and original Decisions 1, 3, 4, and 13 are now owner-approved within their recorded scopes and must remain consistent across ADR-018, the Target Domain Model, the Roadmap, and governance records. Complete M0-OP4 through final cross-document consistency verification, latest-head CI evidence, and separate formal acceptance of the complete ADR-018 package. M0 GO and M1 are separate gates.
 
 ## 2. Authority and decision boundary
 
 | Artifact / item | Current authority | Treatment in this review |
 |---|---|---|
 | ADR-019 | **Accepted** — partial amendment of ADR-018 Decisions 6–12 | Binding for its amended clauses. |
-| ADR-018 | **Proposed** as a complete package | Original Decisions 1, 3, 4, and 13 remain open for review; clarifications to Decisions 2 and 5 are owner-approved (2026-12-24) but do not accept the complete package. |
+| ADR-018 | **Proposed** as a complete package | Original Decisions 1–5 and 13 have owner approval within their recorded scopes; original Decisions 6–12 are governed by accepted ADR-019. Formal package-level acceptance remains separate and pending. |
 | ADR-018-F-01 | **Closed** | This is the ADR-record authority contradiction only. |
 | M0-OP4 | **PENDING_OWNER_DECISION** | Remains open until remaining decision reconciliation, independent consistency review, and explicit full-package owner acceptance. |
 | M0 | **HOLD** | No GO decision is made here. |
@@ -182,7 +182,7 @@ They remain useful for historical implementation observations and non-conflictin
 **Recommended authority and evidence hierarchy:**
 
 1. **Accepted decision authority:** accepted ADR-019 is binding for original ADR-018 Decisions 6–12 that it explicitly amends. The explicit owner-approved clarifications to original Decisions 2 and 5 are binding within their stated scope and are recorded in the Owner Decision Proposal; they do not constitute acceptance of the complete ADR-018 package.
-2. **Unamended ADR decisions:** original ADR-018 Decisions 1, 3, 4, and 13 remain Proposed until the Project Owner explicitly accepts the complete reconciled package.
+2. **Unamended ADR decisions:** original ADR-018 Decisions 1, 3, 4, and 13 received explicit owner approval on 2026-12-24 within the scope recorded in the Owner Decision Proposal; this is distinct from formal acceptance of the complete reconciled document package.
 3. **Target design:** ADR-018 Target Domain Model is the proposed logical Model C structure. It is subordinate to accepted ADR decisions and is not a physical schema or migration specification by itself.
 4. **Migration planning:** ADR-018 Implementation & Migration Roadmap describes a proposed sequence and verification conditions only. It is not permission to create migrations, alter a database, or start M1.
 5. **Implemented application behavior:** the exact Git commit's source code, EF Core configurations, migrations, and tests establish what is implemented in the repository. Documentation and ADRs cannot override observed code.
@@ -191,7 +191,7 @@ They remain useful for historical implementation observations and non-conflictin
 
 **Conflict rule:** use accepted ADRs to determine the approved target direction; use the exact source/migration baseline to describe repository implementation; use authorized database evidence to describe a live environment. Never use one of those evidence classes as a substitute for another.
 
-**Draft reconciliation recorded:** original ADR-018 Decision 13 now points to the Target Domain Model, the Implementation & Migration Roadmap, and accepted ADR-019 while preserving the historical/supporting status of older references. Decision 13 remains Proposed pending full-package owner acceptance.
+**Draft reconciliation recorded:** original ADR-018 Decision 13 now points to the Target Domain Model, the Implementation & Migration Roadmap, and accepted ADR-019 while preserving the historical/supporting status of older references. The Project Owner approved Decision 13 on 2026-12-24; formal acceptance of the complete ADR-018 document package remains pending.
 
 ## 6. Security, integrity, and operability assessment
 
@@ -242,7 +242,7 @@ M0-OP4 should remain open until all of the following are evidenced:
 
 1. The complete ADR-018 text is reconciled with accepted ADR-019; no superseded Store-as-tenant / Option E wording remains presented as current authority.
 2. The owner-approved clarifications to original ADR-018 Decisions 2 and 5 are reflected consistently in the original ADR, Target Domain Model, Roadmap, and governance records.
-3. Engineering review recommendations for original Decisions 1, 3, 4, and 13 are recorded: Decision 1 defines the vertical-neutral core boundary; Decision 3 separates Capability, Module, enablement, entitlement, and authorization; Decision 4 distinguishes sequential idempotence from concurrent provisioning safety; and Decision 13 defines the authority/evidence hierarchy. Their owner-decision status remains pending.
+3. Original Decisions 1, 3, 4, and 13 completed engineering review and received explicit Project Owner approval on 2026-12-24; their approved scope and conditions are recorded in the Owner Decision Proposal. Decision 4's concurrent-provisioning condition remains a future acceptance condition before exposing that operation to concurrent/retriable callers.
 4. The target model and migration roadmap agree on ownership, keys, constraints, transaction invariants, stages, and deferred capabilities, including StoreVerticalProfile and the explicitly deferred Store-scoped ProductGroup contract.
 5. Current-source evidence is updated from the exact reviewed `main` SHA; old 48-table/41-DbSet counts are not reused as current facts.
 6. A final independent review confirms no contradiction among ADRs, governance registers, target model, roadmap, security review, traceability matrix, and implementation baseline; it also verifies the latest PR CI result and closes or explicitly dispositions the Electronics starter's partial-customization/concurrency test gaps.
@@ -256,7 +256,7 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 |---|---|---|---|
 | 1 | Reconcile stale governance and architecture references to ADR-019 | Historical notices, corrected links, current-source baseline note | Review only |
 | 2 | Incorporate the approved D2/D5 clarifications in ADR-018, Target Domain Model, Roadmap, and governance records | Consistent owner-approved architecture contract | **Completed in this PR; pending CI/review** |
-| 3 | Record the independent engineering review and owner decisions for original Decisions 1, 3, 4, and 13 | Recommendations approved with stated boundaries | Owner-approved 2026-12-24; recorded in governance register |
+| 3 | Record the independent engineering review and owner decisions for original Decisions 1, 3, 4, and 13 | Recommendations approved with stated boundaries | Completed; Owner-approved 2026-12-24 |
 | 4 | Complete final consistency review across ADRs, target model, roadmap, security, governance matrix, and traceability; verify latest PR CI and disposition the partial-customization/concurrency test gaps | Review findings closed or explicitly dispositioned | M0-OP4 evidence; pending latest-head CI |
 | 5 | Submit the reconciled ADR-018 package for explicit Project Owner acceptance | Proposed ADR package + decision record | Owner approval |
 | 6 | Evaluate M0 GO separately against all M0 operational and security evidence | Separate M0 GO decision record | Separate owner approval |
