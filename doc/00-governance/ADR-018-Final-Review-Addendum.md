@@ -10,6 +10,8 @@
 
 > **Authoritative references:** Structure & PK/AK/FK inventories live in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md). Migration sequencing lives in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md). Original [ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) is **not overwritten** and remains `Proposed` as a complete package; its Decisions `6–12` are partially superseded by [accepted ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) (`2026-12-24`), which closes `ADR-018-F-01` only.
 
+> **Current-source reconciliation notice (2026-12-24):** The 48-table / 41-DbSet / 49-migration figures and the application HEAD/working-tree notes in this addendum describe its historical evidence baseline; they are not current-main counts. The reviewed current `main` snapshot is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`, with 42 DbSet declarations and 49 model-snapshot `ToTable` mappings, including the later `PlatformAuditLogs` table. The exact current migration inventory, FK inventory, live database state, and production migration state require separate repeatable verification. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md).
+
 ---
 
 ## 1. Evidence Summary (`b8a091b` Historical Verified Baseline)
