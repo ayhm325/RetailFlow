@@ -4,7 +4,7 @@
 
 تضم هذه الحزمة قرارات مالك معتمدة، وقرارات تقنية مقترحة، وسجلات تاريخية مستنتجة من التنفيذ. **حالة كل ADR داخل ملفه هي المرجع الملزم**؛ لا يُعامل السجل المقترح أو المستنتج كقرار معتمد حتى يوافق عليه صاحب الصلاحية. لا تستنتج حالة موحدة لجميع السجلات من هذه الصفحة.
 
-> **Current ADR-018 governance (2026-12-24):** [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) is Accepted as a partial amendment of ADR-018 Decisions 6–12 only. The complete ADR-018 package remains Proposed; original Decisions 1–5 and 13 still require owner review/acceptance. The current engineering review is [ADR-018-Post-ADR019-Architecture-Review.md](../../00-governance/ADR-018-Post-ADR019-Architecture-Review.md). M0-OP4 remains pending; M0=HOLD; M1=BLOCKED.
+> **Current ADR-018 governance (2026-12-24):** [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) is Accepted as a partial amendment of ADR-018 Decisions 6–12 only. The complete ADR-018 package remains Proposed; original Decisions 1, 3, 4, and 13 still require final review/acceptance; clarifications to original Decisions 2 and 5 were owner-approved on 2026-12-24. The current engineering review is [ADR-018-Post-ADR019-Architecture-Review.md](../../00-governance/ADR-018-Post-ADR019-Architecture-Review.md). M0-OP4 remains pending; M0=HOLD; M1=BLOCKED.
 
 ## القائمة
 
