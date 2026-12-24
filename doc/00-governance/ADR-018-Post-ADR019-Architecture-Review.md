@@ -1,6 +1,6 @@
 # M0-OP4 — ADR-018 Post-ADR-019 Architecture Review
 
-**Review status:** `UPDATED — ORIGINAL ADR-018 DECISIONS 2 AND 5 CLARIFICATIONS OWNER-APPROVED; FULL PACKAGE REVIEW OPEN`  
+**Review status:** `ENGINEERING REVIEW OF ORIGINAL DECISIONS 1, 3, 4, AND 13 RECORDED; FINAL CROSS-DOCUMENT REVIEW AND FULL OWNER ACCEPTANCE PENDING`  
 **Decision status:** `PARTIAL OWNER APPROVAL — ORIGINAL ADR-018 DECISIONS 2 AND 5 CLARIFICATIONS ACCEPTED (2026-12-24); NO FULL ADR-018 ACCEPTANCE`  
 **Review date:** 2026-12-24  
 **Repository:** `ayhm325/RetailFlow`  
@@ -242,7 +242,7 @@ M0-OP4 should remain open until all of the following are evidenced:
 
 1. The complete ADR-018 text is reconciled with accepted ADR-019; no superseded Store-as-tenant / Option E wording remains presented as current authority.
 2. The owner-approved clarifications to original ADR-018 Decisions 2 and 5 are reflected consistently in the original ADR, Target Domain Model, Roadmap, and governance records.
-3. Original Decisions 1, 3, 4, and 13 receive final engineering review: Decision 1 defines the vertical-neutral core boundary; Decision 3 separates Capability, Module, enablement, entitlement, and authorization; Decision 4 distinguishes sequential idempotence from concurrent provisioning safety; and Decision 13 defines the authority/evidence hierarchy.
+3. Engineering review recommendations for original Decisions 1, 3, 4, and 13 are recorded: Decision 1 defines the vertical-neutral core boundary; Decision 3 separates Capability, Module, enablement, entitlement, and authorization; Decision 4 distinguishes sequential idempotence from concurrent provisioning safety; and Decision 13 defines the authority/evidence hierarchy. Their owner-decision status remains pending.
 4. The target model and migration roadmap agree on ownership, keys, constraints, transaction invariants, stages, and deferred capabilities, including StoreVerticalProfile and the explicitly deferred Store-scoped ProductGroup contract.
 5. Current-source evidence is updated from the exact reviewed `main` SHA; old 48-table/41-DbSet counts are not reused as current facts.
 6. A final independent review confirms no contradiction among ADRs, governance registers, target model, roadmap, security review, traceability matrix, and implementation baseline; it also verifies the latest PR CI result and closes or explicitly dispositions the Electronics starter's partial-customization/concurrency test gaps.
@@ -256,8 +256,8 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 |---|---|---|---|
 | 1 | Reconcile stale governance and architecture references to ADR-019 | Historical notices, corrected links, current-source baseline note | Review only |
 | 2 | Incorporate the approved D2/D5 clarifications in ADR-018, Target Domain Model, Roadmap, and governance records | Consistent owner-approved architecture contract | **Completed in this PR; pending CI/review** |
-| 3 | Final-review original Decisions 1, 3, 4, and 13 and reconcile all supporting references | No unresolved normative contradictions | M0-OP4 evidence |
-| 4 | Independent consistency review across ADRs, target model, roadmap, security, and traceability | Review findings closed or explicitly dispositioned | M0-OP4 evidence |
+| 3 | Record the independent engineering review of original Decisions 1, 3, 4, and 13 | Recommendations and evidence boundaries recorded; owner disposition pending | Completed in this PR; not owner-approved |
+| 4 | Complete final consistency review across ADRs, target model, roadmap, security, governance matrix, and traceability; verify latest PR CI and disposition the partial-customization/concurrency test gaps | Review findings closed or explicitly dispositioned | M0-OP4 evidence; pending latest-head CI |
 | 5 | Submit the reconciled ADR-018 package for explicit Project Owner acceptance | Proposed ADR package + decision record | Owner approval |
 | 6 | Evaluate M0 GO separately against all M0 operational and security evidence | Separate M0 GO decision record | Separate owner approval |
 | 7 | Only after M0 GO, prepare an implementation-specific M1 brief and recovery/rollback plan | M1 implementation brief | Separate authorization |
@@ -268,7 +268,7 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 
 ## 10. Review sign-off
 
-**Engineering recommendation:** `D2/D5 CLARIFICATIONS OWNER-APPROVED AND INCORPORATED IN THE DRAFT — FULL ADR-018 / M0-OP4 STILL OPEN`
+**Engineering recommendation:** `D2/D5 CLARIFICATIONS OWNER-APPROVED; ENGINEERING RECOMMENDATIONS FOR D1/D3/D4/D13 RECORDED — FULL ADR-018 ACCEPTANCE AND M0-OP4 CLOSURE STILL OPEN`
 
 **Still not approved by this document:**
 - Full ADR-018 acceptance
