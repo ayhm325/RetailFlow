@@ -8,6 +8,8 @@
 
 > **Historical target-model notice (2026-12-24):** This ERD was authored before accepted ADR-019 and its original Store-as-commercial-tenant / deferred MerchantAccount recommendations are superseded by ADR-019 D1–D6. Keep this document for historical traceability and non-conflicting product/catalog concepts only; it is not the current Model C ownership model and must not be used as a normative M1 migration specification. The current proposed Model C structure is [ADR-018-Target-Domain-Model.md](../00-governance/ADR-018-Target-Domain-Model.md); decision status and remaining clarifications are in [ADR-018-Post-ADR019-Architecture-Review.md](../00-governance/ADR-018-Post-ADR019-Architecture-Review.md). No implementation is authorized by this notice.
 
+> **Historical target-model notice (2026-12-24):** This ERD was authored before accepted ADR-019 and its original Store-as-commercial-tenant / deferred MerchantAccount recommendations are superseded by ADR-019 D1–D6. Keep this document for historical traceability and non-conflicting product/catalog concepts only; it is not the current Model C ownership model and must not be used as a normative M1 migration specification. The current proposed Model C structure is [ADR-018-Target-Domain-Model.md](../00-governance/ADR-018-Target-Domain-Model.md); decision status and remaining clarifications are in [ADR-018-Post-ADR019-Architecture-Review.md](../00-governance/ADR-018-Post-ADR019-Architecture-Review.md). No implementation is authorized by this notice.
+
 ## 1. Design boundary
 
 This document defines a proposed logical data model for a multi-tenant, multi-vertical commerce platform. It is intentionally not an EF Core migration specification.
