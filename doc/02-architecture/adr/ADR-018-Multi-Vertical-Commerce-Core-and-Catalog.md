@@ -35,7 +35,7 @@ The current Product Host already supports store-scoped commerce, catalog entitie
    - Attribute: a typed product/variant fact;
    - Option: a shopper-selectable dimension;
    - Variant: a valid sellable combination with its own sellable identity;
-   - ProductGroup: an optional presentation grouping for distinct Products that should appear together.
+   - ProductGroup: an optional Store-scoped storefront presentation grouping for distinct related Products that are not variants of the same Product. When implemented, its members reference StoreListings belonging to that Store. It is distinct from ProductVariant, ProductCollection, and sale Bundles/Kits; its physical schema and APIs are deferred to a separate future work package after Stage 3B.
 6. Platform-level attribute templates will be separate from active store-owned StoreAttributeDefinition rows. Every Product/Variant attribute value references a Store-scoped definition; nullable mixed-scope attribute ownership is rejected.
 7. Product.CategoryId remains the required primary category. Secondary category mappings, if required, are additive and must not duplicate the primary category.
 8. Product variants remain optional. Simple Products remain simple; no synthetic default Variant migration is required.
