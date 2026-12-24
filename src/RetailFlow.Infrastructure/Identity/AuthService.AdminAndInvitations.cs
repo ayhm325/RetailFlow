@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Application.Identity;
+using RetailFlow.Application.Stores;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Persistence;
@@ -150,6 +151,343 @@ public sealed partial class AuthService
 
         await tx.CommitAsync(cancellationToken);
         return true;
+    }
+
+    public async Task<AccountGovernanceStatus> DeactivateMerchantOwnerAsync(
+        Guid storeId,
+        Guid userId,
+        Guid? actorUserId,
+        string? actorEmail,
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null)
+    {
+        if (storeId == Guid.Empty || userId == Guid.Empty)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        if (actorUserId.HasValue && actorUserId.Value == userId)
+        {
+            return AccountGovernanceStatus.SelfDeactivationBlocked;
+        }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        var target = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.Id, u.StoreId })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (target is null)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        var roleNames = await (
+            from ur in _dbContext.UserRoles.AsNoTracking()
+            join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where ur.UserId == userId && r.Name != null
+            select r.Name!)
+            .ToListAsync(cancellationToken);
+
+        if (roleNames.Contains(IdentityRoleNames.PlatformAdmin, StringComparer.OrdinalIgnoreCase))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        if (target.StoreId != storeId)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        if (!roleNames.Contains(IdentityRoleNames.MerchantOwner, StringComparer.OrdinalIgnoreCase))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        var previousScope = _scopeAccessor.Current;
+        _scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+        try
+        {
+            var user = await _userManager.FindByIdAsync(userId.ToString());
+            if (user is null)
+            {
+                return AccountGovernanceStatus.NotFound;
+            }
+
+            user.IsActive = false;
+            var updateResult = await _userManager.UpdateAsync(user);
+            if (!updateResult.Succeeded)
+            {
+                throw new InvalidOperationException(BuildSafeIdentityError(updateResult));
+            }
+
+            var stampResult = await _userManager.UpdateSecurityStampAsync(user);
+            if (!stampResult.Succeeded)
+            {
+                throw new InvalidOperationException(BuildSafeIdentityError(stampResult));
+            }
+
+            await _dbContext.SessionTickets
+                .Where(t => t.UserId == user.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            var storeSlug = await _dbContext.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == storeId)
+                .Select(s => s.Slug)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "MerchantOwnerDeactivated",
+                    Summary: $"Deactivated merchant owner {userId} for store {storeId}.",
+                    ActorUserId: actorUserId,
+                    ActorEmail: actorEmail,
+                    TargetStoreId: storeId,
+                    TargetStoreSlug: storeSlug,
+                    Reason: reason,
+                    CorrelationId: correlationId,
+                    IpAddress: ipAddress,
+                    TargetType: PlatformAuditLog.TargetTypeMerchantUser,
+                    TargetId: userId.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
+                cancellationToken);
+
+            await tx.CommitAsync(cancellationToken);
+            return AccountGovernanceStatus.Succeeded;
+        }
+        finally
+        {
+            if (previousScope is not null)
+            {
+                _scopeAccessor.SetCurrent(previousScope);
+            }
+            else
+            {
+                _scopeAccessor.Clear();
+            }
+        }
+    }
+
+    public async Task<AccountGovernanceStatus> ReactivateMerchantOwnerAsync(
+        Guid storeId,
+        Guid userId,
+        Guid? actorUserId,
+        string? actorEmail,
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null)
+    {
+        if (storeId == Guid.Empty || userId == Guid.Empty)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        var target = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.Id, u.StoreId })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (target is null)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        var roleNames = await (
+            from ur in _dbContext.UserRoles.AsNoTracking()
+            join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where ur.UserId == userId && r.Name != null
+            select r.Name!)
+            .ToListAsync(cancellationToken);
+
+        if (roleNames.Contains(IdentityRoleNames.PlatformAdmin, StringComparer.OrdinalIgnoreCase))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        if (target.StoreId != storeId)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        if (!roleNames.Contains(IdentityRoleNames.MerchantOwner, StringComparer.OrdinalIgnoreCase))
+        {
+            return AccountGovernanceStatus.Forbidden;
+        }
+
+        var previousScope = _scopeAccessor.Current;
+        _scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+        try
+        {
+            var user = await _userManager.FindByIdAsync(userId.ToString());
+            if (user is null)
+            {
+                return AccountGovernanceStatus.NotFound;
+            }
+
+            user.IsActive = true;
+            var updateResult = await _userManager.UpdateAsync(user);
+            if (!updateResult.Succeeded)
+            {
+                throw new InvalidOperationException(BuildSafeIdentityError(updateResult));
+            }
+
+            var storeSlug = await _dbContext.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == storeId)
+                .Select(s => s.Slug)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "MerchantOwnerReactivated",
+                    Summary: $"Reactivated merchant owner {userId} for store {storeId}.",
+                    ActorUserId: actorUserId,
+                    ActorEmail: actorEmail,
+                    TargetStoreId: storeId,
+                    TargetStoreSlug: storeSlug,
+                    Reason: reason,
+                    CorrelationId: correlationId,
+                    IpAddress: ipAddress,
+                    TargetType: PlatformAuditLog.TargetTypeMerchantUser,
+                    TargetId: userId.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
+                cancellationToken);
+
+            await tx.CommitAsync(cancellationToken);
+            return AccountGovernanceStatus.Succeeded;
+        }
+        finally
+        {
+            if (previousScope is not null)
+            {
+                _scopeAccessor.SetCurrent(previousScope);
+            }
+            else
+            {
+                _scopeAccessor.Clear();
+            }
+        }
+    }
+
+    public async Task<AccountGovernanceStatus> DeactivatePlatformAdminAsync(
+        Guid userId,
+        Guid? actorUserId,
+        string? actorEmail,
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null)
+    {
+        if (userId == Guid.Empty)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        if (actorUserId.HasValue && actorUserId.Value == userId)
+        {
+            return AccountGovernanceStatus.SelfDeactivationBlocked;
+        }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        if (_dbContext.Database.IsSqlServer())
+        {
+            await _dbContext.Database.ExecuteSqlRawAsync(
+                "EXEC sp_getapplock @Resource = N'RetailFlow:PlatformAdminDeactivate', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 5000;",
+                cancellationToken);
+        }
+
+        await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
+
+        var target = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.Id, u.StoreId })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (target is null)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        var roleNames = await (
+            from ur in _dbContext.UserRoles.AsNoTracking()
+            join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where ur.UserId == userId && r.Name != null
+            select r.Name!)
+            .ToListAsync(cancellationToken);
+
+        if (target.StoreId is not null ||
+            !roleNames.Contains(IdentityRoleNames.PlatformAdmin, StringComparer.OrdinalIgnoreCase))
+        {
+            return AccountGovernanceStatus.WrongScopeOrRole;
+        }
+
+        var otherActivePlatformAdminCount = await (
+            from u in _dbContext.Users.AsNoTracking()
+            join ur in _dbContext.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+            join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where u.Id != userId
+                  && u.IsActive
+                  && u.StoreId == null
+                  && r.NormalizedName == IdentityRoleNames.PlatformAdmin.ToUpperInvariant()
+            select u.Id)
+            .CountAsync(cancellationToken);
+
+        if (otherActivePlatformAdminCount == 0)
+        {
+            return AccountGovernanceStatus.LastPlatformAdminBlocked;
+        }
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        user.IsActive = false;
+        var updateResult = await _userManager.UpdateAsync(user);
+        if (!updateResult.Succeeded)
+        {
+            throw new InvalidOperationException(BuildSafeIdentityError(updateResult));
+        }
+
+        var stampResult = await _userManager.UpdateSecurityStampAsync(user);
+        if (!stampResult.Succeeded)
+        {
+            throw new InvalidOperationException(BuildSafeIdentityError(stampResult));
+        }
+
+        await _dbContext.SessionTickets
+            .Where(t => t.UserId == user.Id)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await _auditLogService.RecordAsync(
+            new RecordPlatformAuditLogCommand(
+                Action: "PlatformAdminDeactivated",
+                Summary: $"Deactivated platform admin account {userId}.",
+                ActorUserId: actorUserId,
+                ActorEmail: actorEmail,
+                Reason: reason,
+                CorrelationId: correlationId,
+                IpAddress: ipAddress,
+                TargetType: PlatformAuditLog.TargetTypePlatformUser,
+                TargetId: userId.ToString(),
+                Outcome: PlatformAuditLog.OutcomeSucceeded),
+            cancellationToken);
+
+        await tx.CommitAsync(cancellationToken);
+        return AccountGovernanceStatus.Succeeded;
     }
 
     public async Task<AuthenticatedUserDto> AcceptMerchantInvitationAsync(

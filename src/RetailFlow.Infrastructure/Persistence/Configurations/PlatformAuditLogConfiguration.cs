@@ -16,6 +16,15 @@ internal sealed class PlatformAuditLogConfiguration : IEntityTypeConfiguration<P
         builder.Property(x => x.TargetStoreId);
         builder.Property(x => x.TargetStoreSlug).HasMaxLength(PlatformAuditLog.MaxTargetStoreSlugLength);
         builder.Property(x => x.Summary).HasMaxLength(PlatformAuditLog.MaxSummaryLength).IsRequired();
+        builder.Property(x => x.Reason).HasMaxLength(PlatformAuditLog.MaxReasonLength);
+        builder.Property(x => x.CorrelationId).HasMaxLength(PlatformAuditLog.MaxCorrelationIdLength);
+        builder.Property(x => x.IpAddress).HasMaxLength(PlatformAuditLog.MaxIpAddressLength);
+        builder.Property(x => x.TargetType).HasMaxLength(PlatformAuditLog.MaxTargetTypeLength);
+        builder.Property(x => x.TargetId).HasMaxLength(PlatformAuditLog.MaxTargetIdLength);
+        builder.Property(x => x.Outcome)
+            .HasMaxLength(PlatformAuditLog.MaxOutcomeLength)
+            .HasDefaultValue(PlatformAuditLog.OutcomeSucceeded)
+            .IsRequired();
         builder.Property(x => x.MetadataJson).HasMaxLength(PlatformAuditLog.MaxMetadataJsonLength);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
 
@@ -25,5 +34,9 @@ internal sealed class PlatformAuditLogConfiguration : IEntityTypeConfiguration<P
             .HasDatabaseName("IX_PlatformAuditLogs_Action_CreatedAtUtc");
         builder.HasIndex(x => new { x.TargetStoreId, x.CreatedAtUtc })
             .HasDatabaseName("IX_PlatformAuditLogs_TargetStoreId_CreatedAtUtc");
+        builder.HasIndex(x => new { x.TargetType, x.TargetId })
+            .HasDatabaseName("IX_PlatformAuditLogs_TargetType_TargetId");
+        builder.HasIndex(x => x.ActorEmail)
+            .HasDatabaseName("IX_PlatformAuditLogs_ActorEmail");
     }
 }

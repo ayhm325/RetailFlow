@@ -20,7 +20,13 @@ public sealed class PlatformAuditLogTests
             actorUserId: actorId,
             actorEmail: "  admin@retailflow.local  ",
             targetStoreId: storeId,
-            targetStoreSlug: "  nexacore  ");
+            targetStoreSlug: "  nexacore  ",
+            reason: "  Suspended for review  ",
+            correlationId: "  trace-123  ",
+            ipAddress: "  127.0.0.1  ",
+            targetType: "  Store  ",
+            targetId: $"  {storeId}  ",
+            outcome: "  Succeeded  ");
 
         Assert.Equal(id, log.Id);
         Assert.Equal("StoreApproved", log.Action);
@@ -29,6 +35,12 @@ public sealed class PlatformAuditLogTests
         Assert.Equal("admin@retailflow.local", log.ActorEmail);
         Assert.Equal(storeId, log.TargetStoreId);
         Assert.Equal("nexacore", log.TargetStoreSlug);
+        Assert.Equal("Suspended for review", log.Reason);
+        Assert.Equal("trace-123", log.CorrelationId);
+        Assert.Equal("127.0.0.1", log.IpAddress);
+        Assert.Equal("Store", log.TargetType);
+        Assert.Equal(storeId.ToString(), log.TargetId);
+        Assert.Equal("Succeeded", log.Outcome);
         Assert.Equal(TimeSpan.Zero, log.CreatedAtUtc.Offset);
         Assert.Equal(localTime.ToUniversalTime(), log.CreatedAtUtc);
     }

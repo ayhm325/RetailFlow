@@ -145,6 +145,45 @@ public static partial class ProductHostExtensions
                         policy.RequireClaim("amr", "mfa");
                     }
                 });
+
+                void ConfigureScopedPlatformPolicy(string policyName, params string[] allowedRoles)
+                {
+                    options.AddPolicy(policyName, policy =>
+                    {
+                        policy.RequireRole(allowedRoles);
+                        if (platformSecurity.Value.RequireAdminMfa)
+                        {
+                            policy.RequireClaim("mfa_enrolled", "true");
+                            policy.RequireClaim("amr", "mfa");
+                        }
+                    });
+                }
+
+                // Legacy PlatformAdmin accounts remain authorized across all scoped Platform RBAC policies.
+                ConfigureScopedPlatformPolicy(
+                    IdentityRoleNames.PlatformSuperAdmin,
+                    IdentityRoleNames.PlatformSuperAdmin,
+                    IdentityRoleNames.PlatformAdmin);
+
+                ConfigureScopedPlatformPolicy(
+                    IdentityRoleNames.PlatformOperations,
+                    IdentityRoleNames.PlatformOperations,
+                    IdentityRoleNames.PlatformSuperAdmin,
+                    IdentityRoleNames.PlatformAdmin);
+
+                ConfigureScopedPlatformPolicy(
+                    IdentityRoleNames.PlatformSecurity,
+                    IdentityRoleNames.PlatformSecurity,
+                    IdentityRoleNames.PlatformSuperAdmin,
+                    IdentityRoleNames.PlatformAdmin);
+
+                ConfigureScopedPlatformPolicy(
+                    IdentityRoleNames.PlatformSupport,
+                    IdentityRoleNames.PlatformSupport,
+                    IdentityRoleNames.PlatformOperations,
+                    IdentityRoleNames.PlatformSecurity,
+                    IdentityRoleNames.PlatformSuperAdmin,
+                    IdentityRoleNames.PlatformAdmin);
             });
 
         ConfigureForwardedHeaders(services, configuration);

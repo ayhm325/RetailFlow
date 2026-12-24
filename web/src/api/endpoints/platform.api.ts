@@ -1,4 +1,4 @@
-import { apiRequest } from '../client';
+import { apiRequest, apiRequestBlob } from '../client';
 import type {
   AuthMessageResponse,
   ConfirmEmailCommand,
@@ -6,14 +6,17 @@ import type {
   CreateStoreCommand,
   PagedPlatformAuditLogsDto,
   PagedPlatformStoresDto,
+  PlatformAdminAccountDto,
   PlatformAuditLogQuery,
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
+  PlatformOperationsHealthDto,
   PlatformOverviewDto,
   PlatformStoreDetailsDto,
   PlatformStoreDto,
   PlatformStoreListQuery,
   ResetPasswordCommand,
+  UpdatePlatformAdminRolesCommand,
   UpdatePlatformStoreCommand,
 } from '../contracts';
 import { enc, normalizeAuthenticatedUser, type RawAuthenticatedUser } from './shared';
@@ -66,6 +69,18 @@ export const platformApi = {
   getOverview: (signal?: AbortSignal) =>
     apiRequest<PlatformOverviewDto>('/api/platform/overview', { signal }),
 
+  getOperationsHealth: (signal?: AbortSignal) =>
+    apiRequest<PlatformOperationsHealthDto>('/api/platform/operations/health', { signal }),
+
+  listPlatformAdmins: (signal?: AbortSignal) =>
+    apiRequest<PlatformAdminAccountDto[]>('/api/platform/admins', { signal }),
+
+  updatePlatformAdminRoles: (userId: string, payload: UpdatePlatformAdminRolesCommand) =>
+    apiRequest<void>(`/api/platform/admins/${enc(userId)}/roles`, {
+      method: 'POST',
+      body: payload,
+    }),
+
   listStores: (params: PlatformStoreListQuery = {}, signal?: AbortSignal) => {
     const query = new URLSearchParams();
     if (params.page) query.set('page', String(params.page));
@@ -107,17 +122,35 @@ export const platformApi = {
   approveStore: (storeId: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/approve`, { method: 'POST' }),
 
-  rejectStore: (storeId: string, reason?: string) =>
-    apiRequest<void>(`/api/platform/stores/${enc(storeId)}/reject`, {
+  reactivateStore: (storeId: string, reason?: string) =>
+    apiRequest<void>(`/api/platform/stores/${enc(storeId)}/reactivate`, {
       method: 'POST',
       body: { reason: reason ?? null },
     }),
 
-  suspendStore: (storeId: string, reason?: string) =>
+  rejectStore: (storeId: string, reason: string) =>
+    apiRequest<void>(`/api/platform/stores/${enc(storeId)}/reject`, {
+      method: 'POST',
+      body: { reason },
+    }),
+
+  suspendStore: (storeId: string, reason: string) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/suspend`, {
       method: 'POST',
-      body: { reason: reason ?? null },
+      body: { reason },
     }),
+
+  deactivateMerchantOwner: (storeId: string, userId: string, reason: string) =>
+    apiRequest<void>(
+      `/api/platform/stores/${enc(storeId)}/merchants/${enc(userId)}/deactivate`,
+      { method: 'POST', body: { reason } },
+    ),
+
+  reactivateMerchantOwner: (storeId: string, userId: string) =>
+    apiRequest<void>(
+      `/api/platform/stores/${enc(storeId)}/merchants/${enc(userId)}/reactivate`,
+      { method: 'POST' },
+    ),
 
   inviteMerchantOwner: (storeId: string, payload: CreateMerchantInvitationCommand) =>
     apiRequest<PlatformMerchantInvitationDto>(
@@ -144,6 +177,11 @@ export const platformApi = {
     const query = new URLSearchParams();
     if (params.action?.trim()) query.set('action', params.action.trim());
     if (params.targetStoreId?.trim()) query.set('targetStoreId', params.targetStoreId.trim());
+    if (params.actorEmail?.trim()) query.set('actorEmail', params.actorEmail.trim());
+    if (params.targetType?.trim()) query.set('targetType', params.targetType.trim());
+    if (params.targetId?.trim()) query.set('targetId', params.targetId.trim());
+    if (params.outcome?.trim()) query.set('outcome', params.outcome.trim());
+    if (params.search?.trim()) query.set('search', params.search.trim());
     if (params.fromUtc?.trim()) query.set('fromUtc', params.fromUtc.trim());
     if (params.toUtc?.trim()) query.set('toUtc', params.toUtc.trim());
     if (params.page) query.set('page', String(params.page));
@@ -152,5 +190,20 @@ export const platformApi = {
     return apiRequest<PagedPlatformAuditLogsDto>(`/api/platform/audit-logs${qs ? `?${qs}` : ''}`, {
       signal,
     });
+  },
+
+  exportAuditLogsCsv: (params: PlatformAuditLogQuery = {}) => {
+    const query = new URLSearchParams();
+    if (params.action?.trim()) query.set('action', params.action.trim());
+    if (params.targetStoreId?.trim()) query.set('targetStoreId', params.targetStoreId.trim());
+    if (params.actorEmail?.trim()) query.set('actorEmail', params.actorEmail.trim());
+    if (params.targetType?.trim()) query.set('targetType', params.targetType.trim());
+    if (params.targetId?.trim()) query.set('targetId', params.targetId.trim());
+    if (params.outcome?.trim()) query.set('outcome', params.outcome.trim());
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.fromUtc?.trim()) query.set('fromUtc', params.fromUtc.trim());
+    if (params.toUtc?.trim()) query.set('toUtc', params.toUtc.trim());
+    const qs = query.toString();
+    return apiRequestBlob(`/api/platform/audit-logs/export${qs ? `?${qs}` : ''}`);
   },
 };

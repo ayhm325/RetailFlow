@@ -55,6 +55,8 @@ export interface PlatformStoreListItemDto {
   activeMerchantCount: number;
   pendingInvitationCount: number;
   createdAtUtc: string;
+  statusReason?: string | null;
+  statusChangedAtUtc?: string | null;
 }
 
 export interface PagedPlatformStoresDto {
@@ -109,6 +111,8 @@ export interface PlatformStoreDetailsDto {
   createdAtUtc: string;
   merchants: PlatformMerchantAccountDto[];
   invitations: PlatformMerchantInvitationDto[];
+  statusReason?: string | null;
+  statusChangedAtUtc?: string | null;
 }
 
 export interface CreateMerchantInvitationCommand {
@@ -137,11 +141,22 @@ export interface PlatformAuditLogDto {
   summary: string;
   metadataJson: string | null;
   createdAtUtc: string;
+  reason?: string | null;
+  correlationId?: string | null;
+  ipAddress?: string | null;
+  targetType?: string | null;
+  targetId?: string | null;
+  outcome?: string;
 }
 
 export interface PlatformAuditLogQuery {
   action?: string;
   targetStoreId?: string;
+  actorEmail?: string;
+  targetType?: string;
+  targetId?: string;
+  outcome?: string;
+  search?: string;
   fromUtc?: string;
   toUtc?: string;
   page?: number;
@@ -153,4 +168,40 @@ export interface PagedPlatformAuditLogsDto {
   totalCount: number;
   page: number;
   pageSize: number;
+}
+
+export interface PlatformHealthComponentDto {
+  name: string;
+  status: 'Healthy' | 'Degraded' | 'Unhealthy' | string;
+  durationMs: number;
+  description?: string | null;
+}
+
+export interface PlatformEmailOutboxSummaryDto {
+  pendingCount: number;
+  failedCount: number;
+  oldestPendingAtUtc?: string | null;
+}
+
+export interface PlatformOperationsHealthDto {
+  status: 'Healthy' | 'Degraded' | 'Unhealthy' | string;
+  checkedAtUtc: string;
+  environmentName: string;
+  apiVersion: string;
+  components: PlatformHealthComponentDto[];
+  emailOutbox: PlatformEmailOutboxSummaryDto;
+}
+
+export interface PlatformAdminAccountDto {
+  id: string;
+  email: string;
+  fullName: string;
+  roles: string[];
+  isActive: boolean;
+  mfaEnabled: boolean;
+  createdAtUtc: string;
+}
+
+export interface UpdatePlatformAdminRolesCommand {
+  roles: string[];
 }

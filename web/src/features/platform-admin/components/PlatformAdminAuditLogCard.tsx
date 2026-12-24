@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, ShieldCheck } from 'lucide-react';
+import { Download, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import type { PagedPlatformAuditLogsDto, PlatformStoreListItemDto } from '@/api/contracts';
 import { platformApi } from '@/api/endpoints';
@@ -31,20 +31,28 @@ const AUDIT_ACTIONS = [
   'StoreCreated',
   'StoreUpdated',
   'StoreApproved',
+  'StoreReactivated',
   'StoreRejected',
   'StoreSuspended',
   'MerchantInvitationCreated',
   'MerchantInvitationResent',
   'MerchantInvitationRevoked',
+  'MerchantOwnerDeactivated',
+  'MerchantOwnerReactivated',
+  'PlatformAdminDeactivated',
   'UserDeactivated',
   'LegacyMerchantOwnerCreated',
 ] as const;
+
+const TARGET_TYPES = ['Store', 'MerchantUser', 'PlatformUser', 'Invitation'] as const;
+const OUTCOMES = ['Succeeded', 'Rejected', 'Failed'] as const;
 
 interface PlatformAdminAuditLogCardProps {
   isAr: boolean;
   locale: string;
   stores: PlatformStoreListItemDto[];
   refreshKey?: number;
+  defaultStoreId?: string;
 }
 
 export function PlatformAdminAuditLogCard({
@@ -52,15 +60,56 @@ export function PlatformAdminAuditLogCard({
   locale,
   stores,
   refreshKey = 0,
+  defaultStoreId,
 }: PlatformAdminAuditLogCardProps) {
   const [data, setData] = useState<PagedPlatformAuditLogsDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
+  const [storeOptions, setStoreOptions] = useState<PlatformStoreListItemDto[]>(stores);
   const [actionFilter, setActionFilter] = useState<string>('all');
-  const [storeFilter, setStoreFilter] = useState<string>('all');
+  const [storeFilter, setStoreFilter] = useState<string>(defaultStoreId ?? 'all');
+  const [targetTypeFilter, setTargetTypeFilter] = useState<string>('all');
+  const [outcomeFilter, setOutcomeFilter] = useState<string>('all');
+  const [actorFilter, setActorFilter] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
+
+  // Fetch an independent store options list so filtering works regardless of Directory pagination.
+  useEffect(() => {
+    if (defaultStoreId) return;
+    if (typeof platformApi.listStores !== 'function') return;
+    const controller = new AbortController();
+    void platformApi
+      .listStores({ page: 1, pageSize: 50, sort: 'name_asc' }, controller.signal)
+      .then(res => {
+        if (!controller.signal.aborted && res && Array.isArray(res.items) && res.items.length > 0) {
+          setStoreOptions(res.items);
+        }
+      })
+      .catch(() => {
+        // Fallback to passed stores prop if independent lookup fails.
+      });
+    return () => controller.abort();
+  }, [defaultStoreId, refreshKey]);
+
+  const effectiveStoreOptions = storeOptions.length > 0 ? storeOptions : stores;
+
+  const buildQuery = useCallback(
+    () => ({
+      action: actionFilter === 'all' ? undefined : actionFilter,
+      targetStoreId: storeFilter === 'all' ? undefined : storeFilter,
+      targetType: targetTypeFilter === 'all' ? undefined : targetTypeFilter,
+      outcome: outcomeFilter === 'all' ? undefined : outcomeFilter,
+      actorEmail: actorFilter.trim() || undefined,
+      search: searchTerm.trim() || undefined,
+      fromUtc: fromDate ? new Date(`${fromDate}T00:00:00Z`).toISOString() : undefined,
+      toUtc: toDate ? new Date(`${toDate}T23:59:59Z`).toISOString() : undefined,
+    }),
+    [actionFilter, storeFilter, targetTypeFilter, outcomeFilter, actorFilter, searchTerm, fromDate, toDate]
+  );
 
   const loadLogs = useCallback(
     async (signal?: AbortSignal) => {
@@ -73,10 +122,7 @@ export function PlatformAdminAuditLogCard({
       try {
         const res = await platformApi.listAuditLogs(
           {
-            action: actionFilter === 'all' ? undefined : actionFilter,
-            targetStoreId: storeFilter === 'all' ? undefined : storeFilter,
-            fromUtc: fromDate ? new Date(`${fromDate}T00:00:00Z`).toISOString() : undefined,
-            toUtc: toDate ? new Date(`${toDate}T23:59:59Z`).toISOString() : undefined,
+            ...buildQuery(),
             page,
             pageSize: 15,
           },
@@ -91,7 +137,7 @@ export function PlatformAdminAuditLogCard({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [actionFilter, storeFilter, fromDate, toDate, page]
+    [buildQuery, page]
   );
 
   useEffect(() => {
@@ -105,6 +151,27 @@ export function PlatformAdminAuditLogCard({
     return () => controller.abort();
   }, [loadLogs, refreshKey]);
 
+  const handleExportCsv = async () => {
+    if (typeof platformApi.exportAuditLogsCsv !== 'function') return;
+    setExporting(true);
+    setError(null);
+    try {
+      const blob = await platformApi.exportAuditLogsCsv(buildQuery());
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `platform-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err as ApiError);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const totalPages = data ? Math.max(1, Math.ceil(data.totalCount / data.pageSize)) : 1;
 
   return (
@@ -113,7 +180,7 @@ export function PlatformAdminAuditLogCard({
         <div className="flex flex-col gap-1">
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-            <span>{isAr ? 'سجل تدقيق المنصة' : 'Platform Audit Log'}</span>
+            <span>{isAr ? 'سجل تدقيق المنصة والأدلة' : 'Platform Audit & Evidence Center'}</span>
           </CardTitle>
           <CardDescription>
             {isAr
@@ -121,20 +188,46 @@ export function PlatformAdminAuditLogCard({
               : 'Persistent record of sensitive administrative operations (never stores secrets or tokens).'}
           </CardDescription>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={loading}
-          onClick={() => void loadLogs()}
-        >
-          <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden="true" />
-          <span>{isAr ? 'تحديث' : 'Refresh'}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={exporting || loading}
+            onClick={() => void handleExportCsv()}
+          >
+            <Download className="size-3.5" aria-hidden="true" />
+            <span>{isAr ? 'تصدير CSV' : 'Download CSV'}</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void loadLogs()}
+          >
+            <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden="true" />
+            <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="flex flex-col gap-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="auditSearchInput">{isAr ? 'بحث' : 'Search'}</Label>
+            <Input
+              id="auditSearchInput"
+              type="text"
+              value={searchTerm}
+              placeholder={isAr ? 'المنفّذ، المتجر، السبب، الملخص...' : 'Actor, store, reason, summary...'}
+              onChange={e => {
+                setSearchTerm(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+
           <div className="flex flex-col gap-1">
             <Label htmlFor="auditActionFilter">{isAr ? 'الإجراء' : 'Action'}</Label>
             <Select
@@ -160,27 +253,92 @@ export function PlatformAdminAuditLogCard({
           </div>
 
           <div className="flex flex-col gap-1">
-            <Label htmlFor="auditStoreFilter">{isAr ? 'المتجر' : 'Store'}</Label>
+            <Label htmlFor="auditTargetTypeFilter">{isAr ? 'نوع الهدف' : 'Target Type'}</Label>
             <Select
               dir={isAr ? 'rtl' : 'ltr'}
-              value={storeFilter}
+              value={targetTypeFilter}
               onValueChange={val => {
-                setStoreFilter(val);
+                setTargetTypeFilter(val);
                 setPage(1);
               }}
             >
-              <SelectTrigger id="auditStoreFilter" className="w-full">
+              <SelectTrigger id="auditTargetTypeFilter" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{isAr ? 'جميع المتاجر' : 'All Stores'}</SelectItem>
-                {stores.map(store => (
-                  <SelectItem key={store.id} value={store.id}>
-                    {store.name} (<bdi dir="ltr">{store.slug}</bdi>)
+                <SelectItem value="all">{isAr ? 'جميع الأنواع' : 'All Target Types'}</SelectItem>
+                {TARGET_TYPES.map(t => (
+                  <SelectItem key={t} value={t}>
+                    <bdi dir="ltr">{t}</bdi>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="auditOutcomeFilter">{isAr ? 'النتيجة' : 'Outcome'}</Label>
+            <Select
+              dir={isAr ? 'rtl' : 'ltr'}
+              value={outcomeFilter}
+              onValueChange={val => {
+                setOutcomeFilter(val);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger id="auditOutcomeFilter" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{isAr ? 'جميع النتائج' : 'All Outcomes'}</SelectItem>
+                {OUTCOMES.map(o => (
+                  <SelectItem key={o} value={o}>
+                    <bdi dir="ltr">{o}</bdi>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {!defaultStoreId && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="auditStoreFilter">{isAr ? 'المتجر' : 'Store'}</Label>
+              <Select
+                dir={isAr ? 'rtl' : 'ltr'}
+                value={storeFilter}
+                onValueChange={val => {
+                  setStoreFilter(val);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger id="auditStoreFilter" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{isAr ? 'جميع المتاجر' : 'All Stores'}</SelectItem>
+                  {effectiveStoreOptions.map(store => (
+                    <SelectItem key={store.id} value={store.id}>
+                      {store.name} (<bdi dir="ltr">{store.slug}</bdi>)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="auditActorFilter">{isAr ? 'بريد المنفّذ' : 'Actor Email'}</Label>
+            <Input
+              id="auditActorFilter"
+              type="text"
+              dir="ltr"
+              value={actorFilter}
+              placeholder="admin@..."
+              onChange={e => {
+                setActorFilter(e.target.value);
+                setPage(1);
+              }}
+            />
           </div>
 
           <div className="flex flex-col gap-1">
@@ -236,10 +394,10 @@ export function PlatformAdminAuditLogCard({
                 <TableHeader>
                   <TableRow>
                     <TableHead>{isAr ? 'الوقت' : 'Timestamp'}</TableHead>
-                    <TableHead>{isAr ? 'الإجراء' : 'Action'}</TableHead>
+                    <TableHead>{isAr ? 'الإجراء والنتيجة' : 'Action & Outcome'}</TableHead>
                     <TableHead>{isAr ? 'المنفّذ' : 'Actor'}</TableHead>
-                    <TableHead>{isAr ? 'المتجر' : 'Target Store'}</TableHead>
-                    <TableHead>{isAr ? 'الملخص' : 'Summary'}</TableHead>
+                    <TableHead>{isAr ? 'الهدف' : 'Target'}</TableHead>
+                    <TableHead>{isAr ? 'الملخص والتتبع' : 'Summary & Trace'}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -249,9 +407,25 @@ export function PlatformAdminAuditLogCard({
                         {formatDateTime(new Date(entry.createdAtUtc), locale)}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className="font-mono text-[11px]">
-                          <bdi dir="ltr">{entry.action}</bdi>
-                        </Badge>
+                        <div className="flex flex-col gap-1">
+                          <Badge variant="outline" className="w-fit font-mono text-[11px]">
+                            <bdi dir="ltr">{entry.action}</bdi>
+                          </Badge>
+                          {entry.outcome && (
+                            <Badge
+                              variant={
+                                entry.outcome === 'Failed'
+                                  ? 'destructive'
+                                  : entry.outcome === 'Rejected'
+                                    ? 'warning'
+                                    : 'success'
+                              }
+                              className="w-fit text-[10px]"
+                            >
+                              <bdi dir="ltr">{entry.outcome}</bdi>
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-xs">
                         {entry.actorEmail ? (
@@ -263,15 +437,37 @@ export function PlatformAdminAuditLogCard({
                         )}
                       </TableCell>
                       <TableCell className="text-xs">
-                        {entry.targetStoreSlug ? (
-                          <bdi dir="ltr">{entry.targetStoreSlug}</bdi>
-                        ) : entry.targetStoreId ? (
-                          <bdi dir="ltr" className="font-mono text-[11px]">{entry.targetStoreId}</bdi>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
+                        <div className="flex flex-col gap-0.5">
+                          {entry.targetType && (
+                            <span className="text-[10px] font-medium text-muted-foreground">
+                              <bdi dir="ltr">{entry.targetType}</bdi>
+                            </span>
+                          )}
+                          {entry.targetStoreSlug ? (
+                            <bdi dir="ltr">{entry.targetStoreSlug}</bdi>
+                          ) : entry.targetId ? (
+                            <bdi dir="ltr" className="font-mono text-[11px]">{entry.targetId}</bdi>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </div>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{entry.summary}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-foreground">{entry.summary}</span>
+                          {entry.reason && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {isAr ? 'السبب:' : 'Reason:'} {entry.reason}
+                            </span>
+                          )}
+                          {entry.correlationId && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {isAr ? 'التتبع:' : 'Trace:'}{' '}
+                              <bdi dir="ltr" className="font-mono">{entry.correlationId}</bdi>
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -285,17 +481,50 @@ export function PlatformAdminAuditLogCard({
                   className="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-border p-3 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      <bdi dir="ltr">{entry.action}</bdi>
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        <bdi dir="ltr">{entry.action}</bdi>
+                      </Badge>
+                      {entry.outcome && (
+                        <Badge
+                          variant={
+                            entry.outcome === 'Failed'
+                              ? 'destructive'
+                              : entry.outcome === 'Rejected'
+                                ? 'warning'
+                                : 'success'
+                          }
+                          className="text-[10px]"
+                        >
+                          <bdi dir="ltr">{entry.outcome}</bdi>
+                        </Badge>
+                      )}
+                    </div>
                     <span className="text-[11px] text-muted-foreground tabular-nums">
                       {formatDateTime(new Date(entry.createdAtUtc), locale)}
                     </span>
                   </div>
                   <p className="text-foreground">{entry.summary}</p>
+                  {entry.reason && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {isAr ? 'السبب:' : 'Reason:'} {entry.reason}
+                    </p>
+                  )}
+                  {entry.correlationId && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {isAr ? 'التتبع:' : 'Trace:'}{' '}
+                      <bdi dir="ltr" className="font-mono">{entry.correlationId}</bdi>
+                    </p>
+                  )}
                   <p className="text-[11px] text-muted-foreground">
                     {isAr ? 'المنفّذ:' : 'Actor:'}{' '}
                     <bdi dir="ltr">{entry.actorEmail ?? entry.actorUserId ?? '—'}</bdi>
+                    {entry.targetType ? (
+                      <>
+                        {' · '}
+                        <bdi dir="ltr">{entry.targetType}</bdi>
+                      </>
+                    ) : null}
                     {entry.targetStoreSlug ? (
                       <>
                         {' · '}

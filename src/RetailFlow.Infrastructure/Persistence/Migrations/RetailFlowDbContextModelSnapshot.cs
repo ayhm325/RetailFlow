@@ -2321,17 +2321,40 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ActorUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("MetadataJson")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("Succeeded");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("Summary")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
 
                     b.Property<Guid?>("TargetStoreId")
                         .HasColumnType("uniqueidentifier");
@@ -2340,7 +2363,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("TargetType")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ActorEmail")
+                        .HasDatabaseName("IX_PlatformAuditLogs_ActorEmail");
 
                     b.HasIndex("CreatedAtUtc")
                         .HasDatabaseName("IX_PlatformAuditLogs_CreatedAtUtc");
@@ -2350,6 +2380,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TargetStoreId", "CreatedAtUtc")
                         .HasDatabaseName("IX_PlatformAuditLogs_TargetStoreId_CreatedAtUtc");
+
+                    b.HasIndex("TargetType", "TargetId")
+                        .HasDatabaseName("IX_PlatformAuditLogs_TargetType_TargetId");
 
                     b.ToTable("PlatformAuditLogs", (string)null);
                 });
@@ -2398,6 +2431,14 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
 
                     b.Property<short>("Status")
                         .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("StatusChangedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<short>("StoreType")
                         .HasColumnType("smallint");

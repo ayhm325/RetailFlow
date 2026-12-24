@@ -9,7 +9,13 @@ public sealed record PlatformAuditLogDto(
     string? TargetStoreSlug,
     string Summary,
     string? MetadataJson,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string? Reason = null,
+    string? CorrelationId = null,
+    string? IpAddress = null,
+    string? TargetType = null,
+    string? TargetId = null,
+    string Outcome = "Succeeded");
 
 public sealed record PlatformAuditLogQuery(
     string? Action = null,
@@ -17,7 +23,12 @@ public sealed record PlatformAuditLogQuery(
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 20,
+    string? ActorEmail = null,
+    string? TargetType = null,
+    string? TargetId = null,
+    string? Outcome = null,
+    string? Search = null);
 
 public sealed record PagedPlatformAuditLogsDto(
     IReadOnlyList<PlatformAuditLogDto> Items,
@@ -32,7 +43,13 @@ public sealed record RecordPlatformAuditLogCommand(
     string? ActorEmail = null,
     Guid? TargetStoreId = null,
     string? TargetStoreSlug = null,
-    string? MetadataJson = null);
+    string? MetadataJson = null,
+    string? Reason = null,
+    string? CorrelationId = null,
+    string? IpAddress = null,
+    string? TargetType = null,
+    string? TargetId = null,
+    string? Outcome = null);
 
 public interface IPlatformAuditLogService
 {
@@ -41,6 +58,10 @@ public interface IPlatformAuditLogService
         CancellationToken cancellationToken);
 
     Task<PagedPlatformAuditLogsDto> ListAsync(
+        PlatformAuditLogQuery query,
+        CancellationToken cancellationToken);
+
+    Task<byte[]> ExportCsvAsync(
         PlatformAuditLogQuery query,
         CancellationToken cancellationToken);
 }

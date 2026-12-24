@@ -196,6 +196,35 @@ public interface IAuthService
         Guid userId,
         CancellationToken cancellationToken);
 
+    Task<AccountGovernanceStatus> DeactivateMerchantOwnerAsync(
+        Guid storeId,
+        Guid userId,
+        Guid? actorUserId,
+        string? actorEmail,
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null);
+
+    Task<AccountGovernanceStatus> ReactivateMerchantOwnerAsync(
+        Guid storeId,
+        Guid userId,
+        Guid? actorUserId,
+        string? actorEmail,
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null);
+
+    Task<AccountGovernanceStatus> DeactivatePlatformAdminAsync(
+        Guid userId,
+        Guid? actorUserId,
+        string? actorEmail,
+        CancellationToken cancellationToken,
+        string? reason = null,
+        string? correlationId = null,
+        string? ipAddress = null);
+
     Task RequestPasswordResetAsync(
         string email,
         string? storeSlug,
@@ -291,4 +320,14 @@ public interface IAuthService
         byte[] tokenHash,
         Guid storeId,
         CancellationToken cancellationToken);
+}
+
+public enum AccountGovernanceStatus
+{
+    Succeeded = 0,
+    NotFound = 1,
+    Forbidden = 2,
+    SelfDeactivationBlocked = 3,
+    LastPlatformAdminBlocked = 4,
+    WrongScopeOrRole = 5
 }

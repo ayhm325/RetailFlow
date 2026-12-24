@@ -28,7 +28,7 @@ interface PlatformAdminStoreDetailsCardProps {
   editStoreType: StoreType | null;
   updatingStoreType: boolean;
   onCopyStoreId: (id: string) => void;
-  onLifecycleAction: (action: 'approve' | 'suspend' | 'reject') => void;
+  onLifecycleAction: (action: 'approve' | 'reactivate' | 'suspend' | 'reject') => void;
   onEditStoreTypeChange: (nextType: StoreType) => void;
   onSaveStoreType: () => void;
 }
@@ -82,6 +82,29 @@ export function PlatformAdminStoreDetailsCard({
                   {getPlatformStoreStatusLabel(storeDetails.status, isAr)}
                 </Badge>
               </div>
+              {(storeDetails.status === 3 || storeDetails.status === 4) && storeDetails.statusReason && (
+                <div
+                  role="status"
+                  className={
+                    storeDetails.status === 4
+                      ? 'flex flex-col gap-0.5 rounded-[var(--radius-control)] border border-destructive/35 bg-destructive/10 p-2.5 text-xs text-destructive'
+                      : 'flex flex-col gap-0.5 rounded-[var(--radius-control)] border border-[var(--warn-ink)]/35 bg-[var(--warn-bg)] p-2.5 text-xs text-[var(--warn-ink)]'
+                  }
+                >
+                  <p className="font-semibold">
+                    {storeDetails.status === 4
+                      ? isAr ? 'سبب الرفض:' : 'Rejection Reason:'
+                      : isAr ? 'سبب التعليق:' : 'Suspension Reason:'}{' '}
+                    <span className="font-normal">{storeDetails.statusReason}</span>
+                  </p>
+                  {storeDetails.statusChangedAtUtc && (
+                    <p className="text-[11px] opacity-90 tabular-nums">
+                      {isAr ? 'بتاريخ:' : 'Changed at:'}{' '}
+                      {formatDateTime(new Date(storeDetails.statusChangedAtUtc), locale)}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>
                   {isAr ? 'المعرّف:' : 'ID:'} <bdi dir="ltr">{storeDetails.id}</bdi>
@@ -173,7 +196,9 @@ export function PlatformAdminStoreDetailsCard({
                 type="button"
                 size="sm"
                 disabled={!canApprove || lifecycleBusy}
-                onClick={() => onLifecycleAction('approve')}
+                onClick={() =>
+                  onLifecycleAction(storeDetails.status === 3 ? 'reactivate' : 'approve')
+                }
               >
                 {storeDetails.status === 3
                   ? isAr
