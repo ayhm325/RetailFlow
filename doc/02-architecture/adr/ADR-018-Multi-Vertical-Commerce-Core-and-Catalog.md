@@ -1,6 +1,7 @@
 # ADR-018: Multi-Vertical Commerce Core and Catalog Architecture
 
 **Status:** Proposed — product direction approved; technical model requires review  
+**Partial Amendment Notice (`2026-12-24`):** [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) is **Accepted** and supersedes the conflicting content of Decisions `6–12` only. This original ADR is retained for historical traceability; Decisions `1–5` and `13` remain unaffected, and the complete `ADR-018` package remains `Proposed` pending separate owner acceptance.  
 **Date:** 2026-12-22  
 **Owner / Approver:** Project Owner  
 **Supersedes:** The electronics-only interpretation of ADR-011; it does not remove the optional Electronics starter template.
