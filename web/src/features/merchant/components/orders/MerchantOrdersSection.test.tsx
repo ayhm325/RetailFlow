@@ -101,7 +101,7 @@ describe('WP-MD-10 / ORD-001..013 MerchantOrdersSection', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading orders...');
 
     rejectFirst(new ApiError(503, { title: 'Orders unavailable', detail: 'Orders unavailable' }));
-    expect(await screen.findByText('Orders unavailable')).toBeInTheDocument();
+    expect(await screen.findByText('The service is temporarily unavailable. Please try again shortly.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
     expect(await screen.findByText('RF-2026-2001')).toBeInTheDocument();

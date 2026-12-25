@@ -233,7 +233,7 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
       </AppPreferencesContext.Provider>
     );
 
-    await waitFor(() => expect(screen.getByText('Service unavailable')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The service is temporarily unavailable. Please try again shortly.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
     const fulfillmentInput = screen.getByLabelText('Fulfillment / Dispatch Address (internal only)');
@@ -242,7 +242,7 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
     // Edit and hit 412 conflict -> user input must NOT be wiped
     fireEvent.change(fulfillmentInput, { target: { value: 'My Unsaved Warehouse Edit' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Addresses' }));
-    await waitFor(() => expect(screen.getByText(/Settings modified concurrently/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/This record was changed elsewhere/i)).toBeInTheDocument());
     expect(fulfillmentInput).toHaveValue('My Unsaved Warehouse Edit');
   });
 
@@ -269,7 +269,7 @@ describe('DES-03 Store Settings, Checklist & Product Media', () => {
     );
 
     expect(await screen.findByLabelText('Fulfillment / Dispatch Address (internal only)')).toHaveValue('Warehouse 12');
-    expect(screen.getAllByText('Unavailable')).toHaveLength(2);
+    expect(screen.getAllByText('The service is temporarily unavailable. Please try again shortly.')).toHaveLength(2);
   });
 
   it('validates image URL, adds product image via POST /images, and removes via DELETE', async () => {

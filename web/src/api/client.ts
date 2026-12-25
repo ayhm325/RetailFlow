@@ -19,6 +19,7 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
   readonly traceId?: string;
+  readonly title?: string;
   readonly detail?: string;
   readonly errors?: Record<string, string[]>;
   readonly retryAfterSeconds?: number;
@@ -34,6 +35,7 @@ export class ApiError extends Error {
     this.status = status;
     this.code = problem?.code;
     this.traceId = problem?.traceId;
+    this.title = problem?.title;
     this.detail = problem?.detail;
     this.errors = problem?.errors;
     this.retryAfterSeconds = retryAfterSeconds;

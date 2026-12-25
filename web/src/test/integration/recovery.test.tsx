@@ -93,7 +93,7 @@ describe('EmailConfirmationPage & PasswordResetPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'تأكيد البريد الإلكتروني' }));
     await waitFor(() => {
-      expect(screen.getByText('The email confirmation token is invalid or expired.')).toBeTruthy();
+      expect(screen.getByText(/(رابط تأكيد البريد الإلكتروني غير صالح|email confirmation link is invalid)/)).toBeTruthy();
     });
   });
 
@@ -186,7 +186,7 @@ describe('EmailConfirmationPage & PasswordResetPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'حفظ كلمة المرور الجديدة' }));
 
     await waitFor(() => {
-      expect(screen.getByText('The password reset request could not be completed.')).toBeTruthy();
+      expect(screen.getByText(/(تعذر إعادة تعيين كلمة المرور|password could not be reset)/)).toBeTruthy();
     });
   });
 
@@ -222,7 +222,7 @@ describe('EmailConfirmationPage & PasswordResetPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset Password' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Failed to fetch')).toBeTruthy();
+      expect(screen.getByText(/Could not reach the server/)).toBeTruthy();
     });
   });
 });

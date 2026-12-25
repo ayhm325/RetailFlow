@@ -95,7 +95,7 @@ describe('MerchantMfaFlow & Auth State Machine', () => {
     fireEvent.click(screen.getByRole('button', { name: /Verify and Activate MFA/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/The verification code is invalid/i)).toBeInTheDocument();
+      expect(screen.getByText(/رمز التحقق غير صحيح|The verification code is incorrect/i)).toBeInTheDocument();
     });
     await waitFor(
       () => {

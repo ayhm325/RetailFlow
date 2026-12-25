@@ -133,7 +133,7 @@ export function MerchantNotificationBell({ slug, onNavigate }: MerchantNotificat
           ) : previewError ? (
             <div className="space-y-2 py-4 text-center">
               <p className="text-xs text-destructive">
-                {previewError.detail || (isAr ? 'تعذر تحميل الإشعارات.' : 'Failed to load notifications.')}
+                {isAr ? 'تعذر تحميل الإشعارات.' : 'Failed to load notifications.'}
               </p>
               <Button type="button" size="sm" variant="outline" onClick={() => void loadPreview()}>
                 {isAr ? 'إعادة المحاولة' : 'Retry'}

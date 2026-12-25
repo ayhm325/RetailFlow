@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 import type { ApiError } from '@/api/client';
+import { getUserFacingErrorMessage } from '@/api/error-messages';
 import type { DailySalesPointDto } from '@/api/contracts';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -91,7 +92,7 @@ export function MerchantBentoPerformanceTile({
             className="flex flex-col items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs"
             role="alert"
           >
-            <p className="text-destructive">{error.message}</p>
+            <p className="text-destructive">{getUserFacingErrorMessage(error, isAr)}</p>
             <Button size="sm" variant="outline" onClick={onRetrySummary}>
               {isAr ? 'إعادة المحاولة' : 'Retry'}
             </Button>

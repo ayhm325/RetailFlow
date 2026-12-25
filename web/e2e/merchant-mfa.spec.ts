@@ -173,7 +173,9 @@ test.describe('Merchant MFA End-to-End Flow', () => {
     await expect(page.getByText('JBSW Y3DP EHPK 3PXP')).toBeVisible();
     await page.locator('#enroll-totp-0').fill('000000');
     await page.locator('form button[type="submit"]').click();
-    await expect(page.getByText('Invalid code')).toBeVisible();
+    await expect(
+      page.getByText(/رمز التحقق غير صحيح|The verification code is incorrect/i)
+    ).toBeVisible();
 
     await page.locator('#enroll-totp-0').fill('123456');
     await page.locator('form button[type="submit"]').click();

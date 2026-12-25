@@ -156,7 +156,7 @@ describe('MerchantNotificationBell & MerchantNotificationsSection', () => {
       </AppPreferencesContext.Provider>
     );
 
-    expect(await screen.findByText('Inbox unavailable')).toBeInTheDocument();
+    expect(await screen.findByText('The service is temporarily unavailable. Please try again shortly.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
     expect(await screen.findByText('No notifications found')).toBeInTheDocument();
   });
