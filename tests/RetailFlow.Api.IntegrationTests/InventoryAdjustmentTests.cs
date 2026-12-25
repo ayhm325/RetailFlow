@@ -380,6 +380,7 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
                         config.AddInMemoryCollection(values);
                     });
                     TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                    TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                     builder.ConfigureServices(services =>
                     {
                         var apiInterceptor = new CompetingUpdateInterceptor(async ct =>

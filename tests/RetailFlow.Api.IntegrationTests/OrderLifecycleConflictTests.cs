@@ -339,6 +339,7 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                 builder.Configure(app =>
                 {
                     app.UseExceptionHandler();
@@ -511,6 +512,7 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                         config.AddInMemoryCollection(values);
                     });
                     TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                     builder.ConfigureServices(services =>
                     {
                         services.AddScoped<IOrderService>(sp =>

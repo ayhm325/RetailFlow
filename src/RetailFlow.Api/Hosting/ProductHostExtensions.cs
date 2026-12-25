@@ -189,9 +189,30 @@ public static partial class ProductHostExtensions
         ConfigureForwardedHeaders(services, configuration);
         ConfigureRateLimiting(services, configuration, environment);
 
+        services.Configure<PlatformAuditLogPermissionOptions>(options =>
+        {
+            configuration.GetSection(PlatformAuditLogPermissionOptions.SectionName).Bind(options);
+            if (environment.IsDevelopment() &&
+                configuration[$"{PlatformAuditLogPermissionOptions.SectionName}:RequireAppendOnlyPermissions"] is null)
+            {
+                options.RequireAppendOnlyPermissions = false;
+            }
+        });
+        services.AddSingleton<IValidateOptions<PlatformAuditLogPermissionOptions>>(
+            _ => new PlatformAuditLogPermissionOptionsValidator(environment));
+        services.AddOptions<PlatformAuditLogPermissionOptions>().ValidateOnStart();
+        services.AddSingleton<PlatformAuditLogPermissionGateState>();
+        services.AddScoped<PlatformAuditLogPermissionVerifier>();
+        services.AddHostedService<PlatformAuditLogPermissionMonitorService>();
+
         services.AddHealthChecks()
             .AddCheck<DatabaseReadinessHealthCheck>(
                 "database",
+                failureStatus: HealthStatus.Unhealthy,
+                tags: ["ready"],
+                timeout: TimeSpan.FromSeconds(5))
+            .AddCheck<PlatformAuditLogPermissionHealthCheck>(
+                "platform_audit_log_permissions",
                 failureStatus: HealthStatus.Unhealthy,
                 tags: ["ready"],
                 timeout: TimeSpan.FromSeconds(5))

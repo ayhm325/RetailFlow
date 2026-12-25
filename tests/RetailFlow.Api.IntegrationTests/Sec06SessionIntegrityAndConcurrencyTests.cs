@@ -71,6 +71,7 @@ public sealed class Sec06SessionIntegrityAndConcurrencyTests : IClassFixture<Cat
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
 
                 if (timeProvider is not null)
                 {

@@ -61,6 +61,7 @@ public sealed class MerchantMfaEndToEndTests : IClassFixture<CatalogSqlTestFixtu
                 cfg.AddInMemoryCollection(values);
             });
             TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+            TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
         });
     }
 

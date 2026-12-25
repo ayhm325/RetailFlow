@@ -72,6 +72,7 @@ public sealed class AuthAccountEnumerationHardeningTests : IClassFixture<Catalog
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                 builder.ConfigureServices(services =>
                 {
                     // This suite verifies account enumeration and MFA behavior, not the external HIBP contract.

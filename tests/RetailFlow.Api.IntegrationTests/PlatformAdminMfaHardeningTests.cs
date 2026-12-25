@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -32,7 +33,8 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
 
     private WebApplicationFactory<Program> CreateFactory(
         string environmentName,
-        Dictionary<string, string?>? overrides = null)
+        Dictionary<string, string?>? overrides = null,
+        Action<IWebHostBuilder>? configureBuilder = null)
     {
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -61,6 +63,8 @@ public sealed class PlatformAdminMfaHardeningTests : IClassFixture<CatalogSqlTes
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
+                configureBuilder?.Invoke(builder);
             });
     }
 
