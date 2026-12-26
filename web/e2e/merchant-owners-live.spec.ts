@@ -196,8 +196,8 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     expect(currentOwner, 'Seeded primary test merchant owner must exist').toBeTruthy();
     expect(peerOwner, 'Seeded peer test merchant owner must exist').toBeTruthy();
 
-    await expect(page.getByText(MERCHANT_EMAIL)).toBeVisible();
-    await expect(page.getByText(PEER_EMAIL)).toBeVisible();
+    await expect(page.getByTestId(`owner-row-${MERCHANT_EMAIL.toLowerCase()}`)).toBeVisible();
+    await expect(page.getByTestId(`owner-row-${PEER_EMAIL.toLowerCase()}`)).toBeVisible();
     await expect(page.getByText(/Primary Owner|Secondary Owner/i)).toHaveCount(0);
 
     // C-02 (UI + real API): real invitation creation with fresh TOTP.
