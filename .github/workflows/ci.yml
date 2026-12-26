@@ -960,14 +960,48 @@ jobs:
           dotnet run --project tests/RetailFlow.E2E.Seeder/RetailFlow.E2E.Seeder.csproj --configuration Release --no-build -- --self-test
           dotnet run --project tests/RetailFlow.E2E.Seeder/RetailFlow.E2E.Seeder.csproj --configuration Release --no-build
 
+      - name: Provision least-privilege SQL runtime login for E2E Product Host
+        run: |
+          E2E_APP_PW="E2eApp-$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)!"
+          echo "::add-mask::$E2E_APP_PW"
+
+          # Extract SA password from connection string without printing it.
+          SA_PW="$(python3 -c 'import os, re; m=re.search(r"Password=([^;]+)", os.environ["RETAILFLOW_E2E_SQL_CONNECTION"]); print(m.group(1) if m else "")')"
+          echo "::add-mask::$SA_PW"
+
+          docker exec retailflow-e2e-sql /opt/mssql-tools18/bin/sqlcmd \
+            -S localhost -U sa -P "$SA_PW" -C -b \
+            -d RetailFlowE2E \
+            -Q "
+              IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'retailflow_e2e_app')
+                  CREATE LOGIN [retailflow_e2e_app] WITH PASSWORD = N'${E2E_APP_PW}', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
+              ELSE
+                  ALTER LOGIN [retailflow_e2e_app] WITH PASSWORD = N'${E2E_APP_PW}';
+
+              IF DATABASE_PRINCIPAL_ID(N'retailflow_runtime_role') IS NULL
+                  CREATE ROLE [retailflow_runtime_role];
+
+              IF DATABASE_PRINCIPAL_ID(N'retailflow_e2e_app') IS NULL
+                  CREATE USER [retailflow_e2e_app] FOR LOGIN [retailflow_e2e_app];
+
+              ALTER ROLE [retailflow_runtime_role] ADD MEMBER [retailflow_e2e_app];
+              GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[dbo] TO [retailflow_runtime_role];
+              DENY UPDATE, DELETE ON OBJECT::[dbo].[PlatformAuditLogs] TO [retailflow_runtime_role];
+            "
+
+          CONN_E2E_APP="Server=localhost,1433;Database=RetailFlowE2E;User Id=retailflow_e2e_app;Password=${E2E_APP_PW};Encrypt=True;TrustServerCertificate=False;MultipleActiveResultSets=True"
+          echo "::add-mask::$CONN_E2E_APP"
+          echo "RETAILFLOW_E2E_APP_SQL_CONNECTION=$CONN_E2E_APP" >> "$GITHUB_ENV"
+
       - name: Start isolated Product Host and verify readiness
         working-directory: artifacts/publish/RetailFlow.Api
         run: |
           ASPNETCORE_ENVIRONMENT=Production \
           ASPNETCORE_URLS=https://127.0.0.1:56062 \
           AllowedHosts="127.0.0.1;localhost" \
-          RETAILFLOW_CONNECTION="$RETAILFLOW_E2E_SQL_CONNECTION" \
-          ConnectionStrings__RetailFlow="$RETAILFLOW_E2E_SQL_CONNECTION" \
+          RETAILFLOW_CONNECTION="$RETAILFLOW_E2E_APP_SQL_CONNECTION" \
+          ConnectionStrings__RetailFlow="$RETAILFLOW_E2E_APP_SQL_CONNECTION" \
+          PlatformAuditLogPermissions__ExpectedDatabaseName=RetailFlowE2E \
           ASPNETCORE_Kestrel__Certificates__Default__Path=/tmp/retailflow-e2e-cert.pfx \
           ASPNETCORE_Kestrel__Certificates__Default__Password="$E2E_CERT_PASSWORD" \
           DataProtection__CertificatePath=/tmp/retailflow-e2e-cert.pfx \

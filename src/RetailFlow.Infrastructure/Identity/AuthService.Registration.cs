@@ -134,9 +134,16 @@ public sealed partial class AuthService
         return new AuthenticatedUserDto(user.Id, user.StoreId, user.Email!, user.DisplayName, AppRole.Customer);
     }
 
+    public Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
+        Guid storeId,
+        CreateMerchantUserCommand command,
+        CancellationToken cancellationToken) =>
+        CreateMerchantOwnerAsync(storeId, command, actor: null, cancellationToken);
+
     public async Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
         Guid storeId,
         CreateMerchantUserCommand command,
+        RetailFlow.Application.Stores.PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -190,6 +197,24 @@ public sealed partial class AuthService
             if (!roleResult.Succeeded)
             {
                 throw BuildIdentityOperationException(roleResult);
+            }
+
+            if (_auditLogService is not null)
+            {
+                await _auditLogService.RecordAsync(
+                    new RetailFlow.Application.Stores.RecordPlatformAuditLogCommand(
+                        Action: "LegacyMerchantOwnerCreated",
+                        Summary: $"Created legacy merchant owner {user.Id} for store {storeId}.",
+                        ActorUserId: actor?.UserId,
+                        ActorEmail: actor?.Email,
+                        TargetStoreId: storeId,
+                        TargetStoreSlug: null,
+                        CorrelationId: actor?.CorrelationId,
+                        IpAddress: actor?.IpAddress,
+                        TargetType: RetailFlow.Domain.Stores.PlatformAuditLog.TargetTypeMerchantUser,
+                        TargetId: storeId.ToString(),
+                        Outcome: RetailFlow.Domain.Stores.PlatformAuditLog.OutcomeSucceeded),
+                    cancellationToken);
             }
 
             await tx.CommitAsync(cancellationToken);

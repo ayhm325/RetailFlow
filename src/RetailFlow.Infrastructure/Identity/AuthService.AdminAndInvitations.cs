@@ -646,6 +646,10 @@ public sealed partial class AuthService
             {
                 _scopeAccessor.SetCurrent(previousScope);
             }
+            else
+            {
+                _scopeAccessor.Clear();
+            }
         }
     }
 

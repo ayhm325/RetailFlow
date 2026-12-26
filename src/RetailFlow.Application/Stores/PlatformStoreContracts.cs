@@ -149,9 +149,20 @@ public interface IPlatformStoreService
         CreateStoreCommand command,
         CancellationToken cancellationToken);
 
+    Task<PlatformStoreDto> CreateStoreAsync(
+        CreateStoreCommand command,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
     Task<PlatformStoreDetailsDto?> UpdateStoreAsync(
         Guid storeId,
         UpdatePlatformStoreCommand command,
+        CancellationToken cancellationToken);
+
+    Task<PlatformStoreDetailsDto?> UpdateStoreAsync(
+        Guid storeId,
+        UpdatePlatformStoreCommand command,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken);
 
     Task<bool> ApproveStoreAsync(
@@ -214,7 +225,25 @@ public interface IPlatformStoreService
         CreateMerchantInvitationCommand command,
         CancellationToken cancellationToken);
 
+    Task<PlatformMerchantInvitationDto?> CreateMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitedByUserId,
+        CreateMerchantInvitationCommand command,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
     Task<PlatformMerchantInvitationDto?> ResendMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        CancellationToken cancellationToken);
+
+    Task<PlatformMerchantInvitationDto?> ResendMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
+    Task<bool> RevokeMerchantInvitationAsync(
         Guid storeId,
         Guid invitationId,
         CancellationToken cancellationToken);
@@ -222,5 +251,6 @@ public interface IPlatformStoreService
     Task<bool> RevokeMerchantInvitationAsync(
         Guid storeId,
         Guid invitationId,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken);
 }
