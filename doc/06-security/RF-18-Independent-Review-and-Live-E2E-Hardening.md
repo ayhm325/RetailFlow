@@ -17,6 +17,12 @@
 - **Security & Supply Chain `#695` (`51944926649`) on `4f56cd5`:** **`success`**.
 - **RetailFlow CI `#1250` (`51944926595`) on `4f56cd5`:** **`in_progress`** at RF-21 inspection — `Playwright Shard 3/3` (`merchant-owners-live.spec.ts` `C-01..C-07`) is **`PENDING`** until CI `#1250` completes.
 - *(Historical note: CI `#1248` (`51942681773`) was cancelled by push `86701f1`; CI `#1249` (`51943421506`) failed on Playwright Shard 3/3 before authentication.)*
+- **RF-22 Dated Reconciliation (`2026-12-26`):**
+  - Current HEAD: **`b99a96e1b00cee0ea50a5b9b7897395137faef94`** (`12 commits ahead, 0 behind origin/main`).
+  - **CI `#1250` (`51944926595`, `4f56cd5`):** Login + MFA + `GET /merchant/owners` + `GET /merchant/owner-invitations` + DTO allowlist/recursive checks **executed against live Product Host**; **`Playwright Shard 3/3` failed at line 199** (`getByText('merchant-e2e@cedar.test')` matched 2 elements). **C-01 UI verification failed; C-02..C-07 did not execute.** Other unfinished jobs were cancelled by push `f33b097`.
+  - **CI `#1251` (`51945710957`, `f33b097`):** `Playwright Shard 3/3` **`failure`** (same unpatched line 199); Redis 8, Product Host Build/Unit/Spike, Backup Ops, Frontend Quality Gates, Trivy, Edge TLS, and Playwright Shard 2/3 **`success`**; SQL Shards 1–3, Playwright Shard 1/3, Publish Artifact, and Windows PS 5.1 **`cancelled`** by push `b99a96e`.
+  - **Security `#696` (`51945710943`, `f33b097`):** **`success`** (`Dependency Review (PR)` and `RetailFlow Security Gate` skipped on push-only run).
+  - **Fix pushed in `b99a96e`:** Replaced `page.getByText(MERCHANT_EMAIL)` and `page.getByText(PEER_EMAIL)` with `page.getByTestId('owner-row-...')`. New CI run **`51946584237`** (`pending`) and Security run **`51946584231`** (`in_progress`) are queued/running on `b99a96e`. **Live `C-01..C-07` verification remains `PENDING`.**
 
 ---
 
