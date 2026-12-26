@@ -10,3 +10,6 @@ description: Apply to security-sensitive code, authentication, authorization, te
 - Report test command, environment, result, skipped tests, and limitations. A test not run is not a pass.
 - Do not claim production readiness from build/CI success alone; require operational, security, backup/restore, load, monitoring, and deployment evidence appropriate to scope.
 - If a credential is found committed, do not reproduce it; assess exposure, recommend rotation if reused, and move configuration to secure CI secrets or short-lived generated credentials.
+- Name feature branches `feature/**` (not `feat/**`); `.github/workflows/ci.yml` push triggers only match `main`, `feature/**`, `fix/**`, and `security/**`.
+- Because `ci.yml` uses `cancel-in-progress: true`, never report a cancelled CI run as passed, and avoid pushing new commits while verifying an active run unless fixing a confirmed failure.
+- For SQL Server `sp_getapplock` concurrency tests, avoid `Task.Delay`; verify waiting sessions via `sys.dm_tran_locks` (`resource_database_id = DB_ID()`, `resource_type = 'APPLICATION'`, `request_status = 'WAIT'`) instead of matching truncated `resource_description`.
