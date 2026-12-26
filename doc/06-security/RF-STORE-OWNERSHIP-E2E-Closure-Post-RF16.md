@@ -89,12 +89,13 @@
 - **`web/e2e/merchant-owners-live.spec.ts` (Live Product Host Layer — zero `page.route()`):**
   - Uses real HTTPS login + MFA verification + shared file-locked TOTP step reservation (`rf-e2e-merchant-totp-${TOTP_STEP_ID}.txt`) compatible with `merchant-operations.spec.ts` so parallel tests never collide on `LastUsedTotpTimeStep`.
   - **C-01:** Real `GET /merchant/owners` + `GET /merchant/owner-invitations`; verifies both Store A owners and zero `Primary Owner`/`Secondary Owner` hierarchy.
-  - **C-02:** Real `POST /merchant/owner-invitations` with fresh TOTP (`201 Created`, `Pending`, zero SMTP dependency since `Email:RequireConfiguredInProduction=false` writes outbox rows only).
-  - **C-03:** Real resend (fresh TOTP, `200 OK`, non-decreasing `expiresAtUtc`) and revoke (no TOTP, `204 No Content`), verified via fresh `GET` read (`status === 'Revoked'`).
-  - **C-04:** Real peer owner deactivate (`204`, fresh `GET` shows `isActive === false`) and reactivate in `finally` (`204`, fresh `GET` shows `isActive === true`).
-  - **C-05:** Real authenticated API check for self-deactivation conflict (`409`, `self_deactivation_blocked`). Transactional last-active-owner race safety remains proven by backend SQL integration tests (`MerchantOwnershipLifecycleTests.D02_*`).
+  - **C-02:** Real `POST /merchant/owner-invitations` with fresh TOTP (`201 Created`, `Pending`). Note: `Email:RequireConfiguredInProduction=false` bypasses startup validation only (does **not** disable `EmailOutboxBackgroundService`); `SmtpEmailSender` fails closed before any network call when SMTP is unconfigured, with bounded outbox retries and zero external email or token logging.
+  - **C-03:** Real UI resend (fresh TOTP, `200 OK`, non-decreasing `expiresAtUtc`) and UI revoke (no TOTP, `204 No Content`), verified via fresh `GET` read (`status === 'Revoked'`).
+  - **C-04:** Real UI peer owner deactivate (`204`, fresh `GET` shows `isActive === false`) and UI reactivate in `finally` (`204`, fresh `GET` shows `isActive === true`).
+  - **C-05:** Authenticated API check for **`self_deactivation_blocked`** (`409 Conflict`). Transactional `last_active_owner_blocked` race safety remains proven by backend SQL integration tests (`MerchantOwnershipLifecycleTests.D02_*`).
   - **C-06:** Real cross-store isolation (`Store A` session → `Store B` `/merchant/owners` and `/merchant/owner-invitations` return `403`/`404` with zero Store A/B leakage).
-  - **C-07:** Asserts forbidden keys (`tokenHash`, `protectedDeliveryToken`, `rawToken`, `passwordHash`, `securityStamp`, `authenticatorKey`) never appear in API DTO payloads.
+  - **C-07:** Recursive case-insensitive JSON key check matching `/(token|secret|password|credential|securitystamp|authenticatorkey|hash)/i` across all API responses.
+  - See [`RF-18-Independent-Review-and-Live-E2E-Hardening.md`](./RF-18-Independent-Review-and-Live-E2E-Hardening.md) for the full RF-18 hardening details (`IdentityResult` check in seeder, lock-safe TOTP reservation, and CI `#1248` status).
 
 ### 7.2 RF-17 Local Verification Results (Distinct from Mocked vs Live CI)
 

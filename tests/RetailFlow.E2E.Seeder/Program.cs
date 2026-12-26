@@ -171,7 +171,12 @@ if (!string.IsNullOrWhiteSpace(merchantPeerEmail) || !string.IsNullOrWhiteSpace(
         IdentityRoleNames.MerchantOwner);
     peerUser.IsActive = true;
     peerUser.EmailConfirmed = true;
-    await userManager.UpdateAsync(peerUser);
+    var peerUpdateResult = await userManager.UpdateAsync(peerUser);
+    if (!peerUpdateResult.Succeeded)
+    {
+        throw new InvalidOperationException(
+            $"Failed to update E2E peer merchant owner state: {string.Join(", ", peerUpdateResult.Errors.Select(e => e.Code))}");
+    }
 }
 
 Console.WriteLine($"E2E seed completed for stores '{storeSlug}' and '{storeBSlug}'.");
