@@ -63,6 +63,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var zone = await storeService.UpdateDeliveryZoneAsync(accessor.Current!.StoreId, zoneId, command, ifMatch, ct);
             if (zone is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
@@ -85,6 +86,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var deleted = await storeService.DeleteDeliveryZoneAsync(accessor.Current!.StoreId, zoneId, ifMatch, ct);
             if (!deleted) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")

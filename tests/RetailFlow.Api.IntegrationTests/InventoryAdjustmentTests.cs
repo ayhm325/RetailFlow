@@ -128,13 +128,14 @@ public sealed class InventoryAdjustmentTests : IClassFixture<CatalogSqlTestFixtu
         Assert.Equal(HttpStatusCode.NoContent, approveResp.StatusCode);
 
         var merchantEmail = $"merch-inv-{suffix}@example.com";
-        using var createMerchResp = await adminClient.PostAsJsonAsync(
-            $"/api/platform/stores/{store.Id}/merchant-owner",
-            new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"));
-        Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
-        await using (var confirmScope = _fixture.CreateAsyncScope())
+        await using (var provisionScope = _fixture.CreateAsyncScope())
         {
-            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, store.Id, merchantEmail);
+            var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
+            await auth.CreateMerchantOwnerAsync(
+                store.Id,
+                new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"),
+                CancellationToken.None);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(provisionScope.ServiceProvider, store.Id, merchantEmail);
         }
 
         var merchantClient = _fixture.CreateHttpsClient();

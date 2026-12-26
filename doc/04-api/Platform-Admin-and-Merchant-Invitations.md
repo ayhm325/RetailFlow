@@ -30,7 +30,7 @@ All endpoints require `PlatformAdmin` authorization (`__Host-RetailFlow.Session`
   - Concurrent acceptance is guarded by SQL Server `RowVersion` inside `IsolationLevel.ReadCommitted` transaction.
   - Does not auto-issue a session cookie; merchant signs in via `/s/{slug}/auth`.
 - **Legacy Path (`POST /api/platform/stores/{storeId:guid}/merchant-owner`):**
-  - Returns `410 Gone` in `Production` (and whenever `PlatformSecurity:AllowLegacyDirectMerchantCreation` is `false`); removed from frontend `platformApi`.
+  - **Permanently retired in all deployable environments** (Development, Staging, Production) per `ADR-021 D-05`: unconditionally returns HTTP `410 Gone`, `Cache-Control: no-store`, and `code = "LEGACY_DIRECT_OWNER_CREATION_DISABLED"` without request-body binding. Use the approved `MerchantOwner` invitation workflow instead. Removed from frontend `platformApi`.
 
 ## 3. Verification Summary
 

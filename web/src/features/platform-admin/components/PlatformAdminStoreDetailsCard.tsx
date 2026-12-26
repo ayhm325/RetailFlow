@@ -94,7 +94,11 @@ export function PlatformAdminStoreDetailsCard({
                   <p className="font-semibold">
                     {storeDetails.status === 4
                       ? isAr ? 'سبب الرفض:' : 'Rejection Reason:'
-                      : isAr ? 'سبب التعليق:' : 'Suspension Reason:'}{' '}
+                      : storeDetails.suspensionKind === 2
+                        ? isAr ? 'تعليق أمني — السبب:' : 'Security Suspension — Reason:'
+                        : storeDetails.suspensionKind === 1
+                          ? isAr ? 'تعليق مؤقت — السبب:' : 'Temporary Suspension — Reason:'
+                          : isAr ? 'تعليق سابق (غير محدد) — السبب:' : 'Legacy Suspension (Unknown) — Reason:'}{' '}
                     <span className="font-normal">{storeDetails.statusReason}</span>
                   </p>
                   {storeDetails.statusChangedAtUtc && (

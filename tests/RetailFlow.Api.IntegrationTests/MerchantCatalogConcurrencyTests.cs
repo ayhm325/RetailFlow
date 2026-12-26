@@ -117,12 +117,14 @@ public sealed class MerchantCatalogConcurrencyTests : IClassFixture<CatalogSqlTe
         Assert.Equal(HttpStatusCode.NoContent, (await adminClient.PostAsync($"/api/platform/stores/{store.Id}/approve", null)).StatusCode);
 
         var merchantEmail = $"merch-conc-{suffix}@retailflow.test";
-        Assert.Equal(HttpStatusCode.Created, (await adminClient.PostAsJsonAsync(
-            $"/api/platform/stores/{store.Id}/merchant-owner",
-            new CreateMerchantUserCommand(merchantEmail, "Merchant Owner", "MerchPassphrase!1"))).StatusCode);
-        await using (var confirmScope = _fixture.CreateAsyncScope())
+        await using (var provisionScope = _fixture.CreateAsyncScope())
         {
-            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, store.Id, merchantEmail);
+            var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
+            await auth.CreateMerchantOwnerAsync(
+                store.Id,
+                new CreateMerchantUserCommand(merchantEmail, "Merchant Owner", "MerchPassphrase!1"),
+                CancellationToken.None);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(provisionScope.ServiceProvider, store.Id, merchantEmail);
         }
 
         var merchantClient = _fixture.CreateHttpsClient();
@@ -503,6 +505,131 @@ public sealed class MerchantCatalogConcurrencyTests : IClassFixture<CatalogSqlTe
             await using var db = _fixture.CreateDbContext();
             await db.SessionTickets.Where(t => t.UserId == adminIdA || t.UserId == adminIdB).ExecuteDeleteAsync();
             await db.Users.Where(u => u.Id == adminIdA || u.Id == adminIdB).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task EO07_MalformedIfMatchHeader_Returns400InvalidIfMatchHeader_AcrossAllFiveFamilies()
+    {
+        var (adminId, storeId, slug, client) = await SetupMerchantStoreAsync();
+        try
+        {
+            var catRes = await client.PostAsJsonAsync($"/api/stores/{slug}/merchant/categories",
+                new CreateCategoryCommand("EO07 Cat", "eo07-cat", 1));
+            catRes.EnsureSuccessStatusCode();
+            var cat = (await catRes.Content.ReadFromJsonAsync<MerchantCategoryDto>())!;
+
+            var brandRes = await client.PostAsJsonAsync($"/api/stores/{slug}/merchant/brands",
+                new CreateBrandCommand("EO07 Brand", "eo07-brand"));
+            brandRes.EnsureSuccessStatusCode();
+            var brand = (await brandRes.Content.ReadFromJsonAsync<MerchantBrandDto>())!;
+
+            var zoneRes = await client.PostAsJsonAsync($"/api/stores/{slug}/merchant/delivery-zones",
+                new CreateDeliveryZoneCommand("EO07 Zone", 2.000m));
+            zoneRes.EnsureSuccessStatusCode();
+            var zone = (await zoneRes.Content.ReadFromJsonAsync<MerchantDeliveryZoneDto>())!;
+
+            var prodRes = await client.PostAsJsonAsync($"/api/stores/{slug}/merchant/products",
+                new CreateProductCommand(cat.Id, "EO07 Product", "Desc", "EO07-SKU", 10.000m, ProductStatus.Draft, 5, BrandId: brand.Id));
+            prodRes.EnsureSuccessStatusCode();
+            var prod = (await prodRes.Content.ReadFromJsonAsync<MerchantProductDto>())!;
+
+            async Task AssertMalformed400Async(HttpMethod method, string path, object? body, string headerValue)
+            {
+                using var req = new HttpRequestMessage(method, path);
+                if (body is not null)
+                {
+                    req.Content = JsonContent.Create(body);
+                }
+                req.Headers.TryAddWithoutValidation("If-Match", headerValue);
+                using var resp = await client.SendAsync(req);
+                Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+                var json = await resp.Content.ReadAsStringAsync();
+                Assert.Contains("invalid_if_match_header", json, StringComparison.Ordinal);
+            }
+
+            // 1. Settings (5 endpoints)
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/branding",
+                new UpdateStoreBrandingCommand("EO07 Store", "https://example.com/logo.png", "#112233", "a@b.test", "0790000000"), "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/addresses",
+                new UpdateStoreAddressesCommand("Public", "Fulfillment"), "*, \"abc\"");
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/badge-policy",
+                new UpdateStoreBadgePolicyCommand(7, 10), "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/inventory-policy",
+                new UpdateStoreInventoryPolicyCommand(5), "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/fulfillment-options",
+                new UpdateFulfillmentOptionsCommand(true, true), "not-quoted-etag");
+
+            // 2. Categories & Brands (4 endpoints)
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/categories/{cat.Id}",
+                new UpdateCategoryCommand("Mutated", "mutated", 2, false), "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Delete, $"/api/stores/{slug}/merchant/categories/{cat.Id}",
+                null, "*, \"abc\"");
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/brands/{brand.Id}",
+                new UpdateBrandCommand("Mutated", "mutated", null, IsActive: false), "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Delete, $"/api/stores/{slug}/merchant/brands/{brand.Id}",
+                null, "not-quoted-etag");
+
+            // 3. Delivery Zones (2 endpoints)
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/delivery-zones/{zone.Id}",
+                new UpdateDeliveryZoneCommand(9.000m, false, "Mutated"), "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Delete, $"/api/stores/{slug}/merchant/delivery-zones/{zone.Id}",
+                null, "*, \"abc\"");
+
+            // 4. Inventory (3 endpoints)
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{prod.Id}/inventory",
+                new { OnHand = 99 }, "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{prod.Id}/variants",
+                new SaveProductVariantsCommand(false, [], []), "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{prod.Id}/variants/{Guid.NewGuid()}/inventory",
+                new { OnHand = 99 }, "*, \"abc\"");
+
+            // 5. Products (4 endpoints)
+            await AssertMalformed400Async(HttpMethod.Put, $"/api/stores/{slug}/merchant/products/{prod.Id}",
+                new UpdateProductCommand(cat.Id, "Mutated", "Mutated", "MUT-SKU", 99.000m), "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Post, $"/api/stores/{slug}/merchant/products/{prod.Id}/publish",
+                null, "*, \"abc\"");
+            await AssertMalformed400Async(HttpMethod.Post, $"/api/stores/{slug}/merchant/products/{prod.Id}/archive",
+                null, "not-quoted-etag");
+            await AssertMalformed400Async(HttpMethod.Post, $"/api/stores/{slug}/merchant/products/{prod.Id}/move-to-draft",
+                null, "not-quoted-etag");
+
+            // Verify zero DB mutations occurred across all resources
+            await using (var verifyDb = _fixture.CreateDbContext())
+            {
+                Assert.Equal("EO07 Cat", (await verifyDb.Categories.AsNoTracking().SingleAsync(c => c.Id == cat.Id)).Name);
+                Assert.Equal("EO07 Brand", (await verifyDb.Brands.AsNoTracking().SingleAsync(b => b.Id == brand.Id)).Name);
+                Assert.Equal("EO07 Zone", (await verifyDb.DeliveryZones.AsNoTracking().SingleAsync(z => z.Id == zone.Id)).Name);
+                Assert.Equal("EO07 Product", (await verifyDb.Products.AsNoTracking().SingleAsync(p => p.Id == prod.Id)).Name);
+            }
+
+            // Valid stale ETag still returns 412 Precondition Failed (distinct from malformed 400)
+            using (var staleReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slug}/merchant/categories/{cat.Id}")
+            {
+                Content = JsonContent.Create(new UpdateCategoryCommand("Stale", "stale", 2, true))
+            })
+            {
+                staleReq.Headers.TryAddWithoutValidation("If-Match", "\"stale-version-token\"");
+                Assert.Equal(HttpStatusCode.PreconditionFailed, (await client.SendAsync(staleReq)).StatusCode);
+            }
+
+            // Valid wildcard "*" still succeeds
+            using (var wildcardReq = new HttpRequestMessage(HttpMethod.Put, $"/api/stores/{slug}/merchant/categories/{cat.Id}")
+            {
+                Content = JsonContent.Create(new UpdateCategoryCommand("Wildcard Updated", "eo07-cat", 1, true))
+            })
+            {
+                wildcardReq.Headers.TryAddWithoutValidation("If-Match", "*");
+                Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(wildcardReq)).StatusCode);
+            }
+        }
+        finally
+        {
+            client.Dispose();
+            await _fixture.DeleteStoresAsync(storeId);
+            await using var db = _fixture.CreateDbContext();
+            await db.SessionTickets.Where(t => t.UserId == adminId).ExecuteDeleteAsync();
+            await db.Users.Where(u => u.Id == adminId).ExecuteDeleteAsync();
         }
     }
 }

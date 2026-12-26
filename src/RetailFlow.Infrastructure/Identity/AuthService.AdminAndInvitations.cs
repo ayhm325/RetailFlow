@@ -174,12 +174,14 @@ public sealed partial class AuthService
         }
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        // Consistent lock ordering: always acquire StoreLifecycle BEFORE UserSession.
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
 
         var target = await _dbContext.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new { u.Id, u.StoreId })
+            .Select(u => new { u.Id, u.StoreId, u.IsActive })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (target is null)
@@ -207,6 +209,36 @@ public sealed partial class AuthService
         if (!roleNames.Contains(IdentityRoleNames.MerchantOwner, StringComparer.OrdinalIgnoreCase))
         {
             return AccountGovernanceStatus.Forbidden;
+        }
+
+        // ADR-021 D-02: An Active Store must never lose its last active MerchantOwner.
+        var storeRow = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Id == storeId)
+            .Select(s => new { s.Status, s.Slug })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (storeRow is null)
+        {
+            return AccountGovernanceStatus.NotFound;
+        }
+
+        if (target.IsActive && storeRow.Status == StoreStatus.Active)
+        {
+            var activeOwnerCount = await (
+                from u in _dbContext.Users.AsNoTracking()
+                join ur in _dbContext.UserRoles.AsNoTracking() on u.Id equals ur.UserId
+                join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                where u.StoreId == storeId
+                      && u.IsActive
+                      && r.NormalizedName == IdentityRoleNames.MerchantOwner.ToUpperInvariant()
+                select u.Id)
+                .CountAsync(cancellationToken);
+
+            if (activeOwnerCount <= 1)
+            {
+                return AccountGovernanceStatus.LastActiveOwnerBlocked;
+            }
         }
 
         var previousScope = _scopeAccessor.Current;
@@ -290,6 +322,8 @@ public sealed partial class AuthService
         }
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        // Consistent lock ordering: always acquire StoreLifecycle BEFORE UserSession.
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
 
         var target = await _dbContext.Users
@@ -599,6 +633,31 @@ public sealed partial class AuthService
             };
 
             await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
+
+            var lockedStoreStatus = await _dbContext.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == storeId)
+                .Select(s => (StoreStatus?)s.Status)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (lockedStoreStatus != StoreStatus.Active)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    "Invitations cannot be accepted while the store is not Active.",
+                    isConflict: true);
+            }
+
+            await _dbContext.Entry(invitation).ReloadAsync(cancellationToken);
+            if (invitation.Status != MerchantInvitationStatus.Pending)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException(
+                    "This invitation has already been used or revoked.",
+                    isConflict: true);
+            }
+
             var createResult = await _userManager.CreateAsync(user, command.Password);
             if (!createResult.Succeeded)
             {

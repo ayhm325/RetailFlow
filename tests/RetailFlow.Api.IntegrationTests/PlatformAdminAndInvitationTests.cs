@@ -414,6 +414,9 @@ public sealed class PlatformAdminAndInvitationTests : IClassFixture<CatalogSqlTe
                 $"/api/platform/stores/{store.Id}/merchant-owner",
                 new CreateMerchantUserCommand($"legacy-{suffix}@example.com", "Legacy", "ValidMerchPass!12345")));
             Assert.Equal(HttpStatusCode.Gone, legacyResp.StatusCode);
+            Assert.Contains("no-store", legacyResp.Headers.CacheControl?.ToString() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            var legacyBody = await legacyResp.Content.ReadAsStringAsync();
+            Assert.Contains("LEGACY_DIRECT_OWNER_CREATION_DISABLED", legacyBody, StringComparison.Ordinal);
         }
         finally
         {

@@ -64,6 +64,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var cat = await catalogService.UpdateCategoryAsync(accessor.Current!.StoreId, categoryId, command, ifMatch, ct);
             if (cat is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
@@ -86,6 +87,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var deleted = await catalogService.DeleteCategoryAsync(accessor.Current!.StoreId, categoryId, ifMatch, ct);
             if (!deleted) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
@@ -148,6 +150,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var brand = await catalogService.UpdateBrandAsync(accessor.Current!.StoreId, brandId, command, ifMatch, ct);
             if (brand is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant").LogInformation(
@@ -167,6 +170,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var deleted = await catalogService.DeleteBrandAsync(accessor.Current!.StoreId, brandId, ifMatch, ct);
             if (!deleted) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant").LogInformation(

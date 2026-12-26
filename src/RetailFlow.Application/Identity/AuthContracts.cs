@@ -222,6 +222,12 @@ public interface IAuthService
         string? correlationId = null,
         string? ipAddress = null);
 
+    Task<FreshTotpVerificationStatus> VerifyFreshTotpForMerchantOperationAsync(
+        Guid storeId,
+        Guid actorUserId,
+        string? twoFactorCode,
+        CancellationToken cancellationToken);
+
     Task<AccountGovernanceStatus> DeactivatePlatformAdminAsync(
         Guid userId,
         Guid? actorUserId,
@@ -335,5 +341,16 @@ public enum AccountGovernanceStatus
     Forbidden = 2,
     SelfDeactivationBlocked = 3,
     LastPlatformAdminBlocked = 4,
-    WrongScopeOrRole = 5
+    WrongScopeOrRole = 5,
+    LastActiveOwnerBlocked = 6
+}
+
+public enum FreshTotpVerificationStatus
+{
+    Succeeded = 0,
+    InvalidCode = 1,
+    MfaNotEnrolled = 2,
+    LockedOut = 3,
+    Replayed = 4,
+    Forbidden = 5
 }

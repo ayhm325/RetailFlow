@@ -31,7 +31,7 @@ interface PlatformAdminConfirmDialogsProps {
   reactivateConfirm: PlatformMerchantAccountDto | null;
   reactivateBusy: boolean;
   onCloseLifecycle: () => void;
-  onConfirmLifecycle: (reason?: string) => void;
+  onConfirmLifecycle: (reason?: string, suspensionKind?: 1 | 2) => void;
   onCloseRevoke: () => void;
   onConfirmRevoke: () => void;
   onCloseDeactivate: () => void;
@@ -61,6 +61,7 @@ export function PlatformAdminConfirmDialogs({
   onConfirmReactivate,
 }: PlatformAdminConfirmDialogsProps) {
   const [lifecycleReason, setLifecycleReason] = useState('');
+  const [suspensionKind, setSuspensionKind] = useState<1 | 2>(1);
   const [deactivateReason, setDeactivateReason] = useState('');
 
   const requiresLifecycleReason =
@@ -78,6 +79,7 @@ export function PlatformAdminConfirmDialogs({
 
   const handleCloseLifecycle = () => {
     setLifecycleReason('');
+    setSuspensionKind(1);
     onCloseLifecycle();
   };
 
@@ -112,6 +114,35 @@ export function PlatformAdminConfirmDialogs({
               {storeDetails ? `${storeDetails.name} (${storeDetails.slug})` : ''}
             </DialogDescription>
           </DialogHeader>
+          {lifecycleConfirm === 'suspend' && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="suspensionKindSelect">
+                {isAr ? 'نوع التعليق (إلزامي)' : 'Suspension Kind (required)'}
+              </Label>
+              <select
+                id="suspensionKindSelect"
+                value={suspensionKind}
+                onChange={e => setSuspensionKind(Number(e.target.value) as 1 | 2)}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+              >
+                <option value={1}>
+                  {isAr ? 'تعليق مؤقت (Temporary)' : 'Temporary Suspension'}
+                </option>
+                <option value={2}>
+                  {isAr ? 'تعليق أمني (Security)' : 'Security Suspension'}
+                </option>
+              </select>
+              <p className="text-xs text-muted-foreground">
+                {suspensionKind === 2
+                  ? isAr
+                    ? 'يلغي جميع الدعوات المعلقة ويُبطل جلسات العملاء فوراً ولا يعيدها عند إعادة التفعيل.'
+                    : 'Revokes all pending invitations and invalidates customer sessions immediately. They are not restored on reactivation.'
+                  : isAr
+                    ? 'يحتفظ بالدعوات المعلقة وجلسات العملاء (دون تمديد الصلاحية) ويوقف الوصول مؤقتاً حتى إعادة التفعيل.'
+                    : 'Preserves pending invitations and customer sessions (without extending expiry) while blocking store access until reactivation.'}
+              </p>
+            </div>
+          )}
           {requiresLifecycleReason && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="lifecycleReasonInput">
@@ -149,11 +180,18 @@ export function PlatformAdminConfirmDialogs({
             </Button>
             <Button
               type="button"
-              variant={lifecycleConfirm === 'reject' ? 'destructive' : 'default'}
+              variant={
+                lifecycleConfirm === 'reject' ||
+                (lifecycleConfirm === 'suspend' && suspensionKind === 2)
+                  ? 'destructive'
+                  : 'default'
+              }
               onClick={() => {
                 const reason = requiresLifecycleReason ? trimmedLifecycleReason : undefined;
+                const kind = lifecycleConfirm === 'suspend' ? suspensionKind : undefined;
                 setLifecycleReason('');
-                onConfirmLifecycle(reason);
+                setSuspensionKind(1);
+                onConfirmLifecycle(reason, kind);
               }}
               disabled={lifecycleBusy || !isLifecycleReasonValid}
             >

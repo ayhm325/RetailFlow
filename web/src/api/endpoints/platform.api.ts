@@ -134,10 +134,10 @@ export const platformApi = {
       body: { reason },
     }),
 
-  suspendStore: (storeId: string, reason: string) =>
+  suspendStore: (storeId: string, reason: string, suspensionKind: 1 | 2 = 1) =>
     apiRequest<void>(`/api/platform/stores/${enc(storeId)}/suspend`, {
       method: 'POST',
-      body: { reason },
+      body: { reason, suspensionKind },
     }),
 
   deactivateMerchantOwner: (storeId: string, userId: string, reason: string) =>

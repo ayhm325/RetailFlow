@@ -2443,6 +2443,11 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                     b.Property<short>("StoreType")
                         .HasColumnType("smallint");
 
+                    b.Property<short>("SuspensionKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0);
+
                     b.HasKey("Id");
 
                     b.HasIndex("Slug")
@@ -2454,6 +2459,8 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Stores_Status", "[Status] IN (1, 2, 3, 4)");
 
                             t.HasCheckConstraint("CK_Stores_StoreType", "[StoreType] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_Stores_SuspensionKind", "[SuspensionKind] IN (0, 1, 2, 3)");
                         });
                 });
 

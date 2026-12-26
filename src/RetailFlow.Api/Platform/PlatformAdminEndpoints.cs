@@ -290,12 +290,22 @@ public static class PlatformAdminEndpoints
                 return errorResult!;
             }
 
+            var suspensionKind = body?.SuspensionKind ?? StoreSuspensionKind.Temporary;
+            if (suspensionKind is not (StoreSuspensionKind.Temporary or StoreSuspensionKind.Security))
+            {
+                return TypedResults.Problem(
+                    title: "Invalid suspension kind",
+                    detail: "SuspensionKind must explicitly be Temporary (1) or Security (2).",
+                    statusCode: StatusCodes.Status400BadRequest,
+                    extensions: new Dictionary<string, object?> { ["code"] = "invalid_suspension_kind" });
+            }
+
             var actor = ExtractAuditActor(httpContext, user);
-            var ok = await platformService.SuspendStoreAsync(storeId, actor, reason, ct);
+            var ok = await platformService.SuspendStoreAsync(storeId, actor, reason, suspensionKind, ct);
             if (ok)
             {
                 loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
-                    .LogInformation("Audit: StoreSuspended StoreId={StoreId}", storeId);
+                    .LogInformation("Audit: StoreSuspended StoreId={StoreId} SuspensionKind={SuspensionKind}", storeId, suspensionKind);
             }
 
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -459,36 +469,18 @@ public static class PlatformAdminEndpoints
             return ok ? TypedResults.NoContent() : TypedResults.NotFound();
         });
 
-        // Deprecated legacy direct creation path: blocked in Production unless explicitly enabled for non-Production fixtures.
-        group.MapPost("/{storeId:guid}/merchant-owner", async Task<IResult> (
-            Guid storeId,
-            CreateMerchantUserCommand command,
-            HttpContext httpContext,
-            ClaimsPrincipal actorPrincipal,
-            IAuthService authService,
-            IHostEnvironment environment,
-            IConfiguration configuration,
-            ILoggerFactory loggerFactory,
-            CancellationToken ct) =>
+        // ADR-021 D-05: Legacy direct merchant-owner creation is permanently retired across ALL deployable environments.
+        group.MapPost("/{storeId:guid}/merchant-owner", (HttpContext httpContext) =>
         {
-            var allowLegacy = !environment.IsProduction()
-                && configuration.GetValue("PlatformSecurity:AllowLegacyDirectMerchantCreation", true);
-            if (!allowLegacy)
-            {
-                return TypedResults.Problem(
-                    title: "Legacy endpoint deprecated",
-                    detail: "Direct merchant-owner password assignment is disabled. Use the merchant invitation workflow.",
-                    statusCode: StatusCodes.Status410Gone);
-            }
-
-            var actor = ExtractAuditActor(httpContext, actorPrincipal);
-            var createdUser = await authService.CreateMerchantOwnerAsync(storeId, command, actor, ct);
-            loggerFactory.CreateLogger("RetailFlow.Audit.Platform")
-                .LogWarning(
-                    "Audit: LegacyMerchantOwnerCreated StoreId={StoreId} UserId={UserId}",
-                    storeId,
-                    createdUser.UserId);
-            return TypedResults.Created($"/api/platform/stores/{storeId}/merchant-owner", createdUser);
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Problem(
+                title: "Legacy endpoint deprecated",
+                detail: "Direct merchant-owner password assignment is permanently disabled. Use the merchant invitation workflow.",
+                statusCode: StatusCodes.Status410Gone,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = "LEGACY_DIRECT_OWNER_CREATION_DISABLED"
+                });
         });
 
         var usersGroup = app.MapGroup("/api/platform/users")
@@ -581,6 +573,11 @@ public static class PlatformAdminEndpoints
             title: "Cannot deactivate last PlatformAdmin",
             detail: "At least one active PlatformAdmin account must remain enabled.",
             statusCode: StatusCodes.Status409Conflict),
+        AccountGovernanceStatus.LastActiveOwnerBlocked => TypedResults.Problem(
+            title: "Cannot deactivate last active MerchantOwner",
+            detail: "An Active store must retain at least one active MerchantOwner account.",
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["code"] = "last_active_owner_blocked" }),
         _ => TypedResults.Problem(
             title: "Account governance operation failed",
             statusCode: StatusCodes.Status409Conflict)
