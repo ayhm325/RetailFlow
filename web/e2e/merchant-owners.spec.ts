@@ -89,6 +89,7 @@ test.describe('Merchant Owners Management E2E (Mocked API Browser Flow)', () => 
         role: 'MerchantOwner',
         status: 'Pending',
         invitedByUserId: OWNER_1_ID,
+        protectedDeliveryToken: RAW_SECRET_SENTINEL,
         createdAtUtc: '2026-12-10T10:00:00Z',
         expiresAtUtc: '2026-12-17T10:00:00Z',
       },

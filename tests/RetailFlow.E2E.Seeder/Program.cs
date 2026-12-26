@@ -151,6 +151,29 @@ var merchantUser = await EnsureStoreUserAsync(
 
 await ConfigureMerchantMfaAsync(userManager, db, merchantUser, merchantTotpSecret);
 
+// Optional equal peer MerchantOwner on Store A for live ownership-lifecycle E2E (ADR-020 / ADR-021).
+var merchantPeerEmail = Environment.GetEnvironmentVariable("E2E_MERCHANT_PEER_EMAIL")?.Trim();
+var merchantPeerPassword = Environment.GetEnvironmentVariable("E2E_MERCHANT_PEER_PASSWORD")?.Trim();
+if (!string.IsNullOrWhiteSpace(merchantPeerEmail) || !string.IsNullOrWhiteSpace(merchantPeerPassword))
+{
+    if (string.IsNullOrWhiteSpace(merchantPeerEmail) || string.IsNullOrWhiteSpace(merchantPeerPassword))
+    {
+        throw new InvalidOperationException(
+            "Both E2E_MERCHANT_PEER_EMAIL and E2E_MERCHANT_PEER_PASSWORD must be provided together.");
+    }
+
+    var peerUser = await EnsureStoreUserAsync(
+        userManager,
+        storeA.Id,
+        merchantPeerEmail,
+        merchantPeerPassword,
+        "E2E Peer Owner",
+        IdentityRoleNames.MerchantOwner);
+    peerUser.IsActive = true;
+    peerUser.EmailConfirmed = true;
+    await userManager.UpdateAsync(peerUser);
+}
+
 Console.WriteLine($"E2E seed completed for stores '{storeSlug}' and '{storeBSlug}'.");
 return 0;
 

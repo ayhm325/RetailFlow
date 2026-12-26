@@ -2,30 +2,24 @@
 
 **Date:** `2026-12-26`
 **Branch:** `feature/store-ownership-governance`
-**Baseline HEAD:** `517de63beb3c6bc4d5d96513b32aec72f552fd88` (`fix(web): resolve react-hooks/set-state-in-effect in MerchantOwnersSection (RF-16)`)
-**Verdict:** **`APPROVED FOR NEXT REVIEW`**
-*(Local changes remain unstaged and uncommitted. External SQL permission script and Production Security Sign-off remain pending.)*
+**Baseline HEAD:** `c7cf206ad0d8e7c3b87b62f9a6a67497e5b0b485` *(the mocked `merchant-owners.spec.ts` and initial closure report were committed and pushed in `c7cf206`; they are no longer unstaged or uncommitted).*
+**Verdict:** **`CONDITIONALLY APPROVED`** *(live Product Host spec `merchant-owners-live.spec.ts` awaits CI execution after commit; external SQL permission script and Production Security Sign-off remain pending.)*
 
 ---
 
-## 1. Baseline & GitHub Actions Run `#1246` (`51940533527`)
+## 1. Baseline & CI Status Reconciliation
 
-- **Local HEAD matches CI `headSha`:** `517de63beb3c6bc4d5d96513b32aec72f552fd88`.
-- **Previous `react-hooks/set-state-in-effect` failure resolved in CI:** `Frontend Quality Gates (React / TypeScript)` → **`success`**.
-- **Jobs snapshot at report time:**
+- **Previous CI run `#1246` (`51940533527`):** **Cancelled** due to the newer push (`c7cf206`) and concurrency policy — its incomplete Windows job is **not** treated as a pass.
+- **Security and Supply Chain `#692` (`51941940518`):** **`success`** on `c7cf206`.
+- **RetailFlow CI `#1247` (`51941940540`) on `c7cf206` (snapshot at RF-17 investigation):**
   - `Container Image Supply Chain & Trivy Gate`: **`success`**
-  - `SQL Integration Shard 1`: **`success`**
-  - `SQL Integration Shard 2`: **`success`**
-  - `SQL Integration Shard 3`: **`success`**
+  - `Backup Operations Security & Integrity Tests`: **`success`**
+  - `Product Host Build, Unit & Spike Tests`: **`success`**
   - `Redis Integration (Redis 8 & SQL Server 2022)`: **`success`**
   - `Frontend Quality Gates (React / TypeScript)`: **`success`**
-  - `Product Host Build, Unit & Spike Tests`: **`success`**
-  - `Backup Operations Security & Integrity Tests`: **`success`**
   - `Edge TLS, Nginx Runtime & Compose Validation`: **`success`**
-  - `Frontend Browser E2E & Axe-Core (Playwright Shard 1/3)`: **`success`**
-  - `Frontend Browser E2E & Axe-Core (Playwright Shard 2/3)`: **`success`**
-  - `Frontend Browser E2E & Axe-Core (Playwright Shard 3/3)`: **`success`**
-  - `Windows PowerShell 5.1 publish compatibility`: `in_progress` at last check (not claimed passed until completed).
+  - `SQL Integration Shards 1/2/3`: `in_progress`
+  - `Frontend Browser E2E & Axe-Core (Playwright Shards 1/3, 2/3, 3/3)`: `in_progress`
 
 ---
 
@@ -86,9 +80,38 @@
 
 ---
 
-## 7. Remaining External Dependencies
+## 7. RF-17 — Live Product Host E2E for Equal Merchant Ownership
 
-- Completion of `Windows PowerShell 5.1 publish compatibility` job in CI run `#1246`.
-- Live-backend Playwright E2E coverage for `/s/{slug}/merchant/owners` against seeded E2E host remains a future CI enhancement (current spec verifies browser flow with mocked routes, complementing the passing SQL Server integration tests).
+### 7.1 Infrastructure & Test Data Changes (Minimal Scope)
+- **`tests/RetailFlow.E2E.Seeder/Program.cs`:** Added optional, backward-compatible second equal `MerchantOwner` on Store A when `E2E_MERCHANT_PEER_EMAIL` and `E2E_MERCHANT_PEER_PASSWORD` are provided together. Zero owner hierarchy; Store B (`olive`) remains a separate tenant with no Store B owner seeded. `E2EDatabaseGuard` untouched.
+- **`.github/workflows/ci.yml`:** In `frontend-e2e` job, generates ephemeral `MERCH_PEER_PW`, masks it via `::add-mask::`, exports `E2E_MERCHANT_PEER_EMAIL=merchant-peer-e2e@cedar.test` and `E2E_MERCHANT_PEER_PASSWORD`, and adds `E2E_MERCHANT_PEER_PASSWORD` to the diagnostic sanitizer list. Existing `npx playwright test --shard=${{ matrix.shard }}/3` discovers `merchant-owners-live.spec.ts` automatically.
+- **`web/e2e/merchant-owners.spec.ts` (Mocked UI Layer — kept intact):** Fixed the `RAW_SECRET_SENTINEL` finding by injecting `protectedDeliveryToken: RAW_SECRET_SENTINEL` into the mocked invitation fixture so verifying its absence from DOM/URL/console is meaningful.
+- **`web/e2e/merchant-owners-live.spec.ts` (Live Product Host Layer — zero `page.route()`):**
+  - Uses real HTTPS login + MFA verification + shared file-locked TOTP step reservation (`rf-e2e-merchant-totp-${TOTP_STEP_ID}.txt`) compatible with `merchant-operations.spec.ts` so parallel tests never collide on `LastUsedTotpTimeStep`.
+  - **C-01:** Real `GET /merchant/owners` + `GET /merchant/owner-invitations`; verifies both Store A owners and zero `Primary Owner`/`Secondary Owner` hierarchy.
+  - **C-02:** Real `POST /merchant/owner-invitations` with fresh TOTP (`201 Created`, `Pending`, zero SMTP dependency since `Email:RequireConfiguredInProduction=false` writes outbox rows only).
+  - **C-03:** Real resend (fresh TOTP, `200 OK`, non-decreasing `expiresAtUtc`) and revoke (no TOTP, `204 No Content`), verified via fresh `GET` read (`status === 'Revoked'`).
+  - **C-04:** Real peer owner deactivate (`204`, fresh `GET` shows `isActive === false`) and reactivate in `finally` (`204`, fresh `GET` shows `isActive === true`).
+  - **C-05:** Real authenticated API check for self-deactivation conflict (`409`, `self_deactivation_blocked`). Transactional last-active-owner race safety remains proven by backend SQL integration tests (`MerchantOwnershipLifecycleTests.D02_*`).
+  - **C-06:** Real cross-store isolation (`Store A` session → `Store B` `/merchant/owners` and `/merchant/owner-invitations` return `403`/`404` with zero Store A/B leakage).
+  - **C-07:** Asserts forbidden keys (`tokenHash`, `protectedDeliveryToken`, `rawToken`, `passwordHash`, `securityStamp`, `authenticatorKey`) never appear in API DTO payloads.
+
+### 7.2 RF-17 Local Verification Results (Distinct from Mocked vs Live CI)
+
+| Command | Exit | Result |
+|---|---:|---|
+| `dotnet build tests/RetailFlow.E2E.Seeder/RetailFlow.E2E.Seeder.csproj -c Release --no-restore` | `0` | `0 Error(s)` (`1 Warning(s)` pre-existing MSB3277) |
+| `dotnet run --project tests/RetailFlow.E2E.Seeder/RetailFlow.E2E.Seeder.csproj -c Release --no-build -- --self-test` | `0` | **`E2E seeder self-tests passed (9/9).`** |
+| `npm --prefix web run typecheck` | `0` | Clean (`tsc -b`) |
+| `npm --prefix web run lint` | `0` | Clean (`eslint .`) |
+| `npm --prefix web run test -- MerchantOwnersSection` | `0` | **`6 / 6 passed`** (`193ms`) |
+| `npm --prefix web run build` | `0` | **`✓ built in 1.55s`** |
+| `PLAYWRIGHT_BASE_URL=https://127.0.0.1:4173 npm --prefix web run e2e -- e2e/merchant-owners.spec.ts` | `0` | **`3 passed (15.2s)`** *(mocked layer with sentinel injection)* |
+| `git diff --check` | `0` | Clean |
+
+*`web/e2e/merchant-owners-live.spec.ts` was **not** executed locally because it requires the live CI Product Host + SQL Server 2022 + Redis 8 TLS stack.*
+
+### 7.3 Remaining External Dependencies & Limitations
+- Commit & push of RF-17 changes so GitHub Actions executes `merchant-owners-live.spec.ts` across the Playwright shards against the real Product Host.
 - External approval and execution of `deploy/sql/apply-runtime-object-permissions.sql` before production traffic.
 - Production Security Sign-off is **not** granted by this report.
