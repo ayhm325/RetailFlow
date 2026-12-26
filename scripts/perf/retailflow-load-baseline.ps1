@@ -605,7 +605,8 @@ function Read-BoundedResponseBytes {
     param(
         [Parameter(Mandatory = $true)][System.Net.Http.HttpContent]$Content,
         [Parameter(Mandatory = $true)][int]$MaxResponseBytes,
-        [Parameter(Mandatory = $true)][System.Threading.CancellationToken]$CancellationToken
+        [Parameter(Mandatory = $true)][System.Threading.CancellationToken]$CancellationToken,
+        [double]$MaxReadDurationMs = 0
     )
 
     if ($null -ne $Content.Headers -and $null -ne $Content.Headers.ContentLength -and $Content.Headers.ContentLength -gt $MaxResponseBytes) {
@@ -614,19 +615,33 @@ function Read-BoundedResponseBytes {
 
     $stream = $null
     $bufferStream = $null
+    $readWatch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         $stream = $Content.ReadAsStreamAsync().GetAwaiter().GetResult()
         $bufferStream = [System.IO.MemoryStream]::new()
         $chunk = New-Object byte[] 8192
         $totalRead = 0
+        $useSyncReadTimeout = ($stream.CanTimeout -and $MaxReadDurationMs -gt 0)
 
         while ($true) {
             $CancellationToken.ThrowIfCancellationRequested()
-            $readTask = $stream.ReadAsync($chunk, 0, $chunk.Length, $CancellationToken)
-            # On .NET Framework 4.x, ReadAsync may not abort an in-flight socket read on token cancel;
-            # Task.Wait(CancellationToken) unblocks immediately so finally disposes the stream/response.
-            $readTask.Wait($CancellationToken)
-            $read = $readTask.Result
+            if ($useSyncReadTimeout) {
+                $remainingMs = $MaxReadDurationMs - $readWatch.Elapsed.TotalMilliseconds
+                if ($remainingMs -le 0) {
+                    throw [System.OperationCanceledException]::new('Response body read exceeded timeout.', $CancellationToken)
+                }
+                # On .NET Framework 4.x (Windows PowerShell 5.1), ReadAsync ignores CancellationToken
+                # on ConnectStream and disposing the stream with a pending ReadAsync blocks ~500ms in
+                # ConnectStream.Close(timeout). Synchronous Read with ReadTimeout aborts cleanly
+                # with ~3ms disposal and zero abandoned async tasks.
+                $stream.ReadTimeout = [Math]::Max(1, [int][Math]::Ceiling($remainingMs))
+                $read = $stream.Read($chunk, 0, $chunk.Length)
+            }
+            else {
+                $readTask = $stream.ReadAsync($chunk, 0, $chunk.Length, $CancellationToken)
+                $readTask.Wait($CancellationToken)
+                $read = $readTask.Result
+            }
             if ($read -le 0) { break }
             $totalRead += $read
             if ($totalRead -gt $MaxResponseBytes) {
@@ -638,6 +653,7 @@ function Read-BoundedResponseBytes {
         return [pscustomobject]@{ Category = 'Ok'; Bytes = $bufferStream.ToArray() }
     }
     finally {
+        $readWatch.Stop()
         if ($null -ne $bufferStream) { $bufferStream.Dispose() }
         if ($null -ne $stream) { $stream.Dispose() }
     }
@@ -777,7 +793,8 @@ function Invoke-SingleCatalogRequest {
             $category = 'InvalidEncoding'
         }
         else {
-            $readResult = Read-BoundedResponseBytes -Content $response.Content -MaxResponseBytes $MaxResponseBytes -CancellationToken $linkedCts.Token
+            $remainingMs = [Math]::Max(1.0, ($TimeoutSeconds * 1000.0) - $cycleWatch.Elapsed.TotalMilliseconds)
+            $readResult = Read-BoundedResponseBytes -Content $response.Content -MaxResponseBytes $MaxResponseBytes -CancellationToken $linkedCts.Token -MaxReadDurationMs $remainingMs
             if ($readResult.Category -ne 'Ok') {
                 $category = $readResult.Category
             }
