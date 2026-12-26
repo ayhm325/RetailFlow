@@ -1,20 +1,18 @@
 # M0-OP4 — Final ADR-018 Package Reconciliation & Owner Acceptance Readiness
 
-**Document Status:** `READY_FOR_OWNER_ACCEPTANCE` *(engineering recommendation only — NOT Owner acceptance)*  
-**Prepared Date:** `2026-12-26`  
-**Documentation Branch:** `docs/m0op4-final-reconciliation` *(separate Git worktree from `origin/main`)*  
-**Reviewed `origin/main` Baseline:** `3701477e25f9d0f505e8caa7f61c7acc06350fb1` *(PR #140 merged)*  
-**PR #133 Status:** **MERGED** (`6beb4e14a275d51669a0775b0187d13386fe36ce`, `2026-12-24T11:26:33Z`)  
-**Current-Main CI Evidence:**
+**Document Status:** `READY_FOR_OWNER_ACCEPTANCE` *(engineering recommendation only — NOT Owner acceptance)*
+**Prepared Date:** `2026-12-26`
+**Documentation Branch:** `feature/store-ownership-governance` *(committed on the existing feature branch per Owner direction; this document does **not** exist on `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1`)*
+**Reviewed `origin/main` Source Baseline:** `3701477e25f9d0f505e8caa7f61c7acc06350fb1` *(PR #140 merged)*
+**PR #133 Status:** **MERGED** (`6beb4e14a275d51669a0775b0187d13386fe36ce`, `2026-12-24T11:26:33Z`)
+**`main` Baseline CI Evidence (`3701477` only — does NOT validate changes on `feature/store-ownership-governance`):**
 - `RetailFlow CI #1240` (`51829279965`): `completed / success` — **15/15 jobs passed**
-- `RetailFlow Security and Supply Chain #685` (`51829279958`): `completed / success` — **3 success, 2 skipped PR-only checks** (`Dependency Review (PR)`, `RetailFlow Security Gate`)
+- `RetailFlow Security and Supply Chain #685` (`51829279958`): `completed / success` — **3 success, 2 skipped PR-only checks** (`Dependency Review (PR)`, `RetailFlow Security Gate` — **not** executed/passed on push)
 - `CodeQL #526` (`51829279538`): `completed / success`
 
-**Parallel Feature Branch (Untouched):**
-- `feature/store-ownership-governance` @ `708b7dc60f251c2165c3b022895a70278864a62e` (**13 commits ahead, 0 behind `origin/main`**; earlier observed reference `b99a96e` was superseded by push `708b7dc`).
-- `RetailFlow Security and Supply Chain #698` (`51946874559`): `completed / success`.
-- `RetailFlow CI #1253` (`51946874698`): `in_progress` *(CI #1252 on `b99a96e` was cancelled due to concurrency policy)*.
-- Not modified, reset, rebased, merged, or interrupted by this reconciliation.
+**Feature Branch CI Status (prior commit `0c1e479a156a9b2a6d26a16dff21c0515cd5bb1d` before this correction commit):**
+- `RetailFlow Security and Supply Chain #699` (`51948090204`): `completed / success` — **3 success** (`Web Dependency Audit & CycloneDX SBOM`, `Secret Scanning (Gitleaks)`, `Generate CycloneDX SBOM`), **2 skipped** PR-only checks (`Dependency Review (PR)`, `RetailFlow Security Gate`).
+- `RetailFlow CI #1254` (`51948090198`): `in_progress` at check time (6 jobs `completed / success`, 6 jobs `in_progress`: SQL Integration Shards 1–3 & Playwright Shards 1/3–3/3). Pushing this commit will supersede in-progress `CI #1254` due to concurrency policy.
 
 > **Governance Rule:** This document prepares the reconciled `ADR-018` package for explicit Project Owner sign-off. It does **not** accept `ADR-018` on the Owner's behalf, close `M0-OP4`, approve `M0 GO`, authorize `M1`, or claim `PRODUCTION_READINESS`.
 
@@ -123,7 +121,7 @@ Historical review documents (`M0.6-M0-OP4-ADR-018-Decision-Review.md`, `M0-Risk-
 | 3 | Original Decisions 1, 3, 4, and 13 reviewed & owner-approved with explicit boundaries | **PASS** | Recorded `2026-12-24` in `Owner-Decision-Proposal.md` & `M0.6-Owner-Governance-Decision-Record.md` |
 | 4 | Target Model and Roadmap agree on ownership, keys, constraints, invariants, stages, and deferred items | **PASS** | Re-checked Sections 2–4 across both files |
 | 5 | Current-source evidence updated from exact verified `main` SHA (`3701477`); old `48/41` counts not reused as current | **PASS** | Verified `42` DbSets, `49` tables, `52` migrations, `76` FKs (`45` composite), `2` triggers, `0` `HasQueryFilter` |
-| 6 | Cross-document consistency verified, `main` CI verified (`#1240` 15/15), and Decision 4 partial-customization / concurrency gaps dispositioned | **PASS** | `ElectronicsCatalogDefaultsTests` **`2/2 PASS`** on LocalDB (`-c Release`); concurrency gap documented as unexposed & prohibited until serialized/reconciled; `git diff --check` clean |
+| 6 | Cross-document consistency verified, `main` CI verified (`#1240` 15/15), and Decision 4 partial-customization / concurrency gaps dispositioned | **`NOT VERIFIED`** | **Main baseline CI (`#1240`, 15/15):** `PASS` for `main` @ `3701477` only. **New D4 test:** `ElectronicsCatalogDefaultsTests` `2/2 PASS` locally on LocalDB (`-c Release`). **Feature-branch CI (`#1254` on `0c1e479`):** `in_progress` (superseded upon push of this correction). **PR-only security checks (`Dependency Review (PR)`, `RetailFlow Security Gate`):** `skipped` on both Security `#685` and `#699`. **Documentation checks:** `git diff --check` and local link check passed (`0` broken). **D4 concurrency gap:** `0` production call sites at `3701477`; read-then-add helper is **not concurrency-safe**; concurrent/retriable exposure prohibited until serialization or bounded conflict reconciliation + integration test exist. |
 | 7 | Project Owner separately accepts the complete amended `ADR-018` document package | **PENDING OWNER** | Blank sign-off section below |
 
 ---
@@ -131,7 +129,7 @@ Historical review documents (`M0.6-M0-OP4-ADR-018-Decision-Review.md`, `M0-Risk-
 ## 8. Owner Decision & Sign-Off (INTENTIONALLY BLANK)
 
 - **Decision (select one):** `[ ] ACCEPT`  `[ ] REVISE`  `[ ] REJECT`
-- **Scope:** Full amended `ADR-018` package (`ADR-018` Decisions 1–5 & 13 + accepted `ADR-019` D1–D6 + `Target Domain Model` + `Roadmap` + `M0-OP4-Final-Acceptance-Readiness.md` at `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1`).
+- **Scope:** Full amended `ADR-018` documentation revision committed on `feature/store-ownership-governance` (`ADR-018` Decisions 1–5 & 13 + accepted `ADR-019` D1–D6 + `Target Domain Model` + `Roadmap` + this `M0-OP4-Final-Acceptance-Readiness.md`, which is **not** yet present on `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1`, plus the focused `ElectronicsCatalogDefaultsTests` addition).
 - **Owner Name / Signature:** `______________________________`
 - **Date:** `____-__-__`
 - **Conditions / Notes:** `______________________________`
