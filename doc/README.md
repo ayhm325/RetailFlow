@@ -1,11 +1,11 @@
 # RetailFlow — Engineering Documentation
 
 **Document set:** Project documentation index  
-**Current source baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
-**Documentation branch:** `docs/m0-op4-post-adr019-reconciliation` (M0-OP4 post-ADR-019 reconciliation; Draft PR #133 open)  
-**Date:** 2026-12-24  
+**Current source baseline:** `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1`
+**Documentation branch:** `docs/m0op4-final-reconciliation` (M0-OP4 final reconciliation; PR #133 merged at `6beb4e14a275d51669a0775b0187d13386fe36ce`)
+**Date:** 2026-12-26
 **Status:** Current index; ADR-019 partial amendment accepted; all surviving original ADR-018 decision clauses owner-approved within their recorded scopes; full ADR-018 package remains Proposed pending formal package acceptance; M0-OP4=`PENDING_FORMAL_PACKAGE_ACCEPTANCE`. M0=HOLD; M1=BLOCKED.  
-**Documents under `doc/`:** Previous count of 136 Markdown files belongs to the PR #110 documentation snapshot; current tree count has not been re-inventoried.
+**Documents under `doc/`:** **242** Markdown files verified at `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1` (`git ls-files "doc/**/*.md" "doc/*.md"`).
 
 > **Important:** This branch updates documentation only. It does not alter Product Host source code, EF Core entities/configurations, migrations, SQL schema, production data, or deployment. The proposed Multi-Vertical Catalog model is not implemented in the current database. Test/CI/security/production evidence keeps its original commit and run scope.
 
