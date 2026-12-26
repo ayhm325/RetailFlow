@@ -24,7 +24,9 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
 
   const [owners, setOwners] = useState<PlatformMerchantAccountDto[]>([]);
   const [invitations, setInvitations] = useState<PlatformMerchantInvitationDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
+  const requestKey = `${slug}:${reloadTick}`;
+  const [settledKey, setSettledKey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,30 +34,47 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
   const [inviteEmail, setInviteEmail] = useState('');
   const [totpCode, setTotpCode] = useState('');
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
+  const loading = settledKey !== requestKey;
+
+  const refreshData = useCallback(() => {
     setError(null);
-    try {
-      const [ownerRows, invitationRows] = await Promise.all([
-        merchantApi.getOwners(slug, signal),
-        merchantApi.getOwnerInvitations(slug, signal),
-      ]);
-      setOwners(ownerRows);
-      setInvitations(invitationRows);
-    } catch (err) {
-      if ((err as { name?: string })?.name === 'AbortError') return;
-      const apiErr = err as ApiError;
-      setError(apiErr?.message || (isAr ? 'تعذر تحميل بيانات المالكين.' : 'Failed to load owners.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [slug, isAr]);
+    setReloadTick(tick => tick + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadData(controller.signal);
-    return () => controller.abort();
-  }, [loadData]);
+    let cancelled = false;
+    const currentKey = requestKey;
+
+    Promise.all([
+      merchantApi.getOwners(slug, controller.signal),
+      merchantApi.getOwnerInvitations(slug, controller.signal),
+    ])
+      .then(([ownerRows, invitationRows]) => {
+        if (cancelled || controller.signal.aborted) return;
+        setOwners(ownerRows);
+        setInvitations(invitationRows);
+        setError(null);
+        setSettledKey(currentKey);
+      })
+      .catch((err: unknown) => {
+        if (
+          cancelled ||
+          controller.signal.aborted ||
+          (err as { name?: string })?.name === 'AbortError'
+        ) {
+          return;
+        }
+        const apiErr = err as ApiError;
+        setError(apiErr?.message || '__LOAD_FAILED__');
+        setSettledKey(currentKey);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [slug, requestKey]);
 
   const runAction = async (fn: () => Promise<void>, successText: string) => {
     setBusy(true);
@@ -65,7 +84,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
       await fn();
       setStatusMsg(successText);
       setTotpCode('');
-      await loadData();
+      refreshData();
     } catch (err) {
       const apiErr = err as ApiError;
       setError(apiErr?.message || (isAr ? 'تعذر تنفيذ الإجراء.' : 'Operation failed.'));
@@ -110,7 +129,11 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
 
       {error && (
         <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
+          {error === '__LOAD_FAILED__'
+            ? isAr
+              ? 'تعذر تحميل بيانات المالكين.'
+              : 'Failed to load owners.'
+            : error}
         </div>
       )}
       {statusMsg && (
@@ -164,7 +187,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>{isAr ? 'المالكون الحاليون' : 'Current Owners'}</CardTitle>
-          <Button type="button" size="sm" variant="outline" onClick={() => void loadData()} disabled={loading}>
+          <Button type="button" size="sm" variant="outline" onClick={refreshData} disabled={loading}>
             {isAr ? 'تحديث' : 'Refresh'}
           </Button>
         </CardHeader>
