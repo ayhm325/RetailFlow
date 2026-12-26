@@ -2,18 +2,19 @@
 
 **Date:** `2026-12-26`
 **Branch:** `feature/store-ownership-governance`
-**Baseline Commit:** `a780ba4dc4439dcd4164bebdaedd68becb3a02ec`
-**Verdict:** **`CONDITIONALLY APPROVED`** *(All local hardening, seeder, lint, build, unit, and mocked E2E checks passed; live CI execution of the hardened `merchant-owners-live.spec.ts` awaits commit/push and CI completion.)*
+**Baseline Commit:** `86701f1d981924fc50a469b0b9052a823bf796fb` *(committed and pushed to `origin/feature/store-ownership-governance`)*
+**Verdict:** **`CONDITIONALLY APPROVED`** *(CI `#1249` run `51943421506` is still in progress on `86701f1`; Security & Supply Chain `#694` succeeded; local `data-testid` & DTO allow-list hardening from RF-19 remains unstaged until Project Owner approval after `#1249` completes.)*
 
 ---
 
-## 1. CI `#1248` (`51942681773`) & Security `#693` (`51941940518` / `51942681735`)
+## 1. CI `#1249` (`51943421506`) on `86701f1` & Security `#694` (`51943421497`)
 
-- **Security & Supply Chain `#693` (`51942681735`):** **`success`** on `a780ba4`.
-- **RetailFlow CI `#1248` (`51942681773`):** **`in_progress`** at last check (not claimed complete or passed).
-  - Completed `success`: `Product Host Build, Unit & Spike Tests`, `Frontend Quality Gates (React / TypeScript)`, `Redis Integration (Redis 8 & SQL Server 2022)`, `Container Image Supply Chain & Trivy Gate`, `Edge TLS, Nginx Runtime & Compose Validation`.
-  - `in_progress`: `Backup Operations Security & Integrity Tests` (conclusion `success` reported while finishing), `SQL Integration Shards 1/2/3`, `Frontend Browser E2E & Axe-Core (Playwright Shards 1/3, 2/3, 3/3)`.
-- Because CI `#1248` was still running, no Git stage, commit, or push was performed.
+- **Security & Supply Chain `#694` (`51943421497`):** **`success`** on `86701f1`.
+- **RetailFlow CI `#1249` (`51943421506`) on `86701f1`:** **`FAILED` (Playwright Shard 3/3)** — `Windows PowerShell 5.1 publish compatibility` was still `in_progress` at last check. **Do NOT treat CI `#1249` as passed.**
+  - `success` (11 jobs): `Container Image Supply Chain & Trivy Gate`, `Edge TLS, Nginx Runtime & Compose Validation`, `Backup Operations Security & Integrity Tests`, `Product Host Build, Unit & Spike Tests`, `SQL Integration Shards 1/2/3`, `Frontend Quality Gates (React / TypeScript)`, `Redis Integration (Redis 8 & SQL Server 2022)`, `Playwright Shard 1/3`, `Playwright Shard 2/3`.
+  - `failure`: **`Frontend Browser E2E & Axe-Core (Playwright Shard 3/3)`** — strict-mode violation at `web/e2e/merchant-owners-live.spec.ts:121`: `page.getByLabel(/Email|البريد الإلكتروني/)` matched both `#loginEmail` and `#regEmail` (`#loginPassword`/`#regPassword` had the same ambiguity). **C-01..C-07 did NOT execute in CI `#1249`.**
+- **RF-20 Remediation (unstaged, uncommitted in working tree):** Replaced ambiguous login/MFA locators with `#loginEmail`, `#loginPassword`, form-scoped submit buttons, and `#verify-totp-0`, with explicit `waitForResponse` checks for `/auth/login` and `/auth/mfa/verify`.
+- *(Historical note: CI `#1248` (`51942681773`) was cancelled by push `86701f1`.)*
 
 ---
 
@@ -67,12 +68,14 @@
 
 ---
 
-## 4. Changed Files (Local, Unstaged, Uncommitted)
+## 4. Changed Files (Committed in `86701f1`)
 
 - Modified: `tests/RetailFlow.E2E.Seeder/Program.cs`
 - Modified: `web/e2e/merchant-owners-live.spec.ts`
 - Modified: `doc/06-security/RF-STORE-OWNERSHIP-E2E-Closure-Post-RF16.md`
 - Added: `doc/06-security/RF-18-Independent-Review-and-Live-E2E-Hardening.md`
+
+*(Subsequent RF-19 locator `data-testid` & allowed-field DTO assertions are tracked separately in `doc/00-governance/RF-19-M0.5-M0.6-Reconciliation-and-M1-Entry-Readiness.md`.)*
 
 ---
 

@@ -201,7 +201,11 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
               {owners.map(owner => {
                 const isSelf = currentUserId === owner.userId;
                 return (
-                  <div key={owner.userId} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div
+                    key={owner.userId}
+                    data-testid={`owner-row-${owner.email.toLowerCase()}`}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2 font-medium">
                         <span>{owner.displayName}</span>
@@ -264,7 +268,11 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
           ) : (
             <div className="divide-y">
               {invitations.map(inv => (
-                <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div
+                  key={inv.id}
+                  data-testid={`invitation-row-${inv.id}`}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3"
+                >
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 font-medium">
                       <span>{inv.intendedEmail}</span>

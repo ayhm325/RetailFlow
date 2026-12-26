@@ -84,6 +84,35 @@ async function reserveFreshTotpCode(): Promise<string> {
   }
 }
 
+const ALLOWED_OWNER_DTO_KEYS = new Set([
+  'userId',
+  'displayName',
+  'email',
+  'role',
+  'isActive',
+  'emailConfirmed',
+  'mfaEnrollmentStatus',
+  'createdAtUtc',
+]);
+const ALLOWED_INVITATION_DTO_KEYS = new Set([
+  'id',
+  'storeId',
+  'intendedEmail',
+  'role',
+  'status',
+  'invitedByUserId',
+  'createdAtUtc',
+  'expiresAtUtc',
+  'acceptedAtUtc',
+  'revokedAtUtc',
+]);
+
+function assertAllowedDtoKeys(record: Record<string, unknown>, allowed: Set<string>, contextLabel: string) {
+  for (const key of Object.keys(record)) {
+    expect(allowed.has(key), `Unexpected DTO field "${key}" in ${contextLabel}`).toBe(true);
+  }
+}
+
 function assertNoSensitiveKeys(payload: unknown, contextLabel: string, currentPath = '$') {
   if (payload === null || payload === undefined || typeof payload !== 'object') {
     return;
@@ -116,16 +145,30 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     });
     page.on('pageerror', err => pageErrors.push(err.message));
 
-    // Authenticate through the real Product Host login + MFA verification flow.
+    // Authenticate through the real Product Host login + MFA verification flow using stable login IDs.
     await page.goto(`/s/${STORE_SLUG}/auth`);
-    await page.getByLabel(/Email|البريد الإلكتروني/).fill(MERCHANT_EMAIL);
-    await page.getByLabel(/Password|كلمة المرور/).fill(MERCHANT_PASSWORD);
-    await page.getByRole('button', { name: /Sign In|تسجيل الدخول/ }).click();
+    const loginEmailInput = page.locator('#loginEmail');
+    const loginPasswordInput = page.locator('#loginPassword');
+    await loginEmailInput.fill(MERCHANT_EMAIL);
+    await loginPasswordInput.fill(MERCHANT_PASSWORD);
 
-    const mfaInput = page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"]').first();
-    await expect(mfaInput).toBeVisible();
+    const loginRespPromise = page.waitForResponse(
+      r => r.url().includes(`/api/stores/${STORE_SLUG}/auth/login`) && r.request().method() === 'POST',
+    );
+    await loginEmailInput.locator('xpath=ancestor::form[1]').locator('button[type="submit"]').click();
+    const loginResp = await loginRespPromise;
+    expect(loginResp.ok(), `Seeded merchant login failed with HTTP ${loginResp.status()}`).toBe(true);
+
+    const mfaInput = page.locator('#verify-totp-0');
+    await expect(mfaInput).toBeVisible({ timeout: 15_000 });
     await mfaInput.fill(await reserveFreshTotpCode());
-    await page.getByRole('button', { name: /Verify|تحقق|Confirm|تأكيد/ }).click();
+
+    const verifyRespPromise = page.waitForResponse(
+      r => r.url().includes('/auth/mfa/verify') && r.request().method() === 'POST',
+    );
+    await mfaInput.locator('xpath=ancestor::form[1]').locator('button[type="submit"]').click();
+    const verifyResp = await verifyRespPromise;
+    expect(verifyResp.ok(), `Seeded merchant MFA verification failed with HTTP ${verifyResp.status()}`).toBe(true);
 
     // C-01 (UI + real API): load /s/{slug}/merchant/owners and verify persisted equal owners (no hierarchy).
     const ownersListRespPromise = page.waitForResponse(
@@ -145,6 +188,8 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     const initialInvitations = (await invResp.json()) as Array<Record<string, unknown>>;
     assertNoSensitiveKeys(owners, 'GET owners');
     assertNoSensitiveKeys(initialInvitations, 'GET owner-invitations');
+    owners.forEach((o, i) => assertAllowedDtoKeys(o as unknown as Record<string, unknown>, ALLOWED_OWNER_DTO_KEYS, `GET owners[${i}]`));
+    initialInvitations.forEach((inv, i) => assertAllowedDtoKeys(inv, ALLOWED_INVITATION_DTO_KEYS, `GET owner-invitations[${i}]`));
 
     const currentOwner = owners.find(o => o.email.toLowerCase() === MERCHANT_EMAIL.toLowerCase());
     const peerOwner = owners.find(o => o.email.toLowerCase() === PEER_EMAIL.toLowerCase());
@@ -173,9 +218,7 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     await expect(page.getByText(uniqueInviteEmail)).toBeVisible();
 
     // C-03 (Real UI button clicks + fresh GET persistence verification): resend and revoke.
-    const invitationRow = page.locator('div').filter({ hasText: uniqueInviteEmail }).filter({
-      has: page.getByRole('button', { name: /Resend|إعادة إرسال/ }),
-    }).first();
+    const invitationRow = page.getByTestId(`invitation-row-${createdInv.id}`);
 
     const resendTotp = await reserveFreshTotpCode();
     const resendRespPromise = page.waitForResponse(
@@ -208,9 +251,7 @@ test.describe('Merchant Owners Management — Live Product Host E2E', () => {
     expect(freshInvList.find(i => i.id === createdInv.id)?.status).toBe('Revoked');
 
     // C-04 (Real UI button clicks + fresh GET persistence verification): peer deactivate & reactivate.
-    const peerRow = page.locator('div').filter({ hasText: PEER_EMAIL }).filter({
-      has: page.getByRole('button', { name: /Deactivate|تعطيل|Reactivate|إعادة تفعيل/ }),
-    }).first();
+    const peerRow = page.getByTestId(`owner-row-${PEER_EMAIL.toLowerCase()}`);
 
     const deactivateTotp = await reserveFreshTotpCode();
     const deactivateRespPromise = page.waitForResponse(
