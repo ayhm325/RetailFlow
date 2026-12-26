@@ -736,6 +736,8 @@ function Invoke-SingleCatalogRequest {
         [Parameter(Mandatory = $true)][int]$ExpectedPage,
         [Parameter(Mandatory = $true)][int]$ExpectedPageSize,
         [Parameter(Mandatory = $true)][System.Threading.CancellationTokenSource]$GlobalCts,
+        [System.Diagnostics.Stopwatch]$RunWatch = $null,
+        [double]$MaxRunDurationMs = 0,
         [scriptblock]$CatalogProductsValidator = $null
     )
 
@@ -748,6 +750,7 @@ function Invoke-SingleCatalogRequest {
     $category = 'NetworkError'
     $redirectInfo = $null
     $bodyBytes = $null
+    $tighterDeadlineIsGlobal = $false
     $cycleWatch = [System.Diagnostics.Stopwatch]::StartNew()
     $responseWatch = [System.Diagnostics.Stopwatch]::StartNew()
     $validationMs = 0.0
@@ -793,18 +796,38 @@ function Invoke-SingleCatalogRequest {
             $category = 'InvalidEncoding'
         }
         else {
-            $remainingMs = [Math]::Max(1.0, ($TimeoutSeconds * 1000.0) - $cycleWatch.Elapsed.TotalMilliseconds)
-            $readResult = Read-BoundedResponseBytes -Content $response.Content -MaxResponseBytes $MaxResponseBytes -CancellationToken $linkedCts.Token -MaxReadDurationMs $remainingMs
-            if ($readResult.Category -ne 'Ok') {
-                $category = $readResult.Category
+            $reqRemainingMs = ($TimeoutSeconds * 1000.0) - $cycleWatch.Elapsed.TotalMilliseconds
+            $effectiveRemainingMs = $reqRemainingMs
+            $hasGlobalBudget = ($null -ne $RunWatch -and $MaxRunDurationMs -gt 0)
+            if ($hasGlobalBudget) {
+                $globalRemainingMs = $MaxRunDurationMs - $RunWatch.Elapsed.TotalMilliseconds
+                if ($globalRemainingMs -le $reqRemainingMs) {
+                    $tighterDeadlineIsGlobal = $true
+                    $effectiveRemainingMs = $globalRemainingMs
+                }
+            }
+            if ($effectiveRemainingMs -le 0) {
+                $isGlobalExpired = ($GlobalCts.IsCancellationRequested -or ($hasGlobalBudget -and $RunWatch.Elapsed.TotalMilliseconds -ge $MaxRunDurationMs))
+                $category = if ($isGlobalExpired -or $tighterDeadlineIsGlobal) { 'RunDeadlineExceeded' } else { 'RequestTimeout' }
             }
             else {
-                $bodyBytes = $readResult.Bytes
+                $readResult = Read-BoundedResponseBytes -Content $response.Content -MaxResponseBytes $MaxResponseBytes -CancellationToken $linkedCts.Token -MaxReadDurationMs $effectiveRemainingMs
+                if ($readResult.Category -ne 'Ok') {
+                    $category = $readResult.Category
+                }
+                else {
+                    $bodyBytes = $readResult.Bytes
+                }
             }
         }
     }
     catch {
-        $category = Get-NetworkFailureCategory -Exception $_.Exception -IsGlobalDeadlineExceeded $GlobalCts.IsCancellationRequested
+        $hasGlobalBudget = ($null -ne $RunWatch -and $MaxRunDurationMs -gt 0)
+        $isGlobalExpired = ($GlobalCts.IsCancellationRequested -or ($hasGlobalBudget -and $RunWatch.Elapsed.TotalMilliseconds -ge $MaxRunDurationMs))
+        $category = Get-NetworkFailureCategory -Exception $_.Exception -IsGlobalDeadlineExceeded $isGlobalExpired
+        if ($category -eq 'RequestTimeout' -and $tighterDeadlineIsGlobal -and ($cycleWatch.Elapsed.TotalMilliseconds -lt ($TimeoutSeconds * 1000.0))) {
+            $category = 'RunDeadlineExceeded'
+        }
     }
     finally {
         $responseWatch.Stop()
@@ -911,7 +934,7 @@ function Invoke-RetailFlowCatalogBaseline {
                 $terminationReason = 'RunDeadlineExceeded'
                 break
             }
-            $wr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -CatalogProductsValidator $CatalogProductsValidator
+            $wr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -RunWatch $totalWatch -MaxRunDurationMs ($MaxDurationSeconds * 1000.0) -CatalogProductsValidator $CatalogProductsValidator
             $warmupResults += $wr
             if ($wr.Category -eq 'RunDeadlineExceeded') {
                 $warmupFailures++
@@ -943,7 +966,7 @@ function Invoke-RetailFlowCatalogBaseline {
                     $terminationReason = 'RunDeadlineExceeded'
                     break
                 }
-                $mr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -CatalogProductsValidator $CatalogProductsValidator
+                $mr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -RunWatch $totalWatch -MaxRunDurationMs ($MaxDurationSeconds * 1000.0) -CatalogProductsValidator $CatalogProductsValidator
                 $measuredResults += $mr
                 if ($mr.Category -eq 'RunDeadlineExceeded') {
                     $deadlineExceeded = $true

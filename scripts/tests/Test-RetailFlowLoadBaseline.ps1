@@ -374,6 +374,16 @@ try {
                         $stream.Write($hb, 0, $hb.Length); $stream.Flush()
                         Start-Sleep -Milliseconds 2200
                     }
+                    'slow-drip' {
+                        $hdr = "HTTP/1.1 200 OK`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: 40`r`nConnection: close`r`n`r`n"
+                        $hb = [System.Text.Encoding]::ASCII.GetBytes($hdr)
+                        $stream.Write($hb, 0, $hb.Length); $stream.Flush()
+                        for ($d = 0; $d -lt 20; $d++) {
+                            Start-Sleep -Milliseconds 200
+                            $b = [byte[]]@([byte][char]' ')
+                            $stream.Write($b, 0, 1); $stream.Flush()
+                        }
+                    }
                     'invalid-utf8' {
                         # Valid JSON structure except raw invalid UTF-8 byte 0xFF inside name string.
                         $prefix = [System.Text.Encoding]::UTF8.GetBytes($State.BodyJson.Replace('Cedar Craft Mug', 'Mug'))
@@ -546,6 +556,53 @@ try {
         Assert-Equal 1 $report.Results.RequestTimeoutCount 'Mid-body stall must classify as RequestTimeout'
         Assert-Equal 0 $report.Results.SuccessfulRequests 'Stall must not succeed'
         Assert-True ($sw.Elapsed.TotalMilliseconds -lt 2000) "Stall should abort near 1s timeout (took $([Math]::Round($sw.Elapsed.TotalMilliseconds))ms)"
+    }
+
+    Test-Case 'Global deadline: earlier than request timeout during stalled body read aborts as RunDeadlineExceeded' {
+        $state.Mode = 'stall-mid-body'
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $report = Invoke-RetailFlowCatalogBaseline -BaseUrl $base -StoreSlug 'cedar' -RequestCount 1 -WarmupCount 0 -TimeoutSeconds 5 -MaxDurationSeconds 1
+        $sw.Stop()
+        Assert-Equal 1 $report.Results.RunDeadlineExceededCount 'Must classify as RunDeadlineExceeded'
+        Assert-Equal 0 $report.Results.RequestTimeoutCount 'Must not misclassify as RequestTimeout'
+        Assert-Equal 'AbortedByDeadline' $report.Results.ExecutionState 'ExecutionState AbortedByDeadline'
+        Assert-True ($sw.Elapsed.TotalMilliseconds -lt 1800) "Global deadline must abort near 1s, not 5s request timeout (took $([Math]::Round($sw.Elapsed.TotalMilliseconds))ms)"
+    }
+
+    Test-Case 'Global deadline: slow-drip response body cannot extend absolute deadline' {
+        $state.Mode = 'slow-drip'
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $report = Invoke-RetailFlowCatalogBaseline -BaseUrl $base -StoreSlug 'cedar' -RequestCount 1 -WarmupCount 0 -TimeoutSeconds 5 -MaxDurationSeconds 1
+        $sw.Stop()
+        Assert-Equal 1 $report.Results.RunDeadlineExceededCount 'Slow-drip must hit RunDeadlineExceeded'
+        Assert-Equal 'AbortedByDeadline' $report.Results.ExecutionState 'ExecutionState AbortedByDeadline'
+        Assert-True ($sw.Elapsed.TotalMilliseconds -lt 1800) "Slow-drip must abort near 1s global deadline (took $([Math]::Round($sw.Elapsed.TotalMilliseconds))ms)"
+    }
+
+    Test-Case 'Global deadline: near-simultaneous deadlines classify deterministically as RunDeadlineExceeded' {
+        $state.Mode = 'stall-mid-body'
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $report = Invoke-RetailFlowCatalogBaseline -BaseUrl $base -StoreSlug 'cedar' -RequestCount 1 -WarmupCount 0 -TimeoutSeconds 1 -MaxDurationSeconds 1
+        $sw.Stop()
+        Assert-Equal 1 $report.Results.RunDeadlineExceededCount 'Global deadline takes deterministic precedence when both expire together'
+        Assert-Equal 0 $report.Results.RequestTimeoutCount 'Must not double-count or misclassify as RequestTimeout'
+        Assert-True ($sw.Elapsed.TotalMilliseconds -lt 1800) "Close deadlines must abort near 1s (took $([Math]::Round($sw.Elapsed.TotalMilliseconds))ms)"
+    }
+
+    Test-Case 'Fallback: non-timeoutable stream (CanTimeout=false) reads cleanly via ReadAsync fallback' {
+        $payload = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+        $ms = [System.IO.MemoryStream]::new($payload)
+        $content = [System.Net.Http.StreamContent]::new($ms)
+        $cts = [System.Threading.CancellationTokenSource]::new()
+        try {
+            $res = Read-BoundedResponseBytes -Content $content -MaxResponseBytes 1024 -CancellationToken $cts.Token -MaxReadDurationMs 1000
+            Assert-Equal 'Ok' $res.Category 'Fallback should succeed'
+            Assert-Equal $payload.Length $res.Bytes.Length 'Fallback byte length matches'
+        }
+        finally {
+            $content.Dispose()
+            $cts.Dispose()
+        }
     }
 
     Test-Case 'HTTP: oversized body rejected for both Content-Length and chunked transfer' {

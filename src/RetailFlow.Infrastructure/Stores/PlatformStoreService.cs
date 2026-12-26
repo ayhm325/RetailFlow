@@ -354,6 +354,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
         catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
         {
             await tx.RollbackAsync(CancellationToken.None);
+            _dbContext.Entry(settings).State = EntityState.Detached;
+            _dbContext.Entry(store).State = EntityState.Detached;
             throw new StoreOperationException("A store with this slug already exists.", isConflict: true);
         }
 
@@ -809,6 +811,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
         catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
         {
             await tx.RollbackAsync(CancellationToken.None);
+            _dbContext.Entry(outbox).State = EntityState.Detached;
+            _dbContext.Entry(invitation).State = EntityState.Detached;
             throw new StoreOperationException(
                 "An active pending invitation already exists for this email in this store.",
                 isConflict: true);

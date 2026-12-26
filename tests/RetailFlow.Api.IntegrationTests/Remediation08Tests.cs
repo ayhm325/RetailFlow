@@ -145,6 +145,136 @@ public sealed class Remediation08Tests
     }
 
     [Fact]
+    public async Task D04_CreateMerchantOwnerAndRealSqlTriggerRollback_VerifyAtomicityOnFreshDbContext()
+    {
+        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["AllowedHosts"] = "localhost",
+                    ["RETAILFLOW_CONNECTION"] = testDb.TargetConnectionString,
+                    ["ConnectionStrings:RetailFlow"] = testDb.TargetConnectionString,
+                    ["Email:RequireConfiguredInProduction"] = "false",
+                    ["BreachedPassword:Enabled"] = "false",
+                    ["RateLimiting:UseRedis"] = "false"
+                });
+            });
+        });
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+        await db.Database.MigrateAsync();
+
+        var platformStoreService = scope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+        var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
+        var actor = new PlatformAuditActor(Guid.NewGuid(), "admin-d04@retailflow.test", "corr-d04-real", "127.0.0.1");
+
+        // Create baseline active store for CreateMerchantOwner tests
+        var baseStore = await platformStoreService.CreateStoreAsync(
+            new CreateStoreCommand("D04 Base Store", "d04-base-store", StoreType.OnlineOnly, "JOD", "UTC", true, false),
+            actor,
+            CancellationToken.None);
+        await platformStoreService.ApproveStoreAsync(baseStore.Id, actor, CancellationToken.None);
+
+        // Business failure test: duplicate slug must persist ZERO extra audit rows
+        await Assert.ThrowsAsync<StoreOperationException>(() =>
+            platformStoreService.CreateStoreAsync(
+                new CreateStoreCommand("Duplicate Store", "d04-base-store", StoreType.OnlineOnly, "JOD", "UTC", true, false),
+                actor,
+                CancellationToken.None));
+
+        await using (var verifyDb = CreateDbContext(testDb.TargetConnectionString))
+        {
+            Assert.Equal(1, await verifyDb.Stores.CountAsync(s => s.Slug == "d04-base-store"));
+            Assert.Equal(1, await verifyDb.PlatformAuditLogs.CountAsync(a => a.Action == "StoreCreated" && a.TargetStoreId == baseStore.Id));
+        }
+
+        // Install a real SQL Server trigger on the disposable DB to force an actual DB-level audit insert failure
+        await db.Database.ExecuteSqlRawAsync(@"
+CREATE TRIGGER dbo.TR_Test_FailPlatformAuditInsert
+ON dbo.PlatformAuditLogs
+AFTER INSERT
+AS
+BEGIN
+    RAISERROR('Simulated SQL PlatformAuditLogs insert failure', 16, 1);
+    ROLLBACK TRANSACTION;
+END");
+
+        try
+        {
+            // 1. Real DB audit failure rolls back CreateStore (Store + StoreSettings + Audit)
+            await using (var triggerScope1 = factory.Services.CreateAsyncScope())
+            {
+                var scopedStoreService = triggerScope1.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+                await Assert.ThrowsAnyAsync<Exception>(() =>
+                    scopedStoreService.CreateStoreAsync(
+                        new CreateStoreCommand("Trigger Rollback Store", "trigger-rollback-store", StoreType.OnlineOnly, "JOD", "UTC", true, false),
+                        actor,
+                        CancellationToken.None));
+            }
+
+            await using (var verifyDb = CreateDbContext(testDb.TargetConnectionString))
+            {
+                Assert.False(await verifyDb.Stores.AnyAsync(s => s.Slug == "trigger-rollback-store"));
+                Assert.False(await verifyDb.PlatformAuditLogs.AnyAsync(a => a.TargetStoreSlug == "trigger-rollback-store"));
+            }
+
+            // 2. Real DB audit failure rolls back CreateMerchantOwner (AspNetUsers + AspNetUserRoles + Audit)
+            await using (var triggerScope2 = factory.Services.CreateAsyncScope())
+            {
+                var scopedAuthService = triggerScope2.ServiceProvider.GetRequiredService<IAuthService>();
+                await Assert.ThrowsAnyAsync<Exception>(() =>
+                    scopedAuthService.CreateMerchantOwnerAsync(
+                        baseStore.Id,
+                        new CreateMerchantUserCommand("rollback-owner@d04.test", "Rollback Owner", "ValidStrong!Password99"),
+                        actor,
+                        CancellationToken.None));
+            }
+
+            await using (var verifyDb = CreateDbContext(testDb.TargetConnectionString))
+            {
+                Assert.False(await verifyDb.Users.AnyAsync(u => u.NormalizedEmail == "ROLLBACK-OWNER@D04.TEST"));
+                Assert.Equal(0, await verifyDb.UserRoles.CountAsync());
+                Assert.False(await verifyDb.PlatformAuditLogs.AnyAsync(a => a.Action == "LegacyMerchantOwnerCreated" && a.TargetStoreId == baseStore.Id));
+            }
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS dbo.TR_Test_FailPlatformAuditInsert;");
+        }
+
+        // 3. Success path: CreateMerchantOwner persists User + MerchantOwner role + exactly 1 audit row
+        //    (also proves duplicate-slug rollback above left zero poisoned ChangeTracker entries!)
+        var createdOwner = await authService.CreateMerchantOwnerAsync(
+            baseStore.Id,
+            new CreateMerchantUserCommand("success-owner@d04.test", "Success Owner", "ValidStrong!Password99"),
+            actor,
+            CancellationToken.None);
+
+        await using (var verifyDb = CreateDbContext(testDb.TargetConnectionString))
+        {
+            var persistedUser = await verifyDb.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == createdOwner.UserId);
+            Assert.NotNull(persistedUser);
+            Assert.Equal(baseStore.Id, persistedUser!.StoreId);
+
+            var hasMerchantRole = await (
+                from ur in verifyDb.UserRoles.AsNoTracking()
+                join r in verifyDb.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                where ur.UserId == createdOwner.UserId && r.Name == IdentityRoleNames.MerchantOwner
+                select ur.UserId).AnyAsync();
+            Assert.True(hasMerchantRole);
+
+            var auditCount = await verifyDb.PlatformAuditLogs.AsNoTracking()
+                .CountAsync(a => a.Action == "LegacyMerchantOwnerCreated" && a.TargetStoreId == baseStore.Id);
+            Assert.Equal(1, auditCount);
+        }
+    }
+
+    [Fact]
     public async Task EO03b_ResolveValidMerchantChallenge_RestoresOrClearsScopeAccessor()
     {
         await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
