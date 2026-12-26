@@ -13,8 +13,10 @@
 - **RetailFlow CI `#1249` (`51943421506`) on `86701f1`:** **`FAILED` (Playwright Shard 3/3)** — `Windows PowerShell 5.1 publish compatibility` was still `in_progress` at last check. **Do NOT treat CI `#1249` as passed.**
   - `success` (11 jobs): `Container Image Supply Chain & Trivy Gate`, `Edge TLS, Nginx Runtime & Compose Validation`, `Backup Operations Security & Integrity Tests`, `Product Host Build, Unit & Spike Tests`, `SQL Integration Shards 1/2/3`, `Frontend Quality Gates (React / TypeScript)`, `Redis Integration (Redis 8 & SQL Server 2022)`, `Playwright Shard 1/3`, `Playwright Shard 2/3`.
   - `failure`: **`Frontend Browser E2E & Axe-Core (Playwright Shard 3/3)`** — strict-mode violation at `web/e2e/merchant-owners-live.spec.ts:121`: `page.getByLabel(/Email|البريد الإلكتروني/)` matched both `#loginEmail` and `#regEmail` (`#loginPassword`/`#regPassword` had the same ambiguity). **C-01..C-07 did NOT execute in CI `#1249`.**
-- **RF-20 Remediation (unstaged, uncommitted in working tree):** Replaced ambiguous login/MFA locators with `#loginEmail`, `#loginPassword`, form-scoped submit buttons, and `#verify-totp-0`, with explicit `waitForResponse` checks for `/auth/login` and `/auth/mfa/verify`.
-- *(Historical note: CI `#1248` (`51942681773`) was cancelled by push `86701f1`.)*
+- **RF-20 / RF-21 Update (`2026-12-26`):** The RF-19 + RF-20 changes (`#loginEmail`, `#loginPassword`, `#verify-totp-0`, form-scoped submits, `data-testid` row selectors, DTO allowlists, and docs) are **committed and pushed** as `4f56cd5dfe48150767b616b023c49dd4dd319406` (`10 commits ahead, 0 behind origin/main`).
+- **Security & Supply Chain `#695` (`51944926649`) on `4f56cd5`:** **`success`**.
+- **RetailFlow CI `#1250` (`51944926595`) on `4f56cd5`:** **`in_progress`** at RF-21 inspection — `Playwright Shard 3/3` (`merchant-owners-live.spec.ts` `C-01..C-07`) is **`PENDING`** until CI `#1250` completes.
+- *(Historical note: CI `#1248` (`51942681773`) was cancelled by push `86701f1`; CI `#1249` (`51943421506`) failed on Playwright Shard 3/3 before authentication.)*
 
 ---
 
