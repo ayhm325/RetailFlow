@@ -86,7 +86,7 @@ export function PlatformAdminMfaEnrollment({
         <CardContent className="space-y-4">
           <ApiErrorBanner error={error} />
           {recoveryCodes ? (
-            <div className="space-y-3 rounded-[var(--radius-control)] border border-emerald-500/40 bg-[var(--ok-bg)] p-3 text-xs text-[var(--ok-ink)]">
+            <div className="space-y-3 rounded-[var(--radius-control)] border border-ok-ink/30 bg-[var(--ok-bg)] p-3 text-xs text-[var(--ok-ink)]">
               <p className="font-semibold">
                 {isAr ? 'تم تفعيل TOTP. احفظ رموز الاسترداد:' : 'MFA enabled. Save your recovery codes:'}
               </p>
@@ -108,7 +108,7 @@ export function PlatformAdminMfaEnrollment({
                   required
                 />
               </div>
-              <Button type="submit" effect="specular" className="w-full" disabled={busy}>
+              <Button type="submit" className="w-full" disabled={busy}>
                 {isAr ? 'بدء إعداد TOTP' : 'Begin TOTP Setup'}
               </Button>
             </form>
@@ -134,7 +134,7 @@ export function PlatformAdminMfaEnrollment({
                   />
                 </div>
               </div>
-              <Button type="submit" effect="specular" className="w-full" disabled={busy}>
+              <Button type="submit" className="w-full" disabled={busy}>
                 {isAr ? 'تأكيد وتفعيل MFA' : 'Verify & Enable MFA'}
               </Button>
             </form>

@@ -17,7 +17,7 @@ export type ParsedRoute =
   | { kind: 'orders'; slug: string }
   | { kind: 'order-detail'; slug: string; orderId: string }
   | { kind: 'merchant'; slug: string; section: string }
-  | { kind: 'platform' }
+  | { kind: 'platform'; section?: string }
   | { kind: 'platform-confirm-email' }
   | { kind: 'platform-reset-password' }
   | { kind: 'not-found'; path: string };
@@ -32,12 +32,18 @@ function decodeRouteSegment(value: string): string | null {
 
 export function parseRoute(pathname: string): ParsedRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
-  if (clean === '/') return { kind: 'portal' };
+  if (clean === '/' ) return { kind: 'portal' };
   if (clean === '/platform' || clean === '/platform/auth') return { kind: 'platform' };
   if (clean === '/platform/confirm-email') return { kind: 'platform-confirm-email' };
   if (clean === '/platform/reset-password') return { kind: 'platform-reset-password' };
 
   const segments = clean.split('/').filter(Boolean);
+  if (segments[0] === 'platform' && segments.length === 2) {
+    const allowed = new Set(['overview', 'all', 'stores', 'provision', 'audit', 'operations', 'access']);
+    if (allowed.has(segments[1])) {
+      return { kind: 'platform', section: segments[1] === 'overview' ? 'all' : segments[1] };
+    }
+  }
   if (segments[0] === 'stores' && segments[1]) {
     const slug = decodeRouteSegment(segments[1]);
     if (slug === null) return { kind: 'not-found', path: clean };
