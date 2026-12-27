@@ -44,12 +44,11 @@ public sealed partial class AuthService
             await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
             try
             {
-                if (_dbContext.Database.IsSqlServer())
-                {
-                    await _dbContext.Database.ExecuteSqlRawAsync(
-                        "EXEC sp_getapplock @Resource = N'RetailFlow:PlatformBootstrap', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 5000;",
-                        cancellationToken);
-                }
+                await PlatformAppLockHelper.AcquireTransactionLockAsync(
+                    _dbContext,
+                    tx,
+                    "RetailFlow:PlatformBootstrap",
+                    cancellationToken);
 
                 await EnsureSystemRolesSeededAsync();
 
@@ -434,12 +433,11 @@ public sealed partial class AuthService
         }
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        if (_dbContext.Database.IsSqlServer())
-        {
-            await _dbContext.Database.ExecuteSqlRawAsync(
-                "EXEC sp_getapplock @Resource = N'RetailFlow:PlatformAdminDeactivate', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 5000;",
-                cancellationToken);
-        }
+        await PlatformAppLockHelper.AcquireTransactionLockAsync(
+            _dbContext,
+            tx,
+            "RetailFlow:PlatformAdminDeactivate",
+            cancellationToken);
 
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, userId, cancellationToken);
 
@@ -650,12 +648,27 @@ public sealed partial class AuthService
             }
 
             await _dbContext.Entry(invitation).ReloadAsync(cancellationToken);
+            if (!CryptographicOperations.FixedTimeEquals(invitation.TokenHash, tokenHash))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException("Invalid or expired invitation token.");
+            }
+
             if (invitation.Status != MerchantInvitationStatus.Pending)
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 throw new IdentityOperationException(
                     "This invitation has already been used or revoked.",
                     isConflict: true);
+            }
+
+            nowUtc = _timeProvider.GetUtcNow();
+            if (invitation.ExpiresAtUtc <= nowUtc)
+            {
+                invitation.MarkExpired();
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                await tx.CommitAsync(cancellationToken);
+                throw new IdentityOperationException("This invitation has expired.");
             }
 
             var createResult = await _userManager.CreateAsync(user, command.Password);

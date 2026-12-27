@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
 import type {
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
@@ -96,15 +97,53 @@ describe('MerchantOwnersSection', () => {
     });
   });
 
-  it('renders an alert when initial data loading fails', async () => {
-    mockedApi.getOwners.mockRejectedValueOnce(new Error('Network down'));
+  it('renders a localized alert when initial data loading fails', async () => {
+    localStorage.clear();
+    mockedApi.getOwners.mockRejectedValueOnce(new Error('Failed to fetch'));
     mockedApi.getOwnerInvitations.mockResolvedValueOnce([]);
 
     renderSection();
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Network down');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /تعذر الاتصال بالخادم|Could not reach the server/,
+      );
     });
+  });
+
+  it('localizes 409 last_active_owner_blocked and 403 errors in Arabic and English', async () => {
+    localStorage.setItem('retailflow.lang', 'ar');
+    mockedApi.getOwners.mockRejectedValueOnce(
+      new ApiError(409, {
+        title: 'Cannot deactivate last active MerchantOwner',
+        detail: 'An Active store must retain at least one active MerchantOwner account.',
+        code: 'last_active_owner_blocked',
+      }),
+    );
+    mockedApi.getOwnerInvitations.mockResolvedValueOnce([]);
+
+    const { unmount } = renderSection();
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('لا يمكن تعطيل آخر مالك نشط للمتجر.');
+    });
+    unmount();
+
+    localStorage.setItem('retailflow.lang', 'en');
+    mockedApi.getOwners.mockRejectedValueOnce(
+      new ApiError(403, {
+        title: 'Forbidden',
+        detail: 'You are not allowed to manage owners.',
+      }),
+    );
+    mockedApi.getOwnerInvitations.mockResolvedValueOnce([]);
+
+    renderSection();
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'You are not allowed to manage owners.',
+      );
+    });
+    localStorage.clear();
   });
 
   it('aborts in-flight requests on unmount without updating unmounted state', async () => {

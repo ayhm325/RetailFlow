@@ -303,7 +303,9 @@ test.describe('Merchant Owners Management E2E (Mocked API Browser Flow)', () => 
 
     await page.locator('#ownerTotpCode').fill('556677');
     await page.getByRole('button', { name: /Deactivate|تعطيل/ }).click();
-    await expect(page.getByRole('alert')).toContainText(/active MerchantOwner|Last Active Owner/i);
+    await expect(page.getByRole('alert')).toContainText(
+      /لا يمكن تعطيل آخر مالك نشط للمتجر|at least one active owner/i
+    );
 
     await monitors.assertClean();
   });

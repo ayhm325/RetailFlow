@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 using RetailFlow.Domain.Identity;
+using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Identity;
 using RetailFlow.Infrastructure.Persistence;
 
@@ -131,6 +132,25 @@ public sealed class SqlSessionTicketStore : ITicketStore
         var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+        // Consistent lock ordering: always acquire StoreLifecycle BEFORE UserSession.
+        if (currentScope.ScopeType == IdentityScopeType.Store)
+        {
+            var storeId = currentScope.StoreId!.Value;
+            await StoreLifecycleLockHelper.AcquireTransactionLockAsync(db, tx, storeId, cancellationToken);
+
+            var lockedStoreStatus = await db.Stores
+                .AsNoTracking()
+                .Where(s => s.Id == storeId)
+                .Select(s => (StoreStatus?)s.Status)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (lockedStoreStatus != StoreStatus.Active)
+            {
+                throw new InvalidOperationException(
+                    "Session ticket issuance rejected because the store is no longer Active.");
+            }
+        }
 
         if (user.Id != Guid.Empty)
         {

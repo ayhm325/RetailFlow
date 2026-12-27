@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ApiError } from '@/api/client';
+import { getUserFacingErrorMessage } from '@/api/error-messages';
 import type {
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
@@ -65,8 +65,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
         ) {
           return;
         }
-        const apiErr = err as ApiError;
-        setError(apiErr?.message || '__LOAD_FAILED__');
+        setError(getUserFacingErrorMessage(err, isAr));
         setSettledKey(currentKey);
       });
 
@@ -74,7 +73,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
       cancelled = true;
       controller.abort();
     };
-  }, [slug, requestKey]);
+  }, [slug, requestKey, isAr]);
 
   const runAction = async (fn: () => Promise<void>, successText: string) => {
     setBusy(true);
@@ -86,8 +85,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
       setTotpCode('');
       refreshData();
     } catch (err) {
-      const apiErr = err as ApiError;
-      setError(apiErr?.message || (isAr ? 'تعذر تنفيذ الإجراء.' : 'Operation failed.'));
+      setError(getUserFacingErrorMessage(err, isAr));
     } finally {
       setBusy(false);
     }
@@ -129,11 +127,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
 
       {error && (
         <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {error === '__LOAD_FAILED__'
-            ? isAr
-              ? 'تعذر تحميل بيانات المالكين.'
-              : 'Failed to load owners.'
-            : error}
+          {error}
         </div>
       )}
       {statusMsg && (
