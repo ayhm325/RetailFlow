@@ -13,8 +13,8 @@
 
 ## 1. Triggers, Permissions & Concurrency
 
-- **`ci.yml` و`security-controls.yml`:** يُفعَّلان عند `push` إلى `main` و`feature/**` و`security/**`، وعند `pull_request` على جميع الفروع (`'**'`)، و`workflow_dispatch`.
-- **`security-supply-chain.yml`:** يُفعَّل عند `push` إلى `main` و`feature/**`، وعند `pull_request` على جميع الفروع (`'**'`)، و`workflow_dispatch`.
+- **`ci.yml` و`security-controls.yml`:** يُفعَّلان عند `push` إلى `main` و`feature/**` و`'fix/**'` و`security/**`، وعند `pull_request` على جميع الفروع (`'**'`)، و`workflow_dispatch`.
+- **`security-supply-chain.yml`:** يُفعَّل عند `push` إلى `main` و`feature/**` و`'fix/**'` (لا يشمل `security/**`)، وعند `pull_request` على جميع الفروع (`'**'`)، و`workflow_dispatch`.
 
 الصلاحيات الافتراضية `contents: read` (مع رفع `security-events: write` و`actions: read` لـ `codeql` في `security-supply-chain.yml` فقط)، ومجموعات التزامن `ci-${{ github.ref }}` و`supply-chain-${{ github.ref }}` مع `cancel-in-progress: true`.
 
@@ -22,7 +22,7 @@
 
 ```mermaid
 flowchart LR
-    T["Trigger: push (main, feature/**, security/**), PR (**), workflow_dispatch"] --> CI_Build["ci.yml: build-and-test"]
+    T["Trigger: push (main, feature/**, fix/**, security/**), PR (**), workflow_dispatch"] --> CI_Build["ci.yml: build-and-test"]
     T --> CI_Shards["ci.yml: integration-shards (matrix 1..3)"]
     T --> CI_Redis["ci.yml: redis-integration (Redis 8 TLS)"]
     T --> FE_QG["ci.yml: frontend-quality-gates"]

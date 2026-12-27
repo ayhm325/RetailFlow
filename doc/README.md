@@ -1,11 +1,10 @@
 # RetailFlow — Engineering Documentation
 
 **Document set:** Project documentation index  
-**Current source baseline:** `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1`
-**Documentation branch:** `feature/store-ownership-governance` (PR #133 previously merged at `6beb4e14a275d51669a0775b0187d13386fe36ce`)
-**Date:** 2026-12-26
-**Status:** Current index; ADR-019 partial amendment accepted; all surviving original ADR-018 decision clauses owner-approved within their recorded scopes; full ADR-018 package remains Proposed pending formal package acceptance; M0-OP4=`PENDING_FORMAL_PACKAGE_ACCEPTANCE`. M0=HOLD; M1=BLOCKED.  
-**Documents under `doc/`:** **242** Markdown files verified on `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1` (`git ls-files "doc/**/*.md" "doc/*.md"`); **+1** proposed readiness file (`M0-OP4-Final-Acceptance-Readiness.md`) on this branch (**243** total including it).
+**Current source baseline:** `main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40` (PR #141 merged `feature/store-ownership-governance` @ `ac90b095`; prior PR #133 merged at `6beb4e14a275d51669a0775b0187d13386fe36ce`)
+**Date:** 2026-12-27
+**Status:** Current index; ADR-019 partial amendment accepted; all surviving original ADR-018 decision clauses owner-approved within their recorded scopes; full ADR-018 package remains Proposed pending formal package acceptance; M0-OP4=`PENDING_FORMAL_PACKAGE_ACCEPTANCE`. M0=HOLD; M1=BLOCKED.
+**Documents under `doc/`:** **261** Markdown files verified on `main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40` (`Get-ChildItem -Recurse -File doc -Filter *.md`).
 
 > **Important:** This branch updates documentation only. It does not alter Product Host source code, EF Core entities/configurations, migrations, SQL schema, production data, or deployment. The proposed Multi-Vertical Catalog model is not implemented in the current database. Test/CI/security/production evidence keeps its original commit and run scope.
 
@@ -34,8 +33,8 @@
 | Persistence | EF Core 10 / SQL Server |
 | Product Host | Layered .NET Host: API, Application, Domain, Infrastructure |
 | Frontend | React 19 / TypeScript / Vite, same-origin SPA |
-| Persistence model | 41 DbSet declarations |
-| EF Core migrations | 49 Product Host migration classes |
+| Persistence model | 42 `DbSet<T>` declarations (40 public, 2 internal) |
+| EF Core migrations | 53 Product Host migration classes |
 | Fluent configurations | 29 files |
 | Current tenant boundary | Store-scoped data using StoreId |
 | StoreType | Physical / OnlineOnly (not a commerce vertical) |
@@ -45,7 +44,7 @@
 
 ## How to interpret this documentation
 
-1. **Living references** describe the current source at the stated SHA. The current source baseline is `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`.
+1. **Living references** describe the current source at the stated SHA. The current source baseline is `main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40`.
 2. **ADRs** preserve the decision as recorded, including whether it is Accepted, Proposed, or historical. A proposed ADR is not an implementation claim.
 3. **Work packages and audits** preserve their original branch, SHA, dates, and test/CI run IDs. A new documentation date does not rerun their tests.
 4. **Historical evidence** is retained for auditability. It must not be silently rewritten to appear current.

@@ -14,6 +14,7 @@ description: >-
 - Use LocalDB integrated auth without `TrustServerCertificate=True`:
   ```powershell
   $env:RETAILFLOW_TEST_SQLSERVER_CONNECTION = 'Server=(localdb)\MSSQLLocalDB;Database=master;Integrated Security=true'
+  $env:RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE = '(localdb)\MSSQLLocalDB'
   dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj -c Release --filter "<Filter>"
   ```
 - Expected env-gated prerequisites when running the full suite locally:
