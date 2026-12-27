@@ -4,9 +4,10 @@
 **Decision status:** `ALL SURVIVING ORIGINAL ADR-018 DECISION CLAUSES OWNER-APPROVED (2026-12-24); ORIGINAL DECISIONS 6–12 GOVERNED BY ACCEPTED ADR-019; FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`  
 **Review date:** 2026-12-24  
 **Repository:** `ayhm325/RetailFlow`  
-**Reviewed baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
+**Reviewed baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d` *(historical review snapshot; revalidated `2026-12-26` against `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1` — see [M0-OP4-Final-Acceptance-Readiness.md](./M0-OP4-Final-Acceptance-Readiness.md))*
 **PR #131:** merged at `56317c16bc585d0260285d23aa5dc281063a98ab`; its complete CI run `51561306211` passed.  
-**Current-main CI:** Run `51564065631` was still in progress when this review was recorded; Security/Supply Chain run `51564065767` passed.  
+**PR #133:** merged at `6beb4e14a275d51669a0775b0187d13386fe36ce` (`2026-12-24T11:26:33Z`).
+**Current-main CI (`3701477`):** `RetailFlow CI #1240` (`51829279965`) passed (**15/15 jobs**); `RetailFlow Security and Supply Chain #685` (`51829279958`) passed (3 success, 2 skipped PR-only checks); `CodeQL #526` (`51829279538`) passed. *(Historical `f129f0b`: Run `51564065631` was in progress when this review was originally recorded; Security run `51564065767` passed.)*
 **Scope:** Governance, architecture, current-code and documentation reconciliation only. No production code, database schema, migration, environment, or operational configuration changed.
 
 > This is an independent engineering recommendation for the Project Owner. It does **not** mark ADR-018 Accepted, close M0-OP4, authorize M0 GO, authorize M1, or establish Production Readiness.
@@ -277,5 +278,5 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 - M1 planning or implementation
 - Production readiness
 
-**Prepared against:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d`  
-**Review PR:** [#133](https://github.com/ayhm325/RetailFlow/pull/133) — Draft, not merged.
+**Prepared against:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d` *(revalidated `2026-12-26` at `3701477e25f9d0f505e8caa7f61c7acc06350fb1` in [M0-OP4-Final-Acceptance-Readiness.md](./M0-OP4-Final-Acceptance-Readiness.md))*
+**Review PR:** [#133](https://github.com/ayhm325/RetailFlow/pull/133) — **Merged** (`6beb4e14a275d51669a0775b0187d13386fe36ce`, `2026-12-24T11:26:33Z`).

@@ -605,7 +605,8 @@ function Read-BoundedResponseBytes {
     param(
         [Parameter(Mandatory = $true)][System.Net.Http.HttpContent]$Content,
         [Parameter(Mandatory = $true)][int]$MaxResponseBytes,
-        [Parameter(Mandatory = $true)][System.Threading.CancellationToken]$CancellationToken
+        [Parameter(Mandatory = $true)][System.Threading.CancellationToken]$CancellationToken,
+        [double]$MaxReadDurationMs = 0
     )
 
     if ($null -ne $Content.Headers -and $null -ne $Content.Headers.ContentLength -and $Content.Headers.ContentLength -gt $MaxResponseBytes) {
@@ -614,19 +615,33 @@ function Read-BoundedResponseBytes {
 
     $stream = $null
     $bufferStream = $null
+    $readWatch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         $stream = $Content.ReadAsStreamAsync().GetAwaiter().GetResult()
         $bufferStream = [System.IO.MemoryStream]::new()
         $chunk = New-Object byte[] 8192
         $totalRead = 0
+        $useSyncReadTimeout = ($stream.CanTimeout -and $MaxReadDurationMs -gt 0)
 
         while ($true) {
             $CancellationToken.ThrowIfCancellationRequested()
-            $readTask = $stream.ReadAsync($chunk, 0, $chunk.Length, $CancellationToken)
-            # On .NET Framework 4.x, ReadAsync may not abort an in-flight socket read on token cancel;
-            # Task.Wait(CancellationToken) unblocks immediately so finally disposes the stream/response.
-            $readTask.Wait($CancellationToken)
-            $read = $readTask.Result
+            if ($useSyncReadTimeout) {
+                $remainingMs = $MaxReadDurationMs - $readWatch.Elapsed.TotalMilliseconds
+                if ($remainingMs -le 0) {
+                    throw [System.OperationCanceledException]::new('Response body read exceeded timeout.', $CancellationToken)
+                }
+                # On .NET Framework 4.x (Windows PowerShell 5.1), ReadAsync ignores CancellationToken
+                # on ConnectStream and disposing the stream with a pending ReadAsync blocks ~500ms in
+                # ConnectStream.Close(timeout). Synchronous Read with ReadTimeout aborts cleanly
+                # with ~3ms disposal and zero abandoned async tasks.
+                $stream.ReadTimeout = [Math]::Max(1, [int][Math]::Ceiling($remainingMs))
+                $read = $stream.Read($chunk, 0, $chunk.Length)
+            }
+            else {
+                $readTask = $stream.ReadAsync($chunk, 0, $chunk.Length, $CancellationToken)
+                $readTask.Wait($CancellationToken)
+                $read = $readTask.Result
+            }
             if ($read -le 0) { break }
             $totalRead += $read
             if ($totalRead -gt $MaxResponseBytes) {
@@ -638,6 +653,7 @@ function Read-BoundedResponseBytes {
         return [pscustomobject]@{ Category = 'Ok'; Bytes = $bufferStream.ToArray() }
     }
     finally {
+        $readWatch.Stop()
         if ($null -ne $bufferStream) { $bufferStream.Dispose() }
         if ($null -ne $stream) { $stream.Dispose() }
     }
@@ -720,6 +736,8 @@ function Invoke-SingleCatalogRequest {
         [Parameter(Mandatory = $true)][int]$ExpectedPage,
         [Parameter(Mandatory = $true)][int]$ExpectedPageSize,
         [Parameter(Mandatory = $true)][System.Threading.CancellationTokenSource]$GlobalCts,
+        [System.Diagnostics.Stopwatch]$RunWatch = $null,
+        [double]$MaxRunDurationMs = 0,
         [scriptblock]$CatalogProductsValidator = $null
     )
 
@@ -732,6 +750,7 @@ function Invoke-SingleCatalogRequest {
     $category = 'NetworkError'
     $redirectInfo = $null
     $bodyBytes = $null
+    $tighterDeadlineIsGlobal = $false
     $cycleWatch = [System.Diagnostics.Stopwatch]::StartNew()
     $responseWatch = [System.Diagnostics.Stopwatch]::StartNew()
     $validationMs = 0.0
@@ -777,17 +796,38 @@ function Invoke-SingleCatalogRequest {
             $category = 'InvalidEncoding'
         }
         else {
-            $readResult = Read-BoundedResponseBytes -Content $response.Content -MaxResponseBytes $MaxResponseBytes -CancellationToken $linkedCts.Token
-            if ($readResult.Category -ne 'Ok') {
-                $category = $readResult.Category
+            $reqRemainingMs = ($TimeoutSeconds * 1000.0) - $cycleWatch.Elapsed.TotalMilliseconds
+            $effectiveRemainingMs = $reqRemainingMs
+            $hasGlobalBudget = ($null -ne $RunWatch -and $MaxRunDurationMs -gt 0)
+            if ($hasGlobalBudget) {
+                $globalRemainingMs = $MaxRunDurationMs - $RunWatch.Elapsed.TotalMilliseconds
+                if ($globalRemainingMs -le $reqRemainingMs) {
+                    $tighterDeadlineIsGlobal = $true
+                    $effectiveRemainingMs = $globalRemainingMs
+                }
+            }
+            if ($effectiveRemainingMs -le 0) {
+                $isGlobalExpired = ($GlobalCts.IsCancellationRequested -or ($hasGlobalBudget -and $RunWatch.Elapsed.TotalMilliseconds -ge $MaxRunDurationMs))
+                $category = if ($isGlobalExpired -or $tighterDeadlineIsGlobal) { 'RunDeadlineExceeded' } else { 'RequestTimeout' }
             }
             else {
-                $bodyBytes = $readResult.Bytes
+                $readResult = Read-BoundedResponseBytes -Content $response.Content -MaxResponseBytes $MaxResponseBytes -CancellationToken $linkedCts.Token -MaxReadDurationMs $effectiveRemainingMs
+                if ($readResult.Category -ne 'Ok') {
+                    $category = $readResult.Category
+                }
+                else {
+                    $bodyBytes = $readResult.Bytes
+                }
             }
         }
     }
     catch {
-        $category = Get-NetworkFailureCategory -Exception $_.Exception -IsGlobalDeadlineExceeded $GlobalCts.IsCancellationRequested
+        $hasGlobalBudget = ($null -ne $RunWatch -and $MaxRunDurationMs -gt 0)
+        $isGlobalExpired = ($GlobalCts.IsCancellationRequested -or ($hasGlobalBudget -and $RunWatch.Elapsed.TotalMilliseconds -ge $MaxRunDurationMs))
+        $category = Get-NetworkFailureCategory -Exception $_.Exception -IsGlobalDeadlineExceeded $isGlobalExpired
+        if ($category -eq 'RequestTimeout' -and $tighterDeadlineIsGlobal -and ($cycleWatch.Elapsed.TotalMilliseconds -lt ($TimeoutSeconds * 1000.0))) {
+            $category = 'RunDeadlineExceeded'
+        }
     }
     finally {
         $responseWatch.Stop()
@@ -894,7 +934,7 @@ function Invoke-RetailFlowCatalogBaseline {
                 $terminationReason = 'RunDeadlineExceeded'
                 break
             }
-            $wr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -CatalogProductsValidator $CatalogProductsValidator
+            $wr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -RunWatch $totalWatch -MaxRunDurationMs ($MaxDurationSeconds * 1000.0) -CatalogProductsValidator $CatalogProductsValidator
             $warmupResults += $wr
             if ($wr.Category -eq 'RunDeadlineExceeded') {
                 $warmupFailures++
@@ -926,7 +966,7 @@ function Invoke-RetailFlowCatalogBaseline {
                     $terminationReason = 'RunDeadlineExceeded'
                     break
                 }
-                $mr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -CatalogProductsValidator $CatalogProductsValidator
+                $mr = Invoke-SingleCatalogRequest -Client $client -TargetUri $targetUri -TimeoutSeconds $TimeoutSeconds -MaxResponseBytes $MaxResponseBytes -ExpectedPage $Page -ExpectedPageSize $PageSize -GlobalCts $globalCts -RunWatch $totalWatch -MaxRunDurationMs ($MaxDurationSeconds * 1000.0) -CatalogProductsValidator $CatalogProductsValidator
                 $measuredResults += $mr
                 if ($mr.Category -eq 'RunDeadlineExceeded') {
                     $deadlineExceeded = $true

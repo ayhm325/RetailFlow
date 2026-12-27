@@ -54,6 +54,7 @@ public sealed class PublishedArtifactIntegrationTests : IClassFixture<CatalogSql
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
             });
 
         using var client = factory.CreateClient(

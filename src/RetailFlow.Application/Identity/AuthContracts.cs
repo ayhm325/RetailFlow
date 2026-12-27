@@ -170,6 +170,12 @@ public interface IAuthService
         CreateMerchantUserCommand command,
         CancellationToken cancellationToken);
 
+    Task<AuthenticatedUserDto> CreateMerchantOwnerAsync(
+        Guid storeId,
+        CreateMerchantUserCommand command,
+        RetailFlow.Application.Stores.PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
     Task<AuthenticatedUserDto> AcceptMerchantInvitationAsync(
         Guid storeId,
         AcceptMerchantInvitationCommand command,
@@ -215,6 +221,12 @@ public interface IAuthService
         string? reason = null,
         string? correlationId = null,
         string? ipAddress = null);
+
+    Task<FreshTotpVerificationStatus> VerifyFreshTotpForMerchantOperationAsync(
+        Guid storeId,
+        Guid actorUserId,
+        string? twoFactorCode,
+        CancellationToken cancellationToken);
 
     Task<AccountGovernanceStatus> DeactivatePlatformAdminAsync(
         Guid userId,
@@ -329,5 +341,16 @@ public enum AccountGovernanceStatus
     Forbidden = 2,
     SelfDeactivationBlocked = 3,
     LastPlatformAdminBlocked = 4,
-    WrongScopeOrRole = 5
+    WrongScopeOrRole = 5,
+    LastActiveOwnerBlocked = 6
+}
+
+public enum FreshTotpVerificationStatus
+{
+    Succeeded = 0,
+    InvalidCode = 1,
+    MfaNotEnrolled = 2,
+    LockedOut = 3,
+    Replayed = 4,
+    Forbidden = 5
 }

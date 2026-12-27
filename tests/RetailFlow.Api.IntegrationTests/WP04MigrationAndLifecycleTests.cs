@@ -432,13 +432,14 @@ public sealed class WP04MigrationAndLifecycleTests : IClassFixture<CatalogSqlTes
                 Assert.Equal(HttpStatusCode.NoContent, approveResp.StatusCode);
 
             var merchantEmail = $"merch-wp04-{suffix}@example.com";
-            using (var createMerchResp = await adminClient.PostAsJsonAsync(
-                $"/api/platform/stores/{store.Id}/merchant-owner",
-                new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1")))
-                Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
-            using (var confirmMerchScope = _fixture.CreateAsyncScope())
+            await using (var provisionScope = _fixture.CreateAsyncScope())
             {
-                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmMerchScope.ServiceProvider, store.Id, merchantEmail);
+                var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
+                await auth.CreateMerchantOwnerAsync(
+                    store.Id,
+                    new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"),
+                    CancellationToken.None);
+                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(provisionScope.ServiceProvider, store.Id, merchantEmail);
             }
 
             using (var merchLogin = await merchantClient.PostAsJsonAsync(

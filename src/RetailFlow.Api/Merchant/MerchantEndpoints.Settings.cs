@@ -32,6 +32,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var updated = await storeService.UpdateBrandingAsync(accessor.Current!.StoreId, command, ifMatch, ct);
             if (updated is null) return TypedResults.NotFound();
 
@@ -56,6 +57,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var updated = await storeService.UpdateAddressesAsync(accessor.Current!.StoreId, command, ifMatch, ct);
             if (updated is null) return TypedResults.NotFound();
 
@@ -80,6 +82,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var updated = await storeService.UpdateBadgePolicyAsync(accessor.Current!.StoreId, command, ifMatch, ct);
             if (updated is null) return TypedResults.NotFound();
 
@@ -115,6 +118,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var updated = await storeService.UpdateInventoryPolicyAsync(accessor.Current!.StoreId, command, ifMatch, ct);
             if (updated is null) return TypedResults.NotFound();
 
@@ -140,6 +144,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var updated = await storeService.UpdateFulfillmentOptionsAsync(accessor.Current!.StoreId, command, ifMatch, ct);
             if (updated is null) return TypedResults.NotFound();
 

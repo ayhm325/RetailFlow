@@ -22,6 +22,8 @@ public sealed class Store
 
     public StoreStatus Status { get; private set; }
 
+    public StoreSuspensionKind SuspensionKind { get; private set; } = StoreSuspensionKind.None;
+
     public string? StatusReason { get; private set; }
 
     public DateTimeOffset? StatusChangedAtUtc { get; private set; }
@@ -111,6 +113,7 @@ public sealed class Store
         }
 
         Status = StoreStatus.Active;
+        SuspensionKind = StoreSuspensionKind.None;
         StatusReason = null;
         StatusChangedAtUtc = (changedAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
     }
@@ -124,6 +127,7 @@ public sealed class Store
         }
 
         Status = StoreStatus.Active;
+        SuspensionKind = StoreSuspensionKind.None;
         StatusReason = null;
         StatusChangedAtUtc = (changedAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
     }
@@ -141,7 +145,10 @@ public sealed class Store
         StatusChangedAtUtc = (changedAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
     }
 
-    public void Suspend(string reason, DateTimeOffset? changedAtUtc = null)
+    public void Suspend(string reason, DateTimeOffset? changedAtUtc = null) =>
+        Suspend(reason, StoreSuspensionKind.Temporary, changedAtUtc);
+
+    public void Suspend(string reason, StoreSuspensionKind suspensionKind, DateTimeOffset? changedAtUtc = null)
     {
         if (Status != StoreStatus.Active)
         {
@@ -149,8 +156,16 @@ public sealed class Store
                 $"Cannot suspend store from status '{Status}'.");
         }
 
+        if (suspensionKind is not (StoreSuspensionKind.Temporary or StoreSuspensionKind.Security))
+        {
+            throw new ArgumentException(
+                "New store suspensions must explicitly specify Temporary or Security.",
+                nameof(suspensionKind));
+        }
+
         StatusReason = ValidateStatusReason(reason);
         Status = StoreStatus.Suspended;
+        SuspensionKind = suspensionKind;
         StatusChangedAtUtc = (changedAtUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
     }
 

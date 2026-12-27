@@ -339,7 +339,7 @@ export function PlatformAdminPage() {
     }
   };
 
-  const executeLifecycleAction = async (reason?: string) => {
+  const executeLifecycleAction = async (reason?: string, suspensionKind?: 1 | 2) => {
     if (!lifecycleConfirm || !storeDetails) return;
     setError(null);
     setStatusMsg(null);
@@ -352,8 +352,17 @@ export function PlatformAdminPage() {
         await platformApi.reactivateStore(storeDetails.id, reason);
         setStatusMsg(isAr ? 'تمت إعادة تفعيل المتجر بنجاح.' : 'Store reactivated.');
       } else if (lifecycleConfirm === 'suspend') {
-        await platformApi.suspendStore(storeDetails.id, reason ?? '');
-        setStatusMsg(isAr ? 'تم تعليق المتجر.' : 'Store suspended.');
+        const kind = suspensionKind ?? 1;
+        await platformApi.suspendStore(storeDetails.id, reason ?? '', kind);
+        setStatusMsg(
+          kind === 2
+            ? isAr
+              ? 'تم التعليق الأمني للمتجر وإلغاء الدعوات وجلسات العملاء.'
+              : 'Store security-suspended; pending invitations revoked and customer sessions invalidated.'
+            : isAr
+              ? 'تم التعليق المؤقت للمتجر.'
+              : 'Store temporarily suspended.',
+        );
       } else {
         await platformApi.rejectStore(storeDetails.id, reason ?? '');
         setStatusMsg(
@@ -965,7 +974,7 @@ export function PlatformAdminPage() {
         reactivateConfirm={reactivateConfirm}
         reactivateBusy={reactivateBusy}
         onCloseLifecycle={() => setLifecycleConfirm(null)}
-        onConfirmLifecycle={reason => void executeLifecycleAction(reason)}
+        onConfirmLifecycle={(reason, kind) => void executeLifecycleAction(reason, kind)}
         onCloseRevoke={() => setRevokeConfirm(null)}
         onConfirmRevoke={() => void executeRevokeInvitation()}
         onCloseDeactivate={() => setDeactivateConfirm(null)}

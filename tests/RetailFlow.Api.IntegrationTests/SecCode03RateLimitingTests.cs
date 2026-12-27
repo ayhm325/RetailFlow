@@ -243,6 +243,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                         TestDataProtectionCertHelper.ApplyTestCertificate(values);
                         config.AddInMemoryCollection(values);
                     });
+                    TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                 });
 
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
@@ -406,6 +407,7 @@ public sealed class SecCode03RateLimitingTests : IClassFixture<CatalogSqlTestFix
                     }
                     config.AddInMemoryCollection(values);
                 });
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
             });
     }
 

@@ -68,6 +68,11 @@ const MerchantCustomersSection = lazy(() =>
     default: module.MerchantCustomersSection,
   }))
 );
+const MerchantOwnersSection = lazy(() =>
+  import('@/features/merchant/components/MerchantOwnersSection').then(module => ({
+    default: module.MerchantOwnersSection,
+  }))
+);
 const MerchantOrdersSection = lazy(() =>
   import('@/features/merchant/components/orders/MerchantOrdersSection').then(module => ({
     default: module.MerchantOrdersSection,
@@ -124,6 +129,7 @@ export type MerchantSectionId =
   | 'brands'
   | 'zones'
   | 'settings'
+  | 'owners'
   | 'notifications'
   | 'reports'
   | 'finance'
@@ -140,6 +146,7 @@ const VALID_SECTIONS = new Set<MerchantSectionId>([
   'brands',
   'zones',
   'settings',
+  'owners',
   'notifications',
   'reports',
   'finance',
@@ -409,6 +416,12 @@ export function MerchantDashboardPage({
       icon: Settings,
     },
     {
+      id: 'owners',
+      label: isAr ? 'مالكو المتجر' : 'Store Owners',
+      href: `${base}/owners`,
+      icon: Users,
+    },
+    {
       id: 'notifications',
       label: isAr ? 'الإشعارات' : 'Notifications',
       href: `${base}/notifications`,
@@ -664,6 +677,14 @@ export function MerchantDashboardPage({
             key={`customers:${slug}`}
             slug={slug}
             onNavigate={onNavigate}
+          />
+        )}
+
+        {activeSection === 'owners' && (
+          <MerchantOwnersSection
+            key={`owners:${slug}`}
+            slug={slug}
+            currentUserId={user?.userId}
           />
         )}
 

@@ -241,6 +241,7 @@ public sealed class EmailHardeningTests : IClassFixture<CatalogSqlTestFixture>
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                 builder.ConfigureServices(services =>
                 {
                     services.RemoveAll<IRetailFlowEmailSender>();

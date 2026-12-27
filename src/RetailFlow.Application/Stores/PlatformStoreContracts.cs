@@ -54,7 +54,8 @@ public sealed record PlatformStoreListItemDto(
     int PendingInvitationCount,
     DateTimeOffset CreatedAtUtc,
     string? StatusReason = null,
-    DateTimeOffset? StatusChangedAtUtc = null);
+    DateTimeOffset? StatusChangedAtUtc = null,
+    StoreSuspensionKind SuspensionKind = StoreSuspensionKind.None);
 
 public sealed record PagedPlatformStoresDto(
     IReadOnlyList<PlatformStoreListItemDto> Items,
@@ -106,7 +107,8 @@ public sealed record PlatformStoreDetailsDto(
     IReadOnlyList<PlatformMerchantAccountDto> Merchants,
     IReadOnlyList<PlatformMerchantInvitationDto> Invitations,
     string? StatusReason = null,
-    DateTimeOffset? StatusChangedAtUtc = null);
+    DateTimeOffset? StatusChangedAtUtc = null,
+    StoreSuspensionKind SuspensionKind = StoreSuspensionKind.None);
 
 public sealed record CreateMerchantInvitationCommand(string Email);
 
@@ -117,7 +119,8 @@ public sealed record PlatformAuditActor(
     string? IpAddress = null);
 
 public sealed record GovernanceReasonRequest(
-    string? Reason = null);
+    string? Reason = null,
+    StoreSuspensionKind? SuspensionKind = null);
 
 public sealed record UpdatePlatformStoreCommand(
     StoreType StoreType,
@@ -149,9 +152,20 @@ public interface IPlatformStoreService
         CreateStoreCommand command,
         CancellationToken cancellationToken);
 
+    Task<PlatformStoreDto> CreateStoreAsync(
+        CreateStoreCommand command,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
     Task<PlatformStoreDetailsDto?> UpdateStoreAsync(
         Guid storeId,
         UpdatePlatformStoreCommand command,
+        CancellationToken cancellationToken);
+
+    Task<PlatformStoreDetailsDto?> UpdateStoreAsync(
+        Guid storeId,
+        UpdatePlatformStoreCommand command,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken);
 
     Task<bool> ApproveStoreAsync(
@@ -208,10 +222,24 @@ public interface IPlatformStoreService
         string reason,
         CancellationToken cancellationToken);
 
+    Task<bool> SuspendStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        string reason,
+        StoreSuspensionKind suspensionKind,
+        CancellationToken cancellationToken);
+
     Task<PlatformMerchantInvitationDto?> CreateMerchantInvitationAsync(
         Guid storeId,
         Guid invitedByUserId,
         CreateMerchantInvitationCommand command,
+        CancellationToken cancellationToken);
+
+    Task<PlatformMerchantInvitationDto?> CreateMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitedByUserId,
+        CreateMerchantInvitationCommand command,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken);
 
     Task<PlatformMerchantInvitationDto?> ResendMerchantInvitationAsync(
@@ -219,8 +247,20 @@ public interface IPlatformStoreService
         Guid invitationId,
         CancellationToken cancellationToken);
 
+    Task<PlatformMerchantInvitationDto?> ResendMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        PlatformAuditActor? actor,
+        CancellationToken cancellationToken);
+
     Task<bool> RevokeMerchantInvitationAsync(
         Guid storeId,
         Guid invitationId,
+        CancellationToken cancellationToken);
+
+    Task<bool> RevokeMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken);
 }

@@ -383,9 +383,18 @@ public sealed class ResponseCachingSecurityTests : IClassFixture<CatalogSqlTestF
                 $"/api/platform/stores/{store.Id}/merchant-owner",
                 new CreateMerchantUserCommand(merchantEmail, "Merchant Owner", merchantPass));
             using var createOwnerResp = await adminClient.SendAsync(createOwnerReq);
-            Assert.Equal(HttpStatusCode.Created, createOwnerResp.StatusCode);
+            Assert.Equal(HttpStatusCode.Gone, createOwnerResp.StatusCode);
             AssertNoStoreHeader(createOwnerResp);
-            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, store.Id, merchantEmail);
+
+            await using (var provisionScope = factory.Services.CreateAsyncScope())
+            {
+                var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
+                await auth.CreateMerchantOwnerAsync(
+                    store.Id,
+                    new CreateMerchantUserCommand(merchantEmail, "Merchant Owner", merchantPass),
+                    CancellationToken.None);
+                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(provisionScope.ServiceProvider, store.Id, merchantEmail);
+            }
 
             // Customer register, confirm, login, Cart (+ ETag), Checkout, Orders
             using var custClient = factory.CreateClient(new WebApplicationFactoryClientOptions

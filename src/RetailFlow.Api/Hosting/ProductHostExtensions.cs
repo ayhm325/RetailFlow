@@ -146,52 +146,38 @@ public static partial class ProductHostExtensions
                     }
                 });
 
-                void ConfigureScopedPlatformPolicy(string policyName, params string[] allowedRoles)
-                {
-                    options.AddPolicy(policyName, policy =>
-                    {
-                        policy.RequireRole(allowedRoles);
-                        if (platformSecurity.Value.RequireAdminMfa)
-                        {
-                            policy.RequireClaim("mfa_enrolled", "true");
-                            policy.RequireClaim("amr", "mfa");
-                        }
-                    });
-                }
-
-                // Legacy PlatformAdmin accounts remain authorized across all scoped Platform RBAC policies.
-                ConfigureScopedPlatformPolicy(
-                    IdentityRoleNames.PlatformSuperAdmin,
-                    IdentityRoleNames.PlatformSuperAdmin,
-                    IdentityRoleNames.PlatformAdmin);
-
-                ConfigureScopedPlatformPolicy(
-                    IdentityRoleNames.PlatformOperations,
-                    IdentityRoleNames.PlatformOperations,
-                    IdentityRoleNames.PlatformSuperAdmin,
-                    IdentityRoleNames.PlatformAdmin);
-
-                ConfigureScopedPlatformPolicy(
-                    IdentityRoleNames.PlatformSecurity,
-                    IdentityRoleNames.PlatformSecurity,
-                    IdentityRoleNames.PlatformSuperAdmin,
-                    IdentityRoleNames.PlatformAdmin);
-
-                ConfigureScopedPlatformPolicy(
-                    IdentityRoleNames.PlatformSupport,
-                    IdentityRoleNames.PlatformSupport,
-                    IdentityRoleNames.PlatformOperations,
-                    IdentityRoleNames.PlatformSecurity,
-                    IdentityRoleNames.PlatformSuperAdmin,
-                    IdentityRoleNames.PlatformAdmin);
+                // D-03: Scoped platform role policies (PlatformSuperAdmin, PlatformOperations,
+                // PlatformSecurity, PlatformSupport) are retired. PlatformAdmin is the sole
+                // comprehensive platform authorization policy.
             });
 
         ConfigureForwardedHeaders(services, configuration);
         ConfigureRateLimiting(services, configuration, environment);
 
+        services.Configure<PlatformAuditLogPermissionOptions>(options =>
+        {
+            configuration.GetSection(PlatformAuditLogPermissionOptions.SectionName).Bind(options);
+            if (environment.IsDevelopment() &&
+                configuration[$"{PlatformAuditLogPermissionOptions.SectionName}:RequireAppendOnlyPermissions"] is null)
+            {
+                options.RequireAppendOnlyPermissions = false;
+            }
+        });
+        services.AddSingleton<IValidateOptions<PlatformAuditLogPermissionOptions>>(
+            _ => new PlatformAuditLogPermissionOptionsValidator(environment));
+        services.AddOptions<PlatformAuditLogPermissionOptions>().ValidateOnStart();
+        services.AddSingleton<PlatformAuditLogPermissionGateState>();
+        services.AddScoped<PlatformAuditLogPermissionVerifier>();
+        services.AddHostedService<PlatformAuditLogPermissionMonitorService>();
+
         services.AddHealthChecks()
             .AddCheck<DatabaseReadinessHealthCheck>(
                 "database",
+                failureStatus: HealthStatus.Unhealthy,
+                tags: ["ready"],
+                timeout: TimeSpan.FromSeconds(5))
+            .AddCheck<PlatformAuditLogPermissionHealthCheck>(
+                "platform_audit_log_permissions",
                 failureStatus: HealthStatus.Unhealthy,
                 tags: ["ready"],
                 timeout: TimeSpan.FromSeconds(5))

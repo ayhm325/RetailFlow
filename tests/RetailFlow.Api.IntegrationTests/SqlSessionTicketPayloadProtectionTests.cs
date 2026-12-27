@@ -78,6 +78,7 @@ public sealed class SqlSessionTicketPayloadProtectionTests : IClassFixture<Catal
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
 
                 if (!string.IsNullOrWhiteSpace(applicationNameOverride))
                 {

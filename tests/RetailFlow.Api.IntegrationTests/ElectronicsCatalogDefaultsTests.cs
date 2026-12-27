@@ -79,4 +79,75 @@ public sealed class ElectronicsCatalogDefaultsTests : IClassFixture<CatalogSqlTe
             await _fixture.DeleteStoresAsync(created.Id);
         }
     }
+
+    [Fact]
+    public async Task AddMissing_FirstRunOnPartiallyPopulatedStore_PreservesPreExistingMerchantCustomizations()
+    {
+        await using var db = _fixture.CreateDbContext();
+        var dataProtection = DataProtectionProvider.Create("RetailFlow.Tests");
+        var platformService = new PlatformStoreService(db, dataProtection);
+
+        var slug = $"partial-{Guid.NewGuid():N}"[..20];
+        var created = await platformService.CreateStoreAsync(
+            new CreateStoreCommand(
+                Name: "Partial Retail Store",
+                Slug: slug,
+                StoreType: StoreType.OnlineOnly,
+                CurrencyCode: "JOD",
+                TimeZoneId: "Asia/Amman",
+                DeliveryEnabled: true,
+                PickupEnabled: false),
+            CancellationToken.None);
+
+        try
+        {
+            var customMonitors = RetailFlow.Domain.Catalog.Category.Create(
+                Guid.NewGuid(),
+                created.Id,
+                name: "Merchant Displays Before Seed",
+                slug: "monitors",
+                isActive: true,
+                sortOrder: 555,
+                parentCategoryId: null,
+                description: "Pre-existing description",
+                imageUrl: null,
+                nameAr: "شاشات التاجر",
+                iconKey: "monitor-custom");
+            var customAsus = RetailFlow.Domain.Catalog.Brand.Create(
+                Guid.NewGuid(),
+                created.Id,
+                name: "ASUS Merchant Custom",
+                slug: "asus",
+                sortOrder: 777);
+
+            db.Categories.Add(customMonitors);
+            db.Brands.Add(customAsus);
+            await db.SaveChangesAsync();
+
+            var (cats1, brands1) = ElectronicsCatalogDefaults.AddMissing(db, created.Id);
+            await db.SaveChangesAsync();
+            Assert.Equal(19, cats1);
+            Assert.Equal(59, brands1);
+
+            await db.Entry(customMonitors).ReloadAsync();
+            Assert.Equal("Merchant Displays Before Seed", customMonitors.Name);
+            Assert.Equal("شاشات التاجر", customMonitors.NameAr);
+            Assert.Equal(555, customMonitors.SortOrder);
+            Assert.Equal("monitor-custom", customMonitors.IconKey);
+            Assert.Equal("Pre-existing description", customMonitors.Description);
+
+            await db.Entry(customAsus).ReloadAsync();
+            Assert.Equal("ASUS Merchant Custom", customAsus.Name);
+            Assert.Equal(777, customAsus.SortOrder);
+
+            var (cats2, brands2) = ElectronicsCatalogDefaults.AddMissing(db, created.Id);
+            await db.SaveChangesAsync();
+            Assert.Equal(0, cats2);
+            Assert.Equal(0, brands2);
+        }
+        finally
+        {
+            await _fixture.DeleteStoresAsync(created.Id);
+        }
+    }
 }

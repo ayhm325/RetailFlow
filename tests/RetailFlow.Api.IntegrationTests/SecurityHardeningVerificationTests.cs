@@ -55,6 +55,7 @@ public sealed class SecurityHardeningVerificationTests : IClassFixture<CatalogSq
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
             });
     }
 

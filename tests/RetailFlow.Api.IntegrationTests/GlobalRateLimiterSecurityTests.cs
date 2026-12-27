@@ -143,6 +143,7 @@ public sealed class GlobalRateLimiterSecurityTests : IClassFixture<CatalogSqlTes
                     TestDataProtectionCertHelper.ApplyTestCertificate(values);
                     config.AddInMemoryCollection(values);
                 });
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
             });
 
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });

@@ -7,6 +7,7 @@ import { merchantNotificationsAndReportsApi } from './merchant/notifications-and
 import { merchantFinanceApi } from './merchant/finance';
 import { merchantReturnsApi } from './merchant/returns';
 import { merchantStockCountsApi } from './merchant/stock-counts';
+import { merchantOwnersApi } from './merchant/owners';
 
 export {
   type MerchantProductsFilterParams,
@@ -28,4 +29,5 @@ export const merchantApi = {
   ...merchantFinanceApi,
   ...merchantReturnsApi,
   ...merchantStockCountsApi,
+  ...merchantOwnersApi,
 };

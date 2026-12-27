@@ -189,13 +189,14 @@ public sealed class EndToEndCommerceAuthIntegrationTests : IClassFixture<Catalog
             Assert.Equal(HttpStatusCode.NoContent, approveResp.StatusCode);
 
             var merchantEmail = $"merch-{suffix}@example.com";
-            using var createMerchResp = await adminClient.PostAsJsonAsync(
-                $"/api/platform/stores/{storeA.Id}/merchant-owner",
-                new CreateMerchantUserCommand(merchantEmail, "Merchant A", "MerchPassphrase!1"));
-            Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
-            using (var confirmScope = _fixture.CreateAsyncScope())
+            await using (var provisionScope = _fixture.CreateAsyncScope())
             {
-                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, storeA.Id, merchantEmail);
+                var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
+                await auth.CreateMerchantOwnerAsync(
+                    storeA.Id,
+                    new CreateMerchantUserCommand(merchantEmail, "Merchant A", "MerchPassphrase!1"),
+                    CancellationToken.None);
+                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(provisionScope.ServiceProvider, storeA.Id, merchantEmail);
             }
 
             // 2. Merchant A logs in, creates Zone, Category, Product (OnHand = 10)

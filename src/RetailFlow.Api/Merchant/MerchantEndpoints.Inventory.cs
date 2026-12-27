@@ -41,6 +41,7 @@ public static partial class MerchantEndpoints
             }
 
             var ifMatch = IfMatchHeaderParser.Parse(httpContext.Request);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpContext.Request);
             var actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedActorId)
                 ? parsedActorId
                 : (Guid?)null;
@@ -71,6 +72,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedActorId)
                 ? parsedActorId
                 : (Guid?)null;
@@ -126,6 +128,7 @@ public static partial class MerchantEndpoints
             }
 
             var ifMatch = IfMatchHeaderParser.Parse(httpContext.Request);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpContext.Request);
             var actorId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedActorId)
                 ? parsedActorId
                 : (Guid?)null;

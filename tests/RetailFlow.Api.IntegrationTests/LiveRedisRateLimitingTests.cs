@@ -560,6 +560,7 @@ public sealed class LiveRedisRateLimitingTests :
                 TestDataProtectionCertHelper.ApplyTestCertificate(values);
                 config.AddInMemoryCollection(values);
             });
+            TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
         });
     }
 

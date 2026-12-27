@@ -191,7 +191,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
                     i => i.StoreId == s.Id && i.Status == MerchantInvitationStatus.Pending && i.ExpiresAtUtc > nowUtc),
                 s.CreatedAtUtc,
                 s.StatusReason,
-                s.StatusChangedAtUtc))
+                s.StatusChangedAtUtc,
+                s.SuspensionKind))
             .ToListAsync(cancellationToken);
 
         return new PagedPlatformStoresDto(items, totalCount, query.Page, query.PageSize);
@@ -223,6 +224,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
                 s.CreatedAtUtc,
                 s.StatusReason,
                 s.StatusChangedAtUtc,
+                s.SuspensionKind,
                 CurrencyCode = s.Settings != null ? s.Settings.CurrencyCode : string.Empty,
                 TimeZoneId = s.Settings != null ? s.Settings.TimeZoneId : string.Empty,
                 DeliveryEnabled = s.Settings != null && s.Settings.DeliveryEnabled,
@@ -264,7 +266,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
             merchants,
             invitations,
             store.StatusReason,
-            store.StatusChangedAtUtc);
+            store.StatusChangedAtUtc,
+            store.SuspensionKind);
     }
 
     public async Task<IReadOnlyList<PlatformMerchantAccountDto>?> ListStoreMerchantsAsync(
@@ -307,8 +310,14 @@ public sealed class PlatformStoreService : IPlatformStoreService
         return await QueryStoreInvitationsAsync(storeId, cancellationToken);
     }
 
+    public Task<PlatformStoreDto> CreateStoreAsync(
+        CreateStoreCommand command,
+        CancellationToken cancellationToken) =>
+        CreateStoreAsync(command, actor: null, cancellationToken);
+
     public async Task<PlatformStoreDto> CreateStoreAsync(
         CreateStoreCommand command,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -337,6 +346,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
             command.PublicAddress,
             command.FulfillmentAddress);
 
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
         _dbContext.Stores.Add(store);
         _dbContext.StoreSettings.Add(settings);
         try
@@ -345,8 +356,31 @@ public sealed class PlatformStoreService : IPlatformStoreService
         }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
         {
+            await tx.RollbackAsync(CancellationToken.None);
+            _dbContext.Entry(settings).State = EntityState.Detached;
+            _dbContext.Entry(store).State = EntityState.Detached;
             throw new StoreOperationException("A store with this slug already exists.", isConflict: true);
         }
+
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "StoreCreated",
+                    Summary: $"Created store '{store.Slug}'.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: store.Id,
+                    TargetStoreSlug: store.Slug,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeStore,
+                    TargetId: store.Id.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
 
         return new PlatformStoreDto(
             store.Id,
@@ -358,9 +392,16 @@ public sealed class PlatformStoreService : IPlatformStoreService
             store.CreatedAtUtc);
     }
 
+    public Task<PlatformStoreDetailsDto?> UpdateStoreAsync(
+        Guid storeId,
+        UpdatePlatformStoreCommand command,
+        CancellationToken cancellationToken) =>
+        UpdateStoreAsync(storeId, command, actor: null, cancellationToken);
+
     public async Task<PlatformStoreDetailsDto?> UpdateStoreAsync(
         Guid storeId,
         UpdatePlatformStoreCommand command,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -374,6 +415,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
         {
             throw new StoreOperationException("Invalid store type.");
         }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
         var store = await _dbContext.Stores
             .Include(s => s.Settings)
@@ -397,6 +440,26 @@ public sealed class PlatformStoreService : IPlatformStoreService
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "StoreUpdated",
+                    Summary: $"Updated store '{store.Slug}' type to {store.StoreType}.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: store.Id,
+                    TargetStoreSlug: store.Slug,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeStore,
+                    TargetId: store.Id.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
         return await GetStoreDetailsAsync(storeId, cancellationToken);
     }
 
@@ -411,6 +474,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
         CancellationToken cancellationToken)
     {
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
 
         var store = await _dbContext.Stores
             .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
@@ -464,6 +528,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
         CancellationToken cancellationToken)
     {
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
 
         var store = await _dbContext.Stores
             .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
@@ -518,6 +583,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
         CancellationToken cancellationToken)
     {
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
 
         var store = await _dbContext.Stores
             .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
@@ -574,13 +640,28 @@ public sealed class PlatformStoreService : IPlatformStoreService
         CancellationToken cancellationToken) =>
         SuspendStoreAsync(storeId, actor, reason: "Suspended by platform admin.", cancellationToken);
 
+    public Task<bool> SuspendStoreAsync(
+        Guid storeId,
+        PlatformAuditActor? actor,
+        string reason,
+        CancellationToken cancellationToken) =>
+        SuspendStoreAsync(storeId, actor, reason, StoreSuspensionKind.Temporary, cancellationToken);
+
     public async Task<bool> SuspendStoreAsync(
         Guid storeId,
         PlatformAuditActor? actor,
         string reason,
+        StoreSuspensionKind suspensionKind,
         CancellationToken cancellationToken)
     {
+        if (suspensionKind is not (StoreSuspensionKind.Temporary or StoreSuspensionKind.Security))
+        {
+            throw new StoreOperationException(
+                "SuspensionKind must explicitly be Temporary or Security.");
+        }
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
 
         var store = await _dbContext.Stores
             .SingleOrDefaultAsync(s => s.Id == storeId, cancellationToken);
@@ -591,9 +672,9 @@ public sealed class PlatformStoreService : IPlatformStoreService
         }
 
         var nowUtc = _timeProvider.GetUtcNow();
-        store.Suspend(reason, nowUtc);
+        store.Suspend(reason, suspensionKind, nowUtc);
 
-        // Atomically rotate SecurityStamp and delete active SessionTickets for all merchant users of this store.
+        // Rotate SecurityStamp and revoke active SessionTickets for merchant users of this store.
         var merchantUsers = await (
             from u in _dbContext.Users
             join ur in _dbContext.UserRoles on u.Id equals ur.UserId
@@ -607,22 +688,53 @@ public sealed class PlatformStoreService : IPlatformStoreService
             merchant.SecurityStamp = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         }
 
+        var revokedInvitationCount = 0;
+        if (suspensionKind == StoreSuspensionKind.Security)
+        {
+            // ADR-021 D-03: Security suspension revokes all pending invitations (preserving history).
+            var pendingInvitations = await _dbContext.MerchantInvitations
+                .Where(i => i.StoreId == storeId && i.Status == MerchantInvitationStatus.Pending)
+                .ToListAsync(cancellationToken);
+
+            foreach (var inv in pendingInvitations)
+            {
+                inv.Revoke(nowUtc);
+                revokedInvitationCount++;
+            }
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        var merchantIds = merchantUsers.Select(u => u.Id).ToList();
-        if (merchantIds.Count > 0)
+        var deletedTickets = 0;
+        if (suspensionKind == StoreSuspensionKind.Security)
         {
-            await _dbContext.SessionTickets
-                .Where(t => merchantIds.Contains(t.UserId) && t.StoreId == storeId)
+            // ADR-021 D-03: Security suspension deletes ALL store-scoped SessionTickets (merchants + customers).
+            // Platform tickets have StoreId == NULL and are never affected.
+            deletedTickets = await _dbContext.SessionTickets
+                .Where(t => t.StoreId == storeId)
                 .ExecuteDeleteAsync(cancellationToken);
+        }
+        else
+        {
+            // ADR-021 D-03: Temporary suspension preserves customer SessionTickets and pending invitations.
+            var merchantIds = merchantUsers.Select(u => u.Id).ToList();
+            if (merchantIds.Count > 0)
+            {
+                deletedTickets = await _dbContext.SessionTickets
+                    .Where(t => merchantIds.Contains(t.UserId) && t.StoreId == storeId)
+                    .ExecuteDeleteAsync(cancellationToken);
+            }
         }
 
         if (_auditLogService is not null)
         {
+            var action = suspensionKind == StoreSuspensionKind.Security
+                ? "StoreSecuritySuspended"
+                : "StoreTemporarilySuspended";
             await _auditLogService.RecordAsync(
                 new RecordPlatformAuditLogCommand(
-                    Action: "StoreSuspended",
-                    Summary: $"Suspended store {store.Id}.",
+                    Action: action,
+                    Summary: $"{suspensionKind} suspended store {store.Id} (revokedInvitations={revokedInvitationCount}, deletedTickets={deletedTickets}).",
                     ActorUserId: actor?.UserId,
                     ActorEmail: actor?.Email,
                     TargetStoreId: store.Id,
@@ -640,10 +752,18 @@ public sealed class PlatformStoreService : IPlatformStoreService
         return true;
     }
 
+    public Task<PlatformMerchantInvitationDto?> CreateMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitedByUserId,
+        CreateMerchantInvitationCommand command,
+        CancellationToken cancellationToken) =>
+        CreateMerchantInvitationAsync(storeId, invitedByUserId, command, actor: null, cancellationToken);
+
     public async Task<PlatformMerchantInvitationDto?> CreateMerchantInvitationAsync(
         Guid storeId,
         Guid invitedByUserId,
         CreateMerchantInvitationCommand command,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -731,6 +851,23 @@ public sealed class PlatformStoreService : IPlatformStoreService
             outboxStampHash,
             nowUtc);
 
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        // Serialize invitation creation against concurrent security suspension.
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
+
+        var lockedStoreStatus = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Id == storeId)
+            .Select(s => (StoreStatus?)s.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (lockedStoreStatus != StoreStatus.Active)
+        {
+            throw new StoreOperationException(
+                "Merchant invitations can only be issued when the store is Active.",
+                isConflict: true);
+        }
+
         _dbContext.MerchantInvitations.Add(invitation);
         _dbContext.EmailOutboxMessages.Add(outbox);
 
@@ -740,17 +877,47 @@ public sealed class PlatformStoreService : IPlatformStoreService
         }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
         {
+            await tx.RollbackAsync(CancellationToken.None);
+            _dbContext.Entry(outbox).State = EntityState.Detached;
+            _dbContext.Entry(invitation).State = EntityState.Detached;
             throw new StoreOperationException(
                 "An active pending invitation already exists for this email in this store.",
                 isConflict: true);
         }
 
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "MerchantInvitationCreated",
+                    Summary: $"Created merchant invitation {invitation.Id} for store {storeId}.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: storeId,
+                    TargetStoreSlug: null,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeInvitation,
+                    TargetId: storeId.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
+
         return MapInvitation(invitation, nowUtc);
     }
+
+    public Task<PlatformMerchantInvitationDto?> ResendMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        CancellationToken cancellationToken) =>
+        ResendMerchantInvitationAsync(storeId, invitationId, actor: null, cancellationToken);
 
     public async Task<PlatformMerchantInvitationDto?> ResendMerchantInvitationAsync(
         Guid storeId,
         Guid invitationId,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
         if (storeId == Guid.Empty || invitationId == Guid.Empty)
@@ -769,6 +936,20 @@ public sealed class PlatformStoreService : IPlatformStoreService
             return null;
         }
 
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
+
+        var lockedStoreStatus = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.Id == storeId)
+            .Select(s => (StoreStatus?)s.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (lockedStoreStatus is null)
+        {
+            return null;
+        }
+
         var invitation = await _dbContext.MerchantInvitations
             .SingleOrDefaultAsync(i => i.Id == invitationId && i.StoreId == storeId, cancellationToken);
 
@@ -777,7 +958,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
             return null;
         }
 
-        if (store.Status != StoreStatus.Active)
+        if (lockedStoreStatus != StoreStatus.Active)
         {
             throw new StoreOperationException(
                 "Merchant invitations can only be resent when the store is Active.",
@@ -796,6 +977,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
         {
             invitation.MarkExpired();
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
             throw new StoreOperationException(
                 "Invitation has expired. Create a new invitation instead.",
                 isConflict: true);
@@ -820,18 +1002,48 @@ public sealed class PlatformStoreService : IPlatformStoreService
         _dbContext.EmailOutboxMessages.Add(outbox);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "MerchantInvitationResent",
+                    Summary: $"Resent merchant invitation {invitationId} for store {storeId}.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: storeId,
+                    TargetStoreSlug: null,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeInvitation,
+                    TargetId: storeId.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
+
         return MapInvitation(invitation, nowUtc);
     }
+
+    public Task<bool> RevokeMerchantInvitationAsync(
+        Guid storeId,
+        Guid invitationId,
+        CancellationToken cancellationToken) =>
+        RevokeMerchantInvitationAsync(storeId, invitationId, actor: null, cancellationToken);
 
     public async Task<bool> RevokeMerchantInvitationAsync(
         Guid storeId,
         Guid invitationId,
+        PlatformAuditActor? actor,
         CancellationToken cancellationToken)
     {
         if (storeId == Guid.Empty || invitationId == Guid.Empty)
         {
             return false;
         }
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await StoreLifecycleLockHelper.AcquireTransactionLockAsync(_dbContext, tx, storeId, cancellationToken);
 
         var invitation = await _dbContext.MerchantInvitations
             .SingleOrDefaultAsync(i => i.Id == invitationId && i.StoreId == storeId, cancellationToken);
@@ -850,6 +1062,26 @@ public sealed class PlatformStoreService : IPlatformStoreService
 
         invitation.Revoke(_timeProvider.GetUtcNow());
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (_auditLogService is not null)
+        {
+            await _auditLogService.RecordAsync(
+                new RecordPlatformAuditLogCommand(
+                    Action: "MerchantInvitationRevoked",
+                    Summary: $"Revoked merchant invitation {invitationId} for store {storeId}.",
+                    ActorUserId: actor?.UserId,
+                    ActorEmail: actor?.Email,
+                    TargetStoreId: storeId,
+                    TargetStoreSlug: null,
+                    CorrelationId: actor?.CorrelationId,
+                    IpAddress: actor?.IpAddress,
+                    TargetType: PlatformAuditLog.TargetTypeInvitation,
+                    TargetId: storeId.ToString(),
+                    Outcome: PlatformAuditLog.OutcomeSucceeded),
+                cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
         return true;
     }
 

@@ -18,6 +18,10 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
             table.HasCheckConstraint(
                 "CK_Stores_Status",
                 "[Status] IN (1, 2, 3, 4)");
+
+            table.HasCheckConstraint(
+                "CK_Stores_SuspensionKind",
+                "[SuspensionKind] IN (0, 1, 2, 3)");
         });
 
         builder.HasKey(x => x.Id);
@@ -36,6 +40,11 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
 
         builder.Property(x => x.Status)
             .HasConversion<short>()
+            .IsRequired();
+
+        builder.Property(x => x.SuspensionKind)
+            .HasConversion<short>()
+            .HasDefaultValue(StoreSuspensionKind.None)
             .IsRequired();
 
         builder.Property(x => x.StatusReason)

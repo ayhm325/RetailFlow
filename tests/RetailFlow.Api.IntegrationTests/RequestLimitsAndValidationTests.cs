@@ -178,9 +178,15 @@ public sealed class RequestLimitsAndValidationTests : IClassFixture<CatalogSqlTe
 
             var merchantEmail = $"len-merch-{suffix}@retailflow.test";
             const string merchantPass = "Len-Merchant-Pass-2026!";
-            using var ownerReq = WithCsrf(HttpMethod.Post, $"/api/platform/stores/{store.Id}/merchant-owner", new CreateMerchantUserCommand(merchantEmail, "Merchant", merchantPass));
-            Assert.Equal(HttpStatusCode.Created, (await adminClient.SendAsync(ownerReq)).StatusCode);
-            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(factory.Services, store.Id, merchantEmail);
+            await using (var provisionScope = factory.Services.CreateAsyncScope())
+            {
+                var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
+                await auth.CreateMerchantOwnerAsync(
+                    store.Id,
+                    new CreateMerchantUserCommand(merchantEmail, "Merchant", merchantPass),
+                    CancellationToken.None);
+                await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(provisionScope.ServiceProvider, store.Id, merchantEmail);
+            }
 
             using var custClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
             await TestAuthRegistrationHelper.RegisterConfirmAndLoginCustomerAsync(

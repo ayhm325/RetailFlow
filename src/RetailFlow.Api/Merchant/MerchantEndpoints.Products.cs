@@ -45,6 +45,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var product = await catalogService.UpdateProductAsync(accessor.Current!.StoreId, productId, command, ifMatch, ct);
             if (product is null) return TypedResults.NotFound();
             loggerFactory.CreateLogger("RetailFlow.Audit.Merchant")
@@ -68,6 +69,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var newVersion = await catalogService.PublishProductAsync(accessor.Current!.StoreId, productId, ifMatch, ct);
             if (newVersion is null) return TypedResults.NotFound();
 
@@ -93,6 +95,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var newVersion = await catalogService.ArchiveProductAsync(accessor.Current!.StoreId, productId, ifMatch, ct);
             if (newVersion is null) return TypedResults.NotFound();
 
@@ -161,6 +164,7 @@ public static partial class MerchantEndpoints
             CancellationToken ct) =>
         {
             var ifMatch = IfMatchHeaderParser.Parse(httpRequest);
+            if (ifMatch.IsInvalid) return InvalidIfMatchHeader(httpRequest);
             var newVersion = await catalogService.MoveProductToDraftAsync(accessor.Current!.StoreId, productId, ifMatch, ct);
             if (newVersion is null) return TypedResults.NotFound();
 

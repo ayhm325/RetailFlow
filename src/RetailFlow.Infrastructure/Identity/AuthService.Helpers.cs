@@ -24,6 +24,112 @@ namespace RetailFlow.Infrastructure.Identity;
 
 public sealed partial class AuthService
 {
+    public async Task<FreshTotpVerificationStatus> VerifyFreshTotpForMerchantOperationAsync(
+        Guid storeId,
+        Guid actorUserId,
+        string? twoFactorCode,
+        CancellationToken cancellationToken)
+    {
+        if (storeId == Guid.Empty || actorUserId == Guid.Empty)
+        {
+            return FreshTotpVerificationStatus.Forbidden;
+        }
+
+        // Persist TOTP replay/failure state independently of any outer business transaction.
+        using var suppressScope = new System.Transactions.TransactionScope(
+            System.Transactions.TransactionScopeOption.Suppress,
+            System.Transactions.TransactionScopeAsyncFlowOption.Enabled);
+
+        var previousScope = _scopeAccessor.Current;
+        _scopeAccessor.SetCurrent(IdentityLookupScope.ForStore(storeId));
+        try
+        {
+            var user = await _userManager.FindByIdAsync(actorUserId.ToString());
+            if (user is null || !user.IsActive || user.StoreId != storeId)
+            {
+                return FreshTotpVerificationStatus.Forbidden;
+            }
+
+            if (!await _userManager.IsInRoleAsync(user, IdentityRoleNames.MerchantOwner))
+            {
+                return FreshTotpVerificationStatus.Forbidden;
+            }
+
+            if (!user.TwoFactorEnabled)
+            {
+                return FreshTotpVerificationStatus.MfaNotEnrolled;
+            }
+
+            var now = _timeProvider.GetUtcNow();
+            if (user.MfaLockoutEndUtc.HasValue && user.MfaLockoutEndUtc.Value > now)
+            {
+                return FreshTotpVerificationStatus.LockedOut;
+            }
+
+            if (string.IsNullOrWhiteSpace(twoFactorCode))
+            {
+                return FreshTotpVerificationStatus.InvalidCode;
+            }
+
+            var activeSecret = await _userManager.GetAuthenticatorKeyAsync(user);
+            if (string.IsNullOrWhiteSpace(activeSecret))
+            {
+                return FreshTotpVerificationStatus.MfaNotEnrolled;
+            }
+
+            if (!TotpCryptoHelper.VerifyCodeWithTimeStep(activeSecret, twoFactorCode, now, out var matchedTimeStep))
+            {
+                await RecordMfaFailureAsync(user, now, cancellationToken);
+                return FreshTotpVerificationStatus.InvalidCode;
+            }
+
+            if (user.LastUsedTotpTimeStep.HasValue && matchedTimeStep <= user.LastUsedTotpTimeStep.Value)
+            {
+                _logger.LogWarning("Audit: MerchantStepUpTotpReplayRejected StoreId={StoreId}", storeId);
+                return FreshTotpVerificationStatus.Replayed;
+            }
+
+            var expectedStamp = user.ConcurrencyStamp;
+            var newStamp = Guid.NewGuid().ToString();
+            var affected = await _dbContext.Users
+                .Where(u => u.Id == user.Id &&
+                            u.ConcurrencyStamp == expectedStamp &&
+                            (u.LastUsedTotpTimeStep == null || u.LastUsedTotpTimeStep < matchedTimeStep))
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(u => u.LastUsedTotpTimeStep, matchedTimeStep)
+                        .SetProperty(u => u.MfaFailedAttempts, 0)
+                        .SetProperty(u => u.MfaLockoutEndUtc, (DateTimeOffset?)null)
+                        .SetProperty(u => u.ConcurrencyStamp, newStamp),
+                    cancellationToken);
+
+            if (affected != 1)
+            {
+                _logger.LogWarning("Audit: MerchantStepUpConcurrentTotpReplayRejected StoreId={StoreId}", storeId);
+                return FreshTotpVerificationStatus.Replayed;
+            }
+
+            SyncTrackedProperty(user, u => u.LastUsedTotpTimeStep, (long?)matchedTimeStep);
+            SyncTrackedProperty(user, u => u.MfaFailedAttempts, 0);
+            SyncTrackedProperty(user, u => u.MfaLockoutEndUtc, (DateTimeOffset?)null);
+            SyncTrackedProperty(user, u => u.ConcurrencyStamp, (string?)newStamp);
+
+            suppressScope.Complete();
+            return FreshTotpVerificationStatus.Succeeded;
+        }
+        finally
+        {
+            if (previousScope is not null)
+            {
+                _scopeAccessor.SetCurrent(previousScope);
+            }
+            else
+            {
+                _scopeAccessor.Clear();
+            }
+        }
+    }
+
     private async Task<bool> VerifyStepUpCredentialsAsync(
         RetailFlowIdentityUser user,
         string? currentPassword,

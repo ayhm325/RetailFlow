@@ -50,6 +50,7 @@ public sealed class CheckoutErrorClassificationTests : IClassFixture<CatalogSqlT
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
 
                 if (configureServices is not null)
                 {

@@ -165,13 +165,14 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
         Assert.Equal(HttpStatusCode.NoContent, approveResp.StatusCode);
 
         var merchantEmail = $"merch-oc-{suffix}@example.com";
-        using var createMerchResp = await adminClient.PostAsJsonAsync(
-            $"/api/platform/stores/{store.Id}/merchant-owner",
-            new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"));
-        Assert.Equal(HttpStatusCode.Created, createMerchResp.StatusCode);
-        using (var confirmScope = _fixture.CreateAsyncScope())
+        await using (var provisionScope = _fixture.CreateAsyncScope())
         {
-            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, store.Id, merchantEmail);
+            var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
+            await auth.CreateMerchantOwnerAsync(
+                store.Id,
+                new CreateMerchantUserCommand(merchantEmail, "Merchant", "MerchPassphrase!1"),
+                CancellationToken.None);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(provisionScope.ServiceProvider, store.Id, merchantEmail);
         }
 
         var merchantClient = _fixture.CreateHttpsClient();
@@ -339,6 +340,7 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                 builder.Configure(app =>
                 {
                     app.UseExceptionHandler();
@@ -511,6 +513,7 @@ public sealed class OrderLifecycleConflictTests : IClassFixture<CatalogSqlTestFi
                         config.AddInMemoryCollection(values);
                     });
                     TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                     builder.ConfigureServices(services =>
                     {
                         services.AddScoped<IOrderService>(sp =>

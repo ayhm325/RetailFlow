@@ -75,6 +75,7 @@ public sealed class AuthorizationAndTenantIsolationTests : IClassFixture<Catalog
                     config.AddInMemoryCollection(values);
                 });
                 TestRedisConfigurationHelper.UseInMemoryRateLimiterForTestOnly(builder);
+                TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
                 builder.ConfigureServices(services =>
                 {
                     // BOPLA authorization tests must not depend on the external HIBP availability.

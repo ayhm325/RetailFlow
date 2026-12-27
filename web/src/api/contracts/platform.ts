@@ -42,6 +42,8 @@ export interface PlatformStoreListQuery {
   sort?: 'created_desc' | 'created_asc' | 'name_asc' | 'name_desc' | 'status_asc';
 }
 
+export type StoreSuspensionKind = 0 | 1 | 2 | 3; // 0=None, 1=Temporary, 2=Security, 3=LegacyUnknown
+
 export interface PlatformStoreListItemDto {
   id: string;
   name: string;
@@ -57,6 +59,7 @@ export interface PlatformStoreListItemDto {
   createdAtUtc: string;
   statusReason?: string | null;
   statusChangedAtUtc?: string | null;
+  suspensionKind?: StoreSuspensionKind;
 }
 
 export interface PagedPlatformStoresDto {
@@ -113,6 +116,7 @@ export interface PlatformStoreDetailsDto {
   invitations: PlatformMerchantInvitationDto[];
   statusReason?: string | null;
   statusChangedAtUtc?: string | null;
+  suspensionKind?: StoreSuspensionKind;
 }
 
 export interface CreateMerchantInvitationCommand {

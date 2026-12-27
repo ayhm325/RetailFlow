@@ -93,7 +93,7 @@ Group metadata: `IdentityScopeType.Platform` و`WithSensitiveNoStoreCacheControl
 | POST | `/api/platform/stores/{storeId:guid}/approve` | اعتماد أو إعادة تنشيط متجر (`204` / `404`) | `PlatformAdmin` |
 | POST | `/api/platform/stores/{storeId:guid}/reject` | رفض متجر `PendingApproval` (`204` / `404`) | `PlatformAdmin` |
 | POST | `/api/platform/stores/{storeId:guid}/suspend` | تعليق متجر `Active` (`204` / `404`) | `PlatformAdmin` |
-| POST | `/api/platform/stores/{storeId:guid}/merchant-owner` | إنشاء حساب `MerchantOwner` لمتجر (`201 Created`) | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/merchant-owner` | **مُتقاعد في جميع البيئات (`410 Gone`)** — `Cache-Control: no-store`، `code: LEGACY_DIRECT_OWNER_CREATION_DISABLED`. البديل المعتمد هو مسار دعوات `MerchantOwner` (`/api/platform/stores/{storeId:guid}/invitations` أو `/api/stores/{slug}/merchant/owner-invitations`) | Retired (`ADR-021 D-05`) |
 | POST | `/api/platform/users/{userId:guid}/deactivate` | تعطيل حساب مستخدم وإبطال جلساته (`204` / `404`) | `PlatformAdmin` |
 
 ---

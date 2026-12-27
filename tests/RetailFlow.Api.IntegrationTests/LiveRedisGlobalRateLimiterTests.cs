@@ -51,6 +51,7 @@ public sealed class LiveRedisGlobalRateLimiterTests : IClassFixture<CatalogSqlTe
                 TestDataProtectionCertHelper.ApplyTestCertificate(values);
                 config.AddInMemoryCollection(values);
             });
+            TestPlatformAuditLogPermissionHelper.UseAuthorizedGateForTestOnly(builder);
         });
     }
 

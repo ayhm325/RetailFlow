@@ -34,6 +34,8 @@ const AUDIT_ACTIONS = [
   'StoreReactivated',
   'StoreRejected',
   'StoreSuspended',
+  'StoreTemporarilySuspended',
+  'StoreSecuritySuspended',
   'MerchantInvitationCreated',
   'MerchantInvitationResent',
   'MerchantInvitationRevoked',

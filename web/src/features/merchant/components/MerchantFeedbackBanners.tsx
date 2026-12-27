@@ -146,7 +146,7 @@ export function SectionErrorState({
   }
 
   if (error.status === 403) {
-    const code = error.code;
+    const code = error.code?.trim().toUpperCase();
     const isMfaError = code === 'MFA_SETUP_REQUIRED' || code === 'MFA_VERIFICATION_REQUIRED';
     const isTenantMismatch = code === 'TENANT_MISMATCH';
 

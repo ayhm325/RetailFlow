@@ -92,12 +92,14 @@ public sealed class FailedDeliveryApiAndServiceTests : IClassFixture<CatalogSqlT
         await adminClient.PostAsync($"/api/platform/stores/{store!.Id}/approve", null);
 
         var merchEmail = $"merch-fd-{suffix}@retailflow.test";
-        await adminClient.PostAsJsonAsync(
-            $"/api/platform/stores/{store.Id}/merchant-owner",
-            new CreateMerchantUserCommand(merchEmail, "Merchant FD", "MerchPassphrase!1"));
-        using (var confirmScope = _fixture.CreateAsyncScope())
+        await using (var provisionScope = _fixture.CreateAsyncScope())
         {
-            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(confirmScope.ServiceProvider, store.Id, merchEmail);
+            var auth = provisionScope.ServiceProvider.GetRequiredService<IAuthService>();
+            await auth.CreateMerchantOwnerAsync(
+                store.Id,
+                new CreateMerchantUserCommand(merchEmail, "Merchant FD", "MerchPassphrase!1"),
+                CancellationToken.None);
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(provisionScope.ServiceProvider, store.Id, merchEmail);
         }
 
         var merchantClient = _fixture.CreateHttpsClient();

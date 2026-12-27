@@ -111,6 +111,24 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             Assert.Equal(AccountGovernanceStatus.NotFound, crossReact);
         }
 
+        // Deactivating the sole active MerchantOwner of an Active Store is blocked by ADR-021 D-02
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            var blocked = await auth.DeactivateMerchantOwnerAsync(storeA.Id, merchantA.UserId, actorId, "admin@test.local", CancellationToken.None);
+            Assert.Equal(AccountGovernanceStatus.LastActiveOwnerBlocked, blocked);
+        }
+
+        // Provision a second equal active owner in storeA so deactivating merchantA is allowed
+        await using (var s = _fixture.CreateAsyncScope())
+        {
+            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            await auth.CreateMerchantOwnerAsync(
+                storeA.Id,
+                new CreateMerchantUserCommand($"peer-{Guid.NewGuid():N}@test.local", "Peer Owner", "ValidStrong!Password99"),
+                CancellationToken.None);
+        }
+
         // Valid store-scoped deactivate succeeds, deletes SessionTickets, rotates SecurityStamp, records audit
         await using (var s = _fixture.CreateAsyncScope())
         {
@@ -265,7 +283,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
             Assert.Equal(0, await db.SessionTickets.CountAsync(t => t.UserId == merchant.UserId && t.StoreId == store.Id));
 
             var suspendLog = await db.PlatformAuditLogs.AsNoTracking()
-                .SingleAsync(l => l.TargetStoreId == store.Id && l.Action == "StoreSuspended");
+                .SingleAsync(l => l.TargetStoreId == store.Id && l.Action == "StoreTemporarilySuspended");
             Assert.Equal("Compliance review hold", suspendLog.Reason);
             Assert.Equal("trace-wp-pa-02", suspendLog.CorrelationId);
             Assert.Equal("127.0.0.1", suspendLog.IpAddress);
@@ -291,7 +309,7 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
                 .Select(l => l.Action)
                 .ToListAsync();
             Assert.Equal(1, logs.Count(a => a == "StoreApproved"));
-            Assert.Equal(1, logs.Count(a => a == "StoreSuspended"));
+            Assert.Equal(1, logs.Count(a => a == "StoreTemporarilySuspended"));
             Assert.Equal(1, logs.Count(a => a == "StoreReactivated"));
         }
 
