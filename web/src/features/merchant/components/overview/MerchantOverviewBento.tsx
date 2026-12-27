@@ -126,7 +126,7 @@ export function MerchantOverviewBento({
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-[var(--merchant-card-featured-muted)]">
-              <span className="truncate">{isAr ? 'مبيعات المنتجات المؤكدة' : 'Confirmed Product Sales'}</span>
+              <span className="leading-snug">{isAr ? 'مبيعات المنتجات المؤكدة' : 'Confirmed Product Sales'}</span>
               <BentoInfoHint
                 title={
                   isAr

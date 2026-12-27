@@ -235,17 +235,19 @@ export function MerchantProductsList({
                   <TableCell className="max-w-[360px] py-3.5">
                     <div className="flex items-center gap-3">
                       {product.primaryImageUrl ? (
-                        <img
-                          src={product.primaryImageUrl}
-                          alt=""
-                          className="size-10 shrink-0 rounded-lg border border-border bg-muted object-cover"
-                        />
+                        <span className="inline-flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--merchant-border)] bg-white p-1">
+                          <img
+                            src={product.primaryImageUrl}
+                            alt=""
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </span>
                       ) : (
                         <span
                           aria-hidden="true"
-                          className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"
+                          className="inline-flex size-14 shrink-0 items-center justify-center rounded-xl border border-[var(--merchant-border)] bg-muted text-muted-foreground"
                         >
-                          <Package className="size-4" />
+                          <Package className="size-5" />
                         </span>
                       )}
                       <div className="min-w-0">
@@ -323,17 +325,19 @@ export function MerchantProductsList({
                   onChange={() => onToggleProductSelection(product.id)}
                 />
                 {product.primaryImageUrl ? (
-                  <img
-                    src={product.primaryImageUrl}
-                    alt=""
-                    className="size-10 shrink-0 rounded-lg border border-border bg-muted object-cover"
-                  />
+                  <span className="inline-flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--merchant-border)] bg-white p-1">
+                    <img
+                      src={product.primaryImageUrl}
+                      alt=""
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </span>
                 ) : (
                   <span
                     aria-hidden="true"
-                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground"
+                    className="inline-flex size-14 shrink-0 items-center justify-center rounded-xl border border-[var(--merchant-border)] bg-muted text-muted-foreground"
                   >
-                    <Package className="size-4" />
+                    <Package className="size-5" />
                   </span>
                 )}
                 <div className="min-w-0">

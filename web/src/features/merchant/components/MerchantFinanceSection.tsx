@@ -156,7 +156,7 @@ export function MerchantFinanceSection({ slug, onOverviewCountsChange }: Merchan
       ? latestSession.attachedEntriesCount > 0
         ? 2
         : 1
-      : 3
+      : 4
     : 1;
 
   return (

@@ -303,8 +303,8 @@ export function MerchantOverviewSection({
             const collectedPct = Math.min(100, Math.round((collected / totalCodVolume) * 100));
 
             return (
-              <Card data-testid="cod-snapshot-card" className="flex h-full flex-col">
-                <CardHeader className="border-b border-border pb-3">
+              <Card data-testid="cod-snapshot-card" className="rf-card-default flex h-full flex-col overflow-hidden py-0">
+                <CardHeader className="border-b border-border bg-[var(--merchant-card-soft)]/55 px-5 py-4">
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle asChild className="flex items-center gap-2 text-[15px] font-semibold">
                       <h2>
@@ -312,7 +312,7 @@ export function MerchantOverviewSection({
                         <span>{isAr ? 'لقطة الدفع عند الاستلام (COD) — تشغيلي' : 'COD Operational Snapshot'}</span>
                       </h2>
                     </CardTitle>
-                    <span className="shrink-0 rounded-full bg-[var(--merchant-primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary)] tabular-nums">
+                    <span className="shrink-0 rounded-full border border-[var(--merchant-success-border)] bg-[var(--merchant-success-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--merchant-success)] tabular-nums">
                       {formatNumber(collectedPct, locale)}% {isAr ? 'محصّل' : 'Collected'}
                     </span>
                   </div>
@@ -322,10 +322,25 @@ export function MerchantOverviewSection({
                       : 'Operational cash-on-delivery tracking (separate from Product Sales).'}
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="divide-y divide-border p-0">
-                  {/* Visual Collection Ratio Bar */}
-                  <div className="px-5 py-3.5">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--merchant-surface-active)]" aria-hidden="true">
+                <CardContent className="flex flex-1 flex-col divide-y divide-border p-0">
+                  {/* Hero Period Collected + Collection Ratio Bar */}
+                  <div className="space-y-2.5 px-5 py-4">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[12px] font-medium text-muted-foreground">
+                        {isAr
+                          ? `COD محصّل خلال الفترة (${formatNumber(summary.codSnapshot.periodCollectedOrderCount ?? 0, locale)} طلب)`
+                          : `COD Collected in Period (${formatNumber(summary.codSnapshot.periodCollectedOrderCount ?? 0, locale)})`}
+                      </span>
+                      <span
+                        data-testid="cod-period-collected"
+                        className="text-xl font-bold tracking-tight text-[var(--merchant-success)] tabular-nums"
+                      >
+                        <bdi dir="ltr">
+                          {formatMoneyAmount(summary.codSnapshot.periodCollectedTotal ?? 0, locale, currencyCode)} {currencyCode}
+                        </bdi>
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--merchant-surface-active)]" aria-hidden="true">
                       <div
                         className="h-full rounded-full bg-[var(--merchant-accent-amber)] transition-[width] duration-500"
                         style={{ width: `${collectedPct}%` }}
@@ -333,49 +348,33 @@ export function MerchantOverviewSection({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 px-5 py-3">
-                    <span className="text-[12px] text-muted-foreground">
-                      {isAr
-                        ? `COD محصّل خلال الفترة (${formatNumber(summary.codSnapshot.periodCollectedOrderCount ?? 0, locale)} طلب)`
-                        : `COD Collected in Period (${formatNumber(summary.codSnapshot.periodCollectedOrderCount ?? 0, locale)})`}
-                    </span>
-                    <span
-                      data-testid="cod-period-collected"
-                      className="text-sm font-semibold text-[var(--merchant-success)] tabular-nums"
-                    >
-                      <bdi dir="ltr">
-                        {formatMoneyAmount(summary.codSnapshot.periodCollectedTotal ?? 0, locale, currencyCode)} {currencyCode}
-                      </bdi>
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 px-5 py-3">
+                  <div className="flex items-center justify-between gap-2 px-5 py-3.5">
                     <span className="text-[12px] text-muted-foreground">
                       {isAr ? 'ذمم COD للطلبات المؤكدة غير المحصلة' : 'Confirmed Unpaid COD Exposure'}
                     </span>
-                    <span className="text-sm font-semibold text-[var(--merchant-accent-gold)] tabular-nums">
+                    <span className="text-sm font-bold text-[var(--merchant-accent-gold)] tabular-nums">
                       <bdi dir="ltr">{formatMoneyAmount(exposure, locale, currencyCode)} {currencyCode}</bdi>
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 divide-x divide-border rtl:divide-x-reverse">
-                    <div className="px-5 py-3.5">
-                      <p className="text-[11px] text-muted-foreground">
+                  <div className="mt-auto grid grid-cols-2 divide-x divide-border bg-[var(--merchant-surface-secondary)]/45 rtl:divide-x-reverse">
+                    <div className="px-5 py-4">
+                      <p className="text-[11px] font-medium text-muted-foreground">
                         {isAr
                           ? `بانتظار التحصيل (${formatNumber(summary.codSnapshot.awaitingCodOrderCount, locale)})`
                           : `Awaiting COD (${formatNumber(summary.codSnapshot.awaitingCodOrderCount, locale)})`}
                       </p>
-                      <p className="mt-1 text-sm font-semibold text-[var(--merchant-warning)] tabular-nums">
+                      <p className="mt-1 text-base font-bold text-[var(--merchant-warning)] tabular-nums">
                         <bdi dir="ltr">{formatMoneyAmount(awaiting, locale, currencyCode)} {currencyCode}</bdi>
                       </p>
                     </div>
-                    <div className="px-5 py-3.5">
-                      <p className="text-[11px] text-muted-foreground">
+                    <div className="px-5 py-4">
+                      <p className="text-[11px] font-medium text-muted-foreground">
                         {isAr
                           ? `COD محصّل (${formatNumber(summary.codSnapshot.collectedOrderCount, locale)} طلب)`
                           : `COD Collected (${formatNumber(summary.codSnapshot.collectedOrderCount, locale)})`}
                       </p>
-                      <p className="mt-1 text-sm font-semibold text-[var(--merchant-success)] tabular-nums">
+                      <p className="mt-1 text-base font-bold text-[var(--merchant-success)] tabular-nums">
                         <bdi dir="ltr">{formatMoneyAmount(collected, locale, currencyCode)} {currencyCode}</bdi>
                       </p>
                     </div>
@@ -389,11 +388,11 @@ export function MerchantOverviewSection({
 
       {/* Row 4 — Matched-Height Recent Orders (7) & Top Products (5) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
-        <Card className="flex h-full flex-col lg:col-span-7" data-testid="recent-orders-card">
+        <Card className="rf-card-default flex h-full flex-col overflow-hidden !pb-0 lg:col-span-7" data-testid="recent-orders-card">
           <CardHeader className="pb-3">
-            <CardTitle asChild className="flex items-center gap-2 text-lg">
+            <CardTitle asChild className="flex items-center gap-2 text-[15px] font-semibold">
               <h2>
-                <ShoppingCart className="size-4 text-primary" aria-hidden="true" />
+                <ShoppingCart className="size-4 text-[var(--merchant-primary)]" aria-hidden="true" />
                 <span>{isAr ? 'أحدث الطلبات' : 'Recent Orders'}</span>
               </h2>
             </CardTitle>
@@ -403,7 +402,7 @@ export function MerchantOverviewSection({
                 : 'Click any order to open its details directly. Order Total includes delivery fees.'}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="flex flex-1 flex-col space-y-0 px-0 pb-0">
             {ordersSlice.loading && recentOrders.length === 0 ? (
               <Skeleton className="h-44 w-full" />
             ) : recentOrders.length === 0 ? (
@@ -420,17 +419,17 @@ export function MerchantOverviewSection({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{isAr ? 'رقم الطلب' : 'Order #'}</TableHead>
-                    <TableHead>{isAr ? 'التاريخ والعميل' : 'Created & Customer'}</TableHead>
-                    <TableHead>{isAr ? 'التسليم' : 'Mode'}</TableHead>
-                    <TableHead>{isAr ? 'الإجمالي' : 'Total'}</TableHead>
-                    <TableHead>{isAr ? 'الحالات' : 'Statuses'}</TableHead>
+                    <TableHead className="px-3">{isAr ? 'رقم الطلب' : 'Order #'}</TableHead>
+                    <TableHead className="px-3">{isAr ? 'التاريخ والعميل' : 'Created & Customer'}</TableHead>
+                    <TableHead className="hidden px-3 xl:table-cell">{isAr ? 'التسليم' : 'Mode'}</TableHead>
+                    <TableHead className="px-3">{isAr ? 'الإجمالي' : 'Total'}</TableHead>
+                    <TableHead className="px-3">{isAr ? 'الحالات' : 'Statuses'}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {recentOrders.slice(0, 5).map(order => (
                     <TableRow key={order.id}>
-                      <TableCell className="text-xs font-semibold text-foreground">
+                      <TableCell className="px-3 text-xs font-semibold text-foreground">
                         <button
                           type="button"
                           onClick={() => void handleOpenOrderDetails(order)}
@@ -439,7 +438,7 @@ export function MerchantOverviewSection({
                           <bdi dir="ltr">{order.orderNumber}</bdi>
                         </button>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="px-3 text-xs text-muted-foreground">
                         <div>
                           {formatDateTime(new Date(order.createdAtUtc), locale, {
                             dateStyle: 'short',
@@ -450,15 +449,15 @@ export function MerchantOverviewSection({
                           {isAr ? 'عميل' : 'Customer'} #{order.customerId.slice(0, 8)}
                         </div>
                       </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="hidden px-3 text-xs text-muted-foreground xl:table-cell">
                         {getFulfillmentModeLabel(order.fulfillmentMode, isAr)}
                       </TableCell>
-                      <TableCell className="text-xs font-semibold text-foreground">
+                      <TableCell className="px-3 text-xs font-semibold text-foreground">
                         <bdi dir="ltr">
                           {formatMoneyAmount(order.total, locale, order.currencyCode)} {order.currencyCode}
                         </bdi>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-3">
                         <div className="flex flex-wrap items-center gap-1">
                           <MerchantStatusBadge
                             domain="order"
@@ -482,22 +481,24 @@ export function MerchantOverviewSection({
                 </TableBody>
               </Table>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              className="w-full justify-center gap-1.5 text-xs text-[var(--merchant-primary)] hover:bg-[var(--merchant-primary-soft)] hover:text-[var(--merchant-primary-active)]"
-              onClick={() => onNavigate(`${base}/orders`)}
-            >
-              <span>{isAr ? 'عرض جميع الطلبات' : 'View all orders'}</span>
-              <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
-            </Button>
+            <div className="mt-auto border-t border-border bg-[var(--merchant-surface-secondary)]/35 px-4 py-2.5">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="w-full justify-center gap-1.5 text-xs text-[var(--merchant-primary)]"
+                onClick={() => onNavigate(`${base}/orders`)}
+              >
+                <span>{isAr ? 'عرض جميع الطلبات' : 'View all orders'}</span>
+                <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
+              </Button>
+            </div>
           </CardContent>
         </Card>
 
-        <Card className="flex h-full flex-col overflow-hidden pb-2 lg:col-span-5" data-testid="top-products-card">
+        <Card className="rf-card-default flex h-full flex-col overflow-hidden pb-0 lg:col-span-5" data-testid="top-products-card">
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-lg">
+              <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
                 <Trophy className="size-4 text-[var(--merchant-accent-gold)]" aria-hidden="true" />
                 <span>{isAr ? 'المنتجات الأفضل أداءً' : 'Top Performing Products'}</span>
               </CardTitle>
@@ -534,7 +535,7 @@ export function MerchantOverviewSection({
                     : 'Ranked by product revenue within Confirmed & Completed orders for the selected date range.')}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-0 px-0">
+          <CardContent className="flex flex-1 flex-col space-y-0 px-0 pb-0">
             {summarySlice.loading && !summary && productsSlice.loading ? (
               <div className="px-5 pb-4">
                 <Skeleton className="h-40 w-full" />
@@ -568,13 +569,15 @@ export function MerchantOverviewSection({
                               #{idx + 1}
                             </span>
                             {item.primaryImageUrl ? (
-                              <img
-                                src={item.primaryImageUrl}
-                                alt={item.productName}
-                                className="size-9 shrink-0 rounded-lg border border-border object-cover"
-                              />
+                              <span className="inline-flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--merchant-border)] bg-white p-0.5">
+                                <img
+                                  src={item.primaryImageUrl}
+                                  alt={item.productName}
+                                  className="max-h-full max-w-full object-contain"
+                                />
+                              </span>
                             ) : (
-                              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-well text-muted-foreground">
+                              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-[var(--merchant-border)] bg-well text-muted-foreground">
                                 <Package className="size-4" aria-hidden="true" />
                               </span>
                             )}
@@ -610,7 +613,7 @@ export function MerchantOverviewSection({
                         </div>
                         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--merchant-surface-active)]" aria-hidden="true">
                           <div
-                            className="h-full rounded-full bg-[var(--merchant-primary)]"
+                            className={`h-full rounded-full ${idx === 0 ? 'bg-[var(--merchant-accent-amber)]' : 'bg-[var(--merchant-primary)]'}`}
                             style={{ width: `${sharePct}%` }}
                           />
                         </div>
@@ -632,11 +635,11 @@ export function MerchantOverviewSection({
                 />
               </div>
             )}
-            <div className="border-t border-border px-4 pt-2">
+            <div className="mt-auto border-t border-border bg-[var(--merchant-surface-secondary)]/35 px-4 py-2.5">
               <Button
                 size="sm"
                 variant="ghost"
-                className="w-full justify-center gap-1.5 text-xs text-[var(--merchant-primary)] hover:bg-[var(--merchant-primary-soft)] hover:text-[var(--merchant-primary-active)]"
+                className="w-full justify-center gap-1.5 text-xs text-[var(--merchant-primary)]"
                 onClick={() => onNavigate(`${base}/products`)}
               >
                 <span>{isAr ? 'عرض جميع المنتجات' : 'View all products'}</span>

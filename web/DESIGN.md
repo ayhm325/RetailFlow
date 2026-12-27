@@ -148,6 +148,12 @@ Centralized in `src/styles/features/merchant-workspace.css` and applied exclusiv
   - **Soft (`.rf-card-soft`, `surface="soft"`):** warm beige `#f0e7d5`, border `#dfd3bd`, charcoal ink `#1f1d1a`, radius `16px`. Used for calm status banners, Action Center clear state, and Inventory summary panel.
   - **KPI Card Spacing:** Prefer distinct, spacious individual cards (`gap-4`, `p-5`/`px-5 py-4`, `min-h-[5.5rem]`–`min-h-[8.5rem]`, `16px` radius) rather than merged hairline-divided strips across Overview, Orders, Products, and Brands.
 - **Reusable Component Support:** `MerchantKpiCard` supports `surface?: 'default' | 'featured' | 'soft'`.
+- **Overview 7-Component Architecture (12-Column Responsive Grid):**
+  1. **Row 1 — Executive KPIs (`sm:grid-cols-2 xl:grid-cols-4`, `gap-4`):** Featured Charcoal Sales Hero (`#29251f`) + 3 spacious Warm White KPI cards (Orders, AOV, Units Sold).
+  2. **Row 2 — Sales Analytics (`lg:col-span-8`) + Action Center & Soft Beige Inventory (`lg:col-span-4`):** Responsive Recharts `AreaChart` beside prioritized operational queues and `#f0e7d5` Inventory Snapshot & Alerts.
+  3. **Row 3 — Order Pipeline (`lg:col-span-7`) + COD Financial Summary (`lg:col-span-5`):** Stage progression flow paired with warm-accented COD collection ratio bar, hero Period Collected figure, exposure, and awaiting/collected split.
+  4. **Row 4 — Recent Orders (`lg:col-span-7`) + Top Products (`lg:col-span-5`):** Flush interactive order table paired with ranked product rows (unclipped `object-contain` `size-11` frames, amber `#1` highlight bar) and height-matched bottom action bars.
+  - **Existing Dependencies Reused (no new packages):** `recharts`, `radix-ui`, `lucide-react`, `motion`, Tailwind CSS v4.
 - **Adaptive Density & Pattern Rules:**
   - Use Selective Contrast across Overview Row 1 (`1` Featured Charcoal `#29251f` hero + `3` Warm White `#fffdf8` KPI cards in a balanced `grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4`) and Row 2 (`8`-col chart + `4`-col action/soft-beige inventory stack).
   - Keep tables flush inside cards (strip inner table borders/shadows).
