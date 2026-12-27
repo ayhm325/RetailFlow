@@ -4,7 +4,7 @@
 **Current source baseline:** `main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40` (PR #141 merged `feature/store-ownership-governance` @ `ac90b095`; prior PR #133 merged at `6beb4e14a275d51669a0775b0187d13386fe36ce`)
 **Date:** 2026-12-27
 **Status:** Current index; ADR-019 partial amendment accepted; all surviving original ADR-018 decision clauses owner-approved within their recorded scopes; full ADR-018 package remains Proposed pending formal package acceptance; M0-OP4=`PENDING_FORMAL_PACKAGE_ACCEPTANCE`. M0=HOLD; M1=BLOCKED.
-**Documents under `doc/`:** **261** Markdown files verified on `main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40` (`Get-ChildItem -Recurse -File doc -Filter *.md`).
+**Documents under `doc/`:** **262** Markdown files verified via `git ls-files "doc/**/*.md" "doc/*.md"` on `fix/d4-catalog-defaults-concurrency` @ `3baa7ca76a2ed8d3cf8459f70fc47c09070f3012` (branched from `main` @ `6272b68d7b321dcda9dbcae4ee2f19371a333293`).
 
 > **Important:** This branch updates documentation only. It does not alter Product Host source code, EF Core entities/configurations, migrations, SQL schema, production data, or deployment. The proposed Multi-Vertical Catalog model is not implemented in the current database. Test/CI/security/production evidence keeps its original commit and run scope.
 
@@ -36,7 +36,7 @@
 | Frontend | React 19 / TypeScript / Vite, same-origin SPA |
 | Persistence model | 42 `DbSet<T>` declarations (40 public, 2 internal) |
 | EF Core migrations | 53 Product Host migration classes |
-| Fluent configurations | 29 files |
+| Fluent configurations | 30 files |
 | Current tenant boundary | Store-scoped data using StoreId |
 | StoreType | Physical / OnlineOnly (not a commerce vertical) |
 | Catalog | Product with one required primary CategoryId, text ProductSpecifications, optional variants |
@@ -59,13 +59,118 @@ See [Documentation Standard](./00-governance/Documentation-Standard.md), [Reposi
 The tree below is regenerated from the Git tree for this documentation branch.
 
 ```text
-doc/
 ├── 00-governance
+│   ├── ADR-018-Final-Review-Addendum.md
+│   ├── ADR-018-Implementation-and-Migration-Roadmap.md
+│   ├── ADR-018-Independent-Architecture-Research.md
+│   ├── ADR-018-Options-and-Decision-Matrix.md
+│   ├── ADR-018-Owner-Decision-Proposal.md
+│   ├── ADR-018-Post-ADR019-Architecture-Review.md
+│   ├── ADR-018-Target-Domain-Model.md
+│   ├── ADR-018-Tenant-Isolation-and-Security-Assessment.md
 │   ├── Documentation-Inventory-and-Synchronization.md
 │   ├── Documentation-Standard.md
-│   └── Repository-Baseline.md
+│   ├── Engineering-Methodology-v2.1-Delta.md
+│   ├── M0.2.3-Independent-Code-Review.md
+│   ├── M0.3-Engineering-Design-and-Verification.md
+│   ├── M0.3-Final-Independent-Verification-Report.md
+│   ├── M0.3-SQL-Integration-Execution-Report.md
+│   ├── M0.4-Phase-A-Final-Findings-Report.md
+│   ├── M0.4-Phase-A-ReadOnly-Physical-Audit-Report.md
+│   ├── M0.4-Phase-A-Runtime-Failure-Incident-Note.md
+│   ├── M0.4-Physical-Database-Audit-Report.md
+│   ├── M0.4-Principal-Security-Review.md
+│   ├── M0.4-Provisioning-Verification-Report.md
+│   ├── M0.4-ReadOnly-Principal-Provisioning-Plan.md
+│   ├── M0.4-Remediation-Backlog.md
+│   ├── M0.4-SQLServer-Certificate-Validation-Report.md
+│   ├── M0.4-Target-Database-Readiness-Report.md
+│   ├── M0.4-Target-Database-Verification-Report.md
+│   ├── M0.5-A2-Backup-Destination-Assessment.md
+│   ├── M0.5-A2-Final-Backup-Command-Final-DRAFT.md
+│   ├── M0.5-A2-Final-Backup-Destination-Assurance.md
+│   ├── M0.5-A2-Final-Log-Backup-Authorization.md
+│   ├── M0.5-A2-Final-Log-Backup-Command-Review.md
+│   ├── M0.5-A2-Final-Log-Backup-Execution-Report.md
+│   ├── M0.5-A2-Final-Log-Backup-Owner-Approval.md
+│   ├── M0.5-A2-Final-Log-Backup-Proposal.md
+│   ├── M0.5-A2-Final-Log-Backup-Verification-Results.md
+│   ├── M0.5-A2-Owner-Execution-Authorization.md
+│   ├── M0.5-A2-Post-SIMPLE-Full-Backup-Authorization-Request.md
+│   ├── M0.5-A2-Post-SIMPLE-Full-Backup-Strategy.md
+│   ├── M0.5-A2-Pre-Switch-Backup-Gate.md
+│   ├── M0.5-A2-Pre-Switch-Current-State-Report.md
+│   ├── M0.5-A2-Recovery-Model-Impact-Assessment.md
+│   ├── M0.5-A2-Return-to-FULL-Plan.md
+│   ├── M0.5-A2-Separate-Recovery-Model-Change-Authorization.md
+│   ├── M0.5-A2-SIMPLE-Execution-Runbook-DRAFT.md
+│   ├── M0.5-A2-SIMPLE-Post-Transition-Verification.md
+│   ├── M0.5-A2-SIMPLE-Recovery-Model-Execution-Plan.md
+│   ├── M0.5-A2-SIMPLE-Transition-Evidence-Review.md
+│   ├── M0.5-A2-SIMPLE-Transition-Execution-Report.md
+│   ├── M0.5-A2-SIMPLE-Transition-Owner-Authorization.md
+│   ├── M0.5-Actual-Backup-Chain-Assessment.md
+│   ├── M0.5-Backup-Chain-Inventory.md
+│   ├── M0.5-Backup-Evidence-Acquisition-Report.md
+│   ├── M0.5-Backup-Storage-Evidence-Request-Email.md
+│   ├── M0.5-DataProtection-Certificate-Escrow-Assessment.md
+│   ├── M0.5-DataProtection-Local-Recovery-Architecture.md
+│   ├── M0.5-DataProtection-Owner-Decision.md
+│   ├── M0.5-DataProtection-Recovery-Plan.md
+│   ├── M0.5-DataProtection-Recovery-Verification-Report.md
+│   ├── M0.5-DBA-Evidence-Request-Email.md
+│   ├── M0.5-Evidence-Submission-Guide.md
+│   ├── M0.5-Execution-Preflight-Checklist.md
+│   ├── M0.5-External-Backup-Dependencies.md
+│   ├── M0.5-Final-Closure-Decision-Record.md
+│   ├── M0.5-Final-Technical-Evidence-Addendum.md
+│   ├── M0.5-Infrastructure-Security-Evidence-Request-Email.md
+│   ├── M0.5-Local-Backup-Strategy.md
+│   ├── M0.5-Local-Risk-Acceptance-Decision.md
+│   ├── M0.5-Local-vs-Production-Readiness-Matrix.md
+│   ├── M0.5-Operational-Backup-Restore-Drill-Plan.md
+│   ├── M0.5-Owner-Closure-Checklist.md
+│   ├── M0.5-Owner-Decision-Acceptance-Record.md
+│   ├── M0.5-Owner-Decision-Analysis.md
+│   ├── M0.5-Owner-Decision-Record.md
+│   ├── M0.5-Owner-Decision-Worksheet.md
+│   ├── M0.5-Owner-Dependency-Gate-Assessment.md
+│   ├── M0.5-Owner-Evidence-Request-Package.md
+│   ├── M0.5-Owner-Evidence-Validation-Report.md
+│   ├── M0.5-Phase-2-Access-and-Owner-Action-Register.md
+│   ├── M0.5-Phase-2-Backup-Media-Verification-Report.md
+│   ├── M0.5-Phase-2-DataProtection-Recovery-Assessment.md
+│   ├── M0.5-Phase-2-Owner-Dependency-Closure.md
+│   ├── M0.5-Phase-2-Reconciliation-Report.md
+│   ├── M0.5-Post-SIMPLE-Full-Backup-Execution-Report.md
+│   ├── M0.5-Post-SIMPLE-Full-Backup-Owner-Authorization.md
+│   ├── M0.5-Post-SIMPLE-Full-Backup-Proposal.md
+│   ├── M0.5-Post-SIMPLE-Full-Backup-Verification.md
+│   ├── M0.5-Readiness-Assessment-Report.md
+│   ├── M0.5-Recovery-Model-Decision-Analysis.md
+│   ├── M0.5-Recovery-Model-Owner-Recommendation.md
+│   ├── M0.5-Remaining-Production-Gaps.md
+│   ├── M0.5-Restore-Drill-Authorization-Preflight.md
+│   ├── M0.5-Restore-Drill-Authorization-Template.md
+│   ├── M0.5-Restore-Drill-Execution-Report.md
+│   ├── M0.5-Restore-Drill-Validation-Results.md
+│   ├── M0.5-Restore-Execution-Runbook-DRAFT.md
+│   ├── M0.5-RPO-RTO-Decision-Proposal.md
+│   ├── M0.5-RPO-RTO-Owner-Decision-Record.md
+│   ├── M0.5-Single-Operator-Execution-Roadmap.md
+│   ├── M0.5-Single-Operator-Governance-Model.md
+│   ├── M0.5-SQL-Execution-Identity-Reconciliation.md
+│   ├── M0.5-Stakeholder-Outreach-Plan.md
+│   ├── M0.5-System-Owner-Decision-Request-Email.md
+│   ├── M0.6-M0-OP3-RPO-RTO-Decision-Analysis.md
+│   ├── M0.6-M0-OP4-ADR-018-Decision-Review.md
+│   ├── M0.6-Owner-Governance-Decision-Record.md
+│   ├── M0-OP4-Final-Acceptance-Readiness.md
+│   ├── M0-OP4-Formal-Package-Acceptance-Readiness.md
+│   ├── M0-Risk-Register.md
+│   ├── Repository-Baseline.md
+│   └── RF-19-M0.5-M0.6-Reconciliation-and-M1-Entry-Readiness.md
 ├── 01-product
-│   ├── Implemented-Capabilities-and-Scope.md
 │   ├── merchant-dashboard-discovery
 │   │   ├── ADR-MD-07-Product-Variants.md
 │   │   ├── Merchant-Dashboard-API-and-Data-Traceability.md
@@ -94,6 +199,7 @@ doc/
 │   │   ├── WP-MD-11-Persistent-Notification-Center.md
 │   │   ├── WP-MD-12-Operational-Reports-Center.md
 │   │   └── WP-MD-13-Catalog-Productivity.md
+│   ├── Implemented-Capabilities-and-Scope.md
 │   └── Product-Overview.md
 ├── 02-architecture
 │   ├── adr
@@ -115,6 +221,9 @@ doc/
 │   │   ├── ADR-016-Brevo-Transactional-Email-and-Suppression-Webhook.md
 │   │   ├── ADR-017-HIBP-Circuit-Breaker.md
 │   │   ├── ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md
+│   │   ├── ADR-019-ADR-018-Model-C-Amendment.md
+│   │   ├── ADR-020-Equal-Store-Ownership-Model.md
+│   │   ├── ADR-021-Merchant-Ownership-Lifecycle-and-Suspension-Policy.md
 │   │   ├── ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md
 │   │   ├── ADR-FE-002-API-Contract-Ownership-and-Type-Generation.md
 │   │   ├── ADR-FE-003-Browser-Session-and-CSRF-Integration.md
@@ -148,8 +257,8 @@ doc/
 │   └── Public-Order-Tracking.md
 ├── 05-data
 │   ├── Commerce-Data-Model-Review-and-Decision-Register.md
-│   ├── Data-Dictionary.md
 │   ├── Database-Architecture.md
+│   ├── Data-Dictionary.md
 │   ├── EF-Migrations.md
 │   ├── Phase-7.1-Implementation-Readiness-Reviewed.md
 │   ├── Phase-7.1-WP-00-Implementation-Prompt-Reviewed-v2.md
@@ -164,10 +273,23 @@ doc/
 │   ├── ASVS-5.0-Security-Requirements-Matrix.md
 │   ├── ASVS-MAP-QUALITY-01-R1-Independent-Review.md
 │   ├── ASVS-MAP-QUALITY-01-Report.md
+│   ├── Equal-Ownership-Architecture-Audit.md
+│   ├── Equal-Ownership-Authorization-Matrix.md
+│   ├── Equal-Ownership-Evidence-Revalidation.md
+│   ├── Equal-Ownership-Governance-Decisions.md
+│   ├── Equal-Ownership-Implementation-Closure.md
+│   ├── Equal-Ownership-Security-and-Tenant-Isolation.md
 │   ├── Frontend-Session-and-CSRF-Integration.md
 │   ├── Merchant-MFA-End-to-End-Implementation.md
 │   ├── OWASP-Verification-Matrix.md
 │   ├── README.md
+│   ├── RF-18-Independent-Review-and-Live-E2E-Hardening.md
+│   ├── RF-STORE-OWNERSHIP-08-Implementation-Report.md
+│   ├── RF-STORE-OWNERSHIP-09-Independent-Verification-and-Closure.md
+│   ├── RF-STORE-OWNERSHIP-10-If-Match-Consistency-Verification.md
+│   ├── RF-STORE-OWNERSHIP-11-Implementation-and-Security-Verification.md
+│   ├── RF-STORE-OWNERSHIP-13-Independent-Pre-Commit-Review.md
+│   ├── RF-STORE-OWNERSHIP-E2E-Closure-Post-RF16.md
 │   ├── SEC-BACKUP-01-Implementation-Record-2026-12-20.md
 │   ├── SEC-CODE-03-Rate-Limiting-Architecture-Decision.md
 │   ├── SEC-SUPPLY-01-Supply-Chain-Security-Assessment.md
@@ -190,6 +312,7 @@ doc/
 │   ├── Frontend-CI-Quality-Gates.md
 │   └── Testing-Strategy.md
 ├── 08-operations
+│   ├── Backup-and-Restore-Runbook.md
 │   ├── Brevo-Transactional-Email-Setup.md
 │   ├── Configuration-Reference.md
 │   ├── Deployment-Runbook.md
@@ -199,7 +322,8 @@ doc/
 │   ├── Performance-Engineering-Workstream.md
 │   ├── Production-HTTPS-Deployment-Guide.md
 │   ├── Resilience-and-Observability.md
-│   └── Wave3-Production-Readiness-Runbooks.md
+│   ├── Wave3-Production-Readiness-Runbooks.md
+│   └── Windows-PowerShell-51-Cancellation-Root-Cause-and-Remediation.md
 ├── 09-traceability
 │   ├── Feature-Code-Test-Matrix.md
 │   └── Frontend-Standards-Traceability-Matrix.md
@@ -209,6 +333,7 @@ doc/
 │   ├── Frontend-Official-Documentation-Register.md
 │   ├── Security-Standards-and-Practitioner-References.md
 │   └── Standards-and-References.md
+├── frontend-ui-contract.md
 └── README.md
 ```
 

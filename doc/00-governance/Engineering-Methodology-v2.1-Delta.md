@@ -47,7 +47,7 @@
 - **Push triggers (`.github/workflows/ci.yml` & `.github/workflows/security-controls.yml`):** `main`, `feature/**`, `'fix/**'`, and `security/**` — **never `feat/**`**.
 - **Pull request trigger:** `branches: ['**']` — documentation-only branches (e.g., `docs/**`) run CI on `pull_request`, not on `push`.
 - **Concurrency:** Both workflows use `cancel-in-progress: true` (`ci-${{ github.ref }}` and `supply-chain-${{ github.ref }}`). Never report a cancelled CI run as passed, and avoid pushing new commits while verifying an active run unless fixing a confirmed failure.
-- *Open workflow overlap (unchanged, flagged separately):* `.github/workflows/security-supply-chain.yml` shares `concurrency.group: supply-chain-${{ github.ref }}` with `security-controls.yml` and omits `security/**` from its push trigger; no workflow file was modified in this delta.
+- *Resolved workflow overlap (2026-12-27):* Duplicate `.github/workflows/security-supply-chain.yml` was retired; `.github/workflows/security-controls.yml` + **GitHub CodeQL Default Setup** is now the single active security/supply-chain pipeline.
 
 ## 5. Local Verification Rules (Windows / PowerShell 5.1)
 

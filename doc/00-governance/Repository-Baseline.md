@@ -1,6 +1,29 @@
 # خط أساس المستودع
 
-**المرجع:** `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`، تاريخ التحديث `2026-12-22`.
+**المرجع الحالي:** `main` @ `6272b68d7b321dcda9dbcae4ee2f19371a333293` (مدموج فيه PR #141 وPR #142)، أُعيد التحقق منه على فرع `fix/d4-catalog-defaults-concurrency` @ `3baa7ca76a2ed8d3cf8459f70fc47c09070f3012` بتاريخ `2026-12-27`.
+
+## الإحصاء الحالي المتحقق (`2026-12-27` — `git ls-files`)
+
+| البند | القيمة المتحققة | الملاحظة |
+|---|---|---|
+| إجمالي الملفات المتعقبة (`git ls-files`) | **1453** | شاملاً `doc/` و`src/` و`tests/` و`web/` |
+| وثائق Markdown تحت `doc/` | **262** | شاملاً `Engineering-Methodology-v2.1-Delta.md` |
+| `src/RetailFlow.Domain` (`.cs`) | **35** | بدون `bin/`/`obj/` |
+| `src/RetailFlow.Application` (`.cs`) | **31** | بدون `bin/`/`obj/` |
+| `src/RetailFlow.Infrastructure` (`.cs`) | **233** | بدون `bin/`/`obj/` |
+| `src/RetailFlow.Api` (`.cs`) | **59** | بدون `bin/`/`obj/` |
+| `tests/RetailFlow.Api.IntegrationTests` (`.cs`) | **106** | بدون `bin/`/`obj/` |
+| `web/src/` (جميع الملفات المتعقبة) | **367** | منها **75** ملف اختبار (`*.test.*`) |
+| `web/e2e/` (`.ts`) | **10** | شاملة `merchant-owners.spec.ts` و`merchant-owners-live.spec.ts` |
+| خصائص `DbSet<T>` في `RetailFlowDbContext.cs` | **42** | `40` `public` و`2` `internal` |
+| ملفات إعداد Fluent (`Persistence/Configurations/*.cs`) | **30** | — |
+| فئات ترحيلات EF Core (باستثناء Designer/Snapshot) | **53** | — |
+
+> **ملاحظة تاريخية:** الأقسام أدناه تحت `ce338fb` (`2026-12-22`) محفوظة كمرجع تاريخي (Historical Snapshot) ولم تُعَد كتابة نتائج اختبارات أو CI القديمة. المرجع الحي للأعداد الحالية هو الجدول أعلاه.
+
+---
+
+## لقطة تاريخية (`2026-12-22` — `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`)
 
 > **تحديث 2026-12-22 (Canonical Docs Sync):** أُعيد احتساب إحصاءات شجرة المستودع والترحيلات و`DbSet`s مباشرة من `main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`. السجلات التاريخية المؤرخة في `doc/06-security/` و`doc/05-data/Phase-*` تبقى لقطات تاريخية ولم يُعَد كتابتها.
 
