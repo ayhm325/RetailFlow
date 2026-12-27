@@ -173,6 +173,10 @@ const CODE_COPY: Record<string, Copy> = {
     'تعذر تفعيل المصادقة الثنائية. تحقق من الرمز وحاول مرة أخرى.',
     'Two-factor authentication could not be enabled. Check the code and try again.',
   ],
+  last_active_owner_blocked: [
+    'لا يمكن تعطيل آخر مالك نشط للمتجر.',
+    'An active store must retain at least one active owner.',
+  ],
 };
 
 /** Keyed by the ProblemDetails `title` for responses that do not carry a `code`. */
