@@ -663,10 +663,12 @@
 .rf-app-shell--nexacore .rf-product-card__media-button { background: #f7f8fa; }
 .rf-app-shell--nexacore .rf-product-card__image { background: #f7f8fa !important; }
 .rf-app-shell--nexacore .rf-product-card__image img { object-fit: contain; mix-blend-mode: multiply; }
-.rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"]:last-child { background: #c92536; color: #fff; }
-.rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"]:last-child:hover { background: #ad1e2e; }
-.rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"]:first-child { border-color: #dce2e9; background: #fff; color: #465363; }
-.rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"]:first-child:hover { border-color: #d8a1a8; color: #c92536; }
+@layer components {
+  .rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"]:last-child { background: #c92536; color: #fff; }
+  .rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"]:last-child:hover { background: #ad1e2e; }
+  .rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"]:first-child { border-color: #dce2e9; background: #fff; color: #465363; }
+  .rf-app-shell--nexacore .rf-product-card__footer [data-slot="button"]:first-child:hover { border-color: #d8a1a8; color: #c92536; }
+}
 
 @media (max-width: 760px) {
   .rf-app-shell--nexacore .rf-category-showcase--nexacore .rf-category-showcase__grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem; }

@@ -18,6 +18,7 @@ import type {
 } from '@/api/contracts';
 import { storeAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -229,7 +230,7 @@ export function MerchantMfaFlow({
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <ShieldCheck className="size-5 text-emerald-600" aria-hidden="true" />
+              <ShieldCheck className="size-5 text-ok-ink" aria-hidden="true" />
               <span>
                 {isAr ? 'احفظ رموز الاسترداد الاحتياطية' : 'Save Your Recovery Codes'}
               </span>
@@ -241,21 +242,18 @@ export function MerchantMfaFlow({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground"
-            >
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
-              <span>
+            <Alert variant="warning" className="text-xs">
+              <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+              <AlertDescription className="text-xs text-warn-ink">
                 {isAr
                   ? 'كل رمز صالح للاستخدام مرة واحدة فقط عند فقدان تطبيق المصادقة. احفظها في مكان آمن.'
                   : 'Each code can be used once if you lose access to your authenticator app. Store them securely.'}
-              </span>
-            </div>
+              </AlertDescription>
+            </Alert>
 
             <div
               dir="ltr"
-              className="grid grid-cols-2 gap-2 rounded-[var(--radius-control)] border border-border bg-muted/40 p-3 font-mono text-sm"
+              className="grid grid-cols-2 gap-2 rounded-[var(--radius-control)] border border-border bg-muted/40 p-3 font-mono text-sm tabular-nums"
             >
               {flow.recoveryCodes.map(code => (
                 <div key={code} className="rounded bg-background px-2 py-1 text-center">
@@ -314,7 +312,6 @@ export function MerchantMfaFlow({
 
             <Button
               type="button"
-              effect="specular"
               className="w-full"
               disabled={!acknowledgedCodes}
               onClick={() => onCompleted(flow.user)}
@@ -426,7 +423,7 @@ export function MerchantMfaFlow({
                   />
                 </div>
 
-                <Button type="submit" effect="specular" className="w-full" disabled={busy}>
+                <Button type="submit" className="w-full" disabled={busy}>
                   {busy
                     ? (isAr ? 'جارٍ التحقق والتفعيل...' : 'Verifying and activating...')
                     : (isAr ? 'تحقق وتفعيل MFA' : 'Verify and Activate MFA')}
@@ -507,7 +504,7 @@ export function MerchantMfaFlow({
               </div>
             )}
 
-            <Button type="submit" effect="specular" className="w-full" disabled={busy}>
+            <Button type="submit" className="w-full" disabled={busy}>
               {busy
                 ? (isAr ? 'جارٍ التحقق...' : 'Verifying...')
                 : (isAr ? 'تأكيد الدخول' : 'Verify & Sign In')}
