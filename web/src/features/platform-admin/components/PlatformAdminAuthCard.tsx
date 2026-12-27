@@ -189,7 +189,7 @@ export function PlatformAdminAuthCard({
                       />
                     </div>
                   </div>
-                  <Button type="submit" effect="specular" className="w-full">
+                  <Button type="submit" className="w-full">
                     {isAr ? 'دخول إدارة المنصة' : 'Sign In to Platform'}
                   </Button>
                 </form>
@@ -207,7 +207,7 @@ export function PlatformAdminAuthCard({
               <div className="space-y-4">
                 <ApiErrorBanner error={forgotError} />
                 {forgotSubmitted && forgotMessage ? (
-                  <div className="space-y-3 rounded-[var(--radius-control)] border border-emerald-500/40 bg-[var(--ok-bg)] p-3 text-sm text-[var(--ok-ink)]">
+                  <div className="space-y-3 rounded-[var(--radius-control)] border border-ok-ink/30 bg-[var(--ok-bg)] p-3 text-sm text-[var(--ok-ink)]">
                     <div className="flex items-start gap-2">
                       <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                       <span>{forgotMessage}</span>
@@ -228,7 +228,7 @@ export function PlatformAdminAuthCard({
                       required
                     />
                   </div>
-                  <Button type="submit" effect="specular" className="w-full" disabled={forgotLoading}>
+                  <Button type="submit" className="w-full" disabled={forgotLoading}>
                     {forgotLoading
                       ? isAr ? 'جارٍ الإرسال...' : 'Sending...'
                       : isAr ? 'إرسال رابط إعادة التعيين' : 'Send Reset Link'}

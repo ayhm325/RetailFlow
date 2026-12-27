@@ -193,7 +193,9 @@ function AppShell() {
               </main>
             }
           >
-          {route.kind === 'platform' && <PlatformAdminPage />}
+          {route.kind === 'platform' && (
+            <PlatformAdminPage section={route.section} onNavigate={navigate} />
+          )}
 
           {route.kind === 'platform-confirm-email' && (
             <EmailConfirmationPage scope="platform" onNavigate={navigate} />

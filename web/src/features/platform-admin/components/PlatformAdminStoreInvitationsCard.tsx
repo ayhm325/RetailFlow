@@ -89,7 +89,6 @@ export function PlatformAdminStoreInvitationsCard({
               </div>
               <Button
                 type="submit"
-                effect="specular"
                 disabled={!canInviteMerchant || inviting}
               >
                 {inviting
