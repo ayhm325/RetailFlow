@@ -1,3 +1,4 @@
+using System.Data.SqlTypes;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Currencies;
 using RetailFlow.Domain.Finance;
@@ -58,7 +59,7 @@ public sealed class AuditRemediationRegressionTests : IClassFixture<CatalogSqlTe
             }
 
             Assert.Equal(ids.Length, seen.Distinct().Count());
-            Assert.Equal(ids.OrderByDescending(x => x), seen);
+            Assert.Equal(ids.OrderByDescending(x => new SqlGuid(x)), seen);
         }
         finally
         {
@@ -101,7 +102,7 @@ public sealed class AuditRemediationRegressionTests : IClassFixture<CatalogSqlTe
             }
 
             Assert.Equal(ids.Length, seen.Distinct().Count());
-            Assert.Equal(ids.OrderByDescending(x => x), seen);
+            Assert.Equal(ids.OrderByDescending(x => new SqlGuid(x)), seen);
         }
         finally
         {
