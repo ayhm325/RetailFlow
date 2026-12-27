@@ -14,7 +14,7 @@ Do not mix tokens across scopes. Each surface overrides `:root` intentionally:
 | --- | --- | --- | --- |
 | **Base / Crafted Commerce** | `:root` | `src/styles/base/tokens.css` | Warm neutrals, oxblood primary |
 | **Editorial Density** | `[data-density="editorial"]` | `src/styles/base/tokens.css` | Crisp surface, tighter radii for dense tables |
-| **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | Dark Graphite & Emerald, sculpted pill buttons |
+| **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | Shopify Admin Modern (`#F1F1F1` canvas, `#EBEBEB` sidebar, `#FFFFFF` cards, `#1A1A1A` obsidian CTAs) |
 | **Platform Admin Console** | `:root[data-console="platform"]` | `src/styles/features/platform-admin-console.css` | Cool slate/indigo console |
 | **NexaCore Storefront** | `.rf-app-shell--nexacore` | `src/styles/themes/nexacore/refresh.css`, `white-shell-polish.css` | White canvas, retail red accent |
 
@@ -46,20 +46,20 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
 
 ### Scoped Overrides
 
-| Token | Merchant (Dark) | Platform Admin | NexaCore Storefront |
+| Token | Merchant (Shopify Light) | Platform Admin | NexaCore Storefront |
 | --- | --- | --- | --- |
-| `--background` | `#101512` | `#f4f5fa` | `#ffffff` (pinned in `white-shell-polish.css`) |
-| `--card` | `#19211C` | `#ffffff` | `#ffffff` |
-| `--well` | `#202B24` | `#eef0f7` | `#f1f3f6` |
-| `--border` | `#303E35` | `#e3e6f0` | `#e2e6ec` |
-| `--primary` | `#35B985` | `#3b3fc4` | `#cf2638` |
-| `--accent` | `#D6AB68` | `#0b7a70` | `#e44a58` |
-| `--destructive` | `#C94A4A` | `#c42b3c` | `#c92536` |
-| `--ok-bg` / `--ok-ink` | `#183D2E` / `#35B985` | `#e6f6ef` / `#146142` | `#eaf6ef` / `#267349` |
-| `--warn-bg` / `--warn-ink` | `#3A301F` / `#E9B65C` | `#fdf3e1` / `#8a5300` | `#fff5e5` / `#91601b` |
-| `--err-bg` / `--err-ink` | `#3A2223` / `#E17777` | — | — |
-| `--info-bg` / `--info-ink` | `#19312D` / `#72C6B4` | — | — |
-| `--merchant-text-muted` | `#87958B` (`5.25:1` on `#19211C`, `4.68:1` on `#202B24`) | — | — |
+| `--background` | `#f1f1f1` | `#f4f5fa` | `#ffffff` (pinned in `white-shell-polish.css`) |
+| `--card` | `#ffffff` | `#ffffff` | `#ffffff` |
+| `--well` | `#f7f7f7` | `#eef0f7` | `#f1f3f6` |
+| `--border` | `#e3e3e3` | `#e3e6f0` | `#e2e6ec` |
+| `--primary` | `#1a1a1a` | `#3b3fc4` | `#cf2638` |
+| `--accent` | `#e3e3e3` (gold `#8a5a00`) | `#0b7a70` | `#e44a58` |
+| `--destructive` | `#c70a24` | `#c42b3c` | `#c92536` |
+| `--ok-bg` / `--ok-ink` | `#cdfed1` / `#014b40` | `#e6f6ef` / `#146142` | `#eaf6ef` / `#267349` |
+| `--warn-bg` / `--warn-ink` | `#ffd6a4` / `#5e4200` | `#fdf3e1` / `#8a5300` | `#fff5e5` / `#91601b` |
+| `--err-bg` / `--err-ink` | `#fedad9` / `#8e1f0b` | — | — |
+| `--info-bg` / `--info-ink` | `#d5ebff` / `#003a5a` | — | — |
+| `--merchant-text-muted` | `#616161` | — | — |
 
 ---
 

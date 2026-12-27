@@ -31,19 +31,23 @@ export function MerchantPageHeader({
     <header
       data-slot="merchant-page-header"
       className={cn(
-        'flex flex-col gap-3 border-b border-border pb-4 text-start sm:flex-row sm:items-end sm:justify-between',
+        'flex flex-col gap-3 border-b border-border pb-4 text-start sm:flex-row sm:items-center sm:justify-between',
         className
       )}
     >
-      <div className="min-w-0 flex-1 space-y-1.5">
+      <div className="min-w-0 flex-1 space-y-1">
         {breadcrumb && <div className="mb-1">{breadcrumb}</div>}
-        <div className="flex items-start gap-3">
-          {leading && <div className="mt-0.5 shrink-0">{leading}</div>}
-          <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-center gap-3">
+          {leading && (
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-primary">
+              {leading}
+            </div>
+          )}
+          <div className="min-w-0 flex-1 space-y-0.5">
             {eyebrow && (
               <p
                 className={cn(
-                  'text-xs font-semibold text-[var(--accent-ink)]',
+                  'text-xs font-semibold text-primary',
                   !isAr && 'tracking-wider uppercase'
                 )}
               >
@@ -52,7 +56,7 @@ export function MerchantPageHeader({
             )}
             <h1
               className={cn(
-                'text-[1.5rem] leading-[1.2] font-bold text-foreground sm:text-[1.75rem]',
+                'text-xl leading-[1.25] font-semibold text-foreground sm:text-2xl',
                 !isAr && 'tracking-tight'
               )}
             >
@@ -68,7 +72,7 @@ export function MerchantPageHeader({
       </div>
 
       {actions && (
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:justify-end">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
           {actions}
         </div>
       )}

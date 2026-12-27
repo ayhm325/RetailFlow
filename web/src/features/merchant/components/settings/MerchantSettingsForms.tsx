@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { MapPin, Palette, RotateCcw, Store, Truck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -80,10 +80,17 @@ export function MerchantSettingsForms({
   onResetFulfillment: () => void;
   onSaveFulfillment: (e: FormEvent) => void;
 }) {
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const trimmedLogoUrl = logoUrl.trim();
+  const canShowLogo =
+    trimmedLogoUrl.length > 0 &&
+    (trimmedLogoUrl.startsWith('https://') || trimmedLogoUrl.startsWith('/')) &&
+    failedLogoUrl !== trimmedLogoUrl;
+
   return (
     <>
-      <Card>
-        <CardHeader>
+      <Card className="overflow-hidden py-0">
+        <CardHeader className="border-b border-border px-6 pt-5 pb-4">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Palette className="size-4 text-primary" aria-hidden="true" />
@@ -94,19 +101,30 @@ export function MerchantSettingsForms({
             )}
           </div>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={onSaveBranding} className="flex flex-col gap-3">
+        <form onSubmit={onSaveBranding}>
+          <CardContent className="space-y-4 px-6 py-5">
             {brandingValidation && (
               <p role="alert" className="text-xs font-medium text-destructive">
                 {brandingValidation}
               </p>
             )}
             <div className="flex items-center gap-4">
-              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-muted/40">
-                <Store className="size-5 text-muted-foreground" aria-hidden="true" />
+              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border bg-white p-1">
+                {canShowLogo ? (
+                  <img
+                    src={trimmedLogoUrl}
+                    alt={name || (isAr ? 'شعار المتجر' : 'Store logo')}
+                    className="size-full object-contain"
+                    onError={() => setFailedLogoUrl(trimmedLogoUrl)}
+                  />
+                ) : (
+                  <Store className="size-5 text-muted-foreground" aria-hidden="true" />
+                )}
               </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Label htmlFor="settingsLogoUrl">{isAr ? 'رابط الشعار (URL)' : 'Logo URL'}</Label>
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="settingsLogoUrl" className="mb-1.5 block">
+                  {isAr ? 'رابط الشعار (URL)' : 'Logo URL'}
+                </Label>
                 <Input
                   id="settingsLogoUrl"
                   dir="ltr"
@@ -115,15 +133,17 @@ export function MerchantSettingsForms({
                   onChange={e => onLogoUrlChange(e.target.value)}
                   placeholder="https://cdn.example.com/logo.png"
                 />
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {isAr ? 'تظهر صورة الشعار في المتجر العام بعد الحفظ.' : 'The logo is displayed on the public storefront after saving.'}
+                </p>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {isAr ? 'تظهر صورة الشعار في المتجر العام بعد الحفظ.' : 'The logo is displayed on the public storefront after saving.'}
-            </p>
 
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="settingsBrandName">{isAr ? 'اسم المتجر' : 'Store Name'}</Label>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <Label htmlFor="settingsBrandName" className="mb-1.5 block">
+                  {isAr ? 'اسم المتجر' : 'Store Name'}
+                </Label>
                 <Input
                   id="settingsBrandName"
                   value={name}
@@ -131,8 +151,10 @@ export function MerchantSettingsForms({
                   required
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="settingsContactEmail">{isAr ? 'بريد التواصل' : 'Contact Email'}</Label>
+              <div>
+                <Label htmlFor="settingsContactEmail" className="mb-1.5 block">
+                  {isAr ? 'بريد التواصل' : 'Contact Email'}
+                </Label>
                 <Input
                   id="settingsContactEmail"
                   type="email"
@@ -141,8 +163,10 @@ export function MerchantSettingsForms({
                   onChange={e => onContactEmailChange(e.target.value)}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="settingsContactPhone">{isAr ? 'هاتف التواصل' : 'Contact Phone'}</Label>
+              <div>
+                <Label htmlFor="settingsContactPhone" className="mb-1.5 block">
+                  {isAr ? 'هاتف التواصل' : 'Contact Phone'}
+                </Label>
                 <Input
                   id="settingsContactPhone"
                   dir="ltr"
@@ -151,25 +175,25 @@ export function MerchantSettingsForms({
                 />
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={savingBranding || !name.trim()}>
-                {savingBranding
-                  ? isAr ? 'جارٍ الحفظ...' : 'Saving...'
-                  : isAr ? 'حفظ الهوية' : 'Save Branding'}
+          </CardContent>
+          <div className="flex items-center justify-end gap-2 border-t border-border bg-muted/30 px-6 py-3">
+            {brandingDirty && (
+              <Button type="button" variant="outline" size="sm" onClick={onResetBranding}>
+                <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
+                {isAr ? 'تراجع' : 'Reset'}
               </Button>
-              {brandingDirty && (
-                <Button type="button" variant="outline" onClick={onResetBranding}>
-                  <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
-                  {isAr ? 'تراجع' : 'Reset'}
-                </Button>
-              )}
-            </div>
-          </form>
-        </CardContent>
+            )}
+            <Button type="submit" size="sm" disabled={savingBranding || !name.trim()}>
+              {savingBranding
+                ? isAr ? 'جارٍ الحفظ...' : 'Saving...'
+                : isAr ? 'حفظ الهوية' : 'Save Branding'}
+            </Button>
+          </div>
+        </form>
       </Card>
 
-      <Card>
-        <CardHeader>
+      <Card className="overflow-hidden py-0">
+        <CardHeader className="border-b border-border px-6 pt-5 pb-4">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <MapPin className="size-4 text-primary" aria-hidden="true" />
@@ -180,15 +204,16 @@ export function MerchantSettingsForms({
             )}
           </div>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={onSaveAddresses} className="flex flex-col gap-3">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="settingsPublicAddress">
+        <form onSubmit={onSaveAddresses}>
+          <CardContent className="px-6 py-5">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <Label htmlFor="settingsPublicAddress" className="mb-1.5 block">
                   {isAr ? 'العنوان العام (يظهر للعملاء)' : 'Public Address (customer-facing)'}
                 </Label>
                 <Textarea
                   id="settingsPublicAddress"
+                  className="min-h-[96px] resize-none"
                   value={isOnlineOnly ? '' : publicAddress}
                   disabled={isOnlineOnly}
                   onChange={e => onPublicAddressChange(e.target.value)}
@@ -201,19 +226,20 @@ export function MerchantSettingsForms({
                   }
                 />
                 {isOnlineOnly && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="mt-1.5 text-xs text-muted-foreground">
                     {isAr
                       ? 'هذا المتجر من نوع «إلكتروني فقط»؛ لذلك يقتصر الحفظ هنا على عنوان التجهيز / المستودع الداخلي.'
                       : 'This store is Online-Only, so only the internal fulfillment address can be saved.'}
                   </p>
                 )}
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="settingsFulfillmentAddress">
+              <div>
+                <Label htmlFor="settingsFulfillmentAddress" className="mb-1.5 block">
                   {isAr ? 'عنوان التجهيز / المستودع (داخلي فقط)' : 'Fulfillment / Dispatch Address (internal only)'}
                 </Label>
                 <Textarea
                   id="settingsFulfillmentAddress"
+                  className="min-h-[96px] resize-none"
                   value={fulfillmentAddress}
                   onChange={e => onFulfillmentAddressChange(e.target.value)}
                   placeholder={
@@ -224,25 +250,25 @@ export function MerchantSettingsForms({
                 />
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={savingAddresses}>
-                {savingAddresses
-                  ? isAr ? 'جارٍ الحفظ...' : 'Saving...'
-                  : isAr ? 'حفظ العناوين' : 'Save Addresses'}
+          </CardContent>
+          <div className="flex items-center justify-end gap-2 border-t border-border bg-muted/30 px-6 py-3">
+            {addressesDirty && (
+              <Button type="button" variant="outline" size="sm" onClick={onResetAddresses}>
+                <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
+                {isAr ? 'تراجع' : 'Reset'}
               </Button>
-              {addressesDirty && (
-                <Button type="button" variant="outline" onClick={onResetAddresses}>
-                  <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
-                  {isAr ? 'تراجع' : 'Reset'}
-                </Button>
-              )}
-            </div>
-          </form>
-        </CardContent>
+            )}
+            <Button type="submit" size="sm" disabled={savingAddresses}>
+              {savingAddresses
+                ? isAr ? 'جارٍ الحفظ...' : 'Saving...'
+                : isAr ? 'حفظ العناوين' : 'Save Addresses'}
+            </Button>
+          </div>
+        </form>
       </Card>
 
-      <Card id="settingsFulfillmentCard">
-        <CardHeader>
+      <Card id="settingsFulfillmentCard" className="overflow-hidden py-0">
+        <CardHeader className="border-b border-border px-6 pt-5 pb-4">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Truck className="size-4 text-primary" aria-hidden="true" />
@@ -258,11 +284,11 @@ export function MerchantSettingsForms({
               : 'Disabling Delivery stops zone-based orders; disabling Pickup removes store-pickup checkout.'}
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form onSubmit={onSaveFulfillment} className="flex flex-col gap-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label>{isAr ? 'التوصيل' : 'Delivery'}</Label>
+        <form onSubmit={onSaveFulfillment}>
+          <CardContent className="px-6 py-5">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <Label className="mb-1.5 block">{isAr ? 'التوصيل' : 'Delivery'}</Label>
                 <Select
                   value={deliveryEnabled}
                   onValueChange={v => onDeliveryEnabledChange(v as 'true' | 'false')}
@@ -276,8 +302,8 @@ export function MerchantSettingsForms({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>{isAr ? 'الاستلام من المتجر' : 'Store Pickup'}</Label>
+              <div>
+                <Label className="mb-1.5 block">{isAr ? 'الاستلام من المتجر' : 'Store Pickup'}</Label>
                 <Select
                   value={pickupEnabled}
                   onValueChange={v => onPickupEnabledChange(v as 'true' | 'false')}
@@ -293,21 +319,21 @@ export function MerchantSettingsForms({
                 </Select>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={savingFulfillment}>
-                {savingFulfillment
-                  ? isAr ? 'جارٍ الحفظ...' : 'Saving...'
-                  : isAr ? 'حفظ خيارات التنفيذ' : 'Save Fulfillment Options'}
+          </CardContent>
+          <div className="flex items-center justify-end gap-2 border-t border-border bg-muted/30 px-6 py-3">
+            {fulfillmentDirty && (
+              <Button type="button" variant="outline" size="sm" onClick={onResetFulfillment}>
+                <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
+                {isAr ? 'تراجع' : 'Reset'}
               </Button>
-              {fulfillmentDirty && (
-                <Button type="button" variant="outline" onClick={onResetFulfillment}>
-                  <RotateCcw className="me-1.5 size-3.5" aria-hidden="true" />
-                  {isAr ? 'تراجع' : 'Reset'}
-                </Button>
-              )}
-            </div>
-          </form>
-        </CardContent>
+            )}
+            <Button type="submit" size="sm" disabled={savingFulfillment}>
+              {savingFulfillment
+                ? isAr ? 'جارٍ الحفظ...' : 'Saving...'
+                : isAr ? 'حفظ خيارات التنفيذ' : 'Save Fulfillment Options'}
+            </Button>
+          </div>
+        </form>
       </Card>
     </>
   );

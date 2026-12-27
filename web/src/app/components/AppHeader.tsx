@@ -1,16 +1,11 @@
-import { lazy, Suspense } from 'react';
-import { useReducedMotion } from 'motion/react';
 import { Globe, LayoutGrid, LogOut, Menu, ShoppingBag, Store, X } from 'lucide-react';
 import type { AuthenticatedUserDto, PublicStoreIdentityDto } from '@/api/contracts';
-import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
 import { followLocalLink, useAppHeaderData } from '../hooks/useAppHeaderData';
 import { parseRoute } from '../router';
 import { AppHeaderActions, LanguageToggle } from './header/AppHeaderActions';
 import { AppHeaderCategoryNav } from './header/AppHeaderCategoryNav';
 import { AppHeaderMobileDrawer } from './header/AppHeaderMobileDrawer';
 import { AppHeaderSearch } from './header/AppHeaderSearch';
-
-const Silk = lazy(() => import('@/components/effects/Silk'));
 
 interface AppHeaderProps {
   slug?: string;
@@ -94,8 +89,6 @@ export function AppHeader({
     toggleMobileSearch,
   } = useAppHeaderData({ slug, store, user, onNavigate });
 
-  const prefersReducedMotion = useReducedMotion();
-
   if (!slug) {
     const routeKind = parseRoute(activePath).kind;
     const isPlatformConsole = routeKind === 'platform';
@@ -123,20 +116,46 @@ export function AppHeader({
   }
 
   if (minimal && slug) {
-    const useConsoleChrome = parseRoute(activePath).kind !== 'merchant';
+    const isMinimalMerchant = parseRoute(activePath).kind === 'merchant';
+    const useConsoleChrome = !isMinimalMerchant;
     return (
-      <header className={`rf-app-header rf-app-header--minimal sticky top-0 z-40 border-b px-4 py-3 text-[var(--sidebar-fg)] sm:px-6 ${useConsoleChrome ? 'rf-app-header--console' : ''}`}>
+      <header
+        className={`rf-app-header rf-app-header--minimal sticky top-0 z-40 border-b px-4 py-3 sm:px-6 ${
+          isMinimalMerchant
+            ? 'rf-app-header--merchant border-[var(--merchant-border)] bg-white text-[var(--merchant-text-primary)]'
+            : 'rf-app-header--console text-[var(--sidebar-fg)]'
+        }`}
+      >
         {useConsoleChrome && <span className="rf-console-header__aurora" aria-hidden="true" />}
         <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-4">
           <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className="inline-flex items-center gap-2.5 rounded-xl font-bold tracking-tight">
-            <span className={`${useConsoleChrome ? 'rf-console-header__mark ' : ''}flex size-9 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-[var(--specular-rim)]`}>
+            <span
+              className={`${
+                useConsoleChrome
+                  ? 'rf-console-header__mark border border-white/10 bg-white/10 text-[var(--specular-rim)]'
+                  : 'rf-merchant-topbar__store-icon'
+              } flex size-9 items-center justify-center rounded-lg`}
+            >
               {showLogo ? <img src={store!.logoUrl!} alt="" className="size-6 rounded object-contain" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-4" />}
             </span>
             <span>{store?.storeName ?? slug}</span>
           </a>
           <div className="flex items-center gap-2">
-            <LanguageToggle id="btnLang" isAr={isAr} onToggle={toggleLang} className="rf-language-toggle--dark" />
-            <a href={basePath} onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)} className="rounded-lg px-3 py-2 text-sm font-semibold hover:bg-white/10">
+            <LanguageToggle
+              id="btnLang"
+              isAr={isAr}
+              onToggle={toggleLang}
+              className={isMinimalMerchant ? 'rf-language-toggle--merchant' : 'rf-language-toggle--dark'}
+            />
+            <a
+              href={basePath}
+              onClick={event => followLocalLink(event, basePath, onNavigate, closeFloatingUi)}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold ${
+                isMinimalMerchant
+                  ? 'text-[var(--merchant-text-secondary)] hover:bg-[var(--merchant-surface-secondary)] hover:text-[var(--merchant-text-primary)]'
+                  : 'hover:bg-white/10'
+              }`}
+            >
               {isAr ? 'العودة إلى المتجر' : 'Back to store'}
             </a>
           </div>
@@ -145,72 +164,39 @@ export function AppHeader({
     );
   }
 
-  if (isMerchant) {
+  if (isMerchant && activePath.startsWith(`${basePath}/merchant`)) {
     const catalogIsActive = activePath === basePath;
     const merchantIsActive = activePath.startsWith(`${basePath}/merchant`);
 
     return (
-      <header className="rf-app-header rf-app-header--merchant sticky top-0 z-40 overflow-hidden border-b border-[var(--merchant-border)] bg-[#101512]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(120%_140%_at_80%_0%,rgba(53,185,133,0.18)_0%,transparent_55%),linear-gradient(180deg,#183d2e_0%,#101512_100%)]"
-        >
-          {!prefersReducedMotion && (
-            <OptionalVisualEffectBoundary>
-              <Suspense fallback={null}>
-                <Silk
-                  color="#183D2E"
-                  sheenColor="#49CC98"
-                  speed={3.2}
-                  scale={1.2}
-                  rotation={0.18}
-                  sheen={0.42}
-                  depth={0.55}
-                  glow={0.22}
-                  noiseIntensity={1.0}
-                  mouseInteraction={true}
-                  clickRipple={true}
-                  intro={false}
-                  ripple={1}
-                  wave={1}
-                  variation={0}
-                  interactionStrength={1}
-                  fade={0}
-                  lightMode={false}
-                />
-              </Suspense>
-            </OptionalVisualEffectBoundary>
-          )}
-          <div className="absolute inset-0 bg-gradient-to-b from-[#101512]/35 via-[#101512]/50 to-[#101512]/70 backdrop-blur-[1px]" />
-        </div>
-
+      <header className="rf-app-header rf-app-header--merchant sticky top-0 z-40 border-b border-[var(--merchant-border)] bg-white">
         <div className="rf-merchant-topbar__inner relative z-10 mx-auto flex max-w-[102rem] items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
           <a
             href={`${basePath}/merchant`}
             onClick={event => followLocalLink(event, `${basePath}/merchant`, onNavigate, closeFloatingUi)}
-            className="rf-merchant-topbar__brand group flex min-w-0 items-center gap-3 rounded-2xl py-1 pe-2 transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#49CC98]/70"
+            className="rf-merchant-topbar__brand group flex min-w-0 items-center gap-3 rounded-xl py-0.5 pe-2 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--merchant-primary)]/50"
           >
-            <span className="rf-merchant-topbar__store-icon inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl transition-transform duration-200 group-hover:scale-105">
+            <span className="rf-merchant-topbar__store-icon inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg transition-transform duration-150 group-hover:scale-[1.03]">
               {showLogo ? <img src={store!.logoUrl!} alt="" className="size-full object-cover" onError={() => setFailedLogoUrl(store!.logoUrl!)} /> : <Store className="size-4" aria-hidden="true" />}
             </span>
             <span className="flex min-w-0 flex-col text-start leading-tight">
               <span className="flex items-center gap-2">
-                <span className="rf-merchant-topbar__brand-name truncate text-sm font-bold tracking-tight" dir="auto">
+                <span className="rf-merchant-topbar__brand-name truncate text-sm font-semibold tracking-tight" dir="auto">
                   <bdi dir="auto">{store?.storeName ?? 'RetailFlow'}</bdi>
                 </span>
                 <span className="rf-merchant-topbar__role hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide sm:inline-flex">
-                  <span className="size-1.5 animate-pulse rounded-full bg-[#49CC98]" aria-hidden="true" />
+                  <span className="size-1.5 rounded-full bg-[var(--merchant-primary)]" aria-hidden="true" />
                   {isAr ? 'مساحة التاجر' : 'Merchant'}
                 </span>
               </span>
-              <span className="text-[11px] font-medium text-[#A5B2A8]/85">
+              <span className="text-[11px] font-medium text-[var(--merchant-text-muted)]">
                 <bdi dir="ltr">/s/{slug}</bdi>
               </span>
             </span>
             <span className="sr-only">{isAr ? ' — لوحة التاجر' : ' dashboard'}</span>
           </a>
 
-          <div className="rf-merchant-topbar__actions flex items-center gap-3">
+          <div className="rf-merchant-topbar__actions flex items-center gap-2.5 sm:gap-3">
             <nav
               className="rf-merchant-topbar__nav"
               aria-label={isAr ? 'التنقل بين المتجر ولوحة التاجر' : 'Store and merchant navigation'}
@@ -237,16 +223,13 @@ export function AppHeader({
 
             <div className="rf-merchant-topbar__utilities">
               {user?.email && (
-                <>
-                  <span
-                    className="rf-merchant-topbar__user hidden max-w-[200px] truncate lg:inline-flex"
-                    title={user.email}
-                  >
-                    <span className="size-1.5 shrink-0 rounded-full bg-[#49CC98] shadow-[0_0_8px_#49CC98]" aria-hidden="true" />
-                    <bdi dir="ltr" className="truncate">{user.email}</bdi>
-                  </span>
-                  <span className="hidden h-4 w-px bg-white/12 lg:inline-block" aria-hidden="true" />
-                </>
+                <span
+                  className="rf-merchant-topbar__user hidden max-w-[200px] truncate lg:inline-flex"
+                  title={user.email}
+                >
+                  <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                  <bdi dir="ltr" className="truncate">{user.email}</bdi>
+                </span>
               )}
               <button
                 id="btnLang"
@@ -257,7 +240,7 @@ export function AppHeader({
                 aria-pressed={isAr}
                 title={isAr ? 'Switch to English' : 'التبديل إلى العربية'}
               >
-                <Globe className="size-3.5 text-[#49CC98]" aria-hidden="true" />
+                <Globe className="size-3.5 text-[var(--merchant-primary)]" aria-hidden="true" />
                 <span>{isAr ? 'AR' : 'EN'}</span>
               </button>
               {onLogout && (

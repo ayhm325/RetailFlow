@@ -1,4 +1,5 @@
 import { Suspense, lazy } from 'react';
+import { LayoutGrid } from 'lucide-react';
 import { AppRole } from '@/api/contracts';
 import { AppHeader } from '@/app/components/AppHeader';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
@@ -146,16 +147,18 @@ function AppShell() {
           </Suspense>
         </OptionalVisualEffectBoundary>
       )}
-      <AppHeader
-        key={`header:${activeSlug ?? 'global'}`}
-        slug={activeSlug ?? undefined}
-        store={session.store}
-        user={session.user}
-        activePath={pathname}
-        minimal={isMinimalHeaderRoute}
-        onNavigate={navigate}
-        onLogout={activeSlug ? () => void session.logout() : undefined}
-      />
+      {!(isMerchantDashboardRoute && session.user?.role === AppRole.MerchantOwner) && (
+        <AppHeader
+          key={`header:${activeSlug ?? 'global'}`}
+          slug={activeSlug ?? undefined}
+          store={session.store}
+          user={session.user}
+          activePath={pathname}
+          minimal={isMinimalHeaderRoute}
+          onNavigate={navigate}
+          onLogout={activeSlug ? () => void session.logout() : undefined}
+        />
+      )}
 
       <div
         id="main-content"
@@ -318,6 +321,7 @@ function AppShell() {
               authStatus={session.authStatus}
               sessionLoading={session.loading}
               onRefreshStore={session.refresh}
+              onLogout={() => void session.logout()}
               onNavigate={navigate}
             />
           )}
@@ -331,6 +335,20 @@ function AppShell() {
 
       {activeSlug && route.kind !== 'merchant' && !isStoreAuthRoute && (
         <StoreFooter key={`footer:${activeSlug}`} slug={activeSlug} store={session.store} onNavigate={navigate} />
+      )}
+
+      {isStoreCustomerRoute && activeSlug && session.user?.role === AppRole.MerchantOwner && (
+        <a
+          href={`/s/${encodeURIComponent(activeSlug)}/merchant/overview`}
+          onClick={event => {
+            event.preventDefault();
+            navigate(`/s/${encodeURIComponent(activeSlug)}/merchant/overview`);
+          }}
+          className="fixed top-4 left-4 z-50 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1a1a1a] px-4 py-2 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#303030] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005bd3]"
+        >
+          <LayoutGrid className="size-4 shrink-0" aria-hidden="true" />
+          <span>{isAr ? 'العودة للوحة التاجر' : 'Back to Dashboard'}</span>
+        </a>
       )}
     </div>
   );

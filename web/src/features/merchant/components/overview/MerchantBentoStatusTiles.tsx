@@ -58,7 +58,11 @@ export function MerchantBentoOperationsTile({
           {topAction
             ? topAction.oldestOrderNumber
               ? `${isAr ? 'الأقدم:' : 'Oldest:'} ${topAction.oldestOrderNumber}`
-              : topAction.reason
+              : topAction.reason?.startsWith('BelowOrEqualThreshold:')
+                ? (isAr
+                    ? `منتجات وصلت إلى حد المخزون المنخفض (≤ ${topAction.reason.split(':')[1] ?? ''})`
+                    : `Products at low stock threshold (≤ ${topAction.reason.split(':')[1] ?? ''})`)
+                : topAction.reason
             : isAr
               ? 'التجهيز والمخزون ضمن الحدود'
               : 'Fulfillment & stock on track'}
@@ -69,7 +73,7 @@ export function MerchantBentoOperationsTile({
         type="button"
         size="sm"
         variant="outline"
-        className="rf-bento-cta h-7 justify-between text-xs"
+        className="rf-bento-cta h-8 justify-center gap-1.5 text-xs"
         onClick={onHandle}
       >
         <span>{topAction ? (isAr ? 'معالجة الأولوية' : 'Handle Top Queue') : (isAr ? 'عرض الطلبات' : 'View Orders')}</span>

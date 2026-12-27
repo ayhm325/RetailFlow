@@ -8,8 +8,8 @@ import type {
   MerchantSalesReportDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
-import ActivityRibbon from '@/components/effects/ActivityRibbon';
 import PillNav from '@/components/effects/PillNav';
+import { MerchantAnimatedBarChart } from './overview/MerchantAnimatedBarChart';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useAppPreferences } from '@/lib/app-preferences';
-import { formatMoneyAmount, formatNumber } from '@/lib/format';
+import { formatMoneyAmount } from '@/lib/format';
 import {
   getFulfillmentModeLabel,
   getFulfillmentStatusLabel,
@@ -36,7 +36,6 @@ import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantAnimatedCounter } from './shared/MerchantAnimatedCounter';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
-import { MERCHANT_THEME_COLORS } from './shared/merchant-theme-colors';
 
 function PillNavTabButton({
   href: _href,
@@ -179,13 +178,14 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
                 setTab(key);
               }
             }}
-            theme="dark"
+            theme="light"
             size="sm"
             surface="solid"
-            highlightColor={MERCHANT_THEME_COLORS.primary}
-            highlightTextColor={MERCHANT_THEME_COLORS.primaryForeground}
-            barColor={MERCHANT_THEME_COLORS.surface}
-            textColor={MERCHANT_THEME_COLORS.textSecondary}
+            indicator="none"
+            highlightColor="#1a1a1a"
+            highlightTextColor="#ffffff"
+            barColor="#ebebeb"
+            textColor="#4a4a4a"
             collapse="never"
             intro={false}
             ariaLabel={isAr ? 'أقسام التقارير' : 'Report sections'}
@@ -389,41 +389,18 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
                   description={isAr ? 'لم تسجل طلبات مؤكدة خلال هذه الفترة.' : 'No confirmed orders in this date range.'}
                 />
               ) : (
-                <div className="rounded-xl border border-border bg-[var(--merchant-background)]/65 p-4">
-                  <ActivityRibbon
-                    data={salesReport.dailySeries.map(pt => ({
-                      label: pt.date,
-                      value: Math.max(0, pt.salesAmount),
-                    }))}
-                    label={isAr ? 'مبيعات المنتجات المؤكدة' : 'Confirmed Product Sales'}
-                    unit={salesReport.currencyCode}
-                    defaultIndex={Math.max(0, salesReport.dailySeries.length - 1)}
-                    color={MERCHANT_THEME_COLORS.primary}
-                    width={680}
-                    height={160}
-                    strokeWidth={2}
-                    rounded={false}
-                    showGrid={true}
-                    showDelta={true}
-                    showRange={true}
-                    formatValue={value => formatMoneyAmount(value, locale, salesReport.currencyCode)}
-                    className="w-full"
-                  />
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    <span>
-                      {isAr ? 'عدد النقاط:' : 'Data points:'}{' '}
-                      <bdi dir="ltr">{formatNumber(salesReport.dailySeries.length, locale)}</bdi>
-                    </span>
-                    <span>
-                      {isAr ? 'اسحب أو استخدم الأسهم لاستكشاف القيم اليومية' : 'Drag or use arrow keys to inspect daily values'}
-                    </span>
-                  </div>
-                </div>
+                <MerchantAnimatedBarChart
+                  data={salesReport.dailySeries}
+                  currencyCode={salesReport.currencyCode}
+                  locale={locale}
+                  isAr={isAr}
+                  metric="sales"
+                />
               )}
             </CardContent>
           </Card>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
             <Card>
               <CardHeader>
                 <CardTitle className="text-sm">{isAr ? 'المبيعات حسب التصنيف' : 'Sales by Category'}</CardTitle>
@@ -464,21 +441,23 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
                 {salesReport.topProducts.length === 0 ? (
                   <p className="px-5 text-xs text-muted-foreground">{isAr ? 'لا توجد مبيعات منتجات.' : 'No product sales in range.'}</p>
                 ) : (
-                  <Table className="text-xs">
+                  <Table className="w-full table-fixed text-xs">
                     <TableHeader>
                       <TableRow>
-                        <TableHead>{isAr ? 'المنتج' : 'Product'}</TableHead>
-                        <TableHead className="text-end">{isAr ? 'الوحدات' : 'Units'}</TableHead>
-                        <TableHead className="text-end">{isAr ? 'المبيعات' : 'Sales'}</TableHead>
+                        <TableHead className="w-[58%]">{isAr ? 'المنتج' : 'Product'}</TableHead>
+                        <TableHead className="w-[16%] text-end">{isAr ? 'الوحدات' : 'Units'}</TableHead>
+                        <TableHead className="w-[26%] text-end">{isAr ? 'المبيعات' : 'Sales'}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {salesReport.topProducts.map(row => (
                         <TableRow key={row.productId}>
-                          <TableCell className="font-medium">{row.productName}</TableCell>
+                          <TableCell className="whitespace-normal break-words font-medium leading-snug">
+                            <bdi dir="auto">{row.productName}</bdi>
+                          </TableCell>
                           <TableCell className="text-end tabular-nums">{row.unitsSold}</TableCell>
-                          <TableCell className="text-end tabular-nums">
-                            {formatMoneyAmount(row.confirmedProductSales, isAr ? 'ar-JO' : 'en-US', salesReport.currencyCode)}
+                          <TableCell className="whitespace-nowrap text-end tabular-nums">
+                            <bdi dir="ltr">{formatMoneyAmount(row.confirmedProductSales, isAr ? 'ar-JO' : 'en-US', salesReport.currencyCode)}</bdi>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -524,7 +503,7 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
             <Card>
               <CardHeader>
                 <CardTitle className="text-sm">{isAr ? 'توزيع الحالات التجارية' : 'By Order Status'}</CardTitle>
@@ -598,7 +577,7 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
             <Card>
               <CardHeader>
                 <CardTitle className="text-sm">{isAr ? 'ملخص حركات المخزون' : 'Inventory Movements Summary'}</CardTitle>

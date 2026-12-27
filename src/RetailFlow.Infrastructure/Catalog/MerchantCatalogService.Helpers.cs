@@ -115,7 +115,7 @@ public sealed partial class MerchantCatalogService
         new(brand.Id, brand.StoreId, brand.Name, brand.Slug, brand.LogoUrl, brand.Description,
             brand.IsActive, brand.SortOrder, EncodeRowVersion(brand.RowVersion), productCount);
 
-    private static MerchantProductDto Map(Product product, string currencyCode)
+    private static MerchantProductDto Map(Product product, string currencyCode, string? primaryImageUrl = null)
     {
         var simpleInventory = product.InventoryItems.FirstOrDefault(i => i.VariantId == null);
         var onHand = product.HasVariants
@@ -189,6 +189,7 @@ public sealed partial class MerchantCatalogService
                 .Select(x => new ProductSpecificationInput(x.GroupName, x.Name, x.Value, x.SortOrder)).ToList(),
             product.HasVariants,
             options,
-            variants);
+            variants,
+            primaryImageUrl);
     }
 }

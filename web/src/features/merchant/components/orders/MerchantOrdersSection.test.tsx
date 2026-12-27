@@ -175,7 +175,8 @@ describe('WP-MD-10 / ORD-001..013 MerchantOrdersSection', () => {
     });
     expect(window.location.search).toBe('');
 
-    // Apply orderStatus filter while keeping search active
+    // Apply orderStatus filter while keeping search active (expand collapsible Filters panel first)
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
     fireEvent.change(screen.getByLabelText('Filter by order status'), {
       target: { value: String(OrderStatus.Confirmed) },
     });
@@ -347,6 +348,7 @@ describe('WP-MD-10 / ORD-001..013 MerchantOrdersSection', () => {
 
     await screen.findByText('RF-2026-2001');
 
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
     fireEvent.change(screen.getByLabelText('Sort orders by'), { target: { value: 'total' } });
     fireEvent.change(screen.getByLabelText('Sort direction'), { target: { value: 'asc' } });
 
@@ -405,9 +407,10 @@ describe('WP-MD-10 / ORD-001..013 MerchantOrdersSection', () => {
     fireEvent.click(within(selectionBar).getByRole('button', { name: 'Clear selection' }));
     expect(screen.queryByRole('region', { name: 'Selected orders' })).not.toBeInTheDocument();
 
-    // Filter change invalidates selection
+    // Filter change invalidates selection (expand collapsible Filters panel first)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select order RF-2026-2001' }));
     expect(screen.getByRole('region', { name: 'Selected orders' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
     fireEvent.change(screen.getByLabelText('Filter by order status'), {
       target: { value: String(OrderStatus.Confirmed) },
     });

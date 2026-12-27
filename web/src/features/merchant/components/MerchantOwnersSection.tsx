@@ -235,7 +235,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
                         {isSelf && <Badge variant="outline">{isAr ? 'أنت' : 'You'}</Badge>}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {owner.email} · {formatDateTime(new Date(owner.createdAtUtc), locale)}
+                        <bdi dir="ltr">{owner.email}</bdi> · <bdi dir="ltr">{formatDateTime(new Date(owner.createdAtUtc), locale)}</bdi>
                       </p>
                     </div>
                     <div className="flex gap-2">

@@ -30,6 +30,7 @@ export interface MerchantSidebarLabels {
 
 export interface MerchantSidebarProps {
   brandName: string
+  logoUrl?: string | null
   items: MerchantNavItem[]
   activePath: string
   labels: MerchantSidebarLabels
@@ -177,6 +178,7 @@ function onNavigateHref(
 
 export function MerchantSidebar({
   brandName,
+  logoUrl,
   items,
   activePath,
   labels,
@@ -196,7 +198,13 @@ export function MerchantSidebar({
   )
   const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null)
   const dir = Direction.useDirection()
+  const trimmedLogoUrl = logoUrl?.trim() ?? ''
+  const showLogo =
+    trimmedLogoUrl.length > 0 &&
+    (trimmedLogoUrl.startsWith('https://') || trimmedLogoUrl.startsWith('/')) &&
+    failedLogoUrl !== trimmedLogoUrl
 
   if ((activeGroup?.id ?? null) !== prevActiveGroupId) {
     setPrevActiveGroupId(activeGroup?.id ?? null)
@@ -221,9 +229,17 @@ export function MerchantSidebar({
 
   const renderPanel = (collapsed: boolean, isMobileDrawer: boolean) => (
     <aside
-      className={`rf-sidebar ${floating && !isMobileDrawer ? 'rf-sidebar--floating' : ''} ${collapsed ? 'is-collapsed' : ''}`}
+      className={`rf-sidebar rf-merchant-sidebar ${floating && !isMobileDrawer ? 'rf-sidebar--floating' : ''} ${collapsed ? 'is-collapsed' : ''}`}
     >
       <header className="rf-sidebar-header">
+        {showLogo && !collapsed && (
+          <img
+            src={trimmedLogoUrl}
+            alt=""
+            className="size-8 shrink-0 rounded-md border border-border bg-white object-contain p-0.5"
+            onError={() => setFailedLogoUrl(trimmedLogoUrl)}
+          />
+        )}
         <span className="rf-sidebar-brand" dir="auto">
           <bdi dir="auto">{brandName}</bdi>
         </span>

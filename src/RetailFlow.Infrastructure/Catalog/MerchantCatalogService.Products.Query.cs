@@ -130,7 +130,22 @@ public sealed partial class MerchantCatalogService
             .Take(safePageSize)
             .ToListAsync(cancellationToken);
 
-        var items = products.Select(p => Map(p, settings.CurrencyCode)).ToList();
+        var productIds = products.Select(p => p.Id).ToList();
+        var primaryImages = productIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : (await _dbContext.ProductImages
+                .AsNoTracking()
+                .Where(img => img.StoreId == storeId && productIds.Contains(img.ProductId))
+                .OrderBy(img => img.SortOrder)
+                .ThenBy(img => img.Id)
+                .Select(img => new { img.ProductId, img.ImageUrl })
+                .ToListAsync(cancellationToken))
+                .GroupBy(img => img.ProductId)
+                .ToDictionary(g => g.Key, g => g.First().ImageUrl);
+
+        var items = products
+            .Select(p => Map(p, settings.CurrencyCode, primaryImages.GetValueOrDefault(p.Id)))
+            .ToList();
         return new MerchantPagedProductsDto(items, totalCount, safePage, safePageSize);
     }
 

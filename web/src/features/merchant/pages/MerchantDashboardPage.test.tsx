@@ -676,8 +676,14 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         expect(screen.getAllByText('Carved Cedar Bowl').length).toBeGreaterThan(0);
       });
 
-      // Open Inventory Update dialog: validate < reserved rejected, Arabic-Indic input normalized to Latin, sends If-Match
-      fireEvent.click(screen.getAllByRole('button', { name: /تحديث المخزون|Inventory/i })[0]!);
+      // Open Inventory Update dialog via row DropdownMenu: validate < reserved rejected, Arabic-Indic input normalized to Latin, sends If-Match
+      const openProdMenu = async (itemName: RegExp) => {
+        const trigger = await screen.findByRole('button', { name: /إجراءات|Actions for/i });
+        trigger.focus();
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+        fireEvent.click(await screen.findByRole('menuitem', { name: itemName }));
+      };
+      await openProdMenu(/^(المخزون|Stock)$/i);
       const invDialog = await screen.findByRole('dialog');
       const stockInput = within(invDialog).getByLabelText(/الكمية الفعلية|On-Hand Quantity/i) as HTMLInputElement;
 
@@ -696,8 +702,8 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         expect(screen.getAllByTestId('product-available-prod-9')[0]?.textContent).toBe('21');
       });
 
-      // Move Published product to Draft
-      fireEvent.click(screen.getAllByRole('button', { name: /تحويل لمسودة|Move to Draft/i })[0]!);
+      // Move Published product to Draft via row DropdownMenu
+      await openProdMenu(/^(مسودة|Draft)$/i);
       await waitFor(() => {
         expect(
           fetchMock.mock.calls.some(c => String(c[0]).endsWith('/products/prod-9/move-to-draft'))
@@ -954,13 +960,9 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         expect(screen.getByText('Initial Product')).toBeTruthy();
       });
 
-      // Trigger filter Draft (slow) then Published (fast) via keyboard-accessible Select
-      const filterTrigger = screen.getByRole('combobox', { name: /تصفية حسب حالة المنتج/i });
-      fireEvent.keyDown(filterTrigger, { key: 'ArrowDown' });
-      fireEvent.click(await screen.findByRole('option', { name: 'مسودة' }));
-
-      fireEvent.keyDown(filterTrigger, { key: 'ArrowDown' });
-      fireEvent.click(await screen.findByRole('option', { name: 'منشور' }));
+      // Trigger filter Draft (slow) then Published (fast) via status tabs
+      fireEvent.click(screen.getByRole('tab', { name: 'مسودة' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'منشور' }));
 
       await waitFor(() => {
         expect(screen.getByText('Published Vase')).toBeTruthy();
@@ -1070,8 +1072,14 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       // Mobile compact mode renders cards without <table>
       expect(screen.queryByRole('table')).toBeNull();
 
-      // Open Archive dialog and dismiss with Escape key
-      fireEvent.click(screen.getByRole('button', { name: 'أرشفة' }));
+      // Open Archive dialog via row DropdownMenu and dismiss with Escape key
+      const openMobileMenu = async (itemName: RegExp) => {
+        const trigger = await screen.findByRole('button', { name: /إجراءات|Actions for/i });
+        trigger.focus();
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+        fireEvent.click(await screen.findByRole('menuitem', { name: itemName }));
+      };
+      await openMobileMenu(/^أرشفة$/i);
       const archiveDlg = await screen.findByRole('dialog');
       fireEvent.keyDown(archiveDlg, { key: 'Escape' });
       await waitFor(() => {
@@ -1079,7 +1087,7 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       });
 
       // Trigger inventory update -> hits 409 inventory_concurrency_conflict -> alerts + refreshes product to 30 onHand (28 available) without silent retry
-      fireEvent.click(screen.getByRole('button', { name: 'تحديث المخزون' }));
+      await openMobileMenu(/^المخزون$/i);
       const invDlg = await screen.findByRole('dialog');
       const qtyInput = within(invDlg).getByLabelText(/الكمية الفعلية/i);
       fireEvent.change(qtyInput, { target: { value: '15' } });

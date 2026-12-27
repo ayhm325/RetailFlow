@@ -48,15 +48,15 @@ export function MerchantKpiCard({
       data-slot="merchant-kpi-card"
       data-testid={testId}
       className={cn(
-        'gap-2.5 border-border bg-card p-5 text-start transition-colors hover:border-[var(--merchant-surface-active)]',
+        'gap-2.5 border-border bg-card p-5 text-start transition-colors hover:border-[var(--merchant-border-strong)]',
         className
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-muted-foreground">{label}</h3>
+        <h3 className="text-[13px] font-medium text-muted-foreground">{label}</h3>
         {Icon && (
-          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-[var(--merchant-surface-elevated)] text-[var(--merchant-primary)]">
-            <Icon className="size-3.5" aria-hidden="true" />
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+            <Icon className="size-4" aria-hidden="true" />
           </span>
         )}
       </div>

@@ -85,7 +85,8 @@ public sealed record MerchantProductDto(Guid Id, Guid StoreId, Guid CategoryId, 
     IReadOnlyList<ProductSpecificationInput>? Specifications = null,
     bool HasVariants = false,
     IReadOnlyList<MerchantProductOptionDto>? Options = null,
-    IReadOnlyList<MerchantProductVariantDto>? Variants = null);
+    IReadOnlyList<MerchantProductVariantDto>? Variants = null,
+    string? PrimaryImageUrl = null);
 public sealed record MerchantPagedProductsDto(IReadOnlyList<MerchantProductDto> Items, int TotalCount, int Page, int PageSize);
 public sealed record AddProductImageCommand(string ImageUrl, int SortOrder = 0, string? AltText = null);
 public sealed record MerchantProductImageDto(Guid Id, Guid StoreId, Guid ProductId, string ImageUrl, string? AltText, int SortOrder);

@@ -409,7 +409,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                           linear={true}
                           disableStepIndicators={true}
                           showFooter={false}
-                          theme="dark"
+                          theme="light"
                           accentColor={MERCHANT_THEME_COLORS.primary}
                           frame={false}
                           radius={10}

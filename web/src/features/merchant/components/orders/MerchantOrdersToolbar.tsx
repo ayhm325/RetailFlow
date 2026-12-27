@@ -1,5 +1,5 @@
-import type { ButtonHTMLAttributes } from 'react';
-import { Search, X } from 'lucide-react';
+import { useState, type ButtonHTMLAttributes } from 'react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 import PillNav from '@/components/effects/PillNav';
 import type { ApiError } from '@/api/client';
 import {
@@ -18,7 +18,6 @@ import {
   MerchantActiveFilterChips,
   type ActiveFilterChip,
 } from '../shared/MerchantActiveFilterChips';
-import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
 import { MerchantSavedOrderViewsBar } from './MerchantSavedOrderViewsBar';
 
 function PillNavOrderButton({
@@ -69,6 +68,17 @@ export function MerchantOrdersToolbar({
     sortBy,
     sortDir,
   } = filterState;
+
+  const secondaryFilterCount = [
+    orderStatusFilter !== 'all',
+    fulfillmentStatusFilter !== 'all',
+    fulfillmentModeFilter !== 'all',
+    paymentStatusFilter !== 'all',
+    pendingDispositionFilter !== 'all',
+  ].filter(Boolean).length;
+
+  const [filtersOpen, setFiltersOpen] = useState(secondaryFilterCount > 0);
+  const showAdvancedFilters = filtersOpen || secondaryFilterCount > 0;
 
   const quickTabs = [
     {
@@ -146,7 +156,7 @@ export function MerchantOrdersToolbar({
   const activeTab = quickTabs.find(t => t.active);
 
   return (
-    <div className="min-w-0 space-y-3 px-4 sm:px-6">
+    <div className="min-w-0 space-y-3">
       <MerchantSavedOrderViewsBar
         slug={slug}
         isAr={isAr}
@@ -172,13 +182,14 @@ export function MerchantOrdersToolbar({
                 const targetId = (item.href ?? '').replace('#', '');
                 quickTabs.find(t => t.id === targetId)?.onSelect();
               }}
-              theme="dark"
+              theme="light"
               size="sm"
               surface="solid"
-              highlightColor={MERCHANT_THEME_COLORS.primary}
-              highlightTextColor={MERCHANT_THEME_COLORS.primaryForeground}
-              barColor={MERCHANT_THEME_COLORS.background}
-              textColor={MERCHANT_THEME_COLORS.textSecondary}
+              indicator="none"
+              highlightColor="#1a1a1a"
+              highlightTextColor="#ffffff"
+              barColor="#ebebeb"
+              textColor="#4a4a4a"
               collapse="never"
               intro={false}
               ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
@@ -194,7 +205,7 @@ export function MerchantOrdersToolbar({
         )}
       </div>
 
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
         <form
           onSubmit={e => {
             e.preventDefault();
@@ -217,45 +228,69 @@ export function MerchantOrdersToolbar({
                 : 'Search by order # or customer phone...'
             }
             aria-label={isAr ? 'بحث في الطلبات' : 'Search orders'}
-            className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
+            className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-background ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
           />
         </form>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            {isAr ? 'تاريخ الإنشاء:' : 'Created:'}
-          </span>
-          <label className="sr-only" htmlFor="ordersFromDate">
-            {isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
-          </label>
-          <input
-            id="ordersFromDate"
-            type="date"
-            aria-label={isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
-            value={fromDate}
-            onChange={e =>
-              onUpdateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
-            }
-            className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
-          />
-          <span className="text-xs text-muted-foreground">–</span>
-          <label className="sr-only" htmlFor="ordersToDate">
-            {isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
-          </label>
-          <input
-            id="ordersToDate"
-            type="date"
-            aria-label={isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
-            value={toDate}
-            onChange={e =>
-              onUpdateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
-            }
-            className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="sr-only sm:not-sr-only text-[11px] font-medium text-muted-foreground">
+              {isAr ? 'تاريخ الإنشاء:' : 'Created:'}
+            </span>
+            <label className="sr-only" htmlFor="ordersFromDate">
+              {isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
+            </label>
+            <input
+              id="ordersFromDate"
+              type="date"
+              aria-label={isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
+              value={fromDate}
+              onChange={e =>
+                onUpdateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
+              }
+              className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+            />
+            <span className="text-xs text-muted-foreground">–</span>
+            <label className="sr-only" htmlFor="ordersToDate">
+              {isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
+            </label>
+            <input
+              id="ordersToDate"
+              type="date"
+              aria-label={isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
+              value={toDate}
+              onChange={e =>
+                onUpdateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
+              }
+              className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+            />
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-expanded={showAdvancedFilters}
+            aria-controls="orders-advanced-filters"
+            onClick={() => setFiltersOpen(prev => !prev)}
+            className="h-9 gap-1.5 px-3 text-xs"
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+            <span>{isAr ? 'فلاتر متقدمة' : 'Filters'}</span>
+            {secondaryFilterCount > 0 && (
+              <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--merchant-primary-soft)] px-1 text-[10px] font-bold text-[var(--merchant-primary-active)] tabular-nums">
+                {secondaryFilterCount}
+              </span>
+            )}
+          </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      {showAdvancedFilters && (
+        <div
+          id="orders-advanced-filters"
+          className="grid grid-cols-1 gap-2 rounded-[var(--radius-control)] border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
         <select
           aria-label={isAr ? 'تصفية حسب حالة الطلب' : 'Filter by order status'}
           value={orderStatusFilter}
@@ -374,7 +409,8 @@ export function MerchantOrdersToolbar({
           <option value="desc">{isAr ? 'تنازلي' : 'Descending'}</option>
           <option value="asc">{isAr ? 'تصاعدي' : 'Ascending'}</option>
         </select>
-      </div>
+        </div>
+      )}
 
       <MerchantActiveFilterChips chips={activeFilterChips} onClearAll={onResetAllFilters} />
     </div>

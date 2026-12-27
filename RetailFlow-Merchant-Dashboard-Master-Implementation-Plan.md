@@ -6,7 +6,7 @@
 **Target branch:** `feature/merchant-dashboard-completeness`  
 **Baseline HEAD:** `30fe743216fe9681b30df54c615c3a74dccdbc7b`  
 **Governing methodology:** `RetailFlow_Engineering_Methodology_v1.5.md` (6 December 2026)  
-**Status:** Planning baseline — implementation has not started through this document.
+**Status:** Historical planning baseline (16 Dec 2026). All core sections (`overview`, `orders`, `products`, `categories`, `brands`, `inventory-movements`, `stock-counts`, `customers`, `zones`, `reports`, `finance`, `returns`, `settings`, `owners`, `notifications`) are now implemented in `web/src/features/merchant/`. For live design tokens and shell rules, see [`web/DESIGN.md`](./web/DESIGN.md) and [`doc/02-architecture/Frontend-Design-System.md`](./doc/02-architecture/Frontend-Design-System.md).
 
 ---
 
