@@ -14,6 +14,7 @@ description: >-
 - Use LocalDB integrated auth without `TrustServerCertificate=True`:
   ```powershell
   $env:RETAILFLOW_TEST_SQLSERVER_CONNECTION = 'Server=(localdb)\MSSQLLocalDB;Database=master;Integrated Security=true'
+  $env:RETAILFLOW_TEST_SQLSERVER_EXPECTED_DATA_SOURCE = '(localdb)\MSSQLLocalDB'
   dotnet test tests/RetailFlow.Api.IntegrationTests/RetailFlow.Api.IntegrationTests.csproj -c Release --filter "<Filter>"
   ```
 - Expected env-gated prerequisites when running the full suite locally:
@@ -26,7 +27,7 @@ description: >-
 - For local mocked Playwright specs, target `vite dev` over HTTPS (`PLAYWRIGHT_BASE_URL=https://127.0.0.1:4173`). Do **not** use `vite preview` — it fails the production CSP nonce meta tag guard by design.
 
 ## 3. GitHub Actions Inspection in PowerShell 5.1
-- Avoid complex `--jq` quote escaping with `gh run view` / `gh api` in PowerShell 5.1. Fetch JSON and parse with `ConvertFrom-Json`:
+- Avoid `--jq` filters with inner escaped quotes (e.g., `\"success\"`) in PowerShell 5.1 — they fail with `accepts at most 1 arg(s)`. Fetch JSON and parse with `ConvertFrom-Json`:
   ```powershell
   gh run view <run-id> --json conclusion,status,jobs | ConvertFrom-Json
   ```
@@ -37,4 +38,8 @@ description: >-
 
 ## 4. Pre-Commit Hygiene
 - Run `git diff --check` before staging/committing to catch trailing double-spaces in Markdown reports.
-- Verify `ci.yml` branch trigger match (`main`, `feature/**`, `fix/**`, `security/**`) before pushing a new branch.
+- Verify `ci.yml` branch trigger match (`main`, `feature/**`, `fix/**`, `security/**`) before pushing a new branch; `docs/**` branches only trigger CI on `pull_request` (`'**'`).
+
+## 5. Repository File & Count Audits
+- Use `git ls-files` instead of `Get-ChildItem -Recurse` when counting `src/` or `tests/` files so `bin/` and `obj/` outputs are excluded.
+- In `git ls-files` pathspecs, `dir/**/*.cs` misses flat files directly inside `dir/` — pass both patterns (e.g., `git ls-files "src/RetailFlow.Api/**/*.cs" "src/RetailFlow.Api/*.cs"` or `git ls-files "tests/RetailFlow.Domain.UnitTests/*.cs"`).

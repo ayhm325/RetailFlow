@@ -1,6 +1,6 @@
 # RetailFlow
 
-> **Status:** Active engineering development (`main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`, `2026-12-22`). **Not yet Production-Verified** — live infrastructure provisioning, secrets, and operational sign-off remain pending.
+> **Status:** Active engineering development (`main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40`, `2026-12-27`). **Not yet Production-Verified** — live infrastructure provisioning, secrets, and operational sign-off remain pending.
 
 RetailFlow is a **multi-vertical, multi-tenant commerce platform (a mini-Shopify)** built to serve **all types of retail** with strictly isolated stores (`StoreId`). **NexaCore** (electronics) is the initial commercial tenant, and the electronics template (`ADR-011`) is a starter template only—not a vertical restriction. The vertical-neutral target catalog (platform attribute templates, store-owned definitions, controlled option values, variant media/pricing) is documented in PR #110 and remains **proposed—not implemented in the current schema**. New stores currently start blank: the electronics starter helper is optional and additive-only, not an automatic default for every vertical. Core stack: **ASP.NET Core 10 Minimal APIs**, **Entity Framework Core + SQL Server**, **Redis** (distributed rate limiting), and a same-origin **React 19 / TypeScript / Vite** single-page application (`web/`).
 
@@ -12,7 +12,7 @@ RetailFlow is a **multi-vertical, multi-tenant commerce platform (a mini-Shopify
 |---|---|---|
 | Backend Runtime & SDK | `.NET 10` (`net10.0`, SDK `10.0.404` pinned) | `global.json`, `src/*/*.csproj` |
 | API & OpenAPI | ASP.NET Core Minimal APIs, `Microsoft.AspNetCore.OpenApi` `10.0.16` | `src/RetailFlow.Api/RetailFlow.Api.csproj` |
-| Persistence | EF Core SQL Server `10.0.16` (`41` `DbSet<T>`, `49` migrations) | `src/RetailFlow.Infrastructure/Persistence/` |
+| Persistence | EF Core SQL Server `10.0.16` (`42` `DbSet<T>`, `53` migrations) | `src/RetailFlow.Infrastructure/Persistence/` |
 | Identity & Data Protection | ASP.NET Core Identity `10.0.16`, `DataProtection.EntityFrameworkCore` `10.0.16` | `src/RetailFlow.Infrastructure/RetailFlow.Infrastructure.csproj` |
 | Distributed Rate Limiting | `StackExchange.Redis` `3.5.0` (Lua sliding window, fail-closed) | `src/RetailFlow.Infrastructure/Identity/RedisAccountRateLimiter.cs` |
 | Observability | OpenTelemetry `1.22.0` / `AspNetCore` `1.21.0` (OTLP exporter) | `src/RetailFlow.Api/Hosting/ObservabilitySetup.cs` |
@@ -27,20 +27,20 @@ RetailFlow is a **multi-vertical, multi-tenant commerce platform (a mini-Shopify
 ```text
 RetailFlow/
 ├── src/
-│   ├── RetailFlow.Domain/          # Entities, enums, domain invariants (35 files)
-│   ├── RetailFlow.Application/     # Contracts and service interfaces (30 files)
-│   ├── RetailFlow.Infrastructure/  # EF Core, SQL Server, Identity, Redis, Email, Services (192 files; 49 migrations)
-│   └── RetailFlow.Api/             # Minimal API host, auth/session, middleware, health checks (38 files)
-├── web/                            # React/TypeScript/Vite SPA (297 files in web/src/, 72 test files, 8 files in web/e2e/)
+│   ├── RetailFlow.Domain/          # Entities, enums, domain invariants (35 C# files)
+│   ├── RetailFlow.Application/     # Contracts and service interfaces (31 C# files)
+│   ├── RetailFlow.Infrastructure/  # EF Core, SQL Server, Identity, Redis, Email, Services (233 C# files; 53 migrations)
+│   └── RetailFlow.Api/             # Minimal API host, auth/session, middleware, health checks (59 C# files)
+├── web/                            # React/TypeScript/Vite SPA (367 files in web/src/, 75 test files, 10 files in web/e2e/)
 ├── tests/
-│   ├── RetailFlow.Domain.UnitTests/      # Domain unit tests (11 files)
-│   ├── RetailFlow.Api.IntegrationTests/  # SQL Server & WebApplicationFactory integration tests (103 files)
+│   ├── RetailFlow.Domain.UnitTests/      # Domain unit tests (11 C# files)
+│   ├── RetailFlow.Api.IntegrationTests/  # SQL Server & WebApplicationFactory integration tests (106 C# files)
 │   └── RetailFlow.E2E.Seeder/            # Isolated E2E seed CLI (3 files, outside RetailFlow.slnx)
 ├── deploy/                         # Production Compose template, .env.example, OTel config, SQL least-privilege script
 ├── scripts/                        # CI, publish, SQL/Redis startup, and k6 load test scripts
 ├── tools/                          # NexaCoreCatalogSeeder (dev only) and operating memory validator
 ├── experiments/                    # Isolated PoCs (IdentitySpike, SessionTransportSpike) — not Product Host
-├── doc/                            # Engineering documentation (131 tracked Markdown files on main)
+├── doc/                            # Engineering documentation (261 tracked Markdown files on main)
 ├── Dockerfile                      # 3-stage non-root production image (web-build -> dotnet-build -> aspnet:10.0)
 └── RetailFlow.slnx                 # Solution file (4 src + 2 test projects)
 ```
@@ -91,6 +91,6 @@ npm --prefix web run build
 
 ## Current Status & Known Limitations
 
-- **Implemented & Tested in CI/Local:** Core backend (`RetailFlow.Api`, `Application`, `Domain`, `Infrastructure`), `49` EF Core migrations, and `web/` SPA (`297` files in `web/src/`) with CI workflows (`.github/workflows/ci.yml` and `security-controls.yml`).
+- **Implemented & Tested in CI/Local:** Core backend (`RetailFlow.Api`, `Application`, `Domain`, `Infrastructure`), `53` EF Core migrations, and `web/` SPA (`367` files in `web/src/`) with CI workflows (`.github/workflows/ci.yml` and `security-controls.yml`).
 - **Not Production Verified:** Live managed Redis ACLs, production X.509 Data Protection/TLS certificates, live OTLP/SIEM ingestion, Brevo sender domain DNS (`SPF/DKIM/DMARC`), load test execution (`scripts/load-tests/retailflow-load-test.js`), GitHub branch protection verification, and Stage 5 ASVS 5.0.0 Level 2 sign-off.
 - **Documentation Entry Point:** Start at [doc/README.md](./doc/README.md) and [doc/00-governance/Repository-Baseline.md](./doc/00-governance/Repository-Baseline.md).

@@ -85,14 +85,31 @@ Group metadata: `IdentityScopeType.Platform` و`WithSensitiveNoStoreCacheControl
 | POST | `/api/platform/auth/2fa/disable` | تعطيل TOTP (`204` / `400`) | `PlatformAdmin` + `IAccountRateLimiter` |
 | POST | `/api/platform/auth/2fa/recovery-codes` | إعادة توليد رموز الاسترداد | `PlatformAdmin` + `IAccountRateLimiter` |
 
-### 3.2 Platform Administration (`/api/platform/stores` & `/api/platform/users`)
+### 3.2 Platform Administration (`/api/platform`)
 
 | Method | Path | الغرض | الحماية |
 |---|---|---|---|
+| GET | `/api/platform/overview` | ملخص منصة الإدارة | `PlatformAdmin` |
+| GET | `/api/platform/admins` | قائمة مسؤولي المنصة | `PlatformAdmin` |
+| POST | `/api/platform/admins/{userId:guid}/roles` | **مُتقاعد نهائياً (`410 Gone`)** — `Cache-Control: no-store`، `code: PLATFORM_SCOPED_ROLES_DISABLED` (`D-03`) | Retired (`PlatformAdmin` is sole platform role) |
+| GET | `/api/platform/operations/health` | صحة العمليات والمراقبة | `PlatformAdmin` |
+| GET | `/api/platform/audit-logs` | استعراض سجلات التدقيق | `PlatformAdmin` |
+| GET | `/api/platform/audit-logs/export` | تصدير سجلات التدقيق بصيغة CSV | `PlatformAdmin` |
+| GET | `/api/platform/stores` | قائمة المتاجر | `PlatformAdmin` |
+| GET | `/api/platform/stores/{storeId:guid}` | تفاصيل متجر | `PlatformAdmin` |
+| GET | `/api/platform/stores/{storeId:guid}/merchants` | قائمة ملاك المتجر | `PlatformAdmin` |
+| GET | `/api/platform/stores/{storeId:guid}/invitations` | قائمة دعوات ملاك المتجر | `PlatformAdmin` |
 | POST | `/api/platform/stores` | إنشاء متجر (`201 Created`) | `PlatformAdmin` |
+| PUT | `/api/platform/stores/{storeId:guid}` | تحديث بيانات متجر | `PlatformAdmin` |
 | POST | `/api/platform/stores/{storeId:guid}/approve` | اعتماد أو إعادة تنشيط متجر (`204` / `404`) | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/reactivate` | إعادة تفعيل متجر معلق | `PlatformAdmin` |
 | POST | `/api/platform/stores/{storeId:guid}/reject` | رفض متجر `PendingApproval` (`204` / `404`) | `PlatformAdmin` |
 | POST | `/api/platform/stores/{storeId:guid}/suspend` | تعليق متجر `Active` (`204` / `404`) | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/merchants/{userId:guid}/deactivate` | تعطيل مالك متجر ضمن نطاق المتجر | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/merchants/{userId:guid}/reactivate` | إعادة تفعيل مالك متجر ضمن نطاق المتجر | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/invitations` | إنشاء دعوة لمالك متجر جديد | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/invitations/{invitationId:guid}/resend` | إعادة إرسال دعوة مالك متجر | `PlatformAdmin` |
+| POST | `/api/platform/stores/{storeId:guid}/invitations/{invitationId:guid}/revoke` | إلغاء دعوة مالك متجر | `PlatformAdmin` |
 | POST | `/api/platform/stores/{storeId:guid}/merchant-owner` | **مُتقاعد في جميع البيئات (`410 Gone`)** — `Cache-Control: no-store`، `code: LEGACY_DIRECT_OWNER_CREATION_DISABLED`. البديل المعتمد هو مسار دعوات `MerchantOwner` (`/api/platform/stores/{storeId:guid}/invitations` أو `/api/stores/{slug}/merchant/owner-invitations`) | Retired (`ADR-021 D-05`) |
 | POST | `/api/platform/users/{userId:guid}/deactivate` | تعطيل حساب مستخدم وإبطال جلساته (`204` / `404`) | `PlatformAdmin` |
 
