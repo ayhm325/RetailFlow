@@ -6,6 +6,7 @@ import type {
   PlatformMerchantInvitationDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints/merchant.api';
+import { useAppPreferences } from '@/lib/app-preferences';
 import { AppPreferencesProvider } from '@/lib/i18n';
 import { MerchantOwnersSection } from './MerchantOwnersSection';
 
@@ -268,5 +269,39 @@ describe('MerchantOwnersSection', () => {
       expect(screen.getByRole('status')).toBeInTheDocument();
     });
     expect(totpInput).toHaveValue('');
+  });
+
+  it('does not refetch owners or invitations when toggling locale', async () => {
+    function LocaleToggle() {
+      const { toggleLang } = useAppPreferences();
+      return (
+        <button type="button" onClick={toggleLang}>
+          ToggleLocale
+        </button>
+      );
+    }
+
+    mockedApi.getOwners.mockResolvedValue([makeOwner('owner-1', 'Alice Owner', 'alice@example.com')]);
+    mockedApi.getOwnerInvitations.mockResolvedValue([]);
+
+    render(
+      <AppPreferencesProvider>
+        <LocaleToggle />
+        <MerchantOwnersSection slug="demo-store" />
+      </AppPreferencesProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Owner')).toBeInTheDocument();
+    });
+
+    expect(mockedApi.getOwners).toHaveBeenCalledTimes(1);
+    expect(mockedApi.getOwnerInvitations).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'ToggleLocale' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ToggleLocale' }));
+
+    expect(mockedApi.getOwners).toHaveBeenCalledTimes(1);
+    expect(mockedApi.getOwnerInvitations).toHaveBeenCalledTimes(1);
   });
 });

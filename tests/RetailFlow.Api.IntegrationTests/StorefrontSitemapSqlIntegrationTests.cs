@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RetailFlow.Api.Catalog;
 using RetailFlow.Domain.Catalog;
 using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Catalog;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Api.IntegrationTests;
@@ -28,7 +29,7 @@ public sealed class StorefrontSitemapSqlIntegrationTests : IClassFixture<Catalog
             await using var db = _fixture.CreateDbContext();
             var result = await StorefrontSeoEndpoints.BuildBoundedSitemapXmlAsync(
                 "https://shop.example.test",
-                db,
+                new StorefrontSeoQueryService(db),
                 CancellationToken.None,
                 maxUrls: 10);
 
@@ -55,7 +56,7 @@ public sealed class StorefrontSitemapSqlIntegrationTests : IClassFixture<Catalog
             await using var db = _fixture.CreateDbContext();
             var result = await StorefrontSeoEndpoints.BuildBoundedSitemapXmlAsync(
                 "https://shop.example.test",
-                db,
+                new StorefrontSeoQueryService(db),
                 CancellationToken.None,
                 maxUrls: 10);
 
@@ -82,7 +83,7 @@ public sealed class StorefrontSitemapSqlIntegrationTests : IClassFixture<Catalog
             await using var db = _fixture.CreateDbContext();
             var result = await StorefrontSeoEndpoints.BuildBoundedSitemapXmlAsync(
                 "https://shop.example.test",
-                db,
+                new StorefrontSeoQueryService(db),
                 CancellationToken.None,
                 maxUrls: 11);
 
@@ -110,7 +111,7 @@ public sealed class StorefrontSitemapSqlIntegrationTests : IClassFixture<Catalog
             await using var db = _fixture.CreateDbContext();
             var result = await StorefrontSeoEndpoints.BuildBoundedSitemapXmlAsync(
                 "https://shop.example.test",
-                db,
+                new StorefrontSeoQueryService(db),
                 CancellationToken.None,
                 maxUrls: 11);
 
@@ -141,7 +142,7 @@ public sealed class StorefrontSitemapSqlIntegrationTests : IClassFixture<Catalog
             await using var db = _fixture.CreateDbContext();
             var result = await StorefrontSeoEndpoints.BuildBoundedSitemapXmlAsync(
                 "https://shop.example.test",
-                db,
+                new StorefrontSeoQueryService(db),
                 CancellationToken.None,
                 maxUrls: 12);
 

@@ -290,7 +290,7 @@ body:has(.rf-app-shell--nexacore) .rf-mobile-bottom-nav a[aria-current="page"] {
   padding-block: .72rem;
 }
 .rf-store-header--nexacore .rf-store-header__brand { direction: ltr; justify-self: start; gap: .65rem; }
-.rf-store-header--nexacore .rf-store-header__brand > span:last-child { text-align: left; }
+.rf-store-header--nexacore .rf-store-header__brand > span:last-child { text-align: start; }
 .rf-store-header--nexacore .rf-store-header__brand-mark { width: 3.1rem; height: 3.1rem; border-radius: .65rem; }
 .rf-store-header--nexacore .rf-store-header__brand-mark img { width: 100%; height: 100%; object-fit: contain; }
 .rf-store-header--nexacore .rf-store-search-wrap { direction: rtl; }

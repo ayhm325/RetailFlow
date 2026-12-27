@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 
 using Microsoft.AspNetCore.DataProtection;
 
@@ -22,10 +24,14 @@ public static partial class AuthEndpoints
         var store = storeContextAccessor.Current
             ?? throw new InvalidOperationException("Store context was not resolved.");
 
+        var tokenRateLimitId = string.IsNullOrWhiteSpace(command.Token)
+            ? null
+            : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command.Token.Trim())))[..32];
+
         await accountRateLimiter.EnforceAsync(
             "accept_invitation",
             store.StoreSlug,
-            null,
+            tokenRateLimitId,
             httpContext.Connection.RemoteIpAddress?.ToString(),
             cancellationToken);
 

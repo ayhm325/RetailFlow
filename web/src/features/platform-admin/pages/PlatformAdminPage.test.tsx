@@ -86,6 +86,48 @@ describe('PlatformAdminPage Forgot Password', () => {
     expect(screen.getByText('Platform Admin Sign In')).toBeTruthy();
   });
 
+  it('shows localized Arabic confirmation instead of English server message in AR mode', async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/platform/auth/me')) {
+        return Promise.resolve(new Response(null, { status: 401 }));
+      }
+      if (url.endsWith('/api/platform/auth/forgot-password')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              message: 'If the account exists, a password reset link has been sent.',
+            }),
+            { status: 202, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <AppPreferencesProvider>
+        <PlatformAdminPage />
+      </AppPreferencesProvider>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'نسيت كلمة المرور؟' }));
+    fireEvent.change(screen.getByLabelText('البريد الإلكتروني'), {
+      target: { value: 'admin@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال رابط إعادة التعيين' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('إذا كان هذا البريد مؤهلاً، فسيتم إرسال تعليمات إعادة تعيين كلمة المرور.')
+      ).toBeTruthy();
+    });
+    expect(
+      screen.queryByText('If the account exists, a password reset link has been sent.')
+    ).toBeNull();
+  });
+
   it('shows loading/disabled state while submitting and renders API errors safely', async () => {
     let resolveForgot: ((res: Response) => void) | null = null;
     const fetchMock = vi.fn<typeof fetch>((input) => {

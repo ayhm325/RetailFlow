@@ -113,9 +113,7 @@ export function MerchantCustomersSection({
       })
       .catch(err => {
         if (ignore || controller.signal.aborted || isAbortError(err)) return;
-        setLoadError(
-          toApiError(err, isAr ? 'تعذر تحميل دليل العملاء.' : 'Failed to load customers directory.')
-        );
+        setLoadError(toApiError(err, ''));
         setSettledKey(queryKey);
       });
 
@@ -123,7 +121,7 @@ export function MerchantCustomersSection({
       ignore = true;
       controller.abort();
     };
-  }, [slug, page, appliedQuery, hasOrdersFilter, isActiveFilter, queryKey, isAr]);
+  }, [slug, page, appliedQuery, hasOrdersFilter, isActiveFilter, queryKey]);
 
   useEffect(() => {
     if (!selectedCustomerId) return;
@@ -149,9 +147,7 @@ export function MerchantCustomersSection({
       })
       .catch(err => {
         if (ignore || controller.signal.aborted || isAbortError(err)) return;
-        setProfileError(
-          toApiError(err, isAr ? 'تعذر تحميل ملف العميل.' : 'Failed to load customer profile.')
-        );
+        setProfileError(toApiError(err, ''));
         setProfileSettledKey(profileKey);
       });
 
@@ -159,7 +155,7 @@ export function MerchantCustomersSection({
       ignore = true;
       controller.abort();
     };
-  }, [slug, selectedCustomerId, profileOrdersPage, profileKey, isAr]);
+  }, [slug, selectedCustomerId, profileOrdersPage, profileKey]);
 
   const handleOpenOrder = async (orderId: string) => {
     setOrderLookupError(null);

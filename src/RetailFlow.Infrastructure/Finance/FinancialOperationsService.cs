@@ -226,6 +226,7 @@ public sealed class FinancialOperationsService : IFinancialOperationsService
 
         var sessions = await query
             .OrderByDescending(s => s.OpenedAtUtc)
+            .ThenByDescending(s => s.Id)
             .Skip((safePage - 1) * safePageSize)
             .Take(safePageSize)
             .ToListAsync(cancellationToken);
