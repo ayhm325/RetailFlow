@@ -44,6 +44,21 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
         _logger = logger;
     }
 
+    public override Task CheckSlidingExpiration(CookieSlidingExpirationContext context)
+    {
+        var currentScope = _scopeAccessor.Current;
+        if (currentScope is null ||
+            context.Principal is null ||
+            !IsScopeCompatibleWithPrincipal(currentScope, context.Principal))
+        {
+            // Never schedule sliding renewal on unscoped or cross-tenant requests;
+            // prevents FinishResponseAsync -> SqlSessionTicketStore.RenewAsync from throwing inside Response.OnStarting.
+            context.ShouldRenew = false;
+        }
+
+        return Task.CompletedTask;
+    }
+
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
         var userIdClaim = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -83,23 +98,19 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
             }
 
             // General public route (/health/*, static assets, SPA fallback): skip unscoped UserStore lookup
-            // without destroying the user's SessionTicket.
+            // without destroying the user's SessionTicket or scheduling cross-scope sliding renewal.
+            context.ShouldRenew = false;
             return;
         }
 
         var storeIdClaim = context.Principal!.FindFirstValue("store_id");
         var hasStoreClaim = Guid.TryParse(storeIdClaim, out var claimStoreId);
 
-        // If a valid Store A cookie is sent to a Store B route, do not destroy Store A's SessionTicket;
-        // let Authorization / TenantClaimMatchEndpointFilter return 403 Forbidden.
-        if (currentScope.ScopeType == IdentityScopeType.Store &&
-            (!hasStoreClaim || claimStoreId != currentScope.StoreId))
+        // If a valid Store A cookie is sent to a Store B route, do not destroy Store A's SessionTicket
+        // and never renew it under Store B's scope; let Authorization / TenantClaimMatchEndpointFilter return 403 Forbidden.
+        if (!IsScopeCompatibleWithPrincipal(currentScope, context.Principal!))
         {
-            return;
-        }
-
-        if (currentScope.ScopeType == IdentityScopeType.Platform && hasStoreClaim)
-        {
+            context.ShouldRenew = false;
             return;
         }
 
@@ -174,6 +185,24 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
         }
+    }
+
+    private static bool IsScopeCompatibleWithPrincipal(IdentityLookupScope currentScope, ClaimsPrincipal principal)
+    {
+        var storeIdClaim = principal.FindFirstValue("store_id");
+        var hasStoreClaim = Guid.TryParse(storeIdClaim, out var claimStoreId);
+
+        if (currentScope.ScopeType == IdentityScopeType.Store)
+        {
+            return hasStoreClaim && claimStoreId == currentScope.StoreId;
+        }
+
+        if (currentScope.ScopeType == IdentityScopeType.Platform)
+        {
+            return !hasStoreClaim;
+        }
+
+        return false;
     }
 
     public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
