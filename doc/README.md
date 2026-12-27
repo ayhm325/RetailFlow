@@ -23,6 +23,7 @@
 | Check API routes and contracts | [API Reference](./04-api/API-Reference.md), [API Errors and Validation](./04-api/API-Errors-and-Validation.md) |
 | Check security posture and open gates | [Security Index](./06-security/README.md), [Security Sign-Off](./06-security/Security-Sign-Off.md) |
 | Check CI, tests and operations | [CI Pipeline](./07-quality/CI-Pipeline.md), [Testing Strategy](./07-quality/Testing-Strategy.md), [Deployment Runbook](./08-operations/Deployment-Runbook.md) |
+| Operational engineering methodology & Rules/Skills inventory | [Engineering Methodology v2.0](../RetailFlow_Engineering_Methodology.md) (2026-12-23) and [v2.1 Delta](./00-governance/Engineering-Methodology-v2.1-Delta.md) (operational reference only; does **not** override `AGENTS.md` or `.agents/rules/*`) |
 | Find any documentation file | [Documentation Inventory and Synchronization](./00-governance/Documentation-Inventory-and-Synchronization.md) |
 
 ## Current repository facts

@@ -6,6 +6,8 @@ This file is the repository-wide, always-on operating contract for RetailFlow. I
 
 Keep this file concise. Detailed procedures live in `.agents/skills/`, and project documentation lives in `doc/`.
 
+For the unified operational reference, see [`RetailFlow_Engineering_Methodology.md`](./RetailFlow_Engineering_Methodology.md) (v2.0, 2026-12-23) and the living delta [`doc/00-governance/Engineering-Methodology-v2.1-Delta.md`](./doc/00-governance/Engineering-Methodology-v2.1-Delta.md). These operational references do **not** override `AGENTS.md`, `.agents/rules/*`, or accepted ADRs.
+
 These guidelines bias toward caution over speed. Use judgment for trivial tasks, but never bypass project security, tenant-isolation, data-integrity, or approval boundaries.
 
 ## 1. Mission and non-negotiable boundaries
