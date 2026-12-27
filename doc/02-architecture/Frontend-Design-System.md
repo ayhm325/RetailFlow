@@ -5,7 +5,7 @@
 ## 1. Scoped Surfaces (`web/src/styles/`)
 
 - **Base / Crafted Commerce (`:root`):** Warm neutrals and oxblood primary for public/customer surfaces (`web/src/styles/base/tokens.css`).
-- **Merchant Workbench (`.rf-app-shell--merchant`, `.rf-merchant-shell`):** **Shopify Admin Modern Light** (`#F1F1F1` canvas, `#EBEBEB` collapsible single sidebar with `#FFFFFF` active pill, `#FFFFFF` hairline cards, `#1A1A1A` obsidian primary CTAs, pastel semantic status pills, `#008060` emerald chart accents) in `web/src/styles/features/merchant-workspace.css` — **no top header bar** when authenticated as `MerchantOwner`.
+- **Merchant Workbench (`.rf-app-shell--merchant`, `.rf-merchant-shell`):** **RetailFlow Warm Editorial** (soft Cream / Soft Butter Yellow / Pale Peach ambient gradient `--merchant-canvas-gradient` over `#FBF3E4`, `#1F1D1A` deep warm charcoal collapsible single sidebar with `#322E29` active pill and `#E8C98A` accent, `#FFFFFF` / `#FFFDF9` clean hairline cards, `#22201D` deep charcoal primary CTAs, warm-harmonized semantic status pills, `#B86B35` terracotta / `#22201D` charcoal chart accents) in `web/src/styles/features/merchant-workspace.css` — **no top header bar** when authenticated as `MerchantOwner`.
 - **Platform Admin Console (`:root[data-console="platform"]`):** Cool slate/indigo console (`web/src/styles/features/platform-admin-console.css`).
 - **NexaCore Storefront (`.rf-app-shell--nexacore`):** White canvas with retail red accent (`web/src/styles/themes/nexacore/`).
 

@@ -183,7 +183,7 @@ export function MerchantOverviewSection({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#c7d2fe] bg-[var(--merchant-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary-active)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--merchant-primary-border)] bg-[var(--merchant-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary-active)]">
                 <TrendingUp className="size-3" aria-hidden="true" />
                 {isAr ? 'مركز قيادة التاجر' : 'Merchant Command Center'}
               </span>
@@ -325,9 +325,9 @@ export function MerchantOverviewSection({
                 <CardContent className="divide-y divide-border p-0">
                   {/* Visual Collection Ratio Bar */}
                   <div className="px-5 py-3.5">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ebebeb]" aria-hidden="true">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--merchant-surface-active)]" aria-hidden="true">
                       <div
-                        className="h-full rounded-full bg-[#008060] transition-[width] duration-500"
+                        className="h-full rounded-full bg-[var(--merchant-accent-amber)] transition-[width] duration-500"
                         style={{ width: `${collectedPct}%` }}
                       />
                     </div>
@@ -608,9 +608,9 @@ export function MerchantOverviewSection({
                             <bdi dir="ltr">{formatMoneyAmount(item.revenue, locale, currencyCode)} {currencyCode}</bdi>
                           </span>
                         </div>
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#ebebeb]" aria-hidden="true">
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--merchant-surface-active)]" aria-hidden="true">
                           <div
-                            className="h-full rounded-full bg-[#008060]"
+                            className="h-full rounded-full bg-[var(--merchant-primary)]"
                             style={{ width: `${sharePct}%` }}
                           />
                         </div>

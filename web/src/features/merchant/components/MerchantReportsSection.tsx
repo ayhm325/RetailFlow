@@ -182,10 +182,10 @@ export function MerchantReportsSection({ slug, onNavigate }: MerchantReportsSect
             size="sm"
             surface="solid"
             indicator="none"
-            highlightColor="#1a1a1a"
-            highlightTextColor="#ffffff"
-            barColor="#ebebeb"
-            textColor="#4a4a4a"
+            highlightColor="var(--merchant-primary)"
+            highlightTextColor="var(--merchant-primary-foreground)"
+            barColor="var(--merchant-surface-secondary)"
+            textColor="var(--merchant-text-secondary)"
             collapse="never"
             intro={false}
             ariaLabel={isAr ? 'أقسام التقارير' : 'Report sections'}

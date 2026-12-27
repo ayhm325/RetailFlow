@@ -64,7 +64,7 @@ export function MerchantOrderPipelineCard({
       key: 'c-cancelled',
       label: isAr ? 'ملغي' : 'Cancelled',
       count: pipeline.commercial.cancelled,
-      barColor: '#56695c',
+      barColor: 'var(--merchant-neutral)',
       href: `${basePath}/orders?orderStatus=${OrderStatus.Cancelled}`,
     },
   ];
@@ -74,7 +74,7 @@ export function MerchantOrderPipelineCard({
       key: 'f-unfulfilled',
       label: isAr ? 'غير مجهز' : 'Unfulfilled',
       count: pipeline.fulfillment.unfulfilled,
-      barColor: '#7f9184',
+      barColor: 'var(--merchant-accent-amber)',
       href: `${basePath}/orders?fulfillmentStatus=${FulfillmentStatus.Unfulfilled}`,
     },
     {

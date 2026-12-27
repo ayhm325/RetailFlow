@@ -492,7 +492,7 @@ export function MerchantDashboardPage({
         footerCard={
           <div className="rf-sidebar-promo space-y-2.5 text-start">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[var(--merchant-primary)]">
+              <div className="flex items-center gap-1.5 text-[var(--sidebar-active-accent)]">
                 <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
                 <span className="text-[11px] font-semibold">
                   {isAr ? 'واجهة المتجر' : 'Storefront'}
@@ -501,7 +501,7 @@ export function MerchantDashboardPage({
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                className="h-6 px-2 text-[11px] !text-[var(--sidebar-muted)] hover:!bg-[var(--sidebar-hover)] hover:!text-[var(--sidebar-active-fg)]"
                 onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
               >
                 <span>{isAr ? 'معاينة' : 'Open'}</span>
@@ -517,10 +517,10 @@ export function MerchantDashboardPage({
                 aria-label={isAr ? 'AR — Switch language to English' : 'EN — Switch language to Arabic'}
                 aria-pressed={isAr}
               >
-                <Globe className="size-3.5 text-[var(--merchant-primary)]" aria-hidden="true" />
+                <Globe className="size-3.5 text-[var(--sidebar-active-accent)]" aria-hidden="true" />
                 <span>{isAr ? 'AR' : 'EN'}</span>
                 {store?.currencyCode && (
-                  <span className="text-muted-foreground">· {store.currencyCode}</span>
+                  <span className="text-[var(--sidebar-muted)]">· {store.currencyCode}</span>
                 )}
               </button>
               {onLogout && (
@@ -537,7 +537,7 @@ export function MerchantDashboardPage({
               )}
             </div>
             {user?.email && (
-              <p className="truncate text-[11px] text-[var(--merchant-text-muted)]" title={user.email}>
+              <p className="truncate text-[11px] text-[var(--sidebar-muted)]" title={user.email}>
                 <bdi dir="ltr">{user.email}</bdi>
               </p>
             )}
@@ -545,8 +545,8 @@ export function MerchantDashboardPage({
         }
       />
 
-      <main className="rf-merchant-main relative z-10 min-w-0 flex-1 bg-[var(--merchant-background)]">
-        <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-border bg-[var(--merchant-surface)]/80 px-4 py-2.5 sm:gap-3 sm:px-6 lg:px-8">
+      <main className="rf-merchant-main relative z-10 min-w-0 flex-1">
+        <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-[var(--merchant-border)] bg-[var(--merchant-surface)]/78 px-4 py-2.5 backdrop-blur-md sm:gap-3 sm:px-6 lg:px-8">
         <nav
           aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
           className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs text-muted-foreground sm:gap-1.5"

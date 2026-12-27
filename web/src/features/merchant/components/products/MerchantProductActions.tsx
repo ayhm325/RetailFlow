@@ -62,7 +62,7 @@ export function MerchantProductActions({
           size="sm"
           variant="outline"
           specularProps={{ webgl: false }}
-          className="h-7 min-h-7 border-[#fecaca] px-2 text-[11px] text-[var(--merchant-danger)] hover:bg-[var(--merchant-danger-soft)] hover:text-[var(--merchant-danger)]"
+          className="h-7 min-h-7 border-[var(--merchant-danger-border)] px-2 text-[11px] text-[var(--merchant-danger)] hover:bg-[var(--merchant-danger-soft)] hover:text-[var(--merchant-danger)]"
           disabled={isBusy}
           onClick={() => onArchive(product)}
         >

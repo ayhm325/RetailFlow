@@ -1,5 +1,5 @@
 /*
- * Merchant Overview — Shopify Admin Light Bento & Chart Styles.
+ * Merchant Overview — RetailFlow Warm Editorial Bento & Chart Styles.
  */
 
 .rf-merchant-bento {
@@ -9,7 +9,7 @@
 .rf-bento-eyebrow {
   font-size: 13px;
   font-weight: 500;
-  color: #4a4a4a;
+  color: var(--merchant-text-muted);
 }
 
 .rf-bento-meter {
@@ -17,26 +17,26 @@
   height: 0.45rem;
   overflow: hidden;
   border-radius: 999px;
-  background: #ebebeb;
-  border: 1px solid #e3e3e3;
+  background: var(--merchant-surface-active);
+  border: 1px solid var(--merchant-border);
 }
 
 .rf-bento-meter__seg {
   height: 100%;
-  background: #008060;
+  background: var(--merchant-primary);
   transition: width 0.5s var(--bento-ease);
 }
 
 .rf-bento-stat {
-  --orb: #1a1a1a;
+  --orb: var(--merchant-primary);
   padding: 0.5rem 0.7rem;
   border-radius: 0.5rem;
-  background: #f7f7f7;
-  border: 1px solid #e3e3e3;
+  background: var(--merchant-surface-secondary);
+  border: 1px solid var(--merchant-border);
 }
 
 .rf-bento-stat[data-tone='primary'] {
-  --orb: #014b40;
+  --orb: var(--merchant-success);
 }
 
 .rf-bento-stat__dot {
@@ -57,15 +57,15 @@
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
   font-weight: 500;
-  color: #5e4200;
-  background: #ffd6a4;
-  border: 1px solid #f0c283;
+  color: var(--merchant-warning);
+  background: var(--merchant-warning-soft);
+  border: 1px solid var(--merchant-warning-border);
 }
 
 .rf-bento-chip[data-tone='danger'] {
-  color: #8e1f0b;
-  background: #fedad9;
-  border-color: #f0b8b5;
+  color: var(--merchant-danger);
+  background: var(--merchant-danger-soft);
+  border-color: var(--merchant-danger-border);
 }
 
 .rf-bento-segment {
@@ -75,8 +75,8 @@
   gap: 0.15rem;
   padding: 0.2rem;
   border-radius: 9px;
-  background: #ebebeb;
-  border: 1px solid #e3e3e3;
+  background: var(--merchant-surface-secondary);
+  border: 1px solid var(--merchant-border);
 }
 
 .rf-bento-segment__btn {
@@ -84,23 +84,23 @@
   border-radius: 7px;
   font-size: 11px;
   font-weight: 500;
-  color: #4a4a4a;
+  color: var(--merchant-text-secondary);
   transition: color 0.14s ease, background-color 0.14s ease;
 }
 
 .rf-bento-segment__btn:hover {
-  color: #1a1a1a;
+  color: var(--merchant-text-primary);
 }
 
 .rf-bento-segment__btn[aria-pressed='true'] {
-  color: #1a1a1a;
+  color: var(--merchant-text-primary);
   font-weight: 600;
-  background: #ffffff;
-  border: 1px solid #d4d4d4;
-  box-shadow: 0 1px 0 rgba(26, 26, 26, 0.05);
+  background: var(--merchant-surface);
+  border: 1px solid var(--merchant-border-strong);
+  box-shadow: 0 1px 2px rgba(42, 33, 22, 0.06);
 }
 
 .rf-bento-period {
-  background: #ffffff;
-  border: 1px solid #e3e3e3;
+  background: var(--merchant-surface);
+  border: 1px solid var(--merchant-border);
 }

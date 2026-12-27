@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import type { DailySalesPointDto } from '@/api/contracts';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
+import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
 import type { SalesChartMetric } from './MerchantSalesAreaChart';
 
 export interface MerchantAnimatedBarChartProps {
@@ -103,7 +104,7 @@ export function MerchantAnimatedBarChart({
 
   if (chartData.length === 0) {
     return (
-      <div className="flex h-[240px] items-center justify-center rounded-xl border border-border bg-[#f7f7f7] p-4 text-xs text-muted-foreground">
+      <div className="flex h-[240px] items-center justify-center rounded-xl border border-border bg-[var(--merchant-surface-secondary)] p-4 text-xs text-muted-foreground">
         {isAr ? 'لا توجد نقاط زمنية في هذه الفترة' : 'No time-series points in this range'}
       </div>
     );
@@ -125,14 +126,14 @@ export function MerchantAnimatedBarChart({
           <span className="text-xl font-bold tracking-tight text-foreground tabular-nums">
             <bdi dir="ltr">{formatVal(totalValue)}</bdi>
           </span>
-          <span className="rounded-full bg-[#cdfed1] px-2 py-0.5 text-[11px] font-semibold text-[#014b40]">
+          <span className="rounded-full border border-[var(--merchant-success-border)] bg-[var(--merchant-success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--merchant-success)]">
             {isAr ? 'إجمالي الفترة' : 'Period total'}
           </span>
         </div>
 
         {peakPoint && peakPoint.value > 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-[#f7f7f7] px-2.5 py-0.5 text-[11px] text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-[#008060]" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-[var(--merchant-surface-secondary)] px-2.5 py-0.5 text-[11px] text-muted-foreground">
+            <span className="size-1.5 rounded-full bg-[var(--merchant-accent-amber)]" aria-hidden="true" />
             <span>{isAr ? `الذروة (${peakPoint.label}):` : `Peak (${peakPoint.label}):`}</span>
             <bdi dir="ltr" className="font-semibold text-foreground tabular-nums">
               {formatVal(peakPoint.value)}
@@ -141,20 +142,20 @@ export function MerchantAnimatedBarChart({
         )}
       </div>
 
-      {/* Responsive Recharts AreaChart — Shopify Light */}
+      {/* Responsive Recharts AreaChart — Warm Editorial */}
       <div className="h-[230px] w-full min-w-0" dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
             <defs>
-              <linearGradient id="rfEmeraldArea" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#008060" stopOpacity={0.22} />
-                <stop offset="95%" stopColor="#008060" stopOpacity={0.01} />
+              <linearGradient id="rfWarmArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor={MERCHANT_THEME_COLORS.chartWarm} stopOpacity={0.28} />
+                <stop offset="95%" stopColor={MERCHANT_THEME_COLORS.chartWarm} stopOpacity={0.02} />
               </linearGradient>
             </defs>
-            <CartesianGrid stroke="#e8e8e8" strokeDasharray="3 3" vertical={false} />
+            <CartesianGrid stroke={MERCHANT_THEME_COLORS.chartGrid} strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="label"
-              stroke="#616161"
+              stroke={MERCHANT_THEME_COLORS.textMuted}
               fontSize={11}
               tickLine={false}
               axisLine={false}
@@ -162,14 +163,14 @@ export function MerchantAnimatedBarChart({
               minTickGap={24}
             />
             <YAxis
-              stroke="#616161"
+              stroke={MERCHANT_THEME_COLORS.textMuted}
               fontSize={11}
               tickLine={false}
               axisLine={false}
               tickFormatter={v => compact.format(Number(v))}
             />
             <Tooltip
-              cursor={{ stroke: '#008060', strokeWidth: 1, strokeDasharray: '4 4' }}
+              cursor={{ stroke: MERCHANT_THEME_COLORS.chartWarm, strokeWidth: 1, strokeDasharray: '4 4' }}
               content={({ active, payload }) => {
                 if (!active || !payload?.length) return null;
                 const datum = payload[0]?.payload as ChartDatum | undefined;
@@ -177,25 +178,25 @@ export function MerchantAnimatedBarChart({
                 return (
                   <div
                     dir={isAr ? 'rtl' : 'ltr'}
-                    className="rounded-lg border border-[#c9cccf] bg-[#ffffff] px-3 py-2 text-xs shadow-md"
+                    className="rounded-lg border border-[var(--merchant-border-strong)] bg-[var(--merchant-surface-elevated)] px-3 py-2 text-xs shadow-md"
                   >
-                    <p className="mb-1 font-semibold text-[#1a1a1a]">{datum.fullDate}</p>
-                    <p className="flex items-center justify-between gap-4 text-[#4a4a4a]">
+                    <p className="mb-1 font-semibold text-[var(--merchant-text-primary)]">{datum.fullDate}</p>
+                    <p className="flex items-center justify-between gap-4 text-[var(--merchant-text-secondary)]">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="size-2 rounded-full bg-[#008060]" aria-hidden="true" />
+                        <span className="size-2 rounded-full bg-[var(--merchant-accent-amber)]" aria-hidden="true" />
                         <span>{isAr ? 'الفترة الحالية' : 'Current'}</span>
                       </span>
-                      <bdi dir="ltr" className="font-semibold text-[#1a1a1a] tabular-nums">
+                      <bdi dir="ltr" className="font-semibold text-[var(--merchant-text-primary)] tabular-nums">
                         {formatVal(datum.value)}
                       </bdi>
                     </p>
                     {datum.prevValue !== null && (
-                      <p className="mt-0.5 flex items-center justify-between gap-4 text-[#4a4a4a]">
+                      <p className="mt-0.5 flex items-center justify-between gap-4 text-[var(--merchant-text-secondary)]">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2 rounded-full bg-[#8c9196]" aria-hidden="true" />
+                          <span className="size-2 rounded-full bg-[var(--merchant-chart-compare)]" aria-hidden="true" />
                           <span>{isAr ? 'الفترة السابقة' : 'Previous'}</span>
                         </span>
-                        <bdi dir="ltr" className="font-medium text-[#616161] tabular-nums">
+                        <bdi dir="ltr" className="font-medium text-[var(--merchant-text-muted)] tabular-nums">
                           {formatVal(datum.prevValue)}
                         </bdi>
                       </p>
@@ -208,23 +209,23 @@ export function MerchantAnimatedBarChart({
               <Area
                 type="monotone"
                 dataKey="prevValue"
-                stroke="#8c9196"
+                stroke={MERCHANT_THEME_COLORS.chartCompare}
                 strokeWidth={1.5}
                 strokeDasharray="4 4"
                 fill="none"
                 dot={false}
-                activeDot={{ r: 3, fill: '#8c9196', stroke: '#ffffff', strokeWidth: 1.5 }}
+                activeDot={{ r: 3, fill: MERCHANT_THEME_COLORS.chartCompare, stroke: MERCHANT_THEME_COLORS.surface, strokeWidth: 1.5 }}
                 isAnimationActive={false}
               />
             )}
             <Area
               type="monotone"
               dataKey="value"
-              stroke="#008060"
+              stroke={MERCHANT_THEME_COLORS.chartWarm}
               strokeWidth={2}
-              fill="url(#rfEmeraldArea)"
+              fill="url(#rfWarmArea)"
               dot={false}
-              activeDot={{ r: 4, fill: '#008060', stroke: '#ffffff', strokeWidth: 2 }}
+              activeDot={{ r: 4, fill: MERCHANT_THEME_COLORS.chartWarm, stroke: MERCHANT_THEME_COLORS.surface, strokeWidth: 2 }}
               isAnimationActive={false}
             />
           </AreaChart>
@@ -234,12 +235,12 @@ export function MerchantAnimatedBarChart({
       {/* Compact legend */}
       <div className="flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-[#008060]" aria-hidden="true" />
+          <span className="size-2 rounded-full bg-[var(--merchant-accent-amber)]" aria-hidden="true" />
           <span>{isAr ? 'الفترة الحالية' : 'Current period'}</span>
         </span>
         {hasPrevious && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-3 border-t border-dashed border-[#8c9196]" aria-hidden="true" />
+            <span className="h-0.5 w-3 border-t border-dashed border-[var(--merchant-chart-compare)]" aria-hidden="true" />
             <span>{isAr ? 'الفترة السابقة' : 'Previous period'}</span>
           </span>
         )}

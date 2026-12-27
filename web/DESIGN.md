@@ -14,7 +14,7 @@ Do not mix tokens across scopes. Each surface overrides `:root` intentionally:
 | --- | --- | --- | --- |
 | **Base / Crafted Commerce** | `:root` | `src/styles/base/tokens.css` | Warm neutrals, oxblood primary |
 | **Editorial Density** | `[data-density="editorial"]` | `src/styles/base/tokens.css` | Crisp surface, tighter radii for dense tables |
-| **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | Shopify Admin Modern (`#F1F1F1` canvas, `#EBEBEB` sidebar, `#FFFFFF` cards, `#1A1A1A` obsidian CTAs) |
+| **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | **RetailFlow Warm Editorial** (soft Cream / Butter Yellow / Pale Peach gradient canvas, `#FFFFFF` / `#FFFDF9` surfaces, `#1F1D1A` deep warm charcoal sidebar, `#22201D` obsidian CTAs) |
 | **Platform Admin Console** | `:root[data-console="platform"]` | `src/styles/features/platform-admin-console.css` | Cool slate/indigo console |
 | **NexaCore Storefront** | `.rf-app-shell--nexacore` | `src/styles/themes/nexacore/refresh.css`, `white-shell-polish.css` | White canvas, retail red accent |
 
@@ -46,20 +46,22 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
 
 ### Scoped Overrides
 
-| Token | Merchant (Shopify Light) | Platform Admin | NexaCore Storefront |
+| Token | Merchant (Warm Editorial) | Platform Admin | NexaCore Storefront |
 | --- | --- | --- | --- |
-| `--background` | `#f1f1f1` | `#f4f5fa` | `#ffffff` (pinned in `white-shell-polish.css`) |
-| `--card` | `#ffffff` | `#ffffff` | `#ffffff` |
-| `--well` | `#f7f7f7` | `#eef0f7` | `#f1f3f6` |
-| `--border` | `#e3e3e3` | `#e3e6f0` | `#e2e6ec` |
-| `--primary` | `#1a1a1a` | `#3b3fc4` | `#cf2638` |
-| `--accent` | `#e3e3e3` (gold `#8a5a00`) | `#0b7a70` | `#e44a58` |
-| `--destructive` | `#c70a24` | `#c42b3c` | `#c92536` |
-| `--ok-bg` / `--ok-ink` | `#cdfed1` / `#014b40` | `#e6f6ef` / `#146142` | `#eaf6ef` / `#267349` |
-| `--warn-bg` / `--warn-ink` | `#ffd6a4` / `#5e4200` | `#fdf3e1` / `#8a5300` | `#fff5e5` / `#91601b` |
-| `--err-bg` / `--err-ink` | `#fedad9` / `#8e1f0b` | — | — |
-| `--info-bg` / `--info-ink` | `#d5ebff` / `#003a5a` | — | — |
-| `--merchant-text-muted` | `#616161` | — | — |
+| `--background` | `#fbf3e4` + `--merchant-canvas-gradient` (Cream / Soft Butter Yellow / Pale Peach) | `#f4f5fa` | `#ffffff` (pinned in `white-shell-polish.css`) |
+| `--card` / `--popover` | `#ffffff` / `#fffdf9` | `#ffffff` | `#ffffff` |
+| `--well` (`--merchant-surface-secondary`) | `#f6f2ea` | `#eef0f7` | `#f1f3f6` |
+| `--border` / `--input` | `#e7e0d4` / `#d3c9b8` | `#e3e6f0` | `#e2e6ec` |
+| `--primary` / `--primary-foreground` | `#22201d` / `#fffdf9` (hover `#34302b`, active `#171513`) | `#3b3fc4` | `#cf2638` |
+| `--sidebar-bg` / `--sidebar-fg` | `#1f1d1a` / `#f7f3ec` (muted `#b8b0a4`, active `#322e29`, accent `#e8c98a`) | — | — |
+| `--accent` | `#efe9de` (gold `#7f530e`, amber `#b86b35`) | `#0b7a70` | `#e44a58` |
+| `--destructive` | `#a32622` | `#c42b3c` | `#c92536` |
+| `--ok-bg` / `--ok-ink` | `#e3f4ea` / `#165238` (border `#b8dfc8`) | `#e6f6ef` / `#146142` | `#eaf6ef` / `#267349` |
+| `--warn-bg` / `--warn-ink` | `#fceecc` / `#7a4508` (border `#ecd296`) | `#fdf3e1` / `#8a5300` | `#fff5e5` / `#91601b` |
+| `--err-bg` / `--err-ink` | `#fde8e5` / `#921f1c` (border `#f2c4bd`) | — | — |
+| `--info-bg` / `--info-ink` | `#e3f0f8` / `#1c4e6b` (border `#bdd6e8`) | — | — |
+| `--merchant-text-primary` / `-secondary` / `-muted` | `#1f1d1a` / `#474139` / `#635a4f` | — | — |
+| `--chart-1`..`--chart-6` | `#22201d`, `#b86b35`, `#2c7a56`, `#b83a2d`, `#7c7062`, `#5e6e85` | — | — |
 
 ---
 
