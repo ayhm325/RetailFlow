@@ -3,7 +3,7 @@
 **Document set:** Project documentation index  
 **Current source baseline:** `main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40` (PR #141 merged `feature/store-ownership-governance` @ `ac90b095`; prior PR #133 merged at `6beb4e14a275d51669a0775b0187d13386fe36ce`)
 **Date:** 2026-12-27
-**Status:** Current index; ADR-019 partial amendment accepted; all surviving original ADR-018 decision clauses owner-approved within their recorded scopes; full ADR-018 package remains Proposed pending formal package acceptance; M0-OP4=`PENDING_FORMAL_PACKAGE_ACCEPTANCE`. M0=HOLD; M1=BLOCKED.
+**Status:** Current index; `ADR-018` (amended in D6–D12 by accepted `ADR-019`) **Accepted** by Project Owner on `2026-12-27`; `M0-OP4=CLOSED`. `M0=HOLD`; `M1=BLOCKED`; `PRODUCTION_READINESS=BLOCKED`.
 **Documents under `doc/`:** **262** Markdown files verified via `git ls-files "doc/**/*.md" "doc/*.md"` on `fix/d4-catalog-defaults-concurrency` @ `3baa7ca76a2ed8d3cf8459f70fc47c09070f3012` (branched from `main` @ `6272b68d7b321dcda9dbcae4ee2f19371a333293`).
 
 > **Important:** This branch updates documentation only. It does not alter Product Host source code, EF Core entities/configurations, migrations, SQL schema, production data, or deployment. The proposed Multi-Vertical Catalog model is not implemented in the current database. Test/CI/security/production evidence keeps its original commit and run scope.
