@@ -596,7 +596,6 @@ export function Login({
 
               <Button
                 type="submit"
-                effect="specular"
                 className="w-full"
                 disabled={submitting}
               >
@@ -692,7 +691,6 @@ export function Login({
             </div>
             <Button
               type="submit"
-              effect="specular"
               className="w-full"
               disabled={submitting}
             >

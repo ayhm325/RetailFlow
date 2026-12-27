@@ -31,6 +31,7 @@ import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { StoreProductCard } from '@/features/storefront/components/StoreProductCard';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -403,7 +404,7 @@ export function ProductDetailsPage({
               )}
             </div>
 
-            <div className="rf-product-detail-panel">
+            <div className="rf-product-detail-panel lg:sticky lg:top-24">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <a
@@ -438,12 +439,12 @@ export function ProductDetailsPage({
               </div>
 
               <div className="rf-product-detail-price-wrap">
-                <div className="rf-product-detail-price">
+                <div className="rf-product-detail-price tabular-nums">
                   <strong>{formatMoneyAmount(effectivePrice, locale, detail.currencyCode)}</strong>
                   <bdi dir="ltr">{detail.currencyCode}</bdi>
                 </div>
                 {typeof effectiveRegularPrice === 'number' && effectiveRegularPrice > effectivePrice && (
-                  <div className="rf-product-detail-price-meta">
+                  <div className="rf-product-detail-price-meta tabular-nums">
                     <del>{formatMoneyAmount(effectiveRegularPrice, locale, detail.currencyCode)}</del>
                     {typeof effectiveDiscountPercent === 'number' && effectiveDiscountPercent > 0 && <Badge variant="destructive">-{Math.round(effectiveDiscountPercent)}%</Badge>}
                     <span>{isAr ? 'وفّر' : 'You save'} {formatMoneyAmount(effectiveRegularPrice - effectivePrice, locale, detail.currencyCode)}</span>
@@ -478,11 +479,13 @@ export function ProductDetailsPage({
                     </div>
                   ))}
                   {detail.options.every(opt => Boolean(selectedOptions[opt.name])) && !selectedVariant && (
-                    <p role="alert" className="text-xs font-medium text-destructive">
-                      {isAr
-                        ? 'هذه التركيبة غير متوفرة حالياً.'
-                        : 'This combination is currently unavailable.'}
-                    </p>
+                    <Alert variant="destructive" className="py-2 text-xs">
+                      <AlertDescription className="text-xs font-medium text-destructive">
+                        {isAr
+                          ? 'هذه التركيبة غير متوفرة حالياً.'
+                          : 'This combination is currently unavailable.'}
+                      </AlertDescription>
+                    </Alert>
                   )}
                 </div>
               )}
