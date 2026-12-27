@@ -52,29 +52,29 @@ export function MerchantProductKpiGrid({
   return (
     <div
       aria-label={isAr ? 'مؤشرات المنتجات' : 'Products summary metrics'}
-      className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-3"
     >
       {stats.map(stat => {
         const Icon = stat.icon;
         return (
           <div
             key={stat.key}
-            className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card px-4 py-3 text-start shadow-[var(--shadow-ambient)]"
+            className="rf-card-default flex min-h-[5.5rem] items-center justify-between gap-4 px-5 py-4 text-start"
           >
             <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-muted-foreground">
+              <p className="truncate text-[13px] font-medium text-muted-foreground">
                 {stat.label}
               </p>
               {loadingProducts && !productsPage ? (
-                <Skeleton className="mt-1 h-6 w-14" />
+                <Skeleton className="mt-1.5 h-7 w-16" />
               ) : (
-                <p className={`mt-0.5 text-xl font-semibold tracking-tight tabular-nums ${stat.valueClass}`}>
+                <p className={`mt-1 text-2xl font-bold tracking-tight tabular-nums ${stat.valueClass}`}>
                   {formatNumber(stat.value, locale)}
                 </p>
               )}
             </div>
-            <span className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg ${stat.iconClass}`}>
-              <Icon className="size-4" aria-hidden="true" />
+            <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${stat.iconClass}`}>
+              <Icon className="size-4.5" aria-hidden="true" />
             </span>
           </div>
         );

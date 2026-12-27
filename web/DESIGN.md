@@ -138,6 +138,22 @@ Centralized in `src/styles/features/merchant-workspace.css` and applied exclusiv
   - `@media (prefers-reduced-motion: reduce)` disables all button transitions and transforms.
 - **Accessibility:** Preserves `focus-visible` outline (`2px solid var(--ring)` with `2px` offset), `disabled` opacity (`0.56`) + `not-allowed` cursor, loading spinner states, and RTL/LTR mirroring (`letter-spacing: 0` in `[dir="rtl"]`).
 
+### Merchant Dashboard Card Design System (Balanced Premium, Strictly Scoped)
+
+Centralized in `src/styles/features/merchant-workspace.css` and applied exclusively to the Merchant Dashboard:
+
+- **Selective Contrast Surface Tokens:**
+  - **Default (`.rf-card-default`, `[data-slot="card"]`):** warm white `#fffdf8`, border `#e5dcd0`, radius `16px` (`--merchant-card-radius`), light warm elevation `--merchant-card-shadow`.
+  - **Featured (`.rf-card-featured`, `surface="featured"`):** deep warm charcoal `#29251f` with subtle radial amber glow, border `rgba(255, 250, 240, 0.13)`, ivory text `#faf6ee`, muted `#c8beae`, accent `#e8c98a`, radius `16px`. Used sparingly for the highest-priority KPI hero (e.g., Confirmed Product Sales on Overview).
+  - **Soft (`.rf-card-soft`, `surface="soft"`):** warm beige `#f0e7d5`, border `#dfd3bd`, charcoal ink `#1f1d1a`, radius `16px`. Used for calm status banners, Action Center clear state, and Inventory summary panel.
+  - **KPI Card Spacing:** Prefer distinct, spacious individual cards (`gap-4`, `p-5`/`px-5 py-4`, `min-h-[5.5rem]`–`min-h-[8.5rem]`, `16px` radius) rather than merged hairline-divided strips across Overview, Orders, Products, and Brands.
+- **Reusable Component Support:** `MerchantKpiCard` supports `surface?: 'default' | 'featured' | 'soft'`.
+- **Adaptive Density & Pattern Rules:**
+  - Use Selective Contrast across Overview Row 1 (`1` Featured Charcoal `#29251f` hero + `3` Warm White `#fffdf8` KPI cards in a balanced `grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4`) and Row 2 (`8`-col chart + `4`-col action/soft-beige inventory stack).
+  - Keep tables flush inside cards (strip inner table borders/shadows).
+  - Use lists, sections, and dividers instead of nested bordered cards.
+- **Accessibility & States:** Explicit `loading` skeletons (with `bg-white/15` on featured charcoal), `empty`, `error` with Retry, `hover`, and `focus-visible` states; Readex Pro typography with `tabular-nums`.
+
 ---
 
 ## 5. RTL / LTR Rules

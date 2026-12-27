@@ -116,14 +116,16 @@ export function MerchantOverviewBento({
         locale={locale}
       />
 
-      {/* Row 1 — 4 Balanced Vertical KPI Cards (Zero Cramped Wrapping) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Row 1 — 4 Spacious Individual KPI Cards with Selective Contrast (1 Featured Charcoal + 3 Warm White) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Featured Charcoal Hero KPI Card */}
         <div
           data-testid="kpi-sales-card"
-          className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-start"
+          data-surface="featured"
+          className="rf-card-featured flex min-h-[8.5rem] min-w-0 flex-col justify-between gap-3 p-5 text-start"
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-[var(--merchant-card-featured-muted)]">
               <span className="truncate">{isAr ? 'مبيعات المنتجات المؤكدة' : 'Confirmed Product Sales'}</span>
               <BentoInfoHint
                 title={
@@ -134,21 +136,21 @@ export function MerchantOverviewBento({
                 label={isAr ? 'مبيعات المنتجات المؤكدة بدون رسوم التوصيل' : 'Confirmed Product Sales excluding delivery fees'}
               />
             </div>
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
-              <Wallet className="size-4" aria-hidden="true" />
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[rgba(232,201,138,0.16)] text-[var(--merchant-card-featured-accent)]">
+              <Wallet className="size-4.5" aria-hidden="true" />
             </span>
           </div>
           {isInitialLoading ? (
-            <Skeleton className="h-8 w-32" />
+            <Skeleton className="h-9 w-36 bg-white/15" />
           ) : isHardError ? (
-            dash()
+            <p className="text-3xl font-bold leading-tight text-[var(--merchant-card-featured-muted)] tabular-nums">—</p>
           ) : (
-            <div className="whitespace-nowrap text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            <div className="whitespace-nowrap text-[1.75rem] font-bold tracking-tight text-[var(--merchant-card-featured-fg)] tabular-nums">
               <MerchantAnimatedCounter
                 value={confirmedSales}
                 currencyCode={currencyCode}
                 locale={locale}
-                fontSize="1.5rem"
+                fontSize="1.75rem"
                 fontWeight={700}
               />
             </div>
@@ -161,16 +163,17 @@ export function MerchantOverviewBento({
           </div>
         </div>
 
+        {/* Individual Warm-White KPI Card: Confirmed Orders */}
         <div
           data-testid="kpi-orders-card"
-          className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-start"
+          className="rf-card-default flex min-h-[8.5rem] min-w-0 flex-col justify-between gap-3 p-5 text-start"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-medium text-muted-foreground">
+            <span className="truncate text-[13px] font-medium text-muted-foreground">
               {isAr ? 'الطلبات المؤكدة' : 'Confirmed Orders'}
             </span>
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--merchant-info-soft)] text-[var(--merchant-info)]">
-              <ShoppingCart className="size-4" aria-hidden="true" />
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-info-soft)] text-[var(--merchant-info)]">
+              <ShoppingCart className="size-4.5" aria-hidden="true" />
             </span>
           </div>
           {isInitialLoading ? (
@@ -178,7 +181,7 @@ export function MerchantOverviewBento({
           ) : isHardError ? (
             dash('kpi-orders-value')
           ) : (
-            <div className="whitespace-nowrap text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            <div className="whitespace-nowrap text-[1.75rem] font-bold tracking-tight text-foreground tabular-nums">
               <span data-testid="kpi-orders-value" className="sr-only">
                 {formatNumber(confirmedOrders, locale)}
               </span>
@@ -186,7 +189,7 @@ export function MerchantOverviewBento({
                 <MerchantAnimatedCounter
                   value={confirmedOrders}
                   locale={locale}
-                  fontSize="1.5rem"
+                  fontSize="1.75rem"
                   fontWeight={700}
                 />
               </span>
@@ -200,16 +203,17 @@ export function MerchantOverviewBento({
           </div>
         </div>
 
+        {/* Individual Warm-White KPI Card: Average Order Value */}
         <div
           data-testid="kpi-aov-card"
-          className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-start"
+          className="rf-card-default flex min-h-[8.5rem] min-w-0 flex-col justify-between gap-3 p-5 text-start"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-medium text-muted-foreground">
+            <span className="truncate text-[13px] font-medium text-muted-foreground">
               {isAr ? 'متوسط قيمة الطلب' : 'Average Order Value'}
             </span>
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--merchant-warning-soft)] text-[var(--merchant-accent-gold)]">
-              <ShoppingBag className="size-4" aria-hidden="true" />
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-warning-soft)] text-[var(--merchant-accent-gold)]">
+              <ShoppingBag className="size-4.5" aria-hidden="true" />
             </span>
           </div>
           {isInitialLoading ? (
@@ -217,12 +221,12 @@ export function MerchantOverviewBento({
           ) : isHardError || confirmedOrders === 0 ? (
             dash()
           ) : (
-            <div className="whitespace-nowrap text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            <div className="whitespace-nowrap text-[1.75rem] font-bold tracking-tight text-foreground tabular-nums">
               <MerchantAnimatedCounter
                 value={aov}
                 currencyCode={currencyCode}
                 locale={locale}
-                fontSize="1.5rem"
+                fontSize="1.75rem"
                 fontWeight={700}
               />
             </div>
@@ -230,16 +234,17 @@ export function MerchantOverviewBento({
           <div>{renderTrendBadge(kpis?.averageOrderValueTrendPercent, kpis?.hasAovBaseline)}</div>
         </div>
 
+        {/* Individual Warm-White KPI Card: Units Sold */}
         <div
           data-testid="kpi-units-card"
-          className="flex min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-start"
+          className="rf-card-default flex min-h-[8.5rem] min-w-0 flex-col justify-between gap-3 p-5 text-start"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-medium text-muted-foreground">
+            <span className="truncate text-[13px] font-medium text-muted-foreground">
               {isAr ? 'الوحدات المباعة' : 'Units Sold'}
             </span>
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--merchant-surface-elevated)] text-[var(--merchant-text-primary)]">
-              <Package className="size-4" aria-hidden="true" />
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-card-soft)] text-[var(--merchant-text-primary)]">
+              <Package className="size-4.5" aria-hidden="true" />
             </span>
           </div>
           {isInitialLoading ? (
@@ -247,11 +252,11 @@ export function MerchantOverviewBento({
           ) : isHardError ? (
             dash()
           ) : (
-            <div className="whitespace-nowrap text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            <div className="whitespace-nowrap text-[1.75rem] font-bold tracking-tight text-foreground tabular-nums">
               <MerchantAnimatedCounter
                 value={unitsSold}
                 locale={locale}
-                fontSize="1.5rem"
+                fontSize="1.75rem"
                 fontWeight={700}
               />
             </div>
@@ -260,9 +265,9 @@ export function MerchantOverviewBento({
         </div>
       </div>
 
-      {/* Row 2 — Balanced 12-Col Analytics (8) + Stacked Action Center & Inventory (4) */}
+      {/* Row 2 — Balanced 12-Col Analytics (8) + Action Center & Soft Beige Inventory (4) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
-        <section className="flex min-h-[340px] min-w-0 flex-col rounded-[var(--radius-card)] border border-border bg-card p-5 lg:col-span-8">
+        <section className="rf-card-default flex min-h-[340px] min-w-0 flex-col p-5 lg:col-span-8">
           <MerchantBentoPerformanceTile
             loading={loading}
             hasSummary={Boolean(summary)}
@@ -291,7 +296,7 @@ export function MerchantOverviewBento({
             onOpenOrderById={onOpenOrderById}
           />
 
-          <section className="min-w-0 flex-1 rounded-[var(--radius-card)] border border-border bg-card p-5">
+          <section data-surface="soft" className="rf-card-soft min-w-0 flex-1 p-5">
             <MerchantBentoInventoryTile
               onHand={onHand}
               reserved={reserved}

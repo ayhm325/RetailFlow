@@ -6,6 +6,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { MerchantAnimatedCounter } from './MerchantAnimatedCounter';
 
+export type MerchantCardSurface = 'default' | 'featured' | 'soft';
+
 export interface MerchantKpiCardProps {
   label: string;
   value?: string | number;
@@ -14,6 +16,7 @@ export interface MerchantKpiCardProps {
   decimals?: number;
   supportingText?: string;
   icon?: LucideIcon;
+  surface?: MerchantCardSurface;
   loading?: boolean;
   unavailable?: boolean;
   unavailableMessage?: string;
@@ -24,7 +27,7 @@ export interface MerchantKpiCardProps {
 
 /**
  * Presentational KPI card for approved Merchant summary metrics.
- * Does not fetch data, compute formulas, or invent unapproved financial indicators.
+ * Supports Selective Contrast surfaces: default (warm white), featured (charcoal), soft (warm beige).
  */
 export function MerchantKpiCard({
   label,
@@ -34,6 +37,7 @@ export function MerchantKpiCard({
   decimals,
   supportingText,
   icon: Icon,
+  surface = 'default',
   loading = false,
   unavailable = false,
   unavailableMessage,
@@ -42,20 +46,41 @@ export function MerchantKpiCard({
   className,
 }: MerchantKpiCardProps) {
   const { isAr, locale } = useAppPreferences();
+  const surfaceClass =
+    surface === 'featured'
+      ? 'rf-card-featured'
+      : surface === 'soft'
+        ? 'rf-card-soft'
+        : 'rf-card-default';
+  const isFeatured = surface === 'featured';
 
   return (
     <Card
       data-slot="merchant-kpi-card"
+      data-surface={surface}
       data-testid={testId}
       className={cn(
-        'gap-2.5 border-border bg-card p-5 text-start transition-colors hover:border-[var(--merchant-border-strong)]',
+        surfaceClass,
+        'gap-2.5 p-5 text-start transition-colors',
+        !isFeatured && 'hover:border-[var(--merchant-border-strong)]',
         className
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-[13px] font-medium text-muted-foreground">{label}</h3>
+        <h3 className={cn('text-[13px] font-medium', isFeatured ? 'text-[var(--merchant-card-featured-muted)]' : 'text-muted-foreground')}>
+          {label}
+        </h3>
         {Icon && (
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+          <span
+            className={cn(
+              'inline-flex size-8 shrink-0 items-center justify-center rounded-xl',
+              isFeatured
+                ? 'bg-[rgba(232,201,138,0.16)] text-[var(--merchant-card-featured-accent)]'
+                : surface === 'soft'
+                  ? 'bg-white/75 text-[var(--merchant-text-primary)]'
+                  : 'bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]'
+            )}
+          >
             <Icon className="size-4" aria-hidden="true" />
           </span>
         )}
@@ -68,7 +93,7 @@ export function MerchantKpiCard({
         </div>
       ) : unavailable ? (
         <div role="status" className="space-y-2 py-0.5">
-          <p className="text-[13px] font-medium text-muted-foreground">
+          <p className={cn('text-[13px] font-medium', isFeatured ? 'text-[var(--merchant-card-featured-muted)]' : 'text-muted-foreground')}>
             {unavailableMessage ?? (isAr ? 'تعذر تحميل القيمة حالياً' : 'Currently unavailable')}
           </p>
           {onRetry && (
@@ -79,7 +104,7 @@ export function MerchantKpiCard({
           )}
         </div>
       ) : numericValue !== undefined ? (
-        <div className="text-2xl font-semibold tracking-tight text-foreground tabular-nums break-words sm:text-[1.75rem]">
+        <div className={cn('text-2xl font-semibold tracking-tight tabular-nums break-words sm:text-[1.75rem]', isFeatured ? 'text-[var(--merchant-card-featured-fg)]' : 'text-foreground')}>
           <MerchantAnimatedCounter
             value={numericValue}
             currencyCode={currencyCode}
@@ -90,13 +115,15 @@ export function MerchantKpiCard({
           />
         </div>
       ) : (
-        <div className="text-2xl font-semibold tracking-tight text-foreground tabular-nums break-words sm:text-[1.75rem]">
+        <div className={cn('text-2xl font-semibold tracking-tight tabular-nums break-words sm:text-[1.75rem]', isFeatured ? 'text-[var(--merchant-card-featured-fg)]' : 'text-foreground')}>
           {value ?? '—'}
         </div>
       )}
 
       {supportingText && !loading && (
-        <p className="text-[12px] leading-relaxed text-[var(--merchant-text-muted)]">{supportingText}</p>
+        <p className={cn('text-[12px] leading-relaxed', isFeatured ? 'text-[var(--merchant-card-featured-muted)]' : 'text-[var(--merchant-text-muted)]')}>
+          {supportingText}
+        </p>
       )}
     </Card>
   );

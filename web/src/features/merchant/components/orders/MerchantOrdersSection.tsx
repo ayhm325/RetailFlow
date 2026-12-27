@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Banknote, Clock, RefreshCw, ShoppingBag } from 'lucide-react';
 import { OrderStatus, PaymentStatus, type OrderDto } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
@@ -152,17 +152,17 @@ export function MerchantOrdersSection({
       {data.loading && !data.ordersPage ? (
         <div
           aria-hidden="true"
-          className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[var(--radius-card)] border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
         >
-          <div className="space-y-2 px-5 py-4">
+          <div className="rf-card-default min-h-[5.5rem] space-y-2 px-5 py-4">
             <Skeleton className="h-3.5 w-28" />
             <Skeleton className="h-7 w-16" />
           </div>
-          <div className="space-y-2 px-5 py-4">
+          <div className="rf-card-default min-h-[5.5rem] space-y-2 px-5 py-4">
             <Skeleton className="h-3.5 w-28" />
             <Skeleton className="h-7 w-16" />
           </div>
-          <div className="space-y-2 px-5 py-4">
+          <div className="rf-card-default min-h-[5.5rem] space-y-2 px-5 py-4">
             <Skeleton className="h-3.5 w-28" />
             <Skeleton className="h-7 w-16" />
           </div>
@@ -170,37 +170,52 @@ export function MerchantOrdersSection({
       ) : data.ordersPage ? (
         <div
           aria-label={isAr ? 'مؤشرات الطلبات' : 'Orders summary metrics'}
-          className="grid grid-cols-1 divide-y divide-border overflow-hidden rounded-[var(--radius-card)] border border-border bg-card shadow-[var(--shadow-ambient)] sm:grid-cols-3 sm:divide-y-0"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
         >
-          <div className="px-5 py-4 text-start sm:border-e sm:border-border">
-            <p className="text-xs font-medium text-muted-foreground">
-              {isAr ? 'إجمالي الطلبات المطابقة' : 'Matching Orders'}
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-              {formatNumber(data.ordersPage.totalCount, locale)}
-            </p>
+          <div className="rf-card-default flex min-h-[5.5rem] items-center justify-between gap-4 px-5 py-4 text-start">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium text-muted-foreground">
+                {isAr ? 'إجمالي الطلبات المطابقة' : 'Matching Orders'}
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                {formatNumber(data.ordersPage.totalCount, locale)}
+              </p>
+            </div>
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+              <ShoppingBag className="size-4.5" aria-hidden="true" />
+            </span>
           </div>
-          <div className="px-5 py-4 text-start sm:border-e sm:border-border">
-            <p className="text-xs font-medium text-muted-foreground">
-              {isAr ? 'بانتظار التأكيد (الصفحة)' : 'Pending on Page'}
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-              {formatNumber(
-                data.ordersPage.items.filter(o => o.orderStatus === OrderStatus.Pending).length,
-                locale
-              )}
-            </p>
+          <div className="rf-card-default flex min-h-[5.5rem] items-center justify-between gap-4 px-5 py-4 text-start">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium text-muted-foreground">
+                {isAr ? 'بانتظار التأكيد (الصفحة)' : 'Pending on Page'}
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-[var(--merchant-warning)] tabular-nums">
+                {formatNumber(
+                  data.ordersPage.items.filter(o => o.orderStatus === OrderStatus.Pending).length,
+                  locale
+                )}
+              </p>
+            </div>
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-warning-soft)] text-[var(--merchant-warning)]">
+              <Clock className="size-4.5" aria-hidden="true" />
+            </span>
           </div>
-          <div className="px-5 py-4 text-start">
-            <p className="text-xs font-medium text-muted-foreground">
-              {isAr ? 'بانتظار تحصيل COD (الصفحة)' : 'Awaiting COD (Page)'}
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-              {formatNumber(
-                data.ordersPage.items.filter(o => o.paymentStatus === PaymentStatus.Pending).length,
-                locale
-              )}
-            </p>
+          <div className="rf-card-default flex min-h-[5.5rem] items-center justify-between gap-4 px-5 py-4 text-start">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium text-muted-foreground">
+                {isAr ? 'بانتظار تحصيل COD (الصفحة)' : 'Awaiting COD (Page)'}
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-[var(--merchant-info)] tabular-nums">
+                {formatNumber(
+                  data.ordersPage.items.filter(o => o.paymentStatus === PaymentStatus.Pending).length,
+                  locale
+                )}
+              </p>
+            </div>
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-info-soft)] text-[var(--merchant-info)]">
+              <Banknote className="size-4.5" aria-hidden="true" />
+            </span>
           </div>
         </div>
       ) : null}

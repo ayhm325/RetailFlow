@@ -194,8 +194,24 @@ body:has(.rf-merchant-shell) :is(
     0 4px 10px -5px rgba(42, 33, 22, 0.18);
   --merchant-btn-shadow-hover: 0 8px 18px -8px rgba(31, 29, 26, 0.28);
 
+  /* Balanced Premium Card Design System Tokens (Strictly Merchant) */
+  --merchant-card-default: #fffdf8;
+  --merchant-card-default-border: #e5dcd0;
+  --merchant-card-featured: #29251f;
+  --merchant-card-featured-border: rgba(255, 250, 240, 0.13);
+  --merchant-card-featured-fg: #faf6ee;
+  --merchant-card-featured-muted: #c8beae;
+  --merchant-card-featured-accent: #e8c98a;
+  --merchant-card-soft: #f0e7d5;
+  --merchant-card-soft-border: #dfd3bd;
+  --merchant-card-radius: 16px;
+  --merchant-card-radius-inner: 12px;
+  --merchant-card-shadow: 0 1px 2px rgba(41, 37, 31, 0.04), 0 6px 18px -10px rgba(41, 37, 31, 0.08);
+  --merchant-card-shadow-featured: 0 14px 32px -14px rgba(25, 21, 16, 0.42), 0 2px 6px rgba(25, 21, 16, 0.18);
+  --merchant-card-shadow-hover: 0 10px 24px -12px rgba(41, 37, 31, 0.16);
+
   /* Crisp Geometry & Warm Elevation */
-  --radius-card: 12px;
+  --radius-card: 16px;
   --radius-control: 8px;
   --shadow-ambient: 0 1px 2px rgba(42, 33, 22, 0.05), 0 4px 12px -4px rgba(42, 33, 22, 0.04);
   --shadow-raised: 0 6px 18px -4px rgba(42, 33, 22, 0.10), 0 1px 3px rgba(42, 33, 22, 0.05);
@@ -513,13 +529,63 @@ body:has(.rf-app-shell--merchant) {
 /* -------------------------------------------------------------------------- */
 /* Clean White Cards, Dialogs, Popovers & Flush Tables                        */
 /* -------------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Balanced Premium Card System — Selective Contrast (Warm White / Charcoal / */
+/* Warm Beige). Brand cards (.rf-brand-card*) are intentionally excluded.     */
+/* -------------------------------------------------------------------------- */
 .rf-merchant-main [data-slot="card"],
-.rf-merchant-shell [data-slot="merchant-kpi-card"] {
-  background-color: var(--merchant-surface);
+.rf-merchant-shell [data-slot="merchant-kpi-card"]:not(.rf-card-featured):not(.rf-card-soft),
+.rf-merchant-shell .rf-card-default {
+  background-color: var(--merchant-card-default);
   color: var(--merchant-text-primary);
-  border: 1px solid var(--merchant-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-ambient);
+  border: 1px solid var(--merchant-card-default-border);
+  border-radius: var(--merchant-card-radius);
+  box-shadow: var(--merchant-card-shadow);
+}
+
+.rf-merchant-shell .rf-card-featured {
+  background-color: var(--merchant-card-featured);
+  background-image: radial-gradient(ellipse 90% 80% at 88% 8%, rgba(232, 201, 138, 0.11) 0%, transparent 62%);
+  color: var(--merchant-card-featured-fg);
+  border: 1px solid var(--merchant-card-featured-border);
+  border-radius: var(--merchant-card-radius);
+  box-shadow: var(--merchant-card-shadow-featured);
+}
+
+.rf-merchant-shell .rf-card-featured :is(h2, h3, h4, .text-foreground) {
+  color: var(--merchant-card-featured-fg);
+}
+
+.rf-merchant-shell .rf-card-featured :is(.text-muted-foreground, [data-slot="card-description"]) {
+  color: var(--merchant-card-featured-muted);
+}
+
+.rf-merchant-shell .rf-card-featured [data-slot="badge"]:is([data-variant="secondary"], [data-variant="neutral"]) {
+  background: rgba(255, 250, 240, 0.1);
+  border-color: rgba(255, 250, 240, 0.16);
+  color: var(--merchant-card-featured-muted);
+}
+
+.rf-merchant-shell .rf-card-featured .rf-bento-info-hint,
+.rf-merchant-shell .rf-card-featured button[aria-label] svg {
+  color: var(--merchant-card-featured-muted);
+}
+
+.rf-merchant-shell .rf-card-soft {
+  background-color: var(--merchant-card-soft);
+  color: var(--merchant-text-primary);
+  border: 1px solid var(--merchant-card-soft-border);
+  border-radius: var(--merchant-card-radius);
+  box-shadow: 0 1px 2px rgba(41, 37, 31, 0.03);
+}
+
+.rf-merchant-shell .rf-card-grouped {
+  background-color: var(--merchant-card-default);
+  color: var(--merchant-text-primary);
+  border: 1px solid var(--merchant-card-default-border);
+  border-radius: var(--merchant-card-radius);
+  box-shadow: var(--merchant-card-shadow);
+  overflow: hidden;
 }
 
 .rf-merchant-portal [data-slot="dialog-content"],
@@ -1096,14 +1162,14 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][d
 }
 
 /* Brand Directory — Warm Editorial */
-.rf-brand-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin: 0; }
-.rf-brand-stats__item { --rf-stat-accent: var(--merchant-primary); display: grid; grid-template-columns: auto 1fr; grid-template-areas: "icon label" "icon value"; align-items: center; column-gap: 0.75rem; padding: 0.85rem 1rem; border: 1px solid var(--merchant-border); border-radius: var(--radius-card); background: var(--merchant-surface); box-shadow: var(--shadow-ambient); }
+.rf-brand-stats { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+.rf-brand-stats__item { --rf-stat-accent: var(--merchant-primary); display: grid; min-height: 5.25rem; grid-template-columns: auto 1fr; grid-template-areas: "icon label" "icon value"; align-items: center; column-gap: 0.9rem; padding: 1rem 1.25rem; border: 1px solid var(--merchant-card-default-border); border-radius: var(--merchant-card-radius); background: var(--merchant-card-default); box-shadow: var(--merchant-card-shadow); }
 .rf-brand-stats__item--inactive { --rf-stat-accent: var(--merchant-text-muted); }
 .rf-brand-stats__item--products { --rf-stat-accent: var(--merchant-accent-gold); }
 .rf-brand-stats__item--total { --rf-stat-accent: var(--merchant-info); }
-.rf-brand-stats__icon { grid-area: icon; box-sizing: content-box; width: 1.1rem; height: 1.1rem; padding: 0.55rem; border-radius: 0.6rem; color: var(--rf-stat-accent); background: var(--merchant-surface-secondary); }
-.rf-brand-stats__item dt { grid-area: label; color: var(--merchant-text-muted); font-size: 0.75rem; font-weight: 500; }
-.rf-brand-stats__item dd { grid-area: value; margin: 0; color: var(--merchant-text-primary); font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rf-brand-stats__icon { grid-area: icon; box-sizing: content-box; width: 1.2rem; height: 1.2rem; padding: 0.65rem; border-radius: 0.75rem; color: var(--rf-stat-accent); background: var(--merchant-surface-secondary); }
+.rf-brand-stats__item dt { grid-area: label; color: var(--merchant-text-muted); font-size: 0.8125rem; font-weight: 500; }
+.rf-brand-stats__item dd { grid-area: value; margin: 0; color: var(--merchant-text-primary); font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rf-brand-filter { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--merchant-border); border-radius: var(--merchant-btn-radius); background: var(--merchant-surface-secondary); }
 .rf-brand-filter__option { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; height: 1.95rem; padding-inline: 0.85rem; border-radius: var(--merchant-btn-radius); color: var(--merchant-text-secondary); font-size: 0.78rem; font-weight: 500; transition: color var(--merchant-btn-duration) var(--merchant-btn-ease); }
 .rf-brand-filter__option.is-active { color: var(--merchant-text-primary); font-weight: 600; }
@@ -1113,23 +1179,23 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][d
 .rf-brand-card { display: flex; min-width: 0; flex-direction: column; gap: 0.8rem; padding: 1rem; border: 1px solid var(--merchant-border); border-radius: var(--radius-card); background: var(--merchant-surface); box-shadow: var(--shadow-ambient); transition: border-color 140ms ease, box-shadow 140ms ease; }
 .rf-brand-card:hover { border-color: var(--merchant-border-strong); box-shadow: var(--shadow-raised); }
 .rf-brand-card__spotlight { display: none; }
-.rf-brand-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-.rf-brand-card__logo { display: grid; width: 3.1rem; height: 3.1rem; flex: 0 0 auto; place-items: center; overflow: hidden; border: 1px solid var(--merchant-border); border-radius: 0.7rem; background: var(--merchant-surface-secondary); }
-.rf-brand-card__logo img { width: 100%; height: 100%; padding: 0.4rem; object-fit: contain; }
-.rf-brand-card__monogram { display: grid; width: 100%; height: 100%; place-items: center; background: var(--merchant-primary-soft); color: var(--merchant-text-primary); font-size: 1rem; font-weight: 700; }
-.rf-brand-card__actions { display: flex; gap: 0.35rem; }
-.rf-brand-card__action { display: inline-grid; width: 2rem; height: 2rem; place-items: center; border: 1px solid var(--merchant-border-strong); border-radius: var(--merchant-btn-radius); background: var(--merchant-btn-outline-bg); color: var(--merchant-text-secondary); box-shadow: var(--merchant-btn-shadow-pill); transition: background-color var(--merchant-btn-duration) var(--merchant-btn-ease), color var(--merchant-btn-duration) var(--merchant-btn-ease), transform 160ms var(--merchant-btn-ease); }
+.rf-brand-card__top { display: flex; align-items: stretch; gap: 0.75rem; min-width: 0; }
+.rf-brand-card__logo { display: flex; align-items: center; justify-content: center; width: 5.5rem; height: 4.75rem; padding: 0.45rem; flex: 0 0 auto; overflow: hidden; border: 1px solid var(--merchant-border); border-radius: 0.85rem; background: var(--merchant-surface-secondary); }
+.rf-brand-card__logo img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.rf-brand-card__monogram { display: grid; width: 100%; height: 100%; place-items: center; background: var(--merchant-primary-soft); color: var(--merchant-text-primary); font-size: 1.35rem; font-weight: 700; }
+.rf-brand-card__meta { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0.25rem; }
+.rf-brand-card__actions { display: flex; flex: 0 0 auto; gap: 0.25rem; }
+.rf-brand-card__action { display: inline-grid; width: 1.75rem; height: 1.75rem; place-items: center; border: 1px solid var(--merchant-border-strong); border-radius: var(--merchant-btn-radius); background: var(--merchant-btn-outline-bg); color: var(--merchant-text-secondary); box-shadow: var(--merchant-btn-shadow-pill); transition: background-color var(--merchant-btn-duration) var(--merchant-btn-ease), color var(--merchant-btn-duration) var(--merchant-btn-ease), transform 160ms var(--merchant-btn-ease); }
 .rf-brand-card__action:hover { color: var(--merchant-text-primary); background: var(--merchant-surface-hover); transform: translateY(-0.5px); }
 .rf-brand-card__action:active { transform: scale(0.95); }
 .rf-brand-card__action--danger:hover { color: var(--merchant-danger); background: var(--merchant-danger-soft); border-color: var(--merchant-danger-border); }
-.rf-brand-card__body { display: grid; min-width: 0; gap: 0.2rem; }
-.rf-brand-card__title-row { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.rf-brand-card__title-row { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 0.4rem; }
 .rf-brand-card__name { overflow: hidden; color: var(--merchant-text-primary); font-size: 0.95rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.rf-brand-card__status { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.35rem; padding: 0.12rem 0.5rem; border: 1px solid var(--merchant-neutral-border); border-radius: 9999px; background: var(--merchant-neutral-soft); color: var(--merchant-neutral); font-size: 0.68rem; font-weight: 600; }
+.rf-brand-card__status { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.35rem; padding: 0.1rem 0.5rem; border: 1px solid var(--merchant-neutral-border); border-radius: 9999px; background: var(--merchant-neutral-soft); color: var(--merchant-neutral); font-size: 0.68rem; font-weight: 600; }
 .rf-brand-card__status.is-active { border-color: var(--merchant-success-border); background: var(--merchant-success-soft); color: var(--merchant-success); }
 .rf-brand-card__status-dot { width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: currentColor; }
-.rf-brand-card__slug { overflow: hidden; color: var(--merchant-text-muted); font-family: var(--rf-merchant-font-family); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
-.rf-brand-card__description { display: -webkit-box; min-height: 2.4em; overflow: hidden; color: var(--merchant-text-secondary); font-size: 0.78rem; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.rf-brand-card__slug { overflow: hidden; max-width: 100%; color: var(--merchant-text-muted); font-family: var(--rf-merchant-font-family); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+.rf-brand-card__description { display: -webkit-box; min-height: 1.4em; overflow: hidden; color: var(--merchant-text-secondary); font-size: 0.78rem; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .rf-brand-card__footer { display: grid; gap: 0.55rem; margin-top: auto; }
 .rf-brand-card__meter { height: 0.25rem; overflow: hidden; border-radius: 9999px; background: var(--merchant-surface-active); }
 .rf-brand-card__meter span { display: block; height: 100%; border-radius: inherit; background: var(--merchant-primary); }

@@ -29,10 +29,10 @@
 
 .rf-bento-stat {
   --orb: var(--merchant-primary);
-  padding: 0.5rem 0.7rem;
-  border-radius: 0.5rem;
-  background: var(--merchant-surface-secondary);
-  border: 1px solid var(--merchant-border);
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
+  background: var(--merchant-card-default, #fffdf8);
+  border: 1px solid var(--merchant-card-default-border, #e5dcd0);
 }
 
 .rf-bento-stat[data-tone='primary'] {

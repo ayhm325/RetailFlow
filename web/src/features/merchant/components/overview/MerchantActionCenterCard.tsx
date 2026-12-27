@@ -86,7 +86,8 @@ export function MerchantActionCenterCard({
     return (
       <div
         data-testid="action-center-card"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--merchant-primary)]/35 bg-[var(--merchant-primary-soft)]/60 px-4 py-3 text-xs text-[var(--merchant-primary)]"
+        data-surface="soft"
+        className="rf-card-soft flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-[var(--merchant-text-primary)]"
       >
         <div className="flex items-center gap-2.5">
           <CheckCircle2 className="size-4 shrink-0 text-[var(--merchant-primary)]" aria-hidden="true" />
