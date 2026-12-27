@@ -1,7 +1,7 @@
 # M0-OP4 — Final ADR-018 Package Reconciliation & Owner Acceptance Readiness
 
-**Document Status:** `READY_FOR_OWNER_ACCEPTANCE` *(engineering recommendation only — NOT Owner acceptance)*
-**Prepared Date:** `2026-12-26`
+**Document Status:** `ACCEPTED_BY_OWNER` *(Project Owner accepted the reconciled `ADR-018` package on `2026-12-27`; closes `M0-OP4` only)*
+**Prepared Date:** `2026-12-26` | **Accepted Date:** `2026-12-27`
 **Documentation Branch:** `feature/store-ownership-governance` *(committed on the existing feature branch per Owner direction; this document does **not** exist on `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1`)*
 **Reviewed `origin/main` Source Baseline:** `3701477e25f9d0f505e8caa7f61c7acc06350fb1` *(PR #140 merged)*
 **PR #133 Status:** **MERGED** (`6beb4e14a275d51669a0775b0187d13386fe36ce`, `2026-12-24T11:26:33Z`)
@@ -108,7 +108,7 @@ Historical review documents (`M0.6-M0-OP4-ADR-018-Decision-Review.md`, `M0-Risk-
 - **Separate Critical Risk:** `M0-Risk-Register.md` `F-01` (unsafe destination DB cleanup) is **separate** from closed `ADR-018-F-01`.
 - **Stage 2 / 3B Execution Risk:** Stage 2 (`Identity`/`Auth`/`Membership`/`Tenant Isolation`) is `MEDIUM–HIGH / TIER 3`; Stage 3B cutover is `HIGH` risk.
 - **Live DB Unknowns:** Live `AspNetUsers` duplicate-email collision count and deployed migration parity remain **`NOT VERIFIED`**.
-- **Governance Gates (Unchanged):** `ADR-018 = PROPOSED` | `ADR-019 = ACCEPTED` | `ADR-018-F-01 = CLOSED` | `M0-OP4 = PENDING_FORMAL_PACKAGE_ACCEPTANCE` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED`.
+- **Governance Gates:** `ADR-018 = ACCEPTED (2026-12-27)` | `ADR-019 = ACCEPTED` | `ADR-018-F-01 = CLOSED` | `M0-OP4 = CLOSED` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED`.
 
 ---
 
@@ -121,17 +121,17 @@ Historical review documents (`M0.6-M0-OP4-ADR-018-Decision-Review.md`, `M0-Risk-
 | 3 | Original Decisions 1, 3, 4, and 13 reviewed & owner-approved with explicit boundaries | **PASS** | Recorded `2026-12-24` in `Owner-Decision-Proposal.md` & `M0.6-Owner-Governance-Decision-Record.md` |
 | 4 | Target Model and Roadmap agree on ownership, keys, constraints, invariants, stages, and deferred items | **PASS** | Re-checked Sections 2–4 across both files |
 | 5 | Current-source evidence updated from exact verified `main` SHA (`3701477`); old `48/41` counts not reused as current | **PASS** | Verified `42` DbSets, `49` tables, `52` migrations, `76` FKs (`45` composite), `2` triggers, `0` `HasQueryFilter` |
-| 6 | Cross-document consistency verified, `main` CI verified (`#1240` 15/15), and Decision 4 partial-customization / concurrency gaps dispositioned | **`NOT VERIFIED`** | **Main baseline CI (`#1240`, 15/15):** `PASS` for `main` @ `3701477` only. **D4 concurrency hardening (`2026-12-27`, commit `961da08` on `fix/d4-catalog-defaults-concurrency`):** `ElectronicsCatalogDefaults.AddMissingAsync` serializes via `sys.sp_getapplock` (`RetailFlow:CatalogDefaults:{storeId:N}`, `@LockTimeout=5000`, fail closed on `ReturnCode < 0`); `ElectronicsCatalogDefaultsTests` **`6/6 PASS`** locally on LocalDB (`-c Release`, `Duration: 8 s`, zero `Task.Delay`) covering RED race proof (`Barrier(2)` on `[Obsolete]` sync `AddMissing`), concurrent `AddMissingAsync` (`(20, 60)` created), `sys.dm_tran_locks` waiter (`request_status = N'WAIT'`), and fail-closed lock timeout (`0` rows). **Branch CI on `961da08`:** pending terminal GitHub Actions result. **PR-only security checks (`Dependency Review (PR)`, `RetailFlow Security Gate`):** `skipped` on historical push runs `#685` and `#699`. **Documentation checks:** `git diff --check` and local link check passed (`0` broken). |
-| 7 | Project Owner separately accepts the complete amended `ADR-018` document package | **PENDING OWNER** | Blank sign-off section below |
+| 6 | Cross-document consistency verified, `main` CI verified (`#1240` 15/15), and Decision 4 partial-customization / concurrency gaps dispositioned | **`PASS`** | **Main baseline CI (`#1240`, 15/15):** `PASS` for `main` @ `3701477`. **D4 concurrency hardening merged in PR #143 (`main` @ `a52b1e25185a759dcb6f060288ae6026c054be45`, commit `961da08`):** `ElectronicsCatalogDefaults.AddMissingAsync` serializes via `sys.sp_getapplock` (`RetailFlow:CatalogDefaults:{storeId:N}`, `@LockTimeout=5000`, fail closed on `ReturnCode < 0`); `ElectronicsCatalogDefaultsTests` **`6/6 PASS`** locally on LocalDB (`-c Release`, `8 s`, zero `Task.Delay`) and verified in **`RetailFlow CI` (`52097603339`, `15/15 success`)**, **`Security & Supply Chain` (`52097603297`, `5/5 success`)**, and **`CodeQL Default Setup` (`52097601067`, `4/4 success`)**. Duplicate `security-supply-chain.yml` retired in `35b00d0`. |
+| 7 | Project Owner separately accepts the complete amended `ADR-018` document package | **`PASS`** | Explicitly approved by Project Owner on `2026-12-27` (Section 8 below) |
 
 ---
 
-## 8. Owner Decision & Sign-Off (INTENTIONALLY BLANK)
+## 8. Owner Decision & Sign-Off
 
-- **Decision (select one):** `[ ] ACCEPT`  `[ ] REVISE`  `[ ] REJECT`
-- **Scope:** Full amended `ADR-018` documentation revision committed on `feature/store-ownership-governance` (`ADR-018` Decisions 1–5 & 13 + accepted `ADR-019` D1–D6 + `Target Domain Model` + `Roadmap` + this `M0-OP4-Final-Acceptance-Readiness.md`, which is **not** yet present on `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1`, plus the focused `ElectronicsCatalogDefaultsTests` addition).
-- **Owner Name / Signature:** `______________________________`
-- **Date:** `____-__-__`
-- **Conditions / Notes:** `______________________________`
+- **Decision (select one):** `[x] ACCEPT`  `[ ] REVISE`  `[ ] REJECT`
+- **Scope:** Full amended `ADR-018` documentation package (`ADR-018` Decisions 1–5 & 13 + accepted `ADR-019` D1–D6 + `Target Domain Model` + `Roadmap` + this `M0-OP4-Final-Acceptance-Readiness.md` + merged D4 concurrency hardening in PR #143 @ `a52b1e25185a759dcb6f060288ae6026c054be45`).
+- **Owner Name / Signature:** `Project Owner (recorded via explicit approval in session, 2026-12-27)`
+- **Date:** `2026-12-27`
+- **Conditions / Notes:** `Closes M0-OP4 only. M0 remains HOLD, M1 remains BLOCKED, and PRODUCTION_READINESS remains BLOCKED until separate approvals and operational gates are satisfied.`
 
 *(Acceptance of `ADR-018` closes `M0-OP4` only. Separate approvals remain required for `M0 GO`, `M1` implementation planning/brief, migrations, database inspection/cleanup, and production deployment.)*

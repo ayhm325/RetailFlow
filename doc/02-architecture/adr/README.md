@@ -4,7 +4,7 @@
 
 تضم هذه الحزمة قرارات مالك معتمدة، وقرارات تقنية مقترحة، وسجلات تاريخية مستنتجة من التنفيذ. **حالة كل ADR داخل ملفه هي المرجع الملزم**؛ لا يُعامل السجل المقترح أو المستنتج كقرار معتمد حتى يوافق عليه صاحب الصلاحية. لا تستنتج حالة موحدة لجميع السجلات من هذه الصفحة.
 
-> **Current ADR-018 governance (2026-12-24):** [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) is Accepted as a partial amendment of ADR-018 Decisions 6–12 only. Original ADR-018 Decisions 1, 3, 4, and 13 were explicitly owner-approved on 2026-12-24; scoped clarifications to Decisions 2 and 5 were also owner-approved. The complete ADR-018 document package remains Proposed pending final cross-document consistency review and separate formal package acceptance. The current engineering review is [ADR-018-Post-ADR019-Architecture-Review.md](../../00-governance/ADR-018-Post-ADR019-Architecture-Review.md). M0-OP4 remains open; M0=HOLD; M1=BLOCKED.
+> **Current ADR-018 governance (`2026-12-27`):** [ADR-018](./ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) is **Accepted** by the Project Owner (amended in Decisions 6–12 by accepted [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md)). `M0-OP4` is **CLOSED** ([M0-OP4-Final-Acceptance-Readiness.md](../../00-governance/M0-OP4-Final-Acceptance-Readiness.md)); `M0=HOLD`, `M1=BLOCKED`, and `PRODUCTION_READINESS=BLOCKED`.
 
 ## القائمة
 
@@ -27,8 +27,8 @@
 | [ADR-015](./ADR-015-Same-Origin-SPA-Custom-Header-CSRF-Amendment.md) | Same-origin SPA custom-header CSRF amendment (amends ADR-007) | Proposed — owner review required *(renumbered from duplicate `ADR-010`)* |
 | [ADR-016](./ADR-016-Brevo-Transactional-Email-and-Suppression-Webhook.md) | Brevo suppression webhook & `dbo.EmailSuppressions` addendum | Proposed — owner review required *(renumbered from duplicate `ADR-011`; complements `ADR-010`)* |
 | [ADR-017](./ADR-017-HIBP-Circuit-Breaker.md) | HIBP password screening circuit breaker | Proposed — owner review required *(renumbered from duplicate `ADR-013`)* |
-| [ADR-018](./ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) | Multi-vertical commerce core and catalog architecture | Proposed — product direction approved; technical model review required |
-| [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) | Model C multi-tenant, catalog, pricing, and membership amendment *(partially amends `ADR-018` Decisions 6–12)* | **Accepted — Owner Approved (`2026-12-24`); `ADR-018-F-01` closed; full `ADR-018` package remains Proposed** |
+| [ADR-018](./ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) | Multi-vertical commerce core and catalog architecture | **Accepted — Owner Approved (`2026-12-27`; `M0-OP4` closed; amended in D6–D12 by `ADR-019`)** |
+| [ADR-019](./ADR-019-ADR-018-Model-C-Amendment.md) | Model C multi-tenant, catalog, pricing, and membership amendment *(partially amends `ADR-018` Decisions 6–12)* | **Accepted — Owner Approved (`2026-12-24`); `ADR-018-F-01` closed** |
 | [ADR-020](./ADR-020-Equal-Store-Ownership-Model.md) | Equal store ownership model *(supersedes `RF-STORE-OWNERSHIP-01` `D-01` Primary Owner / Co-Owner hierarchy only)* | **Accepted — Owner Approved (`Option A`, `2026-12-26`)** |
 | [ADR-021](./ADR-021-Merchant-Ownership-Lifecycle-and-Suspension-Policy.md) | Merchant ownership lifecycle, last-owner protection, suspension kind, Fresh TOTP scope & legacy route retirement | **Accepted — Owner Approved (`2026-12-26`)** |
 | [ADR-FE-001](./ADR-FE-001-React-Boundary-and-Same-Origin-Hosting.md) | React application boundary and same-origin hosting | **Accepted — Owner Approved (2026-12-13); WP-HOST-01 implementation verified by post-sync CI and uploaded publish artifact** |
