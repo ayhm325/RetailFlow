@@ -28,8 +28,9 @@
 - **Data Visualization:** `Recharts` (`ResponsiveContainer`, `AreaChart`) for interactive trend charts in Merchant Overview without horizontal scrollbars.
 - **Domain Helpers:** `ProductImage` (`components/ProductImage.tsx`), `order-labels.ts` (`lib/order-labels.ts`), and `MerchantProductDto.primaryImageUrl` (batched server-side lookup scoped by `StoreId`).
 
-## 4. Accessibility & Responsive Verification Scope
+## 4. Accessibility, Performance & Responsive Verification Scope
 
-- **Targets:** Desktop (`1440×900`, `1366×768`), Tablet (`768×1024`), and Mobile (`390×844`) in Arabic RTL and English LTR.
-- **Automated Gate:** Playwright + `@axe-core/playwright` verifies zero automated WCAG violations, keyboard navigation (`Tab` / `Enter` / `Escape` focus return), and absence of horizontal overflow.
+- **Layering & Motion Tokens:** Centralized `--z-*` scale in `web/src/styles/base/tokens.css`, GPU-composited `transform: scaleX(...)` progress indicators, `loading="lazy" decoding="async"` on product thumbnails, and global `prefers-reduced-motion` support (`portal-and-motion.css`).
+- **Targets:** Wide Desktop (`1920×1080`), Desktop (`1440×900`, `1280×800`), Tablet (`768×1024`), and Small Mobile (`360×800`) in Arabic RTL and English LTR — verified with `0px` horizontal overflow, `>= 40×40px` mobile header touch targets, and logical-property positioning (`bottom-20 end-4 sm:bottom-5 sm:end-5`) for the storefront return pill.
+- **Automated Gate:** Vitest (`76/76` files, `369/369` tests), `tsc -b`, `eslint`, and `vite build` pass; Playwright + `@axe-core/playwright` verifies zero automated WCAG violations, keyboard navigation (`Tab` / `Enter` / `Escape` focus return), and absence of horizontal overflow.
 - **Manual Limitation:** Automated axe checks do not prove full WCAG 2.2 AA conformance; manual screen-reader checks remain a release-gate checklist item.

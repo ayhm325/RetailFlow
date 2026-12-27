@@ -239,6 +239,8 @@ export function MerchantProductsList({
                           <img
                             src={product.primaryImageUrl}
                             alt=""
+                            loading="lazy"
+                            decoding="async"
                             className="max-h-full max-w-full object-contain"
                           />
                         </span>
@@ -329,6 +331,8 @@ export function MerchantProductsList({
                     <img
                       src={product.primaryImageUrl}
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       className="max-h-full max-w-full object-contain"
                     />
                   </span>

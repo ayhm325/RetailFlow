@@ -189,7 +189,11 @@ Centralized in `src/styles/features/merchant-workspace.css` and applied exclusiv
 
 ## 7. Responsive Rules
 
-- Minimum supported viewport width: `320px`.
+- Minimum supported viewport width: `320px` (verified across `360×800`, `768×1024`, `1280×800`, `1440×900`, and `1920×1080` with `0px` horizontal overflow).
+- **Merchant top header (`< 640px`):** Brand logo scales to `max-w-[5rem]` with store name hidden (`hidden sm:inline`), search and storefront preview collapse to circular `40×40px` icon buttons, and language + notification bell enforce `min-height: 2.5rem` (`40px`) touch targets in `merchant-workspace.css`.
+- **Storefront floating return pill (`App.tsx`):** Anchored with logical properties (`fixed bottom-20 end-4 sm:bottom-5 sm:end-5 z-[var(--z-floating)]`) to clear both the top storefront header icons and the mobile bottom quick-navigation bar (`min-h-11` on mobile).
+- **Layering tokens (`tokens.css`):** Use centralized `--z-base` (`0`), `--z-sticky` (`20`), `--z-edge-toggle` (`25`), `--z-header` (`30`), `--z-floating` (`40`), `--z-overlay` (`50`), `--z-drawer-overlay` (`90`), `--z-drawer` (`100`), and `--z-toast` (`100`) instead of hardcoded z-index literals.
+- **Performance & Motion:** Non-critical product thumbnails use `loading="lazy" decoding="async"`, brand logos use `decoding="async"`, progress/ratio bars animate via GPU-composited `transform: scaleX(...)` (`origin-left rtl:origin-right`) instead of `width`, and `@media (prefers-reduced-motion: reduce)` is enforced globally in `portal-and-motion.css`.
 - **Desktop table vs. mobile card view** (`PlatformAdminStoreDirectoryCard.tsx`):
   - Desktop (`>= 768px`): `<div className="hidden overflow-x-auto md:block">` with full data table.
   - Mobile (`< 768px`): `<div className="space-y-3 md:hidden">` with stacked `rounded-[var(--radius-control)] border border-border p-3` cards showing title, status `Badge`, compact metadata line, and full-width action button.

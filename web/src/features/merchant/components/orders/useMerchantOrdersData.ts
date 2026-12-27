@@ -25,7 +25,7 @@ import {
 } from '../merchant-filters';
 import type { ActiveFilterChip } from '../shared/MerchantActiveFilterChips';
 
-export const ORDERS_PAGE_SIZE = 20;
+const ORDERS_PAGE_SIZE = 20;
 
 export function useMerchantOrdersData({
   slug,

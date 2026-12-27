@@ -66,7 +66,7 @@ export function MerchantBrandCard({
       <div className="rf-brand-card__top">
         <div className="rf-brand-card__logo">
           {brand.logoUrl ? (
-            <img src={brand.logoUrl} alt="" loading="lazy" />
+            <img src={brand.logoUrl} alt="" loading="lazy" decoding="async" />
           ) : (
             <span className="rf-brand-card__monogram" aria-hidden="true">{brandInitials(brand.name)}</span>
           )}

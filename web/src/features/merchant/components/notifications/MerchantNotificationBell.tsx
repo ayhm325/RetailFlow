@@ -71,7 +71,7 @@ export function MerchantNotificationBell({ slug, onNavigate }: MerchantNotificat
         variant="outline"
         size="sm"
         data-testid="merchant-notification-bell-trigger"
-        className="relative h-8 w-8 p-0"
+        className="relative h-10 w-10 p-0 sm:h-8 sm:w-8"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={toggleOpen}

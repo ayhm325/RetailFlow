@@ -496,7 +496,7 @@ export function MerchantDashboardPage({
                 <img
                   src={trimmedHeaderLogoUrl}
                   alt=""
-                  className="h-full w-auto max-w-[7.5rem] object-contain"
+                  className="h-full w-auto max-w-[5rem] object-contain sm:max-w-[7.5rem]"
                   onError={() => setFailedHeaderLogoUrl(trimmedHeaderLogoUrl)}
                 />
               </span>
@@ -505,7 +505,7 @@ export function MerchantDashboardPage({
                 <Store className="size-4.5" aria-hidden="true" />
               </span>
             )}
-            <span className="max-w-[10rem] truncate text-sm font-semibold sm:max-w-[14rem]" dir="auto">
+            <span className="hidden max-w-[10rem] truncate text-sm font-semibold sm:inline sm:max-w-[14rem]" dir="auto">
               <bdi dir="auto">{storeDisplayName}</bdi>
             </span>
           </a>
@@ -515,11 +515,11 @@ export function MerchantDashboardPage({
             type="button"
             onClick={() => setCommandOpen(true)}
             aria-label={isAr ? 'بحث... Ctrl+K' : 'Search... Ctrl+K'}
-            className="rf-merchant-header__search flex h-9 min-w-0 flex-1 max-w-md items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-3 text-xs text-[var(--sidebar-muted)] transition-colors hover:bg-[rgba(247,243,236,0.13)] hover:text-[var(--sidebar-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+            className="rf-merchant-header__search flex h-10 w-10 shrink-0 items-center justify-center gap-2 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-0 text-xs text-[var(--sidebar-muted)] transition-colors hover:bg-[rgba(247,243,236,0.13)] hover:text-[var(--sidebar-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)] sm:h-9 sm:w-auto sm:min-w-0 sm:flex-1 sm:max-w-md sm:justify-between sm:rounded-[var(--radius-control)] sm:px-3"
           >
             <span className="flex min-w-0 items-center gap-2">
               <Search className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{isAr ? 'بحث سريع...' : 'Search...'}</span>
+              <span className="hidden truncate sm:inline">{isAr ? 'بحث سريع...' : 'Search...'}</span>
             </span>
             <kbd
               dir="ltr"
@@ -536,7 +536,7 @@ export function MerchantDashboardPage({
               type="button"
               onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
               aria-label={isAr ? 'معاينة واجهة المتجر' : 'Preview storefront'}
-              className="rf-merchant-header__action inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-3 text-xs font-medium text-[var(--sidebar-fg)] transition-all hover:bg-[rgba(247,243,236,0.15)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+              className="rf-merchant-header__action inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] p-0 text-xs font-medium text-[var(--sidebar-fg)] transition-all hover:bg-[rgba(247,243,236,0.15)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)] sm:h-8 sm:w-auto sm:px-3"
             >
               <ArrowUpRight className="size-3.5 shrink-0 text-[var(--sidebar-active-accent)] rtl:-scale-x-100" aria-hidden="true" />
               <span className="hidden lg:inline">{isAr ? 'معاينة المتجر' : 'Preview Store'}</span>
@@ -548,7 +548,7 @@ export function MerchantDashboardPage({
               onClick={toggleLang}
               aria-label={isAr ? 'AR — Switch language to English' : 'EN — Switch language to Arabic'}
               aria-pressed={isAr}
-              className="rf-language-toggle--merchant inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-3 text-xs font-semibold text-[var(--sidebar-fg)] transition-all hover:bg-[rgba(247,243,236,0.15)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+              className="rf-language-toggle--merchant inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-2.5 text-xs font-semibold text-[var(--sidebar-fg)] transition-all hover:bg-[rgba(247,243,236,0.15)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)] sm:h-8 sm:min-w-0 sm:px-3"
             >
               <Globe className="size-3.5 shrink-0 text-[var(--sidebar-active-accent)]" aria-hidden="true" />
               <span>{isAr ? 'AR' : 'EN'}</span>

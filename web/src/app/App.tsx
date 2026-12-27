@@ -344,7 +344,7 @@ function AppShell() {
             event.preventDefault();
             navigate(`/s/${encodeURIComponent(activeSlug)}/merchant/overview`);
           }}
-          className="fixed top-4 left-4 z-50 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1a1a1a] px-4 py-2 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#303030] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005bd3]"
+          className="fixed bottom-20 end-4 z-[var(--z-floating)] inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-[#1a1a1a] px-4 py-2 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#303030] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005bd3] sm:bottom-5 sm:end-5 sm:min-h-0"
         >
           <LayoutGrid className="size-4 shrink-0" aria-hidden="true" />
           <span>{isAr ? 'العودة للوحة التاجر' : 'Back to Dashboard'}</span>

@@ -342,8 +342,8 @@ export function MerchantOverviewSection({
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--merchant-surface-active)]" aria-hidden="true">
                       <div
-                        className="h-full rounded-full bg-[var(--merchant-accent-amber)] transition-[width] duration-500"
-                        style={{ width: `${collectedPct}%` }}
+                        className="h-full w-full origin-left rounded-full bg-[var(--merchant-accent-amber)] transition-transform duration-500 rtl:origin-right"
+                        style={{ transform: `scaleX(${collectedPct / 100})` }}
                       />
                     </div>
                   </div>
@@ -573,6 +573,8 @@ export function MerchantOverviewSection({
                                 <img
                                   src={item.primaryImageUrl}
                                   alt={item.productName}
+                                  loading="lazy"
+                                  decoding="async"
                                   className="max-h-full max-w-full object-contain"
                                 />
                               </span>
