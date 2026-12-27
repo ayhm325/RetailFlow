@@ -307,21 +307,23 @@
   box-shadow: none;
 }
 
-.rf-app-shell--nexacore .rf-catalog-tools input,
-.rf-app-shell--nexacore .rf-catalog-tools [data-slot="select-trigger"] {
-  min-height: 2.75rem;
-  border: 1px solid #e4e7ec;
-  border-radius: .78rem;
-  background: #fff;
-  color: #344054;
-  box-shadow: none;
-}
+@layer components {
+  .rf-app-shell--nexacore .rf-catalog-tools input,
+  .rf-app-shell--nexacore .rf-catalog-tools [data-slot="select-trigger"] {
+    min-height: 2.75rem;
+    border: 1px solid #e4e7ec;
+    border-radius: .78rem;
+    background: #fff;
+    color: #344054;
+    box-shadow: none;
+  }
 
-.rf-app-shell--nexacore .rf-catalog-tools input:focus-visible,
-.rf-app-shell--nexacore .rf-catalog-tools [data-slot="select-trigger"]:focus-visible {
-  border-color: #d98a95;
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(201, 37, 54, .08);
+  .rf-app-shell--nexacore .rf-catalog-tools input:focus-visible,
+  .rf-app-shell--nexacore .rf-catalog-tools [data-slot="select-trigger"]:focus-visible {
+    border-color: #d98a95;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(201, 37, 54, .08);
+  }
 }
 
 /* Category tiles: more depth, consistent icon wells and stronger hover affordance. */
@@ -667,34 +669,36 @@
   transform: translateX(2px);
 }
 
-/* Cart and checkout retain their existing workflow while gaining clearer surfaces. */
-.rf-app-shell--nexacore .rf-checkout-page [data-slot="card"],
-.rf-app-shell--nexacore .rf-commerce-page [data-slot="card"] {
-  border-color: #e7e9ee;
-  border-radius: 1.1rem;
-  background: #fff;
-  box-shadow: 0 5px 20px rgba(29, 41, 57, .045);
-}
+@layer components {
+  /* Cart and checkout retain their existing workflow while gaining clearer surfaces. */
+  .rf-app-shell--nexacore .rf-checkout-page [data-slot="card"],
+  .rf-app-shell--nexacore .rf-commerce-page [data-slot="card"] {
+    border-color: #e7e9ee;
+    border-radius: 1.1rem;
+    background: #fff;
+    box-shadow: 0 5px 20px rgba(29, 41, 57, .045);
+  }
 
-.rf-app-shell--nexacore .rf-checkout-page #checkout-section [data-slot="card-header"] {
-  border-bottom-color: #f0e8e9;
-  background: linear-gradient(90deg, #fff 0%, #fff8f9 100%);
-}
+  .rf-app-shell--nexacore .rf-checkout-page #checkout-section [data-slot="card-header"] {
+    border-block-end-color: #f0e8e9;
+    background: linear-gradient(90deg, #fff 0%, #fff8f9 100%);
+  }
 
-.rf-app-shell--nexacore .rf-checkout-page input,
-.rf-app-shell--nexacore .rf-checkout-page textarea,
-.rf-app-shell--nexacore .rf-checkout-page [data-slot="select-trigger"] {
-  border-color: #e2e6ec;
-  border-radius: .75rem;
-  background: #fbfcfd;
-}
+  .rf-app-shell--nexacore .rf-checkout-page input,
+  .rf-app-shell--nexacore .rf-checkout-page textarea,
+  .rf-app-shell--nexacore .rf-checkout-page [data-slot="select-trigger"] {
+    border-color: #e2e6ec;
+    border-radius: .75rem;
+    background: #fbfcfd;
+  }
 
-.rf-app-shell--nexacore .rf-checkout-page input:focus-visible,
-.rf-app-shell--nexacore .rf-checkout-page textarea:focus-visible,
-.rf-app-shell--nexacore .rf-checkout-page [data-slot="select-trigger"]:focus-visible {
-  border-color: #d98a95;
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(201, 37, 54, .08);
+  .rf-app-shell--nexacore .rf-checkout-page input:focus-visible,
+  .rf-app-shell--nexacore .rf-checkout-page textarea:focus-visible,
+  .rf-app-shell--nexacore .rf-checkout-page [data-slot="select-trigger"]:focus-visible {
+    border-color: #d98a95;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(201, 37, 54, .08);
+  }
 }
 
 /* Responsive behavior: preserve the cart amount on phones without crowding the brand. */

@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, LayoutDashboard, LockKeyhole, ShieldCheck, Store } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 
@@ -55,7 +55,9 @@ export function PortalPage({ onNavigate }: { onNavigate: (to: string) => void })
                 <Store className="size-5" />
               </span>
               <div className="space-y-1">
-                <CardTitle className="text-lg">{isAr ? 'دخول متجر معين' : 'Open Storefront'}</CardTitle>
+                <CardTitle asChild className="text-lg">
+                  <h2>{isAr ? 'دخول متجر معين' : 'Open Storefront'}</h2>
+                </CardTitle>
                 <CardDescription>
                   {isAr
                     ? 'أدخل معرف المتجر (Slug) للانتقال إلى واجهة المتجر أو لوحة التاجر.'
@@ -65,31 +67,28 @@ export function PortalPage({ onNavigate }: { onNavigate: (to: string) => void })
             </CardHeader>
             <CardContent className="mt-auto">
               <form onSubmit={handleOpenStore} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="portalStoreSlug">
-                    {isAr ? 'معرف المتجر (Store Slug)' : 'Store Slug'}
-                  </Label>
+                <FormField
+                  id="portalStoreSlug"
+                  label={isAr ? 'معرف المتجر (Store Slug)' : 'Store Slug'}
+                  error={error}
+                >
                   <Input
-                    id="portalStoreSlug"
                     dir="ltr"
                     placeholder="dar-al-hiraf"
-                    className="h-11 font-mono"
+                    className="font-mono"
                     value={slug}
-                    aria-invalid={Boolean(error)}
                     onChange={e => setSlug(e.target.value)}
                   />
-                  {error && <p className="text-xs font-semibold text-destructive">{error}</p>}
-                </div>
+                </FormField>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <Button type="submit" className="h-11">
+                  <Button type="submit">
                     {isAr ? 'فتح المتجر' : 'Open Store'}
                     <ForwardIcon aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-11"
                     onClick={() => {
                       const cleaned = slug.trim().toLowerCase();
                       if (!cleaned) {
@@ -113,7 +112,9 @@ export function PortalPage({ onNavigate }: { onNavigate: (to: string) => void })
                 <ShieldCheck className="size-5" />
               </span>
               <div className="space-y-1">
-                <CardTitle className="text-lg">{isAr ? 'إدارة المنصة' : 'Platform Administration'}</CardTitle>
+                <CardTitle asChild className="text-lg">
+                  <h2>{isAr ? 'إدارة المنصة' : 'Platform Administration'}</h2>
+                </CardTitle>
                 <CardDescription>
                   {isAr
                     ? 'إنشاء المتاجر والموافقة عليها وتعيين ملاك المتاجر.'
@@ -130,7 +131,7 @@ export function PortalPage({ onNavigate }: { onNavigate: (to: string) => void })
                     : 'Platform console requires PlatformAdmin authentication.'}
                 </span>
               </div>
-              <Button variant="outline" className="h-11 w-full" onClick={() => onNavigate('/platform')}>
+              <Button variant="outline" className="w-full" onClick={() => onNavigate('/platform')}>
                 {isAr ? 'الانتقال إلى وحدة تحكم المنصة' : 'Open Platform Console'}
                 <ForwardIcon aria-hidden="true" />
               </Button>

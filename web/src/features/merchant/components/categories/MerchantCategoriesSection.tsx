@@ -48,7 +48,7 @@ export function MerchantCategoriesSection({
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{data.isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
-            <Button size="sm" effect="specular" onClick={data.openCreateModal}>
+            <Button size="sm" onClick={data.openCreateModal}>
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{data.isAr ? 'تصنيف جديد' : 'New Category'}</span>
             </Button>

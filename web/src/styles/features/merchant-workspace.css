@@ -33,7 +33,7 @@ body:has(.rf-merchant-shell) :is(
   --merchant-primary-foreground: #0B120E;
   --merchant-text-primary: #F0F4EF;
   --merchant-text-secondary: #A5B2A8;
-  --merchant-text-muted: #77857B;
+  --merchant-text-muted: #87958B;
   --merchant-accent-gold: #D6AB68;
   --merchant-success: #35B985;
   --merchant-success-soft: #183D2E;
@@ -74,13 +74,13 @@ body:has(.rf-merchant-shell) :is(
   --input: #3D4E44;
   --ring: var(--merchant-primary);
 
-  /* Restrained Radii & Elevation */
-  --radius-card: 14px;
-  --radius-control: 10px;
-  --shadow-ambient: 0 1px 2px rgba(4, 10, 7, 0.35);
-  --shadow-raised: 0 10px 28px rgba(4, 10, 7, 0.45);
-  --shadow-overlay: 0 20px 50px rgba(4, 10, 7, 0.62);
-  --specular-intensity: 0.28;
+  /* Restrained Linear/Vercel Radii & Quiet Elevation */
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --shadow-ambient: 0 1px 2px rgba(4, 10, 7, 0.28);
+  --shadow-raised: 0 6px 18px -6px rgba(4, 10, 7, 0.4);
+  --shadow-overlay: 0 18px 42px -12px rgba(4, 10, 7, 0.58);
+  --specular-intensity: 0.16;
 
   /* Semantic Status Tokens (WCAG AA on #19211C / #202B24) */
   --ok-bg: var(--merchant-success-soft);
@@ -364,28 +364,22 @@ body:has(.rf-app-shell--merchant) {
   border-color: var(--merchant-primary);
 }
 
-/* Surface Cards, Modals & Radix Portals — Unified Surface + Universal Hover Effect */
+/* Surface Cards, Modals & Radix Portals — Quiet Flat Elevation */
 .rf-merchant-main [data-slot="card"],
 .rf-merchant-shell [data-slot="merchant-kpi-card"] {
-  background: linear-gradient(180deg, #1b231e 0%, #141a16 100%);
+  background-color: var(--merchant-surface);
   color: var(--card-foreground);
-  border: 1px solid var(--border);
+  border: 1px solid var(--merchant-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-ambient);
   transition:
-    border-color 0.22s ease,
-    box-shadow 0.22s ease,
-    transform 0.2s ease,
-    background-color 0.22s ease;
+    border-color 0.18s ease,
+    background-color 0.18s ease;
 }
 
 .rf-merchant-main [data-slot="card"]:hover,
 .rf-merchant-shell [data-slot="merchant-kpi-card"]:hover {
-  border-color: rgba(53, 185, 133, 0.5);
-  box-shadow:
-    0 0 0 1px rgba(53, 185, 133, 0.2),
-    0 14px 30px -14px rgba(53, 185, 133, 0.22);
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--merchant-primary) 34%, var(--merchant-border));
 }
 
 .rf-merchant-portal [data-slot="dialog-content"],
@@ -415,15 +409,15 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] {
 }
 
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-header"] {
-  border-bottom: 1px solid var(--merchant-border);
-  padding-bottom: 0.9rem;
-  margin-bottom: 0.25rem;
+  border-block-end: 1px solid var(--merchant-border);
+  padding-block-end: 0.9rem;
+  margin-block-end: 0.25rem;
 }
 
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-footer"] {
-  border-top: 1px solid var(--merchant-border);
-  padding-top: 0.9rem;
-  margin-top: 0.5rem;
+  border-block-start: 1px solid var(--merchant-border);
+  padding-block-start: 0.9rem;
+  margin-block-start: 0.5rem;
 }
 
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-close"] {
@@ -482,29 +476,31 @@ body:has(.rf-merchant-shell) [data-slot="select-item"][data-state="checked"] {
 .rf-merchant-main [data-slot="card"] [data-slot="table-header"] th {
   background-color: var(--merchant-surface-secondary);
   color: var(--merchant-text-secondary);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.02em;
+  border-block-end: 1px solid var(--merchant-border);
   padding-block: 0.75rem;
 }
 
 [dir="rtl"] .rf-merchant-main [data-slot="card"] [data-slot="table-header"] th {
   letter-spacing: 0;
+  text-transform: none;
 }
 
 .rf-merchant-main [data-slot="card"] [data-slot="table-body"] tr {
-  border-bottom: 1px solid var(--merchant-border);
-  transition: background-color 0.15s ease;
+  border-block-end: 1px solid color-mix(in srgb, var(--merchant-border) 72%, transparent);
+  transition: background-color 0.14s ease;
 }
 
 .rf-merchant-main [data-slot="card"] [data-slot="table-body"] tr:hover {
-  background-color: var(--merchant-surface-secondary);
+  background-color: color-mix(in srgb, var(--merchant-surface-secondary) 70%, transparent);
 }
 
 .rf-merchant-main [data-slot="card"] [data-slot="table-body"] td {
   padding-block: 0.875rem;
   font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
   vertical-align: middle;
 }
 

@@ -13,8 +13,7 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { ArrowLeft01Icon, ArrowRight01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { Check as CheckIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -198,7 +197,7 @@ function Check() {
 
   return (
     <span ref={ref} className="grid place-items-center">
-      <HugeiconsIcon icon={Tick02Icon} size={16} strokeWidth={2.4} />
+      <CheckIcon size={16} strokeWidth={2.4} />
     </span>
   );
 }
@@ -601,7 +600,7 @@ export default function Stepper({
                     if (!event.defaultPrevented) go(current - 1);
                   }}
                 >
-                  <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} />
+                  <ChevronLeft size={16} strokeWidth={2} />
                   <span>{backButtonText}</span>
                 </button>
                 <button
@@ -615,7 +614,7 @@ export default function Stepper({
                   }}
                 >
                   <span>{nextLabel}</span>
-                  <HugeiconsIcon icon={isLast ? Tick02Icon : ArrowRight01Icon} size={16} strokeWidth={2} />
+                  {isLast ? <CheckIcon size={16} strokeWidth={2} /> : <ChevronRight size={16} strokeWidth={2} />}
                 </button>
               </div>
             </div>

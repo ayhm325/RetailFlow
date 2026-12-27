@@ -4,6 +4,7 @@ import type { ApiError } from '@/api/client';
 import type { AuthenticatedUserDto } from '@/api/contracts';
 import { storeAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -94,7 +95,7 @@ export function AcceptInvitationPage({ slug, onNavigate }: AcceptInvitationPageP
         <CardHeader className="rf-admin-hero rounded-none border-0 border-b border-white/10 py-6">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-lg text-white">
-              <KeyRound className="size-4 text-emerald-200" aria-hidden="true" />
+              <KeyRound className="size-4 text-white/90" aria-hidden="true" />
               <span>{isAr ? 'قبول دعوة مالك المتجر' : 'Accept Merchant Owner Invitation'}</span>
             </CardTitle>
             <Badge variant="outline" className="rf-admin-hero__chip">
@@ -112,20 +113,19 @@ export function AcceptInvitationPage({ slug, onNavigate }: AcceptInvitationPageP
 
           {acceptedUser ? (
             <div className="space-y-4">
-              <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-emerald-500/40 bg-[var(--ok-bg)] p-3 text-sm text-[var(--ok-ink)]">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                <div>
+              <Alert variant="success" role="status">
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                <AlertDescription className="text-ok-ink">
                   <p className="font-semibold">
                     {isAr ? 'تم تفعيل حساب مالك المتجر بنجاح.' : 'Merchant Owner account activated.'}
                   </p>
                   <p className="mt-1 text-xs">
                     <bdi dir="ltr">{acceptedUser.email}</bdi>
                   </p>
-                </div>
-              </div>
+                </AlertDescription>
+              </Alert>
               <Button
                 type="button"
-                effect="specular"
                 className="w-full"
                 onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}
               >
@@ -186,7 +186,7 @@ export function AcceptInvitationPage({ slug, onNavigate }: AcceptInvitationPageP
                 </span>
               </div>
 
-              <Button type="submit" effect="specular" className="w-full" disabled={submitting}>
+              <Button type="submit" className="w-full" disabled={submitting}>
                 {submitting
                   ? isAr
                     ? 'جارٍ تفعيل الحساب...'

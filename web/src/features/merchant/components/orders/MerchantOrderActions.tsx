@@ -61,7 +61,7 @@ export function MerchantOrderActions({
       )}
 
       {canCollectCodPayment(order) && (
-        <Button size="sm" effect="specular" className="min-h-8 px-2.5 text-xs" specularProps={{ webgl: false }} disabled={isBusy} onClick={() => onCollectPayment(order)}>
+        <Button size="sm" className="min-h-8 px-2.5 text-xs" disabled={isBusy} onClick={() => onCollectPayment(order)}>
           {isAr ? 'تحصيل الدفع' : 'Collect COD'}
         </Button>
       )}

@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CheckCircle2, RefreshCw, Search, Store as StoreIcon } from 'lucide-react';
+import {
+  CheckCircle2,
+  History,
+  LayoutDashboard,
+  PlusCircle,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Store as StoreIcon,
+} from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   AppRole,
@@ -15,8 +25,10 @@ import {
 import { platformApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { CommandPalette, type CommandPaletteItem } from '@/components/shared/CommandPalette';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ToastProvider, ToastViewport } from '@/components/ui/toast';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { PlatformAdminAccessCard } from '../components/PlatformAdminAccessCard';
 import { PlatformAdminAuditLogCard } from '../components/PlatformAdminAuditLogCard';
@@ -35,8 +47,38 @@ import { PlatformAdminStoreInvitationsCard } from '../components/PlatformAdminSt
 import { getPlatformStoreLifecycleCapabilities } from '../view-models/platform-admin.view-model';
 import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 
-export function PlatformAdminPage() {
+export type PlatformSectionId = 'all' | 'stores' | 'provision' | 'audit' | 'operations' | 'access';
+
+const PLATFORM_SECTIONS = new Set<PlatformSectionId>([
+  'all',
+  'stores',
+  'provision',
+  'audit',
+  'operations',
+  'access',
+]);
+
+function resolvePlatformSection(raw?: string): PlatformSectionId {
+  const clean = (raw ?? 'all').trim().toLowerCase() as PlatformSectionId;
+  if (raw === 'overview') return 'all';
+  return PLATFORM_SECTIONS.has(clean) ? clean : 'all';
+}
+
+export interface PlatformAdminPageProps {
+  section?: string;
+  onNavigate?: (to: string) => void;
+}
+
+export function PlatformAdminPage({ section, onNavigate }: PlatformAdminPageProps = {}) {
   const { isAr, locale } = useAppPreferences();
+  const [localSection, setLocalSection] = useState<PlatformSectionId>(() => resolvePlatformSection(section));
+  const activeSection: PlatformSectionId = section ? resolvePlatformSection(section) : localSection;
+  const selectSection = (next: PlatformSectionId) => {
+    setLocalSection(next);
+    if (onNavigate) {
+      onNavigate(next === 'all' ? '/platform' : `/platform/${next}`);
+    }
+  };
   const [admin, setAdmin] = useState<AuthenticatedUserDto | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -659,9 +701,86 @@ export function PlatformAdminPage() {
     })),
   ];
 
+  const navItems: Array<{ id: PlatformSectionId; label: string; icon: typeof LayoutDashboard }> = [
+    { id: 'all', label: isAr ? 'نظرة عامة شاملة' : 'Overview', icon: LayoutDashboard },
+    { id: 'stores', label: isAr ? 'دليل المتاجر' : 'Stores Directory', icon: StoreIcon },
+    { id: 'provision', label: isAr ? 'متجر جديد' : 'Provision Store', icon: PlusCircle },
+    { id: 'audit', label: isAr ? 'سجل التدقيق' : 'Audit Log', icon: History },
+    { id: 'operations', label: isAr ? 'العمليات' : 'Operations', icon: Settings },
+    { id: 'access', label: isAr ? 'المشرفون والصلاحيات' : 'Access & Admins', icon: ShieldCheck },
+  ];
+
+  const showAll = activeSection === 'all';
+  const showStores = showAll || activeSection === 'stores';
+  const showProvision = showAll || activeSection === 'provision';
+  const showAudit = showAll || activeSection === 'audit';
+  const showOperations = showAll || activeSection === 'operations';
+  const showAccess = showAll || activeSection === 'access';
+
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      <header className="rf-admin-hero p-5 sm:p-7">
+    <ToastProvider swipeDirection={isAr ? 'left' : 'right'}>
+    <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row lg:items-start lg:px-8">
+      {/* Desktop navigation rail */}
+      <aside
+        aria-label={isAr ? 'أقسام وحدة تحكم المنصة' : 'Platform console sections'}
+        className="hidden w-56 shrink-0 rounded-[var(--radius-card)] border border-border bg-card p-3 shadow-[var(--shadow-ambient)] lg:sticky lg:top-20 lg:block"
+      >
+        <p className="mb-2 px-3 text-[11px] font-semibold text-muted-foreground uppercase">
+          {isAr ? 'التنقل' : 'Navigation'}
+        </p>
+        <nav className="flex flex-col gap-1">
+          {navItems.map(item => {
+            const Icon = item.icon;
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => selectSection(item.id)}
+                className={`flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border-s-2 px-3 py-1.5 text-start text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
+                  active
+                    ? 'border-primary bg-secondary text-secondary-foreground font-semibold'
+                    : 'border-transparent text-muted-foreground hover:bg-well hover:text-foreground'
+                }`}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Mobile section navigation strip */}
+      <nav
+        aria-label={isAr ? 'أقسام وحدة تحكم المنصة' : 'Platform console sections'}
+        className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:hidden"
+      >
+        {navItems.map(item => {
+          const Icon = item.icon;
+          const active = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => selectSection(item.id)}
+              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
+                active
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:bg-well hover:text-foreground'
+              }`}
+            >
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+    <main className="min-w-0 flex-1 space-y-6">
+      <header className="rf-admin-hero p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -721,29 +840,32 @@ export function PlatformAdminPage() {
       <ApiErrorBanner error={error} />
 
       {statusMsg && (
-        <div className="flex items-start gap-2 rounded-[var(--radius-control)] border border-emerald-500/40 bg-[var(--ok-bg)] p-3 text-sm text-[var(--ok-ink)]">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{statusMsg}</span>
-        </div>
+        <Alert variant="success" role="status">
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          <AlertDescription className="text-ok-ink">{statusMsg}</AlertDescription>
+        </Alert>
       )}
 
-      <PlatformAdminOverviewMetrics
-        overview={overview}
-        loading={overviewLoading}
-        isAr={isAr}
-        locale={locale}
-        activeFilterKey={activeMetricKey}
-        onMetricClick={handleMetricClick}
-      />
+      {showAll && (
+        <PlatformAdminOverviewMetrics
+          overview={overview}
+          loading={overviewLoading}
+          isAr={isAr}
+          locale={locale}
+          activeFilterKey={activeMetricKey}
+          onMetricClick={handleMetricClick}
+        />
+      )}
 
+      {showStores && (
       <div ref={directorySectionRef} className="scroll-mt-4 flex flex-col gap-2">
         {noOwnerFilterOnly && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--warn-ink)]/35 bg-[var(--warn-bg)] px-3 py-2 text-xs text-[var(--warn-ink)]">
-            <span>
+          <Alert variant="warning" className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+            <AlertDescription className="text-xs text-warn-ink">
               {isAr
                 ? 'عرض المتاجر التي لا تملك تاجراً نشطاً ضمن الصفحة الحالية.'
                 : 'Showing stores without an active Merchant Owner on the current page.'}
-            </span>
+            </AlertDescription>
             <Button
               type="button"
               size="sm"
@@ -752,7 +874,7 @@ export function PlatformAdminPage() {
             >
               {isAr ? 'إلغاء الفلتر' : 'Clear Filter'}
             </Button>
-          </div>
+          </Alert>
         )}
         <PlatformAdminStoreDirectoryCard
           isAr={isAr}
@@ -790,8 +912,9 @@ export function PlatformAdminPage() {
           }}
         />
       </div>
+      )}
 
-      {selectedStoreId && (
+      {showStores && selectedStoreId && (
         <section aria-label={isAr ? 'مساحة عمل المتجر المحدد' : 'Selected store workspace'} className="flex flex-col gap-4">
           {selectedStoreOutsideFilter && (
             <div
@@ -937,30 +1060,32 @@ export function PlatformAdminPage() {
         </section>
       )}
 
-      <PlatformAdminCreateStoreCard
-        isAr={isAr}
-        storeName={storeName}
-        storeSlug={storeSlug}
-        currencyCode={currencyCode}
-        timeZoneId={timeZoneId}
-        storeType={storeType}
-        deliveryEnabled={deliveryEnabled}
-        pickupEnabled={pickupEnabled}
-        creatingStore={creatingStore}
-        onStoreNameChange={setStoreName}
-        onStoreSlugChange={setStoreSlug}
-        onCurrencyCodeChange={setCurrencyCode}
-        onTimeZoneIdChange={setTimeZoneId}
-        onStoreTypeChange={nextType => {
-          setStoreType(nextType);
-          if (nextType === StoreType.OnlineOnly) {
-            setPickupEnabled(false);
-          }
-        }}
-        onDeliveryEnabledChange={setDeliveryEnabled}
-        onPickupEnabledChange={setPickupEnabled}
-        onSubmit={handleCreateStore}
-      />
+      {showProvision && (
+        <PlatformAdminCreateStoreCard
+          isAr={isAr}
+          storeName={storeName}
+          storeSlug={storeSlug}
+          currencyCode={currencyCode}
+          timeZoneId={timeZoneId}
+          storeType={storeType}
+          deliveryEnabled={deliveryEnabled}
+          pickupEnabled={pickupEnabled}
+          creatingStore={creatingStore}
+          onStoreNameChange={setStoreName}
+          onStoreSlugChange={setStoreSlug}
+          onCurrencyCodeChange={setCurrencyCode}
+          onTimeZoneIdChange={setTimeZoneId}
+          onStoreTypeChange={nextType => {
+            setStoreType(nextType);
+            if (nextType === StoreType.OnlineOnly) {
+              setPickupEnabled(false);
+            }
+          }}
+          onDeliveryEnabledChange={setDeliveryEnabled}
+          onPickupEnabledChange={setPickupEnabled}
+          onSubmit={handleCreateStore}
+        />
+      )}
 
       <PlatformAdminConfirmDialogs
         isAr={isAr}
@@ -983,21 +1108,25 @@ export function PlatformAdminPage() {
         onConfirmReactivate={() => void executeReactivateMerchant()}
       />
 
-      <PlatformAdminAuditLogCard
-        isAr={isAr}
-        locale={locale}
-        stores={storesPage?.items ?? []}
-        refreshKey={auditRefreshKey}
-      />
+      {showAudit && (
+        <PlatformAdminAuditLogCard
+          isAr={isAr}
+          locale={locale}
+          stores={storesPage?.items ?? []}
+          refreshKey={auditRefreshKey}
+        />
+      )}
 
-      <PlatformAdminOperationsCard isAr={isAr} locale={locale} />
+      {showOperations && <PlatformAdminOperationsCard isAr={isAr} locale={locale} />}
 
-      <PlatformAdminAccessCard
-        isAr={isAr}
-        locale={locale}
-        canManageRoles={admin.role === AppRole.PlatformAdmin}
-        currentAdminId={admin.userId}
-      />
+      {showAccess && (
+        <PlatformAdminAccessCard
+          isAr={isAr}
+          locale={locale}
+          canManageRoles={admin.role === AppRole.PlatformAdmin}
+          currentAdminId={admin.userId}
+        />
+      )}
 
       <CommandPalette
         open={commandOpen}
@@ -1008,5 +1137,8 @@ export function PlatformAdminPage() {
         placeholder={isAr ? 'ابحث عن قسم أو متجر محمّل...' : 'Jump to a section or loaded store...'}
       />
     </main>
+    </div>
+    <ToastViewport />
+    </ToastProvider>
   );
 }

@@ -121,7 +121,6 @@ export function EmailConfirmationPage(props: EmailConfirmationProps) {
               </p>
               <Button
                 type="button"
-                effect="specular"
                 className="w-full"
                 disabled={submitting}
                 onClick={handleConfirm}

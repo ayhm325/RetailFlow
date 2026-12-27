@@ -1,9 +1,11 @@
-import { ArrowLeft, LockKeyhole, ShoppingBag, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, LockKeyhole, ShoppingBag, Trash2 } from 'lucide-react';
 import type { CartDto } from '@/api/contracts';
 import { CartEmptyState } from '@/features/cart/components/CartEmptyState';
 import { CartItemRow } from '@/features/cart/components/CartItemRow';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
 import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { useAppPreferences } from '@/lib/app-preferences';
@@ -71,7 +73,9 @@ export function GuestCartCheckoutPage({
             <Card className="border-border bg-card">
               <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-4">
                 <div>
-                  <CardTitle className="text-lg font-bold text-foreground">{isAr ? 'محتويات السلة' : 'Cart Contents'}</CardTitle>
+                  <CardTitle asChild className="text-lg font-bold text-foreground">
+                    <h2>{isAr ? 'محتويات السلة' : 'Cart Contents'}</h2>
+                  </CardTitle>
                   <CardDescription>{isAr ? 'سلتك محفوظة على هذا الجهاز' : 'Your cart is saved on this device'}</CardDescription>
                 </div>
                 <Button type="button" size="sm" variant="ghost" onClick={onClearCart} className="text-foreground hover:text-destructive">
@@ -119,10 +123,12 @@ export function GuestCartCheckoutPage({
             )}
           </section>
 
-          <aside className="rf-checkout-panel-shell lg:col-span-5" aria-label={isAr ? 'ملخص الطلب' : 'Order summary'}>
+          <aside className="rf-checkout-panel-shell min-w-0 lg:sticky lg:top-24 lg:col-span-5" aria-label={isAr ? 'ملخص الطلب' : 'Order summary'}>
             <Card className="rf-cart-summary border-border bg-card">
-              <CardHeader className="border-b border-border/70">
-                <CardTitle>{isAr ? 'ملخص الطلب' : 'Order summary'}</CardTitle>
+              <CardHeader className="border-b border-border/70 pb-4">
+                <CardTitle asChild>
+                  <h2>{isAr ? 'ملخص الطلب' : 'Order summary'}</h2>
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 pt-4">
                 <div className="flex justify-between gap-4 text-sm">
@@ -133,13 +139,23 @@ export function GuestCartCheckoutPage({
                   <span className="text-muted-foreground">{isAr ? 'التوصيل' : 'Shipping'}</span>
                   <span className="text-muted-foreground">{isAr ? 'يُحسب عند إتمام الطلب' : 'Calculated at checkout'}</span>
                 </div>
-                <div className="rf-cart-summary__total flex justify-between gap-4 border-t border-border pt-4">
+                <Separator />
+                <div className="rf-cart-summary__total flex justify-between gap-4">
                   <span>{isAr ? 'الإجمالي التقديري' : 'Estimated total'}</span>
                   <strong className="tabular-nums">{formatMoneyAmount(cart.subtotal, locale, cart.currencyCode)}</strong>
                 </div>
-                {unavailable && <p className="text-sm text-destructive">{isAr ? 'تحتوي السلة على منتج غير متوفر؛ قد لا يمكن إتمام الطلب.' : 'Your cart contains an unavailable item; checkout may not be possible.'}</p>}
+                {unavailable && (
+                  <Alert variant="warning">
+                    <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                    <AlertDescription className="text-warn-ink">
+                      {isAr
+                        ? 'تحتوي السلة على منتج غير متوفر؛ قد لا يمكن إتمام الطلب.'
+                        : 'Your cart contains an unavailable item; checkout may not be possible.'}
+                    </AlertDescription>
+                  </Alert>
+                )}
                 {step === 'cart' ? (
-                  <Button type="button" className="h-12 w-full gap-2" disabled={unavailable} onClick={() => onNavigate(`${basePath}/checkout`)}>
+                  <Button type="button" size="lg" className="h-11 w-full gap-2" disabled={unavailable} onClick={() => onNavigate(`${basePath}/checkout`)}>
                     {isAr ? 'الانتقال لإتمام الطلب' : 'Proceed to checkout'}<ArrowLeft className="size-4 rtl:rotate-180" />
                   </Button>
                 ) : (

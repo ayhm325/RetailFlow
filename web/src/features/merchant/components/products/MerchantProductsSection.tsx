@@ -200,7 +200,7 @@ export function MerchantProductsSection({
               <span>{isAr ? 'تصدير CSV' : 'Export CSV'}</span>
             </Button>
 
-            <Button size="sm" effect="specular" onClick={form.openCreateModal}>
+            <Button size="sm" onClick={form.openCreateModal}>
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'منتج جديد' : 'New Product'}</span>
             </Button>

@@ -48,12 +48,12 @@ export function MerchantKpiCard({
       data-slot="merchant-kpi-card"
       data-testid={testId}
       className={cn(
-        'gap-2.5 border-border bg-card p-5 text-start transition-colors hover:border-[var(--merchant-surface-active)] hover:bg-[var(--merchant-surface-elevated)]/60',
+        'gap-2.5 border-border bg-card p-5 text-start transition-colors hover:border-[var(--merchant-surface-active)]',
         className
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[13px] font-semibold text-muted-foreground">{label}</span>
+        <h3 className="text-[13px] font-semibold text-muted-foreground">{label}</h3>
         {Icon && (
           <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-[var(--merchant-surface-elevated)] text-[var(--merchant-primary)]">
             <Icon className="size-3.5" aria-hidden="true" />
@@ -79,18 +79,18 @@ export function MerchantKpiCard({
           )}
         </div>
       ) : numericValue !== undefined ? (
-        <div className="text-2xl font-bold text-foreground tabular-nums break-words">
+        <div className="text-2xl font-semibold tracking-tight text-foreground tabular-nums break-words sm:text-[1.75rem]">
           <MerchantAnimatedCounter
             value={numericValue}
             currencyCode={currencyCode}
             decimals={decimals}
             locale={locale}
-            fontSize="1.5rem"
-            fontWeight={700}
+            fontSize="1.625rem"
+            fontWeight={600}
           />
         </div>
       ) : (
-        <div className="text-2xl font-bold text-foreground tabular-nums break-words">
+        <div className="text-2xl font-semibold tracking-tight text-foreground tabular-nums break-words sm:text-[1.75rem]">
           {value ?? '—'}
         </div>
       )}

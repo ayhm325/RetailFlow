@@ -172,7 +172,6 @@ export function PasswordResetPage(props: PasswordResetProps) {
               </div>
               <Button
                 type="submit"
-                effect="specular"
                 className="w-full"
                 disabled={submitting}
               >

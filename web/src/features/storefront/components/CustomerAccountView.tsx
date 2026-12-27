@@ -23,7 +23,9 @@ import { customerApi, storeAuthApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
 import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -439,15 +441,19 @@ export function CustomerAccountView({ slug, user, onNavigate }: CustomerAccountV
 
                 <ApiErrorBanner error={passwordError} />
                 {passwordValidationError && (
-                  <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs font-medium text-destructive">
-                    {passwordValidationError}
-                  </p>
+                  <Alert variant="destructive">
+                    <AlertDescription className="text-xs font-medium text-destructive">
+                      {passwordValidationError}
+                    </AlertDescription>
+                  </Alert>
                 )}
                 {passwordSuccess && (
-                  <p role="status" className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700">
-                    <CheckCircle2 className="size-4" />
-                    {passwordSuccess}
-                  </p>
+                  <Alert variant="success" role="status">
+                    <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                    <AlertDescription className="text-xs font-semibold text-ok-ink">
+                      {passwordSuccess}
+                    </AlertDescription>
+                  </Alert>
                 )}
 
                 <form onSubmit={handleChangePassword} className="rf-account-password-form">
@@ -516,14 +522,20 @@ export function CustomerAccountView({ slug, user, onNavigate }: CustomerAccountV
 
                 <ApiErrorBanner error={sessionsError} />
                 {sessionsNotice && (
-                  <p role="status" className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700">
-                    <CheckCircle2 className="size-4" />
-                    {sessionsNotice}
-                  </p>
+                  <Alert variant="success" role="status">
+                    <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                    <AlertDescription className="text-xs font-semibold text-ok-ink">
+                      {sessionsNotice}
+                    </AlertDescription>
+                  </Alert>
                 )}
 
                 {sessionsLoading ? (
-                  <p className="text-xs text-muted-foreground">{isAr ? 'جارٍ تحميل الجلسات...' : 'Loading sessions...'}</p>
+                  <div aria-busy="true" className="space-y-2 py-1">
+                    <span className="sr-only">{isAr ? 'جارٍ تحميل الجلسات...' : 'Loading sessions...'}</span>
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
                 ) : sessions.length === 0 ? (
                   <p className="text-xs text-muted-foreground">{isAr ? 'لا توجد جلسات نشطة مسجلة.' : 'No active sessions found.'}</p>
                 ) : (

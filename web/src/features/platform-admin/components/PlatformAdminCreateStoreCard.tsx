@@ -142,7 +142,7 @@ export function PlatformAdminCreateStoreCard({
             </label>
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
-            <Button type="submit" effect="specular" disabled={creatingStore}>
+            <Button type="submit" disabled={creatingStore}>
               {creatingStore
                 ? isAr
                   ? 'جارٍ الإنشاء...'
