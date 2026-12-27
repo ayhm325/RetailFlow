@@ -171,7 +171,7 @@ export function MerchantOrdersToolbar({
           role="region"
           tabIndex={0}
           aria-label={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
-          className="w-full min-w-0 max-w-full overflow-x-auto pb-1.5 pe-4"
+          className="w-full min-w-0 max-w-full overflow-x-auto pb-1.5 pe-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           <div className="w-max min-w-full">
             <PillNav

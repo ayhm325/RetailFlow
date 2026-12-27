@@ -492,15 +492,17 @@ export function MerchantDashboardPage({
             className="rf-merchant-header__brand flex min-w-0 shrink-0 items-center gap-2.5 rounded-[var(--radius-control)] px-1.5 py-1 text-[var(--sidebar-fg)] transition-colors hover:bg-[var(--sidebar-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
           >
             {showHeaderLogo ? (
-              <img
-                src={trimmedHeaderLogoUrl}
-                alt=""
-                className="size-8 shrink-0 rounded-md border border-[var(--sidebar-border)] bg-white object-contain p-0.5"
-                onError={() => setFailedHeaderLogoUrl(trimmedHeaderLogoUrl)}
-              />
+              <span className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white px-1.5 py-1 shadow-xs">
+                <img
+                  src={trimmedHeaderLogoUrl}
+                  alt=""
+                  className="h-full w-auto max-w-[7.5rem] object-contain"
+                  onError={() => setFailedHeaderLogoUrl(trimmedHeaderLogoUrl)}
+                />
+              </span>
             ) : (
-              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-[var(--sidebar-border)] bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-accent)]">
-                <Store className="size-4" aria-hidden="true" />
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--sidebar-border)] bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-accent)]">
+                <Store className="size-4.5" aria-hidden="true" />
               </span>
             )}
             <span className="max-w-[10rem] truncate text-sm font-semibold sm:max-w-[14rem]" dir="auto">
@@ -534,7 +536,7 @@ export function MerchantDashboardPage({
               type="button"
               onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
               aria-label={isAr ? 'معاينة واجهة المتجر' : 'Preview storefront'}
-              className="rf-merchant-header__action inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-2.5 text-xs font-medium text-[var(--sidebar-fg)] transition-colors hover:bg-[rgba(247,243,236,0.14)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+              className="rf-merchant-header__action inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-3 text-xs font-medium text-[var(--sidebar-fg)] transition-all hover:bg-[rgba(247,243,236,0.15)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
             >
               <ArrowUpRight className="size-3.5 shrink-0 text-[var(--sidebar-active-accent)] rtl:-scale-x-100" aria-hidden="true" />
               <span className="hidden lg:inline">{isAr ? 'معاينة المتجر' : 'Preview Store'}</span>
@@ -546,13 +548,10 @@ export function MerchantDashboardPage({
               onClick={toggleLang}
               aria-label={isAr ? 'AR — Switch language to English' : 'EN — Switch language to Arabic'}
               aria-pressed={isAr}
-              className="rf-language-toggle--merchant inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-2.5 text-xs font-semibold text-[var(--sidebar-fg)] transition-colors hover:bg-[rgba(247,243,236,0.14)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+              className="rf-language-toggle--merchant inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-3 text-xs font-semibold text-[var(--sidebar-fg)] transition-all hover:bg-[rgba(247,243,236,0.15)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
             >
               <Globe className="size-3.5 shrink-0 text-[var(--sidebar-active-accent)]" aria-hidden="true" />
               <span>{isAr ? 'AR' : 'EN'}</span>
-              {store?.currencyCode && (
-                <span className="hidden text-[var(--sidebar-muted)] sm:inline">· {store.currencyCode}</span>
-              )}
             </button>
 
             <MerchantNotificationBell slug={slug} onNavigate={onNavigate} />

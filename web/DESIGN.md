@@ -116,6 +116,28 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
 - Standard grid gaps: `gap-3` (filter bars, stat strips) and `gap-4` (sections and card grids).
 - **Avoid nested bordered cards**: inside merchant `Card` components, `[data-slot="table-container"]` automatically strips its inner border, border-radius, and shadow (flush editorial table). Reuse this flush pattern instead of placing bordered cards inside bordered cards.
 
+### Merchant Dashboard Button System (`PillNav`-Inspired, Strictly Scoped)
+
+Centralized in `src/styles/features/merchant-workspace.css` and applied exclusively to `.rf-app-shell--merchant`, `.rf-merchant-shell`, `.rf-merchant-portal`, and portaled Merchant dialogs/popovers/dropdowns/toasts (never Platform Admin, public storefront, or auth pages):
+
+- **Tokens:** `--merchant-btn-radius: 9999px`, `--merchant-btn-ease: cubic-bezier(0.22, 1, 0.36, 1)`, `--merchant-btn-duration: 240ms`, `--merchant-btn-fill-duration: 380ms`, `--merchant-btn-shadow-primary`, `--merchant-btn-shadow-pill`, `--merchant-btn-shadow-hover`.
+- **Variants:**
+  - **Primary (`default`):** Deep warm charcoal pill (`linear-gradient(180deg, #2e2b27 0%, #1f1d1a 100%)`), ivory text `#fffdf9`, subtle top rim highlight, and soft warm elevation.
+  - **Outline (`outline`):** Elevated crisp white pill (`linear-gradient(180deg, #ffffff 0%, #faf7f2 100%)`) matching `PillNav`'s tile rim.
+  - **Secondary (`secondary`):** Warm off-white soft pill (`#f6f2ea`, hairline `#e7e0d4`).
+  - **Ghost (`ghost`):** Borderless pill revealing warm sand hover tint (`#efe9de`).
+  - **Destructive (`destructive`):** Deep crimson pill (`linear-gradient(180deg, #b8322e 0%, #921f1c 100%)`) with ivory text.
+  - **Pill / Segmented (`PillNav`, `[role="group"]`, `.rf-bento-segment`, `.rf-brand-filter`):** Rounded-full outer capsule (`3px` padding/gap) with elevated white active pill (`--merchant-btn-shadow-pill`).
+  - **Icon Buttons & Header Actions:** Circular/pill `9999px` buttons harmonized with `#1f1d1a` header and warm cards.
+- **Animation & Motion Rules:**
+  - Expanding circular fill (`::before` rising radial circle) is applied across all Merchant Dashboard buttons, pill/segmented controls, icon actions, header pills, and sidebar logout/edge-toggle:
+    - **Light buttons** (`Outline`, `Secondary`, `Ghost`, inactive segmented/tab pills, brand actions) → fill **dark (`#22201d`)** with **ivory text/icons (`#fffdf9`)**.
+    - **Dark buttons** (`Primary`, top header pills, notification bell) → fill **warm ivory (`#fffdf9`)** with **dark text/icons (`#1f1d1a`)**.
+    - **Destructive buttons** (`Destructive`, sidebar logout, brand delete) → fill **soft crimson (`#fde8e5` / `#fde4e0`)** with **dark crimson text/icons (`#921f1c`)**.
+  - Tactile active press feedback uses `scale(0.97)` (`0.96` on header pills).
+  - `@media (prefers-reduced-motion: reduce)` disables all button transitions and transforms.
+- **Accessibility:** Preserves `focus-visible` outline (`2px solid var(--ring)` with `2px` offset), `disabled` opacity (`0.56`) + `not-allowed` cursor, loading spinner states, and RTL/LTR mirroring (`letter-spacing: 0` in `[dir="rtl"]`).
+
 ---
 
 ## 5. RTL / LTR Rules

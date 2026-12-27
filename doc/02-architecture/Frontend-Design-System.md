@@ -23,6 +23,7 @@
 ## 3. Reusable UI & Charting (`web/src/components/`, `web/src/features/merchant/`)
 
 - **Primitives (`ui/`):** `Button`, `Input`, `Textarea`, `Select`, `Badge`, `Card`, `Dialog` (Radix UI with CSP `nonce`), `EmptyState`, `Skeleton`, `ApiErrorBanner`.
+- **Merchant Button System (`PillNav`-Inspired):** Strictly scoped pill geometry (`9999px`), warm tactile rim shadows, selective circular fill hover (`Primary`, `Outline`, `Destructive`), pill segmented controls, circular icon buttons, and `prefers-reduced-motion` support centralized in `web/src/styles/features/merchant-workspace.css` (see [`web/DESIGN.md`](../../web/DESIGN.md)).
 - **Data Visualization:** `Recharts` (`ResponsiveContainer`, `AreaChart`) for interactive trend charts in Merchant Overview without horizontal scrollbars.
 - **Domain Helpers:** `ProductImage` (`components/ProductImage.tsx`), `order-labels.ts` (`lib/order-labels.ts`), and `MerchantProductDto.primaryImageUrl` (batched server-side lookup scoped by `StoreId`).
 

@@ -70,22 +70,37 @@
 
 .rf-bento-segment {
   display: inline-flex;
-  flex-wrap: wrap;
+  max-width: 100%;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.15rem;
-  padding: 0.2rem;
-  border-radius: 9px;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 3px;
+  border-radius: var(--merchant-btn-radius, 9999px);
   background: var(--merchant-surface-secondary);
   border: 1px solid var(--merchant-border);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.rf-bento-segment::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .rf-bento-segment__btn {
-  padding: 0.25rem 0.65rem;
-  border-radius: 7px;
-  font-size: 11px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0.28rem 0.78rem;
+  border-radius: var(--merchant-btn-radius, 9999px);
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--merchant-text-secondary);
-  transition: color 0.14s ease, background-color 0.14s ease;
+  transition:
+    color var(--merchant-btn-duration, 240ms) var(--merchant-btn-ease, ease),
+    background-color var(--merchant-btn-duration, 240ms) var(--merchant-btn-ease, ease),
+    box-shadow var(--merchant-btn-duration, 240ms) var(--merchant-btn-ease, ease);
 }
 
 .rf-bento-segment__btn:hover {
@@ -95,9 +110,9 @@
 .rf-bento-segment__btn[aria-pressed='true'] {
   color: var(--merchant-text-primary);
   font-weight: 600;
-  background: var(--merchant-surface);
+  background: var(--merchant-btn-outline-bg, #ffffff);
   border: 1px solid var(--merchant-border-strong);
-  box-shadow: 0 1px 2px rgba(42, 33, 22, 0.06);
+  box-shadow: var(--merchant-btn-shadow-pill, 0 1px 2px rgba(42, 33, 22, 0.06));
 }
 
 .rf-bento-period {

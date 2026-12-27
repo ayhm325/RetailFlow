@@ -65,7 +65,7 @@ export function MerchantProductsFiltersBar({
         <div
           role="tablist"
           aria-label={isAr ? 'تصفية المنتجات حسب الحالة' : 'Filter products by status'}
-          className="flex flex-wrap items-center gap-1"
+          className="inline-flex max-w-full flex-nowrap items-center gap-[3px] overflow-x-auto rounded-full border border-[var(--merchant-border)] bg-[var(--merchant-surface-secondary)] p-[3px] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           {statusTabs.map(tab => {
             const active = statusFilter === tab.value;
@@ -78,10 +78,10 @@ export function MerchantProductsFiltersBar({
                 onClick={() =>
                   onUpdateFilterState(prev => ({ ...prev, status: tab.value, page: 1 }))
                 }
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs transition-all duration-200 ${
                   active
-                    ? 'bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)] font-semibold'
-                    : 'text-muted-foreground hover:bg-[var(--merchant-surface-hover)] hover:text-foreground'
+                    ? 'border border-[var(--merchant-border-strong)] bg-white font-semibold text-[var(--merchant-text-primary)] shadow-[var(--merchant-btn-shadow-pill)]'
+                    : 'border border-transparent font-medium text-[var(--merchant-text-secondary)] hover:text-[var(--merchant-text-primary)]'
                 }`}
               >
                 {tab.label}
