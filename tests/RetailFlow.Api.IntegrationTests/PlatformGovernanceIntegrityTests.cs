@@ -448,4 +448,131 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
                      && l.TargetId == adminId.ToString()));
         }
     }
+
+    [Fact]
+    public async Task RFPostMerge02_DeactivatePlatformAdmin_LockTimeout_FailsClosed()
+    {
+        Guid admin1Id;
+        Guid admin2Id;
+
+        await using (var setup = _fixture.CreateAsyncScope())
+        {
+            var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var scopeAccessor = setup.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>();
+            scopeAccessor.SetCurrent(IdentityLookupScope.ForSystemProvisioning());
+
+            var um = setup.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<RetailFlowIdentityUser>>();
+            var rm = setup.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.RoleManager<RetailFlowIdentityRole>>();
+            if (!await rm.RoleExistsAsync(IdentityRoleNames.PlatformAdmin))
+            {
+                await rm.CreateAsync(new RetailFlowIdentityRole
+                {
+                    Id = RetailFlowIdentityRole.PlatformAdminRoleId,
+                    Name = IdentityRoleNames.PlatformAdmin,
+                    NormalizedName = IdentityRoleNames.PlatformAdmin.ToUpperInvariant()
+                });
+            }
+
+            admin1Id = Guid.NewGuid();
+            var a1 = new RetailFlowIdentityUser
+            {
+                Id = admin1Id,
+                UserName = admin1Id.ToString("N"),
+                Email = $"rfpm02-pa1-{Guid.NewGuid():N}@test.local",
+                DisplayName = "RFPM02 PA1",
+                StoreId = null,
+                IsActive = true,
+                EmailConfirmed = true,
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            };
+            Assert.True((await um.CreateAsync(a1, "ValidStrong!Password99")).Succeeded);
+            Assert.True((await um.AddToRoleAsync(a1, IdentityRoleNames.PlatformAdmin)).Succeeded);
+
+            admin2Id = Guid.NewGuid();
+            var a2 = new RetailFlowIdentityUser
+            {
+                Id = admin2Id,
+                UserName = admin2Id.ToString("N"),
+                Email = $"rfpm02-pa2-{Guid.NewGuid():N}@test.local",
+                DisplayName = "RFPM02 PA2",
+                StoreId = null,
+                IsActive = true,
+                EmailConfirmed = true,
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            };
+            Assert.True((await um.CreateAsync(a2, "ValidStrong!Password99")).Succeeded);
+            Assert.True((await um.AddToRoleAsync(a2, IdentityRoleNames.PlatformAdmin)).Succeeded);
+        }
+
+        // 1. Acquire exclusive lock externally on RetailFlow:PlatformAdminDeactivate.
+        await using var lockConn = new Microsoft.Data.SqlClient.SqlConnection(_fixture.ConnectionString);
+        await lockConn.OpenAsync();
+        await using var lockTx = (Microsoft.Data.SqlClient.SqlTransaction)
+            await lockConn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+        await using (var cmd = lockConn.CreateCommand())
+        {
+            cmd.Transaction = lockTx;
+            cmd.CommandType = System.Data.CommandType.StoredProcedure;
+            cmd.CommandText = "sys.sp_getapplock";
+            cmd.Parameters.AddWithValue("@Resource", "RetailFlow:PlatformAdminDeactivate");
+            cmd.Parameters.AddWithValue("@LockMode", "Exclusive");
+            cmd.Parameters.AddWithValue("@LockOwner", "Transaction");
+            cmd.Parameters.AddWithValue("@DbPrincipal", "public");
+            cmd.Parameters.AddWithValue("@LockTimeout", 5000);
+            var rc = cmd.Parameters.Add("@ReturnCode", System.Data.SqlDbType.Int);
+            rc.Direction = System.Data.ParameterDirection.ReturnValue;
+            await cmd.ExecuteNonQueryAsync();
+            Assert.True(rc.Value is int code && code >= 0);
+        }
+
+        // 2. Start DeactivatePlatformAdminAsync while lock is held; observe waiter in sys.dm_tran_locks (zero Task.Delay).
+        var deactivateTask = Task.Run(async () =>
+        {
+            await using var s = _fixture.CreateAsyncScope();
+            s.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>()
+                .SetCurrent(IdentityLookupScope.ForPlatform());
+            var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+            return await auth.DeactivatePlatformAdminAsync(
+                admin2Id, admin1Id, "rfpm02-pa1@test.local", CancellationToken.None, "lock timeout fail-closed test");
+        });
+
+        var deadline = DateTime.UtcNow.AddSeconds(4);
+        var sawWaiter = false;
+        await using (var probeConn = new Microsoft.Data.SqlClient.SqlConnection(_fixture.ConnectionString))
+        {
+            await probeConn.OpenAsync();
+            while (DateTime.UtcNow < deadline)
+            {
+                await using var probeCmd = probeConn.CreateCommand();
+                probeCmd.CommandText = """
+                    SELECT COUNT(1)
+                    FROM sys.dm_tran_locks
+                    WHERE resource_database_id = DB_ID()
+                      AND resource_type = N'APPLICATION'
+                      AND request_status = N'WAIT';
+                    """;
+                if (Convert.ToInt32(await probeCmd.ExecuteScalarAsync()) > 0)
+                {
+                    sawWaiter = true;
+                    break;
+                }
+                await Task.Yield();
+            }
+        }
+        Assert.True(sawWaiter, "Expected DeactivatePlatformAdminAsync to wait on RetailFlow:PlatformAdminDeactivate.");
+
+        // 3. Must fail closed with InvalidOperationException when sp_getapplock returns -1.
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => deactivateTask);
+        Assert.Contains("ReturnCode=-1", ex.Message);
+
+        await lockTx.RollbackAsync();
+
+        // 4. Fresh DbContext confirms target PlatformAdmin remains Active.
+        await using (var verify = _fixture.CreateAsyncScope())
+        {
+            var db = verify.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            var a2After = await db.Users.AsNoTracking().SingleAsync(u => u.Id == admin2Id);
+            Assert.True(a2After.IsActive);
+        }
+    }
 }

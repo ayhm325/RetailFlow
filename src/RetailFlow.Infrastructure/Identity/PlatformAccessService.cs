@@ -106,12 +106,11 @@ public sealed class PlatformAccessService : IPlatformAccessService
         }
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        if (_dbContext.Database.IsSqlServer())
-        {
-            await _dbContext.Database.ExecuteSqlRawAsync(
-                "EXEC sp_getapplock @Resource = N'RetailFlow:PlatformAdminRbac', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 5000;",
-                cancellationToken);
-        }
+        await PlatformAppLockHelper.AcquireTransactionLockAsync(
+            _dbContext,
+            tx,
+            "RetailFlow:PlatformAdminRbac",
+            cancellationToken);
 
         var user = await _dbContext.Users
             .AsNoTracking()
