@@ -12,7 +12,9 @@
 ## 2. Localization, RTL/LTR & Typography (`web/src/lib/i18n.tsx`, `web/src/lib/format.ts`)
 
 - **Default & Persistence:** Defaults to Arabic (`lang = 'ar'`, `dir = 'rtl'`, `locale = 'ar-JO'`). Persisted in `window.localStorage` under `retailflow.lang` (`'ar' | 'en'`). No auth tokens, tenant IDs, or PII are stored.
-- **Typography:** `'IBM Plex Sans Arabic', 'Inter', 'Noto Sans Arabic', system-ui, sans-serif` (local `@fontsource/ibm-plex-sans-arabic` keeps strict CSP `font-src 'self'` intact).
+- **Typography:**
+  - **Merchant Dashboard (mandatory):** `'Readex Pro', system-ui, -apple-system, 'Segoe UI', sans-serif` via self-hosted `@fontsource/readex-pro` (`arabic` and `latin` subsets, weights `400`, `500`, `600`, `700`), loaded in `web/src/features/merchant/pages/MerchantDashboardPage.tsx` and enforced across shell, portals, dialogs, drawers, dropdowns, tooltips, toasts, tables, charts, and print slips in `web/src/styles/features/merchant-workspace.css`.
+  - **Platform Admin Console:** `'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif` (local `@fontsource/ibm-plex-sans-arabic` keeps strict CSP `font-src 'self'` intact).
 - **Bidi & Numerals (`FE-REQ-11`):**
   - All prices and counts enforce Latin digits (`0–9`, `numberingSystem: 'latn'`) and `Currency.MinorUnit` parity via `format.ts`.
   - Monetary figures and counters use `tabular-nums`.

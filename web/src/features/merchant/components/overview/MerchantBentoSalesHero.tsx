@@ -94,12 +94,12 @@ export function MerchantBentoSalesHero({
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[var(--merchant-text-secondary)]">
                 <span>
                   {isAr ? 'السابق:' : 'Prev:'}{' '}
-                  <bdi dir="ltr" className="font-mono font-medium text-foreground">
+                  <bdi dir="ltr" className="font-medium text-foreground">
                     {formatMoneyAmount(previousSalesAmount, locale, currencyCode)} {currencyCode}
                   </bdi>
                 </span>
                 <span
-                  className={`font-mono font-semibold ${
+                  className={`font-semibold ${
                     salesDelta >= 0 ? 'text-[var(--ok-ink)]' : 'text-[var(--err-ink)]'
                   }`}
                 >

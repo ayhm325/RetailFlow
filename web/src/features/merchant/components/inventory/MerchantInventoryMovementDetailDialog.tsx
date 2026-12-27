@@ -57,7 +57,7 @@ export function MerchantInventoryMovementDetailDialog({
             </div>
             <div>
               <dt className="text-muted-foreground">SKU</dt>
-              <dd className="mt-0.5 font-mono text-foreground">{selectedMovement.variantSku ?? selectedMovement.sku ?? '—'}</dd>
+              <dd className="mt-0.5 text-foreground">{selectedMovement.variantSku ?? selectedMovement.sku ?? '—'}</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">{isAr ? 'العملية' : 'Operation'}</dt>
@@ -76,19 +76,19 @@ export function MerchantInventoryMovementDetailDialog({
             </div>
             <div>
               <dt className="text-muted-foreground">{isAr ? 'تغير الفعلي (On-Hand)' : 'On-Hand Delta'}</dt>
-              <dd className="mt-0.5 font-mono font-bold text-foreground">
+              <dd className="mt-0.5 font-bold text-foreground">
                 <bdi dir="ltr">{formatSignedDelta(selectedMovement.onHandDelta, locale)}</bdi>
               </dd>
             </div>
             <div>
               <dt className="text-muted-foreground">{isAr ? 'تغير المحجوز (Reserved)' : 'Reserved Delta'}</dt>
-              <dd className="mt-0.5 font-mono text-foreground">
+              <dd className="mt-0.5 text-foreground">
                 <bdi dir="ltr">{formatSignedDelta(selectedMovement.reservedDelta, locale)}</bdi>
               </dd>
             </div>
             <div>
               <dt className="text-muted-foreground">{isAr ? 'الطلب المرتبط' : 'Related Order'}</dt>
-              <dd className="mt-0.5 font-mono text-foreground">
+              <dd className="mt-0.5 text-foreground">
                 {selectedMovement.orderNumber ?? '—'}
               </dd>
             </div>

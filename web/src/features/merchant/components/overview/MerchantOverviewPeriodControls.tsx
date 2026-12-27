@@ -152,13 +152,13 @@ export function MerchantOverviewPeriodControls({
             {hasDateRange && (
               <span className="inline-flex items-center gap-1 text-[var(--merchant-text-secondary)]">
                 <Calendar className="size-3 text-[var(--merchant-primary)]" aria-hidden="true" />
-                <bdi dir="ltr" className="font-mono">
+                <bdi dir="ltr">
                   {fromDate} → {toDate}
                 </bdi>
               </span>
             )}
             {timeZoneId && (
-              <span className="font-mono text-[10.5px]">({timeZoneId})</span>
+              <span className="text-[10.5px]">({timeZoneId})</span>
             )}
           </div>
 

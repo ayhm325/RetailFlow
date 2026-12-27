@@ -5,6 +5,73 @@
 /* Strictly scoped to .rf-app-shell--merchant, .rf-merchant-shell, & portals  */
 /* -------------------------------------------------------------------------- */
 
+/* -------------------------------------------------------------------------- */
+/* Merchant Workspace — Official Typography (Readex Pro, Self-Hosted)         */
+/* Covers shell, header, all nested controls, tables, charts, print slips,    */
+/* and dynamically portaled dialogs, drawers, dropdowns, tooltips, & toasts.  */
+/* -------------------------------------------------------------------------- */
+
+:is(
+  html:has(.rf-app-shell--merchant),
+  body:has(.rf-app-shell--merchant),
+  .rf-app-shell--merchant,
+  .rf-app-header--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-app-shell--merchant) [data-radix-portal],
+  body:has(.rf-app-shell--merchant) [data-radix-popper-content-wrapper],
+  body:has(.rf-app-shell--merchant) [data-slot="dialog-overlay"],
+  body:has(.rf-app-shell--merchant) [data-slot="dialog-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="select-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="popover-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="dropdown-menu-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="tooltip-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="toast-viewport"],
+  body:has(.rf-app-shell--merchant) [data-slot="toast"],
+  body:has(.rf-app-shell--merchant) .rf-drawer-content,
+  body:has(.rf-app-shell--merchant) .rf-packing-slip-sheet
+) {
+  --rf-merchant-font-family: 'Readex Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: var(--rf-merchant-font-family);
+  --font-mono: var(--rf-merchant-font-family);
+  font-family: var(--rf-merchant-font-family);
+}
+
+:is(
+  .rf-app-shell--merchant,
+  .rf-app-header--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-app-shell--merchant) [data-slot="dialog-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="select-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="popover-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="dropdown-menu-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="tooltip-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="toast-viewport"],
+  body:has(.rf-app-shell--merchant) .rf-drawer-content,
+  body:has(.rf-app-shell--merchant) .rf-packing-slip-sheet
+) :is(button, input, select, textarea, optgroup, table, th, td, code, kbd, pre, .font-mono, .recharts-wrapper, .recharts-text, svg text) {
+  font-family: var(--rf-merchant-font-family);
+}
+
+/* Consistent Merchant Typography Hierarchy (RTL & LTR) */
+:is(.rf-merchant-shell, .rf-merchant-portal, body:has(.rf-app-shell--merchant) [data-slot="dialog-content"]) :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--rf-merchant-font-family);
+  letter-spacing: -0.02em;
+}
+
+[dir="rtl"] :is(.rf-merchant-shell, .rf-merchant-portal, body:has(.rf-app-shell--merchant) [data-slot="dialog-content"]) :is(h1, h2, h3, h4, h5, h6) {
+  letter-spacing: 0;
+}
+
+:is(.rf-merchant-shell, .rf-merchant-portal) h1 {
+  font-weight: 700;
+}
+
+:is(.rf-merchant-shell, .rf-merchant-portal) :is(h2, h3, h4) {
+  font-weight: 600;
+}
+
 .rf-app-shell--merchant,
 .rf-app-header--merchant,
 .rf-merchant-shell,
@@ -14,10 +81,12 @@ body:has(.rf-merchant-shell) :is(
   [data-slot="select-content"],
   [data-slot="popover-content"],
   [data-slot="dropdown-menu-content"],
-  [data-slot="tooltip-content"]
+  [data-slot="tooltip-content"],
+  [data-slot="toast-viewport"],
+  [data-slot="toast"]
 ) {
   color-scheme: light;
-  font-family: 'IBM Plex Sans Arabic', 'Inter', 'Noto Sans Arabic', system-ui, sans-serif;
+  font-family: var(--rf-merchant-font-family);
 
   /* Crisp Modern SaaS semantic palette */
   --merchant-background: #f8f9fb;
@@ -698,7 +767,7 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][d
 .rf-brand-card__status { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.35rem; padding: 0.12rem 0.5rem; border: 1px solid #e3e3e3; border-radius: 9999px; background: #ebebeb; color: #4a4a4a; font-size: 0.68rem; font-weight: 600; }
 .rf-brand-card__status.is-active { border-color: #a4e3ae; background: #cdfed1; color: #014b40; }
 .rf-brand-card__status-dot { width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: currentColor; }
-.rf-brand-card__slug { overflow: hidden; color: #616161; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+.rf-brand-card__slug { overflow: hidden; color: #616161; font-family: var(--rf-merchant-font-family); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
 .rf-brand-card__description { display: -webkit-box; min-height: 2.4em; overflow: hidden; color: #4a4a4a; font-size: 0.78rem; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .rf-brand-card__footer { display: grid; gap: 0.55rem; margin-top: auto; }
 .rf-brand-card__meter { height: 0.25rem; overflow: hidden; border-radius: 9999px; background: #ebebeb; }

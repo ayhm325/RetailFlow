@@ -152,7 +152,7 @@ export function MerchantCategoriesList({
             <TableBody>
               {pagedCategoryRows.map(({ category: cat, depth, parentName }, idx) => (
                 <TableRow key={cat.id}>
-                  <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                  <TableCell className="text-xs text-muted-foreground tabular-nums">
                     {formatNumber((safePage - 1) * CATEGORIES_PAGE_SIZE + idx + 1, locale)}
                   </TableCell>
                   <TableCell className="font-semibold text-foreground">
@@ -171,7 +171,7 @@ export function MerchantCategoriesList({
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="font-mono text-xs">
+                  <TableCell className="text-xs">
                     <bdi dir="ltr">{cat.slug}</bdi>
                   </TableCell>
                   <TableCell>
@@ -238,7 +238,7 @@ export function MerchantCategoriesList({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       #{formatNumber((safePage - 1) * CATEGORIES_PAGE_SIZE + idx + 1, locale)}
                     </span>
                     {depth > 0 && (
@@ -251,7 +251,7 @@ export function MerchantCategoriesList({
                       {isAr ? `التصنيف الأب: ${parentName}` : `Parent: ${parentName}`}
                     </div>
                   )}
-                  <div className="font-mono text-xs text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     <bdi dir="ltr">{cat.slug}</bdi>
                   </div>
                 </div>

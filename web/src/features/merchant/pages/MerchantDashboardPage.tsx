@@ -1,4 +1,12 @@
 import { lazy, Suspense, useCallback, useState } from 'react';
+import '@fontsource/readex-pro/arabic-400.css';
+import '@fontsource/readex-pro/arabic-500.css';
+import '@fontsource/readex-pro/arabic-600.css';
+import '@fontsource/readex-pro/arabic-700.css';
+import '@fontsource/readex-pro/latin-400.css';
+import '@fontsource/readex-pro/latin-500.css';
+import '@fontsource/readex-pro/latin-600.css';
+import '@fontsource/readex-pro/latin-700.css';
 import {
   ArrowUpRight,
   BadgeCheck,
@@ -580,7 +588,7 @@ export function MerchantDashboardPage({
           >
             <Search className="size-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{isAr ? 'بحث سريع...' : 'Jump...'}</span>
-            <kbd dir="ltr" aria-hidden="true" className="hidden rounded border border-border bg-secondary px-1 py-0.5 font-mono text-[10px] text-muted-foreground md:inline">Ctrl+K</kbd>
+            <kbd dir="ltr" aria-hidden="true" className="hidden rounded border border-border bg-secondary px-1 py-0.5 text-[10px] text-muted-foreground md:inline">Ctrl+K</kbd>
           </Button>
           {store?.currencyCode && (
             <span className="inline-flex shrink-0 rounded-md border border-border bg-[var(--merchant-surface-secondary)] px-2 py-1 text-[11px] font-semibold text-muted-foreground">

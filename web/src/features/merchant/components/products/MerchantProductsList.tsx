@@ -259,7 +259,7 @@ export function MerchantProductsList({
                         </button>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                           {product.sku && (
-                            <span className="font-mono">
+                            <span>
                               <bdi dir="ltr">{product.sku}</bdi>
                             </span>
                           )}
@@ -347,7 +347,7 @@ export function MerchantProductsList({
                   </button>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     {product.sku && (
-                      <span className="font-mono">
+                      <span>
                         <bdi dir="ltr">{product.sku}</bdi>
                       </span>
                     )}

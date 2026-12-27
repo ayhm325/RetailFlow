@@ -302,7 +302,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                           {ret.refundReference && (
                             <span>
                               {isAr ? 'مرجع الاسترداد: ' : 'Refund ref: '}
-                              <bdi dir="ltr" className="font-mono">{ret.refundReference}</bdi>
+                              <bdi dir="ltr">{ret.refundReference}</bdi>
                             </span>
                           )}
                           {ret.completedAtUtc && (

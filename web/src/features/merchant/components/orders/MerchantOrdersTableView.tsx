@@ -208,7 +208,7 @@ export function MerchantOrdersTableView({
                             className="size-4 cursor-pointer rounded border-input accent-primary"
                           />
                         </TableCell>
-                        <TableCell className="px-2.5 font-mono text-xs font-semibold">
+                        <TableCell className="px-2.5 text-xs font-semibold">
                           <bdi dir="ltr">{order.orderNumber}</bdi>
                         </TableCell>
                         <TableCell className="px-2.5">
@@ -221,7 +221,7 @@ export function MerchantOrdersTableView({
                             </div>
                             <div className="text-xs text-muted-foreground">
                               {isAr ? 'العميل:' : 'Customer:'}{' '}
-                              <bdi dir="ltr" className="font-mono">
+                              <bdi dir="ltr">
                                 {shortCustomer}
                               </bdi>
                             </div>
@@ -286,7 +286,7 @@ export function MerchantOrdersTableView({
                         onChange={() => onToggleOrderSelection(order)}
                         className="size-4 cursor-pointer rounded border-input accent-primary"
                       />
-                      <div className="font-mono text-sm font-bold text-foreground">
+                      <div className="text-sm font-bold text-foreground">
                         <bdi dir="ltr">{order.orderNumber}</bdi>
                       </div>
                       <div className="text-xs text-muted-foreground">
@@ -313,7 +313,7 @@ export function MerchantOrdersTableView({
 
                   <div className="text-xs text-muted-foreground">
                     {isAr ? 'مرجع العميل:' : 'Customer Ref:'}{' '}
-                    <bdi dir="ltr" className="font-mono">
+                    <bdi dir="ltr">
                       {order.customerId.slice(0, 8)}
                     </bdi>
                   </div>

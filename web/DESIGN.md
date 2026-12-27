@@ -66,12 +66,23 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
 ## 3. Typography & Hierarchy
 
 - **Font stacks**
-  - Global base (`application-foundations.css`): `Inter, "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif`
-  - Merchant Workbench: `'Inter', 'IBM Plex Sans Arabic', 'Noto Sans Arabic', system-ui, sans-serif`
+  - **Merchant Dashboard (mandatory official font):** `'Readex Pro', system-ui, -apple-system, 'Segoe UI', sans-serif`
+    - **Source:** Self-hosted via `@fontsource/readex-pro` (`arabic` and `latin` subsets, weights `400`, `500`, `600`, `700`), imported in `src/features/merchant/pages/MerchantDashboardPage.tsx` so strict CSP `font-src 'self'` remains intact and the font loads only on merchant routes.
+    - **Scope & Inheritance:** Defined as `--rf-merchant-font-family` in `src/styles/features/merchant-workspace.css` and applied to `--font-sans`, `--font-mono`, `html:has(.rf-app-shell--merchant)`, `body:has(.rf-app-shell--merchant)`, `.rf-app-shell--merchant`, `.rf-app-header--merchant`, `.rf-merchant-shell`, `.rf-merchant-portal`, all nested form/table/code/SVG/Recharts elements, print slips (`.rf-packing-slip-sheet`), and all portaled Radix surfaces (`dialog`, `select`, `popover`, `dropdown-menu`, `tooltip`, `toast`, mobile drawer).
+    - **Implementation Rules:** Do not declare `font-mono` or alternate `font-family` stacks inside `src/features/merchant/`. Use `tabular-nums` for numerical alignment and `<bdi dir="ltr">` for bidirectional isolation of SKUs, order numbers, slugs, emails, and phone numbers.
+  - Global base (`application-foundations.css`): `Inter, "IBM Plex Sans Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif`
   - Platform Admin Console: `"IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif` (`@fontsource/ibm-plex-sans-arabic` weights 400–700 loaded via `use-platform-console-theme.ts`)
-- **Scale & hierarchy**
+- **Merchant Dashboard Font-Weight Hierarchy (Arabic RTL & English LTR)**
+  - Page headings (`h1`): `font-weight: 700`, `letter-spacing: -0.02em` (reset to `0` in `[dir="rtl"]`)
+  - Section / card / dialog headings (`h2`–`h4`, `CardTitle`, `DialogTitle`): `font-weight: 600`, `letter-spacing: -0.02em` (reset to `0` in `[dir="rtl"]`)
+  - Body text & descriptions: `font-weight: 400`, `0.9375rem` (15px) base, `line-height: 1.65`
+  - Labels, navigation items, tabs & secondary buttons: `font-weight: 500`–`600`
+  - Primary action buttons & active nav items: `font-weight: 600`
+  - Table headers (`TableHead`): `0.8125rem` / `font-weight: 600` (`letter-spacing: 0` and `text-transform: none` in `[dir="rtl"]`)
+  - Table cells & numerical data (KPIs, prices, quantities, deltas, timestamps): `font-weight: 400`–`700` with `tabular-nums` (`font-variant-numeric: tabular-nums`); KPI primary figures `700`
+- **Global scale & hierarchy**
   - Body text: `0.9375rem` (15px), `line-height: 1.65`
-  - Headings (`h1`–`h6`): `text-wrap: pretty`, `letter-spacing: -0.035em` (platform card titles `-0.01em`)
+  - Headings (`h1`–`h6`): `text-wrap: pretty`, `letter-spacing: -0.035em` (platform card titles `-0.01em`, merchant headings `-0.02em` / `0` in RTL)
   - Card title (`CardTitle`): `text-base leading-snug font-semibold`
   - Card description (`CardDescription`): `text-sm text-muted-foreground`
   - Dialog title (`DialogTitle`): `text-lg leading-none font-semibold`

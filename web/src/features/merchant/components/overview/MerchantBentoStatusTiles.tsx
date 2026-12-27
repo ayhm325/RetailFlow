@@ -157,11 +157,11 @@ export function MerchantBentoInventoryTile({
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <button type="button" onClick={onOpenOutOfStock} className="rf-bento-chip" data-tone="danger">
           <span>{isAr ? 'نافد:' : 'Out of Stock:'}</span>
-          <span className="font-mono font-bold">{formatNumber(outOfStock, locale)}</span>
+          <span className="font-bold">{formatNumber(outOfStock, locale)}</span>
         </button>
         <button type="button" onClick={onOpenLowStock} className="rf-bento-chip" data-tone="warning">
           <span>{isAr ? 'منخفض:' : 'Low Stock:'}</span>
-          <span className="font-mono font-bold">{formatNumber(lowStock, locale)}</span>
+          <span className="font-bold">{formatNumber(lowStock, locale)}</span>
         </button>
       </div>
     </div>

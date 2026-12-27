@@ -127,7 +127,7 @@ export function MerchantInventoryMovementsList({
                         <div className="text-xs text-muted-foreground">{m.variantSummary}</div>
                       )}
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        {(m.variantSku ?? m.sku) && <bdi dir="ltr" className="font-mono">{m.variantSku ?? m.sku}</bdi>}
+                        {(m.variantSku ?? m.sku) && <bdi dir="ltr">{m.variantSku ?? m.sku}</bdi>}
                         {m.productArchived && (
                           <Badge variant="neutral">
                             {isAr ? 'مؤرشف' : 'Archived'}
@@ -140,7 +140,7 @@ export function MerchantInventoryMovementsList({
                     </TableCell>
                     <TableCell>
                       <span
-                        className={`font-mono text-xs font-bold tabular-nums ${
+                        className={`text-xs font-bold tabular-nums ${
                           m.onHandDelta > 0
                             ? 'text-ok-ink'
                             : m.onHandDelta < 0
@@ -163,7 +163,7 @@ export function MerchantInventoryMovementsList({
                           type="button"
                           size="sm"
                           variant="link"
-                          className="h-auto p-0 font-mono text-xs"
+                          className="h-auto p-0 text-xs"
                           disabled={detailsOrderLoading}
                           onClick={() => onOpenRelatedOrder(m.orderId!)}
                         >
@@ -216,7 +216,7 @@ export function MerchantInventoryMovementsList({
                     </div>
                   </div>
                   <span
-                    className={`font-mono text-sm font-bold tabular-nums ${
+                    className={`text-sm font-bold tabular-nums ${
                       m.onHandDelta > 0 ? 'text-ok-ink' : 'text-destructive'
                     }`}
                   >
@@ -230,7 +230,7 @@ export function MerchantInventoryMovementsList({
                       type="button"
                       size="sm"
                       variant="link"
-                      className="h-auto p-0 font-mono text-xs"
+                      className="h-auto p-0 text-xs"
                       onClick={() => onOpenRelatedOrder(m.orderId!)}
                     >
                       <bdi dir="ltr">{m.orderNumber}</bdi>

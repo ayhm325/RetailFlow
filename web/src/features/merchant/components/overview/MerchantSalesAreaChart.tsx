@@ -389,12 +389,12 @@ export function MerchantSalesAreaChart({
                 return (
                   <TableRow key={p.date || idx}>
                     <TableCell className="text-xs">{formatBucketDate(p.date)}</TableCell>
-                    <TableCell className="font-mono text-xs">
+                    <TableCell className="text-xs">
                       <bdi dir="ltr">{formatMoneyAmount(p.salesAmount, locale, currencyCode)} {currencyCode}</bdi>
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{formatNumber(p.ordersCount, locale)}</TableCell>
+                    <TableCell className="text-xs">{formatNumber(p.ordersCount, locale)}</TableCell>
                     {hasPreviousSeries && (
-                      <TableCell className="font-mono text-xs text-muted-foreground">
+                      <TableCell className="text-xs text-muted-foreground">
                         {prev ? (
                           <bdi dir="ltr">
                             {metric === 'orders'

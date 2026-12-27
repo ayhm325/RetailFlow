@@ -106,7 +106,7 @@ export function MerchantOrderDonutChart({
                   />
                   <span className="truncate font-medium text-foreground">{seg.label}</span>
                 </span>
-                <span className="shrink-0 font-mono text-muted-foreground">
+                <span className="shrink-0 text-muted-foreground">
                   {pct}% ({formatNumber(seg.count, locale)})
                 </span>
               </button>

@@ -154,7 +154,7 @@ export function MerchantActionCenterCard({
                       {item.oldestOrderNumber && (
                         <span>
                           {isAr ? 'الأقدم:' : 'Oldest:'}{' '}
-                          <bdi dir="ltr" className="font-mono text-foreground">
+                          <bdi dir="ltr" className="text-foreground">
                             {item.oldestOrderNumber}
                           </bdi>
                         </span>
@@ -162,7 +162,7 @@ export function MerchantActionCenterCard({
                       {item.outstandingAmount !== null && item.outstandingAmount > 0 && (
                         <span>
                           {isAr ? 'المبلغ المستحق:' : 'Outstanding:'}{' '}
-                          <bdi dir="ltr" className="font-mono text-[var(--merchant-accent-gold)]">
+                          <bdi dir="ltr" className="text-[var(--merchant-accent-gold)]">
                             {formatMoneyAmount(item.outstandingAmount, locale, currencyCode)} {currencyCode}
                           </bdi>
                         </span>

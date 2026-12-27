@@ -474,13 +474,13 @@ export function MerchantFinanceSection({ slug, onOverviewCountsChange }: Merchan
                                 {entry.parentEntryId && (
                                   <span>
                                     {isAr ? 'القيد الأصلي: ' : 'Parent: '}
-                                    <bdi dir="ltr" className="font-mono">{entry.parentEntryId}</bdi>
+                                    <bdi dir="ltr">{entry.parentEntryId}</bdi>
                                   </span>
                                 )}
                                 {entry.actorUserId && (
                                   <span>
                                     {isAr ? 'المنفّذ: ' : 'Actor: '}
-                                    <bdi dir="ltr" className="font-mono">{entry.actorUserId}</bdi>
+                                    <bdi dir="ltr">{entry.actorUserId}</bdi>
                                   </span>
                                 )}
                               </div>

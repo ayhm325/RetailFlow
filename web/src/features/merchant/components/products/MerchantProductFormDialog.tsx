@@ -370,7 +370,7 @@ export function MerchantProductFormDialog({
                     onChange={event => onFormSpecificationsChange(event.target.value)}
                     disabled={formSubmitting}
                     rows={3}
-                    className="font-mono text-xs"
+                    className="text-xs"
                     placeholder={'Processor | Model | Intel Core i7\nMemory | Capacity | 32 GB'}
                   />
                 </div>

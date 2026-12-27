@@ -97,7 +97,7 @@ export function MerchantInventoryAndMovementsCards({
               <span className="font-medium text-[var(--merchant-danger)]">
                 {isAr ? 'منشور — نافد المخزون (≤ 0)' : 'Published — Out of Stock (≤ 0)'}
               </span>
-              <span className="font-mono font-bold text-[var(--merchant-danger)]">{formatNumber(pubOos, locale)}</span>
+              <span className="font-bold text-[var(--merchant-danger)]">{formatNumber(pubOos, locale)}</span>
             </button>
             <button
               type="button"
@@ -109,7 +109,7 @@ export function MerchantInventoryAndMovementsCards({
                   ? `منشور — مخزون منخفض (1–${formatNumber(threshold, locale)})`
                   : `Published — Low Stock (1–${formatNumber(threshold, locale)})`}
               </span>
-              <span className="font-mono font-bold text-[var(--merchant-warning)]">{formatNumber(pubLow, locale)}</span>
+              <span className="font-bold text-[var(--merchant-warning)]">{formatNumber(pubLow, locale)}</span>
             </button>
             <button
               type="button"
@@ -121,7 +121,7 @@ export function MerchantInventoryAndMovementsCards({
                   ? `منشور — متوفر (> ${formatNumber(threshold, locale)})`
                   : `Published — Healthy (> ${formatNumber(threshold, locale)})`}
               </span>
-              <span className="font-mono font-bold text-[var(--merchant-success)]">{formatNumber(pubHealthy, locale)}</span>
+              <span className="font-bold text-[var(--merchant-success)]">{formatNumber(pubHealthy, locale)}</span>
             </button>
           </div>
         </CardContent>
@@ -179,7 +179,7 @@ export function MerchantInventoryAndMovementsCards({
                             })}
                           </span>
                           {mov.orderNumber && (
-                            <span className="font-mono">
+                            <span>
                               • <bdi dir="ltr">{mov.orderNumber}</bdi>
                             </span>
                           )}
@@ -187,7 +187,7 @@ export function MerchantInventoryAndMovementsCards({
                         </div>
                       </div>
                       <span
-                        className={`shrink-0 font-mono text-sm font-bold tabular-nums ${
+                        className={`shrink-0 text-sm font-bold tabular-nums ${
                           mov.onHandDelta > 0 ? 'text-[var(--merchant-success)]' : 'text-[var(--merchant-danger)]'
                         }`}
                       >

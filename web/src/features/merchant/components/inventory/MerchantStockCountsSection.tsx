@@ -517,7 +517,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                       <div className="text-muted-foreground tabular-nums">
                         {line.sku && (
                           <>
-                            <bdi dir="ltr" className="font-mono">{line.sku}</bdi>
+                            <bdi dir="ltr">{line.sku}</bdi>
                             {' · '}
                           </>
                         )}
@@ -554,7 +554,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                           {line.appliedAdjustmentDelta !== null && (
                             <span className="tabular-nums">
                               {isAr ? 'صافي التعديل المطبّق:' : 'Applied delta:'}{' '}
-                              <bdi dir="ltr" className="font-mono">
+                              <bdi dir="ltr">
                                 {line.appliedAdjustmentDelta > 0 ? `+${line.appliedAdjustmentDelta}` : line.appliedAdjustmentDelta}
                               </bdi>
                             </span>

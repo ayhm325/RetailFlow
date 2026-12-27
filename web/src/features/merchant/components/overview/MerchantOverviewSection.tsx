@@ -430,7 +430,7 @@ export function MerchantOverviewSection({
                 <TableBody>
                   {recentOrders.slice(0, 5).map(order => (
                     <TableRow key={order.id}>
-                      <TableCell className="font-mono text-xs font-semibold text-foreground">
+                      <TableCell className="text-xs font-semibold text-foreground">
                         <button
                           type="button"
                           onClick={() => void handleOpenOrderDetails(order)}
@@ -446,14 +446,14 @@ export function MerchantOverviewSection({
                             timeStyle: 'short',
                           })}
                         </div>
-                        <div className="font-mono text-[11px]">
+                        <div className="text-[11px]">
                           {isAr ? 'عميل' : 'Customer'} #{order.customerId.slice(0, 8)}
                         </div>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {getFulfillmentModeLabel(order.fulfillmentMode, isAr)}
                       </TableCell>
-                      <TableCell className="font-mono text-xs font-semibold text-foreground">
+                      <TableCell className="text-xs font-semibold text-foreground">
                         <bdi dir="ltr">
                           {formatMoneyAmount(order.total, locale, order.currencyCode)} {order.currencyCode}
                         </bdi>
@@ -559,7 +559,7 @@ export function MerchantOverviewSection({
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-3">
                             <span
-                              className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold ${
+                              className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
                                 idx === 0
                                   ? 'bg-[var(--merchant-warning-soft)] text-[var(--merchant-warning)]'
                                   : 'bg-[var(--merchant-surface-secondary)] text-muted-foreground'
@@ -597,7 +597,7 @@ export function MerchantOverviewSection({
                                 )}
                               </div>
                               <p className="text-[11px] text-muted-foreground">
-                                {item.sku ? <><bdi dir="ltr" className="font-mono">{item.sku}</bdi> • </> : null}
+                                {item.sku ? <><bdi dir="ltr">{item.sku}</bdi> • </> : null}
                                 {formatNumber(item.unitsSold, locale)} {isAr ? 'وحدة مؤكدة' : 'units'}
                                 {' • '}
                                 {isAr ? 'المتاح:' : 'Avail:'} {formatNumber(item.availableStock ?? 0, locale)}

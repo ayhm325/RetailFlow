@@ -257,13 +257,13 @@ export function MerchantCustomersSection({
                     </div>
                     <div>
                       <div className="text-muted-foreground">{isAr ? 'البريد الإلكتروني' : 'Email'}</div>
-                      <div className="mt-0.5 font-mono text-foreground" dir="ltr">
+                      <div className="mt-0.5 text-foreground" dir="ltr">
                         {profile.email ?? '—'}
                       </div>
                     </div>
                     <div>
                       <div className="text-muted-foreground">{isAr ? 'رقم الهاتف' : 'Phone'}</div>
-                      <div className="mt-0.5 font-mono text-foreground" dir="ltr">
+                      <div className="mt-0.5 text-foreground" dir="ltr">
                         {profile.phoneNumber ?? '—'}
                       </div>
                     </div>
@@ -369,7 +369,7 @@ export function MerchantCustomersSection({
                           <TableBody>
                             {profileOrders.items.map(order => (
                               <TableRow key={order.id}>
-                                <TableCell className="font-mono text-xs font-semibold">
+                                <TableCell className="text-xs font-semibold">
                                   <bdi dir="ltr">{order.orderNumber}</bdi>
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
@@ -685,11 +685,11 @@ export function MerchantCustomersSection({
                             {cust.displayName}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">
-                            <div dir="ltr" className="font-mono">
+                            <div dir="ltr">
                               {cust.email ?? '—'}
                             </div>
                             {cust.phoneNumber && (
-                              <div dir="ltr" className="font-mono">
+                              <div dir="ltr">
                                 {cust.phoneNumber}
                               </div>
                             )}
@@ -739,7 +739,7 @@ export function MerchantCustomersSection({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="font-semibold text-foreground">{cust.displayName}</div>
-                          <div dir="ltr" className="font-mono text-muted-foreground">
+                          <div dir="ltr" className="text-muted-foreground">
                             {cust.email ?? '—'}
                           </div>
                         </div>

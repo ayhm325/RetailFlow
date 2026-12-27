@@ -163,12 +163,12 @@ export function MerchantSettingsChecklist({
         <dl className="grid grid-cols-2 gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-xs shadow-[var(--shadow-ambient)]">
           <div className="space-y-1">
             <dt className="text-muted-foreground">{isAr ? 'العملة:' : 'Currency:'}</dt>
-            <dd className="font-mono text-sm font-semibold text-foreground">{currencyCode}</dd>
+            <dd className="text-sm font-semibold text-foreground">{currencyCode}</dd>
           </div>
           {timeZoneId && (
             <div className="space-y-1">
               <dt className="text-muted-foreground">{isAr ? 'المنطقة الزمنية:' : 'Time Zone:'}</dt>
-              <dd className="truncate font-mono text-sm font-semibold text-foreground">{timeZoneId}</dd>
+              <dd className="truncate text-sm font-semibold text-foreground">{timeZoneId}</dd>
             </div>
           )}
         </dl>
