@@ -1165,7 +1165,7 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       fireEvent.click(within(header).getByRole('link', { name: 'Cedar Craft' }));
       expect(onNavigate).toHaveBeenCalledWith('/s/cedar/merchant/overview');
 
-      fireEvent.click(within(header).getByRole('button', { name: 'معاينة واجهة المتجر' }));
+      fireEvent.click(within(header).getByRole('button', { name: 'معاينة المتجر' }));
       expect(onNavigate).toHaveBeenCalledWith('/s/cedar');
 
       expect(within(header).getByRole('button', { name: /بحث/ })).toBeInTheDocument();
@@ -1173,7 +1173,7 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
 
       // Switch to English LTR
       fireEvent.click(screen.getByTestId('test-lang-toggle'));
-      expect(within(header).getByRole('button', { name: 'Preview storefront' })).toBeInTheDocument();
+      expect(within(header).getByRole('button', { name: 'Preview Store' })).toBeInTheDocument();
       expect(within(header).getByRole('button', { name: /Search/ })).toBeInTheDocument();
 
       // Empty whitespace section renders Section Not Found instead of Overview

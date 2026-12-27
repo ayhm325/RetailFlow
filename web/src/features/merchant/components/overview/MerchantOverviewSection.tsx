@@ -218,15 +218,15 @@ export function MerchantOverviewSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <Button size="sm" variant="outline" onClick={() => onNavigate(`${base}/orders`)}>
+            <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={() => onNavigate(`${base}/orders`)}>
               <ShoppingCart className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'الطلبات' : 'Orders'}</span>
             </Button>
-            <Button size="sm" onClick={() => onNavigate(`${base}/products`)}>
+            <Button size="sm" className="min-h-11 sm:min-h-0" onClick={() => onNavigate(`${base}/products`)}>
               <Package className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'المنتجات' : 'Products'}</span>
             </Button>
-            <Button size="sm" variant="outline" onClick={refreshAll}>
+            <Button size="sm" variant="outline" className="min-h-11 sm:min-h-0" onClick={refreshAll}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
@@ -615,8 +615,8 @@ export function MerchantOverviewSection({
                         </div>
                         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--merchant-surface-active)]" aria-hidden="true">
                           <div
-                            className={`h-full rounded-full ${idx === 0 ? 'bg-[var(--merchant-accent-amber)]' : 'bg-[var(--merchant-primary)]'}`}
-                            style={{ width: `${sharePct}%` }}
+                            className={`h-full w-full origin-left rounded-full transition-transform duration-500 rtl:origin-right ${idx === 0 ? 'bg-[var(--merchant-accent-amber)]' : 'bg-[var(--merchant-primary)]'}`}
+                            style={{ transform: `scaleX(${sharePct / 100})` }}
                           />
                         </div>
                       </li>

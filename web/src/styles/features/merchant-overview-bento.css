@@ -89,6 +89,14 @@
   height: 0;
 }
 
+@media (max-width: 767px) {
+  .rf-bento-segment {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    border-radius: 16px;
+  }
+}
+
 .rf-bento-segment__btn {
   flex: 0 0 auto;
   white-space: nowrap;

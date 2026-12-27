@@ -485,6 +485,7 @@ export function MerchantDashboardPage({
           {/* Start: Store Logo + Store Name */}
           <a
             href={`${base}/overview`}
+            aria-label={storeDisplayName}
             onClick={e => {
               e.preventDefault();
               onNavigate(`${base}/overview`);
@@ -514,7 +515,7 @@ export function MerchantDashboardPage({
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
-            aria-label={isAr ? 'بحث... Ctrl+K' : 'Search... Ctrl+K'}
+            aria-label={isAr ? 'بحث سريع... Ctrl+K' : 'Search... Ctrl+K'}
             className="rf-merchant-header__search flex h-10 w-10 shrink-0 items-center justify-center gap-2 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-0 text-xs text-[var(--sidebar-muted)] transition-colors hover:bg-[rgba(247,243,236,0.13)] hover:text-[var(--sidebar-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)] sm:h-9 sm:w-auto sm:min-w-0 sm:flex-1 sm:max-w-md sm:justify-between sm:rounded-[var(--radius-control)] sm:px-3"
           >
             <span className="flex min-w-0 items-center gap-2">
@@ -535,7 +536,7 @@ export function MerchantDashboardPage({
             <button
               type="button"
               onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
-              aria-label={isAr ? 'معاينة واجهة المتجر' : 'Preview storefront'}
+              aria-label={isAr ? 'معاينة المتجر' : 'Preview Store'}
               className="rf-merchant-header__action inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] p-0 text-xs font-medium text-[var(--sidebar-fg)] transition-all hover:bg-[rgba(247,243,236,0.15)] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)] sm:h-8 sm:w-auto sm:px-3"
             >
               <ArrowUpRight className="size-3.5 shrink-0 text-[var(--sidebar-active-accent)] rtl:-scale-x-100" aria-hidden="true" />

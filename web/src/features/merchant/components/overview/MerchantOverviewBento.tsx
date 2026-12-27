@@ -116,13 +116,13 @@ export function MerchantOverviewBento({
         locale={locale}
       />
 
-      {/* Row 1 — 4 Spacious Individual KPI Cards with Selective Contrast (1 Featured Charcoal + 3 Warm White) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Row 1 — Adaptive KPI Grid: Mobile (Sales full + 2-up Orders/Units + AOV full), sm (2x2), xl (4-col equal row) */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {/* Featured Charcoal Hero KPI Card */}
         <div
           data-testid="kpi-sales-card"
           data-surface="featured"
-          className="rf-card-featured flex min-h-[8.5rem] min-w-0 flex-col justify-between gap-3 p-5 text-start"
+          className="rf-card-featured order-1 col-span-2 flex min-h-[6.75rem] min-w-0 flex-col justify-between gap-2.5 p-4 text-start sm:col-span-1 sm:min-h-[8.25rem] sm:gap-3 sm:p-5"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-[var(--merchant-card-featured-muted)]">
@@ -166,10 +166,10 @@ export function MerchantOverviewBento({
         {/* Individual Warm-White KPI Card: Confirmed Orders */}
         <div
           data-testid="kpi-orders-card"
-          className="rf-card-default flex min-h-[8.5rem] min-w-0 flex-col justify-between gap-3 p-5 text-start"
+          className="rf-card-default order-2 col-span-1 flex min-h-[6.75rem] min-w-0 flex-col justify-between gap-2 p-3.5 text-start sm:min-h-[8.25rem] sm:gap-3 sm:p-5"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[13px] font-medium text-muted-foreground">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[12.5px] font-medium leading-snug text-muted-foreground sm:truncate sm:text-[13px]">
               {isAr ? 'الطلبات المؤكدة' : 'Confirmed Orders'}
             </span>
             <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-info-soft)] text-[var(--merchant-info)]">
@@ -206,7 +206,7 @@ export function MerchantOverviewBento({
         {/* Individual Warm-White KPI Card: Average Order Value */}
         <div
           data-testid="kpi-aov-card"
-          className="rf-card-default flex min-h-[8.5rem] min-w-0 flex-col justify-between gap-3 p-5 text-start"
+          className="rf-card-default order-4 col-span-2 flex min-h-[6.5rem] min-w-0 flex-col justify-between gap-2 p-3.5 text-start sm:order-3 sm:col-span-1 sm:min-h-[8.25rem] sm:gap-3 sm:p-5"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-[13px] font-medium text-muted-foreground">
@@ -237,10 +237,10 @@ export function MerchantOverviewBento({
         {/* Individual Warm-White KPI Card: Units Sold */}
         <div
           data-testid="kpi-units-card"
-          className="rf-card-default flex min-h-[8.5rem] min-w-0 flex-col justify-between gap-3 p-5 text-start"
+          className="rf-card-default order-3 col-span-1 flex min-h-[6.75rem] min-w-0 flex-col justify-between gap-2 p-3.5 text-start sm:order-4 sm:min-h-[8.25rem] sm:gap-3 sm:p-5"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[13px] font-medium text-muted-foreground">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[12.5px] font-medium leading-snug text-muted-foreground sm:truncate sm:text-[13px]">
               {isAr ? 'الوحدات المباعة' : 'Units Sold'}
             </span>
             <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-card-soft)] text-[var(--merchant-text-primary)]">

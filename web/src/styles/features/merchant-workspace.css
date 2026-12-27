@@ -575,6 +575,11 @@ body:has(.rf-app-shell--merchant) {
   color: var(--merchant-card-featured-muted);
 }
 
+.rf-merchant-shell .rf-card-featured .bg-secondary {
+  background: rgba(255, 250, 240, 0.12);
+  color: var(--merchant-card-featured-fg);
+}
+
 .rf-merchant-shell .rf-card-featured [data-slot="badge"]:is([data-variant="secondary"], [data-variant="neutral"]) {
   background: rgba(255, 250, 240, 0.1);
   border-color: rgba(255, 250, 240, 0.16);

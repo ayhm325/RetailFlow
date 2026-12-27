@@ -152,7 +152,7 @@ export function MerchantAnimatedBarChart({
                 <stop offset="95%" stopColor={MERCHANT_THEME_COLORS.chartWarm} stopOpacity={0.02} />
               </linearGradient>
             </defs>
-            <CartesianGrid stroke={MERCHANT_THEME_COLORS.chartGrid} strokeDasharray="3 3" vertical={false} />
+            <CartesianGrid stroke={MERCHANT_THEME_COLORS.chartGrid} strokeOpacity={0.55} strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="label"
               stroke={MERCHANT_THEME_COLORS.textMuted}
@@ -161,10 +161,13 @@ export function MerchantAnimatedBarChart({
               axisLine={false}
               interval="preserveStartEnd"
               minTickGap={24}
+              tickMargin={6}
             />
             <YAxis
               stroke={MERCHANT_THEME_COLORS.textMuted}
               fontSize={11}
+              width={48}
+              tickMargin={6}
               tickLine={false}
               axisLine={false}
               tickFormatter={v => compact.format(Number(v))}

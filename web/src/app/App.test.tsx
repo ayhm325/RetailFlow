@@ -112,7 +112,7 @@ describe('App routing & Portal', () => {
     expect(screen.queryByTestId('storefront-atmosphere')).toBeNull();
 
     // Navigate back to storefront catalog via top header preview button
-    fireEvent.click(within(screen.getByTestId('merchant-top-header')).getByRole('button', { name: 'معاينة واجهة المتجر' }));
+    fireEvent.click(within(screen.getByTestId('merchant-top-header')).getByRole('button', { name: 'معاينة المتجر' }));
     expect(await screen.findByRole('link', { name: 'العودة للوحة التاجر' })).toBeInTheDocument();
     expect(document.querySelectorAll('header.rf-store-header').length).toBe(1);
     expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(0);
