@@ -191,7 +191,7 @@
 
 @media (max-width: 767px) {
   .rf-merchant-shell {
-    padding-block-start: 1rem;
+    padding-block-start: 0;
   }
 
   .rf-merchant-main {

@@ -13,7 +13,6 @@ import {
   Banknote,
   BarChart3,
   Bell,
-  ChevronRight,
   ClipboardList,
   FolderTree,
   Globe,
@@ -27,7 +26,7 @@ import {
   Settings,
   ShoppingCart,
   ShieldAlert,
-  Sparkles,
+  Store,
   Users,
 } from 'lucide-react';
 import { Direction } from 'radix-ui';
@@ -188,6 +187,7 @@ export function MerchantDashboardPage({
 }: MerchantDashboardPageProps) {
   const { isAr, toggleLang } = useAppPreferences();
   const [commandOpen, setCommandOpen] = useState(false);
+  const [failedHeaderLogoUrl, setFailedHeaderLogoUrl] = useState<string | null>(null);
   const [sidebarCounts, setSidebarCounts] = useState<{
     orders: number;
     inventory: number;
@@ -452,9 +452,11 @@ export function MerchantDashboardPage({
     },
   ];
 
-  const activeNavItem = activeSection
-    ? navItems.find(item => item.id === activeSection) ?? null
-    : null;
+  const trimmedHeaderLogoUrl = store?.logoUrl?.trim() ?? '';
+  const showHeaderLogo =
+    trimmedHeaderLogoUrl.length > 0 &&
+    (trimmedHeaderLogoUrl.startsWith('https://') || trimmedHeaderLogoUrl.startsWith('/')) &&
+    failedHeaderLogoUrl !== trimmedHeaderLogoUrl;
 
   const commandItems: CommandPaletteItem[] = navItems.map(item => {
     const Icon = item.icon;
@@ -474,14 +476,97 @@ export function MerchantDashboardPage({
     <Direction.Provider dir={isAr ? 'rtl' : 'ltr'}>
       <div
         data-density="editorial"
-        className="rf-merchant-shell relative flex w-full flex-col md:flex-row md:items-stretch"
+        className="rf-merchant-shell relative flex w-full flex-col"
       >
+        <header
+          data-testid="merchant-top-header"
+          className="rf-merchant-header sticky top-0 z-30 flex h-14 w-full items-center justify-between gap-2 border-b border-[var(--sidebar-border)] bg-[var(--merchant-sidebar)] px-3 sm:gap-4 sm:px-5 lg:px-6"
+        >
+          {/* Start: Store Logo + Store Name */}
+          <a
+            href={`${base}/overview`}
+            onClick={e => {
+              e.preventDefault();
+              onNavigate(`${base}/overview`);
+            }}
+            className="rf-merchant-header__brand flex min-w-0 shrink-0 items-center gap-2.5 rounded-[var(--radius-control)] px-1.5 py-1 text-[var(--sidebar-fg)] transition-colors hover:bg-[var(--sidebar-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+          >
+            {showHeaderLogo ? (
+              <img
+                src={trimmedHeaderLogoUrl}
+                alt=""
+                className="size-8 shrink-0 rounded-md border border-[var(--sidebar-border)] bg-white object-contain p-0.5"
+                onError={() => setFailedHeaderLogoUrl(trimmedHeaderLogoUrl)}
+              />
+            ) : (
+              <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-[var(--sidebar-border)] bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-accent)]">
+                <Store className="size-4" aria-hidden="true" />
+              </span>
+            )}
+            <span className="max-w-[10rem] truncate text-sm font-semibold sm:max-w-[14rem]" dir="auto">
+              <bdi dir="auto">{storeDisplayName}</bdi>
+            </span>
+          </a>
+
+          {/* Center: Search Trigger */}
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            aria-label={isAr ? 'بحث... Ctrl+K' : 'Search... Ctrl+K'}
+            className="rf-merchant-header__search flex h-9 min-w-0 flex-1 max-w-md items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-3 text-xs text-[var(--sidebar-muted)] transition-colors hover:bg-[rgba(247,243,236,0.13)] hover:text-[var(--sidebar-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Search className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{isAr ? 'بحث سريع...' : 'Search...'}</span>
+            </span>
+            <kbd
+              dir="ltr"
+              aria-hidden="true"
+              className="hidden shrink-0 rounded border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.06)] px-1.5 py-0.5 text-[10px] text-[var(--sidebar-muted)] md:inline"
+            >
+              Ctrl+K
+            </kbd>
+          </button>
+
+          {/* End: Storefront Preview + Language Toggle + Notifications */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
+              aria-label={isAr ? 'معاينة واجهة المتجر' : 'Preview storefront'}
+              className="rf-merchant-header__action inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-2.5 text-xs font-medium text-[var(--sidebar-fg)] transition-colors hover:bg-[rgba(247,243,236,0.14)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+            >
+              <ArrowUpRight className="size-3.5 shrink-0 text-[var(--sidebar-active-accent)] rtl:-scale-x-100" aria-hidden="true" />
+              <span className="hidden lg:inline">{isAr ? 'معاينة المتجر' : 'Preview Store'}</span>
+            </button>
+
+            <button
+              id="btnLang"
+              type="button"
+              onClick={toggleLang}
+              aria-label={isAr ? 'AR — Switch language to English' : 'EN — Switch language to Arabic'}
+              aria-pressed={isAr}
+              className="rf-language-toggle--merchant inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--sidebar-border)] bg-[rgba(247,243,236,0.08)] px-2.5 text-xs font-semibold text-[var(--sidebar-fg)] transition-colors hover:bg-[rgba(247,243,236,0.14)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sidebar-active-accent)]"
+            >
+              <Globe className="size-3.5 shrink-0 text-[var(--sidebar-active-accent)]" aria-hidden="true" />
+              <span>{isAr ? 'AR' : 'EN'}</span>
+              {store?.currencyCode && (
+                <span className="hidden text-[var(--sidebar-muted)] sm:inline">· {store.currencyCode}</span>
+              )}
+            </button>
+
+            <MerchantNotificationBell slug={slug} onNavigate={onNavigate} />
+          </div>
+        </header>
+
+        <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-stretch">
       <MerchantSidebar
         brandName={storeDisplayName}
         logoUrl={store?.logoUrl}
         items={navItems}
         activePath={activeSection ? `${base}/${activeSection}` : ''}
         onNavigate={onNavigate}
+        hideBrand
         labels={{
           navAriaLabel: isAr ? 'تنقل لوحة التاجر' : 'Merchant Navigation',
           expandSidebar: isAr ? 'توسيع القائمة الجانبية' : 'Expand sidebar',
@@ -490,52 +575,19 @@ export function MerchantDashboardPage({
           closeMobileMenu: isAr ? 'إغلاق قائمة التاجر' : 'Close merchant menu',
         }}
         footerCard={
-          <div className="rf-sidebar-promo space-y-2.5 text-start">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[var(--sidebar-active-accent)]">
-                <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="text-[11px] font-semibold">
-                  {isAr ? 'واجهة المتجر' : 'Storefront'}
-                </span>
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-[11px] !text-[var(--sidebar-muted)] hover:!bg-[var(--sidebar-hover)] hover:!text-[var(--sidebar-active-fg)]"
-                onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}`)}
-              >
-                <span>{isAr ? 'معاينة' : 'Open'}</span>
-                <ArrowUpRight className="size-3 rtl:-scale-x-100" aria-hidden="true" />
-              </Button>
-            </div>
-            <div className="flex items-center gap-1.5">
+          <div className="rf-sidebar-promo space-y-2 text-start">
+            {onLogout && (
               <button
-                id="btnLang"
                 type="button"
-                className="rf-language-toggle--merchant flex-1"
-                onClick={toggleLang}
-                aria-label={isAr ? 'AR — Switch language to English' : 'EN — Switch language to Arabic'}
-                aria-pressed={isAr}
+                className="rf-merchant-topbar__logout w-full"
+                onClick={onLogout}
+                aria-label={isAr ? 'خروج' : 'Sign out'}
+                title={isAr ? 'خروج' : 'Sign out'}
               >
-                <Globe className="size-3.5 text-[var(--sidebar-active-accent)]" aria-hidden="true" />
-                <span>{isAr ? 'AR' : 'EN'}</span>
-                {store?.currencyCode && (
-                  <span className="text-[var(--sidebar-muted)]">· {store.currencyCode}</span>
-                )}
+                <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{isAr ? 'خروج' : 'Sign out'}</span>
               </button>
-              {onLogout && (
-                <button
-                  type="button"
-                  className="rf-merchant-topbar__logout shrink-0"
-                  onClick={onLogout}
-                  aria-label={isAr ? 'خروج' : 'Sign out'}
-                  title={isAr ? 'خروج' : 'Sign out'}
-                >
-                  <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{isAr ? 'خروج' : 'Sign out'}</span>
-                </button>
-              )}
-            </div>
+            )}
             {user?.email && (
               <p className="truncate text-[11px] text-[var(--sidebar-muted)]" title={user.email}>
                 <bdi dir="ltr">{user.email}</bdi>
@@ -546,58 +598,6 @@ export function MerchantDashboardPage({
       />
 
       <main className="rf-merchant-main relative z-10 min-w-0 flex-1">
-        <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-[var(--merchant-border)] bg-[var(--merchant-surface)]/78 px-4 py-2.5 backdrop-blur-md sm:gap-3 sm:px-6 lg:px-8">
-        <nav
-          aria-label={isAr ? 'مسار التنقل' : 'Breadcrumb'}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs text-muted-foreground sm:gap-1.5"
-        >
-          <a
-            href={`/s/${encodeURIComponent(slug)}`}
-            onClick={e => {
-              e.preventDefault();
-              onNavigate(`/s/${encodeURIComponent(slug)}`);
-            }}
-            className="min-w-0 break-words hover:text-foreground transition-colors"
-          >
-            <bdi dir="auto">{storeDisplayName}</bdi>
-          </a>
-          <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
-          <a
-            href={`${base}/overview`}
-            onClick={e => {
-              e.preventDefault();
-              onNavigate(`${base}/overview`);
-            }}
-            className="hover:text-foreground transition-colors"
-          >
-            {isAr ? 'لوحة التاجر' : 'Merchant'}
-          </a>
-          <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
-          <span className="rounded-md bg-[var(--merchant-surface-secondary)] px-2 py-0.5 font-semibold text-foreground" aria-current="location">
-            {activeNavItem ? activeNavItem.label : (isAr ? 'قسم غير موجود' : 'Section Not Found')}
-          </span>
-        </nav>
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setCommandOpen(true)}
-            aria-label={isAr ? 'بحث... Ctrl+K' : 'Jump... Ctrl+K'}
-            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <Search className="size-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{isAr ? 'بحث سريع...' : 'Jump...'}</span>
-            <kbd dir="ltr" aria-hidden="true" className="hidden rounded border border-border bg-secondary px-1 py-0.5 text-[10px] text-muted-foreground md:inline">Ctrl+K</kbd>
-          </Button>
-          {store?.currencyCode && (
-            <span className="inline-flex shrink-0 rounded-md border border-border bg-[var(--merchant-surface-secondary)] px-2 py-1 text-[11px] font-semibold text-muted-foreground">
-              <bdi dir="ltr">{store.currencyCode}</bdi>
-            </span>
-          )}
-          <MerchantNotificationBell slug={slug} onNavigate={onNavigate} />
-        </div>
-        </div>
         <div className="mx-auto w-full max-w-[100rem] space-y-5 p-4 sm:p-6 lg:p-8">
         <Suspense
           fallback={
@@ -742,6 +742,7 @@ export function MerchantDashboardPage({
         </Suspense>
         </div>
       </main>
+        </div>
     </div>
     <CommandPalette
       open={commandOpen}

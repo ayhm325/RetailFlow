@@ -1137,7 +1137,7 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       expect(onNavigate).toHaveBeenCalledWith('/s/cedar/merchant/overview');
     });
 
-    it('renders localized breadcrumb hierarchy with valid links and handles whitespace/empty sections safely', async () => {
+    it('renders full-width top header with store brand, search, storefront preview, and language toggle without duplicating them in sidebar', async () => {
       const onNavigate = vi.fn();
       vi.stubGlobal(
         'fetch',
@@ -1158,20 +1158,23 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
         </AppPreferencesProvider>
       );
 
-      // Arabic RTL breadcrumb checks
-      const arBreadcrumb = screen.getByRole('navigation', { name: 'مسار التنقل' });
-      const arCurrent = within(arBreadcrumb).getByText('التصنيفات');
-      expect(arCurrent).toHaveAttribute('aria-current', 'location');
-      fireEvent.click(within(arBreadcrumb).getByRole('link', { name: 'Cedar Craft' }));
-      expect(onNavigate).toHaveBeenCalledWith('/s/cedar');
-      fireEvent.click(within(arBreadcrumb).getByRole('link', { name: 'لوحة التاجر' }));
+      // Breadcrumb bar is removed in favor of the full-width top header
+      expect(screen.queryByRole('navigation', { name: 'مسار التنقل' })).not.toBeInTheDocument();
+
+      const header = screen.getByTestId('merchant-top-header');
+      fireEvent.click(within(header).getByRole('link', { name: 'Cedar Craft' }));
       expect(onNavigate).toHaveBeenCalledWith('/s/cedar/merchant/overview');
+
+      fireEvent.click(within(header).getByRole('button', { name: 'معاينة واجهة المتجر' }));
+      expect(onNavigate).toHaveBeenCalledWith('/s/cedar');
+
+      expect(within(header).getByRole('button', { name: /بحث/ })).toBeInTheDocument();
+      expect(within(header).getByRole('button', { name: /AR/ })).toBeInTheDocument();
 
       // Switch to English LTR
       fireEvent.click(screen.getByTestId('test-lang-toggle'));
-      const enBreadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
-      expect(within(enBreadcrumb).getByText('Categories')).toHaveAttribute('aria-current', 'location');
-      expect(within(enBreadcrumb).getByRole('link', { name: 'Merchant' })).toHaveAttribute('href', '/s/cedar/merchant/overview');
+      expect(within(header).getByRole('button', { name: 'Preview storefront' })).toBeInTheDocument();
+      expect(within(header).getByRole('button', { name: /Search/ })).toBeInTheDocument();
 
       // Empty whitespace section renders Section Not Found instead of Overview
       render(
@@ -1233,9 +1236,9 @@ describe('WP-FE-03 MerchantDashboardPage operational workspace', () => {
       );
 
       const bellTrigger = await screen.findByRole('button', { name: /الإشعارات/ });
-      const headerBar = screen.getByRole('navigation', { name: 'مسار التنقل' }).parentElement;
+      const headerBar = screen.getByTestId('merchant-top-header');
       expect(headerBar).not.toBeNull();
-      expect(headerBar?.className).not.toContain('overflow-hidden');
+      expect(headerBar.className).not.toContain('overflow-hidden');
 
       fireEvent.click(bellTrigger);
 

@@ -311,8 +311,8 @@ body:has(.rf-app-shell--merchant) {
 @media (min-width: 768px) {
   .rf-merchant-shell .rf-sidebar:not(.rf-sidebar--floating) {
     position: sticky;
-    top: 0;
-    height: 100vh;
+    top: 3.5rem;
+    height: calc(100vh - 3.5rem);
     overflow-y: auto;
   }
 }
@@ -324,7 +324,7 @@ body:has(.rf-app-shell--merchant) {
 }
 
 .rf-merchant-shell .rf-sidebar-section-label {
-  color: var(--sidebar-muted);
+  color: var(--sidebar-active-accent);
   font-weight: 600;
 }
 
@@ -400,8 +400,7 @@ body:has(.rf-app-shell--merchant) {
   color: var(--sidebar-active-fg);
 }
 
-.rf-merchant-shell .rf-sidebar-mobile-trigger,
-.rf-merchant-shell [data-testid="merchant-notification-bell-trigger"] {
+.rf-merchant-shell .rf-sidebar-mobile-trigger {
   border-radius: var(--radius-control);
   border: 1px solid var(--merchant-border-strong);
   background: var(--merchant-surface);
@@ -409,9 +408,24 @@ body:has(.rf-app-shell--merchant) {
   box-shadow: 0 1px 0 rgba(42, 33, 22, 0.05);
 }
 
-.rf-merchant-shell .rf-sidebar-mobile-trigger:hover,
-.rf-merchant-shell [data-testid="merchant-notification-bell-trigger"]:hover {
+.rf-merchant-shell .rf-sidebar-mobile-trigger:hover {
   background: var(--merchant-surface-hover);
+}
+
+.rf-merchant-header [data-testid="merchant-notification-bell-trigger"] {
+  height: 2rem;
+  width: 2rem;
+  min-height: 2rem;
+  min-width: 2rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--sidebar-border) !important;
+  background: rgba(247, 243, 236, 0.08) !important;
+  color: var(--sidebar-fg) !important;
+  box-shadow: none !important;
+}
+
+.rf-merchant-header [data-testid="merchant-notification-bell-trigger"]:hover {
+  background: rgba(247, 243, 236, 0.14) !important;
 }
 
 .rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout,

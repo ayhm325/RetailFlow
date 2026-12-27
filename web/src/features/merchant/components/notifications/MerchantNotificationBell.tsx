@@ -70,7 +70,8 @@ export function MerchantNotificationBell({ slug, onNavigate }: MerchantNotificat
         type="button"
         variant="outline"
         size="sm"
-        className="relative h-9 w-9 p-0"
+        data-testid="merchant-notification-bell-trigger"
+        className="relative h-8 w-8 p-0"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={toggleOpen}
@@ -89,7 +90,7 @@ export function MerchantNotificationBell({ slug, onNavigate }: MerchantNotificat
           <>
             <span
               data-testid="notification-unread-badge"
-              className="absolute -end-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground"
+              className="absolute -end-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--sidebar-active-accent,#22201d)] px-1 text-[10px] font-bold leading-4 text-[#1f1d1a]"
             >
               {badgeText}
             </span>

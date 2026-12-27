@@ -14,7 +14,7 @@ Do not mix tokens across scopes. Each surface overrides `:root` intentionally:
 | --- | --- | --- | --- |
 | **Base / Crafted Commerce** | `:root` | `src/styles/base/tokens.css` | Warm neutrals, oxblood primary |
 | **Editorial Density** | `[data-density="editorial"]` | `src/styles/base/tokens.css` | Crisp surface, tighter radii for dense tables |
-| **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | **RetailFlow Warm Editorial** (soft Cream / Butter Yellow / Pale Peach gradient canvas, `#FFFFFF` / `#FFFDF9` surfaces, `#1F1D1A` deep warm charcoal sidebar, `#22201D` obsidian CTAs) |
+| **Merchant Workbench** | `.rf-app-shell--merchant` / `.rf-merchant-shell` | `src/styles/features/merchant-workspace.css` | **RetailFlow Warm Editorial** (soft Cream / Butter Yellow / Pale Peach gradient canvas, full-width sticky `#1F1D1A` header with brand/search/preview/lang/bell, `220px` collapsible charcoal sidebar with floating edge toggle & `#E8C98A` section labels, `#FFFFFF` / `#FFFDF9` surfaces, `#22201D` obsidian CTAs) |
 | **Platform Admin Console** | `:root[data-console="platform"]` | `src/styles/features/platform-admin-console.css` | Cool slate/indigo console |
 | **NexaCore Storefront** | `.rf-app-shell--nexacore` | `src/styles/themes/nexacore/refresh.css`, `white-shell-polish.css` | White canvas, retail red accent |
 

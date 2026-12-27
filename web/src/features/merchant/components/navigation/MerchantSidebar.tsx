@@ -1,5 +1,5 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Menu, X, type LucideIcon } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Menu, X, type LucideIcon } from 'lucide-react'
 import { Dialog, Direction, Tooltip } from 'radix-ui'
 import './MerchantSidebar.css'
 
@@ -37,6 +37,7 @@ export interface MerchantSidebarProps {
   onNavigate?: (href: string) => void
   floating?: boolean
   defaultCollapsed?: boolean
+  hideBrand?: boolean
   footerCard?: ReactNode
 }
 
@@ -185,6 +186,7 @@ export function MerchantSidebar({
   onNavigate,
   floating = false,
   defaultCollapsed = false,
+  hideBrand = false,
   footerCard,
 }: MerchantSidebarProps) {
   const activeGroup = items.find(item =>
@@ -231,41 +233,45 @@ export function MerchantSidebar({
     <aside
       className={`rf-sidebar rf-merchant-sidebar ${floating && !isMobileDrawer ? 'rf-sidebar--floating' : ''} ${collapsed ? 'is-collapsed' : ''}`}
     >
-      <header className="rf-sidebar-header">
-        {showLogo && !collapsed && (
-          <img
-            src={trimmedLogoUrl}
-            alt=""
-            className="size-8 shrink-0 rounded-md border border-border bg-white object-contain p-0.5"
-            onError={() => setFailedLogoUrl(trimmedLogoUrl)}
-          />
-        )}
-        <span className="rf-sidebar-brand" dir="auto">
-          <bdi dir="auto">{brandName}</bdi>
-        </span>
-        {isMobileDrawer ? (
-          <Dialog.Close asChild>
+      {(!hideBrand || isMobileDrawer) && (
+        <header className="rf-sidebar-header">
+          {!hideBrand && showLogo && !collapsed && (
+            <img
+              src={trimmedLogoUrl}
+              alt=""
+              className="size-8 shrink-0 rounded-md border border-border bg-white object-contain p-0.5"
+              onError={() => setFailedLogoUrl(trimmedLogoUrl)}
+            />
+          )}
+          {!hideBrand && (
+            <span className="rf-sidebar-brand" dir="auto">
+              <bdi dir="auto">{brandName}</bdi>
+            </span>
+          )}
+          {isMobileDrawer ? (
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                className="rf-sidebar-toggle"
+                aria-label={labels.closeMobileMenu}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </Dialog.Close>
+          ) : (
             <button
               type="button"
               className="rf-sidebar-toggle"
-              aria-label={labels.closeMobileMenu}
+              onClick={() => setIsCollapsed(prev => !prev)}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? labels.expandSidebar : labels.collapseSidebar}
+              title={collapsed ? labels.expandSidebar : labels.collapseSidebar}
             >
-              <X size={18} aria-hidden="true" />
+              <Menu size={18} aria-hidden="true" />
             </button>
-          </Dialog.Close>
-        ) : (
-          <button
-            type="button"
-            className="rf-sidebar-toggle"
-            onClick={() => setIsCollapsed(prev => !prev)}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? labels.expandSidebar : labels.collapseSidebar}
-            title={collapsed ? labels.expandSidebar : labels.collapseSidebar}
-          >
-            <Menu size={18} aria-hidden="true" />
-          </button>
-        )}
-      </header>
+          )}
+        </header>
+      )}
 
       <nav className="rf-sidebar-nav" aria-label={labels.navAriaLabel}>
         <ul className="rf-sidebar-list">
@@ -301,8 +307,24 @@ export function MerchantSidebar({
 
   return (
     <Tooltip.Provider delayDuration={200}>
-      <div className="rf-sidebar-desktop-only">
+      <div className="rf-sidebar-desktop-only relative shrink-0">
         {renderPanel(isCollapsed, false)}
+        {hideBrand && (
+          <button
+            type="button"
+            className="rf-sidebar-edge-toggle"
+            onClick={() => setIsCollapsed(prev => !prev)}
+            aria-expanded={!isCollapsed}
+            aria-label={isCollapsed ? labels.expandSidebar : labels.collapseSidebar}
+            title={isCollapsed ? labels.expandSidebar : labels.collapseSidebar}
+          >
+            <ChevronLeft
+              size={14}
+              aria-hidden="true"
+              className={`transition-transform duration-200 rtl:rotate-180 ${isCollapsed ? 'rotate-180 rtl:rotate-0' : ''}`}
+            />
+          </button>
+        )}
       </div>
 
       <div className="rf-sidebar-mobile-only">
