@@ -242,6 +242,12 @@ public sealed class ScopedUserStore
             throw new InvalidOperationException(
                 "Claim type matching IdentityOptions.ClaimsIdentity.RoleClaimType is reserved for role membership and cannot be mutated via user claims.");
         }
+
+        if (string.Equals(claim.Type, "amr", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Claim type 'amr' is reserved for per-session authentication assurance and cannot be persisted as a user claim.");
+        }
     }
 
     public override Task AddLoginAsync(

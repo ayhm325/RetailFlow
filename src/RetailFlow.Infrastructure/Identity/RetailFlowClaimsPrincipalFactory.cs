@@ -46,8 +46,13 @@ public sealed class RetailFlowClaimsPrincipalFactory
                           user.MfaEnrollmentStatus is MfaEnrollmentStatus.Enabled or MfaEnrollmentStatus.ReplacementPending;
         identity.AddClaim(new Claim("mfa_enrolled", mfaEnrolled ? "true" : "false"));
 
-        // Never emit amr=mfa from account state alone; amr=mfa is a per-session assurance claim
-        // issued only after MFA verification in that session.
+        // Never emit amr=mfa from account state or persisted user/role claims;
+        // amr=mfa is a per-session assurance claim issued only after MFA verification in that session.
+        foreach (var persistedAmr in identity.FindAll(c => string.Equals(c.Type, "amr", StringComparison.OrdinalIgnoreCase)).ToArray())
+        {
+            identity.RemoveClaim(persistedAmr);
+        }
+
         return identity;
     }
 }
