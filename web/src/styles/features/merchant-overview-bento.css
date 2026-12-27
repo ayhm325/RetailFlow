@@ -5,104 +5,45 @@
  */
 
 .rf-merchant-bento {
-  --bento-glass: linear-gradient(155deg, rgba(32, 43, 36, 0.62) 0%, rgba(16, 21, 18, 0.5) 100%);
-  --bento-edge: rgba(150, 220, 190, 0.12);
-  --bento-edge-hot: rgba(53, 185, 133, 0.55);
-  --bento-glow: rgba(53, 185, 133, 0.28);
+  --bento-glass: var(--merchant-surface);
+  --bento-edge: var(--merchant-border);
+  --bento-edge-hot: color-mix(in srgb, var(--merchant-primary) 36%, var(--merchant-border));
+  --bento-glow: transparent;
   --bento-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Magic Bento surface overrides */
+/* Magic Bento surface overrides — quiet flat SaaS surfaces */
 .rf-merchant-bento > div {
-  --mb-surface: var(--bento-glass) !important;
-  --mb-edge: var(--bento-edge);
-  --mb-highlight: rgba(240, 244, 239, 0.08);
-  --mb-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(240, 244, 239, 0.06);
+  --mb-surface: var(--merchant-surface) !important;
+  --mb-edge: var(--merchant-border);
+  --mb-highlight: rgba(240, 244, 239, 0.04);
+  --mb-shadow: var(--shadow-ambient);
   --mb-well: var(--merchant-background);
   --mb-well-edge: var(--merchant-border);
   --mb-ink: var(--merchant-text-primary);
   --mb-muted: var(--merchant-text-secondary);
   --mb-faint: var(--merchant-text-muted);
   --mb-line: var(--merchant-border);
-  --mb-glow-alpha: 0.9;
-  --mb-spot-alpha: 0.12 !important;
+  --mb-glow-alpha: 0;
+  --mb-spot-alpha: 0 !important;
 }
 
 .rf-merchant-bento .magic-bento__card {
-  background: var(--bento-glass) !important;
-  border: 1px solid var(--bento-edge) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
-  transition:
-    border-color 0.3s var(--bento-ease),
-    box-shadow 0.3s var(--bento-ease),
-    transform 0.3s var(--bento-ease);
-}
-
-/* Top specular sheen */
-.rf-merchant-bento .magic-bento__card::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 1px;
-  z-index: 3;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(160, 255, 210, 0.45), transparent);
-  opacity: 0.55;
+  background: var(--merchant-surface) !important;
+  border: 1px solid var(--merchant-border) !important;
+  transition: border-color 0.18s ease;
 }
 
 .rf-merchant-bento .magic-bento__card:hover {
   border-color: var(--bento-edge-hot) !important;
-  box-shadow:
-    0 0 0 1px rgba(53, 185, 133, 0.18),
-    0 22px 44px -18px var(--bento-glow),
-    inset 0 1px 0 rgba(240, 244, 239, 0.08) !important;
-  transform: translateY(-3px);
+  box-shadow: var(--shadow-ambient) !important;
+  transform: none;
 }
 
-/* Hero card: rotating aurora rim */
-@property --bento-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
+/* Hero card: calm surface accent without spinning aurora rim */
 .rf-merchant-bento .magic-bento__card:has(.rf-bento-hero) {
-  border-color: transparent !important;
-  background:
-    radial-gradient(120% 90% at 100% 0%, rgba(53, 185, 133, 0.2) 0%, transparent 55%),
-    radial-gradient(90% 80% at 0% 100%, rgba(114, 198, 180, 0.12) 0%, transparent 60%),
-    var(--bento-glass) !important;
-}
-
-.rf-merchant-bento .magic-bento__card:has(.rf-bento-hero)::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  padding: 1px;
-  border-radius: inherit;
-  pointer-events: none;
-  background: conic-gradient(
-    from var(--bento-angle),
-    rgba(53, 185, 133, 0.05),
-    rgba(53, 185, 133, 0.9),
-    rgba(114, 198, 180, 0.5),
-    rgba(214, 171, 104, 0.45),
-    rgba(53, 185, 133, 0.05) 70%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: rf-bento-spin 9s linear infinite;
-}
-
-@keyframes rf-bento-spin {
-  to {
-    --bento-angle: 360deg;
-  }
+  border-color: color-mix(in srgb, var(--merchant-primary) 28%, var(--merchant-border)) !important;
+  background: var(--merchant-surface) !important;
 }
 
 .rf-bento-hero__grid {
@@ -110,9 +51,9 @@
   inset: -20px;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(150, 220, 190, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(150, 220, 190, 0.05) 1px, transparent 1px);
-  background-size: 26px 26px;
+    linear-gradient(rgba(150, 220, 190, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(150, 220, 190, 0.03) 1px, transparent 1px);
+  background-size: 28px 28px;
   -webkit-mask-image: radial-gradient(70% 60% at 80% 20%, #000 0%, transparent 75%);
   mask-image: radial-gradient(70% 60% at 80% 20%, #000 0%, transparent 75%);
 }
@@ -123,14 +64,12 @@
   top: 34%;
   height: 34%;
   width: calc(100% + 40px);
-  opacity: 0.55;
+  opacity: 0.4;
   pointer-events: none;
 }
 
 .rf-bento-hero__value {
-  text-shadow:
-    0 0 28px rgba(53, 185, 133, 0.35),
-    0 0 2px rgba(240, 244, 239, 0.25);
+  text-shadow: none;
 }
 
 .rf-bento-hero__dot {
@@ -138,8 +77,6 @@
   height: 0.5rem;
   border-radius: 999px;
   background: var(--merchant-primary);
-  box-shadow: 0 0 0 0 rgba(53, 185, 133, 0.6);
-  animation: rf-bento-ping 2.4s var(--bento-ease) infinite;
 }
 
 /* Progress ring */
@@ -151,7 +88,6 @@
   height: 4.25rem;
   flex-shrink: 0;
   color: var(--merchant-primary);
-  filter: drop-shadow(0 0 12px rgba(53, 185, 133, 0.35));
 }
 
 .rf-bento-ring svg {

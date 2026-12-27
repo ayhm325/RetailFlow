@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, Lock, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useAppPreferences } from '@/lib/app-preferences';
 
@@ -19,55 +20,54 @@ export function ConcurrencyConflictBanner({
   if (!error) return null;
 
   return (
-    <div
+    <Alert
+      variant="warning"
       role="alert"
       data-testid="concurrency-conflict-alert"
-      className="rf-specular-subtle rounded-[var(--radius-card)] border border-warn-ink/35 bg-warn-bg p-4 text-sm text-foreground"
+      className="flex items-start justify-between gap-3 rounded-[var(--radius-card)] p-4"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-2.5">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn-ink" aria-hidden="true" />
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-warn-ink">
-                {isAr
-                  ? 'تغيرت البيانات من مكان آخر'
-                  : 'This record was changed elsewhere'}
-              </span>
-            </div>
-            <p className="text-sm text-foreground/90">
+      <div className="flex items-start gap-2.5">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn-ink" aria-hidden="true" />
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-warn-ink">
               {isAr
-                ? 'تم تعديل هذا السجل أثناء تنفيذ العملية، لذا لم يُعد إرسال التغيير تلقائياً حفاظاً على سلامة البيانات. راجع الحالة المحدثة قبل المحاولة مجدداً.'
-                : 'This record changed before your action completed. Your change was not retried automatically; review the updated state before trying again.'}
-            </p>
-            {refreshFailed && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
-                <span>
-                  {isAr
-                    ? 'تعذر تحديث البيانات تلقائياً بعد التعارض؛ قد تكون القيم المعروضة قديمة.'
-                    : 'Automatic refresh failed after the conflict; displayed data may be stale.'}
-                </span>
-                {onRetryRefresh && (
-                  <Button size="sm" variant="outline" onClick={onRetryRefresh}>
-                    <RefreshCw className="size-3.5" aria-hidden="true" />
-                    <span>{isAr ? 'تحديث الآن' : 'Refresh Now'}</span>
-                  </Button>
-                )}
-              </div>
-            )}
+                ? 'تغيرت البيانات من مكان آخر'
+                : 'This record was changed elsewhere'}
+            </span>
           </div>
+          <AlertDescription className="text-sm text-foreground/90">
+            {isAr
+              ? 'تم تعديل هذا السجل أثناء تنفيذ العملية، لذا لم يُعد إرسال التغيير تلقائياً حفاظاً على سلامة البيانات. راجع الحالة المحدثة قبل المحاولة مجدداً.'
+              : 'This record changed before your action completed. Your change was not retried automatically; review the updated state before trying again.'}
+          </AlertDescription>
+          {refreshFailed && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+              <span>
+                {isAr
+                  ? 'تعذر تحديث البيانات تلقائياً بعد التعارض؛ قد تكون القيم المعروضة قديمة.'
+                  : 'Automatic refresh failed after the conflict; displayed data may be stale.'}
+              </span>
+              {onRetryRefresh && (
+                <Button size="sm" variant="outline" onClick={onRetryRefresh}>
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                  <span>{isAr ? 'تحديث الآن' : 'Refresh Now'}</span>
+                </Button>
+              )}
+            </div>
+          )}
         </div>
-
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={onDismiss}
-          aria-label={isAr ? 'إغلاق تنبيه التعارض' : 'Dismiss conflict alert'}
-        >
-          <X className="size-4" aria-hidden="true" />
-        </Button>
       </div>
-    </div>
+
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={onDismiss}
+        aria-label={isAr ? 'إغلاق تنبيه التعارض' : 'Dismiss conflict alert'}
+      >
+        <X className="size-4" aria-hidden="true" />
+      </Button>
+    </Alert>
   );
 }
 
@@ -82,10 +82,11 @@ export function OperationNoticeBanner({
   if (!message) return null;
 
   return (
-    <div
+    <Alert
+      variant="success"
       role="status"
       aria-live="polite"
-      className="rf-specular-subtle flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-ok-ink/30 bg-ok-bg px-3.5 py-2.5 text-sm text-ok-ink"
+      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
     >
       <div className="flex items-center gap-2 font-medium">
         <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
@@ -100,7 +101,7 @@ export function OperationNoticeBanner({
       >
         <X className="size-3.5" aria-hidden="true" />
       </Button>
-    </div>
+    </Alert>
   );
 }
 

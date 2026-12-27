@@ -37,6 +37,7 @@ import { MERCHANT_THEME_COLORS } from '@/features/merchant/components/shared/mer
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ToastProvider, ToastViewport } from '@/components/ui/toast';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { useDeferredVisualEffects } from '@/lib/use-deferred-visual-effects';
 
@@ -242,7 +243,6 @@ export function MerchantDashboardPage({
           </CardHeader>
           <CardContent>
             <Button
-              effect="specular"
               className="w-full sm:w-auto"
               onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}
             >
@@ -298,7 +298,6 @@ export function MerchantDashboardPage({
           </CardHeader>
           <CardContent>
             <Button
-              effect="specular"
               className="w-full sm:w-auto"
               onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/auth`)}
             >
@@ -783,6 +782,9 @@ export function MerchantDashboardPage({
       title={isAr ? 'الانتقال السريع في لوحة التاجر' : 'Merchant Command Palette'}
       placeholder={isAr ? 'ابحث عن قسم (الطلبات، المنتجات، الجرد...)' : 'Jump to section (Orders, Products, Stock Counts...)'}
     />
+    <ToastProvider swipeDirection={isAr ? 'left' : 'right'}>
+      <ToastViewport />
+    </ToastProvider>
     </Direction.Provider>
   );
 }

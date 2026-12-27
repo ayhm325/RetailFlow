@@ -1,14 +1,16 @@
 import type { FormEvent } from 'react';
-import { Banknote, MapPin, Store, Truck } from 'lucide-react';
+import { Banknote, Loader2, MapPin, Store, Truck } from 'lucide-react';
 import {
   FulfillmentMode,
   type CartDto,
   type PublicDeliveryZoneDto,
   type PublicStoreIdentityDto,
 } from '@/api/contracts';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -17,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
@@ -76,24 +79,32 @@ export function CheckoutPanel({
   const totalItemUnits = cart ? cart.items.reduce((acc, i) => acc + i.quantity, 0) : 0;
 
   return (
-    <Card id="checkout-section" interactive className="border-border bg-card">
+    <Card id="checkout-section" className="border-border bg-card">
       <CardHeader className="border-b border-border/70 pb-4">
-        <CardTitle className="text-lg font-bold text-foreground">
-          {isAr ? 'إتمام الطلب' : 'Checkout'}
+        <CardTitle asChild className="text-lg font-bold text-foreground">
+          <h2>{isAr ? 'إتمام الطلب' : 'Checkout'}</h2>
         </CardTitle>
       </CardHeader>
 
       <CardContent className="pt-5">
         <form onSubmit={onSubmit} noValidate className="space-y-6">
           {/* Customer contact is stored with the order and used for public order tracking. */}
-          <div className="space-y-2 border-b border-border/60 pb-5">
+          <div className="space-y-2.5 border-b border-border/60 pb-5">
             <p className="text-xs font-semibold tracking-wider text-primary uppercase">
               {isAr ? 'بيانات التواصل' : 'Customer Contact'}
             </p>
-            <div className="space-y-1.5">
-              <Label htmlFor="checkoutCustomerPhone">{isAr ? 'رقم هاتف التواصل' : 'Contact Phone Number'}</Label>
+            <FormField
+              id="checkoutCustomerPhone"
+              label={isAr ? 'رقم هاتف التواصل' : 'Contact Phone Number'}
+              error={phoneError}
+              hint={
+                isAr
+                  ? 'سنستخدم هذا الرقم للتواصل معك بخصوص الطلب والتحقق عند تتبعه.'
+                  : 'Used for order updates and verification when you track your order.'
+              }
+              required
+            >
               <Input
-                id="checkoutCustomerPhone"
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
@@ -102,12 +113,9 @@ export function CheckoutPanel({
                 disabled={locked || submitting}
                 onChange={event => onCustomerPhoneChange(event.target.value)}
                 placeholder="+962 7X XXX XXXX"
-                aria-invalid={Boolean(phoneError)}
                 required
               />
-              {phoneError && <p role="alert" className="text-xs font-medium text-destructive">{phoneError}</p>}
-              <p className="text-xs text-muted-foreground">{isAr ? 'سنستخدم هذا الرقم للتواصل معك بخصوص الطلب والتحقق عند تتبعه.' : 'Used for order updates and verification when you track your order.'}</p>
-            </div>
+            </FormField>
           </div>
 
           {/* 1. Fulfillment Method */}
@@ -128,7 +136,7 @@ export function CheckoutPanel({
                 disabled={locked || submitting || !deliveryAvailable}
                 onClick={() => onFulfillmentModeChange(FulfillmentMode.Delivery)}
                 className={cn(
-                  'flex cursor-pointer flex-col items-start gap-1.5 rounded-[var(--radius-control)] border p-3 text-start transition-colors outline-none',
+                  'flex cursor-pointer flex-col items-start gap-1.5 rounded-[var(--radius-control)] border p-3 text-start transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
                   fulfillmentMode === FulfillmentMode.Delivery
                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                     : 'border-border bg-well/40 hover:bg-well',
@@ -154,7 +162,7 @@ export function CheckoutPanel({
                 disabled={locked || submitting || !pickupAvailable}
                 onClick={() => onFulfillmentModeChange(FulfillmentMode.Pickup)}
                 className={cn(
-                  'flex cursor-pointer flex-col items-start gap-1.5 rounded-[var(--radius-control)] border p-3 text-start transition-colors outline-none',
+                  'flex cursor-pointer flex-col items-start gap-1.5 rounded-[var(--radius-control)] border p-3 text-start transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
                   fulfillmentMode === FulfillmentMode.Pickup
                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                     : 'border-border bg-well/40 hover:bg-well',
@@ -175,14 +183,13 @@ export function CheckoutPanel({
             </div>
 
             {fulfillmentMode === FulfillmentMode.Delivery && !deliveryAvailable && (
-              <div
-                role="status"
-                className="rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-3 py-2 text-xs text-warn-ink"
-              >
-                {isAr
-                  ? 'التوصيل غير متاح حالياً لعدم توفر مناطق توصيل مفعّلة في هذا المتجر.'
-                  : 'Delivery is currently unavailable because no active delivery zones are configured for this store.'}
-              </div>
+              <Alert variant="warning" role="status" className="py-2.5 text-xs">
+                <AlertDescription className="text-xs text-warn-ink">
+                  {isAr
+                    ? 'التوصيل غير متاح حالياً لعدم توفر مناطق توصيل مفعّلة في هذا المتجر.'
+                    : 'Delivery is currently unavailable because no active delivery zones are configured for this store.'}
+                </AlertDescription>
+              </Alert>
             )}
           </div>
 
@@ -220,12 +227,13 @@ export function CheckoutPanel({
                   </Select>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="checkoutAddress">
-                    {isAr ? 'عنوان التوصيل' : 'Delivery Address'}
-                  </Label>
+                <FormField
+                  id="checkoutAddress"
+                  label={isAr ? 'عنوان التوصيل' : 'Delivery Address'}
+                  error={addressError}
+                  required
+                >
                   <Textarea
-                    id="checkoutAddress"
                     value={address}
                     disabled={locked || submitting}
                     onChange={e => onAddressChange(e.target.value)}
@@ -234,15 +242,9 @@ export function CheckoutPanel({
                         ? 'المدينة، الحي، اسم الشارع ورقم البناية...'
                         : 'City, neighborhood, street name and building...'
                     }
-                    aria-invalid={Boolean(addressError)}
                     required
                   />
-                  {addressError && (
-                    <p role="alert" className="text-xs font-medium text-destructive">
-                      {addressError}
-                    </p>
-                  )}
-                </div>
+                </FormField>
               </div>
             )}
 
@@ -331,7 +333,9 @@ export function CheckoutPanel({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between border-t border-border pt-2.5 text-base font-bold text-primary">
+                <Separator />
+
+                <div className="flex items-center justify-between pt-0.5 text-base font-bold text-primary">
                   <span>{isAr ? 'الإجمالي التقديري' : 'Estimated Total'}</span>
                   <span className="tabular-nums">
                     {formatMoneyAmount(estimatedTotal, locale, cart.currencyCode)}{' '}
@@ -357,8 +361,8 @@ export function CheckoutPanel({
           <Button
             type="submit"
             size="lg"
-            effect="specular"
-            className="w-full"
+            className="h-11 w-full"
+            aria-busy={submitting || undefined}
             disabled={
               submitting ||
               submitDisabled ||
@@ -370,13 +374,16 @@ export function CheckoutPanel({
               ))
             }
           >
-            {submitting
-              ? isAr
-                ? 'جارٍ تأكيد الطلب...'
-                : 'Placing Order...'
-              : isAr
-                ? 'تأكيد الطلب (COD)'
-                : 'Place Order (COD)'}
+            {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            <span>
+              {submitting
+                ? isAr
+                  ? 'جارٍ تأكيد الطلب...'
+                  : 'Placing Order...'
+                : isAr
+                  ? 'تأكيد الطلب (COD)'
+                  : 'Place Order (COD)'}
+            </span>
           </Button>
         </form>
       </CardContent>

@@ -1,12 +1,13 @@
 import type { RefObject } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
 import {
-  ArrowDataTransferHorizontalIcon,
-  FavouriteIcon,
-  ShoppingCart02Icon,
-  UserCircleIcon,
-} from '@hugeicons/core-free-icons';
-import { CircleUserRound, Heart, LogOut, Search, ShoppingBag } from 'lucide-react';
+  ArrowLeftRight,
+  CircleUserRound,
+  Heart,
+  LogOut,
+  Search,
+  ShoppingBag,
+  ShoppingCart,
+} from 'lucide-react';
 import type { AuthenticatedUserDto } from '@/api/contracts';
 import { followLocalLink } from '../../hooks/useAppHeaderData';
 
@@ -109,7 +110,7 @@ export function AppHeaderActions({
       {isNexaCore ? (
         <>
           <a href={savedPath} onClick={event => followLocalLink(event, savedPath, onNavigate, onCloseFloatingUi)} className="rf-header-action rf-header-action--icon-only" aria-label={isAr ? `المفضلة ${savedCount}` : `Wishlist ${savedCount}`}>
-            <span className="rf-header-action__icon rf-ruby-specular"><HugeiconsIcon icon={FavouriteIcon} size={20} strokeWidth={1.85} aria-hidden="true" /><span className="rf-header-count">{savedCount || ''}</span></span>
+            <span className="rf-header-action__icon rf-ruby-specular"><Heart size={20} strokeWidth={1.85} aria-hidden="true" /><span className="rf-header-count">{savedCount || ''}</span></span>
           </a>
           <LanguageToggle
             isAr={isAr}
@@ -117,11 +118,11 @@ export function AppHeaderActions({
             className="rf-header-action rf-header-action--language rf-ruby-specular"
           />
           <a href={comparePath} onClick={event => followLocalLink(event, comparePath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--icon-only ${activePath.endsWith('/compare') ? 'is-active' : ''}`} aria-label={isAr ? `مقارنة ${compareCount}` : `Compare ${compareCount}`}>
-            <span className="rf-header-action__icon rf-ruby-specular"><HugeiconsIcon icon={ArrowDataTransferHorizontalIcon} size={20} strokeWidth={1.85} aria-hidden="true" /><span className="rf-header-count">{compareCount || ''}</span></span>
+            <span className="rf-header-action__icon rf-ruby-specular"><ArrowLeftRight size={20} strokeWidth={1.85} aria-hidden="true" /><span className="rf-header-count">{compareCount || ''}</span></span>
           </a>
           <a href={cartPath} onClick={event => followLocalLink(event, cartPath, onNavigate, onCloseFloatingUi)} className={`rf-header-action rf-header-action--cart rf-ruby-specular ${activePath.endsWith('/cart') ? 'is-active' : ''}`}>
             <span className="sr-only">{cartAccessibleLabel}</span>
-            <span className="rf-header-action__icon" aria-hidden="true"><HugeiconsIcon icon={ShoppingCart02Icon} size={20} strokeWidth={1.85} aria-hidden="true" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
+            <span className="rf-header-action__icon" aria-hidden="true"><ShoppingCart size={20} strokeWidth={1.85} aria-hidden="true" />{cartCount > 0 && <span className="rf-header-count">{cartCount}</span>}</span>
             <span className="rf-header-action__cart-label" aria-hidden="true"><b>{isAr ? 'السلة' : 'Cart'}</b><small><bdi dir="ltr">{cartFormattedSubtotal} {cartCurrencyCode}</bdi></small></span>
           </a>
           {user ? (
@@ -170,7 +171,7 @@ export function AppHeaderActions({
           ) : (
             <a href={accountPath} onClick={event => followLocalLink(event, accountPath, onNavigate, onCloseFloatingUi)} className="rf-header-action rf-header-action--profile rf-ruby-specular" aria-label={isAr ? 'تسجيل الدخول' : 'Sign in'}>
               <span className="rf-header-action__icon">
-                <HugeiconsIcon icon={UserCircleIcon} size={20} strokeWidth={1.85} aria-hidden="true" />
+                <CircleUserRound size={20} strokeWidth={1.85} aria-hidden="true" />
               </span>
               <span>{isAr ? 'تسجيل الدخول' : 'Sign in'}</span>
             </a>

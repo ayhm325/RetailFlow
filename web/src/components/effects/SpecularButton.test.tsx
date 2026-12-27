@@ -74,24 +74,24 @@ function createMockWebGL2(overrides?: Partial<Record<string, unknown>>) {
 }
 
 describe('SpecularButton & Button effect integration', () => {
-  it('uses the shared SpecularButton CSS mode by default without allocating WebGL for ordinary actions', () => {
+  it('uses the clean CSS buttonVariants subtle mode by default without allocating WebGL for ordinary actions', () => {
     const { container } = render(
       <div>
         <Button>Standard</Button>
-        <Button effect="subtle">Subtle</Button>
+        <Button effect="specular">Specular</Button>
       </div>
     );
 
     const standard = screen.getByRole('button', { name: 'Standard' });
-    const subtle = screen.getByRole('button', { name: 'Subtle' });
+    const specular = screen.getByRole('button', { name: 'Specular' });
 
-    expect(standard.getAttribute('data-effect')).toBe('specular');
-    expect(standard.getAttribute('data-specular-mode')).toBe('css');
-    expect(standard.getAttribute('data-specular-fallback')).toBe('true');
-    expect(standard.className).toContain('rf-specular-fallback');
+    expect(standard.getAttribute('data-effect')).toBe('subtle');
+    expect(standard.className).toContain('rf-specular-subtle');
     expect(standard.getAttribute('type')).toBe('submit');
-    expect(subtle.getAttribute('data-effect')).toBe('subtle');
-    expect(subtle.className).toContain('rf-specular-subtle');
+    expect(specular.getAttribute('data-effect')).toBe('specular');
+    expect(specular.getAttribute('data-specular-mode')).toBe('css');
+    expect(specular.getAttribute('data-specular-fallback')).toBe('true');
+    expect(specular.className).toContain('rf-specular-fallback');
     expect(container.querySelectorAll('canvas')).toHaveLength(0);
   });
 
@@ -168,8 +168,8 @@ describe('SpecularButton & Button effect integration', () => {
     render(<Button variant="success">Saved Successfully</Button>);
     const button = screen.getByRole('button', { name: 'Saved Successfully' });
     expect(button.getAttribute('data-variant')).toBe('success');
-    expect(button.getAttribute('data-effect')).toBe('specular');
-    expect(button.getAttribute('data-specular-mode')).toBe('css');
+    expect(button.getAttribute('data-effect')).toBe('subtle');
+    expect(button.className).toContain('rf-specular-subtle');
   });
 
   it('supports disabled state and form submission semantics', () => {
