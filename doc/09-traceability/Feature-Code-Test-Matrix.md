@@ -60,8 +60,8 @@
 | Strong conditional writes on Cart | `IfMatchHeaderParser.cs`, `IfMatchPrecondition.cs`, `CartService.cs`, `CustomerOrderEndpoints.cs` | `CartConcurrencyTests.CartIfMatch_UsesStrongComparisonAndVirtualEmptyCartEtag` |
 | Strong conditional writes on Orders | `IfMatchHeaderParser.cs`, `IfMatchPrecondition.cs`, `MerchantEndpoints.cs`, `CustomerOrderEndpoints.cs`, `OrderService.cs` | `FailedDeliveryApiAndServiceTests.EndToEndGate_Fail_CancelPostDispatch_MixedDisposition_NoDoubleWriteOff_AndRetryIdempotency` |
 | Strong conditional writes on Merchant Catalog and Delivery Zones | `IfMatchHeaderParser.cs`, `IfMatchPrecondition.cs`, `MerchantEndpoints.cs`, `MerchantCatalogService.cs`, `MerchantStoreService.cs` | `MerchantCatalogConcurrencyTests.Category_IfMatch_Missing_Weak_Invalid_Stale_Multiple_And_Valid_Semantics`; `Product_And_Inventory_Versions_Are_Independent_And_Transitions_Enforce_IfMatch`; Delivery Zone ETag scenarios in the same test class |
-| npm/TypeScript supply-chain | `.github/workflows/security-supply-chain.yml` (`web-sbom`, `codeql-web`) | GitHub Actions execution pending; the workflow run is the evidence. |
-| CodeQL action maintenance | `.github/workflows/security-supply-chain.yml` uses `v4.39.5` pinned to full SHA | GitHub Actions execution pending; Dependabot/periodic action update is required because the SHA is immutable. |
+| npm/TypeScript supply-chain | `.github/workflows/security-controls.yml` (`web-sbom`) + GitHub CodeQL Default Setup (`javascript-typescript`) | Verified on PR #142 (`main` @ `6272b68`); duplicate `security-supply-chain.yml` retired on `2026-12-27` |
+| CodeQL analysis maintenance | Managed centrally by **GitHub CodeQL Default Setup** (`actions`, `csharp`, `javascript-typescript`, `python`) | Verified on PR #142 (`4/4 pass`); manual `codeql`/`codeql-web` jobs retired with `security-supply-chain.yml` |
 
 
 

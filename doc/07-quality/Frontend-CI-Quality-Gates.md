@@ -1,6 +1,6 @@
 # Frontend CI Quality Gates
 
-> **تحديث أمني 2026-12-09:** يضاف إلى هذه البوابات CodeQL `javascript-typescript`، و`npm audit --audit-level=high`، وCycloneDX SBOM مبني على `web/package-lock.json` ضمن `.github/workflows/security-supply-chain.yml`. نجاح هذه البوابات غير مثبت حتى تشغيل workflow بعد رفع النسخة.
+> **تحديث أمني (2026-12-27):** يضاف إلى هذه البوابات **GitHub CodeQL Default Setup** (`javascript-typescript` وغيرها)، و`npm audit --audit-level=high`، وCycloneDX SBOM مبني على `web/package-lock.json` ضمن `.github/workflows/security-controls.yml` (بعد سحب الملف المكرر `security-supply-chain.yml`). نجاح هذه البوابات يُثبت بنتيجة GitHub Actions الفعلية لكل Commit/PR.
 
 **Work Package:** `WP-FE-DOC-01` (Workstream H)
 **Status (source archive 2026-12-09):** `Partially Implemented` — frontend build/typecheck/lint/Vitest gates are active in `ci.yml`; Product Host Browser E2E remains conditional on repository configuration.
@@ -57,7 +57,7 @@ Per official Playwright guidance (`REF-B-17`), RetailFlow's future Product Host 
 
 ## 4. Phased CI Gates (9 Stages)
 
-This table is a target maturity model, not a status record. As of the current source archive, Foundation build/typecheck/lint/Vitest/build gates are implemented; API Integration and Auth/Security browser E2E are partially represented in Playwright but the Product Host E2E job remains conditional; Supply Chain npm audit/SBOM/CodeQL JS/TS was added to `security-supply-chain.yml`. No gate is marked successful for this archive until an actual CI run is recorded.
+This table is a target maturity model, not a status record. As of the current source archive, Foundation build/typecheck/lint/Vitest/build gates are implemented; API Integration and Auth/Security browser E2E are partially represented in Playwright but the Product Host E2E job remains conditional; Supply Chain npm audit/SBOM runs in `security-controls.yml` alongside GitHub CodeQL Default Setup (`security-supply-chain.yml` retired on `2026-12-27`). No gate is marked successful for this archive until an actual CI run is recorded.
 
 | Phase | Gate Name | Enforceable Trigger | Blocking Checks |
 |---|---|---|---|

@@ -5,7 +5,7 @@
 
 ## Current source archive update — 2026-12-09
 
-The current `.github/workflows/security-supply-chain.yml` has separate jobs for: Gitleaks, the .NET CycloneDX SBOM, `npm audit --audit-level=high` and a web CycloneDX SBOM from `web/package-lock.json`, CodeQL C#, CodeQL `javascript-typescript` (`build-mode: none`), and PR dependency review. All external Actions are pinned to full commit SHAs. Actions which had used Node 20 have been upgraded to Node 24-compatible releases (Gitleaks v3, Anchore SBOM v0.24.4, checkout v7, setup-dotnet v6, setup-node v7, upload-artifact v7). Anchore internal artifact/release uploads are disabled so the workflow retains `contents: read` and uploads via the dedicated artifact action. This is a source/configuration change only: the ZIP review did not execute GitHub Actions, so no successful scan/run is claimed. Repository-level secret scanning/Push Protection toggles, required branch-protection checks, artifact attestation/provenance, and deployment DAST remain separate operational controls. See [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
+The active `.github/workflows/security-controls.yml` (replacing the retired duplicate `security-supply-chain.yml`, removed `2026-12-27`) has separate jobs for: Gitleaks, the .NET CycloneDX SBOM, `npm audit --audit-level=high` and a web CycloneDX SBOM from `web/package-lock.json` (`npm sbom` + JSON/`bom-ref` validator), PR dependency review, and the `RetailFlow Security Gate` aggregator. CodeQL (`actions`, `csharp`, `javascript-typescript`, `python`) is managed via **GitHub CodeQL Default Setup**. All external Actions are pinned to full commit SHAs. Actions which had used Node 20 have been upgraded to Node 24-compatible releases (Gitleaks v3, Anchore SBOM v0.24.4, checkout v7, setup-dotnet v6, setup-node v7, upload-artifact v7). Anchore internal artifact/release uploads are disabled so the workflow retains `contents: read` and uploads via the dedicated artifact action. Repository-level secret scanning/Push Protection toggles, required branch-protection checks, artifact attestation/provenance, and deployment DAST remain separate operational controls. See [Security-Implementation-Update-2026-12-09.md](./Security-Implementation-Update-2026-12-09.md).
 
 ---
 
@@ -34,7 +34,7 @@ fi
   - يغطي التبعيات المباشرة والمتعدية (`--include-transitive`).
 - **ملاحظات الدقة (Precision Findings):**
   1. تم اعتماد `packages.lock.json` لمشاريع Product Host والاختبارات (`SEC-SUPPLY-02`).
-  2. **تحذير:** خلو الحزم من الثغرات المعروفة **لا يعني** خلو سلسلة التوريد من المخاطر؛ وتبقى ضوابط `SEC-SUPPLY-02` المدمجة في `.github/workflows/security-supply-chain.yml` قيد التحقق المستمر في CI.
+  2. **تحذير:** خلو الحزم من الثغرات المعروفة **لا يعني** خلو سلسلة التوريد من المخاطر؛ وتبقى ضوابط `SEC-SUPPLY-02` المدمجة في `.github/workflows/security-controls.yml` (مع GitHub CodeQL Default Setup) قيد التحقق المستمر في CI.
 
 ---
 
@@ -44,10 +44,10 @@ fi
 |---|---|---|---|---|
 | **NuGet Vulnerability Scan** | **Implemented (CI + Lockfiles)** (`StackExchange.Redis` `3.5.0`, `packages.lock.json` في `Api`/`Infrastructure`/`IntegrationTests`, نتيجة نظيفة `0` ثغرات) | منخفض | الإبقاء على الفحص الحتمي (`--locked-mode` + JSON) | لا يوجد |
 | **GitHub Actions Permissions** | **Implemented (`contents: read`)** في [ci.yml:13-14](file:///c:/Users/ayhm3/source/RetailFlow/.github/workflows/ci.yml#L13-L14) | منخفض | الإبقاء على أقل صلاحية (`contents: read`) | لا يوجد |
-| **Action Version Pinning** | **Implemented** (جميع Actions في `ci.yml` و`security-supply-chain.yml` مثبتة على Full Commit SHA مع Node 24 runtimes) | منخفض | تحديث SHAs دورياً عبر Dependabot | موافقة المالك / Dependabot |
+| **Action Version Pinning** | **Implemented** (جميع Actions في `ci.yml` و`security-controls.yml` مثبتة على Full Commit SHA مع Node 24 runtimes) | منخفض | تحديث SHAs دورياً عبر Dependabot | موافقة المالك / Dependabot |
 | **Secret Scanning & Push Protection** | **Implemented in CI (`Gitleaks v3`) / GitHub Settings Unverified** | متوسط | التحقق من تفعيل GitHub Secret Scanning + Push Protection على إعدادات المستودع | إعدادات المستودع |
-| **SAST & Security Analyzers** | **Implemented in CI (`CodeQL C# + javascript-typescript`)** في `security-supply-chain.yml` | منخفض | مراجعة تنبيهات CodeQL في Security tab | لا يوجد |
+| **SAST & Security Analyzers** | **Implemented via GitHub CodeQL Default Setup** (`actions`, `csharp`, `javascript-typescript`, `python`) | منخفض | مراجعة تنبيهات CodeQL في Security tab | لا يوجد |
 | **SBOM Generation & Web SCA** | **Implemented in CI** (`Anchore CycloneDX` لـ `src/` + `@cyclonedx/cyclonedx-npm@7.0.1` لـ `web/` + `npm audit --audit-level=high`) | منخفض | مراجعة مخرجات SBOM وتنبيهات npm دورياً | لا يوجد |
-| **Dependency Review (PRs)** | **Implemented in CI** (`actions/dependency-review-action` في `security-supply-chain.yml`) | منخفض | ضبط Branch Protection لإلزام الفحص | إعدادات المستودع |
+| **Dependency Review (PRs)** | **Implemented in CI** (`actions/dependency-review-action` في `security-controls.yml`) | منخفض | ضبط Branch Protection لإلزام الفحص | إعدادات المستودع |
 | **Container / DAST Scanning** | **Not Applicable / Deferred** | منخفض حالياً (لا توجد Dockerfile أو بيئة Staging حية) | يُفعّل عند إضافة Dockerfiles (`GAP-011`) أو بيئة نشر تجريبية | `GAP-011` |
 | **Artifact Integrity / Provenance** | **Not Implemented** | متوسط | إضافة SLSA/GitHub Artifact Attestations عند بناء حزم النشر | `GAP-011` |

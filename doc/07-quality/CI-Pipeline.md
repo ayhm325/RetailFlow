@@ -6,17 +6,17 @@
 
 **ملفات Workflows والمساعدات الفعلية:**
 - `.github/workflows/ci.yml` — `RetailFlow CI`
-- `.github/workflows/security-controls.yml` — `RetailFlow Security and Supply Chain` (السير النشط الموصى به مع GitHub CodeQL Default Setup)
-- `.github/workflows/security-supply-chain.yml` — `Supply Chain Security` (ملاحظة: ما زال موجوداً في `.github/workflows/` ويتشارك نفس `concurrency.group: supply-chain-${{ github.ref }}` مع `security-controls.yml`)
+- `.github/workflows/security-controls.yml` — `RetailFlow Security and Supply Chain` (السير النشط الموحد مع GitHub CodeQL Default Setup)
 - `.github/workflows/mirror-redis-image.yml` — `Mirror CI Redis Image to GHCR`
 - `scripts/ci-shard-filters.sh` و`scripts/ci-test-shard-partition.py` — توزيع الشرائح والتحقق من تغطية الاختبارات
+
+*(تم سحب وحذف الملف المكرر `.github/workflows/security-supply-chain.yml` بتاريخ `2026-12-27` لإلغاء تعارض `concurrency.group: supply-chain-${{ github.ref }}` وازدواج وظائف CodeQL مع Default Setup).*
 
 ## 1. Triggers, Permissions & Concurrency
 
 - **`ci.yml` و`security-controls.yml`:** يُفعَّلان عند `push` إلى `main` و`feature/**` و`'fix/**'` و`security/**`، وعند `pull_request` على جميع الفروع (`'**'`)، و`workflow_dispatch`.
-- **`security-supply-chain.yml`:** يُفعَّل عند `push` إلى `main` و`feature/**` و`'fix/**'` (لا يشمل `security/**`)، وعند `pull_request` على جميع الفروع (`'**'`)، و`workflow_dispatch`.
 
-الصلاحيات الافتراضية `contents: read` (مع رفع `security-events: write` و`actions: read` لـ `codeql` في `security-supply-chain.yml` فقط)، ومجموعات التزامن `ci-${{ github.ref }}` و`supply-chain-${{ github.ref }}` مع `cancel-in-progress: true`.
+الصلاحيات الافتراضية `contents: read`، ومجموعات التزامن `ci-${{ github.ref }}` و`supply-chain-${{ github.ref }}` مع `cancel-in-progress: true`. CodeQL يُدار مركزياً عبر **GitHub CodeQL Default Setup**.
 
 ## 2. مخطط المسارين (CI & Supply Chain Security)
 
@@ -34,7 +34,7 @@ flowchart LR
     PUB --> GATE["ci.yml: release-gate"]
     CI_Redis --> GATE
     FE_E2E --> GATE
-    T --> SC["security-controls.yml / security-supply-chain.yml"]
+    T --> SC["security-controls.yml + GitHub CodeQL Default Setup"]
 ```
 
 ## 3. تفاصيل `ci.yml`
@@ -61,10 +61,9 @@ flowchart LR
 - `frontend-e2e`: يعتمد على `frontend-quality-gates` ويعمل **إلزامياً بدون شرط تخطي** على مصفوفة من 3 شرائح (`matrix.shard: [1, 2, 3]`) على `ubuntu-24.04` (بمهلة `25m` وصلاحيات `contents: read`). يطلق حاويتي SQL Server 2022 (`retailflow-e2e-sql`) وRedis 8 TLS (`retailflow-e2e-redis`)، ويبني حزمة المنتج عبر `./scripts/publish-product.ps1`، ويولد شهادة TLS/DataProtection وأسرار تشغيل مؤقتة، ويشغل `RetailFlow.E2E.Seeder`، ويطلق `RetailFlow.Api.dll` في وضع `Production` على `https://127.0.0.1:56062` مع فحص `/health/ready`، ثم ينفذ `npx playwright test --shard=${{ matrix.shard }}/3` ويرفع `frontend-e2e-shard-${{ matrix.shard }}-diagnostics` (`retention-days: 14`).
 - `windows-powershell-51-publish` و`publish-product-artifact` و`release-gate`: يتحققان من توافق النشر على Windows PowerShell 5.1 وتجميع artifact الإنتاج ونجاح `PublishedArtifactIntegrationTests`، ثم تتحقق `release-gate` من نجاح جميع الوظائف السبع.
 
-## 4. تفاصيل `security-controls.yml` و`security-supply-chain.yml` (على `ubuntu-24.04`)
+## 4. تفاصيل `security-controls.yml` (على `ubuntu-24.04`)
 
-- **`security-controls.yml` (`RetailFlow Security and Supply Chain`):** يشغّل `secret-scan` (`gitleaks-action@v3.0.0`)، و`sbom` (`anchore/sbom-action@v0.24.4` على `src/`)، و`web-sbom` (`npm audit --audit-level=high` + `npm sbom --sbom-format=cyclonedx --package-lock-only` + سكربت التحقق من البنية)، و`dependency-review` (على PR)، و`security-gate` (على PR). يتعمد حذف وظائف CodeQL SARIF لأن GitHub CodeQL Default Setup مفعّل على المستودع.
-- **`security-supply-chain.yml`:** يضم نفس الفحوصات بالإضافة إلى وظيفتي `codeql` (C#) و`codeql-web` (JS/TS) و`web-sbom` عبر `@cyclonedx/cyclonedx-npm@7.0.1`. (تنبيه هندسي: يتشارك هذا الملف نفس `concurrency.group: supply-chain-${{ github.ref }}` مع `security-controls.yml`، مما قد يسبب إلغاء متبادل عند التشغيل المتزامن).
+- **`security-controls.yml` (`RetailFlow Security and Supply Chain`):** يشغّل `secret-scan` (`gitleaks-action@v3.0.0`)، و`sbom` (`anchore/sbom-action@v0.24.4` على `src/`)، و`web-sbom` (`npm audit --audit-level=high` + `npm sbom --sbom-format=cyclonedx --package-lock-only` + سكربت التحقق من البنية)، و`dependency-review` (على PR)، و`security-gate` (على PR). يتعمد حذف وظائف CodeQL SARIF لأن **GitHub CodeQL Default Setup** مفعّل على المستودع.
 - جميع الـ Actions مثبتة على full commit SHA.
 
 ## 5. ما لا يفعله الـ workflows الحالية
