@@ -188,6 +188,7 @@ public static class DependencyInjection
         services.AddScoped<IStoreRequestContextAccessor, StoreRequestContextAccessor>();
         services.AddScoped<IStoreDirectoryResolver, StoreDirectoryResolver>();
         services.AddScoped<IPublicCatalogQueryService, PublicCatalogQueryService>();
+        services.AddScoped<IStorefrontSeoQueryService, StorefrontSeoQueryService>();
         services.AddScoped<IMerchantStoreService, MerchantStoreService>();
         services.AddScoped<IMerchantOverviewService, MerchantOverviewService>();
         services.AddScoped<IMerchantReportsService, MerchantReportsService>();

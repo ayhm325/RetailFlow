@@ -32,7 +32,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
   const [reloadTick, setReloadTick] = useState(0);
   const requestKey = `${slug}:${reloadTick}`;
   const [settledKey, setSettledKey] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -70,7 +70,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
         ) {
           return;
         }
-        setError(getUserFacingErrorMessage(err, isAr));
+        setError(err);
         setSettledKey(currentKey);
       });
 
@@ -78,7 +78,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
       cancelled = true;
       controller.abort();
     };
-  }, [slug, requestKey, isAr]);
+  }, [slug, requestKey]);
 
   const runAction = async (fn: () => Promise<void>, successText: string) => {
     setBusy(true);
@@ -134,9 +134,11 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
         }
       />
 
-      {error && (
+      {error !== null && (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {typeof error === 'string' ? error : getUserFacingErrorMessage(error, isAr)}
+          </AlertDescription>
         </Alert>
       )}
       {statusMsg && (

@@ -319,10 +319,11 @@ export function PlatformAdminPage({ section, onNavigate }: PlatformAdminPageProp
       const res = await platformApi.forgotPassword({ email: trimmed });
       setForgotSubmitted(true);
       setForgotMessage(
-        res.message ||
-          (isAr
+        !isAr && res.message
+          ? res.message
+          : isAr
             ? 'إذا كان هذا البريد مؤهلاً، فسيتم إرسال تعليمات إعادة تعيين كلمة المرور.'
-            : 'If this email is eligible, password reset instructions will be sent.'),
+            : 'If this email is eligible, password reset instructions will be sent.',
       );
     } catch (err) {
       setForgotError(err as ApiError);

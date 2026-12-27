@@ -89,7 +89,7 @@
   min-height: 2.25rem;
   color: #394657;
   font-size: .82rem;
-  text-align: left;
+  text-align: start;
 }
 
 .rf-store-header--nexacore .rf-store-search input::placeholder {

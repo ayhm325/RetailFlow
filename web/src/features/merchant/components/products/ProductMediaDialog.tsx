@@ -47,26 +47,28 @@ export function ProductMediaDialog({ slug, product, onClose }: ProductMediaDialo
   const [failedProductId, setFailedProductId] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
 
+  const productId = product?.id ?? null;
+
   useEffect(() => {
-    if (!product) {
+    if (!productId) {
       return;
     }
     const controller = new AbortController();
     merchantApi
-      .getProductImages(slug, product.id, controller.signal)
+      .getProductImages(slug, productId, controller.signal)
       .then(images => {
         if (!controller.signal.aborted) {
-          setLoadedMedia({ productId: product.id, images: Array.isArray(images) ? images : [] });
+          setLoadedMedia({ productId, images: Array.isArray(images) ? images : [] });
         }
       })
       .catch(err => {
         if (!controller.signal.aborted && !isAbortError(err)) {
-          setFailedProductId(product.id);
-          setError(toApiError(err, isAr ? 'تعذر تحميل صور المنتج.' : 'Failed to load product media.'));
+          setFailedProductId(productId);
+          setError(toApiError(err, ''));
         }
       });
     return () => controller.abort();
-  }, [slug, product, isAr, retryTick]);
+  }, [slug, productId, retryTick]);
 
   const loadingImages = Boolean(product && loadedMedia?.productId !== product.id);
   const productImages =

@@ -40,6 +40,7 @@ public sealed class StockCountService : IStockCountService
 
         var rows = await query
             .OrderByDescending(s => s.CreatedAtUtc)
+            .ThenByDescending(s => s.Id)
             .Skip((safePage - 1) * safePageSize)
             .Take(safePageSize)
             .ToListAsync(cancellationToken);

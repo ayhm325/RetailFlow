@@ -3,11 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-using Microsoft.EntityFrameworkCore;
-
-using RetailFlow.Domain.Catalog;
-using RetailFlow.Domain.Stores;
-using RetailFlow.Infrastructure.Persistence;
+using RetailFlow.Application.Catalog;
 
 namespace RetailFlow.Api.Catalog;
 
@@ -83,7 +79,7 @@ public static partial class StorefrontSeoEndpoints
 
     private static async Task<IResult> GetSitemapXmlAsync(
         HttpContext httpContext,
-        RetailFlowDbContext dbContext,
+        IStorefrontSeoQueryService seoQueryService,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
@@ -106,7 +102,7 @@ public static partial class StorefrontSeoEndpoints
                 return TypedResults.Text(cached.Xml, "application/xml; charset=utf-8");
             }
 
-            var (xml, urlCount, truncated) = await BuildBoundedSitemapXmlAsync(origin, dbContext, cancellationToken);
+            var (xml, urlCount, truncated) = await BuildBoundedSitemapXmlAsync(origin, seoQueryService, cancellationToken);
             if (truncated)
             {
                 loggerFactory.CreateLogger("StorefrontSeoEndpoints")
@@ -149,17 +145,12 @@ public static partial class StorefrontSeoEndpoints
 
     internal static async Task<(string Xml, int UrlCount, bool Truncated)> BuildBoundedSitemapXmlAsync(
         string origin,
-        RetailFlowDbContext dbContext,
+        IStorefrontSeoQueryService seoQueryService,
         CancellationToken cancellationToken,
         int maxUrls = MaxSitemapUrls,
         int maxUtf8Bytes = MaxSitemapUtf8Bytes)
     {
-        var activeStores = await dbContext.Stores.AsNoTracking()
-            .Where(s => s.Status == StoreStatus.Active)
-            .Select(s => new { s.Id, s.Slug })
-            .OrderBy(s => s.Slug)
-            .Take(maxUrls + 1)
-            .ToListAsync(cancellationToken);
+        var activeStores = await seoQueryService.GetActiveStoresAsync(maxUrls + 1, cancellationToken);
 
         var candidateUrls = new List<string>();
         var truncatedByQuery = false;
@@ -203,14 +194,10 @@ public static partial class StorefrontSeoEndpoints
             var remainingForCategories = maxUrls - candidateUrls.Count;
             if (remainingForCategories > 0)
             {
-                var categories = await dbContext.Categories.AsNoTracking()
-                    .Where(c => activeStoreIds.Contains(c.StoreId) && c.IsActive)
-                    .Select(c => new { c.StoreId, c.Id, c.Slug })
-                    .OrderBy(c => c.Slug)
-                    .ThenBy(c => c.StoreId)
-                    .ThenBy(c => c.Id)
-                    .Take(remainingForCategories + 1)
-                    .ToListAsync(cancellationToken);
+                var categories = await seoQueryService.GetActiveCategoriesAsync(
+                    activeStoreIds,
+                    remainingForCategories + 1,
+                    cancellationToken);
 
                 if (categories.Count > remainingForCategories)
                 {
@@ -221,8 +208,7 @@ public static partial class StorefrontSeoEndpoints
                     candidateUrls.Add($"{origin}/s/{storeSlugById[category.StoreId]}/category/{Uri.EscapeDataString(category.Slug)}");
                 }
             }
-            else if (await dbContext.Categories.AsNoTracking()
-                .AnyAsync(c => activeStoreIds.Contains(c.StoreId) && c.IsActive, cancellationToken))
+            else if (await seoQueryService.HasAnyActiveCategoryAsync(activeStoreIds, cancellationToken))
             {
                 truncatedByQuery = true;
             }
@@ -232,12 +218,10 @@ public static partial class StorefrontSeoEndpoints
                 var remainingForProducts = maxUrls - candidateUrls.Count;
                 if (remainingForProducts > 0)
                 {
-                    var products = await dbContext.Products.AsNoTracking()
-                        .Where(p => activeStoreIds.Contains(p.StoreId) && p.Status == ProductStatus.Published)
-                        .Select(p => new { p.StoreId, p.Id })
-                        .OrderBy(p => p.Id)
-                        .Take(remainingForProducts + 1)
-                        .ToListAsync(cancellationToken);
+                    var products = await seoQueryService.GetPublishedProductsAsync(
+                        activeStoreIds,
+                        remainingForProducts + 1,
+                        cancellationToken);
 
                     if (products.Count > remainingForProducts)
                     {
@@ -248,8 +232,7 @@ public static partial class StorefrontSeoEndpoints
                         candidateUrls.Add($"{origin}/s/{storeSlugById[product.StoreId]}/products/{product.Id}");
                     }
                 }
-                else if (await dbContext.Products.AsNoTracking()
-                    .AnyAsync(p => activeStoreIds.Contains(p.StoreId) && p.Status == ProductStatus.Published, cancellationToken))
+                else if (await seoQueryService.HasAnyPublishedProductAsync(activeStoreIds, cancellationToken))
                 {
                     truncatedByQuery = true;
                 }
@@ -342,18 +325,15 @@ public static partial class StorefrontSeoEndpoints
                 null);
         }
 
-        var dbContext = httpContext.RequestServices.GetService<RetailFlowDbContext>();
-        if (dbContext is null)
+        var seoQueryService = httpContext.RequestServices.GetService<IStorefrontSeoQueryService>();
+        if (seoQueryService is null)
         {
             return new HtmlMetadata(DefaultTitle, DefaultDescription, null, canonicalUrl, "website", null);
         }
 
         try
         {
-            var store = await dbContext.Stores.AsNoTracking()
-                .Where(s => s.Slug == storeSlug && s.Status == StoreStatus.Active)
-                .Select(s => new { s.Id, s.Name, s.LogoUrl })
-                .FirstOrDefaultAsync(cancellationToken);
+            var store = await seoQueryService.GetActiveStoreMetadataAsync(storeSlug, cancellationToken);
 
             if (store is null)
             {
@@ -364,30 +344,10 @@ public static partial class StorefrontSeoEndpoints
                 string.Equals(segments[2], "products", StringComparison.OrdinalIgnoreCase) &&
                 Guid.TryParse(segments[3], out var productId))
             {
-                var currencyCode = await dbContext.StoreSettings.AsNoTracking()
-                    .Where(ss => ss.StoreId == store.Id)
-                    .Select(ss => ss.Currency != null ? ss.Currency.Code : "JOD")
-                    .FirstOrDefaultAsync(cancellationToken) ?? "JOD";
-
-                var product = await dbContext.Products.AsNoTracking()
-                    .Where(p => p.Id == productId && p.StoreId == store.Id && p.Status == ProductStatus.Published)
-                    .Select(p => new
-                    {
-                        p.Name,
-                        p.Description,
-                        p.Sku,
-                        p.Price,
-                        BrandName = p.Brand != null && p.Brand.IsActive ? p.Brand.Name : null,
-                        IsAvailable = p.HasVariants
-                            ? p.Variants.Any(v => v.IsActive && v.InventoryItem != null && v.InventoryItem.OnHand > v.InventoryItem.Reserved)
-                            : p.InventoryItems.Any(i => i.VariantId == null && i.OnHand > i.Reserved),
-                        ImageUrl = p.Images
-                            .OrderBy(i => i.SortOrder)
-                            .ThenBy(i => i.Id)
-                            .Select(i => i.ImageUrl)
-                            .FirstOrDefault(),
-                    })
-                    .FirstOrDefaultAsync(cancellationToken);
+                var product = await seoQueryService.GetPublishedProductMetadataAsync(
+                    store.Id,
+                    productId,
+                    cancellationToken);
 
                 if (product is not null)
                 {
@@ -402,7 +362,7 @@ public static partial class StorefrontSeoEndpoints
                         imageUrl,
                         canonicalUrl,
                         product.Price,
-                        currencyCode,
+                        product.CurrencyCode,
                         product.IsAvailable);
                     return new HtmlMetadata(
                         $"{product.Name} | {store.Name}",

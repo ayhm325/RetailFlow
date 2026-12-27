@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using RetailFlow.Application.Catalog;
 using RetailFlow.Application.Common;
 using RetailFlow.Application.Returns;
 using RetailFlow.Domain.Finance;
@@ -553,6 +554,13 @@ public sealed class CustomerReturnService : ICustomerReturnService
                 .Distinct()
                 .ToArray();
 
+            await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
+                _dbContext,
+                storeId,
+                resolvedTargets.Select(t => (t.Item.ProductId, t.TargetVariantId)),
+                now,
+                cancellationToken);
+
             var inventoryItems = await _dbContext.InventoryItems
                 .Where(i => i.StoreId == storeId &&
                     ((i.VariantId == null && simpleProductIds.Contains(i.ProductId)) ||
@@ -576,13 +584,6 @@ public sealed class CustomerReturnService : ICustomerReturnService
                 }
             }
 
-            await InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(
-                _dbContext,
-                storeId,
-                resolvedTargets.Select(t => (t.Item.ProductId, t.TargetVariantId)),
-                now,
-                cancellationToken);
-
             foreach (var (item, targetVariantId) in resolvedTargets)
             {
                 var invItem = inventoryByTarget[(item.ProductId, targetVariantId)];
@@ -600,7 +601,18 @@ public sealed class CustomerReturnService : ICustomerReturnService
             }
         }
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.FirstOrDefault(e => e.Entity is InventoryItem)?.Entity is InventoryItem conflictItem)
+        {
+            throw new InventoryConcurrencyConflictException(
+                storeId,
+                conflictItem.ProductId,
+                "Inventory changed concurrently while restocking the return. Refresh and retry.",
+                ex);
+        }
     }
 
     private async Task<(CustomerReturn? Entity, string? OrderNumber)> LoadTrackedReturnAsync(

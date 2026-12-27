@@ -28,7 +28,10 @@ internal sealed record ClaimedNotificationOutboxEvent(
 public sealed class MerchantNotificationOutboxProcessor
 {
     internal const string ClaimAppLockResource = "RetailFlow:MerchantNotificationOutbox:Claim";
+    internal const string RetentionAppLockResource = "RetailFlow:MerchantNotificationOutbox:Retention";
     internal const int ClaimAppLockTimeoutMilliseconds = 1000;
+    internal const int RetentionBatchSize = 500;
+    internal const int RetentionMaxBatchesPerSweep = 10;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly MerchantNotificationOutboxOptions _options;
@@ -132,7 +135,7 @@ public sealed class MerchantNotificationOutboxProcessor
                 WHERE ((Status = @PendingStatus AND NextAttemptAtUtc <= @SqlNow)
                     OR (Status = @ProcessingStatus AND LeaseExpiresAtUtc <= @SqlNow))
                   AND AttemptCount < @MaxAttempts
-                ORDER BY NextAttemptAtUtc ASC, CreatedAtUtc ASC;
+                ORDER BY NextAttemptAtUtc ASC, CreatedAtUtc ASC, Id ASC;
                 """;
             selectCmd.Parameters.Add(new SqlParameter("@MaxCount", SqlDbType.Int) { Value = maxToClaim });
             selectCmd.Parameters.Add(new SqlParameter("@PendingStatus", SqlDbType.TinyInt) { Value = (byte)MerchantNotificationOutboxStatus.Pending });
@@ -324,17 +327,75 @@ public sealed class MerchantNotificationOutboxProcessor
 
     public async Task<int> CleanupExpiredAsync(DateTimeOffset utcNow, CancellationToken cancellationToken = default)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
         var cutoff = utcNow.ToUniversalTime().AddDays(-Math.Max(1, _options.RetentionDays));
+        var totalDeleted = 0;
 
-        return await db.MerchantNotificationOutboxMessages
-            .Where(m => m.TerminalAtUtc != null
-                        && m.TerminalAtUtc <= cutoff
-                        && (m.Status == MerchantNotificationOutboxStatus.Completed
-                            || m.Status == MerchantNotificationOutboxStatus.Cancelled
-                            || m.Status == MerchantNotificationOutboxStatus.DeadLettered))
-            .ExecuteDeleteAsync(cancellationToken);
+        for (var batch = 0; batch < RetentionMaxBatchesPerSweep; batch++)
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await using var tx = await db.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted,
+                cancellationToken);
+
+            var connection = db.Database.GetDbConnection();
+            if (connection.State != ConnectionState.Open)
+            {
+                await db.Database.OpenConnectionAsync(cancellationToken);
+            }
+
+            var lockResult = await AcquireAppLockAsync(
+                connection,
+                tx.GetDbTransaction(),
+                RetentionAppLockResource,
+                cancellationToken);
+            if (lockResult < 0)
+            {
+                await tx.RollbackAsync(cancellationToken);
+                _logger.LogWarning(
+                    "Audit: NotificationOutboxRetentionLockFailed ReasonCode={ReasonCode}",
+                    $"AppLockResult_{lockResult}");
+                break;
+            }
+
+            var batchIds = await db.MerchantNotificationOutboxMessages
+                .AsNoTracking()
+                .Where(m => m.TerminalAtUtc != null
+                            && m.TerminalAtUtc <= cutoff
+                            && (m.Status == MerchantNotificationOutboxStatus.Completed
+                                || m.Status == MerchantNotificationOutboxStatus.Cancelled
+                                || m.Status == MerchantNotificationOutboxStatus.DeadLettered))
+                .OrderBy(m => m.TerminalAtUtc)
+                .ThenBy(m => m.Id)
+                .Select(m => m.Id)
+                .Take(RetentionBatchSize)
+                .ToListAsync(cancellationToken);
+
+            if (batchIds.Count == 0)
+            {
+                await tx.CommitAsync(cancellationToken);
+                break;
+            }
+
+            var deleted = await db.MerchantNotificationOutboxMessages
+                .Where(m => batchIds.Contains(m.Id)
+                            && m.TerminalAtUtc != null
+                            && m.TerminalAtUtc <= cutoff
+                            && (m.Status == MerchantNotificationOutboxStatus.Completed
+                                || m.Status == MerchantNotificationOutboxStatus.Cancelled
+                                || m.Status == MerchantNotificationOutboxStatus.DeadLettered))
+                .ExecuteDeleteAsync(cancellationToken);
+
+            await tx.CommitAsync(cancellationToken);
+            totalDeleted += deleted;
+
+            if (batchIds.Count < RetentionBatchSize)
+            {
+                break;
+            }
+        }
+
+        return totalDeleted;
     }
 
     private static (
@@ -435,20 +496,28 @@ public sealed class MerchantNotificationOutboxProcessor
                || (ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627));
     }
 
-    private static async Task<int> AcquireClaimAppLockAsync(
+    private static Task<int> AcquireClaimAppLockAsync(
         System.Data.Common.DbConnection connection,
         System.Data.Common.DbTransaction transaction,
+        CancellationToken cancellationToken)
+        => AcquireAppLockAsync(connection, transaction, ClaimAppLockResource, cancellationToken);
+
+    private static async Task<int> AcquireAppLockAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        string resourceName,
         CancellationToken cancellationToken)
     {
         await using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
         cmd.CommandType = CommandType.StoredProcedure;
-        cmd.CommandText = "sp_getapplock";
+        cmd.CommandText = "sys.sp_getapplock";
 
-        cmd.Parameters.Add(new SqlParameter("@Resource", SqlDbType.NVarChar, 255) { Value = ClaimAppLockResource });
+        cmd.Parameters.Add(new SqlParameter("@Resource", SqlDbType.NVarChar, 255) { Value = resourceName });
         cmd.Parameters.Add(new SqlParameter("@LockMode", SqlDbType.NVarChar, 32) { Value = "Exclusive" });
         cmd.Parameters.Add(new SqlParameter("@LockOwner", SqlDbType.NVarChar, 32) { Value = "Transaction" });
         cmd.Parameters.Add(new SqlParameter("@LockTimeout", SqlDbType.Int) { Value = ClaimAppLockTimeoutMilliseconds });
+        cmd.Parameters.Add(new SqlParameter("@DbPrincipal", SqlDbType.NVarChar, 128) { Value = "public" });
         var resultParam = new SqlParameter("@Result", SqlDbType.Int) { Direction = ParameterDirection.ReturnValue };
         cmd.Parameters.Add(resultParam);
 

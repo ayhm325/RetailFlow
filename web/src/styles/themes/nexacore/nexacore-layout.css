@@ -458,12 +458,12 @@
 .rf-app-shell--nexacore .rf-nexa-hero__copy {
   max-width: 34rem;
   direction: rtl;
-  text-align: right;
+  text-align: start;
   animation: rf-nexa-hero-in 260ms ease both;
 }
 .rf-app-shell--nexacore .rf-nexa-hero__copy[dir="ltr"] {
   direction: ltr;
-  text-align: left;
+  text-align: start;
 }
 .rf-app-shell--nexacore .rf-nexa-hero__eyebrow {
   display: inline-flex;

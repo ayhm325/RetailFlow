@@ -177,9 +177,9 @@ const FOOTER_WRAP_CLASS =
 const FOOTER_CLIP_CLASS = 'min-h-0 group-data-[hidden]/footer:overflow-hidden';
 const FOOTER_CLASS = 'flex items-center justify-between gap-3 pt-5';
 const BUTTON_CLASS = `inline-flex h-[38px] flex-none cursor-pointer items-center gap-1.5 rounded-[max(8px,calc(var(--stepper-radius)*0.5))] border-none px-3.5 font-[inherit] text-[13.5px] leading-none font-semibold [transition:filter_0.2s_ease,transform_0.2s_ease,opacity_0.2s_ease] disabled:cursor-not-allowed disabled:opacity-40 active:enabled:[filter:var(--stepper-press)] active:enabled:[transform:scale(0.96)] active:enabled:duration-0 ${FOCUS}`;
-const BACK_CLASS = `pl-2.5 ${INK} [background:var(--stepper-tile)] [box-shadow:inset_0_0_0_1px_var(--stepper-tile-edge),inset_0_1px_0_var(--stepper-tile-highlight),var(--stepper-tile-shadow)] hover:enabled:[filter:var(--stepper-hover)] data-[hidden]:invisible data-[hidden]:opacity-0 data-[hidden]:[transition:opacity_0.2s_ease,visibility_0s_0.2s]`;
+const BACK_CLASS = `ps-2.5 ${INK} [background:var(--stepper-tile)] [box-shadow:inset_0_0_0_1px_var(--stepper-tile-edge),inset_0_1px_0_var(--stepper-tile-highlight),var(--stepper-tile-shadow)] hover:enabled:[filter:var(--stepper-hover)] data-[hidden]:invisible data-[hidden]:opacity-0 data-[hidden]:[transition:opacity_0.2s_ease,visibility_0s_0.2s]`;
 const NEXT_CLASS =
-  'ml-auto pr-[11px] text-[color:var(--stepper-solid-ink)] [background:var(--stepper-solid)] [box-shadow:0_4px_12px_-6px_rgba(0,0,0,0.5)] hover:enabled:[filter:var(--stepper-solid-hover)]';
+  'ms-auto pe-[11px] text-[color:var(--stepper-solid-ink)] [background:var(--stepper-solid)] [box-shadow:0_4px_12px_-6px_rgba(0,0,0,0.5)] hover:enabled:[filter:var(--stepper-solid-hover)]';
 
 function Check() {
   const ref = useRef<HTMLSpanElement>(null);
@@ -487,7 +487,7 @@ export default function Stepper({
           const status = completed || number < current ? 'complete' : number === current ? 'active' : 'upcoming';
           const title = entry.props.title;
           const text = title && !(tight && !rail) && (
-            <span className={`flex min-w-0 flex-col gap-[2px] text-left ${rail ? 'pt-[3px]' : ''}`}>
+            <span className={`flex min-w-0 flex-col gap-[2px] text-start ${rail ? 'pt-[3px]' : ''}`}>
               <span
                 ref={element => {
                   titleRefs.current[index] = element;
@@ -569,7 +569,7 @@ export default function Stepper({
         {header()}
       </div>
       <div
-        className={`flex min-w-0 flex-col ${rail ? 'flex-1 pt-[var(--stepper-inset)] pr-[var(--stepper-inset)] pb-[var(--stepper-inset)] pl-5' : 'px-[var(--stepper-inset)] pt-5 pb-[var(--stepper-inset)]'}`}
+        className={`flex min-w-0 flex-col ${rail ? 'flex-1 pt-[var(--stepper-inset)] pe-[var(--stepper-inset)] pb-[var(--stepper-inset)] ps-5' : 'px-[var(--stepper-inset)] pt-5 pb-[var(--stepper-inset)]'}`}
       >
         <div ref={viewportRef} className={`${VIEWPORT_CLASS} ${contentClassName}`.trim()} aria-live="polite">
           {view.previous !== null && (
@@ -600,7 +600,7 @@ export default function Stepper({
                     if (!event.defaultPrevented) go(current - 1);
                   }}
                 >
-                  <ChevronLeft size={16} strokeWidth={2} />
+                  <ChevronLeft size={16} strokeWidth={2} className="rtl:rotate-180" />
                   <span>{backButtonText}</span>
                 </button>
                 <button
@@ -614,7 +614,7 @@ export default function Stepper({
                   }}
                 >
                   <span>{nextLabel}</span>
-                  {isLast ? <CheckIcon size={16} strokeWidth={2} /> : <ChevronRight size={16} strokeWidth={2} />}
+                  {isLast ? <CheckIcon size={16} strokeWidth={2} /> : <ChevronRight size={16} strokeWidth={2} className="rtl:rotate-180" />}
                 </button>
               </div>
             </div>

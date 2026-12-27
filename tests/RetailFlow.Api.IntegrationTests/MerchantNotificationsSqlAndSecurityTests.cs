@@ -657,6 +657,100 @@ public sealed class MerchantNotificationsSqlAndSecurityTests : IClassFixture<Cat
         Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
     }
 
+    [Fact]
+    public async Task CleanupExpiredAsync_DeletesExpiredTerminalRowsInBoundedBatches_AndPreservesRecentRows()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var now = new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
+        var store = Store.Create(Guid.NewGuid(), "Cleanup Store", $"cleanup-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var expiredAt = now.AddDays(-35);
+        var recentAt = now.AddDays(-2);
+        var expiredCount = MerchantNotificationOutboxProcessor.RetentionBatchSize + 5;
+        Guid recentId = Guid.NewGuid();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Stores.Add(store);
+            await db.SaveChangesAsync();
+
+            var expiredIds = new List<Guid>(expiredCount);
+            var rows = new List<MerchantNotificationOutboxMessage>(expiredCount + 1);
+            for (var i = 0; i < expiredCount; i++)
+            {
+                var id = Guid.NewGuid();
+                expiredIds.Add(id);
+                rows.Add(MerchantNotificationOutboxMessage.CreatePending(
+                    id,
+                    store.Id,
+                    MerchantNotificationEventType.NewOrderPlaced,
+                    "order",
+                    id,
+                    "{}",
+                    $"expired-{suffix}-{i}",
+                    expiredAt));
+            }
+
+            rows.Add(MerchantNotificationOutboxMessage.CreatePending(
+                recentId,
+                store.Id,
+                MerchantNotificationEventType.NewOrderPlaced,
+                "order",
+                recentId,
+                "{}",
+                $"recent-{suffix}",
+                recentAt));
+
+            db.MerchantNotificationOutboxMessages.AddRange(rows);
+            await db.SaveChangesAsync();
+
+            await db.MerchantNotificationOutboxMessages
+                .Where(m => expiredIds.Contains(m.Id))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(m => m.Status, MerchantNotificationOutboxStatus.Completed)
+                    .SetProperty(m => m.CompletedAtUtc, expiredAt)
+                    .SetProperty(m => m.TerminalAtUtc, expiredAt));
+
+            await db.MerchantNotificationOutboxMessages
+                .Where(m => m.Id == recentId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(m => m.Status, MerchantNotificationOutboxStatus.Completed)
+                    .SetProperty(m => m.CompletedAtUtc, recentAt)
+                    .SetProperty(m => m.TerminalAtUtc, recentAt));
+        }
+
+        try
+        {
+            var scopeFactory = new InstrumentedFixtureScopeFactory(_fixture.ConnectionString, new NotificationInboxQueryCounter());
+            var processor = new MerchantNotificationOutboxProcessor(
+                scopeFactory,
+                Options.Create(new MerchantNotificationOutboxOptions
+                {
+                    BatchSize = 20,
+                    LeaseSeconds = 60,
+                    MaxAttempts = 5,
+                    RetentionDays = 30
+                }),
+                NullLogger<MerchantNotificationOutboxProcessor>.Instance);
+
+            var deleted = await processor.CleanupExpiredAsync(now, CancellationToken.None);
+            Assert.True(deleted >= expiredCount);
+
+            await using var verifyDb = _fixture.CreateDbContext();
+            var remainingIds = await verifyDb.MerchantNotificationOutboxMessages
+                .AsNoTracking()
+                .Where(m => m.StoreId == store.Id)
+                .Select(m => m.Id)
+                .ToListAsync();
+
+            Assert.Single(remainingIds);
+            Assert.Equal(recentId, remainingIds[0]);
+        }
+        finally
+        {
+            await CleanupAsync([store.Id], []);
+        }
+    }
+
     private async Task CleanupAsync(Guid[] storeIds, Guid[] userIds)
     {
         if (userIds.Length > 0)
