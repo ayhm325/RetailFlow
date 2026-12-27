@@ -354,7 +354,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
               <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
-            <Button type="button" size="sm" effect="specular" onClick={() => void handleCreate()} disabled={busy}>
+            <Button type="button" size="sm" onClick={() => void handleCreate()} disabled={busy}>
               <PlusCircle className="size-4" aria-hidden="true" />
               <span>{isAr ? 'بدء جرد جديد' : 'Start Stock Count'}</span>
             </Button>

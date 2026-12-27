@@ -14,8 +14,10 @@ import { CartItemRow } from '@/features/cart/components/CartItemRow';
 import { CheckoutPanel } from '@/features/cart/components/CheckoutPanel';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { StoreBreadcrumbs } from '@/components/shared/StoreBreadcrumbs';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
@@ -480,24 +482,60 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
       )}
 
       {feedback && (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-[var(--radius-control)] border border-ok-ink/25 bg-ok-bg px-4 py-2.5 text-sm font-semibold text-ok-ink"
-        >
+        <Alert variant="success" role="status">
           <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-          <span>{feedback}</span>
-        </div>
+          <AlertDescription className="font-semibold text-ok-ink">{feedback}</AlertDescription>
+        </Alert>
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
-            <Skeleton className="h-32 w-full rounded-[var(--radius-card)]" />
-            <Skeleton className="h-32 w-full rounded-[var(--radius-card)]" />
-          </div>
-          <div className="lg:col-span-5">
-            <Skeleton className="h-96 w-full rounded-[var(--radius-card)]" />
-          </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          <Card className="border-border bg-card lg:col-span-7">
+            <CardHeader className="border-b border-border/70 pb-4">
+              <Skeleton className="h-5 w-36" />
+              <Skeleton className="h-4 w-20" />
+            </CardHeader>
+            <CardContent className="space-y-4 pt-4">
+              <div className="flex items-center gap-4">
+                <Skeleton className="size-20 shrink-0 rounded-[var(--radius-control)]" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3.5 w-1/3" />
+                </div>
+                <Skeleton className="h-9 w-24 shrink-0" />
+              </div>
+              <Separator />
+              <div className="flex items-center gap-4">
+                <Skeleton className="size-20 shrink-0 rounded-[var(--radius-control)]" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3.5 w-1/4" />
+                </div>
+                <Skeleton className="h-9 w-24 shrink-0" />
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="border-border bg-card lg:col-span-5">
+            <CardHeader className="border-b border-border/70 pb-4">
+              <Skeleton className="h-5 w-32" />
+            </CardHeader>
+            <CardContent className="space-y-4 pt-4">
+              <div className="flex justify-between">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-20" />
+              </div>
+              <div className="flex justify-between">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 w-28" />
+              </div>
+              <Separator />
+              <div className="flex justify-between">
+                <Skeleton className="h-5 w-28" />
+                <Skeleton className="h-5 w-24" />
+              </div>
+              <Skeleton className="h-11 w-full" />
+            </CardContent>
+          </Card>
         </div>
       ) : isEmpty && hasCorruptedPending ? (
         <Card className="border-destructive/30 bg-card" role="alert">
@@ -617,16 +655,22 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
             className="space-y-4 lg:col-span-7"
           >
             {hasUnavailableItems && (
-              <div role="alert" className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-warn-ink/30 bg-warn-bg px-4 py-3 text-sm text-warn-ink">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                <span>{isAr ? 'تحتوي سلتك على منتجات غير متوفرة حالياً. يرجى حذفها قبل إتمام الطلب.' : 'Your cart contains unavailable items. Please remove them before placing your order.'}</span>
-              </div>
+              <Alert variant="warning">
+                <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                <AlertDescription className="text-warn-ink">
+                  {isAr
+                    ? 'تحتوي سلتك على منتجات غير متوفرة حالياً. يرجى حذفها قبل إتمام الطلب.'
+                    : 'Your cart contains unavailable items. Please remove them before placing your order.'}
+                </AlertDescription>
+              </Alert>
             )}
 
             <Card className="border-border bg-card">
               <CardHeader className="flex-row items-center justify-between border-b border-border/70 pb-4">
                 <div>
-                  <CardTitle className="text-lg font-bold text-foreground">{isAr ? 'محتويات السلة' : 'Cart Contents'}</CardTitle>
+                  <CardTitle asChild className="text-lg font-bold text-foreground">
+                    <h2>{isAr ? 'محتويات السلة' : 'Cart Contents'}</h2>
+                  </CardTitle>
                   <CardDescription className="tabular-nums">{cart ? `${formatNumber(cart.items.length, locale)} ${isAr ? 'عناصر' : 'items'}` : ''}</CardDescription>
                 </div>
                 {cart && cart.items.length > 0 && (
@@ -662,7 +706,7 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
             )}
           </section>
 
-          <section aria-label={step === 'cart' ? (isAr ? 'ملخص السلة' : 'Cart summary') : (isAr ? 'نموذج إتمام الطلب' : 'Checkout form')} className="rf-checkout-panel-shell lg:col-span-5">
+          <section aria-label={step === 'cart' ? (isAr ? 'ملخص السلة' : 'Cart summary') : (isAr ? 'نموذج إتمام الطلب' : 'Checkout form')} className="rf-checkout-panel-shell min-w-0 lg:sticky lg:top-24 lg:col-span-5">
             {(hasCorruptedPending || hasStorageUnavailable || cleanupFailurePending) && !pendingOperation && (
               <div role="alert" className="mb-3 flex flex-wrap items-start justify-between gap-2.5 rounded-[var(--radius-control)] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
                 <div className="flex items-start gap-2.5">
@@ -781,12 +825,17 @@ export function CartCheckoutPage({ slug, store, user, onNavigate, step = 'cart' 
               />
             ) : (
               <Card className="rf-cart-summary border-border bg-card">
-                <CardHeader className="border-b border-border/70"><CardTitle>{isAr ? 'ملخص الطلب' : 'Order summary'}</CardTitle></CardHeader>
+                <CardHeader className="border-b border-border/70 pb-4">
+                  <CardTitle asChild>
+                    <h2>{isAr ? 'ملخص الطلب' : 'Order summary'}</h2>
+                  </CardTitle>
+                </CardHeader>
                 <CardContent className="space-y-4 pt-4">
                   <div className="flex justify-between gap-4 text-sm"><span className="text-muted-foreground">{isAr ? 'المجموع الفرعي' : 'Subtotal'}</span><strong className="tabular-nums">{cart ? formatMoneyAmount(cart.subtotal, locale, cart.currencyCode) : '—'}</strong></div>
                   <div className="flex justify-between gap-4 text-sm"><span className="text-muted-foreground">{isAr ? 'التوصيل' : 'Shipping'}</span><span className="text-muted-foreground">{isAr ? 'يُحسب عند إتمام الطلب' : 'Calculated at checkout'}</span></div>
-                  <div className="rf-cart-summary__total flex justify-between gap-4 border-t border-border pt-4"><span>{isAr ? 'الإجمالي التقديري' : 'Estimated Total'}</span><strong className="tabular-nums">{cart ? formatMoneyAmount(cart.subtotal, locale, cart.currencyCode) : '—'}</strong></div>
-                  <Button type="button" className="h-12 w-full gap-2" disabled={!cart || cart.items.length === 0 || hasUnavailableItems} onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/checkout`)}>{isAr ? 'الانتقال لإتمام الطلب' : 'Proceed to checkout'}<ArrowLeft className="size-4 rtl:rotate-180" /></Button>
+                  <Separator />
+                  <div className="rf-cart-summary__total flex justify-between gap-4"><span>{isAr ? 'الإجمالي التقديري' : 'Estimated Total'}</span><strong className="tabular-nums">{cart ? formatMoneyAmount(cart.subtotal, locale, cart.currencyCode) : '—'}</strong></div>
+                  <Button type="button" size="lg" className="h-11 w-full gap-2" disabled={!cart || cart.items.length === 0 || hasUnavailableItems} onClick={() => onNavigate(`/s/${encodeURIComponent(slug)}/checkout`)}>{isAr ? 'الانتقال لإتمام الطلب' : 'Proceed to checkout'}<ArrowLeft className="size-4 rtl:rotate-180" /></Button>
                   <p className="text-xs leading-6 text-muted-foreground">{isAr ? 'الدفع عند الاستلام (COD). يحدد الخادم الإجمالي النهائي بعد إدخال تفاصيل التوصيل أو الاستلام.' : 'Cash on Delivery (COD). The server determines the final total after delivery or pickup details are provided.'}</p>
                 </CardContent>
               </Card>

@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { Globe, LayoutGrid, LogOut, Menu, ShoppingBag, Store, X } from 'lucide-react';
 import type { AuthenticatedUserDto, PublicStoreIdentityDto } from '@/api/contracts';
 import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
@@ -93,6 +94,8 @@ export function AppHeader({
     toggleMobileSearch,
   } = useAppHeaderData({ slug, store, user, onNavigate });
 
+  const prefersReducedMotion = useReducedMotion();
+
   if (!slug) {
     const routeKind = parseRoute(activePath).kind;
     const isPlatformConsole = routeKind === 'platform';
@@ -148,31 +151,36 @@ export function AppHeader({
 
     return (
       <header className="rf-app-header rf-app-header--merchant sticky top-0 z-40 overflow-hidden border-b border-[var(--merchant-border)] bg-[#101512]">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
-          <OptionalVisualEffectBoundary>
-            <Suspense fallback={null}>
-              <Silk
-                color="#183D2E"
-                sheenColor="#49CC98"
-                speed={3.2}
-                scale={1.2}
-                rotation={0.18}
-                sheen={0.42}
-                depth={0.55}
-                glow={0.22}
-                noiseIntensity={1.0}
-                mouseInteraction={true}
-                clickRipple={true}
-                intro={false}
-                ripple={1}
-                wave={1}
-                variation={0}
-                interactionStrength={1}
-                fade={0}
-                lightMode={false}
-              />
-            </Suspense>
-          </OptionalVisualEffectBoundary>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(120%_140%_at_80%_0%,rgba(53,185,133,0.18)_0%,transparent_55%),linear-gradient(180deg,#183d2e_0%,#101512_100%)]"
+        >
+          {!prefersReducedMotion && (
+            <OptionalVisualEffectBoundary>
+              <Suspense fallback={null}>
+                <Silk
+                  color="#183D2E"
+                  sheenColor="#49CC98"
+                  speed={3.2}
+                  scale={1.2}
+                  rotation={0.18}
+                  sheen={0.42}
+                  depth={0.55}
+                  glow={0.22}
+                  noiseIntensity={1.0}
+                  mouseInteraction={true}
+                  clickRipple={true}
+                  intro={false}
+                  ripple={1}
+                  wave={1}
+                  variation={0}
+                  interactionStrength={1}
+                  fade={0}
+                  lightMode={false}
+                />
+              </Suspense>
+            </OptionalVisualEffectBoundary>
+          )}
           <div className="absolute inset-0 bg-gradient-to-b from-[#101512]/35 via-[#101512]/50 to-[#101512]/70 backdrop-blur-[1px]" />
         </div>
 

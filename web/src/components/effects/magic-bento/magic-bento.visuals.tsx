@@ -1,16 +1,15 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
 import {
-  FigmaIcon,
-  FingerPrintIcon,
-  GitBranchIcon,
-  GithubIcon,
-  Key01Icon,
-  NotionIcon,
-  SlackIcon,
-  SparklesIcon,
-  Tick02Icon
-} from '@hugeicons/core-free-icons';
+  BookOpen,
+  Check,
+  Fingerprint,
+  FolderGit2,
+  Frame,
+  GitBranch,
+  KeyRound,
+  MessageSquare,
+  Sparkles,
+} from 'lucide-react';
 import {
   BAR_CLASS,
   BARS_CLASS,
@@ -287,7 +286,7 @@ const AutomationVisual = () => (
   <div className={FLOW_CLASS} style={vars({ '--n': STEPS.length })}>
     <div className={FLOW_TRIGGER_CLASS}>
       <span className={FLOW_GLYPH_CLASS}>
-        <HugeiconsIcon icon={GitBranchIcon} size={15} strokeWidth={1.8} />
+        <GitBranch size={15} strokeWidth={1.8} />
       </span>
       <span className={FLOW_COPY_CLASS}>
         <span className={FLOW_NAME_CLASS}>Push to main</span>
@@ -304,7 +303,7 @@ const AutomationVisual = () => (
             <span className={PENDING_CLASS} />
             <span className={SPINNER_CLASS} />
             <span className={DONE_CLASS}>
-              <HugeiconsIcon icon={Tick02Icon} size={11} strokeWidth={2.6} />
+              <Check size={11} strokeWidth={2.6} />
             </span>
           </span>
           {step.label}
@@ -316,10 +315,10 @@ const AutomationVisual = () => (
 );
 
 const APPS = [
-  { icon: SlackIcon, x: '17%', y: '24%' },
-  { icon: GithubIcon, x: '83%', y: '24%' },
-  { icon: FigmaIcon, x: '17%', y: '78%' },
-  { icon: NotionIcon, x: '83%', y: '78%' }
+  { icon: MessageSquare, x: '17%', y: '24%' },
+  { icon: FolderGit2, x: '83%', y: '24%' },
+  { icon: Frame, x: '17%', y: '78%' },
+  { icon: BookOpen, x: '83%', y: '78%' }
 ];
 
 const IntegrationVisual = () => (
@@ -336,35 +335,41 @@ const IntegrationVisual = () => (
         style={vars({ '--x': app.x, '--y': app.y, '--i': index })}
       />
     ))}
-    {APPS.map((app, index) => (
-      <span
-        key={app.x + app.y}
-        className={HUB_NODE_CLASS}
-        style={vars({ '--x': app.x, '--y': app.y, '--s': '26px', '--i': index + 1 })}
-      >
-        <HugeiconsIcon icon={app.icon} size={14} strokeWidth={1.8} />
-      </span>
-    ))}
+    {APPS.map((app, index) => {
+      const Icon = app.icon;
+      return (
+        <span
+          key={app.x + app.y}
+          className={HUB_NODE_CLASS}
+          style={vars({ '--x': app.x, '--y': app.y, '--s': '26px', '--i': index + 1 })}
+        >
+          <Icon size={14} strokeWidth={1.8} />
+        </span>
+      );
+    })}
     <span className={HUB_NODE_CLASS} style={vars({ '--x': '50%', '--y': '51%', '--s': '34px', '--i': 0 })}>
-      <HugeiconsIcon icon={SparklesIcon} size={17} strokeWidth={1.8} />
+      <Sparkles size={17} strokeWidth={1.8} />
     </span>
   </div>
 );
 
 const SETTINGS = [
-  { icon: Key01Icon, label: 'SSO' },
-  { icon: FingerPrintIcon, label: '2FA' }
+  { icon: KeyRound, label: 'SSO' },
+  { icon: Fingerprint, label: '2FA' }
 ];
 
 const SecurityVisual = () => (
   <div className={SHIELD_CLASS}>
-    {SETTINGS.map((setting, index) => (
-      <div key={setting.label} className={SETTING_CLASS}>
-        <HugeiconsIcon icon={setting.icon} size={14} strokeWidth={1.8} />
-        <span className={SETTING_LABEL_CLASS}>{setting.label}</span>
-        <span className={SWITCH_CLASS} style={vars({ '--i': index })} />
-      </div>
-    ))}
+    {SETTINGS.map((setting, index) => {
+      const Icon = setting.icon;
+      return (
+        <div key={setting.label} className={SETTING_CLASS}>
+          <Icon size={14} strokeWidth={1.8} />
+          <span className={SETTING_LABEL_CLASS}>{setting.label}</span>
+          <span className={SWITCH_CLASS} style={vars({ '--i': index })} />
+        </div>
+      );
+    })}
   </div>
 );
 

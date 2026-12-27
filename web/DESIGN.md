@@ -59,6 +59,7 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
 | `--warn-bg` / `--warn-ink` | `#3A301F` / `#E9B65C` | `#fdf3e1` / `#8a5300` | `#fff5e5` / `#91601b` |
 | `--err-bg` / `--err-ink` | `#3A2223` / `#E17777` | — | — |
 | `--info-bg` / `--info-ink` | `#19312D` / `#72C6B4` | — | — |
+| `--merchant-text-muted` | `#87958B` (`5.25:1` on `#19211C`, `4.68:1` on `#202B24`) | — | — |
 
 ---
 
@@ -112,7 +113,7 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
   - CSS: `padding-inline`, `margin-inline`, `border-inline-start`, `inset-inline-*`.
 - **Directional icon mirroring**: add `rtl:rotate-180` to `ChevronRight`, `ArrowRight`, and `ArrowLeft` (or `transform: scaleX(-1)` in CSS), matching `StoreBreadcrumbs.tsx`, `CartEmptyState.tsx`, and `AppHeaderCategoryNav.tsx`.
 - **LTR isolation**: wrap slugs, error codes, trace IDs, emails, currency codes, phone numbers, and order numbers in `<bdi dir="ltr">`; use `dir="auto"` for user-entered text of unknown direction.
-- **Arabic tracking & casing**: set `letter-spacing: 0` on table headers and uppercase-styled labels under `[dir="rtl"]`; do not uppercase Arabic labels.
+- **Arabic tracking & casing**: `application-foundations.css` resets `letter-spacing: 0` and `text-transform: none` under `[dir="rtl"]` for `[data-slot="table-head"]` and `.uppercase` (`@layer utilities`); do not uppercase Arabic labels.
 
 ---
 
@@ -125,7 +126,7 @@ Use semantic utility classes (`bg-primary`, `bg-card`, `bg-well`, `text-muted-fo
   - API errors (`ApiErrorBanner.tsx`): `role="alert"`, `border-destructive/40 bg-destructive/10 p-3.5`, status/code `Badge`s, field error list, `<bdi dir="ltr">` trace ID.
   - Session/tenant conflict (`SessionRecoveryBanner.tsx`): `role="alert"`, `border-warn-ink/35 bg-warn-bg p-4` for tenant mismatch; `border-destructive/35 bg-destructive/10` for sign-out failure.
   - Route errors (`RouteErrorBoundary.tsx`): centered `Card` with retry and reload actions.
-- **Disabled & busy buttons**: `buttonVariants` applies `disabled:pointer-events-none disabled:opacity-50`. For async busy states, pass `disabled={loading}` and pair with `<RefreshCw className="size-4 animate-spin" />` (e.g., `StoreCommercePages.tsx`). Minimum button height is `2.625rem` (`2.375rem` for `sm`); inputs are `2.875rem`.
+- **Disabled & busy buttons**: `buttonVariants` applies `disabled:pointer-events-none disabled:opacity-50`. For async busy states, pass `disabled={loading}` and pair with `<RefreshCw className="size-4 animate-spin" />` (e.g., `StoreCommercePages.tsx`). Primitive defaults (`variants.ts` / `input.tsx`) are `min-h-10` (`2.5rem`) and `min-h-9` (`2.25rem`, `sm`); `@layer components` baseline in `application-foundations.css` sets `2.625rem` (`button`), `2.375rem` (`button[data-size="sm"]`), and `2.875rem` (`input`/`textarea`/`select-trigger`), overridable by Tailwind utility classes (e.g., `h-11`).
 
 ---
 

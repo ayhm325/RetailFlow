@@ -175,7 +175,7 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
-            <Button size="sm" effect="specular" onClick={beginCreate}>
+            <Button size="sm" onClick={beginCreate}>
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'إضافة علامة' : 'Add brand'}</span>
             </Button>

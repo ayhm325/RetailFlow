@@ -4,21 +4,19 @@
 .rf-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 256px;
+  gap: 6px;
+  width: 248px;
   padding-block: 0 14px;
-  padding-inline: 12px;
+  padding-inline: 10px;
   border-radius: var(--radius-card);
   border: 1px solid var(--sidebar-border);
-  background:
-    radial-gradient(circle at 18% 0%, rgba(22, 163, 122, 0.14), transparent 48%),
-    var(--sidebar-bg);
-  box-shadow: var(--shadow-raised);
+  background: var(--sidebar-bg);
+  box-shadow: var(--shadow-ambient);
   color: var(--sidebar-fg);
   box-sizing: border-box;
   transition:
-    width 0.25s ease,
-    padding 0.25s ease;
+    width 0.22s ease,
+    padding 0.22s ease;
 }
 
 @media (min-width: 768px) {
@@ -151,46 +149,43 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 46px;
+  gap: 12px;
+  min-height: 40px;
   width: 100%;
   padding-block: 0;
-  padding-inline: 14px;
+  padding-inline: 12px;
   border: none;
+  border-inline-start: 2px solid transparent;
   border-radius: var(--radius-control);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.2;
-  color: var(--sidebar-fg);
+  color: var(--sidebar-muted);
   background: transparent;
   text-decoration: none;
   text-align: start;
   cursor: pointer;
   transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    padding 0.2s ease;
+    background-color 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease;
 }
 
 .rf-sidebar-control:hover {
   background: var(--sidebar-hover);
-  color: var(--sidebar-active-fg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: var(--sidebar-fg);
 }
 
 .rf-sidebar-control[aria-expanded="true"] {
   background: var(--sidebar-hover);
+  color: var(--sidebar-fg);
 }
 
 .rf-sidebar-control[aria-current="page"] {
   background: var(--sidebar-active-bg);
+  border-inline-start-color: var(--primary);
   color: var(--sidebar-active-fg);
   font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 3px 0 0 var(--primary);
-}
-
-[dir="rtl"] .rf-sidebar-control[aria-current="page"] {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset -3px 0 0 var(--primary);
 }
 
 .rf-sidebar-label {

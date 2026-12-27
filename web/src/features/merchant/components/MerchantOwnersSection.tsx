@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw, Users } from 'lucide-react';
 import type { ApiError } from '@/api/client';
+import { getUserFacingErrorMessage } from '@/api/error-messages';
 import type {
   PlatformMerchantAccountDto,
   PlatformMerchantInvitationDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints/merchant.api';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatDateTime } from '@/lib/format';
+import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
 interface MerchantOwnersSectionProps {
   slug: string;
@@ -66,7 +72,11 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
           return;
         }
         const apiErr = err as ApiError;
-        setError(apiErr?.message || '__LOAD_FAILED__');
+        const msg =
+          err instanceof Error && err.message && !apiErr?.status
+            ? err.message
+            : getUserFacingErrorMessage(err, isAr);
+        setError(msg || '__LOAD_FAILED__');
         setSettledKey(currentKey);
       });
 
@@ -74,7 +84,7 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
       cancelled = true;
       controller.abort();
     };
-  }, [slug, requestKey]);
+  }, [slug, requestKey, isAr]);
 
   const runAction = async (fn: () => Promise<void>, successText: string) => {
     setBusy(true);
@@ -87,7 +97,11 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
       refreshData();
     } catch (err) {
       const apiErr = err as ApiError;
-      setError(apiErr?.message || (isAr ? 'تعذر تنفيذ الإجراء.' : 'Operation failed.'));
+      const msg =
+        err instanceof Error && err.message && !apiErr?.status
+          ? err.message
+          : getUserFacingErrorMessage(err, isAr);
+      setError(msg || (isAr ? 'تعذر تنفيذ الإجراء.' : 'Operation failed.'));
     } finally {
       setBusy(false);
     }
@@ -116,35 +130,43 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold">
-          {isAr ? 'إدارة مالكي المتجر' : 'Store Owners'}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {isAr
+      <MerchantPageHeader
+        title={isAr ? 'إدارة مالكي المتجر' : 'Store Owners'}
+        description={
+          isAr
             ? 'جميع المالكين النشطين يمتلكون صلاحيات متساوية. تتطلب الإجراءات الحساسة رمز تحقق حديث (TOTP).'
-            : 'All active owners share equal permissions. High-impact actions require a fresh authenticator code (TOTP).'}
-        </p>
-      </div>
+            : 'All active owners share equal permissions. High-impact actions require a fresh authenticator code (TOTP).'
+        }
+        actions={
+          <Button type="button" size="sm" variant="outline" onClick={refreshData} disabled={loading}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+          </Button>
+        }
+      />
 
       {error && (
-        <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {error === '__LOAD_FAILED__'
-            ? isAr
-              ? 'تعذر تحميل بيانات المالكين.'
-              : 'Failed to load owners.'
-            : error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>
+            {error === '__LOAD_FAILED__'
+              ? isAr
+                ? 'تعذر تحميل بيانات المالكين.'
+                : 'Failed to load owners.'
+              : error}
+          </AlertDescription>
+        </Alert>
       )}
       {statusMsg && (
-        <div role="status" className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
-          {statusMsg}
-        </div>
+        <Alert variant="success" role="status">
+          <AlertDescription className="text-ok-ink">{statusMsg}</AlertDescription>
+        </Alert>
       )}
 
       <Card>
         <CardHeader>
-          <CardTitle>{isAr ? 'رمز التحقق الحديث (TOTP)' : 'Fresh Authenticator Code (TOTP)'}</CardTitle>
+          <CardTitle asChild>
+            <h2>{isAr ? 'رمز التحقق الحديث (TOTP)' : 'Fresh Authenticator Code (TOTP)'}</h2>
+          </CardTitle>
           <CardDescription>
             {isAr
               ? 'مطلوب لدعوة مالك جديد، إعادة إرسال دعوة، تعطيل مالك، أو إعادة تفعيل مالك. لا تُقبل رموز الاسترداد.'
@@ -153,28 +175,33 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
         </CardHeader>
         <CardContent>
           <form onSubmit={handleInvite} className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1">
-              <Label htmlFor="ownerInviteEmail">{isAr ? 'البريد الإلكتروني للمدعو' : 'Invitee Email'}</Label>
+            <FormField
+              id="ownerInviteEmail"
+              label={isAr ? 'البريد الإلكتروني للمدعو' : 'Invitee Email'}
+            >
               <Input
-                id="ownerInviteEmail"
                 type="email"
+                dir="ltr"
                 value={inviteEmail}
                 onChange={e => setInviteEmail(e.target.value)}
                 placeholder="co-owner@example.com"
                 autoComplete="off"
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="ownerTotpCode">{isAr ? 'رمز TOTP الحديث' : 'Fresh TOTP Code'}</Label>
+            </FormField>
+            <FormField
+              id="ownerTotpCode"
+              label={isAr ? 'رمز TOTP الحديث' : 'Fresh TOTP Code'}
+            >
               <Input
-                id="ownerTotpCode"
                 inputMode="numeric"
+                dir="ltr"
+                className="tabular-nums"
                 value={totpCode}
                 onChange={e => setTotpCode(e.target.value)}
                 placeholder="123456"
                 autoComplete="one-time-code"
               />
-            </div>
+            </FormField>
             <div className="flex items-end">
               <Button type="submit" disabled={busy} className="w-full">
                 {isAr ? 'دعوة مالك' : 'Invite Owner'}
@@ -186,16 +213,24 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>{isAr ? 'المالكون الحاليون' : 'Current Owners'}</CardTitle>
-          <Button type="button" size="sm" variant="outline" onClick={refreshData} disabled={loading}>
-            {isAr ? 'تحديث' : 'Refresh'}
-          </Button>
+          <CardTitle asChild>
+            <h2>{isAr ? 'المالكون الحاليون' : 'Current Owners'}</h2>
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p className="text-sm text-muted-foreground">{isAr ? 'جاري التحميل...' : 'Loading...'}</p>
+            <div aria-busy="true" className="space-y-3 py-1">
+              <span className="sr-only">{isAr ? 'جاري التحميل...' : 'Loading...'}</span>
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
           ) : owners.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{isAr ? 'لا يوجد مالكون.' : 'No owners found.'}</p>
+            <MerchantEmptyState
+              variant="no-data"
+              headingLevel="h3"
+              icon={Users}
+              title={isAr ? 'لا يوجد مالكون.' : 'No owners found.'}
+            />
           ) : (
             <div className="divide-y">
               {owners.map(owner => {
@@ -260,11 +295,17 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
 
       <Card>
         <CardHeader>
-          <CardTitle>{isAr ? 'دعوات المالكين' : 'Owner Invitations'}</CardTitle>
+          <CardTitle asChild>
+            <h2>{isAr ? 'دعوات المالكين' : 'Owner Invitations'}</h2>
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {invitations.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{isAr ? 'لا توجد دعوات.' : 'No invitations.'}</p>
+            <MerchantEmptyState
+              variant="no-data"
+              headingLevel="h3"
+              title={isAr ? 'لا توجد دعوات.' : 'No invitations.'}
+            />
           ) : (
             <div className="divide-y">
               {invitations.map(inv => (

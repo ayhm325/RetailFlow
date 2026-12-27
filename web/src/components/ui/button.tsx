@@ -74,7 +74,7 @@ function Button({
   className,
   variant = "default",
   size = "default",
-  effect = "specular",
+  effect = "subtle",
   specularProps,
   asChild = false,
   type,
@@ -94,8 +94,7 @@ function Button({
       ? children.props
       : undefined
   const resolvedType = type ?? (asChild ? (childButtonProps ? childButtonProps.type ?? "submit" : undefined) : "submit")
-  // Text-action/link variants must stay text-like; other variants use the shared
-  // SpecularButton surface by default.
+  // Text-action/link variants must stay text-like; SpecularButton is strictly opt-in.
   const resolvedEffect =
     resolvedVariant === "link" && effect === "specular"
       ? "subtle"
@@ -116,7 +115,7 @@ function Button({
         className={className}
         {...themePreset}
         {...specularProps}
-        webgl={specularProps?.webgl ?? (resolvedVariant === "default" && resolvedSize === "lg")}
+        webgl={specularProps?.webgl ?? false}
         type={resolvedType}
         {...props}
       >
@@ -126,6 +125,40 @@ function Button({
   }
 
   const Comp = asChild ? Slot.Root : "button"
+  const isDisabledNonButtonSlot = asChild && props.disabled && !childButtonProps
+
+  if (isDisabledNonButtonSlot && React.isValidElement<React.HTMLAttributes<HTMLElement>>(children)) {
+    const slottedChild = React.cloneElement(children, {
+      onClick: (event: React.MouseEvent<HTMLElement>) => {
+        event.preventDefault()
+        event.stopPropagation()
+      },
+      "aria-disabled": true,
+      tabIndex: -1,
+    })
+
+    const { disabled: _disabled, onClick: _onClick, ...slotProps } = props
+    void _disabled
+    void _onClick
+
+    return (
+      <Slot.Root
+        data-slot="button"
+        data-variant={resolvedVariant}
+        data-size={resolvedSize}
+        data-effect={resolvedEffect}
+        className={cn(
+          buttonVariants({ variant: resolvedVariant, size: resolvedSize }),
+          resolvedEffect === "subtle" && "rf-specular-subtle",
+          className
+        )}
+        aria-disabled={true}
+        {...slotProps}
+      >
+        {slottedChild}
+      </Slot.Root>
+    )
+  }
 
   return (
     <Comp
