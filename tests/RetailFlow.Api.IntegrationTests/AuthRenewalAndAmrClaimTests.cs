@@ -105,6 +105,98 @@ public sealed class AuthRenewalAndAmrClaimTests
         Assert.Contains("amr", replaceEx.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task RetailFlowClaimsPrincipalFactory_StripsPersistedAmrClaims()
+    {
+        var identityOptions = Options.Create(new IdentityOptions());
+        var userStore = new StubUserClaimStore(
+            [new Claim("amr", "mfa"), new Claim("AMR", "pwd"), new Claim("custom", "keep")]);
+        var roleStore = new StubRoleStore();
+        using var userManager = new UserManager<RetailFlowIdentityUser>(
+            userStore,
+            identityOptions,
+            new PasswordHasher<RetailFlowIdentityUser>(),
+            [],
+            [],
+            new UpperInvariantLookupNormalizer(),
+            new IdentityErrorDescriber(),
+            services: null!,
+            NullLogger<UserManager<RetailFlowIdentityUser>>.Instance);
+        using var roleManager = new RoleManager<RetailFlowIdentityRole>(
+            roleStore,
+            [],
+            new UpperInvariantLookupNormalizer(),
+            new IdentityErrorDescriber(),
+            NullLogger<RoleManager<RetailFlowIdentityRole>>.Instance);
+
+        var factory = new RetailFlowClaimsPrincipalFactory(userManager, roleManager, identityOptions);
+        var user = new RetailFlowIdentityUser
+        {
+            Id = Guid.NewGuid(),
+            StoreId = Guid.NewGuid(),
+            UserName = "user-name",
+            DisplayName = "Test User",
+            Email = "user@example.test",
+            TwoFactorEnabled = true,
+            MfaEnrollmentStatus = MfaEnrollmentStatus.Enabled
+        };
+
+        var principal = await factory.CreateAsync(user);
+
+        Assert.Empty(principal.FindAll(c => string.Equals(c.Type, "amr", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal("keep", principal.FindFirstValue("custom"));
+        Assert.Equal("true", principal.FindFirstValue("mfa_enrolled"));
+    }
+
+    private sealed class StubUserClaimStore(IList<Claim> claims)
+        : IUserClaimStore<RetailFlowIdentityUser>, IUserRoleStore<RetailFlowIdentityUser>
+    {
+        public Task<IList<Claim>> GetClaimsAsync(RetailFlowIdentityUser user, CancellationToken cancellationToken) =>
+            Task.FromResult(claims);
+        public Task AddClaimsAsync(RetailFlowIdentityUser user, IEnumerable<Claim> newClaims, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task ReplaceClaimAsync(RetailFlowIdentityUser user, Claim claim, Claim newClaim, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RemoveClaimsAsync(RetailFlowIdentityUser user, IEnumerable<Claim> removeClaims, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<IList<RetailFlowIdentityUser>> GetUsersForClaimAsync(Claim claim, CancellationToken cancellationToken) =>
+            Task.FromResult<IList<RetailFlowIdentityUser>>([]);
+        public Task AddToRoleAsync(RetailFlowIdentityUser user, string roleName, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RemoveFromRoleAsync(RetailFlowIdentityUser user, string roleName, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<IList<string>> GetRolesAsync(RetailFlowIdentityUser user, CancellationToken cancellationToken) =>
+            Task.FromResult<IList<string>>([]);
+        public Task<bool> IsInRoleAsync(RetailFlowIdentityUser user, string roleName, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+        public Task<IList<RetailFlowIdentityUser>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken) =>
+            Task.FromResult<IList<RetailFlowIdentityUser>>([]);
+        public Task<string> GetUserIdAsync(RetailFlowIdentityUser user, CancellationToken cancellationToken) =>
+            Task.FromResult(user.Id.ToString());
+        public Task<string?> GetUserNameAsync(RetailFlowIdentityUser user, CancellationToken cancellationToken) =>
+            Task.FromResult(user.UserName);
+        public Task SetUserNameAsync(RetailFlowIdentityUser user, string? userName, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string?> GetNormalizedUserNameAsync(RetailFlowIdentityUser user, CancellationToken cancellationToken) =>
+            Task.FromResult(user.NormalizedUserName);
+        public Task SetNormalizedUserNameAsync(RetailFlowIdentityUser user, string? normalizedName, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<IdentityResult> CreateAsync(RetailFlowIdentityUser user, CancellationToken cancellationToken) => Task.FromResult(IdentityResult.Success);
+        public Task<IdentityResult> UpdateAsync(RetailFlowIdentityUser user, CancellationToken cancellationToken) => Task.FromResult(IdentityResult.Success);
+        public Task<IdentityResult> DeleteAsync(RetailFlowIdentityUser user, CancellationToken cancellationToken) => Task.FromResult(IdentityResult.Success);
+        public Task<RetailFlowIdentityUser?> FindByIdAsync(string userId, CancellationToken cancellationToken) => Task.FromResult<RetailFlowIdentityUser?>(null);
+        public Task<RetailFlowIdentityUser?> FindByNameAsync(string normalizedUserName, CancellationToken cancellationToken) => Task.FromResult<RetailFlowIdentityUser?>(null);
+        public void Dispose() { }
+    }
+
+    private sealed class StubRoleStore : IRoleStore<RetailFlowIdentityRole>
+    {
+        public Task<IdentityResult> CreateAsync(RetailFlowIdentityRole role, CancellationToken cancellationToken) => Task.FromResult(IdentityResult.Success);
+        public Task<IdentityResult> UpdateAsync(RetailFlowIdentityRole role, CancellationToken cancellationToken) => Task.FromResult(IdentityResult.Success);
+        public Task<IdentityResult> DeleteAsync(RetailFlowIdentityRole role, CancellationToken cancellationToken) => Task.FromResult(IdentityResult.Success);
+        public Task<string> GetRoleIdAsync(RetailFlowIdentityRole role, CancellationToken cancellationToken) => Task.FromResult(role.Id.ToString());
+        public Task<string?> GetRoleNameAsync(RetailFlowIdentityRole role, CancellationToken cancellationToken) => Task.FromResult(role.Name);
+        public Task SetRoleNameAsync(RetailFlowIdentityRole role, string? roleName, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string?> GetNormalizedRoleNameAsync(RetailFlowIdentityRole role, CancellationToken cancellationToken) => Task.FromResult(role.NormalizedName);
+        public Task SetNormalizedRoleNameAsync(RetailFlowIdentityRole role, string? normalizedName, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<RetailFlowIdentityRole?> FindByIdAsync(string roleId, CancellationToken cancellationToken) => Task.FromResult<RetailFlowIdentityRole?>(null);
+        public Task<RetailFlowIdentityRole?> FindByNameAsync(string normalizedRoleName, CancellationToken cancellationToken) => Task.FromResult<RetailFlowIdentityRole?>(null);
+        public void Dispose() { }
+    }
+
     private static RetailFlowDbContext CreateUnopenedDbContext() =>
         new(new DbContextOptionsBuilder<RetailFlowDbContext>()
             .UseSqlServer("Server=unused;Database=Unused;Encrypt=True;")
