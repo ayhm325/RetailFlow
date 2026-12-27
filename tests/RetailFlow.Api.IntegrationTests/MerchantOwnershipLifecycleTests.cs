@@ -621,6 +621,105 @@ public sealed class MerchantOwnershipLifecycleTests
         }
     }
 
+    [Fact]
+    public async Task RFPostMerge02_SecuritySuspension_Vs_CustomerSessionIssuance_BlocksStaleTicket()
+    {
+        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
+
+        var adminId = Guid.NewGuid();
+        Guid storeId;
+        Guid customerId;
+        ClaimsPrincipal customerPrincipal;
+
+        await using (var setup = factory.Services.CreateAsyncScope())
+        {
+            var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await db.Database.MigrateAsync();
+
+            var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var authService = setup.ServiceProvider.GetRequiredService<IAuthService>();
+            var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rfpm02-sec01", "127.0.0.1");
+
+            var store = await storeService.CreateStoreAsync(
+                new CreateStoreCommand("RFPM02 Session Race", "rfpm02-session-race", StoreType.OnlineOnly, "JOD", "UTC", true, false),
+                actor, CancellationToken.None);
+            storeId = store.Id;
+            await storeService.ApproveStoreAsync(storeId, actor, CancellationToken.None);
+
+            var customer = await authService.RegisterCustomerAsync(
+                storeId,
+                new RegisterCustomerCommand("rfpm02-cust@rf15.test", "Customer Race", "ValidStrong!Password99"),
+                CancellationToken.None);
+            customerId = customer!.UserId;
+
+            setup.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>()
+                .SetCurrent(IdentityLookupScope.ForStore(storeId));
+            var um = setup.ServiceProvider.GetRequiredService<UserManager<RetailFlowIdentityUser>>();
+            var user = await um.FindByIdAsync(customerId.ToString());
+            var claims = new List<Claim>
+            {
+                new(um.Options.ClaimsIdentity.UserIdClaimType, user!.Id.ToString()),
+                new(ClaimTypes.Email, user.Email!),
+                new(ClaimTypes.Name, user.DisplayName),
+                new(ClaimTypes.Role, nameof(AppRole.Customer)),
+                new(um.Options.ClaimsIdentity.SecurityStampClaimType, user.SecurityStamp!),
+                new("store_id", storeId.ToString()),
+                new("mfa_enrolled", "false")
+            };
+            customerPrincipal = new ClaimsPrincipal(
+                new ClaimsIdentity(claims, Microsoft.AspNetCore.Identity.IdentityConstants.ApplicationScheme));
+        }
+
+        // 1. Hold exclusive StoreLifecycle barrier lock.
+        await using (var barrier = await AcquireExternalStoreLifecycleLockAsync(testDb.TargetConnectionString, storeId))
+        {
+            // 2. Start in-flight SqlSessionTicketStore.StoreAsync for Customer: validates user while Active, then waits on StoreLifecycle lock.
+            var storeTicketTask = Task.Run(async () =>
+            {
+                await using var s = factory.Services.CreateAsyncScope();
+                s.ServiceProvider.GetRequiredService<IIdentityLookupScopeAccessor>()
+                    .SetCurrent(IdentityLookupScope.ForStore(storeId));
+                var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = s.ServiceProvider };
+                var ticketStore = Microsoft.Extensions.DependencyInjection.ActivatorUtilities
+                    .CreateInstance<RetailFlow.Api.Auth.SqlSessionTicketStore>(s.ServiceProvider);
+                var ticket = new Microsoft.AspNetCore.Authentication.AuthenticationTicket(
+                    customerPrincipal,
+                    new Microsoft.AspNetCore.Authentication.AuthenticationProperties { IsPersistent = true },
+                    Microsoft.AspNetCore.Identity.IdentityConstants.ApplicationScheme);
+                return await ticketStore.StoreAsync(ticket, httpContext, CancellationToken.None);
+            });
+
+            // 3. Deterministically observe waiter in sys.dm_tran_locks (zero Task.Delay).
+            await WaitForAppLockWaiterAsync(testDb.TargetConnectionString, storeId);
+            Assert.False(storeTicketTask.IsCompleted);
+
+            // 4. Inside barrier transaction, perform Security Suspension + delete store-scoped tickets.
+            await barrier.ExecuteSqlAsync(
+                "UPDATE [dbo].[Stores] SET [Status] = 3, [SuspensionKind] = 2, [StatusReason] = N'Security suspension race' WHERE [Id] = @storeId;",
+                ("@storeId", storeId));
+            await barrier.ExecuteSqlAsync(
+                "DELETE FROM [dbo].[SessionTickets] WHERE [StoreId] = @storeId;",
+                ("@storeId", storeId));
+
+            // 5. Commit barrier; StoreAsync acquires lock, sees Suspended, and MUST fail closed.
+            await barrier.CommitAndCloseAsync();
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => storeTicketTask);
+        }
+
+        // 6. Reactivate store and confirm ZERO session tickets survived.
+        await using (var reactScope = factory.Services.CreateAsyncScope())
+        {
+            var storeService = reactScope.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rfpm02-react", "127.0.0.1");
+            Assert.True(await storeService.ReactivateStoreAsync(storeId, actor, "Incident resolved", CancellationToken.None));
+        }
+
+        await using var verifyDb = CreateDbContext(testDb.TargetConnectionString);
+        Assert.Equal(0, await verifyDb.SessionTickets.AsNoTracking().CountAsync(t => t.StoreId == storeId));
+    }
+
     private static async Task<ExternalAppLockBarrier> AcquireExternalStoreLifecycleLockAsync(string connectionString, Guid storeId)
     {
         var conn = new Microsoft.Data.SqlClient.SqlConnection(connectionString);
