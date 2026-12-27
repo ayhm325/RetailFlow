@@ -538,41 +538,52 @@ public sealed class PlatformGovernanceIntegrityTests : IClassFixture<CatalogSqlT
 
         var deadline = DateTime.UtcNow.AddSeconds(4);
         var sawWaiter = false;
-        await using (var probeConn = new Microsoft.Data.SqlClient.SqlConnection(_fixture.ConnectionString))
+        try
         {
-            await probeConn.OpenAsync();
-            while (DateTime.UtcNow < deadline)
+            await using (var probeConn = new Microsoft.Data.SqlClient.SqlConnection(_fixture.ConnectionString))
             {
-                await using var probeCmd = probeConn.CreateCommand();
-                probeCmd.CommandText = """
-                    SELECT COUNT(1)
-                    FROM sys.dm_tran_locks
-                    WHERE resource_database_id = DB_ID()
-                      AND resource_type = N'APPLICATION'
-                      AND request_status = N'WAIT';
-                    """;
-                if (Convert.ToInt32(await probeCmd.ExecuteScalarAsync()) > 0)
+                await probeConn.OpenAsync();
+                while (DateTime.UtcNow < deadline)
                 {
-                    sawWaiter = true;
-                    break;
+                    await using var probeCmd = probeConn.CreateCommand();
+                    probeCmd.CommandText = """
+                        SELECT COUNT(1)
+                        FROM sys.dm_tran_locks
+                        WHERE resource_database_id = DB_ID()
+                          AND resource_type = N'APPLICATION'
+                          AND request_status = N'WAIT';
+                        """;
+                    if (Convert.ToInt32(await probeCmd.ExecuteScalarAsync()) > 0)
+                    {
+                        sawWaiter = true;
+                        break;
+                    }
+                    await Task.Yield();
                 }
-                await Task.Yield();
+            }
+            Assert.True(sawWaiter, "Expected DeactivatePlatformAdminAsync to wait on RetailFlow:PlatformAdminDeactivate.");
+
+            // 3. Must fail closed with InvalidOperationException when sp_getapplock returns -1.
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => deactivateTask);
+            Assert.Contains("ReturnCode=-1", ex.Message);
+
+            await lockTx.RollbackAsync();
+
+            // 4. Fresh DbContext confirms target PlatformAdmin remains Active.
+            await using (var verify = _fixture.CreateAsyncScope())
+            {
+                var db = verify.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+                var a2After = await db.Users.AsNoTracking().SingleAsync(u => u.Id == admin2Id);
+                Assert.True(a2After.IsActive);
             }
         }
-        Assert.True(sawWaiter, "Expected DeactivatePlatformAdminAsync to wait on RetailFlow:PlatformAdminDeactivate.");
-
-        // 3. Must fail closed with InvalidOperationException when sp_getapplock returns -1.
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => deactivateTask);
-        Assert.Contains("ReturnCode=-1", ex.Message);
-
-        await lockTx.RollbackAsync();
-
-        // 4. Fresh DbContext confirms target PlatformAdmin remains Active.
-        await using (var verify = _fixture.CreateAsyncScope())
+        finally
         {
-            var db = verify.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
-            var a2After = await db.Users.AsNoTracking().SingleAsync(u => u.Id == admin2Id);
-            Assert.True(a2After.IsActive);
+            await using var cleanup = _fixture.CreateAsyncScope();
+            var db = cleanup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await db.Users
+                .Where(u => u.Id == admin1Id || u.Id == admin2Id)
+                .ExecuteDeleteAsync();
         }
     }
 }
