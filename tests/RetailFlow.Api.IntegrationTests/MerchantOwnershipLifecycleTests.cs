@@ -530,6 +530,97 @@ public sealed class MerchantOwnershipLifecycleTests
         Assert.False(await verifyDb.Users.AsNoTracking().AnyAsync(u => u.StoreId == storeId && u.Email == inviteEmail));
     }
 
+    [Fact]
+    public async Task RFPostMerge02_AcceptVsResend_RejectsStaleTokenAndPreservesNewToken()
+    {
+        await using var testDb = await DisposableSqlTestDatabase.CreateAsync();
+        await using var factory = CreateDevelopmentFactory(testDb.TargetConnectionString);
+
+        var adminId = Guid.NewGuid();
+        Guid storeId;
+        Guid invId;
+        string tokenA;
+        string tokenB;
+        byte[] hashB;
+        const string inviteEmail = "rfpm02-resend-race@rf15.test";
+
+        await using (var setup = factory.Services.CreateAsyncScope())
+        {
+            var db = setup.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            await db.Database.MigrateAsync();
+
+            var storeService = setup.ServiceProvider.GetRequiredService<IPlatformStoreService>();
+            var actor = new PlatformAuditActor(adminId, "admin@rf15.test", "corr-rfpm02-setup", "127.0.0.1");
+
+            var store = await storeService.CreateStoreAsync(
+                new CreateStoreCommand("RFPM02 Resend Race", "rfpm02-resend-race", StoreType.OnlineOnly, "JOD", "UTC", true, false),
+                actor, CancellationToken.None);
+            storeId = store.Id;
+            await storeService.ApproveStoreAsync(storeId, actor, CancellationToken.None);
+            invId = (await storeService.CreateMerchantInvitationAsync(
+                storeId, adminId, new CreateMerchantInvitationCommand(inviteEmail), actor, CancellationToken.None))!.Id;
+
+            var inv = await db.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == invId);
+            var dpProvider = setup.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+            var protector = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.CreateProtector(
+                dpProvider, "RetailFlow.MerchantInvitation.Outbox.v1");
+            tokenA = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Unprotect(
+                protector, inv.ProtectedDeliveryToken!);
+        }
+
+        // 1. Hold exclusive StoreLifecycle barrier lock.
+        await using (var barrier = await AcquireExternalStoreLifecycleLockAsync(testDb.TargetConnectionString, storeId))
+        {
+            // 2. Start AcceptMerchantInvitationAsync(tokenA): reads Pending/tokenA pre-lock, then waits on sp_getapplock.
+            var acceptTask = Task.Run(async () =>
+            {
+                await using var s = factory.Services.CreateAsyncScope();
+                var auth = s.ServiceProvider.GetRequiredService<IAuthService>();
+                return await auth.AcceptMerchantInvitationAsync(
+                    storeId,
+                    new AcceptMerchantInvitationCommand(tokenA, "Stale Token A User", "ValidStrong!Password99"),
+                    CancellationToken.None);
+            });
+
+            // 3. Deterministically observe waiter in sys.dm_tran_locks (zero Task.Delay).
+            await WaitForAppLockWaiterAsync(testDb.TargetConnectionString, storeId);
+            Assert.False(acceptTask.IsCompleted);
+
+            // 4. Inside the barrier transaction holding StoreLifecycle lock, rotate TokenHash A -> B while keeping Status = Pending.
+            tokenB = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            hashB = SHA256.HashData(Encoding.UTF8.GetBytes(tokenB));
+            await barrier.ExecuteSqlAsync(
+                "UPDATE [dbo].[MerchantInvitations] SET [TokenHash] = @hashB WHERE [Id] = @invId AND [Status] = 1;",
+                ("@hashB", hashB),
+                ("@invId", invId));
+
+            // 5. Commit barrier so AcceptMerchantInvitationAsync acquires the lock, reloads invitation, and MUST re-verify TokenHash.
+            await barrier.CommitAndCloseAsync();
+
+            await Assert.ThrowsAsync<IdentityOperationException>(() => acceptTask);
+        }
+
+        // 6. Fresh DbContext confirms NO user was created and invitation remains Pending with TokenHash B.
+        await using (var verifyDb = CreateDbContext(testDb.TargetConnectionString))
+        {
+            var invAfter = await verifyDb.MerchantInvitations.AsNoTracking().SingleAsync(i => i.Id == invId);
+            Assert.Equal(MerchantInvitationStatus.Pending, invAfter.Status);
+            Assert.True(invAfter.TokenHash.SequenceEqual(hashB));
+            Assert.False(await verifyDb.Users.AsNoTracking().AnyAsync(u => u.StoreId == storeId && u.Email == inviteEmail));
+        }
+
+        // 7. New tokenB MUST still be accepted cleanly.
+        await using (var acceptB = factory.Services.CreateAsyncScope())
+        {
+            var auth = acceptB.ServiceProvider.GetRequiredService<IAuthService>();
+            var accepted = await auth.AcceptMerchantInvitationAsync(
+                storeId,
+                new AcceptMerchantInvitationCommand(tokenB, "Valid Token B User", "ValidStrong!Password99"),
+                CancellationToken.None);
+            Assert.Equal(AppRole.MerchantOwner, accepted.Role);
+        }
+    }
+
     private static async Task<ExternalAppLockBarrier> AcquireExternalStoreLifecycleLockAsync(string connectionString, Guid storeId)
     {
         var conn = new Microsoft.Data.SqlClient.SqlConnection(connectionString);

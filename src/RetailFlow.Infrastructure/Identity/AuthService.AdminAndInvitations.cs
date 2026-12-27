@@ -650,12 +650,27 @@ public sealed partial class AuthService
             }
 
             await _dbContext.Entry(invitation).ReloadAsync(cancellationToken);
+            if (!CryptographicOperations.FixedTimeEquals(invitation.TokenHash, tokenHash))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                throw new IdentityOperationException("Invalid or expired invitation token.");
+            }
+
             if (invitation.Status != MerchantInvitationStatus.Pending)
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 throw new IdentityOperationException(
                     "This invitation has already been used or revoked.",
                     isConflict: true);
+            }
+
+            nowUtc = _timeProvider.GetUtcNow();
+            if (invitation.ExpiresAtUtc <= nowUtc)
+            {
+                invitation.MarkExpired();
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                await tx.CommitAsync(cancellationToken);
+                throw new IdentityOperationException("This invitation has expired.");
             }
 
             var createResult = await _userManager.CreateAsync(user, command.Password);
