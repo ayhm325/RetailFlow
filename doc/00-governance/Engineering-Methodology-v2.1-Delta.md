@@ -68,4 +68,4 @@ Canonical procedure lives in [`.agents/skills/retailflow-local-verification/SKIL
 
 ## 7. Governance Status (Unchanged)
 
-This delta does **not** alter any governance state: `ADR-018` remains `PROPOSED`, `M0-OP4` remains `PENDING_FORMAL_PACKAGE_ACCEPTANCE`, `D4` remains unverified/not concurrency-safe, `M0` remains `HOLD`, `M1` remains `BLOCKED`, `PRODUCTION_READINESS` remains `BLOCKED`, and `M0.5 A6` remains pending.
+This delta records updated governance status (`2026-12-27`): `ADR-018` is `ACCEPTED` (amended in D6–D12 by `ADR-019`), `M0-OP4` is `CLOSED`, `D4` is hardened and verified (`PR #143`, `a52b1e2`), while `M0` remains `HOLD`, `M1` remains `BLOCKED`, `PRODUCTION_READINESS` remains `BLOCKED`, and `M0.5 A6` is closed separately.
