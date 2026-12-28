@@ -35,7 +35,9 @@ import { useAppPreferences } from '@/lib/app-preferences';
 import { formatDateTime, formatMoneyAmount } from '@/lib/format';
 import { isAbortError, toApiError } from './merchant-labels';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantFilterToolbar } from './shared/MerchantFilterToolbar';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
+import { MobileFilterSheet } from './shared/MobileFilterSheet';
 import { MERCHANT_THEME_COLORS } from './shared/merchant-theme-colors';
 
 interface MerchantReturnsSectionProps {
@@ -47,6 +49,30 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
   const { isAr, locale } = useAppPreferences();
   const [returnsList, setReturnsList] = useState<CustomerReturnDto[]>([]);
   const [statusFilter, setStatusFilter] = useState<ReturnRequestStatus | 'all'>('all');
+  const appliedMobileKey = `${slug}|${statusFilter}`;
+  const [mobileFiltersState, setMobileFiltersState] = useState<{ open: boolean; slug: string }>({
+    open: false,
+    slug,
+  });
+  const [mobileStatusDraftState, setMobileStatusDraftState] = useState<{
+    baseKey: string;
+    value: ReturnRequestStatus | 'all';
+  } | null>(null);
+  const mobileFiltersOpen = mobileFiltersState.open && mobileFiltersState.slug === slug;
+  const mobileStatusDraft =
+    mobileStatusDraftState && mobileStatusDraftState.baseKey === appliedMobileKey
+      ? mobileStatusDraftState.value
+      : statusFilter;
+
+  const handleMobileFiltersOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      setMobileStatusDraftState({ baseKey: appliedMobileKey, value: statusFilter });
+      setMobileFiltersState({ open: true, slug });
+      return;
+    }
+    setMobileStatusDraftState(null);
+    setMobileFiltersState({ open: false, slug });
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -201,37 +227,108 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
           </span>
         }
         actions={
-          <>
-            <Select
-              dir={isAr ? 'rtl' : 'ltr'}
-              value={String(statusFilter)}
-              onValueChange={val =>
-                setStatusFilter(val === 'all' ? 'all' : (Number(val) as ReturnRequestStatus))
-              }
-            >
-              <SelectTrigger
-                aria-label={isAr ? 'تصفية حسب حالة الإرجاع' : 'Filter by return status'}
-                className="h-9 min-w-[148px] text-xs"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{isAr ? 'جميع الحالات' : 'All Statuses'}</SelectItem>
-                <SelectItem value={String(ReturnRequestStatus.Requested)}>{statusLabel(ReturnRequestStatus.Requested)}</SelectItem>
-                <SelectItem value={String(ReturnRequestStatus.Approved)}>{statusLabel(ReturnRequestStatus.Approved)}</SelectItem>
-                <SelectItem value={String(ReturnRequestStatus.Rejected)}>{statusLabel(ReturnRequestStatus.Rejected)}</SelectItem>
-                <SelectItem value={String(ReturnRequestStatus.Received)}>{statusLabel(ReturnRequestStatus.Received)}</SelectItem>
-                <SelectItem value={String(ReturnRequestStatus.Inspected)}>{statusLabel(ReturnRequestStatus.Inspected)}</SelectItem>
-                <SelectItem value={String(ReturnRequestStatus.Completed)}>{statusLabel(ReturnRequestStatus.Completed)}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button type="button" size="sm" variant="outline" onClick={() => void loadReturns()} disabled={loading}>
-              <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} aria-hidden="true" />
-              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
-            </Button>
-          </>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-11 sm:min-h-[2.375rem]"
+            onClick={() => void loadReturns()}
+            disabled={loading}
+          >
+            <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} aria-hidden="true" />
+            <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+          </Button>
         }
       />
+
+      <Card>
+        <CardContent className="py-3">
+          <MerchantFilterToolbar
+            search={
+              <span className="text-xs font-medium text-[var(--merchant-text-muted)] tabular-nums">
+                {isAr
+                  ? `الطلبات المعروضة: ${returnsList.length}`
+                  : `Showing: ${returnsList.length}`}
+              </span>
+            }
+            desktopFilters={
+              <Select
+                dir={isAr ? 'rtl' : 'ltr'}
+                value={String(statusFilter)}
+                onValueChange={val =>
+                  setStatusFilter(val === 'all' ? 'all' : (Number(val) as ReturnRequestStatus))
+                }
+              >
+                <SelectTrigger
+                  aria-label={isAr ? 'تصفية حسب حالة الإرجاع' : 'Filter by return status'}
+                  className="h-9 min-w-[160px] text-xs"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{isAr ? 'جميع الحالات' : 'All Statuses'}</SelectItem>
+                  <SelectItem value={String(ReturnRequestStatus.Requested)}>{statusLabel(ReturnRequestStatus.Requested)}</SelectItem>
+                  <SelectItem value={String(ReturnRequestStatus.Approved)}>{statusLabel(ReturnRequestStatus.Approved)}</SelectItem>
+                  <SelectItem value={String(ReturnRequestStatus.Rejected)}>{statusLabel(ReturnRequestStatus.Rejected)}</SelectItem>
+                  <SelectItem value={String(ReturnRequestStatus.Received)}>{statusLabel(ReturnRequestStatus.Received)}</SelectItem>
+                  <SelectItem value={String(ReturnRequestStatus.Inspected)}>{statusLabel(ReturnRequestStatus.Inspected)}</SelectItem>
+                  <SelectItem value={String(ReturnRequestStatus.Completed)}>{statusLabel(ReturnRequestStatus.Completed)}</SelectItem>
+                </SelectContent>
+              </Select>
+            }
+            activeFilterCount={statusFilter === 'all' ? 0 : 1}
+            filterLabel={isAr ? 'الفلاتر' : 'Filter Returns'}
+            onOpenMobileFilters={() => handleMobileFiltersOpenChange(true)}
+          />
+        </CardContent>
+      </Card>
+
+      <MobileFilterSheet
+        open={mobileFiltersOpen}
+        onOpenChange={handleMobileFiltersOpenChange}
+        title={isAr ? 'تصفية المرتجعات' : 'Filter Returns'}
+        applyLabel={isAr ? 'تطبيق' : 'Apply'}
+        resetLabel={isAr ? 'إعادة ضبط' : 'Reset'}
+        closeOnReset={false}
+        onReset={() =>
+          setMobileStatusDraftState({ baseKey: appliedMobileKey, value: 'all' })
+        }
+        onApply={() => {
+          const nextValue = mobileStatusDraft;
+          setMobileStatusDraftState(null);
+          if (nextValue !== statusFilter) {
+            setStatusFilter(nextValue);
+          }
+        }}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="mobile-return-status" className="text-xs font-medium">
+            {isAr ? 'حالة الإرجاع' : 'Return status'}
+          </Label>
+          <select
+            id="mobile-return-status"
+            value={String(mobileStatusDraft)}
+            onChange={e =>
+              setMobileStatusDraftState({
+                baseKey: appliedMobileKey,
+                value:
+                  e.target.value === 'all'
+                    ? 'all'
+                    : (Number(e.target.value) as ReturnRequestStatus),
+              })
+            }
+            className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-card px-3 text-sm"
+          >
+            <option value="all">{isAr ? 'جميع الحالات' : 'All Statuses'}</option>
+            <option value={String(ReturnRequestStatus.Requested)}>{statusLabel(ReturnRequestStatus.Requested)}</option>
+            <option value={String(ReturnRequestStatus.Approved)}>{statusLabel(ReturnRequestStatus.Approved)}</option>
+            <option value={String(ReturnRequestStatus.Rejected)}>{statusLabel(ReturnRequestStatus.Rejected)}</option>
+            <option value={String(ReturnRequestStatus.Received)}>{statusLabel(ReturnRequestStatus.Received)}</option>
+            <option value={String(ReturnRequestStatus.Inspected)}>{statusLabel(ReturnRequestStatus.Inspected)}</option>
+            <option value={String(ReturnRequestStatus.Completed)}>{statusLabel(ReturnRequestStatus.Completed)}</option>
+          </select>
+        </div>
+      </MobileFilterSheet>
 
       {error && (
         <div className="flex flex-col gap-2">
@@ -253,11 +350,30 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
           ) : returnsList.length === 0 ? (
             <MerchantEmptyState
               icon={Inbox}
-              title={isAr ? 'لا توجد طلبات إرجاع' : 'No return requests'}
+              title={
+                statusFilter === 'all'
+                  ? (isAr ? 'لا توجد طلبات إرجاع حالياً' : 'No return requests')
+                  : (isAr ? 'لا توجد مرتجعات مطابقة' : 'No matching returns')
+              }
               description={
-                isAr
-                  ? 'طلبات إرجاع العملاء بعد التسليم ستظهر هنا للمراجعة والفحص.'
-                  : 'Customer return requests after delivery will appear here.'
+                statusFilter === 'all'
+                  ? (isAr
+                      ? 'طلبات إرجاع العملاء بعد التسليم ستظهر هنا للمراجعة والفحص وتوثيق الاسترداد.'
+                      : 'Customer return requests after delivery will appear here for inspection and refund tracking.')
+                  : (isAr
+                      ? 'جرّب اختيار حالة إرجاع أخرى أو عرض جميع الحالات.'
+                      : 'Try selecting another status or clearing the active filter.')
+              }
+              primaryAction={
+                statusFilter === 'all'
+                  ? {
+                      label: isAr ? 'عرض الطلبات' : 'View Orders',
+                      onClick: () => onNavigate(`/s/${encodeURIComponent(slug)}/merchant/orders`),
+                    }
+                  : {
+                      label: isAr ? 'مسح الفلتر' : 'Clear Filter',
+                      onClick: () => setStatusFilter('all'),
+                    }
               }
             />
           ) : (
@@ -302,7 +418,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                           {ret.refundReference && (
                             <span>
                               {isAr ? 'مرجع الاسترداد: ' : 'Refund ref: '}
-                              <bdi dir="ltr" className="font-mono">{ret.refundReference}</bdi>
+                              <bdi dir="ltr">{ret.refundReference}</bdi>
                             </span>
                           )}
                           {ret.completedAtUtc && (
@@ -409,7 +525,7 @@ export function MerchantReturnsSection({ slug, onNavigate }: MerchantReturnsSect
                           linear={true}
                           disableStepIndicators={true}
                           showFooter={false}
-                          theme="dark"
+                          theme="light"
                           accentColor={MERCHANT_THEME_COLORS.primary}
                           frame={false}
                           radius={10}

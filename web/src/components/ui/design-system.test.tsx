@@ -4,10 +4,36 @@ import { describe, expect, it } from 'vitest'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NumericInput } from '@/components/ui/numeric-input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
+import {
+  Toast,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+} from '@/components/ui/toast'
 
 function NumericHarness() {
   const [val, setVal] = useState('28.50')
@@ -68,5 +94,68 @@ describe('RetailFlow Design System Foundation components', () => {
     )
     expect(screen.getByText('ملخص الطلب')).toBeInTheDocument()
     expect(screen.getByText('◐ دفع عند الاستلام')).toBeInTheDocument()
+  })
+
+  it('keeps DropdownMenu theme-isolated and binds overlay/toast z-index tokens without dead animate utilities', async () => {
+    render(
+      <div>
+        <DropdownMenu open>
+          <DropdownMenuTrigger asChild>
+            <Button>Menu</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Dialog open>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Confirm</DialogTitle>
+              <DialogDescription>Check overlay tokens</DialogDescription>
+            </DialogHeader>
+          </DialogContent>
+        </Dialog>
+
+        <Select open defaultValue="a">
+          <SelectTrigger aria-label="Choice">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="a">Alpha</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <ToastProvider>
+          <Toast open>
+            <ToastTitle>Saved</ToastTitle>
+          </Toast>
+          <ToastViewport />
+        </ToastProvider>
+      </div>
+    )
+
+    const menu = await document.querySelector('[data-slot="dropdown-menu-content"]')
+    const dialogOverlay = document.querySelector('[data-slot="dialog-overlay"]')
+    const dialogContent = document.querySelector('[data-slot="dialog-content"]')
+    const selectContent = document.querySelector('[data-slot="select-content"]')
+    const toastViewport = document.querySelector('[data-slot="toast-viewport"]')
+    const toastRoot = document.querySelector('[data-slot="toast"]')
+
+    expect(menu).not.toBeNull()
+    expect(menu).not.toHaveClass('rf-merchant-portal')
+    expect(menu).toHaveClass('z-[var(--z-overlay)]')
+    expect(menu?.className).not.toMatch(/\banimate-(?:in|out)\b/)
+
+    expect(dialogOverlay).toHaveClass('z-[var(--z-overlay)]')
+    expect(dialogOverlay?.className).not.toMatch(/\banimate-(?:in|out)\b/)
+    expect(dialogContent).toHaveClass('z-[var(--z-overlay)]')
+    expect(dialogContent?.className).not.toMatch(/\banimate-(?:in|out)\b/)
+
+    expect(selectContent).toHaveClass('z-[var(--z-overlay)]')
+    expect(selectContent?.className).not.toMatch(/\banimate-(?:in|out)\b/)
+
+    expect(toastViewport).toHaveClass('z-[var(--z-toast)]')
+    expect(toastRoot?.className).not.toMatch(/\banimate-(?:in|out)\b/)
   })
 })

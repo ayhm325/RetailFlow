@@ -25,7 +25,7 @@ import {
 } from '../merchant-filters';
 import type { ActiveFilterChip } from '../shared/MerchantActiveFilterChips';
 
-export const ORDERS_PAGE_SIZE = 20;
+const ORDERS_PAGE_SIZE = 20;
 
 export function useMerchantOrdersData({
   slug,
@@ -137,7 +137,7 @@ export function useMerchantOrdersData({
     hasCustomSort;
 
   const queryKey = `${slug}:${page}:${appliedQuery}:${orderStatusFilter}:${fulfillmentStatusFilter}:${fulfillmentModeFilter}:${paymentStatusFilter}:${pendingDispositionFilter}:${fromDate}:${toDate}:${sortBy}:${sortDir}:${storeTimeZoneId}:${reloadTick}`;
-  const selectionScopeKey = `${slug}:${appliedQuery}:${orderStatusFilter}:${fulfillmentStatusFilter}:${fulfillmentModeFilter}:${paymentStatusFilter}:${pendingDispositionFilter}:${fromDate}:${toDate}:${sortBy}:${sortDir}`;
+  const selectionScopeKey = `${slug}:${page}:${appliedQuery}:${orderStatusFilter}:${fulfillmentStatusFilter}:${fulfillmentModeFilter}:${paymentStatusFilter}:${pendingDispositionFilter}:${fromDate}:${toDate}:${sortBy}:${sortDir}`;
   const loading = !dateRangeInvalid && settledKey !== queryKey;
   const activeLoadError = settledKey === queryKey ? loadError : null;
 

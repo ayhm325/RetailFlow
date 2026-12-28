@@ -110,7 +110,7 @@ export function MerchantOrderDetailDialog({
               <DialogTitle className="flex flex-wrap items-center gap-2">
                 <span>{isAr ? 'تفاصيل الطلب' : 'Order Details'}</span>
                 {detailsOrder && (
-                  <bdi dir="ltr" className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-sm text-primary">
+                  <bdi dir="ltr" className="rounded-md border border-border bg-background px-2 py-0.5 text-sm text-primary">
                     {detailsOrder.orderNumber}
                   </bdi>
                 )}
@@ -150,7 +150,7 @@ export function MerchantOrderDetailDialog({
                     ) : (
                       <>
                         {isAr ? 'العميل: ' : 'Customer: '}
-                        <bdi dir="ltr" className="font-mono">
+                        <bdi dir="ltr">
                           {detailsOrder.customerId.slice(0, 8)}…
                         </bdi>
                       </>
@@ -243,7 +243,7 @@ export function MerchantOrderDetailDialog({
                     linear={true}
                     disableStepIndicators={true}
                     showFooter={false}
-                    theme="dark"
+                    theme="light"
                     accentColor={MERCHANT_THEME_COLORS.primary}
                     frame={false}
                     radius={10}
@@ -358,7 +358,7 @@ export function MerchantOrderDetailDialog({
                       )}
                       <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
                         {item.sku && (
-                          <span className="font-mono">
+                          <span>
                             <bdi dir="ltr">{item.sku}</bdi>
                           </span>
                         )}
@@ -556,7 +556,7 @@ export function MerchantOrderDetailDialog({
                       </div>
                       <time
                         dateTime={entry.occurredAtUtc}
-                        className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums"
+                        className="shrink-0 text-[11px] text-muted-foreground tabular-nums"
                       >
                         {formatDateTime(new Date(entry.occurredAtUtc), locale, {
                           dateStyle: 'short',

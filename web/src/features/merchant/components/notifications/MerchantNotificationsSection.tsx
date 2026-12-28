@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Bell, CheckCheck, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
+import { useCallback, useEffect, useState, type ButtonHTMLAttributes } from 'react';
+import { Bell, CheckCheck, ChevronLeft, ChevronRight, Inbox, MailOpen } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   MerchantNotificationSeverity,
   type MerchantNotificationDto,
 } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
+import PillNav from '@/components/effects/PillNav';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,14 @@ import { MerchantKpiCard } from '../shared/MerchantKpiCard';
 import { MerchantPageHeader } from '../shared/MerchantPageHeader';
 
 type NotificationReadFilter = 'all' | 'unread' | 'read';
+
+function PillNavTabButton({
+  href: _href,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { href?: string }) {
+  void _href;
+  return <button type="button" {...props} />;
+}
 
 interface MerchantNotificationsSectionProps {
   slug: string;
@@ -131,38 +140,51 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
         }
         actions={
           <>
-            <div className="inline-flex rounded-[var(--radius-control)] border border-border bg-card p-0.5">
-              {(['all', 'unread', 'read'] as const).map(tab => (
-                <Button
-                  key={tab}
-                  type="button"
-                  size="sm"
-                  variant={filter === tab ? 'default' : 'ghost'}
-                  className="h-7 px-2.5 text-xs"
-                  onClick={() => {
-                    setFilter(tab);
-                    setPage(1);
-                  }}
-                >
-                  {tab === 'all'
-                    ? isAr
-                      ? 'الكل'
-                      : 'All'
-                    : tab === 'unread'
-                      ? isAr
-                        ? 'غير مقروء'
-                        : 'Unread'
-                      : isAr
-                        ? 'مقروء'
-                        : 'Read'}
-                </Button>
-              ))}
-            </div>
+            <PillNav
+              items={[
+                {
+                  label: isAr ? 'الكل' : 'All',
+                  href: '#all',
+                  icon: <Inbox className="size-3.5" aria-hidden="true" />,
+                },
+                {
+                  label: isAr ? 'غير مقروء' : 'Unread',
+                  href: '#unread',
+                  icon: <Bell className="size-3.5" aria-hidden="true" />,
+                },
+                {
+                  label: isAr ? 'مقروء' : 'Read',
+                  href: '#read',
+                  icon: <MailOpen className="size-3.5" aria-hidden="true" />,
+                },
+              ]}
+              activeHref={`#${filter}`}
+              linkComponent={PillNavTabButton}
+              onItemClick={item => {
+                const next = (item.href ?? '').replace('#', '') as NotificationReadFilter;
+                if (next === 'all' || next === 'unread' || next === 'read') {
+                  setFilter(next);
+                  setPage(1);
+                }
+              }}
+              theme="light"
+              size="sm"
+              surface="solid"
+              indicator="none"
+              highlightColor="var(--merchant-primary)"
+              highlightTextColor="var(--merchant-primary-foreground)"
+              barColor="var(--merchant-surface-secondary)"
+              textColor="var(--merchant-text-secondary)"
+              collapse="never"
+              intro={false}
+              ariaLabel={isAr ? 'تصفية الإشعارات' : 'Filter notifications'}
+            />
 
             <Button
               type="button"
               size="sm"
               variant="outline"
+              className="min-h-11 sm:min-h-[2.375rem]"
               disabled={markingAll || unreadCount === 0}
               onClick={() => void handleMarkAllRead()}
             >
@@ -231,17 +253,17 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
               return (
                 <li
                   key={item.id}
-                  className={`flex flex-col gap-2 rounded-[var(--radius-control)] border p-3 sm:flex-row sm:items-center sm:justify-between ${
+                  className={`flex flex-col gap-2.5 rounded-[var(--radius-control)] border p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${
                     item.isRead
-                      ? 'border-border bg-card/60'
-                      : 'border-primary/35 bg-primary/5'
+                      ? 'border-border bg-card'
+                      : 'border-[var(--merchant-primary)]/40 bg-[var(--merchant-primary-soft)]'
                   }`}
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {!item.isRead && (
                         <span
-                          className="size-2 shrink-0 rounded-full bg-primary"
+                          className="size-2 shrink-0 rounded-full bg-[var(--merchant-primary)]"
                           aria-label={isAr ? 'غير مقروء' : 'Unread'}
                         />
                       )}
@@ -250,8 +272,8 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
                         {severityLabel}
                       </Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground">{body}</p>
-                    <span className="block text-[11px] text-muted-foreground">
+                    <p className="text-xs text-[var(--merchant-text-secondary)]">{body}</p>
+                    <span className="block text-[11px] font-medium text-[var(--merchant-text-muted)] tabular-nums">
                       {formatRelativeNotificationTime(item.createdAtUtc, isAr)}
                     </span>
                   </div>
@@ -261,6 +283,7 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
                       type="button"
                       size="sm"
                       variant="outline"
+                      className="min-h-11 px-4 sm:min-h-8 sm:px-3"
                       onClick={() => void handleMarkAsRead(item)}
                     >
                       {isAr ? 'فتح' : 'Open'}
@@ -273,8 +296,8 @@ export function MerchantNotificationsSection({ slug, onNavigate }: MerchantNotif
         )}
 
         {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-            <span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-[var(--merchant-text-muted)]">
+            <span className="tabular-nums">
               {isAr
                 ? `صفحة ${page} من ${totalPages} (${totalCount})`
                 : `Page ${page} of ${totalPages} (${totalCount})`}

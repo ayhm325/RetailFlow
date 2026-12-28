@@ -58,7 +58,11 @@ export function MerchantBentoOperationsTile({
           {topAction
             ? topAction.oldestOrderNumber
               ? `${isAr ? 'الأقدم:' : 'Oldest:'} ${topAction.oldestOrderNumber}`
-              : topAction.reason
+              : topAction.reason?.startsWith('BelowOrEqualThreshold:')
+                ? (isAr
+                    ? `منتجات وصلت إلى حد المخزون المنخفض (≤ ${topAction.reason.split(':')[1] ?? ''})`
+                    : `Products at low stock threshold (≤ ${topAction.reason.split(':')[1] ?? ''})`)
+                : topAction.reason
             : isAr
               ? 'التجهيز والمخزون ضمن الحدود'
               : 'Fulfillment & stock on track'}
@@ -69,7 +73,7 @@ export function MerchantBentoOperationsTile({
         type="button"
         size="sm"
         variant="outline"
-        className="rf-bento-cta h-7 justify-between text-xs"
+        className="rf-bento-cta h-8 justify-center gap-1.5 text-xs"
         onClick={onHandle}
       >
         <span>{topAction ? (isAr ? 'معالجة الأولوية' : 'Handle Top Queue') : (isAr ? 'عرض الطلبات' : 'View Orders')}</span>
@@ -131,19 +135,28 @@ export function MerchantBentoInventoryTile({
         </Button>
       </div>
 
-      <div className="rf-bento-meter" aria-hidden="true">
+      <div
+        role="img"
+        aria-label={
+          isAr
+            ? `توزيع المخزون: ${formatNumber(available, locale)} متاح، ${formatNumber(reserved, locale)} محجوز من إجمالي ${formatNumber(total, locale)} وحدة`
+            : `Stock distribution: ${formatNumber(available, locale)} available, ${formatNumber(reserved, locale)} reserved out of ${formatNumber(total, locale)} units`
+        }
+        className="rf-bento-meter"
+      >
         <span className="rf-bento-meter__seg" data-tone="warning" style={{ width: `${reservedPct}%` }} />
         <span className="rf-bento-meter__seg" data-tone="primary" style={{ width: `${availablePct}%` }} />
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      {/* Cohesive grouped 3-metric stock strip (zero nested miniature cards) */}
+      <div className="grid grid-cols-3 divide-x divide-[var(--merchant-card-soft-border)] overflow-hidden rounded-xl border border-[var(--merchant-card-soft-border)] bg-white/75 rtl:divide-x-reverse">
         {stats.map(stat => (
-          <div key={stat.key} className="rf-bento-stat" data-tone={stat.tone}>
+          <div key={stat.key} className="px-3 py-2.5 text-start" data-tone={stat.tone}>
             <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className="rf-bento-stat__dot" aria-hidden="true" />
               {stat.label}
             </span>
-            <span className="rf-bento-stat__value mt-0.5 block text-base font-bold tabular-nums">
+            <span className="mt-0.5 block text-[15px] font-bold text-foreground tabular-nums">
               {formatNumber(stat.value, locale)}
             </span>
           </div>
@@ -153,11 +166,11 @@ export function MerchantBentoInventoryTile({
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <button type="button" onClick={onOpenOutOfStock} className="rf-bento-chip" data-tone="danger">
           <span>{isAr ? 'نافد:' : 'Out of Stock:'}</span>
-          <span className="font-mono font-bold">{formatNumber(outOfStock, locale)}</span>
+          <span className="font-bold">{formatNumber(outOfStock, locale)}</span>
         </button>
         <button type="button" onClick={onOpenLowStock} className="rf-bento-chip" data-tone="warning">
           <span>{isAr ? 'منخفض:' : 'Low Stock:'}</span>
-          <span className="font-mono font-bold">{formatNumber(lowStock, locale)}</span>
+          <span className="font-bold">{formatNumber(lowStock, locale)}</span>
         </button>
       </div>
     </div>

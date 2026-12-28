@@ -1635,3 +1635,40 @@ body:has(.rf-app-shell--nexacore) {
     padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* NexaCore Header RTL/LTR Direction Parity: follow <html dir="..."> dynamically */
+[dir="rtl"] .rf-store-header--nexacore :is(
+  .rf-store-header__utility > div,
+  .rf-nexa-utility-links,
+  .rf-nexa-utility-meta,
+  .rf-store-header__main > div,
+  .rf-store-header__brand,
+  .rf-store-search-wrap,
+  .rf-store-search,
+  .rf-store-header__actions,
+  .rf-store-header__nav-wrap > .rf-nexa-nav
+) {
+  direction: rtl;
+}
+
+[dir="ltr"] .rf-store-header--nexacore :is(
+  .rf-store-header__utility > div,
+  .rf-nexa-utility-links,
+  .rf-nexa-utility-meta,
+  .rf-store-header__main > div,
+  .rf-store-header__brand,
+  .rf-store-search-wrap,
+  .rf-store-search,
+  .rf-store-header__actions,
+  .rf-store-header__nav-wrap > .rf-nexa-nav
+) {
+  direction: ltr;
+}
+
+[dir="rtl"] .rf-store-header--nexacore .rf-store-search {
+  padding: .18rem .9rem .18rem .2rem;
+}
+
+[dir="ltr"] .rf-store-header--nexacore .rf-store-search {
+  padding: .18rem .2rem .18rem .9rem;
+}

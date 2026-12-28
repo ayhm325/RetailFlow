@@ -16,10 +16,21 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { isAbortError, toApiError } from '../merchant-labels';
+import { useCompactViewport } from '../use-compact-viewport';
 import { MerchantAnimatedCounter } from '../shared/MerchantAnimatedCounter';
+import { MerchantDataTable } from '../shared/MerchantDataTable';
 import { MerchantEmptyState } from '../shared/MerchantEmptyState';
 import { MerchantPageHeader } from '../shared/MerchantPageHeader';
 import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
@@ -30,6 +41,7 @@ interface MerchantStockCountsSectionProps {
 
 export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionProps) {
   const { isAr, locale } = useAppPreferences();
+  const isCompactViewport = useCompactViewport();
   const [sessions, setSessions] = useState<StockCountSessionDto[]>([]);
   const [activeSession, setActiveSession] = useState<StockCountSessionDto | null>(null);
   const [countInputs, setCountInputs] = useState<Record<string, string>>({});
@@ -469,7 +481,7 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                     linear={true}
                     disableStepIndicators={true}
                     showFooter={false}
-                    theme="dark"
+                    theme="light"
                     accentColor={MERCHANT_THEME_COLORS.primary}
                     frame={false}
                     radius={10}
@@ -495,153 +507,304 @@ export function MerchantStockCountsSection({ slug }: MerchantStockCountsSectionP
                   </div>
                 </div>
               )}
-              {activeSession?.lines.map(line => {
-                const baseline = line.observedOnHand ?? line.snapshotOnHand;
-                const parsedVal = Number(countInputs[line.id] ?? baseline);
-                const previewVariance = Number.isFinite(parsedVal) ? parsedVal - baseline : 0;
-                return (
-                  <div key={line.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 py-2">
-                    <div className="min-w-[200px] flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
-                        <span>{line.productName}</span>
-                        {line.hasActiveLease && (
-                          <Badge variant="outline" className="gap-1 border-[var(--merchant-warning)] text-[var(--merchant-warning)]">
-                            <Lock className="size-3" aria-hidden="true" />
-                            <span>{isAr ? 'مقفل للعد' : 'Locked'}</span>
-                          </Badge>
-                        )}
-                        {line.lineStatus === StockCountLineStatus.Rejected && (
-                          <Badge variant="destructive">{isAr ? 'مرفوض' : 'Rejected'}</Badge>
-                        )}
-                      </div>
-                      <div className="text-muted-foreground tabular-nums">
-                        {line.sku && (
-                          <>
-                            <bdi dir="ltr" className="font-mono">{line.sku}</bdi>
-                            {' · '}
-                          </>
-                        )}
-                        {isAr
-                          ? `الأساس: ${formatNumber(baseline, locale)} (محجوز: ${formatNumber(line.observedReserved ?? line.snapshotReserved, locale)})`
-                          : `Baseline: ${formatNumber(baseline, locale)} (Reserved: ${formatNumber(line.observedReserved ?? line.snapshotReserved, locale)})`}
-                        {line.varianceAtCount !== null && (
-                          <> · {isAr ? `الفرق: ${formatNumber(line.varianceAtCount, locale)}` : `Variance: ${formatNumber(line.varianceAtCount, locale)}`}</>
-                        )}
-                      </div>
-                      {(line.leaseExpiresAtUtc ||
-                        line.countObservedAtUtc ||
-                        line.liveOnHandAtReconciliation !== null ||
-                        line.appliedAdjustmentDelta !== null) && (
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
-                          {line.leaseExpiresAtUtc && line.hasActiveLease && (
-                            <span className="tabular-nums text-[var(--merchant-warning)]">
-                              {isAr ? 'ينتهي القفل:' : 'Lock expires:'}{' '}
-                              {formatDateTime(new Date(line.leaseExpiresAtUtc), locale)}
-                            </span>
-                          )}
-                          {line.countObservedAtUtc && (
-                            <span className="tabular-nums">
-                              {isAr ? 'وقت الرصد:' : 'Observed:'}{' '}
-                              {formatDateTime(new Date(line.countObservedAtUtc), locale)}
-                            </span>
-                          )}
-                          {line.liveOnHandAtReconciliation !== null && (
-                            <span className="tabular-nums">
-                              {isAr ? 'الفعلي وقت التسوية:' : 'Live at reconcile:'}{' '}
-                              {formatNumber(line.liveOnHandAtReconciliation, locale)}
-                            </span>
-                          )}
-                          {line.appliedAdjustmentDelta !== null && (
-                            <span className="tabular-nums">
-                              {isAr ? 'صافي التعديل المطبّق:' : 'Applied delta:'}{' '}
-                              <bdi dir="ltr" className="font-mono">
-                                {line.appliedAdjustmentDelta > 0 ? `+${line.appliedAdjustmentDelta}` : line.appliedAdjustmentDelta}
-                              </bdi>
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {isTerminal || line.lineStatus === StockCountLineStatus.ApprovedApplied ? (
-                      <Badge variant="outline" className="tabular-nums">
-                        {isAr ? `الفعلي: ${line.countedOnHand ?? '-'}` : `Counted: ${line.countedOnHand ?? '-'}`}
-                      </Badge>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {!line.hasActiveLease && (
-                          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleBeginLine(line)}>
-                            <Lock className="size-3" aria-hidden="true" />
-                            <span>{isAr ? 'بدء العد' : 'Begin Count'}</span>
-                          </Button>
-                        )}
-                        {line.hasActiveLease && (
-                          <>
-                            <Input
-                              type="number"
-                              min={0}
-                              aria-label={line.productName}
-                              className="h-8 w-20 text-xs"
-                              value={countInputs[line.id] ?? String(baseline)}
-                              onChange={e => setCountInputs(prev => ({ ...prev, [line.id]: e.target.value }))}
-                            />
-                            {previewVariance !== 0 && (
-                              <select
-                                aria-label={isAr ? 'سبب الفارق' : 'Variance reason'}
-                                value={reasonInputs[line.id] ?? VarianceReasonCode.None}
-                                onChange={e =>
-                                  setReasonInputs(prev => ({
-                                    ...prev,
-                                    [line.id]: Number(e.target.value) as VarianceReasonCode,
-                                  }))
-                                }
-                                className="h-8 rounded-[var(--radius-control)] border border-input bg-card px-2 text-xs"
-                              >
-                                <option value={VarianceReasonCode.None}>{isAr ? 'اختر السبب' : 'Reason...'}</option>
-                                <option value={VarianceReasonCode.Miscount}>{isAr ? 'خطأ عد سابق' : 'Miscount'}</option>
-                                <option value={VarianceReasonCode.Damaged}>{isAr ? 'تلف' : 'Damaged'}</option>
-                                <option value={VarianceReasonCode.Shrinkage}>{isAr ? 'عجز/فقدان' : 'Shrinkage'}</option>
-                                <option value={VarianceReasonCode.ReceivingCorrection}>{isAr ? 'تصحيح استلام' : 'Receiving Correction'}</option>
-                                <option value={VarianceReasonCode.Other}>{isAr ? 'أخرى' : 'Other'}</option>
-                              </select>
-                            )}
-                            <Button type="button" size="sm" variant="default" disabled={busy} onClick={() => void handleSubmitSingleLine(line)}>
-                              {isAr ? 'حفظ العد' : 'Save Count'}
-                            </Button>
-                            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleRenewLine(line.id)}>
-                              {isAr ? 'تمديد' : 'Renew'}
-                            </Button>
-                            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleCancelLineLock(line.id)}>
-                              <Unlock className="size-3" aria-hidden="true" />
-                            </Button>
-                          </>
-                        )}
-                        {!line.hasActiveLease && activeSession.status === StockCountStatus.PendingReview && line.lineStatus === StockCountLineStatus.Counted && (
-                          <>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={rejectLines[line.id] ? 'destructive' : 'outline'}
-                              onClick={() => setRejectLines(prev => ({ ...prev, [line.id]: !prev[line.id] }))}
+                  <MerchantDataTable
+                    isCompactViewport={isCompactViewport}
+                    desktopTable={
+                      <Table className="text-xs">
+                        <TableCaption className="sr-only">
+                          {isAr ? 'بنود جلسة جرد المخزون' : 'Stock count session lines'}
+                        </TableCaption>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>{isAr ? 'الصنف / SKU' : 'Item / SKU'}</TableHead>
+                            <TableHead className="text-end">{isAr ? 'الأساس' : 'Baseline'}</TableHead>
+                            <TableHead className="text-end">{isAr ? 'الفارق' : 'Variance'}</TableHead>
+                            <TableHead className="text-end">{isAr ? 'الإجراء / العد الفعلي' : 'Action / Count'}</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {activeSession?.lines.map(line => {
+                            const baseline = line.observedOnHand ?? line.snapshotOnHand;
+                            const parsedVal = Number(countInputs[line.id] ?? baseline);
+                            const previewVariance = Number.isFinite(parsedVal) ? parsedVal - baseline : 0;
+                            const displayVariance = line.varianceAtCount ?? (line.hasActiveLease ? previewVariance : null);
+                            return (
+                              <TableRow key={line.id}>
+                                <TableCell className="align-top">
+                                  <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                                    <span>{line.productName}</span>
+                                    {line.hasActiveLease && (
+                                      <Badge variant="outline" className="gap-1 border-[var(--merchant-warning)] text-[var(--merchant-warning)]">
+                                        <Lock className="size-3" aria-hidden="true" />
+                                        <span>{isAr ? 'مقفل للعد' : 'Locked'}</span>
+                                      </Badge>
+                                    )}
+                                    {line.lineStatus === StockCountLineStatus.Rejected && (
+                                      <Badge variant="destructive">{isAr ? 'مرفوض' : 'Rejected'}</Badge>
+                                    )}
+                                  </div>
+                                  {line.sku && (
+                                    <div className="mt-0.5 text-[11px] text-[var(--merchant-text-muted)]">
+                                      <bdi dir="ltr">{line.sku}</bdi>
+                                    </div>
+                                  )}
+                                  {line.leaseExpiresAtUtc && line.hasActiveLease && (
+                                    <div className="mt-0.5 text-[11px] text-[var(--merchant-warning)] tabular-nums">
+                                      {isAr ? 'ينتهي القفل:' : 'Lock expires:'}{' '}
+                                      {formatDateTime(new Date(line.leaseExpiresAtUtc), locale)}
+                                    </div>
+                                  )}
+                                  {line.countObservedAtUtc && (
+                                    <div className="mt-0.5 text-[11px] text-[var(--merchant-text-muted)] tabular-nums">
+                                      {isAr ? 'وقت الرصد:' : 'Observed:'}{' '}
+                                      {formatDateTime(new Date(line.countObservedAtUtc), locale)}
+                                    </div>
+                                  )}
+                                  {line.appliedAdjustmentDelta !== null && (
+                                    <div className="mt-0.5 text-[11px] text-[var(--merchant-text-muted)] tabular-nums">
+                                      {isAr ? 'صافي التعديل المطبّق:' : 'Applied delta:'}{' '}
+                                      <bdi
+                                        dir="ltr"
+                                        className={`font-semibold ${
+                                          line.appliedAdjustmentDelta > 0
+                                            ? 'text-[var(--merchant-success)]'
+                                            : line.appliedAdjustmentDelta < 0
+                                              ? 'text-[var(--merchant-danger)]'
+                                              : 'text-foreground'
+                                        }`}
+                                      >
+                                        {line.appliedAdjustmentDelta > 0 ? `+${line.appliedAdjustmentDelta}` : line.appliedAdjustmentDelta}
+                                      </bdi>
+                                    </div>
+                                  )}
+                                </TableCell>
+                                <TableCell className="whitespace-nowrap text-end align-top tabular-nums">
+                                  <div className="font-semibold">{formatNumber(baseline, locale)}</div>
+                                  <div className="text-[11px] text-[var(--merchant-text-muted)]">
+                                    {isAr
+                                      ? `محجوز: ${formatNumber(line.observedReserved ?? line.snapshotReserved, locale)}`
+                                      : `Res: ${formatNumber(line.observedReserved ?? line.snapshotReserved, locale)}`}
+                                  </div>
+                                </TableCell>
+                                <TableCell className="whitespace-nowrap text-end align-top font-semibold tabular-nums">
+                                  {displayVariance === null ? (
+                                    <span className="text-[var(--merchant-text-muted)]">—</span>
+                                  ) : (
+                                    <bdi
+                                      dir="ltr"
+                                      className={
+                                        displayVariance > 0
+                                          ? 'text-[var(--merchant-success)]'
+                                          : displayVariance < 0
+                                            ? 'text-[var(--merchant-danger)]'
+                                            : 'text-[var(--merchant-text-muted)]'
+                                      }
+                                    >
+                                      {displayVariance > 0 ? `+${formatNumber(displayVariance, locale)}` : formatNumber(displayVariance, locale)}
+                                    </bdi>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-end align-top">
+                                  {isTerminal || line.lineStatus === StockCountLineStatus.ApprovedApplied ? (
+                                    <Badge variant="outline" className="tabular-nums">
+                                      {isAr ? `الفعلي: ${line.countedOnHand ?? '-'}` : `Counted: ${line.countedOnHand ?? '-'}`}
+                                    </Badge>
+                                  ) : (
+                                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                      {!line.hasActiveLease && (
+                                        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void handleBeginLine(line)}>
+                                          <Lock className="size-3" aria-hidden="true" />
+                                          <span>{isAr ? 'بدء العد' : 'Begin Count'}</span>
+                                        </Button>
+                                      )}
+                                      {line.hasActiveLease && (
+                                        <>
+                                          <Input
+                                            type="number"
+                                            min={0}
+                                            aria-label={line.productName}
+                                            className="h-8 w-20 text-xs tabular-nums"
+                                            value={countInputs[line.id] ?? String(baseline)}
+                                            onChange={e => setCountInputs(prev => ({ ...prev, [line.id]: e.target.value }))}
+                                          />
+                                          {previewVariance !== 0 && (
+                                            <select
+                                              aria-label={isAr ? 'سبب الفارق' : 'Variance reason'}
+                                              value={reasonInputs[line.id] ?? VarianceReasonCode.None}
+                                              onChange={e =>
+                                                setReasonInputs(prev => ({
+                                                  ...prev,
+                                                  [line.id]: Number(e.target.value) as VarianceReasonCode,
+                                                }))
+                                              }
+                                              className="h-8 rounded-[var(--radius-control)] border border-input bg-card px-2 text-xs"
+                                            >
+                                              <option value={VarianceReasonCode.None}>{isAr ? 'اختر السبب' : 'Reason...'}</option>
+                                              <option value={VarianceReasonCode.Miscount}>{isAr ? 'خطأ عد سابق' : 'Miscount'}</option>
+                                              <option value={VarianceReasonCode.Damaged}>{isAr ? 'تلف' : 'Damaged'}</option>
+                                              <option value={VarianceReasonCode.Shrinkage}>{isAr ? 'عجز/فقدان' : 'Shrinkage'}</option>
+                                              <option value={VarianceReasonCode.ReceivingCorrection}>{isAr ? 'تصحيح استلام' : 'Receiving Correction'}</option>
+                                              <option value={VarianceReasonCode.Other}>{isAr ? 'أخرى' : 'Other'}</option>
+                                            </select>
+                                          )}
+                                          <Button type="button" size="sm" variant="default" disabled={busy} onClick={() => void handleSubmitSingleLine(line)}>
+                                            {isAr ? 'حفظ العد' : 'Save Count'}
+                                          </Button>
+                                          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void handleRenewLine(line.id)}>
+                                            {isAr ? 'تمديد' : 'Renew'}
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            aria-label={isAr ? `تحرير قفل ${line.productName}` : `Release lock for ${line.productName}`}
+                                            disabled={busy}
+                                            onClick={() => void handleCancelLineLock(line.id)}
+                                          >
+                                            <Unlock className="size-3" aria-hidden="true" />
+                                          </Button>
+                                        </>
+                                      )}
+                                      {!line.hasActiveLease && activeSession.status === StockCountStatus.PendingReview && line.lineStatus === StockCountLineStatus.Counted && (
+                                        <>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={rejectLines[line.id] ? 'destructive' : 'outline'}
+                                            onClick={() => setRejectLines(prev => ({ ...prev, [line.id]: !prev[line.id] }))}
+                                          >
+                                            {rejectLines[line.id] ? (isAr ? 'مرفوض' : 'Rejected') : (isAr ? 'رفض البند' : 'Reject')}
+                                          </Button>
+                                          {rejectLines[line.id] && (
+                                            <Input
+                                              type="text"
+                                              aria-label={isAr ? `سبب رفض ${line.productName}` : `Rejection reason for ${line.productName}`}
+                                              placeholder={isAr ? 'سبب الرفض...' : 'Rejection reason...'}
+                                              className="h-8 w-36 text-xs"
+                                              value={noteInputs[line.id] ?? ''}
+                                              onChange={e => setNoteInputs(prev => ({ ...prev, [line.id]: e.target.value }))}
+                                            />
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    }
+                    mobileCards={
+                      <div className="space-y-2.5">
+                        {activeSession?.lines.map(line => {
+                          const baseline = line.observedOnHand ?? line.snapshotOnHand;
+                          const parsedVal = Number(countInputs[line.id] ?? baseline);
+                          const previewVariance = Number.isFinite(parsedVal) ? parsedVal - baseline : 0;
+                          return (
+                            <div
+                              key={line.id}
+                              className="space-y-2.5 rounded-[var(--radius-control)] border border-border bg-[var(--merchant-card-default)] p-3.5"
                             >
-                              {rejectLines[line.id] ? (isAr ? 'مرفوض' : 'Rejected') : (isAr ? 'رفض البند' : 'Reject')}
-                            </Button>
-                            {rejectLines[line.id] && (
-                              <Input
-                                type="text"
-                                placeholder={isAr ? 'سبب الرفض...' : 'Rejection reason...'}
-                                className="h-8 w-36 text-xs"
-                                value={noteInputs[line.id] ?? ''}
-                                onChange={e => setNoteInputs(prev => ({ ...prev, [line.id]: e.target.value }))}
-                              />
-                            )}
-                          </>
-                        )}
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="font-medium text-foreground">{line.productName}</div>
+                                  <div className="text-[11px] text-[var(--merchant-text-muted)] tabular-nums">
+                                    {line.sku ? <><bdi dir="ltr">{line.sku}</bdi>{' · '}</> : null}
+                                    {isAr ? `الأساس: ${formatNumber(baseline, locale)}` : `Baseline: ${formatNumber(baseline, locale)}`}
+                                    {line.varianceAtCount !== null && (
+                                      <>
+                                        {' · '}
+                                        <bdi
+                                          dir="ltr"
+                                          className={`font-semibold ${
+                                            line.varianceAtCount > 0
+                                              ? 'text-[var(--merchant-success)]'
+                                              : line.varianceAtCount < 0
+                                                ? 'text-[var(--merchant-danger)]'
+                                                : ''
+                                          }`}
+                                        >
+                                          {line.varianceAtCount > 0 ? `+${line.varianceAtCount}` : line.varianceAtCount}
+                                        </bdi>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                                {line.hasActiveLease && (
+                                  <Badge variant="outline" className="shrink-0 gap-1 border-[var(--merchant-warning)] text-[var(--merchant-warning)]">
+                                    <Lock className="size-3" aria-hidden="true" />
+                                    <span>{isAr ? 'مقفل' : 'Locked'}</span>
+                                  </Badge>
+                                )}
+                              </div>
+                              {isTerminal || line.lineStatus === StockCountLineStatus.ApprovedApplied ? (
+                                <Badge variant="outline" className="tabular-nums">
+                                  {isAr ? `الفعلي: ${line.countedOnHand ?? '-'}` : `Counted: ${line.countedOnHand ?? '-'}`}
+                                </Badge>
+                              ) : (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {!line.hasActiveLease && (
+                                    <Button type="button" size="sm" variant="outline" className="min-h-11 flex-1" disabled={busy} onClick={() => void handleBeginLine(line)}>
+                                      <Lock className="size-3.5" aria-hidden="true" />
+                                      <span>{isAr ? 'بدء العد' : 'Begin Count'}</span>
+                                    </Button>
+                                  )}
+                                  {line.hasActiveLease && (
+                                    <>
+                                      <Input
+                                        type="number"
+                                        min={0}
+                                        aria-label={line.productName}
+                                        className="h-11 w-24 text-sm tabular-nums"
+                                        value={countInputs[line.id] ?? String(baseline)}
+                                        onChange={e => setCountInputs(prev => ({ ...prev, [line.id]: e.target.value }))}
+                                      />
+                                      {previewVariance !== 0 && (
+                                        <select
+                                          aria-label={isAr ? 'سبب الفارق' : 'Variance reason'}
+                                          value={reasonInputs[line.id] ?? VarianceReasonCode.None}
+                                          onChange={e =>
+                                            setReasonInputs(prev => ({
+                                              ...prev,
+                                              [line.id]: Number(e.target.value) as VarianceReasonCode,
+                                            }))
+                                          }
+                                          className="h-11 flex-1 rounded-[var(--radius-control)] border border-input bg-card px-2.5 text-sm"
+                                        >
+                                          <option value={VarianceReasonCode.None}>{isAr ? 'اختر السبب' : 'Reason...'}</option>
+                                          <option value={VarianceReasonCode.Miscount}>{isAr ? 'خطأ عد سابق' : 'Miscount'}</option>
+                                          <option value={VarianceReasonCode.Damaged}>{isAr ? 'تلف' : 'Damaged'}</option>
+                                          <option value={VarianceReasonCode.Shrinkage}>{isAr ? 'عجز/فقدان' : 'Shrinkage'}</option>
+                                          <option value={VarianceReasonCode.ReceivingCorrection}>{isAr ? 'تصحيح استلام' : 'Receiving Correction'}</option>
+                                          <option value={VarianceReasonCode.Other}>{isAr ? 'أخرى' : 'Other'}</option>
+                                        </select>
+                                      )}
+                                      <Button type="button" size="sm" className="min-h-11 flex-1" disabled={busy} onClick={() => void handleSubmitSingleLine(line)}>
+                                        {isAr ? 'حفظ العد' : 'Save Count'}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="min-h-11 min-w-11"
+                                        aria-label={isAr ? `تحرير قفل ${line.productName}` : `Release lock for ${line.productName}`}
+                                        disabled={busy}
+                                        onClick={() => void handleCancelLineLock(line.id)}
+                                      >
+                                        <Unlock className="size-4" aria-hidden="true" />
+                                      </Button>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+                    }
+                  />
             </CardContent>
           </Card>
         </div>

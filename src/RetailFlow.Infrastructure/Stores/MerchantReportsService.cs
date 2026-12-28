@@ -103,7 +103,8 @@ public sealed class MerchantReportsService : IMerchantReportsService
             .Select(kv => new DailySalesPointDto(
                 kv.Key.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 kv.Value.Sales,
-                kv.Value.Orders))
+                kv.Value.Orders,
+                kv.Value.Units))
             .ToList();
 
         // Category breakdown via server-side SQL GroupBy

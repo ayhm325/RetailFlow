@@ -27,7 +27,7 @@ export function MerchantSettingsSection({
   const s = useMerchantSettingsData({ slug, store, isAr, onRefreshStore });
 
   return (
-    <section className="space-y-6" aria-label={isAr ? 'إعدادات المتجر والتجهيز' : 'Store Setup & Settings'}>
+    <section className="mx-auto max-w-6xl space-y-6" aria-label={isAr ? 'إعدادات المتجر والتجهيز' : 'Store Setup & Settings'}>
       <MerchantPageHeader
         eyebrow={isAr ? 'إدارة المتجر' : 'Store Management'}
         title={isAr ? 'إعدادات المتجر والتجهيز' : 'Store Setup & Settings'}
@@ -36,11 +36,7 @@ export function MerchantSettingsSection({
             ? 'أكمل الهوية التجارية والعناوين وخيارات التوصيل والاستلام.'
             : 'Configure brand identity, store addresses, and delivery/pickup availability.'
         }
-        leading={
-          <span className="inline-flex size-9 items-center justify-center rounded-[var(--radius-control)] border border-border bg-card text-primary shadow-xs">
-            <Settings className="size-4" aria-hidden="true" />
-          </span>
-        }
+        leading={<Settings className="size-5" aria-hidden="true" />}
         actions={
           <Button size="sm" variant="outline" onClick={s.reloadSettings} disabled={s.loading}>
             <RefreshCw className="size-3.5" aria-hidden="true" />
@@ -96,22 +92,7 @@ export function MerchantSettingsSection({
       )}
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <MerchantSettingsChecklist
-          slug={slug}
-          isAr={isAr}
-          locale={locale}
-          storeName={s.name}
-          publicAddress={s.publicAddress}
-          isDeliveryOn={s.isDeliveryOn}
-          isPickupOn={s.isPickupOn}
-          enabledZonesCount={s.enabledZonesCount}
-          publishedCount={s.publishedCount}
-          currencyCode={s.serverSettings?.currencyCode ?? store?.currencyCode}
-          timeZoneId={s.serverSettings?.timeZoneId}
-          onNavigate={onNavigate}
-        />
-
-        <div className="min-w-0 space-y-6 lg:order-1">
+        <div className="min-w-0 space-y-6">
           <MerchantSettingsForms
             isAr={isAr}
             isOnlineOnly={s.isOnlineOnly}
@@ -164,6 +145,21 @@ export function MerchantSettingsSection({
             onSaveInventoryPolicy={s.handleSaveInventoryPolicy}
           />
         </div>
+
+        <MerchantSettingsChecklist
+          slug={slug}
+          isAr={isAr}
+          locale={locale}
+          storeName={s.name}
+          publicAddress={s.publicAddress}
+          isDeliveryOn={s.isDeliveryOn}
+          isPickupOn={s.isPickupOn}
+          enabledZonesCount={s.enabledZonesCount}
+          publishedCount={s.publishedCount}
+          currencyCode={s.serverSettings?.currencyCode ?? store?.currencyCode}
+          timeZoneId={s.serverSettings?.timeZoneId}
+          onNavigate={onNavigate}
+        />
       </div>
     </section>
   );

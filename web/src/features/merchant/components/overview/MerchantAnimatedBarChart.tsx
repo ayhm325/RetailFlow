@@ -1,7 +1,24 @@
-import { useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { useId, useMemo } from 'react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import type { DailySalesPointDto } from '@/api/contracts';
-import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
+import { formatMoneyAmount, formatNumber } from '@/lib/format';
+import {
+  MerchantChartTooltip,
+  RETAILFLOW_CHART_COLORS,
+  computeSeriesAverage,
+  createCompactNumberFormatter,
+  formatChartDateLabel,
+  usePrefersReducedMotion,
+} from '../shared/charts';
 import type { SalesChartMetric } from './MerchantSalesAreaChart';
 
 export interface MerchantAnimatedBarChartProps {
@@ -14,7 +31,19 @@ export interface MerchantAnimatedBarChartProps {
   chartInterval?: string;
 }
 
-/** Columns with direct value labels and previous-period ghost bars; no axes or gridlines. */
+interface ChartDatum {
+  date: string;
+  label: string;
+  fullDate: string;
+  value: number;
+  prevValue: number | null;
+}
+
+/**
+ * Tremor-inspired responsive Recharts AreaChart for Merchant sales & orders trends.
+ * Warm Editorial palette, zero chart junk, horizontal-only dashed grid, average
+ * reference line, compact Y-axis ticks, and RTL-safe custom tooltip.
+ */
 export function MerchantAnimatedBarChart({
   data,
   previousData,
@@ -24,258 +53,278 @@ export function MerchantAnimatedBarChart({
   metric,
   chartInterval = 'daily',
 }: MerchantAnimatedBarChartProps) {
-  const prefersReduced = useReducedMotion();
-  const [selection, setSelection] = useState<{ key: string; idx: number | null }>({ key: '', idx: null });
-  const dataKey = `${data.length}:${data[0]?.date ?? ''}:${data[data.length - 1]?.date ?? ''}:${metric}`;
-  const selectedIdx = selection.key === dataKey ? selection.idx : null;
-  const setSelectedIdx = (idx: number) => setSelection({ key: dataKey, idx });
+  const gradientId = useId();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const compact = useMemo(() => createCompactNumberFormatter(locale), [locale]);
 
-  const points = useMemo(() => {
+  const chartData: ChartDatum[] = useMemo(() => {
     return data
       .map((pt, idx) => {
-        const val = Math.max(0, metric === 'orders' ? pt.ordersCount : pt.salesAmount);
-        const prevRaw = previousData?.[idx] ?? null;
-        const prevVal = prevRaw
-          ? Math.max(0, metric === 'orders' ? prevRaw.ordersCount : prevRaw.salesAmount)
+        const prevPt = previousData?.[idx];
+        const value = metric === 'orders' ? pt.ordersCount : pt.salesAmount;
+        const prevValue = prevPt
+          ? metric === 'orders'
+            ? prevPt.ordersCount
+            : prevPt.salesAmount
           : null;
-        return { raw: pt, value: val, prevRaw, prevValue: prevVal };
+        return {
+          date: pt.date,
+          label: formatChartDateLabel(pt.date, locale, chartInterval, false),
+          fullDate: formatChartDateLabel(pt.date, locale, chartInterval, true),
+          value,
+          prevValue,
+        };
       })
-      .reverse();
-  }, [data, previousData, metric]);
-
-  const hasPrevious = points.some(p => p.prevValue !== null);
-  const maxVal = useMemo(
-    () => Math.max(1, ...points.map(p => Math.max(p.value, p.prevValue ?? 0))),
-    [points]
-  );
+      .filter(item => Number.isFinite(item.value));
+  }, [data, previousData, metric, chartInterval, locale]);
 
   const peakPoint = useMemo(() => {
-    if (points.length === 0) return null;
-    return points.reduce((best, cur) => (cur.value > best.value ? cur : best), points[0]);
-  }, [points]);
+    if (chartData.length === 0) return null;
+    return chartData.reduce((best, cur) => (cur.value > best.value ? cur : best), chartData[0]);
+  }, [chartData]);
 
-  const activeIdx =
-    selectedIdx !== null && selectedIdx < points.length
-      ? selectedIdx
-      : 0;
-  const activePoint = points[activeIdx] ?? null;
-
-  const numberLocale = locale.includes('-u-') ? locale : `${locale}-u-nu-latn`;
-  const compact = useMemo(
-    () => new Intl.NumberFormat(numberLocale, { notation: 'compact', maximumFractionDigits: 1 }),
-    [numberLocale]
+  const totalValue = useMemo(
+    () => chartData.reduce((sum, pt) => sum + pt.value, 0),
+    [chartData]
   );
 
-  const toDate = (isoDate: string) => {
-    const d = new Date(`${isoDate}T00:00:00Z`);
-    return Number.isNaN(d.getTime()) ? null : d;
-  };
+  const avgValue = useMemo(
+    () => computeSeriesAverage(chartData.map(pt => pt.value)),
+    [chartData]
+  );
 
-  const formatBucketDate = (isoDate: string) => {
-    if (!isoDate) return '';
-    const d = toDate(isoDate);
-    if (!d) return isoDate;
-    if (chartInterval === 'monthly') {
-      return formatDateTime(d, locale, { year: 'numeric', month: 'short', timeZone: 'UTC' });
-    }
-    return formatDateTime(d, locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  };
-
-  const formatTick = (isoDate: string) => {
-    const d = toDate(isoDate);
-    if (!d) return { top: isoDate, bottom: '' };
-    if (chartInterval === 'monthly') {
-      return {
-        top: formatDateTime(d, locale, { month: 'short', timeZone: 'UTC' }),
-        bottom: formatDateTime(d, locale, { year: '2-digit', timeZone: 'UTC' }),
-      };
-    }
-    if (chartInterval === 'weekly') {
-      return {
-        top: formatDateTime(d, locale, { day: 'numeric', timeZone: 'UTC' }),
-        bottom: formatDateTime(d, locale, { month: 'short', timeZone: 'UTC' }),
-      };
-    }
-    return {
-      top: formatDateTime(d, locale, { weekday: 'short', timeZone: 'UTC' }),
-      bottom: formatDateTime(d, locale, { day: 'numeric', timeZone: 'UTC' }),
-    };
-  };
+  const hasPrevious = chartData.some(pt => pt.prevValue !== null);
+  const strokeColor =
+    metric === 'orders' ? RETAILFLOW_CHART_COLORS.info : RETAILFLOW_CHART_COLORS.warm;
 
   const formatVal = (val: number) =>
     metric === 'orders'
       ? `${formatNumber(val, locale)} ${isAr ? 'طلب' : 'orders'}`
       : `${formatMoneyAmount(val, locale, currencyCode)} ${currencyCode}`;
 
-  if (points.length === 0) {
+  if (chartData.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center rounded-xl border border-border/80 bg-[var(--merchant-background)]/60 p-4 text-xs text-muted-foreground">
+      <div className="flex h-[240px] items-center justify-center rounded-xl border border-border bg-[var(--merchant-surface-secondary)] p-4 text-xs text-muted-foreground">
         {isAr ? 'لا توجد نقاط زمنية في هذه الفترة' : 'No time-series points in this range'}
       </div>
     );
   }
 
-  const dense = points.length > 14;
-  const tickStep = dense ? Math.ceil(points.length / 7) : 1;
-  const showAllValues = points.length <= 10;
-
   return (
-    <div className="rf-colchart flex h-full min-w-0 flex-col gap-3 rounded-xl p-4">
-      {/* Live readout + comparison + peak */}
+    <div
+      role="img"
+      aria-label={
+        metric === 'orders'
+          ? isAr ? 'مخطط مساحي للطلبات المؤكدة' : 'Confirmed orders area chart'
+          : isAr ? 'مخطط مساحي لمبيعات المنتجات المؤكدة' : 'Confirmed product sales area chart'
+      }
+      className="flex h-full min-w-0 flex-col gap-3"
+    >
+      {/* Header readout: Period Total + Average & Peak Badges */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <motion.span
-            key={`${activeIdx}-${activePoint?.value ?? 0}`}
-            initial={prefersReduced ? false : { opacity: 0.4, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-            className="text-xl font-bold tracking-tight text-foreground tabular-nums"
-          >
-            <bdi dir="ltr">{activePoint ? formatVal(activePoint.value) : '—'}</bdi>
-          </motion.span>
-          {activePoint && (
-            <span className="rounded-full border border-[var(--merchant-primary)]/35 bg-[var(--merchant-primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--merchant-primary-hover)]">
-              {formatBucketDate(activePoint.raw.date)}
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <span className="text-xl font-bold tracking-tight text-foreground tabular-nums">
+            <bdi dir="ltr">{formatVal(totalValue)}</bdi>
+          </span>
+          <span className="rounded-full border border-[var(--merchant-success-border)] bg-[var(--merchant-success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--merchant-success)]">
+            {isAr ? 'إجمالي الفترة' : 'Period total'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {avgValue !== null && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-[var(--merchant-surface-secondary)] px-2.5 py-0.5 text-[11px] text-muted-foreground">
+              <span
+                className="h-0.5 w-2.5 border-t border-dashed border-[var(--merchant-text-muted)]"
+                aria-hidden="true"
+              />
+              <span>{isAr ? 'المتوسط:' : 'Avg:'}</span>
+              <bdi dir="ltr" className="font-semibold text-foreground tabular-nums">
+                {compact.format(avgValue)}
+              </bdi>
             </span>
           )}
-          {activePoint && activePoint.prevValue !== null && (
-            <span className="text-[11px] text-[var(--merchant-text-muted)] tabular-nums">
-              {isAr ? 'السابق:' : 'Prev:'}{' '}
-              <bdi dir="ltr" className="font-medium text-[var(--merchant-text-secondary)]">
-                {formatVal(activePoint.prevValue)}
+          {peakPoint && peakPoint.value > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-[var(--merchant-surface-secondary)] px-2.5 py-0.5 text-[11px] text-muted-foreground">
+              <span
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: strokeColor }}
+                aria-hidden="true"
+              />
+              <span>{isAr ? `الذروة (${peakPoint.label}):` : `Peak (${peakPoint.label}):`}</span>
+              <bdi dir="ltr" className="font-semibold text-foreground tabular-nums">
+                {formatVal(peakPoint.value)}
               </bdi>
             </span>
           )}
         </div>
-
-        {peakPoint && peakPoint.value > 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-[var(--merchant-surface)] px-2.5 py-0.5 text-[11px] text-[var(--merchant-text-secondary)]">
-            <span className="size-1.5 rounded-full bg-[var(--merchant-accent-gold)]" aria-hidden="true" />
-            <span>{isAr ? 'الذروة:' : 'Peak:'}</span>
-            <bdi dir="ltr" className="font-semibold text-foreground tabular-nums">
-              {formatVal(peakPoint.value)}
-            </bdi>
-          </span>
-        )}
       </div>
 
-      {/* Columns */}
-      <div
-        role="listbox"
-        aria-label={
-          metric === 'orders'
-            ? (isAr ? 'مخطط أعمدة الطلبات اليومية' : 'Daily orders column chart')
-            : (isAr ? 'مخطط أعمدة المبيعات اليومية' : 'Daily sales column chart')
-        }
-        className={`rf-colchart__plot flex min-h-[170px] w-full min-w-0 flex-1 items-stretch overflow-x-auto ${
-          dense ? 'gap-1' : 'gap-2 sm:gap-3'
-        }`}
-      >
-        {points.map((pt, idx) => {
-          const pct = pt.value > 0 ? Math.max(6, (pt.value / maxVal) * 100) : 0;
-          const prevPct =
-            pt.prevValue !== null && pt.prevValue > 0 ? Math.max(4, (pt.prevValue / maxVal) * 100) : 0;
-          const isActive = idx === activeIdx;
-          const isPeak = peakPoint === pt && pt.value > 0;
-          const showValue = pt.value > 0 && (showAllValues || isActive || isPeak);
-          const showTick = idx % tickStep === 0 || idx === points.length - 1;
-          const tick = formatTick(pt.raw.date);
-          const formattedDate = formatBucketDate(pt.raw.date);
-          const formattedVal = formatVal(pt.value);
-          const compactVal = showValue ? compact.format(pt.value) : '';
-          const tickLabel = showTick ? `${tick.top} ${tick.bottom}` : '';
-          const datePart = tickLabel
-            ? tickLabel === formattedDate
-              ? tickLabel
-              : `${tickLabel} (${formattedDate})`
-            : formattedDate;
-          const valSuffix =
-            compactVal && !formattedVal.includes(compactVal)
-              ? `${formattedVal} ${compactVal}`
-              : formattedVal;
-          const labelText = `${datePart}: ${valSuffix}`;
-
-          return (
-            <button
-              key={pt.raw.date || idx}
-              type="button"
-              role="option"
-              aria-selected={isActive}
-              aria-label={labelText}
-              title={labelText}
-              onMouseEnter={() => setSelectedIdx(idx)}
-              onFocus={() => setSelectedIdx(idx)}
-              onClick={() => setSelectedIdx(idx)}
-              data-active={isActive ? '' : undefined}
-              className={`rf-colchart__col group flex h-full flex-1 flex-col items-center gap-1.5 ${
-                dense ? 'min-w-[24px]' : 'min-w-[30px]'
-              }`}
-            >
-              <span className="relative w-full flex-1">
-                {/* Previous-period ghost */}
-                {prevPct > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="rf-colchart__ghost absolute inset-x-[8%] bottom-0"
-                    style={{ height: `${prevPct}%` }}
+      {/* Responsive Recharts AreaChart — Tremor-style clean editorial */}
+      <div className="h-[240px] w-full min-w-0" dir="ltr">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 2 }}>
+            <defs>
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={strokeColor} stopOpacity={0.26} />
+                <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid
+              stroke={RETAILFLOW_CHART_COLORS.grid}
+              strokeOpacity={0.35}
+              strokeDasharray="3 3"
+              vertical={false}
+            />
+            <XAxis
+              dataKey="label"
+              stroke={RETAILFLOW_CHART_COLORS.textMuted}
+              fontSize={11}
+              tickLine={false}
+              axisLine={false}
+              interval="preserveStartEnd"
+              minTickGap={28}
+              tickMargin={8}
+            />
+            <YAxis
+              stroke={RETAILFLOW_CHART_COLORS.textMuted}
+              fontSize={11}
+              width={56}
+              tickMargin={8}
+              tickLine={false}
+              axisLine={false}
+              tickFormatter={v => compact.format(Number(v))}
+            />
+            {avgValue !== null && (
+              <ReferenceLine
+                y={avgValue}
+                stroke={RETAILFLOW_CHART_COLORS.compare}
+                strokeDasharray="4 4"
+                strokeOpacity={0.7}
+              />
+            )}
+            <Tooltip
+              allowEscapeViewBox={{ x: false, y: false }}
+              cursor={{
+                stroke: strokeColor,
+                strokeWidth: 1,
+                strokeDasharray: '4 4',
+                strokeOpacity: 0.7,
+              }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.length) return null;
+                const datum = payload[0]?.payload as ChartDatum | undefined;
+                if (!datum) return null;
+                const entries = [
+                  {
+                    key: 'current',
+                    label: isAr ? 'الفترة الحالية' : 'Current',
+                    value: datum.value,
+                    formattedValue: formatVal(datum.value),
+                    color: strokeColor,
+                  },
+                  ...(datum.prevValue !== null
+                    ? [
+                        {
+                          key: 'previous',
+                          label: isAr ? 'الفترة السابقة' : 'Previous',
+                          value: datum.prevValue,
+                          formattedValue: formatVal(datum.prevValue),
+                          color: RETAILFLOW_CHART_COLORS.compare,
+                          dashed: true,
+                        },
+                      ]
+                    : []),
+                ];
+                return (
+                  <MerchantChartTooltip
+                    title={datum.fullDate}
+                    entries={entries}
+                    isAr={isAr}
+                    locale={locale}
+                    delta={
+                      datum.prevValue !== null
+                        ? { current: datum.value, previous: datum.prevValue }
+                        : undefined
+                    }
                   />
-                )}
+                );
+              }}
+            />
+            {hasPrevious && (
+              <Area
+                type="monotone"
+                dataKey="prevValue"
+                stroke={RETAILFLOW_CHART_COLORS.compare}
+                strokeWidth={1.5}
+                strokeDasharray="4 4"
+                fill="none"
+                dot={false}
+                activeDot={{
+                  r: 3.5,
+                  fill: RETAILFLOW_CHART_COLORS.compare,
+                  stroke: RETAILFLOW_CHART_COLORS.surface,
+                  strokeWidth: 2,
+                }}
+                isAnimationActive={false}
+              />
+            )}
+            <Area
+              type="monotone"
+              dataKey="value"
+              stroke={strokeColor}
+              strokeWidth={2}
+              fill={`url(#${gradientId})`}
+              dot={false}
+              activeDot={{
+                r: 4.5,
+                fill: strokeColor,
+                stroke: RETAILFLOW_CHART_COLORS.surface,
+                strokeWidth: 2,
+              }}
+              isAnimationActive={!prefersReducedMotion}
+              animationDuration={450}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
 
-                {/* Current value bar */}
-                {pt.value > 0 ? (
-                  <motion.span
-                    aria-hidden="true"
-                    initial={prefersReduced ? false : { height: '0%' }}
-                    animate={{ height: `${pct}%` }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 200,
-                      damping: 22,
-                      delay: prefersReduced ? 0 : Math.min(idx * 0.03, 0.4),
-                    }}
-                    className={`rf-colchart__bar absolute bottom-0 ${dense ? 'inset-x-0' : 'inset-x-[18%]'}`}
-                    data-peak={isPeak ? '' : undefined}
-                  />
-                ) : (
-                  <span aria-hidden="true" className="rf-colchart__empty absolute bottom-0 start-1/2 -translate-x-1/2 rtl:translate-x-1/2" />
-                )}
-
-                {/* Direct value label */}
-                {showValue && (
-                  <span
-                    aria-hidden="true"
-                    className="rf-colchart__value absolute inset-x-0 text-center"
-                    style={{ bottom: `calc(${pct}% + 6px)` }}
-                  >
-                    <bdi dir="ltr">{compact.format(pt.value)}</bdi>
-                  </span>
-                )}
-              </span>{' '}
-
+      {/* Compact legend with explicit unit */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px] text-[var(--merchant-text-muted)]">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="size-2 rounded-full"
+              style={{ backgroundColor: strokeColor }}
+              aria-hidden="true"
+            />
+            <span>{isAr ? 'الفترة الحالية' : 'Current period'}</span>
+          </span>
+          {hasPrevious && (
+            <span className="inline-flex items-center gap-1.5">
               <span
+                className="h-0.5 w-3 border-t border-dashed border-[var(--merchant-chart-compare)]"
                 aria-hidden="true"
-                className={`rf-colchart__tick flex h-7 flex-col items-center leading-tight ${showTick ? '' : 'invisible'}`}
-              >
-                <span className="text-[10px]">{tick.top}</span>{' '}
-                <span className="text-[11px] font-semibold">{tick.bottom}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {hasPrevious && (
-        <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--merchant-text-muted)]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="rf-colchart__swatch" data-kind="current" aria-hidden="true" />
-            {isAr ? 'الفترة الحالية' : 'Current period'}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="rf-colchart__swatch" data-kind="previous" aria-hidden="true" />
-            {isAr ? 'الفترة السابقة' : 'Previous period'}
-          </span>
+              />
+              <span>{isAr ? 'الفترة السابقة' : 'Previous period'}</span>
+            </span>
+          )}
+          {avgValue !== null && (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-0.5 w-3 border-t border-dashed border-[var(--merchant-text-muted)]/70"
+                aria-hidden="true"
+              />
+              <span>{isAr ? 'المتوسط' : 'Average'}</span>
+            </span>
+          )}
         </div>
-      )}
+        <span className="font-medium tabular-nums">
+          {metric === 'orders'
+            ? (isAr ? 'الوحدة: عدد الطلبات' : 'Unit: orders')
+            : (isAr ? `الوحدة: ${currencyCode}` : `Unit: ${currencyCode}`)}
+        </span>
+      </div>
     </div>
   );
 }

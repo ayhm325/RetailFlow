@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -38,7 +39,7 @@ public sealed class CrossTenantSlidingRenewalHttpTests : IClassFixture<CatalogSq
     [Fact]
     public async Task StoreACookie_SentToStoreBAfterHalfIdleLifetime_DoesNotRenewOrCrashAndPreservesSession()
     {
-        var t0 = new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero);
+        var t0 = DateTimeOffset.UtcNow;
         var timeProvider = new MutableTimeProvider(t0);
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var storeA = Store.Create(Guid.NewGuid(), "Renewal Store A", $"ren-a-{suffix}", StoreType.OnlineOnly, StoreStatus.Active, t0);
@@ -171,6 +172,9 @@ public sealed class CrossTenantSlidingRenewalHttpTests : IClassFixture<CatalogSq
                 {
                     services.RemoveAll<TimeProvider>();
                     services.AddSingleton<TimeProvider>(timeProvider);
+                    services.PostConfigure<CookieAuthenticationOptions>(
+                        IdentityConstants.ApplicationScheme,
+                        options => options.TimeProvider = timeProvider);
                     services.RemoveAll<ICompromisedPasswordChecker>();
                     services.AddSingleton<ICompromisedPasswordChecker, DeterministicCompromisedPasswordChecker>();
                 });

@@ -20,12 +20,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { useCompactViewport } from '@/lib/use-compact-viewport';
+import { TableScrollContainer } from '@/components/shared/TableScrollContainer';
 
 const AUDIT_ACTIONS = [
   'StoreCreated',
@@ -64,6 +67,7 @@ export function PlatformAdminAuditLogCard({
   refreshKey = 0,
   defaultStoreId,
 }: PlatformAdminAuditLogCardProps) {
+  const isCompactViewport = useCompactViewport();
   const [data, setData] = useState<PagedPlatformAuditLogsDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -391,8 +395,12 @@ export function PlatformAdminAuditLogCard({
           </div>
         ) : (
           <>
-            <div className="hidden overflow-x-auto md:block">
+            {!isCompactViewport ? (
+            <TableScrollContainer>
               <Table>
+                <TableCaption className="sr-only">
+                  {isAr ? 'سجل تدقيق المنصة' : 'Platform audit log'}
+                </TableCaption>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{isAr ? 'الوقت' : 'Timestamp'}</TableHead>
@@ -474,9 +482,9 @@ export function PlatformAdminAuditLogCard({
                   ))}
                 </TableBody>
               </Table>
-            </div>
-
-            <div className="flex flex-col gap-2.5 md:hidden">
+            </TableScrollContainer>
+            ) : (
+            <div className="flex flex-col gap-2.5">
               {data.items.map(entry => (
                 <div
                   key={entry.id}
@@ -537,6 +545,7 @@ export function PlatformAdminAuditLogCard({
                 </div>
               ))}
             </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
               <span className="tabular-nums">

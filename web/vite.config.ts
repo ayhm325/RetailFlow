@@ -96,8 +96,13 @@ export default defineConfig(({ command, isPreview }) => ({
     strictPort: true,
 
     // Local HTTPS is a development-server concern, not a build/test dependency.
+    // Only an explicit RETAILFLOW_VITE_DEV_HTTPS=false (e.g. isolated CI DEV harness)
+    // bypasses the machine-specific local development certificate.
     https:
-      command === "serve" && !isPreview && process.env.VITEST !== "true"
+      command === "serve" &&
+      !isPreview &&
+      process.env.VITEST !== "true" &&
+      process.env.RETAILFLOW_VITE_DEV_HTTPS !== "false"
         ? getLocalHttpsOptions()
         : undefined,
 

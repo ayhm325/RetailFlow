@@ -28,10 +28,13 @@ import { isAbortError, toApiError } from './merchant-labels';
 import { SectionErrorState } from './MerchantFeedbackBanners';
 import { MerchantOrderDetailDialog } from './orders/MerchantOrderDetailDialog';
 import { MerchantActiveFilterChips, type ActiveFilterChip } from './shared/MerchantActiveFilterChips';
+import { MerchantDataTable } from './shared/MerchantDataTable';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
+import { MerchantFilterToolbar } from './shared/MerchantFilterToolbar';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
 import { MerchantPagination } from './shared/MerchantPagination';
 import { MerchantStatusBadge } from './shared/MerchantStatusBadge';
+import { MobileFilterSheet } from './shared/MobileFilterSheet';
 import { useCompactViewport } from './use-compact-viewport';
 
 const CUSTOMERS_PAGE_SIZE = 20;
@@ -54,6 +57,31 @@ export function MerchantCustomersSection({
   const [appliedQuery, setAppliedQuery] = useState('');
   const [hasOrdersFilter, setHasOrdersFilter] = useState<'all' | 'true' | 'false'>('all');
   const [isActiveFilter, setIsActiveFilter] = useState<'all' | 'true' | 'false'>('all');
+  const appliedMobileKey = `${slug}|${hasOrdersFilter}|${isActiveFilter}`;
+  const [mobileSheetState, setMobileSheetState] = useState<{ open: boolean; slug: string }>({
+    open: false,
+    slug,
+  });
+  const [mobileDraftState, setMobileDraftState] = useState<{
+    baseKey: string;
+    values: { hasOrders: 'all' | 'true' | 'false'; isActive: 'all' | 'true' | 'false' };
+  } | null>(null);
+  const mobileSheetOpen = mobileSheetState.open && mobileSheetState.slug === slug;
+  const currentMobileValues = { hasOrders: hasOrdersFilter, isActive: isActiveFilter };
+  const mobileDraft =
+    mobileDraftState && mobileDraftState.baseKey === appliedMobileKey
+      ? mobileDraftState.values
+      : currentMobileValues;
+
+  const handleMobileSheetOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      setMobileDraftState({ baseKey: appliedMobileKey, values: currentMobileValues });
+      setMobileSheetState({ open: true, slug });
+      return;
+    }
+    setMobileDraftState(null);
+    setMobileSheetState({ open: false, slug });
+  };
   const [reloadTick, setReloadTick] = useState(0);
   const [settledKey, setSettledKey] = useState('');
   const [loadError, setLoadError] = useState<ApiError | null>(null);
@@ -257,13 +285,13 @@ export function MerchantCustomersSection({
                     </div>
                     <div>
                       <div className="text-muted-foreground">{isAr ? 'البريد الإلكتروني' : 'Email'}</div>
-                      <div className="mt-0.5 font-mono text-foreground" dir="ltr">
+                      <div className="mt-0.5 text-foreground" dir="ltr">
                         {profile.email ?? '—'}
                       </div>
                     </div>
                     <div>
                       <div className="text-muted-foreground">{isAr ? 'رقم الهاتف' : 'Phone'}</div>
-                      <div className="mt-0.5 font-mono text-foreground" dir="ltr">
+                      <div className="mt-0.5 text-foreground" dir="ltr">
                         {profile.phoneNumber ?? '—'}
                       </div>
                     </div>
@@ -369,7 +397,7 @@ export function MerchantCustomersSection({
                           <TableBody>
                             {profileOrders.items.map(order => (
                               <TableRow key={order.id}>
-                                <TableCell className="font-mono text-xs font-semibold">
+                                <TableCell className="text-xs font-semibold">
                                   <bdi dir="ltr">{order.orderNumber}</bdi>
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
@@ -468,80 +496,170 @@ export function MerchantCustomersSection({
 
       <Card>
         <CardContent className="flex flex-col gap-4 pt-6">
-          <div className="flex flex-wrap items-center gap-2.5 px-4 sm:px-6">
-            <form
-              onSubmit={e => {
-                e.preventDefault();
-                setPage(1);
-                setAppliedQuery(searchInput);
-              }}
-              className="relative min-w-[200px] flex-1"
-            >
-              <Search
-                className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                data-slot="input"
-                value={searchInput}
-                onChange={e => setSearchInput(e.target.value)}
-                placeholder={
-                  isAr
-                    ? 'بحث بالاسم أو البريد أو رقم الهاتف...'
-                    : 'Search by name, email, or phone...'
-                }
-                aria-label={isAr ? 'بحث في العملاء' : 'Search customers'}
-                className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
-              />
-            </form>
+          <div className="px-4 sm:px-6">
+            <MerchantFilterToolbar
+              activeFilterCount={[hasOrdersFilter !== 'all', isActiveFilter !== 'all'].filter(Boolean).length}
+              filterLabel={isAr ? 'الفلاتر' : 'Filter Customers'}
+              onOpenMobileFilters={() => handleMobileSheetOpenChange(true)}
+              search={
+                <form
+                  onSubmit={e => {
+                    e.preventDefault();
+                    setPage(1);
+                    setAppliedQuery(searchInput);
+                  }}
+                  className="relative min-w-0 flex-1"
+                >
+                  <Search
+                    className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    data-slot="input"
+                    value={searchInput}
+                    onChange={e => setSearchInput(e.target.value)}
+                    placeholder={
+                      isAr
+                        ? 'بحث بالاسم أو البريد أو رقم الهاتف...'
+                        : 'Search by name, email, or phone...'
+                    }
+                    aria-label={isAr ? 'بحث في العملاء' : 'Search customers'}
+                    className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground md:h-9"
+                  />
+                </form>
+              }
+              desktopFilters={
+                <>
+                  <select
+                    aria-label={isAr ? 'تصفية حسب وجود طلبات' : 'Filter by order activity'}
+                    value={hasOrdersFilter}
+                    onChange={e => {
+                      setHasOrdersFilter(e.target.value as 'all' | 'true' | 'false');
+                      setPage(1);
+                    }}
+                    className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+                  >
+                    <option value="all">{isAr ? 'كل العملاء' : 'All Customers'}</option>
+                    <option value="true">{isAr ? 'لديهم طلبات' : 'With Orders'}</option>
+                    <option value="false">{isAr ? 'بدون طلبات' : 'No Orders Yet'}</option>
+                  </select>
 
-            <select
-              aria-label={isAr ? 'تصفية حسب وجود طلبات' : 'Filter by order activity'}
-              value={hasOrdersFilter}
-              onChange={e => {
-                setHasOrdersFilter(e.target.value as 'all' | 'true' | 'false');
-                setPage(1);
-              }}
-              className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
-            >
-              <option value="all">{isAr ? 'كل العملاء' : 'All Customers'}</option>
-              <option value="true">{isAr ? 'لديهم طلبات' : 'With Orders'}</option>
-              <option value="false">{isAr ? 'بدون طلبات' : 'No Orders Yet'}</option>
-            </select>
+                  <select
+                    aria-label={isAr ? 'تصفية حسب حالة الحساب' : 'Filter by account status'}
+                    value={isActiveFilter}
+                    onChange={e => {
+                      setIsActiveFilter(e.target.value as 'all' | 'true' | 'false');
+                      setPage(1);
+                    }}
+                    className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
+                  >
+                    <option value="all">{isAr ? 'كل الحالات' : 'All Statuses'}</option>
+                    <option value="true">{isAr ? 'نشط' : 'Active'}</option>
+                    <option value="false">{isAr ? 'معطل' : 'Inactive'}</option>
+                  </select>
 
-            <select
-              aria-label={isAr ? 'تصفية حسب حالة الحساب' : 'Filter by account status'}
-              value={isActiveFilter}
-              onChange={e => {
-                setIsActiveFilter(e.target.value as 'all' | 'true' | 'false');
-                setPage(1);
-              }}
-              className="h-9 rounded-[var(--radius-control)] border border-input px-2.5 text-xs"
-            >
-              <option value="all">{isAr ? 'كل الحالات' : 'All Statuses'}</option>
-              <option value="true">{isAr ? 'نشط' : 'Active'}</option>
-              <option value="false">{isAr ? 'معطل' : 'Inactive'}</option>
-            </select>
-
-            {hasActiveFilters && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setSearchInput('');
-                  setAppliedQuery('');
-                  setHasOrdersFilter('all');
-                  setIsActiveFilter('all');
-                  setPage(1);
-                }}
-              >
-                <X className="size-3.5" aria-hidden="true" />
-                <span>{isAr ? 'مسح' : 'Clear'}</span>
-              </Button>
-            )}
+                  {hasActiveFilters && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setSearchInput('');
+                        setAppliedQuery('');
+                        setHasOrdersFilter('all');
+                        setIsActiveFilter('all');
+                        setPage(1);
+                      }}
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                      <span>{isAr ? 'مسح' : 'Clear'}</span>
+                    </Button>
+                  )}
+                </>
+              }
+            />
           </div>
+
+          <MobileFilterSheet
+            open={mobileSheetOpen}
+            onOpenChange={handleMobileSheetOpenChange}
+            title={isAr ? 'تصفية العملاء' : 'Filter Customers'}
+            description={isAr ? 'اختر نشاط الطلبات وحالة الحساب.' : 'Filter customers by order activity and account status.'}
+            applyLabel={isAr ? 'تطبيق' : 'Apply'}
+            resetLabel={isAr ? 'إعادة ضبط' : 'Reset'}
+            closeOnReset={false}
+            onReset={() =>
+              setMobileDraftState({
+                baseKey: appliedMobileKey,
+                values: { hasOrders: 'all', isActive: 'all' },
+              })
+            }
+            onApply={() => {
+              const snapshot = mobileDraft;
+              setMobileDraftState(null);
+              if (
+                snapshot.hasOrders !== hasOrdersFilter ||
+                snapshot.isActive !== isActiveFilter
+              ) {
+                setHasOrdersFilter(snapshot.hasOrders);
+                setIsActiveFilter(snapshot.isActive);
+                setPage(1);
+              }
+            }}
+          >
+            <div className="space-y-3">
+              <select
+                aria-label={isAr ? 'وجود طلبات (موبايل)' : 'Order activity (mobile)'}
+                value={mobileDraft.hasOrders}
+                onChange={e =>
+                  setMobileDraftState(prev => {
+                    const base =
+                      prev && prev.baseKey === appliedMobileKey
+                        ? prev.values
+                        : currentMobileValues;
+                    return {
+                      baseKey: appliedMobileKey,
+                      values: {
+                        ...base,
+                        hasOrders: e.target.value as 'all' | 'true' | 'false',
+                      },
+                    };
+                  })
+                }
+                className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background px-3 text-xs"
+              >
+                <option value="all">{isAr ? 'كل العملاء' : 'All Customers'}</option>
+                <option value="true">{isAr ? 'لديهم طلبات' : 'With Orders'}</option>
+                <option value="false">{isAr ? 'بدون طلبات' : 'No Orders Yet'}</option>
+              </select>
+
+              <select
+                aria-label={isAr ? 'حالة الحساب (موبايل)' : 'Account status (mobile)'}
+                value={mobileDraft.isActive}
+                onChange={e =>
+                  setMobileDraftState(prev => {
+                    const base =
+                      prev && prev.baseKey === appliedMobileKey
+                        ? prev.values
+                        : currentMobileValues;
+                    return {
+                      baseKey: appliedMobileKey,
+                      values: {
+                        ...base,
+                        isActive: e.target.value as 'all' | 'true' | 'false',
+                      },
+                    };
+                  })
+                }
+                className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background px-3 text-xs"
+              >
+                <option value="all">{isAr ? 'كل الحالات' : 'All Statuses'}</option>
+                <option value="true">{isAr ? 'نشط' : 'Active'}</option>
+                <option value="false">{isAr ? 'معطل' : 'Inactive'}</option>
+              </select>
+            </div>
+          </MobileFilterSheet>
 
           <MerchantActiveFilterChips
             className="px-4 sm:px-6"
@@ -661,9 +779,11 @@ export function MerchantCustomersSection({
             <>
               {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
 
-              {!isCompactViewport ? (
-                <div className="overflow-x-auto px-4 sm:px-6">
-                  <Table>
+              <MerchantDataTable
+                isCompactViewport={isCompactViewport}
+                desktopTable={
+                  <div className="px-4 sm:px-6">
+                    <Table>
                     <TableCaption className="sr-only">
                       {isAr ? 'قائمة العملاء المسجلين' : 'Registered customers directory'}
                     </TableCaption>
@@ -685,11 +805,11 @@ export function MerchantCustomersSection({
                             {cust.displayName}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">
-                            <div dir="ltr" className="font-mono">
+                            <div dir="ltr">
                               {cust.email ?? '—'}
                             </div>
                             {cust.phoneNumber && (
-                              <div dir="ltr" className="font-mono">
+                              <div dir="ltr">
                                 {cust.phoneNumber}
                               </div>
                             )}
@@ -728,18 +848,19 @@ export function MerchantCustomersSection({
                       ))}
                     </TableBody>
                   </Table>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3 px-4">
-                  {customersPage.items.map(cust => (
-                    <div
-                      key={cust.id}
-                      className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-border bg-well/40 p-4 text-xs"
-                    >
+                  </div>
+                }
+                mobileCards={
+                  <div className="flex flex-col gap-2.5 px-4">
+                    {customersPage.items.map(cust => (
+                      <div
+                        key={cust.id}
+                        className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-border bg-[var(--merchant-card-default)] p-3.5 text-xs"
+                      >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="font-semibold text-foreground">{cust.displayName}</div>
-                          <div dir="ltr" className="font-mono text-muted-foreground">
+                          <div dir="ltr" className="text-muted-foreground">
                             {cust.email ?? '—'}
                           </div>
                         </div>
@@ -760,6 +881,7 @@ export function MerchantCustomersSection({
                         <Button
                           size="sm"
                           variant="outline"
+                          className="min-h-11 sm:min-h-8"
                           onClick={() => {
                             setProfileOrdersPage(1);
                             setSelectedCustomerId(cust.id);
@@ -771,8 +893,9 @@ export function MerchantCustomersSection({
                       </div>
                     </div>
                   ))}
-                </div>
-              )}
+                  </div>
+                }
+              />
 
               <div className="px-4 sm:px-6">
                 <MerchantPagination

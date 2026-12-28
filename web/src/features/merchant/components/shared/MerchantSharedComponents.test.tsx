@@ -293,11 +293,15 @@ describe('WP-MER-03-02 Shared Merchant Components', () => {
       );
 
       expect(screen.getByRole('region', { name: 'Active filters' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Remove filter Status: Pending' }));
+      const removeBtn = screen.getByRole('button', { name: 'Remove filter Status: Pending' });
+      expect(removeBtn).toHaveClass('size-6');
+      fireEvent.click(removeBtn);
       expect(removeStatus).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent('Removed filter Status: Pending');
 
       fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
       expect(clearAll).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent('All filters cleared');
     });
 
     it('renders pagination controls with boundary disabled states', () => {

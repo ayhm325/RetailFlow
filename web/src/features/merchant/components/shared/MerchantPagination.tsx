@@ -9,6 +9,8 @@ export interface MerchantPaginationProps {
   totalCount?: number;
   loading?: boolean;
   onPageChange: (nextPage: number) => void;
+  /** Breakpoint above which compact 44px pagination buttons relax to desktop sizing. */
+  compactBreakpoint?: 'md' | 'lg';
   className?: string;
 }
 
@@ -21,9 +23,14 @@ export function MerchantPagination({
   totalCount,
   loading = false,
   onPageChange,
+  compactBreakpoint = 'md',
   className = '',
 }: MerchantPaginationProps) {
   const { isAr, locale } = useAppPreferences();
+  const buttonSizeClass =
+    compactBreakpoint === 'lg'
+      ? 'min-h-11 min-w-11 lg:min-h-9 lg:min-w-0'
+      : 'min-h-11 min-w-11 md:min-h-9 md:min-w-0';
 
   if (totalPages <= 1 && (totalCount === undefined || totalCount === 0)) {
     return null;
@@ -46,7 +53,7 @@ export function MerchantPagination({
             : `Page ${formatNumber(page, locale)} of ${formatNumber(safeTotalPages, locale)}`}
         </span>
         {typeof totalCount === 'number' && (
-          <span className="text-muted-foreground/80">
+          <span>
             •{' '}
             {isAr
               ? `إجمالي السجلات: ${formatNumber(totalCount, locale)}`
@@ -63,6 +70,7 @@ export function MerchantPagination({
             variant="outline"
             disabled={!canPrev}
             onClick={() => onPageChange(page - 1)}
+            className={buttonSizeClass}
           >
             <ChevronLeft className="size-3.5 rtl:rotate-180" aria-hidden="true" />
             <span>{isAr ? 'السابق' : 'Previous'}</span>
@@ -73,6 +81,7 @@ export function MerchantPagination({
             variant="outline"
             disabled={!canNext}
             onClick={() => onPageChange(page + 1)}
+            className={buttonSizeClass}
           >
             <span>{isAr ? 'التالي' : 'Next'}</span>
             <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />

@@ -21,7 +21,7 @@ import {
 import { isAbortError, toApiError } from '../components/merchant-labels';
 import type { ActiveFilterChip } from '../components/shared/MerchantActiveFilterChips';
 
-export const MOVEMENTS_PAGE_SIZE = 20;
+const MOVEMENTS_PAGE_SIZE = 20;
 
 export function getOperationPresentation(
   operationType: InventoryAdjustmentOperationType,

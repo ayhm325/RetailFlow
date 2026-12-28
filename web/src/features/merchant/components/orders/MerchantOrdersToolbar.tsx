@@ -1,5 +1,5 @@
-import type { ButtonHTMLAttributes } from 'react';
-import { Search, X } from 'lucide-react';
+import { useState, type ButtonHTMLAttributes } from 'react';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 import PillNav from '@/components/effects/PillNav';
 import type { ApiError } from '@/api/client';
 import {
@@ -18,7 +18,8 @@ import {
   MerchantActiveFilterChips,
   type ActiveFilterChip,
 } from '../shared/MerchantActiveFilterChips';
-import { MERCHANT_THEME_COLORS } from '../shared/merchant-theme-colors';
+import { MerchantFilterToolbar } from '../shared/MerchantFilterToolbar';
+import { MobileFilterSheet } from '../shared/MobileFilterSheet';
 import { MerchantSavedOrderViewsBar } from './MerchantSavedOrderViewsBar';
 
 function PillNavOrderButton({
@@ -69,6 +70,64 @@ export function MerchantOrdersToolbar({
     sortBy,
     sortDir,
   } = filterState;
+
+  const secondaryFilterCount = [
+    orderStatusFilter !== 'all',
+    fulfillmentStatusFilter !== 'all',
+    fulfillmentModeFilter !== 'all',
+    paymentStatusFilter !== 'all',
+    pendingDispositionFilter !== 'all',
+  ].filter(Boolean).length;
+
+  const appliedMobileKey = `${slug}|${fromDate}|${toDate}|${orderStatusFilter}|${fulfillmentStatusFilter}|${paymentStatusFilter}`;
+  const [filtersOpen, setFiltersOpen] = useState(secondaryFilterCount > 0);
+  const [mobileSheetState, setMobileSheetState] = useState<{
+    open: boolean;
+    slug: string;
+  }>({ open: false, slug });
+  const [mobileDraftState, setMobileDraftState] = useState<{
+    baseKey: string;
+    values: {
+      fromDate: string;
+      toDate: string;
+      orderStatus: string;
+      fulfillmentStatus: string;
+      paymentStatus: string;
+    };
+  } | null>(null);
+  const showAdvancedFilters = filtersOpen || secondaryFilterCount > 0;
+  const mobileSheetOpen = mobileSheetState.open && mobileSheetState.slug === slug;
+  const currentMobileValues = {
+    fromDate,
+    toDate,
+    orderStatus: orderStatusFilter,
+    fulfillmentStatus: fulfillmentStatusFilter,
+    paymentStatus: paymentStatusFilter,
+  };
+  const mobileDraft =
+    mobileDraftState && mobileDraftState.baseKey === appliedMobileKey
+      ? mobileDraftState.values
+      : currentMobileValues;
+
+  const updateMobileDraft = (
+    updater: (prev: typeof currentMobileValues) => typeof currentMobileValues
+  ) => {
+    setMobileDraftState(prev => {
+      const base =
+        prev && prev.baseKey === appliedMobileKey ? prev.values : currentMobileValues;
+      return { baseKey: appliedMobileKey, values: updater(base) };
+    });
+  };
+
+  const handleMobileSheetOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      setMobileDraftState({ baseKey: appliedMobileKey, values: currentMobileValues });
+      setMobileSheetState({ open: true, slug });
+      return;
+    }
+    setMobileDraftState(null);
+    setMobileSheetState({ open: false, slug });
+  };
 
   const quickTabs = [
     {
@@ -146,7 +205,7 @@ export function MerchantOrdersToolbar({
   const activeTab = quickTabs.find(t => t.active);
 
   return (
-    <div className="min-w-0 space-y-3 px-4 sm:px-6">
+    <div className="min-w-0 space-y-3">
       <MerchantSavedOrderViewsBar
         slug={slug}
         isAr={isAr}
@@ -161,7 +220,7 @@ export function MerchantOrdersToolbar({
           role="region"
           tabIndex={0}
           aria-label={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
-          className="w-full min-w-0 max-w-full overflow-x-auto pb-1.5 pe-4"
+          className="w-full min-w-0 max-w-full overflow-x-auto pb-1.5 pe-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           <div className="w-max min-w-full">
             <PillNav
@@ -172,13 +231,14 @@ export function MerchantOrdersToolbar({
                 const targetId = (item.href ?? '').replace('#', '');
                 quickTabs.find(t => t.id === targetId)?.onSelect();
               }}
-              theme="dark"
+              theme="light"
               size="sm"
               surface="solid"
-              highlightColor={MERCHANT_THEME_COLORS.primary}
-              highlightTextColor={MERCHANT_THEME_COLORS.primaryForeground}
-              barColor={MERCHANT_THEME_COLORS.background}
-              textColor={MERCHANT_THEME_COLORS.textSecondary}
+              indicator="none"
+              highlightColor="var(--merchant-primary)"
+              highlightTextColor="var(--merchant-primary-foreground)"
+              barColor="var(--merchant-surface-secondary)"
+              textColor="var(--merchant-text-secondary)"
               collapse="never"
               intro={false}
               ariaLabel={isAr ? 'تصفية سريعة للطلبات' : 'Quick order filters'}
@@ -194,68 +254,209 @@ export function MerchantOrdersToolbar({
         )}
       </div>
 
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            onUpdateFilterState(prev => ({ ...prev, q: searchInput, page: 1 }));
-          }}
-          className="relative min-w-0 flex-1"
-        >
-          <Search
-            className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            data-slot="input"
-            value={searchInput}
-            onChange={e => onSearchInputChange(e.target.value)}
-            placeholder={
-              isAr
-                ? 'بحث برقم الطلب أو رقم هاتف العميل...'
-                : 'Search by order # or customer phone...'
-            }
-            aria-label={isAr ? 'بحث في الطلبات' : 'Search orders'}
-            className="h-9 w-full rounded-[var(--radius-control)] border border-input bg-well/60 ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground"
-          />
-        </form>
+      <MerchantFilterToolbar
+        activeFilterCount={secondaryFilterCount + (fromDate || toDate ? 1 : 0)}
+        filterLabel={isAr ? 'الفلاتر' : 'Filter Orders'}
+        onOpenMobileFilters={() => handleMobileSheetOpenChange(true)}
+        search={
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              onUpdateFilterState(prev => ({ ...prev, q: searchInput, page: 1 }));
+            }}
+            className="relative min-w-0 flex-1"
+          >
+            <Search
+              className="pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground start-3"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              data-slot="input"
+              value={searchInput}
+              onChange={e => onSearchInputChange(e.target.value)}
+              placeholder={
+                isAr
+                  ? 'بحث برقم الطلب أو رقم هاتف العميل...'
+                  : 'Search by order # or customer phone...'
+              }
+              aria-label={isAr ? 'بحث في الطلبات' : 'Search orders'}
+              className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background ps-9 pe-3 text-xs text-foreground placeholder:text-muted-foreground md:h-9"
+            />
+          </form>
+        }
+        desktopFilters={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="sr-only sm:not-sr-only text-[11px] font-medium text-muted-foreground">
+                {isAr ? 'تاريخ الإنشاء:' : 'Created:'}
+              </span>
+              <label className="sr-only" htmlFor="ordersFromDate">
+                {isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
+              </label>
+              <input
+                id="ordersFromDate"
+                type="date"
+                aria-label={isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
+                value={fromDate}
+                onChange={e =>
+                  onUpdateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
+                }
+                className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+              />
+              <span className="text-xs text-muted-foreground">–</span>
+              <label className="sr-only" htmlFor="ordersToDate">
+                {isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
+              </label>
+              <input
+                id="ordersToDate"
+                type="date"
+                aria-label={isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
+                value={toDate}
+                onChange={e =>
+                  onUpdateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
+                }
+                className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
+              />
+            </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            {isAr ? 'تاريخ الإنشاء:' : 'Created:'}
-          </span>
-          <label className="sr-only" htmlFor="ordersFromDate">
-            {isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
-          </label>
-          <input
-            id="ordersFromDate"
-            type="date"
-            aria-label={isAr ? 'تاريخ إنشاء الطلب من' : 'Order created from date'}
-            value={fromDate}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={showAdvancedFilters}
+              aria-controls="orders-advanced-filters"
+              onClick={() => setFiltersOpen(prev => !prev)}
+              className="h-9 gap-1.5 px-3 text-xs"
+            >
+              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+              <span>{isAr ? 'فلاتر متقدمة' : 'Filters'}</span>
+              {secondaryFilterCount > 0 && (
+                <span className="inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--merchant-primary-soft)] px-1 text-[10px] font-bold text-[var(--merchant-primary-active)] tabular-nums">
+                  {secondaryFilterCount}
+                </span>
+              )}
+            </Button>
+          </div>
+        }
+      />
+
+      <MobileFilterSheet
+        open={mobileSheetOpen}
+        onOpenChange={handleMobileSheetOpenChange}
+        title={isAr ? 'تصفية الطلبات' : 'Filter Orders'}
+        description={
+          isAr
+            ? 'اختر نطاق التاريخ والحالات المطلوبة لتصفية قائمة الطلبات.'
+            : 'Choose date range and statuses to narrow the orders list.'
+        }
+        applyLabel={isAr ? 'تطبيق' : 'Apply'}
+        resetLabel={isAr ? 'إعادة ضبط' : 'Reset'}
+        closeOnReset={false}
+        onReset={() =>
+          setMobileDraftState({
+            baseKey: appliedMobileKey,
+            values: {
+              fromDate: '',
+              toDate: '',
+              orderStatus: 'all',
+              fulfillmentStatus: 'all',
+              paymentStatus: 'all',
+            },
+          })
+        }
+        onApply={() => {
+          const snapshot = mobileDraft;
+          setMobileDraftState(null);
+          onUpdateFilterState(prev => ({
+            ...prev,
+            ...snapshot,
+            page: 1,
+          }));
+        }}
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1 text-xs font-medium text-foreground">
+              <span>{isAr ? 'من تاريخ' : 'From'}</span>
+              <input
+                type="date"
+                value={mobileDraft.fromDate}
+                onChange={e =>
+                  updateMobileDraft(prev => ({ ...prev, fromDate: e.target.value }))
+                }
+                className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background px-2.5 text-xs"
+              />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-foreground">
+              <span>{isAr ? 'إلى تاريخ' : 'To'}</span>
+              <input
+                type="date"
+                value={mobileDraft.toDate}
+                onChange={e =>
+                  updateMobileDraft(prev => ({ ...prev, toDate: e.target.value }))
+                }
+                className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background px-2.5 text-xs"
+              />
+            </label>
+          </div>
+
+          <select
+            aria-label={isAr ? 'حالة الطلب (موبايل)' : 'Order status (mobile)'}
+            value={mobileDraft.orderStatus}
             onChange={e =>
-              onUpdateFilterState(prev => ({ ...prev, fromDate: e.target.value, page: 1 }))
+              updateMobileDraft(prev => ({ ...prev, orderStatus: e.target.value }))
             }
-            className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
-          />
-          <span className="text-xs text-muted-foreground">–</span>
-          <label className="sr-only" htmlFor="ordersToDate">
-            {isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
-          </label>
-          <input
-            id="ordersToDate"
-            type="date"
-            aria-label={isAr ? 'تاريخ إنشاء الطلب إلى' : 'Order created to date'}
-            value={toDate}
+            className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background px-3 text-xs"
+          >
+            <option value="all">{isAr ? 'كل حالات الطلب' : 'All Order Statuses'}</option>
+            <option value={String(OrderStatus.Pending)}>{isAr ? 'معلق' : 'Pending'}</option>
+            <option value={String(OrderStatus.Confirmed)}>{isAr ? 'مؤكد' : 'Confirmed'}</option>
+            <option value={String(OrderStatus.Completed)}>{isAr ? 'مكتمل' : 'Completed'}</option>
+            <option value={String(OrderStatus.Cancelled)}>{isAr ? 'ملغي' : 'Cancelled'}</option>
+            <option value={String(OrderStatus.Rejected)}>{isAr ? 'مرفوض' : 'Rejected'}</option>
+          </select>
+
+          <select
+            aria-label={isAr ? 'حالة التجهيز (موبايل)' : 'Fulfillment status (mobile)'}
+            value={mobileDraft.fulfillmentStatus}
             onChange={e =>
-              onUpdateFilterState(prev => ({ ...prev, toDate: e.target.value, page: 1 }))
+              updateMobileDraft(prev => ({
+                ...prev,
+                fulfillmentStatus: e.target.value,
+              }))
             }
-            className="h-9 rounded-[var(--radius-control)] border border-input bg-background px-2 text-xs"
-          />
+            className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background px-3 text-xs"
+          >
+            <option value="all">{isAr ? 'كل حالات التجهيز' : 'All Fulfillment'}</option>
+            <option value={String(FulfillmentStatus.Unfulfilled)}>{isAr ? 'غير مجهز' : 'Unfulfilled'}</option>
+            <option value={String(FulfillmentStatus.Preparing)}>{isAr ? 'قيد التجهيز' : 'Preparing'}</option>
+            <option value={String(FulfillmentStatus.OutForDelivery)}>{isAr ? 'خرج للتوصيل' : 'Out for Delivery'}</option>
+            <option value={String(FulfillmentStatus.Delivered)}>{isAr ? 'تم التوصيل' : 'Delivered'}</option>
+            <option value={String(FulfillmentStatus.Failed)}>{isAr ? 'فشل التوصيل' : 'Failed'}</option>
+          </select>
+
+          <select
+            aria-label={isAr ? 'حالة الدفع (موبايل)' : 'Payment status (mobile)'}
+            value={mobileDraft.paymentStatus}
+            onChange={e =>
+              updateMobileDraft(prev => ({ ...prev, paymentStatus: e.target.value }))
+            }
+            className="h-11 w-full rounded-[var(--radius-control)] border border-input bg-background px-3 text-xs"
+          >
+            <option value="all">{isAr ? 'كل حالات الدفع' : 'All Payments'}</option>
+            <option value={String(PaymentStatus.Pending)}>{isAr ? 'معلق' : 'Pending'}</option>
+            <option value={String(PaymentStatus.Collected)}>{isAr ? 'محصّل' : 'Collected'}</option>
+            <option value={String(PaymentStatus.Voided)}>{isAr ? 'ملغي' : 'Voided'}</option>
+          </select>
         </div>
-      </div>
+      </MobileFilterSheet>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      {showAdvancedFilters && (
+        <div
+          id="orders-advanced-filters"
+          className="grid grid-cols-1 gap-2 rounded-[var(--radius-control)] border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
         <select
           aria-label={isAr ? 'تصفية حسب حالة الطلب' : 'Filter by order status'}
           value={orderStatusFilter}
@@ -374,7 +575,8 @@ export function MerchantOrdersToolbar({
           <option value="desc">{isAr ? 'تنازلي' : 'Descending'}</option>
           <option value="asc">{isAr ? 'تصاعدي' : 'Ascending'}</option>
         </select>
-      </div>
+        </div>
+      )}
 
       <MerchantActiveFilterChips chips={activeFilterChips} onClearAll={onResetAllFilters} />
     </div>

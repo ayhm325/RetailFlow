@@ -13,8 +13,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatDateTime } from '@/lib/format';
+import { useCompactViewport } from './use-compact-viewport';
+import { MerchantDataTable } from './shared/MerchantDataTable';
 import { MerchantEmptyState } from './shared/MerchantEmptyState';
 import { MerchantPageHeader } from './shared/MerchantPageHeader';
 
@@ -26,6 +37,7 @@ interface MerchantOwnersSectionProps {
 export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSectionProps) {
   const { locale } = useAppPreferences();
   const isAr = locale.startsWith('ar');
+  const isCompactViewport = useCompactViewport();
 
   const [owners, setOwners] = useState<PlatformMerchantAccountDto[]>([]);
   const [invitations, setInvitations] = useState<PlatformMerchantInvitationDto[]>([]);
@@ -217,63 +229,150 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
               title={isAr ? 'لا يوجد مالكون.' : 'No owners found.'}
             />
           ) : (
-            <div className="divide-y">
-              {owners.map(owner => {
-                const isSelf = currentUserId === owner.userId;
-                return (
-                  <div
-                    key={owner.userId}
-                    data-testid={`owner-row-${owner.email.toLowerCase()}`}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2 font-medium">
-                        <span>{owner.displayName}</span>
-                        <Badge variant={owner.isActive ? 'default' : 'secondary'}>
-                          {owner.isActive ? (isAr ? 'نشط' : 'Active') : isAr ? 'معطّل' : 'Inactive'}
-                        </Badge>
-                        {isSelf && <Badge variant="outline">{isAr ? 'أنت' : 'You'}</Badge>}
+            <MerchantDataTable
+              isCompactViewport={isCompactViewport}
+              desktopTable={
+                <Table className="text-xs">
+                  <TableCaption className="sr-only">
+                    {isAr ? 'حسابات ملاك المتجر' : 'Store owner accounts'}
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{isAr ? 'المالك' : 'Owner'}</TableHead>
+                      <TableHead>{isAr ? 'البريد الإلكتروني' : 'Email'}</TableHead>
+                      <TableHead>{isAr ? 'تاريخ الإضافة' : 'Joined'}</TableHead>
+                      <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                      <TableHead className="text-end">{isAr ? 'الإجراء' : 'Action'}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {owners.map(owner => {
+                      const isSelf = currentUserId === owner.userId;
+                      return (
+                        <TableRow
+                          key={owner.userId}
+                          data-testid={`owner-row-${owner.email.toLowerCase()}`}
+                        >
+                          <TableCell className="font-semibold text-foreground">
+                            <span className="inline-flex items-center gap-2">
+                              <span>{owner.displayName}</span>
+                              {isSelf && <Badge variant="outline">{isAr ? 'أنت' : 'You'}</Badge>}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-[var(--merchant-text-secondary)]">
+                            <bdi dir="ltr">{owner.email}</bdi>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-[var(--merchant-text-muted)] tabular-nums">
+                            <bdi dir="ltr">{formatDateTime(new Date(owner.createdAtUtc), locale)}</bdi>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={owner.isActive ? 'default' : 'secondary'}>
+                              {owner.isActive ? (isAr ? 'نشط' : 'Active') : isAr ? 'معطّل' : 'Inactive'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-end">
+                            {owner.isActive ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={busy || isSelf || !totpCode.trim()}
+                                onClick={() =>
+                                  void runAction(
+                                    () => merchantApi.deactivateOwner(slug, owner.userId, totpCode.trim()),
+                                    isAr ? 'تم تعطيل المالك.' : 'Owner deactivated.',
+                                  )
+                                }
+                              >
+                                {isAr ? 'تعطيل' : 'Deactivate'}
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={busy || !totpCode.trim()}
+                                onClick={() =>
+                                  void runAction(
+                                    () => merchantApi.reactivateOwner(slug, owner.userId, totpCode.trim()),
+                                    isAr ? 'تمت إعادة تفعيل المالك.' : 'Owner reactivated.',
+                                  )
+                                }
+                              >
+                                {isAr ? 'إعادة تفعيل' : 'Reactivate'}
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              }
+              mobileCards={
+                <div className="space-y-2.5">
+                  {owners.map(owner => {
+                    const isSelf = currentUserId === owner.userId;
+                    return (
+                      <div
+                        key={owner.userId}
+                        data-testid={`owner-row-${owner.email.toLowerCase()}`}
+                        className="flex flex-col gap-2.5 rounded-[var(--radius-control)] border border-border bg-[var(--merchant-card-default)] p-3.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                              <span>{owner.displayName}</span>
+                              {isSelf && <Badge variant="outline">{isAr ? 'أنت' : 'You'}</Badge>}
+                            </div>
+                            <p className="truncate text-xs text-[var(--merchant-text-muted)]">
+                              <bdi dir="ltr">{owner.email}</bdi>
+                            </p>
+                            <p className="text-[11px] text-[var(--merchant-text-muted)] tabular-nums">
+                              <bdi dir="ltr">{formatDateTime(new Date(owner.createdAtUtc), locale)}</bdi>
+                            </p>
+                          </div>
+                          <Badge variant={owner.isActive ? 'default' : 'secondary'}>
+                            {owner.isActive ? (isAr ? 'نشط' : 'Active') : isAr ? 'معطّل' : 'Inactive'}
+                          </Badge>
+                        </div>
+                        {owner.isActive ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="min-h-11 w-full"
+                            disabled={busy || isSelf || !totpCode.trim()}
+                            onClick={() =>
+                              void runAction(
+                                () => merchantApi.deactivateOwner(slug, owner.userId, totpCode.trim()),
+                                isAr ? 'تم تعطيل المالك.' : 'Owner deactivated.',
+                              )
+                            }
+                          >
+                            {isAr ? 'تعطيل' : 'Deactivate'}
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="min-h-11 w-full"
+                            disabled={busy || !totpCode.trim()}
+                            onClick={() =>
+                              void runAction(
+                                () => merchantApi.reactivateOwner(slug, owner.userId, totpCode.trim()),
+                                isAr ? 'تمت إعادة تفعيل المالك.' : 'Owner reactivated.',
+                              )
+                            }
+                          >
+                            {isAr ? 'إعادة تفعيل' : 'Reactivate'}
+                          </Button>
+                        )}
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        {owner.email} · {formatDateTime(new Date(owner.createdAtUtc), locale)}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      {owner.isActive ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={busy || isSelf || !totpCode.trim()}
-                          onClick={() =>
-                            void runAction(
-                              () => merchantApi.deactivateOwner(slug, owner.userId, totpCode.trim()),
-                              isAr ? 'تم تعطيل المالك.' : 'Owner deactivated.',
-                            )
-                          }
-                        >
-                          {isAr ? 'تعطيل' : 'Deactivate'}
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={busy || !totpCode.trim()}
-                          onClick={() =>
-                            void runAction(
-                              () => merchantApi.reactivateOwner(slug, owner.userId, totpCode.trim()),
-                              isAr ? 'تمت إعادة تفعيل المالك.' : 'Owner reactivated.',
-                            )
-                          }
-                        >
-                          {isAr ? 'إعادة تفعيل' : 'Reactivate'}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              }
+            />
           )}
         </CardContent>
       </Card>
@@ -292,59 +391,134 @@ export function MerchantOwnersSection({ slug, currentUserId }: MerchantOwnersSec
               title={isAr ? 'لا توجد دعوات.' : 'No invitations.'}
             />
           ) : (
-            <div className="divide-y">
-              {invitations.map(inv => (
-                <div
-                  key={inv.id}
-                  data-testid={`invitation-row-${inv.id}`}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2 font-medium">
-                      <span>{inv.intendedEmail}</span>
-                      <Badge variant="outline">{inv.status}</Badge>
+            <MerchantDataTable
+              isCompactViewport={isCompactViewport}
+              desktopTable={
+                <Table className="text-xs">
+                  <TableCaption className="sr-only">
+                    {isAr ? 'دعوات الملاك' : 'Owner invitations'}
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{isAr ? 'البريد الإلكتروني' : 'Email'}</TableHead>
+                      <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                      <TableHead>{isAr ? 'الصلاحية' : 'Validity'}</TableHead>
+                      <TableHead className="text-end">{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {invitations.map(inv => (
+                      <TableRow key={inv.id} data-testid={`invitation-row-${inv.id}`}>
+                        <TableCell className="font-semibold text-foreground">
+                          <bdi dir="ltr">{inv.intendedEmail}</bdi>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{inv.status}</Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-[var(--merchant-text-muted)] tabular-nums">
+                          {formatDateTime(new Date(inv.createdAtUtc), locale)} → {formatDateTime(new Date(inv.expiresAtUtc), locale)}
+                        </TableCell>
+                        <TableCell className="text-end">
+                          {inv.status === 'Pending' && (
+                            <div className="inline-flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={busy || !totpCode.trim()}
+                                onClick={() =>
+                                  void runAction(
+                                    async () => {
+                                      await merchantApi.resendOwnerInvitation(slug, inv.id, totpCode.trim());
+                                    },
+                                    isAr ? 'تمت إعادة إرسال الدعوة.' : 'Invitation resent.',
+                                  )
+                                }
+                              >
+                                {isAr ? 'إعادة إرسال' : 'Resend'}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                disabled={busy}
+                                onClick={() =>
+                                  void runAction(
+                                    () => merchantApi.revokeOwnerInvitation(slug, inv.id),
+                                    isAr ? 'تم إلغاء الدعوة.' : 'Invitation revoked.',
+                                  )
+                                }
+                              >
+                                {isAr ? 'إلغاء' : 'Revoke'}
+                              </Button>
+                            </div>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              }
+              mobileCards={
+                <div className="space-y-2.5">
+                  {invitations.map(inv => (
+                    <div
+                      key={inv.id}
+                      data-testid={`invitation-row-${inv.id}`}
+                      className="flex flex-col gap-2.5 rounded-[var(--radius-control)] border border-border bg-[var(--merchant-card-default)] p-3.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="truncate font-semibold text-foreground">
+                            <bdi dir="ltr">{inv.intendedEmail}</bdi>
+                          </div>
+                          <p className="text-[11px] text-[var(--merchant-text-muted)] tabular-nums">
+                            {formatDateTime(new Date(inv.createdAtUtc), locale)} → {formatDateTime(new Date(inv.expiresAtUtc), locale)}
+                          </p>
+                        </div>
+                        <Badge variant="outline">{inv.status}</Badge>
+                      </div>
+                      {inv.status === 'Pending' && (
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="min-h-11 flex-1"
+                            disabled={busy || !totpCode.trim()}
+                            onClick={() =>
+                              void runAction(
+                                async () => {
+                                  await merchantApi.resendOwnerInvitation(slug, inv.id, totpCode.trim());
+                                },
+                                isAr ? 'تمت إعادة إرسال الدعوة.' : 'Invitation resent.',
+                              )
+                            }
+                          >
+                            {isAr ? 'إعادة إرسال' : 'Resend'}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            className="min-h-11 flex-1"
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                () => merchantApi.revokeOwnerInvitation(slug, inv.id),
+                                isAr ? 'تم إلغاء الدعوة.' : 'Invitation revoked.',
+                              )
+                            }
+                          >
+                            {isAr ? 'إلغاء' : 'Revoke'}
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {formatDateTime(new Date(inv.createdAtUtc), locale)} → {formatDateTime(new Date(inv.expiresAtUtc), locale)}
-                    </p>
-                  </div>
-                  {inv.status === 'Pending' && (
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy || !totpCode.trim()}
-                        onClick={() =>
-                          void runAction(
-                            async () => {
-                              await merchantApi.resendOwnerInvitation(slug, inv.id, totpCode.trim());
-                            },
-                            isAr ? 'تمت إعادة إرسال الدعوة.' : 'Invitation resent.',
-                          )
-                        }
-                      >
-                        {isAr ? 'إعادة إرسال' : 'Resend'}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        disabled={busy}
-                        onClick={() =>
-                          void runAction(
-                            () => merchantApi.revokeOwnerInvitation(slug, inv.id),
-                            isAr ? 'تم إلغاء الدعوة.' : 'Invitation revoked.',
-                          )
-                        }
-                      >
-                        {isAr ? 'إلغاء' : 'Revoke'}
-                      </Button>
-                    </div>
-                  )}
+                  ))}
                 </div>
-              ))}
-            </div>
+              }
+            />
           )}
         </CardContent>
       </Card>

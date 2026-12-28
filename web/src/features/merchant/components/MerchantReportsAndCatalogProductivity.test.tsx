@@ -143,7 +143,7 @@ describe('WP-MD-12 MerchantReportsSection & WP-MD-13 Catalog Productivity', () =
 
     expect(await screen.findByText('The service is temporarily unavailable. Please try again shortly.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('Espresso Beans')).toBeInTheDocument();
+    expect((await screen.findAllByText('Espresso Beans')).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Orders' }));
     expect(await screen.findByText('Confirmed Unpaid COD Exposure')).toBeInTheDocument();

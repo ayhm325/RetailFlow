@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { FolderTree, Plus, RefreshCw } from 'lucide-react';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,11 @@ export function MerchantCategoriesSection({
 }) {
   const isCompactViewport = useCompactViewport();
   const data = useMerchantCategoriesData(slug);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const captureTrigger = () => {
+    lastTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  };
 
   return (
     <div className="space-y-4">
@@ -48,7 +54,13 @@ export function MerchantCategoriesSection({
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{data.isAr ? 'تحديث' : 'Refresh'}</span>
             </Button>
-            <Button size="sm" onClick={data.openCreateModal}>
+            <Button
+              size="sm"
+              onClick={() => {
+                captureTrigger();
+                data.openCreateModal();
+              }}
+            >
               <Plus className="size-3.5" aria-hidden="true" />
               <span>{data.isAr ? 'تصنيف جديد' : 'New Category'}</span>
             </Button>
@@ -88,7 +100,10 @@ export function MerchantCategoriesSection({
               primaryAction={{
                 label: data.isAr ? 'إنشاء أول تصنيف' : 'Create First Category',
                 icon: Plus,
-                onClick: data.openCreateModal,
+                onClick: () => {
+                  captureTrigger();
+                  data.openCreateModal();
+                },
               }}
             />
           ) : (
@@ -122,8 +137,12 @@ export function MerchantCategoriesSection({
                 }}
                 onPageChange={data.setPage}
                 onNavigate={onNavigate}
-                onEdit={data.openEditModal}
+                onEdit={cat => {
+                  captureTrigger();
+                  data.openEditModal(cat);
+                }}
                 onDelete={cat => {
+                  captureTrigger();
                   data.setDeleteError(null);
                   data.setDeleteTarget(cat);
                 }}
@@ -135,6 +154,7 @@ export function MerchantCategoriesSection({
 
       <MerchantCategoryDialogs
         isAr={data.isAr}
+        returnFocusRef={lastTriggerRef}
         categories={data.categories}
         modalMode={data.modalMode}
         editingCategory={data.editingCategory}

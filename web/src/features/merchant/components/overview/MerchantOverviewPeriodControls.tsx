@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calendar, Clock, GitCompareArrows } from 'lucide-react';
+import { Calendar, ChevronDown, Clock, GitCompareArrows, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatDateTime } from '@/lib/format';
@@ -38,6 +38,7 @@ export function MerchantOverviewPeriodControls({
 }: MerchantOverviewPeriodControlsProps) {
   const [draftFrom, setDraftFrom] = useState(customFromDate);
   const [draftTo, setDraftTo] = useState(customToDate);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const presets: Array<{ id: OverviewDatePreset; label: string }> = [
     { id: 'today', label: isAr ? 'اليوم' : 'Today' },
@@ -48,19 +49,51 @@ export function MerchantOverviewPeriodControls({
     { id: 'custom', label: isAr ? 'مخصص' : 'Custom' },
   ];
 
+  const activePresetLabel = presets.find(p => p.id === preset)?.label ?? presets[3].label;
   const hasDateRange = Boolean(fromDate && toDate);
 
   return (
     <div
       data-testid="overview-period-controls"
-      className="rf-bento-period flex flex-col gap-2.5 rounded-2xl p-3"
+      className="rf-bento-period flex flex-col gap-2 rounded-2xl p-2.5 sm:gap-2.5 sm:p-3"
     >
-      {/* Top Row: Date Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Mobile Compact Single-Line Toolbar (< md) */}
+      <div className="flex items-center justify-between gap-2 md:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--merchant-border)] bg-[var(--merchant-surface)] px-2.5 py-1 text-xs font-semibold text-foreground">
+            <Calendar className="size-3.5 text-[var(--merchant-accent-gold)]" aria-hidden="true" />
+            <span>{activePresetLabel}</span>
+          </span>
+          {hasDateRange && (
+            <span className="truncate text-[11px] text-[var(--merchant-text-muted)] tabular-nums">
+              <bdi dir="ltr">
+                {fromDate!.slice(5)} → {toDate!.slice(5)}
+              </bdi>
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(v => !v)}
+          aria-expanded={mobileOpen}
+          aria-label={isAr ? 'تصفية الفترة الزمنية والمقارنة' : 'Filter date range and comparison'}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-[var(--merchant-border-strong)] bg-[var(--merchant-surface)] px-3.5 text-xs font-semibold text-foreground transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <SlidersHorizontal className="size-3.5 text-[var(--merchant-accent-gold)]" aria-hidden="true" />
+          <span>{isAr ? 'الفترة' : 'Filter'}</span>
+          <ChevronDown
+            className={`size-3.5 transition-transform ${mobileOpen ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      {/* Presets & Comparison Controls (always visible on md+, collapsible on mobile) */}
+      <div className={`${mobileOpen ? 'flex' : 'hidden'} flex-wrap items-center justify-between gap-2 md:flex`}>
         <div
           role="group"
           aria-label={isAr ? 'الفترة الزمنية' : 'Date range preset'}
-          className="rf-bento-segment"
+          className="rf-bento-segment flex-wrap"
         >
           {presets.map(item => {
             const active = preset === item.id;
@@ -68,9 +101,12 @@ export function MerchantOverviewPeriodControls({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onPresetChange(item.id)}
+                onClick={() => {
+                  onPresetChange(item.id);
+                  if (item.id !== 'custom') setMobileOpen(false);
+                }}
                 aria-pressed={active}
-                className="rf-bento-segment__btn"
+                className="rf-bento-segment__btn min-h-10 md:min-h-0"
               >
                 {item.label}
               </button>
@@ -92,7 +128,7 @@ export function MerchantOverviewPeriodControls({
             type="button"
             onClick={() => onCompareModeChange('previous_period')}
             aria-pressed={compareMode === 'previous_period'}
-            className="rf-bento-segment__btn"
+            className="rf-bento-segment__btn min-h-10 md:min-h-0"
           >
             {isAr ? 'الفترة السابقة' : 'Previous Period'}
           </button>
@@ -100,7 +136,7 @@ export function MerchantOverviewPeriodControls({
             type="button"
             onClick={() => onCompareModeChange('none')}
             aria-pressed={compareMode === 'none'}
-            className="rf-bento-segment__btn"
+            className="rf-bento-segment__btn min-h-10 md:min-h-0"
           >
             {isAr ? 'بدون مقارنة' : 'No Comparison'}
           </button>
@@ -116,49 +152,49 @@ export function MerchantOverviewPeriodControls({
               onCustomRangeApply(draftFrom, draftTo);
             }
           }}
-          className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-[var(--merchant-surface)]/60 px-2.5 py-2"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-[var(--merchant-surface)]/70 px-3 py-2.5"
         >
           <Input
             type="date"
             aria-label={isAr ? 'من تاريخ' : 'From date'}
             value={draftFrom}
             onChange={e => setDraftFrom(e.target.value)}
-            className="h-7 w-auto min-w-[125px] text-xs"
+            className="h-10 min-w-0 flex-1 text-xs sm:h-8 sm:w-auto sm:min-w-[140px] sm:flex-none"
           />
-          <span className="text-xs text-muted-foreground">→</span>
+          <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">→</span>
           <Input
             type="date"
             aria-label={isAr ? 'إلى تاريخ' : 'To date'}
             value={draftTo}
             onChange={e => setDraftTo(e.target.value)}
-            className="h-7 w-auto min-w-[125px] text-xs"
+            className="h-10 min-w-0 flex-1 text-xs sm:h-8 sm:w-auto sm:min-w-[140px] sm:flex-none"
           />
           <Button
             type="submit"
             size="sm"
             variant="secondary"
             disabled={!draftFrom || !draftTo}
-            className="h-7 px-2.5 text-xs"
+            className="h-10 w-full px-3.5 text-xs sm:h-8 sm:w-auto"
           >
             {isAr ? 'تطبيق' : 'Apply'}
           </Button>
         </form>
       )}
 
-      {/* Date Context Footer */}
+      {/* Date Context Footer (shown on md+ or when mobile panel is expanded) */}
       {(hasDateRange || timeZoneId || generatedAtUtc) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/50 pt-2 text-[11px] text-[var(--merchant-text-muted)]">
+        <div className={`${mobileOpen ? 'flex' : 'hidden'} flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/50 pt-2 text-[11px] text-[var(--merchant-text-muted)] md:flex`}>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             {hasDateRange && (
               <span className="inline-flex items-center gap-1 text-[var(--merchant-text-secondary)]">
                 <Calendar className="size-3 text-[var(--merchant-primary)]" aria-hidden="true" />
-                <bdi dir="ltr" className="font-mono">
+                <bdi dir="ltr">
                   {fromDate} → {toDate}
                 </bdi>
               </span>
             )}
             {timeZoneId && (
-              <span className="font-mono text-[10.5px]">({timeZoneId})</span>
+              <span className="text-[10.5px]">({timeZoneId})</span>
             )}
           </div>
 

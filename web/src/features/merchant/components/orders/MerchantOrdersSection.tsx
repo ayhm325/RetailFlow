@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { RefreshCw, ShoppingCart } from 'lucide-react';
+import { Banknote, Clock, RefreshCw, ShoppingBag } from 'lucide-react';
 import { OrderStatus, PaymentStatus, type OrderDto } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { formatNumber } from '@/lib/format';
 import {
   ConcurrencyConflictBanner,
   OperationNoticeBanner,
 } from '../MerchantFeedbackBanners';
-import { MerchantKpiCard } from '../shared/MerchantKpiCard';
 import { MerchantPageHeader } from '../shared/MerchantPageHeader';
 import { MerchantPagination } from '../shared/MerchantPagination';
 import { useCompactViewport } from '../use-compact-viewport';
@@ -130,8 +130,8 @@ export function MerchantOrdersSection({
         title={isAr ? 'إدارة الطلبات' : 'Order Management'}
         description={
           isAr
-            ? 'تأكيد أو رفض الطلبات المعلقة، متابعة مراحل التجهيز والتوصيل، وتحصيل الدفع عند الاستلام بحماية التزامن التفاؤلي.'
-            : 'Confirm or reject pending orders, advance fulfillment stages, and collect COD payments with optimistic concurrency protection.'
+            ? 'تأكيد أو رفض الطلبات المعلقة، متابعة مراحل التجهيز والتوصيل، وتحصيل الدفع عند الاستلام.'
+            : 'Confirm or reject pending orders, advance fulfillment stages, and collect COD payments.'
         }
         actions={
           <>
@@ -149,77 +149,130 @@ export function MerchantOrdersSection({
         }
       />
 
-      {data.ordersPage && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <MerchantKpiCard
-            label={isAr ? 'إجمالي الطلبات المطابقة' : 'Matching Orders'}
-            numericValue={data.ordersPage.totalCount}
-            icon={ShoppingCart}
-            loading={data.loading && !data.ordersPage}
-          />
-          <MerchantKpiCard
-            label={isAr ? 'بانتظار التأكيد (الصفحة)' : 'Pending on Page'}
-            numericValue={data.ordersPage.items.filter(o => o.orderStatus === OrderStatus.Pending).length}
-            icon={ShoppingCart}
-            loading={data.loading && !data.ordersPage}
-          />
-          <MerchantKpiCard
-            label={isAr ? 'بانتظار تحصيل COD (الصفحة)' : 'Awaiting COD (Page)'}
-            numericValue={data.ordersPage.items.filter(o => o.paymentStatus === PaymentStatus.Pending).length}
-            icon={ShoppingCart}
-            loading={data.loading && !data.ordersPage}
-          />
+      {data.loading && !data.ordersPage ? (
+        <div
+          aria-hidden="true"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+        >
+          <div className="rf-card-default min-h-[5.5rem] space-y-2 px-5 py-4">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-7 w-16" />
+          </div>
+          <div className="rf-card-default min-h-[5.5rem] space-y-2 px-5 py-4">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-7 w-16" />
+          </div>
+          <div className="rf-card-default min-h-[5.5rem] space-y-2 px-5 py-4">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-7 w-16" />
+          </div>
         </div>
-      )}
+      ) : data.ordersPage ? (
+        <div
+          aria-label={isAr ? 'مؤشرات الطلبات' : 'Orders summary metrics'}
+          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+        >
+          <div className="rf-card-default flex min-h-[5.5rem] items-center justify-between gap-4 px-5 py-4 text-start">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium text-muted-foreground">
+                {isAr ? 'إجمالي الطلبات المطابقة' : 'Matching Orders'}
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                {formatNumber(data.ordersPage.totalCount, locale)}
+              </p>
+            </div>
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-primary-soft)] text-[var(--merchant-primary)]">
+              <ShoppingBag className="size-4.5" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="rf-card-default flex min-h-[5.5rem] items-center justify-between gap-4 px-5 py-4 text-start">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium text-muted-foreground">
+                {isAr ? 'بانتظار التأكيد (الصفحة)' : 'Pending on Page'}
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-[var(--merchant-warning)] tabular-nums">
+                {formatNumber(
+                  data.ordersPage.items.filter(o => o.orderStatus === OrderStatus.Pending).length,
+                  locale
+                )}
+              </p>
+            </div>
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-warning-soft)] text-[var(--merchant-warning)]">
+              <Clock className="size-4.5" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="rf-card-default flex min-h-[5.5rem] items-center justify-between gap-4 px-5 py-4 text-start">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium text-muted-foreground">
+                {isAr ? 'بانتظار تحصيل COD (الصفحة)' : 'Awaiting COD (Page)'}
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-[var(--merchant-info)] tabular-nums">
+                {formatNumber(
+                  data.ordersPage.items.filter(o => o.paymentStatus === PaymentStatus.Pending).length,
+                  locale
+                )}
+              </p>
+            </div>
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--merchant-info-soft)] text-[var(--merchant-info)]">
+              <Banknote className="size-4.5" aria-hidden="true" />
+            </span>
+          </div>
+        </div>
+      ) : null}
 
-      <Card>
-        <CardContent className="min-w-0 space-y-4 pt-6">
-          <MerchantOrdersToolbar
-            slug={slug}
-            isAr={isAr}
-            filterState={data.filterState}
-            searchInput={data.searchInput}
-            hasActiveFilters={data.hasActiveFilters}
-            hasExplicitUrlParams={data.hasExplicitUrlParams}
-            activeFilterChips={data.activeFilterChips}
-            onSearchInputChange={data.setSearchInput}
-            onUpdateFilterState={data.updateFilterState}
-            onApplySavedViewDefinition={data.applySavedViewDefinition}
-            onResetAllFilters={data.resetAllFilters}
-            onConflictError={err => data.setConflictError(err)}
-          />
+      <Card className="overflow-hidden py-0">
+        <CardContent className="min-w-0 divide-y divide-border p-0">
+          <div className="bg-[var(--merchant-surface-secondary)]/35 px-4 py-3.5 sm:px-5">
+            <MerchantOrdersToolbar
+              slug={slug}
+              isAr={isAr}
+              filterState={data.filterState}
+              searchInput={data.searchInput}
+              hasActiveFilters={data.hasActiveFilters}
+              hasExplicitUrlParams={data.hasExplicitUrlParams}
+              activeFilterChips={data.activeFilterChips}
+              onSearchInputChange={data.setSearchInput}
+              onUpdateFilterState={data.updateFilterState}
+              onApplySavedViewDefinition={data.applySavedViewDefinition}
+              onResetAllFilters={data.resetAllFilters}
+              onConflictError={err => data.setConflictError(err)}
+            />
+          </div>
 
-          <MerchantOrdersTableView
-            slug={slug}
-            isAr={isAr}
-            locale={locale}
-            isCompactViewport={isCompactViewport}
-            ordersPage={data.ordersPage}
-            loading={data.loading}
-            dateRangeInvalid={data.dateRangeInvalid}
-            activeLoadError={data.activeLoadError}
-            hasActiveFilters={data.hasActiveFilters}
-            selectedOrderMap={selection.selectedOrderMap}
-            selectedCount={selection.selectedOrders.length}
-            allVisibleSelected={selection.allVisibleSelected}
-            someVisibleSelected={selection.someVisibleSelected}
-            onToggleOrderSelection={selection.toggleOrderSelection}
-            onToggleSelectAllVisible={selection.toggleSelectAllVisible}
-            onOpenBatchPrint={() => selection.setBatchPrintOpen(true)}
-            onClearSelection={selection.clearSelection}
-            onReloadPage={data.reloadPage}
-            onResetAllFilters={data.resetAllFilters}
-            onNavigate={onNavigate}
-            renderOrderActions={renderOrderActions}
-          />
+          <div className="min-w-0">
+            <MerchantOrdersTableView
+              slug={slug}
+              isAr={isAr}
+              locale={locale}
+              isCompactViewport={isCompactViewport}
+              ordersPage={data.ordersPage}
+              loading={data.loading}
+              dateRangeInvalid={data.dateRangeInvalid}
+              activeLoadError={data.activeLoadError}
+              hasActiveFilters={data.hasActiveFilters}
+              selectedOrderMap={selection.selectedOrderMap}
+              selectedCount={selection.selectedOrders.length}
+              allVisibleSelected={selection.allVisibleSelected}
+              someVisibleSelected={selection.someVisibleSelected}
+              onToggleOrderSelection={selection.toggleOrderSelection}
+              onToggleSelectAllVisible={selection.toggleSelectAllVisible}
+              onOpenBatchPrint={() => selection.setBatchPrintOpen(true)}
+              onClearSelection={selection.clearSelection}
+              onReloadPage={data.reloadPage}
+              onResetAllFilters={data.resetAllFilters}
+              onNavigate={onNavigate}
+              renderOrderActions={renderOrderActions}
+            />
+          </div>
 
           {data.ordersPage && data.ordersPage.items.length > 0 && (
-            <div className="px-4 sm:px-6">
+            <div className="px-4 py-3 sm:px-5">
               <MerchantPagination
                 page={data.ordersPage.page}
                 totalPages={data.ordersPage.totalPages}
                 totalCount={data.ordersPage.totalCount}
                 loading={data.loading}
+                compactBreakpoint="lg"
                 onPageChange={nextPage =>
                   data.updateFilterState(prev => ({ ...prev, page: Math.max(1, nextPage) }))
                 }

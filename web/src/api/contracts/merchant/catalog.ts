@@ -178,6 +178,7 @@ export interface MerchantProductDto {
   hasVariants?: boolean;
   options?: MerchantProductOptionDto[] | null;
   variants?: MerchantProductVariantDto[] | null;
+  primaryImageUrl?: string | null;
 }
 
 export interface MerchantPagedProductsDto {

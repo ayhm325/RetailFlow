@@ -22,6 +22,7 @@ import {
   getOperationPresentation,
 } from '../../hooks/useMerchantInventoryMovementsData';
 import { MerchantEmptyState } from '../shared/MerchantEmptyState';
+import { MerchantDataTable } from '../shared/MerchantDataTable';
 import { MerchantPagination } from '../shared/MerchantPagination';
 
 interface MerchantInventoryMovementsListProps {
@@ -93,9 +94,11 @@ export function MerchantInventoryMovementsList({
     <>
       {activeLoadError && <ApiErrorBanner error={activeLoadError} />}
 
-      {!isCompactViewport ? (
-        <div className="overflow-x-auto px-4 sm:px-6">
-          <Table>
+      <MerchantDataTable
+        isCompactViewport={isCompactViewport}
+        desktopTable={
+          <div className="px-4 sm:px-6">
+            <Table>
             <TableCaption className="sr-only">
               {isAr ? 'سجل حركات المخزون الفعلي' : 'Physical inventory movement history'}
             </TableCaption>
@@ -127,7 +130,7 @@ export function MerchantInventoryMovementsList({
                         <div className="text-xs text-muted-foreground">{m.variantSummary}</div>
                       )}
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                        {(m.variantSku ?? m.sku) && <bdi dir="ltr" className="font-mono">{m.variantSku ?? m.sku}</bdi>}
+                        {(m.variantSku ?? m.sku) && <bdi dir="ltr">{m.variantSku ?? m.sku}</bdi>}
                         {m.productArchived && (
                           <Badge variant="neutral">
                             {isAr ? 'مؤرشف' : 'Archived'}
@@ -140,11 +143,11 @@ export function MerchantInventoryMovementsList({
                     </TableCell>
                     <TableCell>
                       <span
-                        className={`font-mono text-xs font-bold tabular-nums ${
+                        className={`text-xs font-bold tabular-nums ${
                           m.onHandDelta > 0
-                            ? 'text-ok-ink'
+                            ? 'text-[var(--merchant-success)]'
                             : m.onHandDelta < 0
-                              ? 'text-destructive'
+                              ? 'text-[var(--merchant-danger)]'
                               : 'text-muted-foreground'
                         }`}
                       >
@@ -163,7 +166,7 @@ export function MerchantInventoryMovementsList({
                           type="button"
                           size="sm"
                           variant="link"
-                          className="h-auto p-0 font-mono text-xs"
+                          className="h-auto p-0 text-xs"
                           disabled={detailsOrderLoading}
                           onClick={() => onOpenRelatedOrder(m.orderId!)}
                         >
@@ -192,67 +195,74 @@ export function MerchantInventoryMovementsList({
               })}
             </TableBody>
           </Table>
-        </div>
-      ) : (
-        <div className="space-y-3 px-4">
-          {movementsPage.items.map(m => {
-            const op = getOperationPresentation(m.operationType, isAr);
-            return (
-              <div
-                key={m.id}
-                className="space-y-2 rounded-[var(--radius-card)] border border-border bg-well/40 p-4 text-xs"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-foreground">{m.productName}</div>
-                    {m.variantSummary && (
-                      <div className="text-xs text-muted-foreground">{m.variantSummary}</div>
-                    )}
-                    <div className="text-muted-foreground">
-                      {formatDateTime(new Date(m.occurredAtUtc), locale, {
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })}
+          </div>
+        }
+        mobileCards={
+          <div className="space-y-2.5 px-4">
+            {movementsPage.items.map(m => {
+              const op = getOperationPresentation(m.operationType, isAr);
+              return (
+                <div
+                  key={m.id}
+                  className="space-y-2 rounded-[var(--radius-card)] border border-border bg-[var(--merchant-card-default)] p-3.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-foreground">{m.productName}</div>
+                      {m.variantSummary && (
+                        <div className="text-xs text-muted-foreground">{m.variantSummary}</div>
+                      )}
+                      <div className="text-muted-foreground tabular-nums">
+                        {formatDateTime(new Date(m.occurredAtUtc), locale, {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                      </div>
                     </div>
+                    <span
+                      className={`text-sm font-bold tabular-nums ${
+                        m.onHandDelta > 0
+                          ? 'text-[var(--merchant-success)]'
+                          : m.onHandDelta < 0
+                            ? 'text-[var(--merchant-danger)]'
+                            : 'text-muted-foreground'
+                      }`}
+                    >
+                      <bdi dir="ltr">{formatSignedDelta(m.onHandDelta, locale)}</bdi>
+                    </span>
                   </div>
-                  <span
-                    className={`font-mono text-sm font-bold tabular-nums ${
-                      m.onHandDelta > 0 ? 'text-ok-ink' : 'text-destructive'
-                    }`}
-                  >
-                    <bdi dir="ltr">{formatSignedDelta(m.onHandDelta, locale)}</bdi>
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={op.variant}>{op.label}</Badge>
-                  {m.orderId && m.orderNumber && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={op.variant}>{op.label}</Badge>
+                    {m.orderId && m.orderNumber && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="link"
+                        className="h-auto p-0 text-xs"
+                        onClick={() => onOpenRelatedOrder(m.orderId!)}
+                      >
+                        <bdi dir="ltr">{m.orderNumber}</bdi>
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex justify-end">
                     <Button
                       type="button"
                       size="sm"
-                      variant="link"
-                      className="h-auto p-0 font-mono text-xs"
-                      onClick={() => onOpenRelatedOrder(m.orderId!)}
+                      variant="outline"
+                      className="min-h-11 sm:min-h-8"
+                      onClick={() => onSelectMovement(m)}
                     >
-                      <bdi dir="ltr">{m.orderNumber}</bdi>
+                      <Eye className="size-3.5" aria-hidden="true" />
+                      <span>{isAr ? 'التفاصيل' : 'Details'}</span>
                     </Button>
-                  )}
+                  </div>
                 </div>
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => onSelectMovement(m)}
-                  >
-                    <Eye className="size-3.5" aria-hidden="true" />
-                    <span>{isAr ? 'التفاصيل' : 'Details'}</span>
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        }
+      />
 
       <div className="px-4 sm:px-6">
         <MerchantPagination
@@ -260,6 +270,7 @@ export function MerchantInventoryMovementsList({
           totalPages={totalPages}
           totalCount={totalCount}
           loading={loading}
+          compactBreakpoint="lg"
           onPageChange={onPageChange}
         />
       </div>

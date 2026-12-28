@@ -5,6 +5,9 @@
 
 # dotenv files
 .env
+.env.*
+!.env.example
+!web/e2e/.env.example
 
 # User-specific files
 *.rsuser
@@ -496,6 +499,8 @@ $RECYCLE.BIN/
 .serena/project.local.yml
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+web/e2e/.auth/
+web/playwright-report/
 
 # Frontend Vite build & cache outputs
 web/dist/

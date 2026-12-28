@@ -4,7 +4,7 @@ import type { MerchantNotificationDto } from '@/api/contracts';
 import { merchantApi } from '@/api/endpoints';
 import { isAbortError, toApiError } from '../components/merchant-labels';
 
-export const DEFAULT_NOTIFICATION_POLL_MS = 30_000;
+const DEFAULT_NOTIFICATION_POLL_MS = 30_000;
 
 interface UseMerchantNotificationsOptions {
   slug: string;

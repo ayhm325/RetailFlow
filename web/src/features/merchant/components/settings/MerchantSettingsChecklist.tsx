@@ -99,9 +99,9 @@ export function MerchantSettingsChecklist({
   const completedChecklistCount = checklistItems.filter(item => item.status === 'completed').length;
 
   return (
-    <aside className="space-y-4 lg:sticky lg:top-24 lg:order-2">
-      <Card>
-        <CardHeader>
+    <aside className="space-y-4 lg:sticky lg:top-6">
+      <Card className="overflow-hidden py-0">
+        <CardHeader className="border-b border-border px-5 pt-5 pb-4">
           <CardTitle className="text-base">
             {isAr ? 'قائمة جاهزية المتجر' : 'Store Setup Checklist'}
           </CardTitle>
@@ -114,10 +114,12 @@ export function MerchantSettingsChecklist({
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">{isAr ? 'التقدم' : 'Progress'}</span>
               <span className="font-semibold tabular-nums text-foreground">
-                {formatNumber(completedChecklistCount, locale)} / {formatNumber(checklistItems.length, locale)}
+                <bdi dir="ltr">
+                  {formatNumber(completedChecklistCount, locale)} / {formatNumber(checklistItems.length, locale)}
+                </bdi>
               </span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted/60" aria-hidden="true">
+            <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
               <div
                 className="h-full rounded-full bg-primary transition-[width] duration-500"
                 style={{ width: `${checklistItems.length ? (completedChecklistCount / checklistItems.length) * 100 : 0}%` }}
@@ -125,13 +127,13 @@ export function MerchantSettingsChecklist({
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="divide-y divide-border p-0">
           {checklistItems.map(item => (
             <div
               key={item.id}
-              className="space-y-2 rounded-[var(--radius-control)] border border-border/60 p-2.5 text-sm"
+              className="flex items-center justify-between gap-3 px-5 py-3.5 text-sm"
             >
-              <div className="flex items-start gap-2">
+              <div className="flex min-w-0 items-start gap-2.5">
                 {item.status === 'completed' ? (
                   <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok-ink" aria-hidden="true" />
                 ) : item.status === 'attention' ? (
@@ -139,15 +141,15 @@ export function MerchantSettingsChecklist({
                 ) : (
                   <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 )}
-                <div>
-                  <p className="font-medium text-foreground">{item.label}</p>
-                  <p className="text-xs text-muted-foreground">{item.detail}</p>
+                <div className="min-w-0">
+                  <p className="font-medium leading-snug text-foreground">{item.label}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{item.detail}</p>
                 </div>
               </div>
               <Button
                 size="sm"
-                variant={item.status === 'completed' ? 'ghost' : 'outline'}
-                className="w-full"
+                variant="ghost"
+                className="shrink-0 text-xs"
                 onClick={item.onAction}
               >
                 {item.actionLabel}
@@ -158,15 +160,15 @@ export function MerchantSettingsChecklist({
       </Card>
 
       {(currencyCode || timeZoneId) && (
-        <dl className="grid grid-cols-2 gap-3 rounded-[var(--radius-card)] border border-border/70 bg-well/40 p-4 text-xs">
+        <dl className="grid grid-cols-2 gap-3 rounded-[var(--radius-card)] border border-border bg-card p-4 text-xs shadow-[var(--shadow-ambient)]">
           <div className="space-y-1">
             <dt className="text-muted-foreground">{isAr ? 'العملة:' : 'Currency:'}</dt>
-            <dd className="font-mono text-sm font-semibold text-foreground">{currencyCode}</dd>
+            <dd className="text-sm font-semibold text-foreground">{currencyCode}</dd>
           </div>
           {timeZoneId && (
             <div className="space-y-1">
               <dt className="text-muted-foreground">{isAr ? 'المنطقة الزمنية:' : 'Time Zone:'}</dt>
-              <dd className="truncate font-mono text-sm font-semibold text-foreground">{timeZoneId}</dd>
+              <dd className="truncate text-sm font-semibold text-foreground">{timeZoneId}</dd>
             </div>
           )}
         </dl>

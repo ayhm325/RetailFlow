@@ -69,7 +69,7 @@ describe('AppHeader & PillNav hardening', () => {
     expect(onNavigate).toHaveBeenCalledWith('/s/demo-store/cart');
   });
 
-  it('loads the Silk WebGL backdrop only when the MerchantOwner header is rendered', async () => {
+  it('uses crisp light header without Silk WebGL backdrop when the MerchantOwner header is rendered', () => {
     const onNavigate = vi.fn();
     const { rerender } = render(
       <AppPreferencesProvider>
@@ -78,6 +78,7 @@ describe('AppHeader & PillNav hardening', () => {
     );
 
     expect(screen.queryByTestId('merchant-silk-webgl')).toBeNull();
+    expect(document.querySelector('.rf-app-header--merchant')).toBeNull();
 
     rerender(
       <AppPreferencesProvider>
@@ -97,7 +98,10 @@ describe('AppHeader & PillNav hardening', () => {
       </AppPreferencesProvider>
     );
 
-    expect(await screen.findByTestId('merchant-silk-webgl')).toHaveAttribute('aria-hidden', 'true');
+    const merchantHeader = document.querySelector('.rf-app-header--merchant');
+    expect(merchantHeader).toBeInTheDocument();
+    expect(merchantHeader).toHaveClass('bg-white');
+    expect(screen.queryByTestId('merchant-silk-webgl')).toBeNull();
   });
 
   it('shows the live guest cart quantity and formatted subtotal in the NexaCore header', () => {
@@ -304,7 +308,7 @@ describe('AppHeader & PillNav hardening', () => {
     expect(screen.getByRole('link', { name: 'Merchant' })).toBeTruthy();
   });
 
-  it('keeps NexaCore merchant navigation and sign-out readable on the white storefront shell', () => {
+  it('keeps NexaCore merchant navigation and sign-out readable on the white merchant header', () => {
     window.localStorage.setItem('retailflow.lang', 'en');
     const onNavigate = vi.fn();
     const onLogout = vi.fn();
@@ -329,7 +333,7 @@ describe('AppHeader & PillNav hardening', () => {
           slug="nexacore"
           store={nexaStore}
           user={merchantUser}
-          activePath="/s/nexacore"
+          activePath="/s/nexacore/merchant"
           onNavigate={onNavigate}
           onLogout={onLogout}
         />
@@ -338,9 +342,9 @@ describe('AppHeader & PillNav hardening', () => {
 
     const header = document.querySelector('.rf-app-header--merchant');
     expect(header).toHaveClass('rf-app-header--merchant');
-    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveClass('rf-merchant-topbar__link', 'is-active');
-    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Merchant' })).toHaveClass('rf-merchant-topbar__link');
+    expect(screen.getByRole('link', { name: 'Catalog' })).toHaveClass('rf-merchant-topbar__link');
+    expect(screen.getByRole('link', { name: 'Merchant' })).toHaveClass('rf-merchant-topbar__link', 'is-active');
+    expect(screen.getByRole('link', { name: 'Merchant' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Sign out' })).toHaveClass('rf-merchant-topbar__logout');
     expect(screen.getByRole('button', { name: 'EN — Switch language to Arabic' })).toHaveClass('rf-language-toggle--merchant');
 
@@ -353,15 +357,15 @@ describe('AppHeader & PillNav hardening', () => {
           slug="nexacore"
           store={nexaStore}
           user={merchantUser}
-          activePath="/s/nexacore/merchant"
+          activePath="/s/nexacore"
           onNavigate={onNavigate}
           onLogout={onLogout}
         />
       </AppPreferencesProvider>
     );
 
-    expect(screen.getByRole('link', { name: 'Merchant' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    expect(document.querySelector('.rf-store-header--nexacore')).toBeInTheDocument();
+    expect(document.querySelector('.rf-app-header--merchant')).toBeNull();
     window.localStorage.removeItem('retailflow.lang');
   });
 

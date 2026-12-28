@@ -56,6 +56,7 @@ export interface DailySalesPointDto {
   date: string;
   salesAmount: number;
   ordersCount: number;
+  unitsCount?: number;
 }
 
 export interface TopSellingProductDto {
