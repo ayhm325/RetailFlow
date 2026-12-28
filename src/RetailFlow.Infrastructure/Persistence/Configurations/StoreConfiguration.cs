@@ -26,6 +26,18 @@ internal sealed class StoreConfiguration : IEntityTypeConfiguration<Store>
 
         builder.HasKey(x => x.Id);
 
+        builder.Property(x => x.MerchantAccountId)
+            .IsRequired();
+
+        builder.HasAlternateKey(x => new { x.MerchantAccountId, x.Id })
+            .HasName("AK_Stores_MerchantAccountId_Id");
+
+        builder.HasOne(x => x.MerchantAccount)
+            .WithMany()
+            .HasForeignKey(x => x.MerchantAccountId)
+            .HasConstraintName("FK_Stores_MerchantAccounts_MerchantAccountId")
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.Property(x => x.Name)
             .HasMaxLength(200)
             .IsRequired();

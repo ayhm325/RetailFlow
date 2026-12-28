@@ -2303,6 +2303,39 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RetailFlow.Domain.Stores.MerchantAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<short>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)1);
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MerchantAccounts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantAccounts_Status", "[Status] IN (1, 2, 3)");
+                        });
+                });
+
             modelBuilder.Entity("RetailFlow.Domain.Stores.PlatformAuditLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2409,6 +2442,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<Guid>("MerchantAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2449,6 +2485,9 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasDefaultValue((short)0);
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("MerchantAccountId", "Id")
+                        .HasName("AK_Stores_MerchantAccountId_Id");
 
                     b.HasIndex("Slug")
                         .IsUnique()
@@ -3513,6 +3552,18 @@ namespace RetailFlow.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("StoreId", "ProductId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_CustomerReturnItems_Variants_StoreId_ProductId_VariantId");
+                });
+
+            modelBuilder.Entity("RetailFlow.Domain.Stores.Store", b =>
+                {
+                    b.HasOne("RetailFlow.Domain.Stores.MerchantAccount", "MerchantAccount")
+                        .WithMany()
+                        .HasForeignKey("MerchantAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_Stores_MerchantAccounts_MerchantAccountId");
+
+                    b.Navigation("MerchantAccount");
                 });
 
             modelBuilder.Entity("RetailFlow.Domain.Stores.StoreSettings", b =>
