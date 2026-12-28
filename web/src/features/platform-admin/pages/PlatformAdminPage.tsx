@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import '@fontsource/readex-pro/arabic-400.css';
+import '@fontsource/readex-pro/arabic-500.css';
+import '@fontsource/readex-pro/arabic-600.css';
+import '@fontsource/readex-pro/arabic-700.css';
+import '@fontsource/readex-pro/latin-400.css';
+import '@fontsource/readex-pro/latin-500.css';
+import '@fontsource/readex-pro/latin-600.css';
+import '@fontsource/readex-pro/latin-700.css';
 import {
   CheckCircle2,
   History,
   LayoutDashboard,
+  LogOut,
   PlusCircle,
   RefreshCw,
-  Search,
   Settings,
   ShieldCheck,
   Store as StoreIcon,
@@ -23,10 +31,10 @@ import {
   type PlatformStoreListQuery,
 } from '@/api/contracts';
 import { platformApi } from '@/api/endpoints';
+import { LanguageToggle } from '@/app/components/header/AppHeaderActions';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
-import { CommandPalette, type CommandPaletteItem } from '@/components/shared/CommandPalette';
+import PillNav from '@/components/effects/PillNav';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ToastProvider, ToastViewport } from '@/components/ui/toast';
 import { useAppPreferences } from '@/lib/app-preferences';
@@ -35,6 +43,7 @@ import { PlatformAdminAuditLogCard } from '../components/PlatformAdminAuditLogCa
 import { PlatformAdminAuthCard } from '../components/PlatformAdminAuthCard';
 import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmDialogs';
 import { PlatformAdminCreateStoreCard } from '../components/PlatformAdminCreateStoreCard';
+import { PlatformAdminHero } from '../components/PlatformAdminHero';
 import { PlatformAdminMfaEnrollment } from '../components/PlatformAdminMfaEnrollment';
 import { PlatformAdminOperationsCard } from '../components/PlatformAdminOperationsCard';
 import {
@@ -67,10 +76,15 @@ function resolvePlatformSection(raw?: string): PlatformSectionId {
 export interface PlatformAdminPageProps {
   section?: string;
   onNavigate?: (to: string) => void;
+  onAuthStateChange?: (signedIn: boolean) => void;
 }
 
-export function PlatformAdminPage({ section, onNavigate }: PlatformAdminPageProps = {}) {
-  const { isAr, locale } = useAppPreferences();
+export function PlatformAdminPage({
+  section,
+  onNavigate,
+  onAuthStateChange,
+}: PlatformAdminPageProps = {}) {
+  const { isAr, locale, toggleLang } = useAppPreferences();
   const [localSection, setLocalSection] = useState<PlatformSectionId>(() => resolvePlatformSection(section));
   const activeSection: PlatformSectionId = section ? resolvePlatformSection(section) : localSection;
   const selectSection = (next: PlatformSectionId) => {
@@ -80,6 +94,12 @@ export function PlatformAdminPage({ section, onNavigate }: PlatformAdminPageProp
     }
   };
   const [admin, setAdmin] = useState<AuthenticatedUserDto | null>(null);
+  useEffect(() => {
+    onAuthStateChange?.(Boolean(admin));
+    return () => {
+      onAuthStateChange?.(false);
+    };
+  }, [admin, onAuthStateChange]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -137,7 +157,6 @@ export function PlatformAdminPage({ section, onNavigate }: PlatformAdminPageProp
   const [editStoreType, setEditStoreType] = useState<StoreType | null>(null);
   const [updatingStoreType, setUpdatingStoreType] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
-  const [commandOpen, setCommandOpen] = useState(false);
   const [auditRefreshKey, setAuditRefreshKey] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -671,45 +690,16 @@ export function PlatformAdminPage({ section, onNavigate }: PlatformAdminPageProp
       (debouncedSearchTerm.trim() || statusFilter !== 'all' || typeFilter !== 'all' || noOwnerFilterOnly),
   );
 
-  const commandItems: CommandPaletteItem[] = [
-    {
-      id: 'section-overview',
-      group: isAr ? 'أقسام وحدة التحكم' : 'Console Sections',
-      label: isAr ? 'ملخص المنصة' : 'Platform Overview',
-      onSelect: () => document.querySelector('[aria-label="Platform Overview"], [aria-label="ملخص المنصة"]')?.scrollIntoView({ behavior: 'smooth' }),
-    },
-    {
-      id: 'section-stores',
-      group: isAr ? 'أقسام وحدة التحكم' : 'Console Sections',
-      label: isAr ? 'دليل المتاجر' : 'Store Directory',
-      onSelect: () => document.getElementById('storeSearch')?.focus(),
-    },
-    {
-      id: 'action-refresh',
-      group: isAr ? 'إجراءات سريعة' : 'Quick Actions',
-      label: isAr ? 'تحديث البيانات' : 'Refresh Platform Data',
-      icon: <RefreshCw className="size-4" />,
-      onSelect: () => void refreshAll(),
-    },
-    ...(storesPage?.items ?? []).map(s => ({
-      id: `store-${s.id}`,
-      group: isAr ? 'المتاجر المحمّلة' : 'Loaded Stores',
-      label: s.name,
-      description: `${s.slug} · ${s.currencyCode}`,
-      keywords: [s.slug, s.primaryMerchantEmail ?? '', s.id],
-      icon: <StoreIcon className="size-4" />,
-      onSelect: () => setSelectedStoreId(s.id),
-    })),
+  const navItems: Array<{ id: PlatformSectionId; label: string; href: string; icon: typeof LayoutDashboard }> = [
+    { id: 'all', label: isAr ? 'نظرة عامة' : 'Overview', href: '/platform', icon: LayoutDashboard },
+    { id: 'stores', label: isAr ? 'دليل المتاجر' : 'Stores Directory', href: '/platform/stores', icon: StoreIcon },
+    { id: 'provision', label: isAr ? 'متجر جديد' : 'Provision Store', href: '/platform/provision', icon: PlusCircle },
+    { id: 'audit', label: isAr ? 'سجل التدقيق' : 'Audit Log', href: '/platform/audit', icon: History },
+    { id: 'operations', label: isAr ? 'العمليات' : 'Operations', href: '/platform/operations', icon: Settings },
+    { id: 'access', label: isAr ? 'المشرفون والصلاحيات' : 'Access & Admins', href: '/platform/access', icon: ShieldCheck },
   ];
 
-  const navItems: Array<{ id: PlatformSectionId; label: string; icon: typeof LayoutDashboard }> = [
-    { id: 'all', label: isAr ? 'نظرة عامة شاملة' : 'Overview', icon: LayoutDashboard },
-    { id: 'stores', label: isAr ? 'دليل المتاجر' : 'Stores Directory', icon: StoreIcon },
-    { id: 'provision', label: isAr ? 'متجر جديد' : 'Provision Store', icon: PlusCircle },
-    { id: 'audit', label: isAr ? 'سجل التدقيق' : 'Audit Log', icon: History },
-    { id: 'operations', label: isAr ? 'العمليات' : 'Operations', icon: Settings },
-    { id: 'access', label: isAr ? 'المشرفون والصلاحيات' : 'Access & Admins', icon: ShieldCheck },
-  ];
+  const activeNavHref = activeSection === 'all' ? '/platform' : `/platform/${activeSection}`;
 
   const showAll = activeSection === 'all';
   const showStores = showAll || activeSection === 'stores';
@@ -720,123 +710,107 @@ export function PlatformAdminPage({ section, onNavigate }: PlatformAdminPageProp
 
   return (
     <ToastProvider swipeDirection={isAr ? 'left' : 'right'}>
-    <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row lg:items-start lg:px-8">
-      {/* Desktop navigation rail */}
-      <aside
-        aria-label={isAr ? 'أقسام وحدة تحكم المنصة' : 'Platform console sections'}
-        className="hidden w-56 shrink-0 rounded-[var(--radius-card)] border border-border bg-card p-3 shadow-[var(--shadow-ambient)] lg:sticky lg:top-20 lg:block"
-      >
-        <p className="mb-2 px-3 text-[11px] font-semibold text-muted-foreground uppercase">
-          {isAr ? 'التنقل' : 'Navigation'}
-        </p>
-        <nav className="flex flex-col gap-1">
-          {navItems.map(item => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => selectSection(item.id)}
-                className={`flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border-s-2 px-3 py-1.5 text-start text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
-                  active
-                    ? 'border-primary bg-secondary text-secondary-foreground font-semibold'
-                    : 'border-transparent text-muted-foreground hover:bg-well hover:text-foreground'
-                }`}
-              >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </aside>
-
-      {/* Mobile section navigation strip */}
-      <nav
-        aria-label={isAr ? 'أقسام وحدة تحكم المنصة' : 'Platform console sections'}
-        className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:hidden"
-      >
-        {navItems.map(item => {
-          const Icon = item.icon;
-          const active = activeSection === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={active ? 'page' : undefined}
-              onClick={() => selectSection(item.id)}
-              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
-                active
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border bg-card text-muted-foreground hover:bg-well hover:text-foreground'
-              }`}
-            >
-              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-    <main className="min-w-0 flex-1 space-y-6">
-      <header className="rf-admin-hero p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rf-admin-hero__eyebrow text-[11px] font-semibold tracking-wider uppercase">
-                {isAr ? 'حوكمة المنصة' : 'Platform Governance'}
-              </span>
-              <span className="rf-admin-hero__muted" aria-hidden="true">•</span>
-              <Badge variant="outline" className="rf-admin-hero__chip font-mono text-[11px]">
-                <bdi dir="ltr">{admin.email}</bdi>
-              </Badge>
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              {isAr ? 'وحدة تحكم إدارة المنصة' : 'Platform Admin Console'}
-            </h1>
-            <p className="rf-admin-hero__muted text-sm">
-              {isAr
-                ? 'إدارة المتاجر، مراجعة دورة الاعتماد، ودعوة ملاك المتاجر بأمان.'
-                : 'Manage stores, lifecycle approvals, and secure Merchant Owner invitations.'}
-            </p>
+    <div className="flex w-full flex-col">
+      {/* Fixed floating PillNav glass navbar that stays visible while scrolling */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-40">
+        <div className="mx-auto w-full max-w-[90rem] px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
+          <header className="pointer-events-auto flex w-full items-center justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <PillNav
+              logo={<StoreIcon className="size-4" aria-hidden="true" />}
+              logoAlt={isAr ? 'نظرة عامة' : 'Overview'}
+              logoHref="/platform"
+              onLogoClick={event => {
+                event.preventDefault();
+                selectSection('all');
+              }}
+              items={navItems.map(item => {
+                const Icon = item.icon;
+                return {
+                  label: item.label,
+                  href: item.href,
+                  icon: <Icon aria-hidden="true" />,
+                  ariaLabel: item.label,
+                };
+              })}
+              activeHref={activeNavHref}
+              onItemClick={(_item, index, event) => {
+                const target = navItems[index];
+                if (!target) return;
+                event.preventDefault();
+                selectSection(target.id);
+              }}
+              theme="dark"
+              barColor="rgba(34, 18, 72, 0.58)"
+              layout="split"
+              size="md"
+              surface="glass"
+              itemStyle="pill"
+              hoverEffect="fill"
+              indicator="dot"
+              bounce={0.3}
+              stretch={0.5}
+              collapse="auto"
+              intro
+              ariaLabel={isAr ? 'أقسام وحدة تحكم المنصة' : 'Platform console sections'}
+              openMenuLabel={isAr ? 'فتح القائمة' : 'Open menu'}
+              closeMenuLabel={isAr ? 'إغلاق القائمة' : 'Close menu'}
+              className="w-full justify-start"
+              style={
+                {
+                  '--pn-tile':
+                    'linear-gradient(180deg, rgba(72, 40, 148, 0.72) 0%, rgba(44, 24, 96, 0.85) 100%)',
+                  '--pn-tile-rim':
+                    'inset 0 0 0 1px rgba(199, 203, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 10px -4px rgba(10, 6, 28, 0.7)',
+                } as CSSProperties
+              }
+            />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+
+          {/* End Actions: Language, Refresh, Sign Out */}
+          <div
+            className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[rgba(34,18,72,0.58)] px-1.5 text-[#f4f4f5] shadow-[0_22px_44px_-20px_rgba(0,0,0,0.8),0_6px_16px_-8px_rgba(0,0,0,0.5)] backdrop-blur-xl [&_button]:text-[#f4f4f5] [&_button:hover]:bg-white/10"
+          >
+            <LanguageToggle
+              id="btnPlatformLang"
+              isAr={isAr}
+              onToggle={toggleLang}
+            />
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              className="rf-admin-hero__action"
-              onClick={() => setCommandOpen(true)}
-              aria-label={isAr ? 'بحث... Ctrl+K' : 'Jump... Ctrl+K'}
-            >
-              <Search className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{isAr ? 'بحث...' : 'Jump...'}</span>
-              <kbd dir="ltr" aria-hidden="true" className="hidden font-mono text-[10px] opacity-75 md:inline">Ctrl+K</kbd>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rf-admin-hero__action"
+              variant="ghost"
+              size="icon"
+              className="size-8 rounded-full"
               onClick={() => void refreshAll()}
               disabled={overviewLoading || storesLoading}
+              aria-label={isAr ? 'تحديث' : 'Refresh'}
+              title={isAr ? 'تحديث' : 'Refresh'}
             >
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+              <RefreshCw
+                className={overviewLoading || storesLoading ? 'size-4 animate-spin' : 'size-4'}
+                aria-hidden="true"
+              />
             </Button>
             <Button
-              variant="outline"
+              type="button"
+              variant="ghost"
               size="sm"
-              className="rf-admin-hero__action rf-admin-hero__action--danger"
+              className="h-8 gap-1.5 rounded-full px-2.5 text-xs font-semibold text-rose-300! hover:bg-rose-500/20! hover:text-rose-200! sm:px-3"
               onClick={() => platformApi.logout().then(() => setAdmin(null))}
+              aria-label={isAr ? 'تسجيل الخروج' : 'Sign Out'}
             >
-              {isAr ? 'تسجيل الخروج' : 'Sign Out'}
+              <LogOut className="size-4 shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline">{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
             </Button>
           </div>
+          </header>
         </div>
-      </header>
+      </div>
+
+      {/* Full-width Hero banner */}
+      <PlatformAdminHero isAr={isAr} adminEmail={admin.email} />
+
+    <main className="mx-auto w-full max-w-[90rem] min-w-0 flex-1 space-y-5 px-3 py-5 sm:px-6 lg:px-8">
 
       <ApiErrorBanner error={error} />
 
@@ -1129,14 +1103,6 @@ export function PlatformAdminPage({ section, onNavigate }: PlatformAdminPageProp
         />
       )}
 
-      <CommandPalette
-        open={commandOpen}
-        onOpenChange={setCommandOpen}
-        items={commandItems}
-        isAr={isAr}
-        title={isAr ? 'الانتقال السريع في إدارة المنصة' : 'Platform Admin Command Palette'}
-        placeholder={isAr ? 'ابحث عن قسم أو متجر محمّل...' : 'Jump to a section or loaded store...'}
-      />
     </main>
     </div>
     <ToastViewport />

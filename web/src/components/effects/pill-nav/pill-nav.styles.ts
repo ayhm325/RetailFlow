@@ -18,6 +18,7 @@ export interface PillNavProps {
   logo?: string | ReactNode;
   logoAlt?: string;
   logoHref?: string;
+  onLogoClick?: (event: ReactMouseEvent<HTMLElement>) => void;
   items?: PillNavItem[];
   activeHref?: string;
   defaultActiveIndex?: number;

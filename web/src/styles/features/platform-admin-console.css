@@ -43,7 +43,8 @@
   --specular-sheen: rgba(199, 203, 255, 0.35);
   --specular-glow: rgba(59, 63, 196, 0.16);
 
-  font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-sans: 'Readex Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
   background: var(--background);
 }
 
