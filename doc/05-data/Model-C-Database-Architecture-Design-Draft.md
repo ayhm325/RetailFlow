@@ -1,7 +1,7 @@
 # RetailFlow — Model C Physical Database Architecture Design (Draft)
 
 > **Status:** **`DRAFT — FOR INDEPENDENT ENGINEERING REVIEW — NOT OWNER APPROVED — NO IMPLEMENTATION AUTHORIZED`**
-> **Date:** `2026-12-28` *(Phase 2.0.1 Completeness & Integrity Correction)*
+> **Date:** `2026-12-28` *(Phase 2.0.2 Final Database Architecture Design Closure)*
 > **Reference Verification Date:** `2026-12-28`
 > **Governance Status (unchanged):** `ADR-018 = ACCEPTED (2026-12-27)` | `ADR-019 = ACCEPTED (2026-12-24)` | `M0-OP4 = CLOSED` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED`
 > **Open Findings (unchanged):** `F-02 = OPEN`, `F-03 = OPEN`, `F-04 = OPEN`
@@ -28,11 +28,12 @@ Phase 2.0.1 corrections over Phase 2.0:
 | Fact | Verified Value | Evidence Source |
 |---|---|---|
 | Repository root | `C:\Users\ayhm3\source\RetailFlow` | Local checkout |
-| Branch | `main` (tracking `origin/main`) | `git status --short --branch` |
-| Current checkout HEAD (Phase 2.0.1) | `54bb5f0e00b3df6fa0c01785db7767ca29c3b49a` (`chore(deps): bump lucide-react from 1.94.0 to 1.96.0 in /web (#151)`) | `git rev-parse HEAD` |
-| Prior Phase 2.0 HEAD | `e33f3a7ac3bc2100b136216d0733454b8426e1d3` (delta `e33f3a7..54bb5f0` is `/web` `typescript-eslint` + `lucide-react` dep bumps only) | `git diff --stat e33f3a7..54bb5f0` |
-| Architecture source review baseline | `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (zero backend/DB/Domain delta vs `54bb5f0`) | `git log -5 --oneline` |
-| Existing uncommitted changes | 6 Phase 1.4.3 `doc/` files (preserved untouched) + this draft | `git status --short` |
+| Active documentation branch | `docs/model-c-domain-and-db-architecture-design` (tracking `origin/docs/model-c-domain-and-db-architecture-design`) | `git branch --show-current` |
+| Previously published documentation commit | `06255d86c05247bb33b510dc24ae152bc57e98c8` (`docs(architecture): align Model C domain spec and add Phase 2.0.1 DB architecture draft`) | `git rev-parse HEAD` (pre-Phase 2.0.2) |
+| `main` source baseline | `54bb5f0e00b3df6fa0c01785db7767ca29c3b49a` (`chore(deps): bump lucide-react from 1.94.0 to 1.96.0 in /web (#151)`) | `git rev-parse origin/main` |
+| Branch divergence vs `origin/main` | `0` behind, `1` ahead (pre-Phase 2.0.2 commit) | `git rev-list --left-right --count origin/main...HEAD` |
+| Prior architecture source review baseline | `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (zero backend/DB/Domain delta vs `54bb5f0`) | `git log -5 --oneline` |
+| Committed documentation state | All 6 Phase 1.4.3 `doc/` files and Phase 2.0.1 draft are **committed and pushed** on `docs/model-c-domain-and-db-architecture-design` (clean working tree before Phase 2.0.2) | `git status --short` |
 | .NET / EF Core versions | `net10.0`, SDK `10.0.404`, `Microsoft.EntityFrameworkCore.SqlServer 10.0.16`, `Microsoft.AspNetCore.Identity.EntityFrameworkCore 10.0.16` | [global.json](../../global.json), [RetailFlow.Infrastructure.csproj](../../src/RetailFlow.Infrastructure/RetailFlow.Infrastructure.csproj) |
 | SQL Server environments | CI uses SQL Server 2022 container; SQL Server 2025 (17.x) is **not** a mandatory baseline without owner approval | [Repository-Baseline.md](../00-governance/Repository-Baseline.md) |
 | Live database schema | **Unverified** — no database connection executed | Read-only constraint |
@@ -277,12 +278,64 @@ Applied to: **`InventoryItems`**, **`CartItems`**, **`StockCountLines`**, and **
 
 ---
 
-## 10. Key & Composite Foreign Key Verification
+## 10. Complete Key & Composite Foreign Key Matrix
 
-*(Full PK/AK/UX/FK mappings are documented in Sections 6 & 7 above.)*
-- Every AK exists **only** where targeted by at least one dependent FK (`AK_Stores_MerchantAccountId_Id`, `AK_MerchantAccountMemberships_MerchantId_Id`, `AK_Catalogs_MerchantAccountId_Id`, `AK_CatalogProductTypes_CatalogId_Id`, `AK_CatalogAttrDefs_Catalog_Id_Scope_Type`, `AK_Brands_MerchantAccountId_Id`, `AK_MediaAssets_MerchantAccountId_Id`, `AK_Products_CatalogId_Id`, `AK_Products_MerchantId_CatalogId_Id`, `AK_ProductVariants_CatalogId_ProductId_Id`, `AK_StoreListings_StoreId_Id`, `AK_StoreListings_StoreId_Id_ProductId`, `AK_StoreListings_MerchantId_StoreId_Id`, `AK_StoreVariantOffers_Store_Listing_Id_Prod_Var`).
-- **Key ordering verified:** Every dependent composite FK matches its principal AK/PK column count, order, and SQL data types identically.
-- **All cross-table ownership FKs use `DeleteBehavior.Restrict`** (no cascade delete across tenant roots or historical records).
+*Design rule: Every AK exists **only** where targeted by at least one dependent FK. All cross-tenant/historical ownership FKs use `DeleteBehavior.Restrict`. Target relationships below are **design specifications (not source-verified live DB objects)** unless explicitly marked `CURRENT`.*
+
+| Dependent Table | Ordered FK Columns | Principal Table | Ordered Principal Key (Type) | Nullability | Delete | Ownership Invariant | Stage | Status |
+|---|---|---|---|---|---|---|---|---|
+| `Stores` | `(MerchantAccountId)` | `MerchantAccounts` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Every Store belongs to 1 account | 1 | `ACCEPTED ADR` |
+| `StoreSettings` | `(StoreId)` / `(CurrencyCode)` | `Stores` / `Currencies` | `(Id)` / `(Code)` (`PK`) | NOT NULL | `Restrict` | 1:1 Store settings & active ISO currency | Existing | `CURRENT` |
+| `MerchantAccountMemberships` | `(MerchantAccountId)` / `(UserId)` | `MerchantAccounts` / `AspNetUsers` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Valid account & global user | 2 | `ACCEPTED ADR` |
+| `StoreMemberships` | `(MerchantAccountId, MerchantAccountMembershipId)` | `MerchantAccountMemberships` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Child membership matches parent account | 2 | `ACCEPTED ADR` |
+| `StoreMemberships` | `(MerchantAccountId, StoreId)` | `Stores` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Store belongs to same account | 2 | `ACCEPTED ADR` |
+| `StoreCustomerProfiles` | `(StoreId)` / `(AppUserId)` | `Stores` / `AspNetUsers` | `(Id)` (`PK`) | `AppUserId` NULL | `Restrict` | Guest or linked Store-isolated customer | 2 | `ACCEPTED ADR` |
+| `StoreSupportedVerticals` | `(StoreId)` / `(VerticalId)` | `Stores` / `CommerceVerticals` | `(Id)` (`PK`) | NOT NULL | `Cascade`/`Restrict` | Store allow-list of verticals | 3A | `ACCEPTED ADR` |
+| `StoreVerticalProfiles` | `(StoreId, PrimaryVerticalId)` | `StoreSupportedVerticals` | `(StoreId, VerticalId)` (`PK`) | NOT NULL | `Restrict` | Primary vertical is enabled for Store | 3A | `ACCEPTED ADR` |
+| `Catalogs` | `(MerchantAccountId)` / `(PrimaryVerticalId)` | `MerchantAccounts` / `CommerceVerticals` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Account-owned vertical-classified Catalog | 3A | `ACCEPTED ADR` |
+| `StoreCatalogs` | `(MerchantAccountId, StoreId)` | `Stores` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Store belongs to same account | 3A | `ACCEPTED ADR` |
+| `StoreCatalogs` | `(MerchantAccountId, CatalogId)` | `Catalogs` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Prohibits cross-account Catalog sharing | 3A | `ACCEPTED ADR` |
+| `CatalogProductMappings` | `(StoreId, ProductId)` / `(MerchantAccountId, StoreId, CatalogId)` | `Products` / `StoreCatalogs` | `(StoreId, Id)` (`AK`) / `(MerchantAccountId, StoreId, CatalogId)` (`PK`) | NOT NULL | `Restrict` | Transitional 1:1 Product→Catalog backfill | 3A | `ACCEPTED ADR` (transitional) |
+| `CatalogVariantMappings` | `(StoreId, ProductId, VariantId)` / `(ProductId, CatalogId, MerchantAccountId)` | `ProductVariants` / `CatalogProductMappings` | `(StoreId, ProductId, Id)` (`AK`) / `(ProductId, CatalogId, MerchantAccountId)` (`AK`) | NOT NULL | `Restrict` | Transitional Variant→Product Catalog parity | 3A | `ACCEPTED ADR` (transitional) |
+| `MerchantBrandMappings` | `(SourceStoreId, SourceBrandId)` / `(MerchantAccountId, SourceStoreId)` | `Brands` / `Stores` | `(StoreId, Id)` (`AK`) / `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Transitional source-side Brand ownership | 3A | `ACCEPTED ADR` (transitional) |
+| `MerchantBrandMappings` | `(MerchantAccountId, TargetBrandId)` | `Brands` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Deferred target-side Brand ownership | 3B | `ACCEPTED ADR` (transitional) |
+| `CatalogProductTypes` | `(CatalogId)` | `Catalogs` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Type belongs to single Catalog | 3A | `PROPOSED` |
+| `CatalogAttributeDefinitions` | `(CatalogId)` | `Catalogs` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Canonical attr def belongs to single Catalog | 3A | `ACCEPTED ADR` |
+| `CatalogProductTypeAttributes` | `(CatalogId, CatalogProductTypeId)` / `(CatalogId, AttributeDefinitionId)` | `CatalogProductTypes` / `CatalogAttributeDefinitions` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Type binds only same-Catalog attributes | 3A | `PROPOSED` |
+| `StoreAttributeDefinitions` | `(StoreId)` | `Stores` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Store-only attr isolation | 3A | `ACCEPTED ADR` |
+| `Brands` | `(MerchantAccountId)` | `MerchantAccounts` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Re-owned from `StoreId` to account | 3B | `ACCEPTED ADR` |
+| `MediaAssets` | `(MerchantAccountId)` | `MerchantAccounts` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Account-owned reusable media | 3A/3B | `ACCEPTED ADR` |
+| `Products` | `(MerchantAccountId, CatalogId)` | `Catalogs` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Product belongs to account's Catalog | 3B | `ACCEPTED ADR` |
+| `Products` | `(CatalogId, CatalogProductTypeId)` | `CatalogProductTypes` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Type belongs to same Catalog | 3B | `PROPOSED` |
+| `Products` | `(MerchantAccountId, BrandId)` | `Brands` | `(MerchantAccountId, Id)` (`AK`) | `BrandId` NULL | `Restrict` | No cross-account Brand reference | 3B | `ACCEPTED ADR` |
+| `Products` | `(TaxonomyNodeId)` | `ProductTaxonomies` | `(Id)` (`PK`) | NULL | `Restrict` | Neutral internal taxonomy link | 3B | `PROPOSED` |
+| `ProductVariants` | `(CatalogId, ProductId)` | `Products` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Variant matches parent Product's Catalog | 3B | `ACCEPTED ADR` |
+| `ProductOptions` / `ProductOptionValues` / `ProductVariantOptionValues` | Target Catalog-scoped FKs | `Products` / `ProductVariants` / `ProductOptions` | — | — | `Restrict` | Stage 3B discovery contract | 3B | `OPEN — DISCOVERY REQUIRED` |
+| `ProductAttributeValues` | `(CatalogId, ProductId)` / `(CatalogId, AttributeDefinitionId, Scope, DataType)` | `Products` / `CatalogAttributeDefinitions` | `(CatalogId, Id)` (`AK`) / `(CatalogId, Id, Scope, DataType)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-Catalog, Scope=1 & DataType match | 3B | `PROPOSED` |
+| `VariantAttributeValues` | `(CatalogId, ProductId, VariantId)` / `(CatalogId, AttributeDefinitionId, Scope, DataType)` | `ProductVariants` / `CatalogAttributeDefinitions` | `(CatalogId, ProductId, Id)` (`AK`) / `(CatalogId, Id, Scope, DataType)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-Catalog, Scope=2 & DataType match | 3B | `PROPOSED` |
+| `StoreListings` | `(MerchantAccountId, StoreId, CatalogId)` | `StoreCatalogs` | `(MerchantAccountId, StoreId, CatalogId)` (`PK`) | NOT NULL | `Restrict` | Listing requires attached StoreCatalog | 3B | `ACCEPTED ADR` |
+| `StoreListings` | `(MerchantAccountId, CatalogId, ProductId)` | `Products` | `(MerchantAccountId, CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Product belongs to attached Catalog | 3B | `ACCEPTED ADR` |
+| `StoreVariantOffers` | `(StoreId, StoreListingId, ProductId)` | `StoreListings` | `(StoreId, Id, ProductId)` (`AK`) | NOT NULL | `Restrict` | Offer matches parent listing Product | 3B | `ACCEPTED ADR` |
+| `StoreVariantOffers` | `(CatalogId, ProductId, VariantId)` | `ProductVariants` | `(CatalogId, ProductId, Id)` (`AK`) | NOT NULL | `Restrict` | Offer references Variant of same Product | 3B | `ACCEPTED ADR` |
+| `Categories` | `(StoreId, ParentCategoryId)` | `Categories` | `(StoreId, Id)` (`AK`) | `ParentCategoryId` NULL | `Restrict` | Same-Store category hierarchy | Existing | `CURRENT` |
+| `StoreListingCategories` | `(StoreId, StoreListingId)` / `(StoreId, CategoryId)` | `StoreListings` / `Categories` | `(StoreId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-Store category placement | 3B | `ACCEPTED ADR` |
+| `StoreListingAttributeValues` | `(StoreId, StoreListingId)` / `(StoreId, StoreAttributeDefinitionId)` | `StoreListings` / `StoreAttributeDefinitions` | `(StoreId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Store-only attribute isolation | 3B | `ACCEPTED ADR` |
+| `FacetConfigurations` | `(StoreId)` / `(StoreId, CategoryId)` / `(AttributeDefinitionId)` / `(StoreAttributeDefinitionId)` | `Stores` / `Categories` / `CatalogAttributeDefinitions` / `StoreAttributeDefinitions` | `(Id)` / `(StoreId, Id)` (`AK`) | Optional by source | `Restrict` | Store-scoped facet policy | 3B | `PROPOSED` |
+| `ProductMedia` | `(MerchantAccountId, CatalogId, ProductId)` / `(MerchantAccountId, MediaAssetId)` | `Products` / `MediaAssets` | `(MerchantAccountId, CatalogId, Id)` / `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-account Product media | 3B | `ACCEPTED ADR` |
+| `ProductVariantMedia` | `(MerchantAccountId, CatalogId, ProductId)` + `(CatalogId, ProductId, VariantId)` + `(MerchantAccountId, MediaAssetId)` | `Products` + `ProductVariants` + `MediaAssets` | Exact AKs above | NOT NULL | `Restrict`/`Cascade`/`Restrict` | Proves Variant & Media share account | 3B | `ACCEPTED ADR` |
+| `StoreListingMedia` | `(MerchantAccountId, StoreId, StoreListingId)` / `(MerchantAccountId, MediaAssetId)` | `StoreListings` / `MediaAssets` | `(MerchantAccountId, StoreId, Id)` / `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-account listing media override | 3B | `ACCEPTED ADR` |
+| `CatalogSkuRegistry` | `(CatalogId, ProductId)` / `(CatalogId, ProductId, VariantId)` | `Products` / `ProductVariants` | `(CatalogId, Id)` / `(CatalogId, ProductId, Id)` (`AK`) | `VariantId` NULL | `Cascade` | Cross-table Catalog SKU uniqueness | 3B | `PROPOSED` |
+| `StoreSkuRegistry` | `(StoreId, StoreListingId)` / `(StoreId, StoreListingId, StoreVariantOfferId)` | `StoreListings` / `StoreVariantOffers` | `(StoreId, Id)` / `(StoreId, StoreListingId, Id)` (`AK`) | `StoreVariantOfferId` NULL | `Cascade` | Cross-table Store SKU uniqueness | 3B | `PROPOSED` |
+| `InventoryItems` | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` | `StoreListings` / `StoreVariantOffers` | Exact AKs (`CK_PairedNull`) | Offer/Variant NULL | `Restrict` | Option A sellable stock identity | 3B | `ACCEPTED ADR` |
+| `InventoryAdjustments` | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` + `(StoreId, OrderId)` / `(StoreId, OrderId, OrderItemId)` | `StoreListings` / `StoreVariantOffers` / `Orders` / `OrderItems` | Exact AKs | Optional by op | `Restrict` | Historical ledger traceability | 3B | `ACCEPTED ADR` |
+| `StockCountLines` | `(StoreId, StockCountSessionId)` / `(StoreId, StoreListingId, ProductId)` / Offer AK / `(StoreId, InventoryAdjustmentId)` | `StockCountSessions` / `StoreListings` / `StoreVariantOffers` / `InventoryAdjustments` | Exact AKs (`CK_PairedNull`) | Offer/Variant/Adj NULL | `Cascade`/`Restrict` | Stock observation traceability | 3B | `ACCEPTED ADR` |
+| `CartItems` | `(StoreId, CartId)` / `(StoreId, StoreListingId, ProductId)` / Offer AK | `Carts` / `StoreListings` / `StoreVariantOffers` | Exact AKs (`CK_PairedNull`) | Offer/Variant NULL | `Cascade`/`Restrict` | Active cart sellable identity | 3B | `ACCEPTED ADR` |
+| `CheckoutRequests` | `(StoreId, OrderId)` | `Orders` | `(StoreId, Id)` (`AK`) | `OrderId` NULL | `Restrict` | Durable checkout idempotency link | Existing | `CURRENT` |
+| `Orders` | `(StoreId)` / `(CurrencyCode)` / `(StoreId, DeliveryZoneId)` | `Stores` / `Currencies` / `DeliveryZones` | `(Id)` / `(Code)` / `(StoreId, Id)` (`AK`) | `DeliveryZoneId` NULL | `Restrict` | Same-Store order & delivery zone | Existing | `CURRENT` |
+| `OrderItems` *(A+B)* | `(StoreId, OrderId)` / `(CatalogId, ProductId)` / `(CatalogId, ProductId, VariantId)` / `(StoreId, StoreListingId, ProductId)` / Offer AK | `Orders` / `Products` / `ProductVariants` / `StoreListings` / `StoreVariantOffers` | Exact AKs (`CK_PairedNull`) | Offer/Variant NULL | `Restrict` | Combined historical traceability (`F-04`) | 3B | `ACCEPTED ADR` (`F-04 = OPEN`) |
+| `OrderStatusHistories` / `FulfillmentAttempts` | `(StoreId, OrderId)` | `Orders` | `(StoreId, Id)` (`AK`) | NOT NULL | `Restrict` | Same-Store order lifecycle history | Existing | `CURRENT` |
+| `CustomerReturns` | `(StoreId)` / `(StoreId, OrderId)` | `Stores` / `Orders` | `(Id)` / `(StoreId, Id)` (`AK`) | NOT NULL | `Restrict` | Same-Store return link | Existing | `CURRENT` |
+| `CustomerReturnItems` | `(StoreId, CustomerReturnId)` / `(StoreId, OrderItemId)` / `RestockedVariantId` | `CustomerReturns` / `OrderItems` / `ProductVariants` (`StoreVariantOffers` TBD) | Exact AKs | `VariantId`/`RestockedVariantId` NULL | `Cascade`/`Restrict` | Return & restock target | 3B | `OPEN — DISCOVERY REQUIRED` |
 
 ---
 
@@ -312,22 +365,78 @@ Applied to: **`InventoryItems`**, **`CartItems`**, **`StockCountLines`**, and **
 
 ## 13. SKU Registry Architecture (Grounded in Actual Trigger SQL)
 
-Actual current behavior verified in `src/RetailFlow.Infrastructure/Persistence/Migrations/20261215135257_BackfillProductSkuRegistry.cs`:
-- **Normalization:** `UPPER(LTRIM(RTRIM([Sku])))`; ignores `NULL` or whitespace-only values.
-- **Trigger events:** `AFTER INSERT, UPDATE, DELETE` with `SET NOCOUNT ON;` and early return on `UPDATE` when `NOT UPDATE([Sku])` (EF Core requires `table.UseSqlOutputClause(false)`).
-- **Update/Delete handling:** Deletes old registry rows matching `deleted`, deletes any row matching `inserted`, then inserts normalized non-empty SKUs from `inserted` (handles multi-row batches atomically inside the statement transaction; collisions raise PK violation `2627`).
-- **Target Model C split (Stage 3B, `RECOMMENDED`):**
-  - `CatalogSkuRegistry` (`PK(CatalogId, NormalizedSku)`) spanning `Products` + `ProductVariants`.
-  - `StoreSkuRegistry` (`PK(StoreId, NormalizedSku)`) spanning `StoreListings` + `StoreVariantOffers`.
-  - Existing `ProductSkuRegistry` and both triggers remain **untouched** until separately approved Stage 3B cutover.
+### 13.1 Verified Current Implementation (`20261215123408` & `20261215135257`)
+Verified directly from `AddProductSkuRegistry.cs`, `BackfillProductSkuRegistry.cs`, `ProductConfiguration.cs`, and `ProductVariantConfiguration.cs`:
+- **Normalization expression:** `UPPER(LTRIM(RTRIM([Sku])))`; rows where `[Sku]` is `NULL` or `LEN(LTRIM(RTRIM([Sku]))) = 0` are ignored.
+- **Trigger events:** `AFTER INSERT, UPDATE, DELETE` with `SET NOCOUNT ON;`.
+- **Early-return condition:** `IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted) AND NOT UPDATE([Sku]) RETURN;`.
+- **Multi-row update/delete behavior:** Deletes registry rows matching `deleted`, deletes registry rows matching `inserted` (by owner keys and `VariantId IS NULL` / `IS NOT NULL`), then inserts normalized non-empty SKUs from `inserted`. Duplicate normalized SKUs within a Store fail with SQL Server PK violation (`2627`) and roll back the statement transaction.
+- **EF Core requirement:** `table.UseSqlOutputClause(false)` is required on both `Products` and `ProductVariants` because SQL Server disallows DML `OUTPUT` without `INTO` on tables with enabled triggers.
+- **Migration `Down()` behavior:** `BackfillProductSkuRegistry.Down()` drops both triggers (`DROP TRIGGER IF EXISTS`) while retaining `ProductSkuRegistry` rows to avoid deleting live ownership data on rollback.
+
+> **Critical Mutability Risk (Verified Finding):** Both existing triggers return early when `UPDATE([Sku])` is false. In C#, `Product.StoreId` and `ProductVariant.StoreId`/`ProductId` have `private set` with no public mutators — **however, there is NO SQL Server immutability trigger preventing direct SQL `UPDATE` of `StoreId` or `ProductId` independently of `Sku`**. If a direct SQL/bulk operation changed owner identity columns without touching `Sku`, the trigger would skip re-registration and leave stale rows in `ProductSkuRegistry`.
+
+### 13.2 Target Model C Physical Alternatives (`RECOMMENDED — OWNER APPROVAL REQUIRED`)
+Preserve existing triggers until an approved Stage 3B cutover. Target splits into two independent SKU namespaces:
+- **`CatalogSkuRegistry`:** `CatalogId uniqueidentifier NOT NULL`, `NormalizedSku nvarchar(64) NOT NULL`, `ProductId uniqueidentifier NOT NULL`, `VariantId uniqueidentifier NULL`. `PK(CatalogId, NormalizedSku)`. Filtered `UX(CatalogId, ProductId) WHERE VariantId IS NULL`; Filtered `UX(CatalogId, VariantId) WHERE VariantId IS NOT NULL`. Composite FKs: `(CatalogId, ProductId) → Products`, `(CatalogId, ProductId, VariantId) → ProductVariants` (`ON DELETE CASCADE`).
+- **`StoreSkuRegistry`:** `StoreId uniqueidentifier NOT NULL`, `NormalizedSku nvarchar(64) NOT NULL`, `StoreListingId uniqueidentifier NOT NULL`, `StoreVariantOfferId uniqueidentifier NULL`. `PK(StoreId, NormalizedSku)`. Filtered `UX(StoreId, StoreListingId) WHERE StoreVariantOfferId IS NULL`; Filtered `UX(StoreId, StoreVariantOfferId) WHERE StoreVariantOfferId IS NOT NULL`. Composite FKs: `(StoreId, StoreListingId) → StoreListings`, `(StoreId, StoreListingId, StoreVariantOfferId) → StoreVariantOffers` (`ON DELETE CASCADE`).
+- **Nullable Owner FKs vs. Polymorphic `OwnerType + OwnerId`:** Nullable owner FKs with filtered unique indexes are **preferred** because SQL Server enforces real referential integrity (`ON DELETE CASCADE` cleans orphaned SKUs). A polymorphic `OwnerType + OwnerId` loses FK enforcement and is **not recommended**.
+- **Stage 3B trigger hardening:** Drop the `NOT UPDATE([Sku])` early return when owner columns (`CatalogId`, `ProductId`, `StoreId`, `StoreListingId`) are updated, or enforce immutability of ownership columns explicitly.
 
 ---
 
-## 14. Complete Index Register (Key Principles & Fixes)
+## 14. Complete Index Register (Non-Deferred Target Tables)
 
-- **Featured Listing filtered index fix:** Use `IX_StoreListings_Store_Featured` on **`(StoreId, Id) WHERE Status = 2 AND IsFeatured = 1`** — `Status` and `IsFeatured` are fixed by the filter predicate and **do not** belong in the index key (saves storage & key width).
-- **EF Core convention vs. explicit:** Explicitly declare composite query/filtered indexes (`StoreListings`, `StoreVariantOffers`, `InventoryItems`, `ProductAttributeValues`, `VariantAttributeValues`, `FacetConfigurations`); suppress or verify redundant left-prefix convention FK indexes during Stage 3B migration review.
-- **Core query indexes:** `StoreListings(StoreId, Status, Price, Id) INCLUDE (CompareAtPrice, ProductId, IsFeatured)`; `StoreListingCategories(StoreId, CategoryId, StoreListingId)`; `StoreVariantOffers(StoreId, StoreListingId, IsActive, SortOrder) INCLUDE (VariantId, Price, CompareAtPriceMode, CompareAtPrice)`; `InventoryItems(StoreId, StoreListingId, StoreVariantOfferId) INCLUDE (OnHand, Reserved)`; `ProductAttributeValues`/`VariantAttributeValues` filtered B-tree indexes per populated typed column.
+*All proposed indexes below are **design specifications**, NOT measured query-plan results. Validate against real SQL Server execution plans before Stage 3B sign-off. EF Core convention FK indexes should be audited so redundant left-prefix indexes are not created.*
+
+| Table | Index Name | Ordered Keys | Filter / Includes | Unique | Kind | Workload / Overlap Notes |
+|---|---|---|---|---|---|---|
+| `MerchantAccounts` | `PK_MerchantAccounts` | `(Id)` | — | Yes | PK | Tenant root lookup |
+| `Stores` | `PK_Stores` / `AK_Stores_MerchantAccountId_Id` / `UX_Stores_Slug` | `(Id)` / `(MerchantAccountId, Id)` / `(Slug)` | — | Yes | PK/AK/UX | Slug resolution & account FK target |
+| `StoreSettings` | `UX_StoreSettings_StoreId` | `(StoreId)` | — | Yes | UX | 1:1 Store settings lookup |
+| `MerchantAccountMemberships` | `AK_MAM_Merchant_Id` / `UX_MAM_Merchant_User` | `(MerchantAccountId, Id)` / `(MerchantAccountId, UserId)` | — | Yes | AK/UX | Parent FK target & membership check |
+| `StoreMemberships` | `UX_SM_Store_MAM` | `(StoreId, MerchantAccountMembershipId)` | — | Yes | UX | Active Store auth check |
+| `StoreCustomerProfiles` | `UX_SCP_Store_AppUser` | `(StoreId, AppUserId)` | `WHERE AppUserId IS NOT NULL` | Yes | Filtered UX | Registered customer lookup |
+| `CommerceVerticals` | `UX_CommerceVerticals_Code` | `(Code)` | — | Yes | UX | Code lookup |
+| `StoreSupportedVerticals` | `PK_StoreSupportedVerticals` | `(StoreId, VerticalId)` | — | Yes | PK | Profile FK & allow-list check |
+| `StoreVerticalProfiles` | `PK_StoreVerticalProfiles` | `(StoreId)` | — | Yes | PK | 1:1 Store vertical profile |
+| `Catalogs` | `AK_Catalogs_MerchantAccountId_Id` | `(MerchantAccountId, Id)` | — | Yes | AK | Account FK target |
+| `StoreCatalogs` | `PK_StoreCatalogs` | `(MerchantAccountId, StoreId, CatalogId)` | — | Yes | PK | Attachment lookup & Listing FK target |
+| `StoreCatalogs` | `UX_StoreCatalogs_StoreId_IsDefault` | `(StoreId)` | `WHERE IsDefault = 1` | Yes | Filtered UX | At most 1 Default per Store |
+| `StoreCatalogs` | `UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault` | `(MerchantAccountId, CatalogId)` | `WHERE IsDefault = 1` | Yes | Filtered UX | At most 1 Store marks Catalog Default (`ADR-019` D3) |
+| `CatalogProductTypes` | `AK_CPT_Catalog_Id` / `UX_CPT_Catalog_Code` | `(CatalogId, Id)` / `(CatalogId, Code)` | — | Yes | AK/UX | Product FK target & code uniqueness |
+| `CatalogAttributeDefinitions` | `AK_CAD_Catalog_Id_Scope_Type` / `UX_CAD_Catalog_Code` | `(CatalogId, Id, Scope, DataType)` / `(CatalogId, Code)` | — | Yes | AK/UX | Typed attr FK target & code uniqueness |
+| `CatalogProductTypeAttributes` | `PK_CPTA` | `(CatalogId, CatalogProductTypeId, AttributeDefinitionId)` | — | Yes | PK | Authoring form load |
+| `ProductAttributeValues` | `IX_PAV_Catalog_Attr_Enum` | `(CatalogId, AttributeDefinitionId, EnumValueCode, ProductId)` | `WHERE EnumValueCode IS NOT NULL` | No | Explicit | Enum facet filter (proposed) |
+| `ProductAttributeValues` | `IX_PAV_Catalog_Attr_Dec` | `(CatalogId, AttributeDefinitionId, DecimalValue, ProductId)` | `WHERE DecimalValue IS NOT NULL` | No | Explicit | Numeric range filter (proposed) |
+| `ProductAttributeValues` | `UX_PAV_SingleValue` | `(CatalogId, ProductId, AttributeDefinitionId)` | Single-valued attrs (app/design) | Yes | Filtered UX | Duplicate single-value prevention |
+| `VariantAttributeValues` | `IX_VAV_Catalog_Attr_Enum` | `(CatalogId, AttributeDefinitionId, EnumValueCode, VariantId)` | `WHERE EnumValueCode IS NOT NULL` | No | Explicit | Variant-aware enum facet (proposed) |
+| `VariantAttributeValues` | `IX_VAV_Catalog_Attr_Dec` | `(CatalogId, AttributeDefinitionId, DecimalValue, VariantId)` | `WHERE DecimalValue IS NOT NULL` | No | Explicit | Variant-aware numeric filter (proposed) |
+| `StoreAttributeDefinitions` | `AK_SAD_Store_Id` / `UX_SAD_Store_Code` | `(StoreId, Id)` / `(StoreId, Code)` | — | Yes | AK/UX | Store-only attr FK target |
+| `StoreListingAttributeValues` | `UX_SLAV_Store_Listing_Def` | `(StoreId, StoreListingId, StoreAttributeDefinitionId)` | — | Yes | UX | Store merchandising attrs |
+| `ProductTaxonomies` | `UX_ProductTaxonomies_Code` | `(Code)` | — | Yes | UX | Taxonomy lookup |
+| `Categories` | `AK_Categories_StoreId_Id` / `UX_Categories_StoreId_Slug` | `(StoreId, Id)` / `(StoreId, Slug)` | — | Yes | AK/UX | Existing category keys |
+| `StoreListingCategories` | `PK_SLC` / `IX_SLC_Store_Cat_Listing` | `(StoreId, StoreListingId, CategoryId)` / `(StoreId, CategoryId, StoreListingId)` | — | Yes/No | PK/Explicit | Listing→Cat & Cat→Listing browse |
+| `FacetConfigurations` | `IX_FacetConfigs_Store_Cat_Order` | `(StoreId, CategoryId, IsVisible, DisplayOrder)` | — | No | Explicit | Storefront filter sidebar load |
+| `Products` | `AK_Products_CatalogId_Id` / `AK_Products_Merchant_Cat_Id` | `(CatalogId, Id)` / `(MerchantAccountId, CatalogId, Id)` | — | Yes | AK | Target ownership FKs |
+| `Products` | `UX_Products_Catalog_Sku` | `(CatalogId, CatalogSku)` | `WHERE CatalogSku IS NOT NULL` | Yes | Filtered UX | Catalog SKU lookup |
+| `ProductVariants` | `AK_PV_Catalog_Product_Id` / `UX_PV_Catalog_Product_Comb` / `UX_PV_Catalog_Sku` | `(CatalogId, ProductId, Id)` / `(CatalogId, ProductId, CombinationKey)` / `(CatalogId, CatalogSku)` | SKU `WHERE CatalogSku IS NOT NULL` | Yes | AK/UX/Filtered | Variant lookup & uniqueness |
+| `StoreListings` | `UX_SL_Store_Product` / `AK_SL_Store_Id_Product` / `AK_SL_Merchant_Store_Id` | `(StoreId, ProductId)` / `(StoreId, Id, ProductId)` / `(MerchantAccountId, StoreId, Id)` | — | Yes | UX/AK | Listing uniqueness & FK targets |
+| `StoreListings` | `IX_StoreListings_Store_Status_Price_Id` | `(StoreId, Status, Price, Id)` | `INCLUDE (CompareAtPrice, ProductId, IsFeatured)` | No | Explicit | Storefront listing & price sort |
+| `StoreListings` | `IX_StoreListings_Store_Featured` | **`(StoreId, Id)`** | **`WHERE Status = 2 AND IsFeatured = 1`** | No | Explicit | Featured query (`Status`/`IsFeatured` excluded from key) |
+| `StoreVariantOffers` | `AK_SVO_Store_Listing_Id_Prod_Var` / `UX_SVO_Store_Listing_Variant` | `(StoreId, StoreListingId, Id, ProductId, VariantId)` / `(StoreId, StoreListingId, VariantId)` | — | Yes | AK/UX | Offer FK target & uniqueness |
+| `StoreVariantOffers` | `IX_SVO_Store_Listing_Active` | `(StoreId, StoreListingId, IsActive, SortOrder)` | `INCLUDE (VariantId, Price, CompareAtPriceMode, CompareAtPrice)` | No | Explicit | PDP offer resolution |
+| `Brands` | `AK_Brands_Merchant_Id` / `UX_Brands_Merchant_Slug` | `(MerchantAccountId, Id)` / `(MerchantAccountId, Slug)` | — | Yes | AK/UX | Post-3B Brand ownership |
+| `MediaAssets` | `AK_MediaAssets_Merchant_Id` | `(MerchantAccountId, Id)` | — | Yes | AK | Media link FK target |
+| `ProductMedia` / `ProductVariantMedia` / `StoreListingMedia` | `PK` / `UX_SortOrder` | `(<OwnerId>, MediaAssetId)` / `(<OwnerId>, SortOrder)` | — | Yes | PK/UX | Ordered gallery per owner |
+| `CatalogSkuRegistry` | `PK` / Filtered `UX` (Product/Variant) | `(CatalogId, NormalizedSku)` / `(CatalogId, ProductId)` / `(CatalogId, VariantId)` | `WHERE VariantId IS NULL` / `IS NOT NULL` | Yes | PK/Filtered | Catalog SKU uniqueness |
+| `StoreSkuRegistry` | `PK` / Filtered `UX` (Listing/Offer) | `(StoreId, NormalizedSku)` / `(StoreId, StoreListingId)` / `(StoreId, StoreVariantOfferId)` | `WHERE StoreVariantOfferId IS NULL` / `IS NOT NULL` | Yes | PK/Filtered | Store SKU uniqueness |
+| `InventoryItems` | `UX_Inv_Simple` / `UX_Inv_Offer` / `IX_Inv_Store_Listing_Avail` | `(StoreId, StoreListingId)` / `(StoreId, StoreVariantOfferId)` / `(StoreId, StoreListingId, StoreVariantOfferId)` | Filtered `WHERE StoreVariantOfferId IS NULL` / `IS NOT NULL`; `INCLUDE (OnHand, Reserved)` | Yes/No | Filtered UX/Explicit | Stock identity & availability |
+| `InventoryAdjustments` | `AK_IA_Store_Id` / `IX_IA_Store_Occurred` / existing op UX | `(StoreId, Id)` / `(StoreId, OccurredAtUtc)` | Existing write-off & commit filtered UX | Yes/No | AK/Explicit | Audit ledger lookup |
+| `StockCountSessions` / `Lines` | Existing `UX` / `IX` / active-lease filtered `UX` | `(StoreId, CountReference)` / `(StoreId, StockCountSessionId)` / active lease | Existing filters | Yes/No | Existing | Stock count operations |
+| `Carts` / `CartItems` | `UX_Carts_Store_Customer` / Filtered `UX` (simple/offer) | `(StoreId, CustomerId)` / `(StoreId, CartId, StoreListingId)` / `(StoreId, CartId, StoreVariantOfferId)` | Filtered by `StoreVariantOfferId` | Yes | UX/Filtered | Cart lookup & uniqueness |
+| `Orders` / `OrderItems` | Existing `UX_Orders_Store_OrderNumber` / `IX_Orders_Store_CreatedAt_Id` / `IX_OrderItems_Store_Product` | Existing keys (add `(StoreId, StoreListingId)` on `OrderItems` only if queried) | Existing pending/idempotency filters | Yes/No | Existing | Order retrieval & tracking |
+| `CustomerReturns` / `Items` | Existing `UX` / `IX` | `(StoreId, ReturnNumber)` / `(StoreId, OrderId, CreatedAtUtc)` / `(StoreId, OrderItemId)` | Existing idempotency filter | Yes/No | Existing | Returns lookup |
 
 ---
 
