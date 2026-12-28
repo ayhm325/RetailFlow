@@ -1,7 +1,9 @@
 # M0-OP4 — ADR-018 Post-ADR-019 Architecture Review
 
-**Review status:** `ORIGINAL DECISIONS 1, 3, 4, AND 13 OWNER-APPROVED (2026-12-24); FINAL CROSS-DOCUMENT REVIEW AND FORMAL FULL-PACKAGE ACCEPTANCE PENDING`  
-**Decision status:** `ALL SURVIVING ORIGINAL ADR-018 DECISION CLAUSES OWNER-APPROVED (2026-12-24); ORIGINAL DECISIONS 6–12 GOVERNED BY ACCEPTED ADR-019; FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`  
+> **Historical snapshot — superseded in governance status on 2026-12-27 (`M0-OP4 = CLOSED`, `ADR-018 = ACCEPTED`) and aligned in Phase 1.4/1.4.1 and DB-05–DB-12 on 2026-12-28:** This review preserves its original `2026-12-24` text, date, and baselines (`f129f0b` / `3701477`). All contemporaneous `PROPOSED` / `PENDING_FORMAL_PACKAGE_ACCEPTANCE` statuses inside this file describe the state on `2026-12-24` only. Current authoritative status: **`ADR-018` Accepted (`2026-12-27`), `ADR-019` Accepted (`2026-12-24`; D3 unchanged), `M0-OP4 = CLOSED`, `M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`**. Findings **`F-02`**, **`F-03`**, and **`F-04`** are now **`OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`** under `DB-12` (`2026-12-28`). For the current target model and roadmap, see [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md) and [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md).
+
+**Review status (historical, `2026-12-24`):** `ORIGINAL DECISIONS 1, 3, 4, AND 13 OWNER-APPROVED (2026-12-24); FINAL CROSS-DOCUMENT REVIEW AND FORMAL FULL-PACKAGE ACCEPTANCE PENDING`
+**Decision status (historical, `2026-12-24`):** `ALL SURVIVING ORIGINAL ADR-018 DECISION CLAUSES OWNER-APPROVED (2026-12-24); ORIGINAL DECISIONS 6–12 GOVERNED BY ACCEPTED ADR-019; FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`
 **Review date:** 2026-12-24  
 **Repository:** `ayhm325/RetailFlow`  
 **Reviewed baseline:** `main` @ `f129f0b0fd90138ebac63e2f703b26cd486ec61d` *(historical review snapshot; revalidated `2026-12-26` against `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1` — see [M0-OP4-Final-Acceptance-Readiness.md](./M0-OP4-Final-Acceptance-Readiness.md))*
@@ -11,6 +13,8 @@
 **Scope:** Governance, architecture, current-code and documentation reconciliation only. No production code, database schema, migration, environment, or operational configuration changed.
 
 > This is an independent engineering recommendation for the Project Owner. It does **not** mark ADR-018 Accepted, close M0-OP4, authorize M0 GO, authorize M1, or establish Production Readiness.
+
+> **Phase 1.4 & DB-05–DB-12 Alignment Note (`2026-12-28`):** Subsequent governance sign-off formally accepted `ADR-018` (`2026-12-27`, closing `M0-OP4` only; `M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`), and on `2026-12-28` the Project Owner explicitly approved target database decisions **`DB-05` through `DB-12`** (including design-level resolutions for **`F-02`**, **`F-03`**, and **`F-04`**; implementation validation remains pending, **`ADR-019` D3 unchanged**). Authoritative current details live in [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md), [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md), and [Model-C-Database-Architecture-Design-Draft.md](../05-data/Model-C-Database-Architecture-Design-Draft.md). The body below is preserved as a **historical `2026-12-24` snapshot**. No accepted ADR clauses were altered and no implementation is authorized.
 
 ---
 
@@ -237,7 +241,7 @@ The following official references support the review's design constraints:
 
 These sources validate architectural patterns; none is a mandate to copy another platform's schema. In particular, RetailFlow's Store-scoped ProductGroup is a proposed domain decision derived from the requirement that group membership must not expose products that the current Store does not list; it is not claimed to be an exact implementation of Shopify Combined Listings or commercetools Product Selections. RetailFlow must preserve its SQL Server constraints, existing identifiers, order snapshots, and migration history.
 
-## 8. M0-OP4 closure criteria
+## 8. M0-OP4 closure criteria *(Historical snapshot as of `2026-12-24` — superseded by `2026-12-27` formal acceptance; `M0-OP4 = CLOSED`)*
 
 M0-OP4 should remain open until all of the following are evidenced:
 
@@ -251,7 +255,7 @@ M0-OP4 should remain open until all of the following are evidenced:
 
 Passing these documentation and architecture criteria closes only the M0-OP4 decision package after owner approval. It does not itself approve M0 GO or authorize M1.
 
-## 9. Proposed next work sequence
+## 9. Proposed next work sequence *(Historical snapshot as of `2026-12-24` — Step 5 completed `2026-12-27`; `M0 = HOLD`, `M1 = BLOCKED`)*
 
 | Step | Work | Deliverable | Gate |
 |---|---|---|---|
@@ -267,7 +271,7 @@ Passing these documentation and architecture criteria closes only the M0-OP4 dec
 
 ---
 
-## 10. Review sign-off
+## 10. Review sign-off *(Historical snapshot as of `2026-12-24` — superseded in `ADR-018` acceptance & `M0-OP4` closure on `2026-12-27`; `M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`)*
 
 **Engineering recommendation:** `ORIGINAL ADR-018 DECISIONS 1–5 AND 13 OWNER-APPROVED WITH RECORDED SCOPES; DECISIONS 6–12 GOVERNED BY ACCEPTED ADR-019 — FORMAL FULL-PACKAGE ACCEPTANCE AND M0-OP4 CLOSURE STILL OPEN`
 

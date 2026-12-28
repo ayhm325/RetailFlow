@@ -1,5 +1,7 @@
 # مصفوفة الربط بين القدرات والكود والاختبارات
 
+> **تحديث 2026-12-28 (Model C target architecture — branch `docs/model-c-domain-and-db-architecture-design` @ `baf0913` + local §22 closure — NOT implemented):** تمت مواءمة التصميم المستهدف لقرارات المالك **`DB-05`–`DB-12`** (`F-02`/`F-03`/`F-04` بحالة `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`؛ مع بقاء `ADR-019` D3 دون تغيير) في [`Model-C-Database-Architecture-Design-Draft.md`](../05-data/Model-C-Database-Architecture-Design-Draft.md) (§21–§22) و[`ADR-018-Owner-Decision-Proposal.md`](../00-governance/ADR-018-Owner-Decision-Proposal.md). لا تمثل هذه القرارات أي تنفيذ أو اختبارات ناجحة في الكود الحالي (`OBS-*` أدناه تبقى لقطات التنفيذ الفعلي).
+
 > **تحديث 2026-12-22 (`main` @ `ce338fb0049fae4b23415cc2e7b98248319735b8`):** تمت مزامنة المراجع الحية (`README.md`, `doc/README.md`, `Repository-Baseline.md`, `Architecture-Overview.md`, `Domain-Model.md`, `Data-Dictionary.md`, `API-Reference.md`) وتوحيد ترقيم `ADR-015..017`. *(ملاحظة: فحص الأخطاء البرمجية المكتشفة في المتغيرات متابَع في PR `#106` بشكل منفصل عن `main`.)*
 >
 > **تحديث 2026-12-19 (`feature/security-mfa-ratelimit-sync` @ `b8df5c8` / `main` @ `b8157c1`):** تمت مصالحة أعداد القدرات (`OBS-001`..`OBS-029` في [`Implemented-Capabilities-and-Scope.md`](../01-product/Implemented-Capabilities-and-Scope.md))، وإضافة التحقق المحلي لـ `RetailFlow.Domain.UnitTests` (`75/75`) و`SEC01_AuthRateLimiting` (`2/2` ضد LocalDB) وفحص `web` (`typecheck` & `lint`). بقية الأقسام الملحقة أدناه تحتفظ بتواريخ لقطاتها الأصلية.

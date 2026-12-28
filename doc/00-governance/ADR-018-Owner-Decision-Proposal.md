@@ -1,10 +1,10 @@
 # ADR-018 — Owner Decision Proposal (`M0-OP4`)
 
-**Status:** **`ADR-019 D1–D6 ACCEPTED (2026-12-23); ORIGINAL ADR-018 DECISIONS 1–5 AND 13 OWNER-APPROVED (2026-12-24; D2/D5 AS CLARIFICATIONS); ORIGINAL DECISIONS 6–12 SUPERSEDED BY ADR-019; FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`** *(ADR-018 remains `Proposed`; M0-OP4 remains open pending final consistency review and formal package sign-off)*  
-**Updated:** `2026-12-24` *(authoritative owner decision register for `D1–D6`; structure in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md); sequencing in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md); evidence in [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md))*  
+**Status:** **`ADR-018 ACCEPTED (2026-12-27; AMENDED IN D6–D12 BY ACCEPTED ADR-019); M0-OP4 = CLOSED; PHASE 1.4 PROPOSED EXTENSIONS REGISTERED`** *(authoritative decision register for `D1–D6` + Phase 1.4 proposed decisions; `M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`)*
+**Updated:** `2026-12-28` *(Phase 1.4.1/1.4.2 reconciliation; Phase 1.4 reviewed source baseline `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`, current HEAD `e33f3a7ac3bc2100b136216d0733454b8426e1d3` with only `/web` `motion` dep bump; structure in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md); sequencing in [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md); evidence in [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md))*
 **Approval Source:** `OWNER_APPROVED_VIA_EXPLICIT_CONVERSATION` (`2026-12-23`)
 
-> **Governance update (2026-12-24):** The Project Owner accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) as a partial amendment of original ADR-018 Decisions 6–12. The Project Owner separately approved original ADR-018 Decisions 1, 3, 4, and 13 on 2026-12-24, and previously approved the scoped clarifications to original Decisions 2 and 5. Therefore every surviving original ADR-018 decision clause (1–5 and 13) now has an owner decision, while original clauses 6–12 are governed by accepted ADR-019. This records approval of the decision content, **not yet formal acceptance of the complete ADR-018 document package**. ADR-018 remains Proposed and M0-OP4 remains open until the final consistency review and separate package sign-off. M0=HOLD; M1=BLOCKED.
+> **Historical notice (original `2026-12-24` governance update — superseded `2026-12-27`):** The approval records in Sections 1, 1.1, and 1.2 describe decisions and governance status as they stood on `2026-12-23` / `2026-12-24` (when the Project Owner accepted [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md) as a partial amendment of original `ADR-018` Decisions 6–12, approved Decisions 1, 3, 4, and 13, and approved scoped clarifications to Decisions 2 and 5). Statements in those historical records that formal `ADR-018` package acceptance and `M0-OP4` closure were pending were **superseded by formal `ADR-018` acceptance on `2026-12-27`** (`M0-OP4 = CLOSED`). Individual `2026-12-24` approvals did not — and acceptance still does not — authorize `M0 GO`, `M1`, migrations, or implementation (`M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`).
 
 ---
 
@@ -22,7 +22,7 @@
 
 ## 1.1 Additional Owner-Approved Clarifications to Original ADR-018 (`2026-12-24`)
 
-These two clarifications amend only the interpretation and target-model detail of original ADR-018 Decisions 2 and 5. They do not change the already accepted ADR-019 D1–D6, do not accept the full ADR-018 package, and do not authorize M1 implementation.
+*Historical record (`2026-12-24`): These clarifications amended the interpretation and target-model detail of original `ADR-018` Decisions 2 and 5 without altering accepted `ADR-019` D1–D6 or authorizing `M1` implementation. The contemporaneous statement that full `ADR-018` package acceptance was pending was superseded on `2026-12-27` (`ADR-018` Accepted, `M0-OP4 = CLOSED`).*
 
 | Original ADR-018 Decision | Owner-approved clarification | Owner Decision | Date |
 |---|---|---|---|
@@ -35,7 +35,7 @@ These two clarifications amend only the interpretation and target-model detail o
 
 ## 1.2 Owner Decisions on Original ADR-018 Decisions 1, 3, 4, and 13 (`2026-12-24`)
 
-The Project Owner explicitly approved the following four recommendations in the RetailFlow engineering conversation on `2026-12-24`. The approvals are limited to the decision content and boundaries below. They do not by themselves constitute formal acceptance of the complete ADR-018 document package, close M0-OP4, approve M0 GO, or authorize M1.
+*Historical record (`2026-12-24`): The Project Owner explicitly approved the four recommendations below in the RetailFlow engineering conversation on `2026-12-24`. At that date, they did not by themselves accept the full `ADR-018` package, close `M0-OP4`, approve `M0 GO`, or authorize `M1`. Formal `ADR-018` package acceptance and `M0-OP4` closure subsequently occurred on `2026-12-27`; `M0 GO`, `M1`, migrations, and implementation remain unauthorized.*
 
 | Original ADR-018 decision | Owner-approved decision | Conditions / boundaries retained | Owner status | Date |
 |---|---|---|---|---|
@@ -44,11 +44,11 @@ The Project Owner explicitly approved the following four recommendations in the 
 | **Decision 4 — optional Electronics starter taxonomy** | Keep explicit, optional, blank-by-default, additive-only starter provisioning. | Current helper creates Store Categories and Brands only. Sequential idempotence is tested; partial pre-existing customization and concurrent invocation are not. Before exposing concurrent/retriable provisioning, require per-Store serialization or bounded retry/reconciliation plus integration tests. This is an acceptance boundary for future exposure, not a demand to add production locking in this documentation PR. | `OWNER_APPROVED` | `2026-12-24` |
 | **Decision 13 — authoritative references** | Adopt the authority/evidence hierarchy: accepted ADRs govern approved target decisions; Target Domain Model is proposed logical design; Roadmap is planning only; exact source/migrations prove repository implementation; authorized read-only DB evidence proves live database state; older conflicting research remains historical/supporting. | Do not substitute target documentation for code/schema evidence or repository model snapshots for live database verification. Formal package sign-off remains separate. | `OWNER_APPROVED` | `2026-12-24` |
 
-The independent evidence and rationale remain in [ADR-018-Post-ADR019-Architecture-Review.md](./ADR-018-Post-ADR019-Architecture-Review.md). **Formal acceptance of the complete ADR-018 document package remains pending** until the final cross-document consistency review is complete and the package is separately signed off.
+The independent evidence and rationale remain in [ADR-018-Post-ADR019-Architecture-Review.md](./ADR-018-Post-ADR019-Architecture-Review.md). *(Historical note: as of `2026-12-27`, the complete `ADR-018` document package is **Accepted** and `M0-OP4` is **`CLOSED`**.)*
 
 ## 2. Explicit Scope Boundaries & Unchanged States
 
-- **What the recorded decision approvals do NOT authorize:** EF Core migrations, application code changes, database changes, `AspNetUsers` email merges, Brand consolidation, M0 GO, or starting M1. Formal full-package ADR-018 acceptance, M0-OP4 closure, M0 GO, and M1 authorization remain separate gates.
+- **What the recorded decision approvals do NOT authorize:** EF Core migrations, application code changes, database changes, `AspNetUsers` email merges, Brand consolidation, `M0 GO`, or starting `M1`. `M0 GO` and `M1` authorization remain separate gates.
 - **Unresolved technical specification items (NOT new Owner Decisions — implementation-brief follow-ups):**
   - Live duplicate-email collision count in `AspNetUsers` remains **`UNKNOWN`** until an authorized read-only DB audit executes.
   - External canonical taxonomy provider selection.
@@ -56,13 +56,44 @@ The independent evidence and rationale remain in [ADR-018-Post-ADR019-Architectu
   - **`Region / Market`** (country, currency, language, tax, shipping, commercial market rules) restored as a deferred Store-scoped capability *(NOT a Tenant, NOT an expansion of `D1–D6`)*.
   - Stage 3B implementation-discovery items (`CustomerReturnItems.RestockedVariantId`, `ProductOptions`/`Values`, `ProductImages → MediaAssets`) remain open for the Stage 3B brief.
 - **Key risks acknowledged:** Stage 2 (`Identity` / `Auth` / `Membership` / `Tenant Isolation`) is **`MEDIUM–HIGH / TIER 3`**; Stage 3B cutover (`22` Product/Variant/Option composite FKs + `2` `ProductSkuRegistry` triggers + `OrderItem` Combined A+B + `InventoryItem` Option A) is **`HIGH` risk** requiring expand-and-contract + parity verification + rollback plan.
-- **M1 entry conditions (all required):** (1) explicit Owner acceptance of the full `ADR-018` package, (2) `M0` formally approved `GO`, (3) `M0-OP4` gate formally closed, (4) required owner authorizations obtained, (5) implementation-specific brief approved, and (6) recovery/rollback evidence available. *(`M0-OP3` local approval does NOT establish Production Readiness.)*
+- **M1 entry conditions:**
+  - *Already satisfied (`2026-12-27`):* (1) explicit Owner acceptance of the full `ADR-018` package; (2) `M0-OP4` gate formally closed.
+  - *Still blocking:* (3) `M0` formally approved `GO`; (4) Stage 3B discovery items & `Manufacturer`/external taxonomy integration decisions where applicable *(note: `DB-05`–`DB-12` including design resolutions for `F-02`, `F-03`, `F-04` are owner-approved at design level as of `2026-12-28`, with implementation validation still pending)*; (5) implementation-specific brief approved; and (6) security, backup/restore, migration, and rollback evidence available. *(`M0-OP3` local approval does NOT establish Production Readiness.)*
 
-### Governance Status (Formal Gates Unchanged)
+## 1.3 Owner-Approved Model C Database Architecture Decisions (`DB-05`–`DB-12`, `2026-12-28`)
+
+The Project Owner explicitly approved **`DB-05` through `DB-12`** in conversation on **`2026-12-28`**. These approvals establish the target architecture specification in [Model-C-Database-Architecture-Design-Draft.md](../05-data/Model-C-Database-Architecture-Design-Draft.md) and [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md). They do **not** constitute a new formal ADR acceptance, do **not** alter accepted **`ADR-019` D3**, and do **not** authorize migrations or implementation.
+
+| ID | Title | Approved Decision & Key Invariants | Enforcement Boundary | Stage | Status | Date |
+|---|---|---|---|---|---|---|
+| **DB-05** | `CatalogProductType` Ownership | Every canonical `Product` references exactly one Catalog-owned `CatalogProductType` (composite FK `(CatalogId, CatalogProductTypeId)`). Lightweight `General` fallback per Catalog (not forced on every Product). Optional platform templates copied on provision (future template edits never mutate existing copies). Independent of taxonomy & Store Categories. | Domain/App + DB composite FK | 3A/3B | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` | `2026-12-28` |
+| **DB-06** | Hybrid Typed Relational Attributes | Typed relational values across `ProductAttributeValues`, `VariantAttributeValues`, `StoreListingAttributeValues`; `AK(CatalogId, Id, Scope, DataType)`; controlled `CatalogAttributeEnumValues` table; multi-valued facts as individual rows; bounded JSON only for non-authoritative metadata; workload-driven indexes; SQL Server 2022 baseline. | Domain/App + DB composite FK & CHECK | 3A/3B | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` | `2026-12-28` |
+| **DB-07** | `FacetConfigurations` & Filtering | Separate `IsFilterable` from Store-scoped `FacetConfigurations` (Store-wide defaults + Category overrides incl. explicit hide). Exactly one allow-listed source (Catalog attr pair, Store attr, BuiltInKey) + compatible `FacetKind` (`Terms`/`Range`/`Boolean`). OR within facet, AND across facets, same eligible active Variant/`StoreVariantOffer`, `COUNT(DISTINCT StoreListingId)`. No cross-Catalog auto-merge. | Domain/App + DB composite FK & CHECK | 3B | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` | `2026-12-28` |
+| **DB-08** | Provider-Neutral Versioned Taxonomy | `TaxonomySchemes` / `TaxonomyReleases` / `TaxonomyNodes` (`ParentNodeId` + `hierarchyid` `Path`) / `TaxonomyNodeTranslations` + Catalog-owned `ProductClassifications` pinned to exact Scheme/Release/Node (max 1 primary per Scheme; optional; immutable published releases). Independent of ProductType, Store Category, Vertical, auth. External mapping engine deferred. | Domain/App + DB composite FK & `hierarchyid` UX | 3A/3B | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` | `2026-12-28` |
+| **DB-09** | Catalog Sharing & Default Exclusivity | **Preserves accepted `ADR-019` D3 unchanged** (both filtered unique indexes kept; multiple Default owners for one Catalog **rejected**). Same-`MerchantAccount` non-default sharing allowed; cross-account prohibited; no auto-listing/publishing. Canonical edits require `MerchantAccount`-level auth (`StoreMembership` alone insufficient). | Auth/Domain + DB filtered UX & composite FK | 3A/3B | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` *(ADR-019 D3 unchanged)* | `2026-12-28` |
+| **DB-10** | Unified UoM & Quantity Precision | Unified **`decimal(18,6)`** quantity precision *(replaces earlier `decimal(18,3)` recommendation)*. Separate **`decimal(19,4)`** monetary precision. Separate `SalesUnit`/`InventoryUnit` (UN/CEFACT Rec 20), `ConversionFactor decimal(18,8)` (`InventoryQty = SalesQty × ConversionFactor`), `OrderQuantityIncrement decimal(18,6)`, separate `NetContent`. No `float`/`double`. | Domain/App + DB `decimal` types & CHECK | 3B | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` | `2026-12-28` |
+| **DB-11** | Dual SKU Registry Architecture | Independent `CatalogSkuRegistry` (`Products` + `ProductVariants`) and `StoreSkuRegistry` (`StoreListings` + `StoreVariantOffers`) namespaces with real relational nullable owner FKs (no polymorphic-only ownership), deterministic normalization, set-based DML triggers (keep existing triggers through Stage 3A; cutover Stage 3B). Exact sold SKU on OrderItem (no fallback; `NULL` if missing). `GTIN`/`MPN` separate. | DB triggers + composite FK + App normalization | 3B | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` | `2026-12-28` |
+| **DB-12 / F-02** | `Product`/`Variant` Ownership Immutability | `Product.(Id, MerchantAccountId, CatalogId)` and `ProductVariant.(CatalogId, ProductId, Id)` immutable after creation via set-based `AFTER UPDATE` trigger installed **after** Stage 3B backfill (no-op allowed; no `ON UPDATE CASCADE`). Wrong-Catalog fix = create new Product & archive old. | Domain/App + DB `AFTER UPDATE` trigger | 3B | `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `2026-12-28` |
+| **DB-12 / F-03** | Draft Store Default Catalog Lifecycle | Every persisted Store (including Draft/Prelaunch) has exactly one Default Catalog provisioned in one atomic tx (`Draft` Store + `Selected` profile + `StoreSupportedVerticals` + `Catalog` + `StoreCatalogs.IsDefault=1`). Activation validates without creating/repairing. Legacy fallback stays `General Retail` + `NeedsSelection`. | Transactional App/Domain + existing filtered UX | 3A | `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `2026-12-28` |
+| **DB-12 / F-04** | Historical `OrderItems` Integrity | Immutable purchase-time snapshots (incl. `SalesUnitCode`, `InventoryUnitCode`, `ConversionFactorSnapshot`, `Quantity decimal(18,6)`, `ConvertedInventoryQuantity`, exact sold SKUs; order-level `CurrencyCode` stays on `Orders`) + relational `OrderItemSelectedOptions` & `OrderItemDiscountAllocations` + Combined A+B `RESTRICT` FKs + set-based triggers rejecting snapshot `UPDATE`/`DELETE` (allowing `InventoryReservationStatus` transitions only). Backfill never fabricates missing facts. | App/Domain + DB triggers & `RESTRICT` FKs | 3B | `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `2026-12-28` |
+
+## 1.4 Corrective Physical Implementation Contracts (`2026-12-28` — Pending Separate Owner Approval)
+
+The corrective review in [Model-C-Database-Architecture-Design-Draft.md](../05-data/Model-C-Database-Architecture-Design-Draft.md) (§21–§22) preserves `DB-05`–`DB-12` intact and surfaces the following lower-level physical contracts requiring separate Owner approval before Stage 3A/3B implementation:
+
+- **`DB-06-A`:** `StoreAttributeEnumValues` (Option A default restricts `StoreAttributeDefinitions.DataType` to `1..5` until approved); `IsMultiValued` composite FK + 18 per-type filtered unique indexes + `NormalizedText` consistency are physical integrity hardenings.
+- **`DB-08-A`:** Published Taxonomy Release immutability + serialization mechanism (recommended: `TaxonomyReleases` `WITH (UPDLOCK, HOLDLOCK)` + set-based triggers + single virtual root `__ROOT__`).
+- **`DB-12 / F-04-A`:** Snapshot finalization boundary to block late child `INSERT`s (recommended: Order-level `Orders.SnapshotSealedAtUtc` + unsealed→sealed persistence order inside `CheckoutService` tx + parent lock).
+- **`DB-10-A`:** Deterministic decimal conversion rounding policy for `decimal(18,6) × decimal(18,8) → decimal(37,14)` vs. `.NET System.Decimal` (`28–29` digits; C# default `ToEven` vs. SQL Server half-away-from-zero).
+- **`DB-10-B`:** Optional 4-column all-or-nothing `StoreVariantOffer`-level packaging conversion override (`SalesUnitCode`, `InventoryUnitCode`, `ConversionFactor`, `OrderQuantityIncrement`).
+
+---
+
+### Governance Status (Current as of `2026-12-28`)
 - `M0 = HOLD`
 - `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` (`LOCAL_NON_PRODUCTION` `RPO: 24 h max`, `RTO: 4 h max`, `2026-12-23`)
-- `M0-OP4 = PENDING_FORMAL_PACKAGE_ACCEPTANCE` *(ADR-019 D1–D6 accepted; all surviving original ADR-018 decision clauses 1–5 and 13 owner-approved within their recorded scope; gate remains open until final cross-document consistency review and separate formal full-package acceptance)*
-- `ADR-018 = PROPOSED`
+- `M0-OP4 = CLOSED` *(accepted `ADR-018` package on `2026-12-27`, amended in D6–D12 by accepted `ADR-019`; `ADR-019` D3 UNCHANGED)*
+- `ADR-018 = ACCEPTED (2026-12-27)` | `ADR-019 = ACCEPTED (2026-12-24)`
+- `DB-05–DB-11 = OWNER_APPROVED_BY_EXPLICIT_CONVERSATION (2026-12-28)` | `DB-12 (F-02, F-03, F-04) = OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`
 - `M1 = BLOCKED`
 - `PRODUCTION_READINESS = BLOCKED`
-- **Review readiness:** **`READY_FOR_FINAL_DOCUMENT_REVIEW`** *(NOT `ADR_ACCEPTED`, `M0_GO`, `M1_READY`, or `PRODUCTION_READY`)*
