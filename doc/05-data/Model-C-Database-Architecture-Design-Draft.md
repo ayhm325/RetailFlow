@@ -1,25 +1,29 @@
 # RetailFlow — Model C Physical Database Architecture Design (Draft)
 
-> **Status:** **`DRAFT — FOR INDEPENDENT ENGINEERING REVIEW — NOT OWNER APPROVED — NO IMPLEMENTATION AUTHORIZED`**
-> **Date:** `2026-12-28` *(Phase 2.0.4 Final Index and Baseline Consistency)*
+> **Status:** **`OWNER_APPROVED_BY_EXPLICIT_CONVERSATION (DB-05–DB-12; 2026-12-28) — DESIGN SPECIFICATION ONLY — NO IMPLEMENTATION AUTHORIZED`**
+> **Date:** `2026-12-28` *(Consolidated Owner-Approved Decisions Documentation & Cross-Document Alignment)*
 > **Reference Verification Date:** `2026-12-28`
-> **Governance Status (unchanged):** `ADR-018 = ACCEPTED (2026-12-27)` | `ADR-019 = ACCEPTED (2026-12-24)` | `M0-OP4 = CLOSED` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED`
-> **Open Findings (unchanged):** `F-02 = OPEN`, `F-03 = OPEN`, `F-04 = OPEN`
-> **Important:** This is a **design specification**, NOT executable DDL, NOT an EF Core migration, and NOT authorization to modify source code or any database. Live database schema state remains **Unverified**.
+> **Governance Status (unchanged):** `ADR-018 = ACCEPTED (2026-12-27)` | `ADR-019 = ACCEPTED (2026-12-24; D3 UNCHANGED)` | `M0-OP4 = CLOSED` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED`
+> **Architecture Findings (`DB-12`):** `F-02 = OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `F-03 = OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `F-04 = OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`
+> **Important:** This is an **owner-approved target design specification**, NOT executable DDL, NOT an EF Core migration, NOT a formal new ADR acceptance, and NOT authorization to modify source code or any database. Live database schema state remains **Unverified**.
 
 ---
 
 ## 1. Executive Summary
 
-This corrected Phase 2.0.1 draft translates RetailFlow's accepted **Model C** architecture ([ADR-018](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) + [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md)) and Phase 1.4/1.4.3 target specifications ([ADR-018-Target-Domain-Model.md](../00-governance/ADR-018-Target-Domain-Model.md)) into a complete, integrity-hardened **Physical Database Architecture Design** for SQL Server and EF Core `10.0.16`.
+This updated specification translates RetailFlow's accepted **Model C** architecture ([ADR-018](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) + [ADR-019](../02-architecture/adr/ADR-019-ADR-018-Model-C-Amendment.md)) and the Project Owner's explicitly approved **`DB-05` through `DB-12`** decisions (`2026-12-28`, recorded in [ADR-018-Owner-Decision-Proposal.md](../00-governance/ADR-018-Owner-Decision-Proposal.md)) into a consolidated **Physical Database Architecture Design** for SQL Server (baseline compatibility: **SQL Server 2022**) and EF Core `10.0.16`.
 
-Phase 2.0.1 corrections over Phase 2.0:
-- Restores **all 6 accepted `StoreCatalog` invariants** and both filtered unique indexes (`(StoreId) WHERE IsDefault = 1` and `(MerchantAccountId, CatalogId) WHERE IsDefault = 1`), plus required validation/concurrency test cases.
-- Documents exact **nullable composite FK semantics** (`InventoryItems`, `CartItems`, `StockCountLines`, `OrderItems`) and same-row paired-nullability `CHECK` expressions.
-- Completes the **OrderItem historical snapshot data dictionary** (`F-04` remains `OPEN`), **full table-by-table data dictionary** (marking Stage 3B discovery contracts explicitly as `OPEN — DISCOVERY REQUIRED`), **PK/AK/UX register**, **Composite FK matrix**, and **Index register** (fixing the Featured Listing filtered index key order).
-- Resolves **`StoreVariantOffer.Price IS NULL` with `CompareAtPriceMode = Override`** cross-table pricing semantics (transactional/app-enforced, not SQL `CHECK`).
-- Grounds the **SKU registry architecture** in the actual trigger SQL from `20261215135257_BackfillProductSkuRegistry.cs`.
-- Corrects **SQL Server 2022 (CI) vs. SQL Server 2025 JSON compatibility** and **reclassifies the 3 current-schema differences** accurately.
+Key owner-approved decisions consolidated in this revision:
+- **`DB-05` (`CatalogProductType`):** Every `Product` references exactly one Catalog-owned `CatalogProductType` (including lightweight `General` fallback per Catalog), copy-on-provision from optional platform templates, independent of taxonomy and Store Categories.
+- **`DB-06` (Hybrid Typed Relational Attributes):** Typed relational storage across `ProductAttributeValues`, `VariantAttributeValues`, and `StoreListingAttributeValues`, controlled `CatalogAttributeEnumValues` table, multi-valued facts as individual rows, bounded JSON strictly for non-authoritative metadata, workload-driven indexes.
+- **`DB-07` (`FacetConfigurations`):** Explicit Store-wide and Category-specific facet policies separated from `IsFilterable`, typed sources & kinds (`Terms`/`Range`/`Boolean`), OR-within/AND-across semantics, same-eligible-offer Variant matching, and `COUNT(DISTINCT StoreListingId)`.
+- **`DB-08` (Product Taxonomy):** Provider-neutral, versioned `TaxonomySchemes` / `TaxonomyReleases` / `TaxonomyNodes` (`ParentNodeId` + `hierarchyid` `Path`) / `TaxonomyNodeTranslations` / `ProductClassifications` with immutable published releases.
+- **`DB-09` (Catalog Sharing & Default Exclusivity):** Preserves accepted **`ADR-019` D3 unchanged** — exclusive Default Catalog per Store within `MerchantAccount`, both filtered unique indexes retained, non-default same-account sharing allowed, no cross-account sharing, MerchantAccount-level auth required for canonical edits.
+- **`DB-10` (UoM & Quantity Precision):** Unified **`decimal(18,6)`** quantity precision (replacing earlier `decimal(18,3)` recommendation), separate **`decimal(19,4)`** monetary precision, separate `SalesUnit` / `InventoryUnit` (UN/CEFACT Rec 20 codes), `ConversionFactor decimal(18,8)`, `OrderQuantityIncrement decimal(18,6)`, and separate `NetContent`.
+- **`DB-11` (Dual SKU Registry):** Independent `CatalogSkuRegistry` (`Products` + `ProductVariants`) and `StoreSkuRegistry` (`StoreListings` + `StoreVariantOffers`) namespaces with real relational owner FKs, set-based DML triggers, deterministic normalization, no fallback for missing historical OrderItem SKUs, and separate GTIN/MPN.
+- **`DB-12` (`F-02`, `F-03`, `F-04`):** Owner-approved design resolutions for immutable `Product`/`ProductVariant` ownership (`F-02`), Draft Store atomic Default Catalog provisioning (`F-03`), and `OrderItems` immutable purchase-time snapshots + Combined A+B restrictive traceability + set-based immutability triggers (`F-04`). Implementation and migration verification remain pending.
+
+Earlier Phase 2.0.1–2.0.4 integrity baselines remain preserved: nullable composite FK paired-nullability `CHECK`s, exact principal candidate keys (incl. `AK_SVO_Store_Listing_Id`), Featured Listing filtered index `(StoreId, Id) WHERE Status = 2 AND IsFeatured = 1`, `StoreVariantOffer` cross-table pricing semantics, and verified SQL Server 2022 trigger/JSON facts.
 
 ---
 
@@ -33,9 +37,10 @@ Phase 2.0.1 corrections over Phase 2.0:
 | `main` source baseline | `54bb5f0e00b3df6fa0c01785db7767ca29c3b49a` (`chore(deps): bump lucide-react from 1.94.0 to 1.96.0 in /web (#151)`) | `git rev-parse origin/main` |
 | Phase 2.0.2 commit | `ae3cb0aafa015ccb6f0a7feccef8ac1e44c22068` | Branch history |
 | Phase 2.0.3 verification checkpoint | `18e1675ecd745cff3cd1a6575304a614e9b31c2a` | `git rev-parse HEAD` (pre-Phase 2.0.4) |
-| Phase 2.0.3 checkpoint divergence | `0` behind, `3` ahead of `origin/main` | `git rev-list --left-right --count origin/main...HEAD` |
+| Phase 2.0.4 commit | `72ff71088dec1a3ce2529600d02c33ae18a77e23` | Branch history |
+| Pre-consolidation branch HEAD | `ed4e04f676bb24bd81d5a27dcb2e0892619845f0` | `git rev-parse HEAD` (rules update; `0` behind, `5` ahead of `origin/main`) |
 | Prior architecture source review baseline | `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (zero backend/DB/Domain delta vs `54bb5f0`) | `git log -5 --oneline` |
-| Committed documentation state | All 6 Phase 1.4.3 `doc/` files and Phase 2.0.1 draft are **committed and pushed** on `docs/model-c-domain-and-db-architecture-design` (clean working tree before Phase 2.0.2) | `git status --short` |
+| Committed documentation state | All Phase 1.4.3, Phase 2.0.1–2.0.4, and rules commits are **committed and pushed** on `docs/model-c-domain-and-db-architecture-design` (clean working tree before DB-05–DB-12 alignment) | `git status --short` |
 | .NET / EF Core versions | `net10.0`, SDK `10.0.404`, `Microsoft.EntityFrameworkCore.SqlServer 10.0.16`, `Microsoft.AspNetCore.Identity.EntityFrameworkCore 10.0.16` | [global.json](../../global.json), [RetailFlow.Infrastructure.csproj](../../src/RetailFlow.Infrastructure/RetailFlow.Infrastructure.csproj) |
 | SQL Server environments | CI uses SQL Server 2022 container; SQL Server 2025 (17.x) is **not** a mandatory baseline without owner approval | [Repository-Baseline.md](../00-governance/Repository-Baseline.md) |
 | Live database schema | **Unverified** — no database connection executed | Read-only constraint |
@@ -67,8 +72,8 @@ Verified from `RetailFlowDbContextModelSnapshot.cs` and `src/RetailFlow.Infrastr
 Platform Reference (Global)
   ├── Currencies (existing)
   ├── CommerceVerticals (Stage 3A)
-  ├── ProductTaxonomies (Stage 3A — RECOMMENDED)
-  ├── PlatformProductTypeTemplates (Stage 3A — RECOMMENDED)
+  ├── TaxonomySchemes → TaxonomyReleases → TaxonomyNodes (ParentNodeId + hierarchyid Path) → TaxonomyNodeTranslations (Stage 3A/3B — DB-08 OWNER_APPROVED)
+  ├── PlatformProductTypeTemplates (Stage 3A — DB-05 OWNER_APPROVED, optional copy-on-provision)
   └── PlatformAttributeTemplates (Stage 3A)
 
 Commercial Tenant Boundary (MerchantAccount 1:N Store)
@@ -77,74 +82,82 @@ Commercial Tenant Boundary (MerchantAccount 1:N Store)
   ├── Brands (re-owned Store → MerchantAccount in Stage 3B)
   ├── MediaAssets (Stage 3A/3B)
   └── Catalogs (Stage 3A)
-        ├── CatalogProductTypes (Stage 3A — RECOMMENDED)
-        ├── CatalogAttributeDefinitions (Stage 3A)
-        ├── CatalogProductTypeAttributes (Stage 3A — RECOMMENDED)
-        ├── Products (re-owned in Stage 3B)
+        ├── CatalogProductTypes (Stage 3A — DB-05 OWNER_APPROVED, incl. General fallback)
+        ├── CatalogAttributeDefinitions (Stage 3A — DB-06 OWNER_APPROVED)
+        ├── CatalogAttributeEnumValues (Stage 3A — DB-06 OWNER_APPROVED)
+        ├── CatalogProductTypeAttributes (Stage 3A — DB-05 OWNER_APPROVED)
+        ├── Products (re-owned in Stage 3B; ownership immutable per F-02)
+        │     ├── ProductClassifications (Stage 3B — DB-08 OWNER_APPROVED)
         │     ├── ProductOptions & ProductOptionValues (Stage 3B discovery)
-        │     ├── ProductVariants & ProductVariantOptionValues (Stage 3B)
-        │     ├── ProductAttributeValues / VariantAttributeValues (Stage 3B)
+        │     ├── ProductVariants & ProductVariantOptionValues (Stage 3B; ownership immutable per F-02)
+        │     ├── ProductAttributeValues / VariantAttributeValues (Stage 3B — DB-06 OWNER_APPROVED)
         │     └── ProductMedia / ProductVariantMedia (Stage 3B)
-        └── CatalogSkuRegistry (Stage 3B — PROPOSED)
+        └── CatalogSkuRegistry (Stage 3B — DB-11 OWNER_APPROVED)
 
 Store Operational Boundary (StoreId retained on all operational tables)
-  ├── Stores (existing; + MerchantAccountId in Stage 1)
+  ├── Stores (existing; + MerchantAccountId in Stage 1; Draft Store gets Default Catalog per F-03)
   ├── StoreSettings (existing)
   ├── StoreMemberships (Stage 2)
   ├── StoreCustomerProfiles (Stage 2)
   ├── StoreSupportedVerticals & StoreVerticalProfiles (Stage 3A)
-  ├── StoreCatalogs (Stage 3A; IsDefault bit)
+  ├── StoreCatalogs (Stage 3A; IsDefault bit — DB-09 preserves ADR-019 D3)
   ├── Categories (existing)
   ├── StoreAttributeDefinitions (Stage 3A)
-  ├── FacetConfigurations (Stage 3B — RECOMMENDED)
+  ├── FacetConfigurations (Stage 3B — DB-07 OWNER_APPROVED)
   ├── StoreListings (Stage 3B)
   │     ├── StoreVariantOffers (Stage 3B)
   │     ├── StoreListingCategories (Stage 3B)
-  │     ├── StoreListingAttributeValues (Stage 3B)
+  │     ├── StoreListingAttributeValues (Stage 3B — DB-06 OWNER_APPROVED)
   │     └── StoreListingMedia (Stage 3B)
-  ├── StoreSkuRegistry (Stage 3B — PROPOSED)
-  ├── InventoryItems, InventoryAdjustments, StockCountSessions/Lines (Stage 3B)
-  ├── Carts, CartItems, CheckoutRequests (Stage 3B)
-  ├── Orders, OrderItems (Combined A+B), OrderStatusHistories, FulfillmentAttempts/Items (Stage 3B)
+  ├── StoreSkuRegistry (Stage 3B — DB-11 OWNER_APPROVED)
+  ├── InventoryItems, InventoryAdjustments, StockCountSessions/Lines (Stage 3B; decimal(18,6) per DB-10)
+  ├── Carts, CartItems, CheckoutRequests (Stage 3B; decimal(18,6) per DB-10)
+  ├── Orders, OrderItems (Combined A+B; immutable snapshots per F-04)
+  │     ├── OrderItemSelectedOptions (Stage 3B — F-04 OWNER_APPROVED)
+  │     └── OrderItemDiscountAllocations (Stage 3B — F-04 OWNER_APPROVED)
+  ├── OrderStatusHistories, FulfillmentAttempts/Items (existing)
   └── CustomerReturns, CustomerReturnItems (Stage 3B discovery)
 ```
 
-*Deferred (excluded from Stage 1–3B DDL):* `SalesChannels`, `StockLocations`, `Regions/Markets` (Stage 4); `ProductGroups`/`ProductGroupMembers` (post-Stage 3B); `ProductModifiers`, `Collections`, Promotions engine, `StoreExperienceConfigurations`.
+*Deferred (excluded from Stage 1–3B DDL):* `SalesChannels`, `StockLocations`, `Regions/Markets` (Stage 4); `ProductGroups`/`ProductGroupMembers` (post-Stage 3B); `ProductModifiers`, `Collections`, Promotions engine, `StoreExperienceConfigurations`, and full external taxonomy mapping engine (`DB-08`).
 
 ---
 
-## 5. Accepted `StoreCatalog` & Vertical Compatibility Invariants (`ADR-019` D3 & `ADR-018` D2)
+## 5. Accepted `StoreCatalog`, Vertical Compatibility & `F-03` Draft Store Invariants (`ADR-019` D3, `DB-09`, `DB-12/F-03`)
 
-1. **Every active `Store` has exactly one Default `Catalog`** (`StoreCatalogs.IsDefault bit NOT NULL DEFAULT (0)`).
-2. **A `Catalog` may be Default for at most one `Store` within the same `MerchantAccount`** *(accepted `ADR-019` D3 — relaxing this is **`ADR AMENDMENT REQUIRED`**, NOT adopted here)*.
-3. **A `Store` may attach additional `Catalog`s as non-default** (`IsDefault = 0`) from the same `MerchantAccount`.
+1. **Every persisted `Store` — including Draft / Prelaunch Stores — has exactly one Default `Catalog`** (`StoreCatalogs.IsDefault bit NOT NULL DEFAULT (0)`). *(`DB-12/F-03` clarifies the target Draft Store lifecycle without altering accepted `ADR-019` D3 wording for active Stores.)*
+2. **A `Catalog` may be Default for at most one `Store` within the same `MerchantAccount`** *(accepted **`ADR-019` D3 unchanged** — `DB-09` explicitly **rejects** allowing multiple Stores to designate the same Catalog as Default).*
+3. **A `Store` may attach additional `Catalog`s as non-default** (`IsDefault = 0`) from the same `MerchantAccount`. Cross-`MerchantAccount` sharing is prohibited.
 4. **Every attached `Catalog` must have its `PrimaryVerticalId` in that `Store`'s `StoreSupportedVerticals`.**
 5. **The Default `Catalog`'s `PrimaryVerticalId` must match `StoreVerticalProfiles.PrimaryVerticalId`.**
-6. **Lifecycle transactional behavior:**
+6. **Sharing & Authorization (`DB-09`):** Attaching a `Catalog` to a `Store` must **NOT** automatically create `StoreListings` or publish `Products`. Because canonical `Product` and `ProductVariant` edits affect all attached Stores, editing shared canonical data requires **`MerchantAccount`-level Catalog Management authorization** (`StoreMembership` alone is insufficient). Store-specific prices, publication, inventory, categories, customers, orders, and operational records remain strictly `Store`-scoped.
+7. **Atomic New Draft Store Provisioning (`DB-12/F-03`):** Within one atomic database transaction: (1) create `Store` in `Draft` status; (2) create `StoreVerticalProfile` with `SelectionStatus = Selected`; (3) insert matching `StoreSupportedVerticals` row; (4) create `Catalog` owned by the same `MerchantAccount`; (5) set `Catalog.PrimaryVerticalId` to the selected vertical; (6) attach via `StoreCatalogs` with `IsDefault = 1`; (7) commit only if all steps succeed (otherwise roll back completely).
+8. **Store Activation & Legacy Fallback (`DB-12/F-03`):** Activation **validates** the already-existing Default `Catalog`, same-`MerchantAccount` ownership, `StoreVerticalProfile` / `Catalog.PrimaryVerticalId` compatibility, and required lifecycle conditions. Activation must **NOT** create or repair a missing Default `Catalog`. Legacy Stores without explicit merchant selection retain the neutral `General Retail` fallback with `SelectionStatus = NeedsSelection` (never inferred from name/slug/categories/products). No nullable `DefaultCatalogId` column is added to `Stores`.
+9. **Other lifecycle transactional behavior:**
    - *Attach:* verify same `MerchantAccountId` (FK) + `PrimaryVerticalId ∈ StoreSupportedVerticals` (tx/app); never auto-publishes products.
-   - *Detach:* block removing the only Default `Catalog` from an active `Store`; require replacement first.
+   - *Detach:* block removing the only Default `Catalog` from any persisted `Store`; require replacement first.
    - *Default transfer across two `Store`s:* lock **both** `Stores` parent rows in deterministic ascending `Id` order inside one transaction; rollback cleanly leaves both valid.
    - *Vertical change:* audited operation that provisions/attaches a compatible replacement Default `Catalog` atomically without mutating any shared `Catalog`'s `PrimaryVerticalId` or historical records.
 
-**Both accepted filtered unique indexes are preserved:**
+**Both accepted filtered unique indexes are preserved unchanged:**
 - `UX_StoreCatalogs_StoreId_IsDefault` on `(StoreId) WHERE IsDefault = 1` *(at most one default per `Store`)*
 - `UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault` on `(MerchantAccountId, CatalogId) WHERE IsDefault = 1` *(at most one `Store` designates a given `Catalog` as Default within its `MerchantAccount`)*
 
-> **Enforcement boundary:** Neither filtered index proves *existence* of a Default `Catalog` for every active `Store`, and SQL `CHECK` constraints cannot query other tables for vertical compatibility. Both rules are **transactional Domain/Application invariants**.
+> **Enforcement boundary:** Neither filtered index proves *existence* of a Default `Catalog`, and SQL `CHECK` constraints cannot query other tables for vertical compatibility. Both rules are **transactional Domain/Application invariants**.
 
-**Required validation & concurrency tests (12 Default-Catalog tests + vertical compatibility):**
-1. Create Store with exactly one Default Catalog.
-2. Attach additional non-default Catalog without changing Default.
-3. Atomic Default replacement on active Store.
-4. Reject removing the only Default from an active Store.
+**Required validation & concurrency tests (12 Default-Catalog tests + Draft/vertical compatibility):**
+1. Create Draft Store atomically with `Selected` profile, `StoreSupportedVerticals`, and exactly one Default Catalog (rollback leaves 0 rows on failure).
+2. Attach additional non-default Catalog without changing Default or auto-publishing.
+3. Atomic Default replacement on active/draft Store.
+4. Reject removing the only Default from a persisted Store.
 5. Concurrent Default-switch operations serialize safely.
-6. Reject Store activation without exactly one Default.
+6. Reject Store activation without exactly one existing Default (no auto-repair at activation).
 7. Reject same Catalog as Default for two Stores in one `MerchantAccount`.
 8. Allow same Catalog attached to a second Store as non-default.
 9. Reject cross-`MerchantAccount` Catalog attachment (DB FK).
 10. Atomic Default ownership transfer locking both `Stores` rows (`Id ASC`).
 11. Rollback on failed transfer leaves both Stores valid.
-12. Shared canonical Product edit does not alter Store prices, stock, or publication.
+12. Shared canonical Product edit requires MerchantAccount-level auth and does not alter Store prices, stock, or publication.
 
 ---
 
@@ -175,78 +188,93 @@ Store Operational Boundary (StoreId retained on all operational tables)
 ### 6.3 Products, Variants, Options, Types, Attributes & Taxonomy
 | Table | Columns (SQL Type, Null, Default/Notes) | Keys / Constraints | Scope / Stage |
 |---|---|---|---|
-| `Products` *(cutover)* | `Id uniqueidentifier PK`; `MerchantAccountId uniqueidentifier NOT NULL`; `CatalogId uniqueidentifier NOT NULL`; `CatalogProductTypeId uniqueidentifier NOT NULL` *(proposed)*; `TaxonomyNodeId uniqueidentifier NULL` *(proposed)*; `BrandId uniqueidentifier NULL`; `Name nvarchar(200) NOT NULL`; `Description nvarchar(2000) NULL`; `CatalogSku nvarchar(64) NULL`; `Gtin varchar(14) NULL`; `Mpn nvarchar(100) NULL`; `HasVariants bit NOT NULL DEFAULT 0`; `SalesUnitCode varchar(16) NOT NULL DEFAULT 'EA'` *(proposed)*; `NetContentValue decimal(18,3) NULL`; `NetContentUnit varchar(16) NULL`; `CreatedAtUtc datetimeoffset(3) NOT NULL`; `RowVersion` *(legacy selling cols dropped only after 3B parity)* | `PK(Id)`; `AK(CatalogId, Id)`; `AK(MerchantAccountId, CatalogId, Id)`; Filtered `UX(CatalogId, CatalogSku) WHERE CatalogSku IS NOT NULL` | Catalog / 3B |
-| `ProductVariants` *(cutover)* | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `ProductId uniqueidentifier NOT NULL`; `CatalogSku nvarchar(64) NULL`; `Gtin varchar(14) NULL`; `Mpn nvarchar(100) NULL`; `CombinationKey nvarchar(400) NOT NULL`; `OptionSummary nvarchar(400) NOT NULL`; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0`; `RowVersion` | `PK(Id)`; `AK(CatalogId, ProductId, Id)`; `UX(CatalogId, ProductId, CombinationKey)`; Filtered `UX(CatalogId, CatalogSku) WHERE CatalogSku IS NOT NULL` | Catalog / 3B |
+| `Products` *(cutover)* | `Id uniqueidentifier PK`; `MerchantAccountId uniqueidentifier NOT NULL` *(immutable, `F-02`)*; `CatalogId uniqueidentifier NOT NULL` *(immutable, `F-02`)*; `CatalogProductTypeId uniqueidentifier NOT NULL` *(`DB-05`)*; `BrandId uniqueidentifier NULL`; `Name nvarchar(200) NOT NULL`; `Description nvarchar(2000) NULL`; `CatalogSku nvarchar(64) NULL`; `Gtin varchar(14) NULL`; `Mpn nvarchar(100) NULL`; `HasVariants bit NOT NULL DEFAULT 0`; `NetContentValue decimal(18,6) NULL`; `NetContentUnit varchar(16) NULL` *(UN/CEFACT Rec 20; separate from Sales/Inventory qty)*; `CreatedAtUtc datetimeoffset(3) NOT NULL`; `RowVersion` *(legacy selling cols dropped only after 3B parity; taxonomy moved to `ProductClassifications`)* | `PK(Id)`; `AK(CatalogId, Id)`; `AK(MerchantAccountId, CatalogId, Id)`; FK `(CatalogId, CatalogProductTypeId) → CatalogProductTypes(CatalogId, Id)`; Filtered `UX(CatalogId, CatalogSku) WHERE CatalogSku IS NOT NULL` | Catalog / 3B |
+| `ProductVariants` *(cutover)* | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL` *(immutable, `F-02`)*; `ProductId uniqueidentifier NOT NULL` *(immutable, `F-02`)*; `CatalogSku nvarchar(64) NULL`; `Gtin varchar(14) NULL`; `Mpn nvarchar(100) NULL`; `CombinationKey nvarchar(400) NOT NULL`; `OptionSummary nvarchar(400) NOT NULL`; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0`; `RowVersion` | `PK(Id)`; `AK(CatalogId, ProductId, Id)`; `UX(CatalogId, ProductId, CombinationKey)`; Filtered `UX(CatalogId, CatalogSku) WHERE CatalogSku IS NOT NULL` | Catalog / 3B |
 | `ProductOptions` | **`OPEN — DISCOVERY REQUIRED`** *(current: `Id, StoreId, ProductId, Name nvarchar(80), NormalizedName nvarchar(80), SortOrder`; target migrates ownership to `CatalogId` in Stage 3B brief)* | Current `AK(StoreId, ProductId, Id)` | Catalog / 3B |
 | `ProductOptionValues` | **`OPEN — DISCOVERY REQUIRED`** *(controlled reusable values per `ProductOption`; contract finalized in Stage 3B brief)* | Target `PK(Id)` | Catalog / 3B |
 | `ProductVariantOptionValues` | **`OPEN — DISCOVERY REQUIRED`** *(current: `Id, StoreId, ProductId, VariantId, OptionId, Value nvarchar(100), NormalizedValue nvarchar(100)`; target re-keys to `CatalogId` / `OptionValueId` in Stage 3B brief)* | Current `UX(StoreId, VariantId, OptionId)` | Catalog / 3B |
-| `PlatformProductTypeTemplates` *(proposed)* | `Id uniqueidentifier PK`; `VerticalId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `Name nvarchar(150) NOT NULL`; `Version int NOT NULL DEFAULT 1`; `HasVariantsDefault bit NOT NULL DEFAULT 0`; `RequiresShipping bit NOT NULL DEFAULT 1`; `IsActive bit NOT NULL DEFAULT 1` | `PK(Id)`; `UX(VerticalId, Code, Version)` | Global / 3A |
-| `PlatformAttributeTemplates` | `Id uniqueidentifier PK`; `VerticalId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `Scope tinyint NOT NULL`; `DataType tinyint NOT NULL`; `UnitCode varchar(24) NULL`; `LabelEn nvarchar(120) NOT NULL`; `LabelAr nvarchar(120) NULL`; `ValidationRulesJson nvarchar(max) NULL`; `Version int NOT NULL DEFAULT 1`; `IsActive bit NOT NULL DEFAULT 1` | `PK(Id)`; `UX(VerticalId, Code, Version)`; `CK_Json (ValidationRulesJson IS NULL OR ISJSON(ValidationRulesJson)=1)` | Global / 3A |
-| `CatalogProductTypes` *(proposed)* | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `Name nvarchar(150) NOT NULL`; `NameAr nvarchar(150) NULL`; `HasVariantsDefault bit NOT NULL DEFAULT 0`; `RequiresShipping bit NOT NULL DEFAULT 1`; `SourceTemplateId uniqueidentifier NULL`; `SourceTemplateVersion int NULL`; `IsActive bit NOT NULL DEFAULT 1`; `RowVersion` | `PK(Id)`; `AK(CatalogId, Id)`; `UX(CatalogId, Code)` | Catalog / 3A |
-| `CatalogAttributeDefinitions` | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `Scope tinyint NOT NULL` (`1=Product,2=Variant`); `DataType tinyint NOT NULL` (`1=Text,2=Decimal,3=Int,4=Bool,5=Date,6=Enum`); `IsMultiValued bit NOT NULL DEFAULT 0`; `UnitCode varchar(24) NULL`; `LabelEn nvarchar(120) NOT NULL`; `LabelAr nvarchar(120) NULL`; `ValidationRulesJson nvarchar(max) NULL`; `IsSearchable bit NOT NULL`; `IsFilterable bit NOT NULL`; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0`; `RowVersion` | `PK(Id)`; `AK(CatalogId, Id, Scope, DataType)` *(proposed hardening)*; `UX(CatalogId, Code)`; `CK_Scope IN (1,2)`; `CK_DataType BETWEEN 1 AND 6` | Catalog / 3A |
-| `CatalogProductTypeAttributes` *(proposed)* | `CatalogId uniqueidentifier NOT NULL`; `CatalogProductTypeId uniqueidentifier NOT NULL`; `AttributeDefinitionId uniqueidentifier NOT NULL`; `IsRequired bit NOT NULL DEFAULT 0`; `SortOrder int NOT NULL DEFAULT 0` | `PK(CatalogId, CatalogProductTypeId, AttributeDefinitionId)` | Catalog / 3A |
-| `ProductAttributeValues` | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `ProductId uniqueidentifier NOT NULL`; `AttributeDefinitionId uniqueidentifier NOT NULL`; `Scope tinyint NOT NULL`; `DataType tinyint NOT NULL`; `TextValue nvarchar(500) NULL`; `DecimalValue decimal(19,4) NULL`; `IntValue bigint NULL`; `BoolValue bit NULL`; `DateValue date NULL`; `EnumValueCode nvarchar(100) NULL`; `NormalizedText nvarchar(500) NULL` | `PK(Id)`; `CK_Scope = 1`; `CK_OneTypedValueMatchesDataType`; composite FK to `AK(CatalogId, Id, Scope, DataType)` *(see §11)* | Catalog / 3B |
-| `VariantAttributeValues` | Same typed columns as `ProductAttributeValues` + `VariantId uniqueidentifier NOT NULL` (`Scope` `CK = 2`) | `PK(Id)`; `CK_Scope = 2`; `CK_OneTypedValueMatchesDataType`; composite FK to `ProductVariants` + `CatalogAttributeDefinitions` | Catalog / 3B |
-| `StoreAttributeDefinitions` | `Id uniqueidentifier PK`; `StoreId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `DataType tinyint NOT NULL`; `LabelEn nvarchar(120) NOT NULL`; `LabelAr nvarchar(120) NULL`; `IsFilterable bit NOT NULL`; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0`; `RowVersion` | `PK(Id)`; `AK(StoreId, Id)`; `UX(StoreId, Code)` | Store / 3A |
-| `StoreListingAttributeValues` | `Id uniqueidentifier PK`; `StoreId uniqueidentifier NOT NULL`; `StoreListingId uniqueidentifier NOT NULL`; `StoreAttributeDefinitionId uniqueidentifier NOT NULL`; `TextValue nvarchar(500) NULL`; `DecimalValue decimal(19,4) NULL`; `IntValue bigint NULL`; `BoolValue bit NULL`; `DateValue date NULL`; `EnumValueCode nvarchar(100) NULL` | `PK(Id)`; `UX(StoreId, StoreListingId, StoreAttributeDefinitionId)` (single-valued default) | Store / 3B |
-| `ProductTaxonomies` *(proposed)* | `Id uniqueidentifier PK`; `ParentId uniqueidentifier NULL FK`; `VerticalId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `NameEn nvarchar(150) NOT NULL`; `NameAr nvarchar(150) NULL`; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0` | `PK(Id)`; `UX(Code)` | Global / 3A |
+| `PlatformProductTypeTemplates` *(`DB-05`)* | `Id uniqueidentifier PK`; `VerticalId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `Name nvarchar(150) NOT NULL`; `Version int NOT NULL DEFAULT 1`; `HasVariantsDefault bit NOT NULL DEFAULT 0`; `RequiresShipping bit NOT NULL DEFAULT 1`; `IsActive bit NOT NULL DEFAULT 1` *(optional; copy-on-provision)* | `PK(Id)`; `UX(VerticalId, Code, Version)` | Global / 3A |
+| `PlatformAttributeTemplates` | `Id uniqueidentifier PK`; `VerticalId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `Scope tinyint NOT NULL`; `DataType tinyint NOT NULL`; `UnitCode varchar(24) NULL`; `LabelEn nvarchar(120) NOT NULL`; `LabelAr nvarchar(120) NULL`; `ValidationRulesJson nvarchar(max) NULL` *(bounded metadata only)*; `Version int NOT NULL DEFAULT 1`; `IsActive bit NOT NULL DEFAULT 1` | `PK(Id)`; `UX(VerticalId, Code, Version)`; `CK_Json (ValidationRulesJson IS NULL OR ISJSON(ValidationRulesJson)=1)` | Global / 3A |
+| `CatalogProductTypes` *(`DB-05`)* | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `Name nvarchar(150) NOT NULL`; `NameAr nvarchar(150) NULL`; `HasVariantsDefault bit NOT NULL DEFAULT 0`; `RequiresShipping bit NOT NULL DEFAULT 1`; `SourceTemplateId uniqueidentifier NULL`; `SourceTemplateVersion int NULL`; `IsActive bit NOT NULL DEFAULT 1`; `RowVersion` *(every Catalog seeded with lightweight `General` fallback; template updates never mutate existing copies)* | `PK(Id)`; `AK(CatalogId, Id)`; `UX(CatalogId, Code)` | Catalog / 3A |
+| `CatalogAttributeDefinitions` *(`DB-06`)* | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `Scope tinyint NOT NULL` (`1=Product,2=Variant`); `DataType tinyint NOT NULL` (`1=Text,2=Decimal,3=Int,4=Bool,5=Date,6=Enum`); `IsMultiValued bit NOT NULL DEFAULT 0`; `UnitCode varchar(24) NULL`; `LabelEn nvarchar(120) NOT NULL`; `LabelAr nvarchar(120) NULL`; `ValidationRulesJson nvarchar(max) NULL` *(bounded non-authoritative metadata)*; `DisplayConfigJson nvarchar(max) NULL` *(bounded UI metadata)*; `IsSearchable bit NOT NULL`; `IsFilterable bit NOT NULL` *(technical eligibility only — does NOT auto-create Storefront facets, `DB-07`)*; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0`; `RowVersion` | `PK(Id)`; `AK(CatalogId, Id)`; `AK(CatalogId, Id, Scope, DataType)`; `UX(CatalogId, Code)`; `CK_Scope IN (1,2)`; `CK_DataType BETWEEN 1 AND 6` | Catalog / 3A |
+| `CatalogAttributeEnumValues` *(`DB-06`)* | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `AttributeDefinitionId uniqueidentifier NOT NULL`; `Code nvarchar(100) NOT NULL`; `LabelEn nvarchar(150) NOT NULL`; `LabelAr nvarchar(150) NULL`; `SortOrder int NOT NULL DEFAULT 0`; `IsActive bit NOT NULL DEFAULT 1`; `RowVersion` | `PK(Id)`; `AK(CatalogId, AttributeDefinitionId, Code)`; `UX(CatalogId, AttributeDefinitionId, Code)`; FK `(CatalogId, AttributeDefinitionId) → CatalogAttributeDefinitions(CatalogId, Id)` | Catalog / 3A |
+| `CatalogProductTypeAttributes` *(`DB-05`)* | `CatalogId uniqueidentifier NOT NULL`; `CatalogProductTypeId uniqueidentifier NOT NULL`; `AttributeDefinitionId uniqueidentifier NOT NULL`; `IsRequired bit NOT NULL DEFAULT 0`; `SortOrder int NOT NULL DEFAULT 0` | `PK(CatalogId, CatalogProductTypeId, AttributeDefinitionId)` | Catalog / 3A |
+| `ProductAttributeValues` *(`DB-06`)* | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `ProductId uniqueidentifier NOT NULL`; `AttributeDefinitionId uniqueidentifier NOT NULL`; `Scope tinyint NOT NULL`; `DataType tinyint NOT NULL`; `TextValue nvarchar(500) NULL`; `DecimalValue decimal(19,6) NULL` *(measured-attribute precision validated per workload)*; `IntValue bigint NULL`; `BoolValue bit NULL`; `DateValue date NULL`; `EnumValueCode nvarchar(100) NULL`; `NormalizedText nvarchar(500) NULL`; `SortOrder int NOT NULL DEFAULT 0` *(multi-valued facts = individual rows)* | `PK(Id)`; `CK_Scope = 1`; `CK_OneTypedValueMatchesDataType`; composite FK to `AK(CatalogId, Id, Scope, DataType)`; optional FK to `CatalogAttributeEnumValues(CatalogId, AttributeDefinitionId, Code)` when `DataType=6` | Catalog / 3B |
+| `VariantAttributeValues` *(`DB-06`)* | Same typed columns as `ProductAttributeValues` + `VariantId uniqueidentifier NOT NULL` (`Scope` `CK = 2`) | `PK(Id)`; `CK_Scope = 2`; `CK_OneTypedValueMatchesDataType`; composite FK to `ProductVariants` + `CatalogAttributeDefinitions` | Catalog / 3B |
+| `StoreAttributeDefinitions` *(`DB-06`)* | `Id uniqueidentifier PK`; `StoreId uniqueidentifier NOT NULL`; `Code varchar(64) NOT NULL`; `DataType tinyint NOT NULL`; `IsMultiValued bit NOT NULL DEFAULT 0`; `LabelEn nvarchar(120) NOT NULL`; `LabelAr nvarchar(120) NULL`; `IsFilterable bit NOT NULL`; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0`; `RowVersion` | `PK(Id)`; `AK(StoreId, Id)`; `UX(StoreId, Code)` | Store / 3A |
+| `StoreListingAttributeValues` *(`DB-06`)* | `Id uniqueidentifier PK`; `StoreId uniqueidentifier NOT NULL`; `StoreListingId uniqueidentifier NOT NULL`; `StoreAttributeDefinitionId uniqueidentifier NOT NULL`; `TextValue nvarchar(500) NULL`; `DecimalValue decimal(19,6) NULL`; `IntValue bigint NULL`; `BoolValue bit NULL`; `DateValue date NULL`; `EnumValueCode nvarchar(100) NULL`; `SortOrder int NOT NULL DEFAULT 0` | `PK(Id)`; `UX(StoreId, StoreListingId, StoreAttributeDefinitionId)` (single-valued; multi-valued = separate rows) | Store / 3B |
+| `TaxonomySchemes` *(`DB-08`)* | `Id uniqueidentifier PK`; `Code varchar(64) NOT NULL`; `NameEn nvarchar(150) NOT NULL`; `NameAr nvarchar(150) NULL`; `ProviderCode varchar(64) NULL` *(provider-neutral; e.g., `GS1_GPC`, `SHOPIFY`, `GOOGLE`, `INTERNAL`)*; `Description nvarchar(500) NULL`; `IsActive bit NOT NULL DEFAULT 1`; `CreatedAtUtc datetimeoffset(3) NOT NULL` | `PK(Id)`; `UX(Code)` | Global / 3A |
+| `TaxonomyReleases` *(`DB-08`)* | `Id uniqueidentifier PK`; `SchemeId uniqueidentifier NOT NULL`; `VersionCode varchar(64) NOT NULL`; `Status tinyint NOT NULL` (`1=Draft,2=Published,3=Deprecated`); `SourceUri nvarchar(1000) NULL`; `SourceChecksum char(64) NULL`; `ImportedAtUtc datetimeoffset(3) NULL`; `PublishedAtUtc datetimeoffset(3) NULL`; `PublishedByUserId uniqueidentifier NULL` *(published releases are immutable)* | `PK(Id)`; `AK(SchemeId, Id)`; `UX(SchemeId, VersionCode)`; `CK_Status IN (1,2,3)` | Global / 3A |
+| `TaxonomyNodes` *(`DB-08`)* | `Id uniqueidentifier PK`; `SchemeId uniqueidentifier NOT NULL`; `ReleaseId uniqueidentifier NOT NULL`; `ParentNodeId uniqueidentifier NULL`; `Code varchar(128) NOT NULL`; `Path hierarchyid NOT NULL`; `Depth smallint NOT NULL`; `IsLeaf bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0` *(no mandatory CommerceVertical link)* | `PK(Id)`; `AK(ReleaseId, Id)`; `AK(SchemeId, ReleaseId, Id)`; `UX(ReleaseId, Code)`; `UX(ReleaseId, Path)`; self FK `(ReleaseId, ParentNodeId)` | Global / 3A |
+| `TaxonomyNodeTranslations` *(`DB-08`)* | `NodeId uniqueidentifier NOT NULL`; `CultureCode varchar(16) NOT NULL`; `Name nvarchar(200) NOT NULL`; `FullPathLabel nvarchar(1000) NULL` | `PK(NodeId, CultureCode)`; FK `(NodeId) → TaxonomyNodes(Id)` | Global / 3A |
+| `ProductClassifications` *(`DB-08`)* | `Id uniqueidentifier PK`; `CatalogId uniqueidentifier NOT NULL`; `ProductId uniqueidentifier NOT NULL`; `SchemeId uniqueidentifier NOT NULL`; `ReleaseId uniqueidentifier NOT NULL`; `NodeId uniqueidentifier NOT NULL`; `IsPrimary bit NOT NULL DEFAULT 1`; `AssignedAtUtc datetimeoffset(3) NOT NULL` *(pinned to exact Scheme + Release + Node; never silently moved on new release)* | `PK(Id)`; Filtered `UX(CatalogId, ProductId, SchemeId) WHERE IsPrimary = 1`; FK `(CatalogId, ProductId) → Products`; FK `(SchemeId, ReleaseId, NodeId) → TaxonomyNodes(SchemeId, ReleaseId, Id)` | Catalog / 3B |
 | `Categories` *(existing)* | `Id uniqueidentifier PK`; `StoreId uniqueidentifier NOT NULL`; `ParentCategoryId uniqueidentifier NULL`; `Name nvarchar(150) NOT NULL`; `NameAr nvarchar(150) NULL`; `Slug nvarchar(100) NOT NULL`; `Description nvarchar(500) NULL`; `ImageUrl nvarchar(1000) NULL`; `IconKey nvarchar(80) NULL`; `IsActive bit NOT NULL`; `SortOrder int NOT NULL`; `RowVersion` | `PK(Id)`; `AK(StoreId, Id)`; `UX(StoreId, Slug)`; self FK `(StoreId, ParentCategoryId)` | Store / Existing |
 | `StoreListingCategories` | `StoreId uniqueidentifier NOT NULL`; `StoreListingId uniqueidentifier NOT NULL`; `CategoryId uniqueidentifier NOT NULL`; `IsPrimary bit NOT NULL DEFAULT 0`; `SortOrder int NOT NULL DEFAULT 0` | `PK(StoreId, StoreListingId, CategoryId)` | Store / 3B |
-| `FacetConfigurations` *(proposed)* | `Id uniqueidentifier PK`; `MerchantAccountId uniqueidentifier NOT NULL`; `StoreId uniqueidentifier NOT NULL`; `CatalogId uniqueidentifier NULL`; `CategoryId uniqueidentifier NULL`; `AttributeDefinitionId uniqueidentifier NULL`; `StoreAttributeDefinitionId uniqueidentifier NULL`; `BuiltInKey varchar(32) NULL`; `Operator varchar(16) NOT NULL`; `IsVisible bit NOT NULL DEFAULT 1`; `DisplayOrder int NOT NULL DEFAULT 0`; `CollapsedByDefault bit NOT NULL DEFAULT 0`; `MaxValues int NOT NULL DEFAULT 20`; `LabelOverrideEn nvarchar(120) NULL`; `LabelOverrideAr nvarchar(120) NULL` | `PK(Id)`; `CK_CatalogAttrPair`: `(CatalogId IS NULL AND AttributeDefinitionId IS NULL) OR (CatalogId IS NOT NULL AND AttributeDefinitionId IS NOT NULL)`; `CK_ExactlyOneSource` (Catalog attr pair OR Store attr def OR BuiltInKey) | Store / 3B |
+| `FacetConfigurations` *(`DB-07`)* | `Id uniqueidentifier PK`; `MerchantAccountId uniqueidentifier NOT NULL`; `StoreId uniqueidentifier NOT NULL`; `CatalogId uniqueidentifier NULL`; `CategoryId uniqueidentifier NULL` *(NULL = Store-wide default; non-NULL overrides & may hide via `IsVisible=0`)*; `AttributeDefinitionId uniqueidentifier NULL`; `StoreAttributeDefinitionId uniqueidentifier NULL`; `BuiltInKey varchar(32) NULL` *(explicit allow-list)*; `FacetKind tinyint NOT NULL` (`1=Terms,2=Range,3=Boolean`); `Operator varchar(16) NOT NULL`; `IsVisible bit NOT NULL DEFAULT 1`; `DisplayOrder int NOT NULL DEFAULT 0`; `CollapsedByDefault bit NOT NULL DEFAULT 0`; `MaxValues int NOT NULL DEFAULT 20`; `LabelOverrideEn nvarchar(120) NULL`; `LabelOverrideAr nvarchar(120) NULL` | `PK(Id)`; `CK_CatalogAttrPair`: `(CatalogId IS NULL AND AttributeDefinitionId IS NULL) OR (CatalogId IS NOT NULL AND AttributeDefinitionId IS NOT NULL)`; `CK_ExactlyOneSource` (Catalog attr pair OR Store attr def OR BuiltInKey allow-list); `CK_FacetKind IN (1,2,3)` | Store / 3B |
 
 ### 6.4 Selling, Brand, Media, Registries & Operations
 | Table | Columns (SQL Type, Null, Default/Notes) | Keys / Constraints | Scope / Stage |
 |---|---|---|---|
-| `StoreListings` | `Id uniqueidentifier PK`; `MerchantAccountId uniqueidentifier NOT NULL`; `StoreId uniqueidentifier NOT NULL`; `CatalogId uniqueidentifier NOT NULL`; `ProductId uniqueidentifier NOT NULL`; `StoreSku nvarchar(64) NULL`; `Price decimal(19,4) NOT NULL`; `CompareAtPrice decimal(19,4) NULL`; `Status smallint NOT NULL` (`1=Draft,2=Published,3=Archived`); `IsFeatured bit NOT NULL DEFAULT 0`; `TitleOverride nvarchar(200) NULL`; `DescriptionOverride nvarchar(2000) NULL`; `SalesUnitCode varchar(16) NOT NULL DEFAULT 'EA'` *(proposed)*; `QuantityPrecision tinyint NOT NULL DEFAULT 0` *(proposed)*; `UnitPriceBasis varchar(16) NULL`; `CreatedAtUtc datetimeoffset(3) NOT NULL`; `RowVersion` | `PK(Id)`; `AK(StoreId, Id)`; `AK(StoreId, Id, ProductId)`; `AK(MerchantAccountId, StoreId, Id)`; `UX(StoreId, ProductId)`; `CK_Price >= 0`; `CK_CompareAt` | Store / 3B |
+| `StoreListings` | `Id uniqueidentifier PK`; `MerchantAccountId uniqueidentifier NOT NULL`; `StoreId uniqueidentifier NOT NULL`; `CatalogId uniqueidentifier NOT NULL`; `ProductId uniqueidentifier NOT NULL`; `StoreSku nvarchar(64) NULL`; `Price decimal(19,4) NOT NULL`; `CompareAtPrice decimal(19,4) NULL`; `Status smallint NOT NULL` (`1=Draft,2=Published,3=Archived`); `IsFeatured bit NOT NULL DEFAULT 0`; `TitleOverride nvarchar(200) NULL`; `DescriptionOverride nvarchar(2000) NULL`; `SalesUnitCode varchar(16) NOT NULL DEFAULT 'PCE'` *(`DB-10`, UN/CEFACT Rec 20)*; `InventoryUnitCode varchar(16) NOT NULL DEFAULT 'PCE'` *(`DB-10`)*; `ConversionFactor decimal(18,8) NOT NULL DEFAULT 1` *(`DB-10`: `InventoryQty = SalesQty × ConversionFactor`)*; `OrderQuantityIncrement decimal(18,6) NOT NULL DEFAULT 1` *(`DB-10`, `> 0`)*; `UnitPriceBasis varchar(16) NULL`; `CreatedAtUtc datetimeoffset(3) NOT NULL`; `RowVersion` | `PK(Id)`; `AK(StoreId, Id)`; `AK(StoreId, Id, ProductId)`; `AK(MerchantAccountId, StoreId, Id)`; `UX(StoreId, ProductId)`; `CK_Price >= 0`; `CK_CompareAt`; `CK_ConversionFactor > 0`; `CK_OrderQtyInc > 0` | Store / 3B |
 | `StoreVariantOffers` | `Id uniqueidentifier PK`; `StoreId uniqueidentifier NOT NULL`; `StoreListingId uniqueidentifier NOT NULL`; `CatalogId uniqueidentifier NOT NULL`; `ProductId uniqueidentifier NOT NULL`; `VariantId uniqueidentifier NOT NULL`; `StoreSku nvarchar(64) NULL`; `Price decimal(19,4) NULL`; `CompareAtPriceMode tinyint NOT NULL` (`1=InheritListing,2=Override,3=None`); `CompareAtPrice decimal(19,4) NULL`; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0`; `RowVersion` | `PK(Id)`; `AK_SVO_Store_Listing_Id(StoreId, StoreListingId, Id)` *(for `StoreSkuRegistry`)*; `AK(StoreId, StoreListingId, Id, ProductId, VariantId)`; `UX(StoreId, StoreListingId, VariantId)`; `CK_Price_NullOrNonNeg`; `CK_CompareAt_Mode` (see §9) | Store / 3B |
 | `Brands` *(re-owned)* | `Id uniqueidentifier PK`; `MerchantAccountId uniqueidentifier NOT NULL` *(migrated from `StoreId`)*; `Name nvarchar(120) NOT NULL`; `Slug nvarchar(120) NOT NULL`; `LogoUrl nvarchar(1000) NULL`; `Description nvarchar(500) NULL`; `IsActive bit NOT NULL DEFAULT 1`; `SortOrder int NOT NULL DEFAULT 0`; `RowVersion` | `PK(Id)`; `AK(MerchantAccountId, Id)`; `UX(MerchantAccountId, Slug)` *(post-3B)* | Account / 3B |
 | `MediaAssets` | `Id uniqueidentifier PK`; `MerchantAccountId uniqueidentifier NOT NULL`; `StorageKey nvarchar(500) NOT NULL`; `PublicUrl nvarchar(1000) NOT NULL`; `ContentType varchar(100) NOT NULL`; `ByteSize bigint NOT NULL`; `WidthPx int NULL`; `HeightPx int NULL`; `FocalX decimal(5,4) NULL`; `FocalY decimal(5,4) NULL`; `Sha256Hex char(64) NULL`; `IsArchived bit NOT NULL DEFAULT 0`; `CreatedAtUtc datetimeoffset(3) NOT NULL` | `PK(Id)`; `AK(MerchantAccountId, Id)` | Account / 3A–3B |
 | `ProductMedia` | `MerchantAccountId, CatalogId, ProductId, MediaAssetId` (`uniqueidentifier NOT NULL`); `SortOrder int NOT NULL`; `AltText nvarchar(250) NULL` | `PK(ProductId, MediaAssetId)`; `UX(ProductId, SortOrder)` | Account / 3B |
 | `ProductVariantMedia` | `MerchantAccountId, CatalogId, ProductId, VariantId, MediaAssetId` (`uniqueidentifier NOT NULL`); `SortOrder int NOT NULL`; `AltText nvarchar(250) NULL` | `PK(VariantId, MediaAssetId)`; `UX(VariantId, SortOrder)` | Account / 3B |
 | `StoreListingMedia` | `MerchantAccountId, StoreId, StoreListingId, MediaAssetId` (`uniqueidentifier NOT NULL`); `SortOrder int NOT NULL`; `AltText nvarchar(250) NULL` | `PK(StoreListingId, MediaAssetId)`; `UX(StoreListingId, SortOrder)` | Account / 3B |
-| `CatalogSkuRegistry` *(proposed)* | `CatalogId uniqueidentifier NOT NULL`; `NormalizedSku nvarchar(64) NOT NULL`; `ProductId uniqueidentifier NOT NULL`; `VariantId uniqueidentifier NULL` | `PK(CatalogId, NormalizedSku)`; Filtered `UX(CatalogId, ProductId) WHERE VariantId IS NULL`; Filtered `UX(CatalogId, VariantId) WHERE VariantId IS NOT NULL` | Catalog / 3B |
-| `StoreSkuRegistry` *(proposed)* | `StoreId uniqueidentifier NOT NULL`; `NormalizedSku nvarchar(64) NOT NULL`; `StoreListingId uniqueidentifier NOT NULL`; `StoreVariantOfferId uniqueidentifier NULL` | `PK(StoreId, NormalizedSku)`; Filtered `UX(StoreId, StoreListingId) WHERE StoreVariantOfferId IS NULL`; Filtered `UX(StoreId, StoreVariantOfferId) WHERE StoreVariantOfferId IS NOT NULL` | Store / 3B |
-| `InventoryItems` | `Id uniqueidentifier PK`; `StoreId, StoreListingId, ProductId` (`uniqueidentifier NOT NULL`); `StoreVariantOfferId, VariantId` (`uniqueidentifier NULL`); `OnHand int` *(or proposed `decimal(18,3)`)* `NOT NULL`; `Reserved int` *(or proposed `decimal(18,3)`)* `NOT NULL`; `RowVersion` | `PK(Id)`; `CK_PairedNull`; `CK_OnHand>=0`; `CK_Reserved>=0 AND Reserved<=OnHand`; 2 Filtered UX (simple/offer) | Store / 3B |
-| `InventoryAdjustments` | `Id uniqueidentifier PK`; `StoreId, StoreListingId, ProductId` (`NOT NULL`); `StoreVariantOfferId, VariantId` (`NULL`); `OrderId, OrderItemId, FulfillmentAttemptItemId` (`NULL`); `OperationType int NOT NULL`; `OnHandDelta`, `ReservedDelta` (`int` or proposed `decimal(18,3)`); `ReasonCode int NULL`; `ActorUserId uniqueidentifier NULL`; `OccurredAtUtc datetimeoffset(3) NOT NULL`; `Note nvarchar(500) NULL` | `PK(Id)`; `AK(StoreId, Id)`; `CK_PairedNull`; existing op-type delta checks | Store / 3B |
+| `CatalogSkuRegistry` *(`DB-11`)* | `CatalogId uniqueidentifier NOT NULL`; `NormalizedSku nvarchar(64) NOT NULL` *(fixed CI collation)*; `ProductId uniqueidentifier NOT NULL`; `VariantId uniqueidentifier NULL` | `PK(CatalogId, NormalizedSku)`; Filtered `UX(CatalogId, ProductId) WHERE VariantId IS NULL`; Filtered `UX(CatalogId, VariantId) WHERE VariantId IS NOT NULL` | Catalog / 3B |
+| `StoreSkuRegistry` *(`DB-11`)* | `StoreId uniqueidentifier NOT NULL`; `NormalizedSku nvarchar(64) NOT NULL` *(fixed CI collation)*; `StoreListingId uniqueidentifier NOT NULL`; `StoreVariantOfferId uniqueidentifier NULL` | `PK(StoreId, NormalizedSku)`; Filtered `UX(StoreId, StoreListingId) WHERE StoreVariantOfferId IS NULL`; Filtered `UX(StoreId, StoreVariantOfferId) WHERE StoreVariantOfferId IS NOT NULL` | Store / 3B |
+| `InventoryItems` | `Id uniqueidentifier PK`; `StoreId, StoreListingId, ProductId` (`uniqueidentifier NOT NULL`); `StoreVariantOfferId, VariantId` (`uniqueidentifier NULL`); `InventoryUnitCode varchar(16) NOT NULL DEFAULT 'PCE'` *(`DB-10`)*; `OnHand decimal(18,6) NOT NULL` *(`DB-10`)*; `Reserved decimal(18,6) NOT NULL` *(`DB-10`)*; `RowVersion` | `PK(Id)`; `CK_PairedNull`; `CK_OnHand>=0`; `CK_Reserved>=0 AND Reserved<=OnHand`; 2 Filtered UX (simple/offer) | Store / 3B |
+| `InventoryAdjustments` | `Id uniqueidentifier PK`; `StoreId, StoreListingId, ProductId` (`NOT NULL`); `StoreVariantOfferId, VariantId` (`NULL`); `OrderId, OrderItemId, FulfillmentAttemptItemId` (`NULL`); `OperationType int NOT NULL`; `OnHandDelta decimal(18,6) NOT NULL` *(`DB-10`)*; `ReservedDelta decimal(18,6) NOT NULL` *(`DB-10`)*; `ReasonCode int NULL`; `ActorUserId uniqueidentifier NULL`; `OccurredAtUtc datetimeoffset(3) NOT NULL`; `Note nvarchar(500) NULL` | `PK(Id)`; `AK(StoreId, Id)`; `CK_PairedNull`; existing op-type delta checks | Store / 3B |
 | `StockCountSessions` | `Id uniqueidentifier PK`; `StoreId NOT NULL`; `CountReference nvarchar(...) NOT NULL`; `Status tinyint NOT NULL`; `Note nvarchar(...) NULL`; `CreatedByUserId, CreatedAtUtc, CompletedByUserId?, CompletedAtUtc?, RowVersion` | `PK(Id)`; `AK(StoreId, Id)`; `UX(StoreId, CountReference)` | Store / Existing |
-| `StockCountLines` | `Id uniqueidentifier PK`; `StoreId, StockCountSessionId, StoreListingId, ProductId` (`NOT NULL`); `StoreVariantOfferId, VariantId` (`NULL`); `ProductName nvarchar(200) NOT NULL`; `Sku nvarchar(80) NULL`; `SnapshotOnHand`, `SnapshotReserved`, `CountedOnHand?`, `VarianceAtCount?`, `LiveOnHandAtReconciliation?`, `AppliedAdjustmentDelta?`, `ObservedOnHand?`, `ObservedReserved?`, `ObservedRowVersion varbinary(16) NULL`, `LineStatus tinyint`, `HasActiveLease bit`, `LeaseOwnerUserId?`, `LeaseAcquiredAtUtc?`, `LeaseExpiresAtUtc?`, `VarianceReasonCode?`, `InventoryAdjustmentId?` | `PK(Id)`; `CK_PairedNull`; 2 Filtered UX active-lease indexes | Store / 3B |
+| `StockCountLines` | `Id uniqueidentifier PK`; `StoreId, StockCountSessionId, StoreListingId, ProductId` (`NOT NULL`); `StoreVariantOfferId, VariantId` (`NULL`); `ProductName nvarchar(200) NOT NULL`; `Sku nvarchar(80) NULL`; `SnapshotOnHand`, `SnapshotReserved`, `CountedOnHand?`, `VarianceAtCount?`, `LiveOnHandAtReconciliation?`, `AppliedAdjustmentDelta?`, `ObservedOnHand?`, `ObservedReserved?` *(all target `decimal(18,6)` per `DB-10`)*; `ObservedRowVersion varbinary(16) NULL`, `LineStatus tinyint`, `HasActiveLease bit`, `LeaseOwnerUserId?`, `LeaseAcquiredAtUtc?`, `LeaseExpiresAtUtc?`, `VarianceReasonCode?`, `InventoryAdjustmentId?` | `PK(Id)`; `CK_PairedNull`; 2 Filtered UX active-lease indexes | Store / 3B |
 | `Carts` | `Id uniqueidentifier PK`; `StoreId NOT NULL`; `CustomerId NOT NULL`; `UpdatedAtUtc datetimeoffset(3) NOT NULL`; `RowVersion` | `PK(Id)`; `AK(StoreId, Id)`; `UX(StoreId, CustomerId)` | Store / Existing |
-| `CartItems` | `Id uniqueidentifier PK`; `StoreId, CartId, StoreListingId, ProductId` (`NOT NULL`); `StoreVariantOfferId, VariantId` (`NULL`); `Quantity` (`int` or proposed `decimal(18,3)`) `NOT NULL`; `RowVersion` | `PK(Id)`; `CK_PairedNull`; `CK_Quantity > 0`; 2 Filtered UX | Store / 3B |
+| `CartItems` | `Id uniqueidentifier PK`; `StoreId, CartId, StoreListingId, ProductId` (`NOT NULL`); `StoreVariantOfferId, VariantId` (`NULL`); `Quantity decimal(18,6) NOT NULL` *(`DB-10`)*; `RowVersion` | `PK(Id)`; `CK_PairedNull`; `CK_Quantity > 0`; 2 Filtered UX | Store / 3B |
 | `CheckoutRequests` *(existing)* | `Id, StoreId, CustomerId, IdempotencyKey, RequestHash, Status, ClaimToken, LeaseExpiresAtUtc, ExpiresAtUtc, CompletedAtUtc?, OrderId?, RowVersion` | Existing durable idempotency table | Store / Existing |
 | `Orders` *(existing)* | `Id PK, StoreId, CustomerId, CustomerPhone?, OrderNumber, FulfillmentMode, OrderStatus, FulfillmentStatus, PaymentStatus, CurrencyCode char(3), Subtotal/DeliveryFee/Total decimal(19,4), DeliveryZoneId?, DeliveryZoneName?, DeliveryAddress?, CancellationReason?, CheckoutIdempotencyKey (BIN2), CheckoutRequestHash char(64)?, CreatedAtUtc, ReservationExpiresAtUtc, Version, RowVersion` | `PK(Id)`; `AK(StoreId, Id)`; `UX(StoreId, OrderNumber)`; Filtered `UX` idempotency key | Store / Existing |
-| `OrderItems` *(A+B)* | See **Section 7** for full proposed snapshot + traceability data dictionary | `PK(Id)`; `AK(StoreId, Id)`; `AK(StoreId, OrderId, Id)`; `CK_PairedNull` | Store / 3B |
+| `OrderItems` *(A+B)* | See **Section 7** for full owner-approved snapshot + traceability data dictionary | `PK(Id)`; `AK(StoreId, Id)`; `AK(StoreId, OrderId, Id)`; `CK_PairedNull` | Store / 3B |
+| `OrderItemSelectedOptions` *(`F-04`)* | `Id uniqueidentifier PK`; `StoreId uniqueidentifier NOT NULL`; `OrderItemId uniqueidentifier NOT NULL`; `OptionNameSnapshot nvarchar(100) NOT NULL`; `OptionValueSnapshot nvarchar(150) NOT NULL`; `SortOrder int NOT NULL DEFAULT 0` | `PK(Id)`; FK `(StoreId, OrderItemId) → OrderItems(StoreId, Id)`; immutability trigger (`F-04`) | Store / 3B |
+| `OrderItemDiscountAllocations` *(`F-04`)* | `Id uniqueidentifier PK`; `StoreId uniqueidentifier NOT NULL`; `OrderItemId uniqueidentifier NOT NULL`; `PromotionCodeSnapshot nvarchar(64) NULL`; `DiscountLabelSnapshot nvarchar(150) NOT NULL`; `AllocatedAmount decimal(19,4) NOT NULL`; `SortOrder int NOT NULL DEFAULT 0` | `PK(Id)`; `CK_AllocatedAmount >= 0`; FK `(StoreId, OrderItemId) → OrderItems(StoreId, Id)`; immutability trigger (`F-04`) | Store / 3B |
 | `OrderStatusHistories` *(existing)* | `Id PK, StoreId, OrderId, ActorUserId?, ActorRole, From/To OrderStatus, From/To FulfillmentStatus, Note?, OccurredAtUtc` | `PK(Id)`; FK `(StoreId, OrderId)` | Store / Existing |
 | `FulfillmentAttempts` & `Items` *(existing)* | Existing delivery attempt lifecycle & disposition rows (`RowVersion`, `UX_FulfillmentAttempts_StoreId_OrderId_Active`) | Existing composite `(StoreId, OrderId, ...)` FKs | Store / Existing |
 | `CustomerReturns` & `CustomerReturnItems` | **`OPEN — DISCOVERY REQUIRED`** for `RestockedVariantId` → `StoreVariantOffer` mapping in Stage 3B; current `EligibleRefundAmount`/`UnitPrice` `decimal(18,3)` & `CurrencyCode nvarchar(8)` flagged in §17 | Existing `AK(StoreId, Id)`, composite FKs | Store / 3B |
 
 ---
 
-## 7. Complete `OrderItem` Historical Snapshot Data Dictionary (`F-04 = OPEN`)
+## 7. Complete `OrderItem` Historical Snapshot Data Dictionary (`DB-12 / F-04`: `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`)
 
-A completed `OrderItem` **must remain fully interpretable without joining mutable `Products`, `ProductVariants`, `StoreListings`, or `StoreVariantOffers`**.
+A completed `OrderItem` **must remain fully interpretable without joining mutable `Products`, `ProductVariants`, `StoreListings`, or `StoreVariantOffers`**. The approved model combines **immutable purchase-time snapshots + restrictive Combined A+B composite traceability FKs + set-based SQL Server immutability triggers**.
 
 | Column | SQL Type | Null | Category | Source | Mutable Post-Order? |
 |---|---|---|---|---|---|
 | `Id`, `StoreId`, `OrderId` | `uniqueidentifier` | NO | Key / Trace | Order creation | **No** |
 | `CatalogId`, `ProductId`, `StoreListingId` | `uniqueidentifier` | NO | Traceability FK (`RESTRICT`) | Active catalog/listing | **No** |
 | `VariantId`, `StoreVariantOfferId` | `uniqueidentifier` | YES | Traceability FK (`RESTRICT`) | Active variant/offer (`CK_PairedNull`) | **No** |
-| `ProductName` | `nvarchar(200)` | NO | Snapshot | `StoreListing.TitleOverride ?? Product.Name` | **No** |
-| `CatalogSkuSnapshot` | `nvarchar(64)` | YES | Snapshot | `Variant.CatalogSku ?? Product.CatalogSku` | **No** |
-| `StoreSkuSnapshot` | `nvarchar(64)` | YES | Snapshot | `Offer.StoreSku ?? Listing.StoreSku` | **No** |
-| `VariantSummary` | `nvarchar(400)` | YES | Snapshot | `ProductVariant.OptionSummary` | **No** |
-| `SelectedOptionsJson` | `nvarchar(1000)` | YES | Snapshot | Option name/value pairs at checkout (`ISJSON`) | **No** |
-| `SalesUnitCode` | `varchar(16)` | NO | Snapshot | `StoreListing.SalesUnitCode` (default `'EA'`) | **No** |
-| `Quantity` | `int` *(or proposed `decimal(18,3)`)* | NO | Snapshot | Checkout cart quantity | **No** |
-| `EffectiveUnitPrice` | `decimal(19,4)` | NO | Snapshot | `Offer.Price ?? Listing.Price` | **No** |
-| `CurrencyCode` | `char(3)` | NO | Snapshot | `StoreSettings.CurrencyCode` | **No** |
-| `CompareAtPriceSnapshot` | `decimal(19,4)` | YES | Snapshot | Resolved `EffectiveCompareAtPrice` | **No** |
-| `DiscountAllocation` | `decimal(19,4)` | NO | Snapshot | `0` in MVP (future promo allocation) | **No** |
+| `ProductNameSnapshot` | `nvarchar(200)` | NO | Snapshot | `StoreListing.TitleOverride ?? Product.Name` | **No** |
+| `CatalogSkuSnapshot` | `nvarchar(64)` | YES | Snapshot (`DB-11`) | Exact sold identity only: Simple → `Product.CatalogSku`; Variant → `ProductVariant.CatalogSku` (**no fallback**; keep `NULL` if missing) | **No** |
+| `StoreSkuSnapshot` | `nvarchar(64)` | YES | Snapshot (`DB-11`) | Exact sold identity only: Simple → `StoreListing.StoreSku`; Variant → `StoreVariantOffer.StoreSku` (**no fallback**; keep `NULL` if missing) | **No** |
+| `VariantSummarySnapshot` | `nvarchar(400)` | YES | Snapshot | `ProductVariant.OptionSummary` | **No** |
+| `SalesUnitCode` | `varchar(16)` | NO | Snapshot (`DB-10`) | `StoreListing.SalesUnitCode` (UN/CEFACT Rec 20) | **No** |
+| `InventoryUnitCode` | `varchar(16)` | YES | Snapshot (`DB-10`) | `StoreListing.InventoryUnitCode` (where relevant) | **No** |
+| `ConversionFactorSnapshot` | `decimal(18,8)` | NO | Snapshot (`DB-10`) | `StoreListing.ConversionFactor` at checkout | **No** |
+| `Quantity` | `decimal(18,6)` | NO | Snapshot (`DB-10`) | Checkout sales quantity | **No** |
+| `ConvertedInventoryQuantity` | `decimal(18,6)` | NO | Snapshot (`DB-10`) | `Quantity × ConversionFactorSnapshot` at checkout | **No** |
+| `EffectiveUnitPriceSnapshot` | `decimal(19,4)` | NO | Snapshot | `Offer.Price ?? Listing.Price` | **No** |
+| `EffectiveCompareAtPriceSnapshot` | `decimal(19,4)` | YES | Snapshot | Resolved `EffectiveCompareAtPrice` | **No** |
+| `DiscountAllocation` | `decimal(19,4)` | NO | Snapshot (summary) | Sum of `OrderItemDiscountAllocations` (`0` in MVP) | **No** |
 | `TaxAmount` | `decimal(19,4)` | NO | Snapshot | `0` in MVP (future tax engine) | **No** |
 | `LineTotal` | `decimal(19,4)` | NO | Snapshot | Computed & verified at checkout | **No** |
-| `ReservationStatus` | `int` | NO | Operational | Existing lifecycle (`1..5`) | **Yes** (state machine) |
+| `InventoryReservationStatus` | `int` | NO | Operational | Existing lifecycle (`1..5`) | **Yes** (state machine) |
 
-- **Archived source entities:** Traceability FKs use `ON DELETE RESTRICT`; physical `DELETE` of referenced `Products`, `ProductVariants`, `StoreListings`, or `StoreVariantOffers` is blocked. Source entities are retired logically.
-- **Immutability enforcement note:** `private set` in C# does **not** enforce DB immutability. Stage 3B must specify and test either a SQL Server trigger rejecting `UPDATE`/`DELETE` on snapshot columns or restricted runtime table permissions (plus compensating entries for `InventoryAdjustments`). **`F-04` remains `OPEN`** pending formal closure.
+- **Order-level currency:** Retain `CurrencyCode char(3)` on the `Orders` header; do **not** duplicate `CurrencyCode` on every `OrderItem` without a separately approved multi-currency-per-line requirement.
+- **Structured repeatable child snapshots (relational, NOT authoritative JSON):**
+  - `OrderItemSelectedOptions` preserves purchase-time selected Variant option name/value rows.
+  - `OrderItemDiscountAllocations` preserves purchase-time per-promotion discount allocations.
+- **Combined A+B traceability FKs (`ON DELETE RESTRICT / NO ACTION`):** `(StoreId, OrderId) → Orders`, `(CatalogId, ProductId) → Products`, `(CatalogId, ProductId, VariantId) → ProductVariants` (nullable), `(StoreId, StoreListingId, ProductId) → StoreListings`, `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId) → StoreVariantOffers` (nullable; `CK_PairedNull`).
+- **Database-enforced snapshot immutability:** C# `private set` is **NOT** a database security boundary. Stage 3B installs set-based SQL Server triggers on `OrderItems`, `OrderItemSelectedOptions`, and `OrderItemDiscountAllocations` that: (1) reject any `UPDATE` touching immutable snapshot columns; (2) reject `DELETE` of persisted rows; (3) allow **only** valid `InventoryReservationStatus` operational transitions on `OrderItems`; (4) handle multi-row statements atomically. Configure `UseSqlOutputClause(false)` **only** on affected trigger-enabled tables.
+- **Archived source entities:** Referenced `Products`, `ProductVariants`, `StoreListings`, and `StoreVariantOffers` are logically retired/archived; physical deletion is blocked while historical Orders reference them.
+- **Backfill safety:** Never fabricate missing historical facts. Preserve existing snapshots; backfill ownership deterministically where provable; report unresolved rows, preserve legacy references, and block legacy FK removal until resolved or covered by an owner-approved exception.
+- **Required tests (`F-04`):** Product/Listing/Offer edits do not alter historic `OrderItems`; retired source entities remain traceable; direct SQL snapshot `UPDATE` rejected; direct SQL `OrderItem` `DELETE` rejected; multi-row snapshot mutation rejected atomically; `InventoryReservationStatus` transitions succeed; return/refund logic uses historical purchase values; simple-to-variant conversion preserves historical `OrderItems`; backfill reconciliation reports all unresolved rows.
 
 ---
 
@@ -301,20 +329,24 @@ Applied to: **`InventoryItems`**, **`InventoryAdjustments`**, **`CartItems`**, *
 | `CatalogVariantMappings` | `(StoreId, ProductId, VariantId)` / `(ProductId, CatalogId, MerchantAccountId)` | `ProductVariants` / `CatalogProductMappings` | `(StoreId, ProductId, Id)` (`AK`) / `(ProductId, CatalogId, MerchantAccountId)` (`AK`) | NOT NULL | `Restrict` | Transitional Variant→Product Catalog parity | 3A | `ACCEPTED ADR` (transitional) |
 | `MerchantBrandMappings` | `(SourceStoreId, SourceBrandId)` / `(MerchantAccountId, SourceStoreId)` | `Brands` / `Stores` | `(StoreId, Id)` (`AK`) / `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Transitional source-side Brand ownership | 3A | `ACCEPTED ADR` (transitional) |
 | `MerchantBrandMappings` | `(MerchantAccountId, TargetBrandId)` | `Brands` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Deferred target-side Brand ownership | 3B | `ACCEPTED ADR` (transitional) |
-| `CatalogProductTypes` | `(CatalogId)` | `Catalogs` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Type belongs to single Catalog | 3A | `PROPOSED` |
+| `CatalogProductTypes` | `(CatalogId)` | `Catalogs` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Type belongs to single Catalog | 3A | `OWNER_APPROVED (DB-05)` |
 | `CatalogAttributeDefinitions` | `(CatalogId)` | `Catalogs` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Canonical attr def belongs to single Catalog | 3A | `ACCEPTED ADR` |
-| `CatalogProductTypeAttributes` | `(CatalogId, CatalogProductTypeId)` / `(CatalogId, AttributeDefinitionId)` | `CatalogProductTypes` / `CatalogAttributeDefinitions` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Type binds only same-Catalog attributes | 3A | `PROPOSED` |
+| `CatalogAttributeEnumValues` | `(CatalogId, AttributeDefinitionId)` | `CatalogAttributeDefinitions` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Controlled enum belongs to same-Catalog attr def | 3A | `OWNER_APPROVED (DB-06)` |
+| `CatalogProductTypeAttributes` | `(CatalogId, CatalogProductTypeId)` / `(CatalogId, AttributeDefinitionId)` | `CatalogProductTypes` / `CatalogAttributeDefinitions` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Type binds only same-Catalog attributes | 3A | `OWNER_APPROVED (DB-05)` |
 | `StoreAttributeDefinitions` | `(StoreId)` | `Stores` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Store-only attr isolation | 3A | `ACCEPTED ADR` |
 | `Brands` | `(MerchantAccountId)` | `MerchantAccounts` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Re-owned from `StoreId` to account | 3B | `ACCEPTED ADR` |
 | `MediaAssets` | `(MerchantAccountId)` | `MerchantAccounts` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Account-owned reusable media | 3A/3B | `ACCEPTED ADR` |
-| `Products` | `(MerchantAccountId, CatalogId)` | `Catalogs` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Product belongs to account's Catalog | 3B | `ACCEPTED ADR` |
-| `Products` | `(CatalogId, CatalogProductTypeId)` | `CatalogProductTypes` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Type belongs to same Catalog | 3B | `PROPOSED` |
+| `Products` | `(MerchantAccountId, CatalogId)` | `Catalogs` | `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Restrict` | Product belongs to account's Catalog (`F-02` immutable) | 3B | `ACCEPTED ADR` |
+| `Products` | `(CatalogId, CatalogProductTypeId)` | `CatalogProductTypes` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Type belongs to same Catalog | 3B | `OWNER_APPROVED (DB-05)` |
 | `Products` | `(MerchantAccountId, BrandId)` | `Brands` | `(MerchantAccountId, Id)` (`AK`) | `BrandId` NULL | `Restrict` | No cross-account Brand reference | 3B | `ACCEPTED ADR` |
-| `Products` | `(TaxonomyNodeId)` | `ProductTaxonomies` | `(Id)` (`PK`) | NULL | `Restrict` | Neutral internal taxonomy link | 3B | `PROPOSED` |
-| `ProductVariants` | `(CatalogId, ProductId)` | `Products` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Variant matches parent Product's Catalog | 3B | `ACCEPTED ADR` |
+| `TaxonomyReleases` | `(SchemeId)` | `TaxonomySchemes` | `(Id)` (`PK`) | NOT NULL | `Restrict` | Release belongs to single provider-neutral scheme | 3A | `OWNER_APPROVED (DB-08)` |
+| `TaxonomyNodes` | `(ReleaseId)` / `(ReleaseId, ParentNodeId)` | `TaxonomyReleases` / `TaxonomyNodes` | `(Id)` (`PK`) / `(ReleaseId, Id)` (`AK`) | `ParentNodeId` NULL | `Restrict` | Same-release tree integrity + `hierarchyid` `Path` | 3A | `OWNER_APPROVED (DB-08)` |
+| `TaxonomyNodeTranslations` | `(NodeId)` | `TaxonomyNodes` | `(Id)` (`PK`) | NOT NULL | `Cascade` | Localized node labels per culture | 3A | `OWNER_APPROVED (DB-08)` |
+| `ProductClassifications` | `(CatalogId, ProductId)` / `(SchemeId, ReleaseId, NodeId)` | `Products` / `TaxonomyNodes` | `(CatalogId, Id)` (`AK`) / `(SchemeId, ReleaseId, Id)` (`AK`) | NOT NULL | `Restrict` | Pinned exact scheme/release/node classification | 3B | `OWNER_APPROVED (DB-08)` |
+| `ProductVariants` | `(CatalogId, ProductId)` | `Products` | `(CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Variant matches parent Product's Catalog (`F-02` immutable) | 3B | `ACCEPTED ADR` |
 | `ProductOptions` / `ProductOptionValues` / `ProductVariantOptionValues` | Target Catalog-scoped FKs | `Products` / `ProductVariants` / `ProductOptions` | — | — | `Restrict` | Stage 3B discovery contract | 3B | `OPEN — DISCOVERY REQUIRED` |
-| `ProductAttributeValues` | `(CatalogId, ProductId)` / `(CatalogId, AttributeDefinitionId, Scope, DataType)` | `Products` / `CatalogAttributeDefinitions` | `(CatalogId, Id)` (`AK`) / `(CatalogId, Id, Scope, DataType)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-Catalog, Scope=1 & DataType match | 3B | `PROPOSED` |
-| `VariantAttributeValues` | `(CatalogId, ProductId, VariantId)` / `(CatalogId, AttributeDefinitionId, Scope, DataType)` | `ProductVariants` / `CatalogAttributeDefinitions` | `(CatalogId, ProductId, Id)` (`AK`) / `(CatalogId, Id, Scope, DataType)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-Catalog, Scope=2 & DataType match | 3B | `PROPOSED` |
+| `ProductAttributeValues` | `(CatalogId, ProductId)` / `(CatalogId, AttributeDefinitionId, Scope, DataType)` / `(CatalogId, AttributeDefinitionId, EnumValueCode)` | `Products` / `CatalogAttributeDefinitions` / `CatalogAttributeEnumValues` | `(CatalogId, Id)` (`AK`) / `(CatalogId, Id, Scope, DataType)` (`AK`) / `(CatalogId, AttributeDefinitionId, Code)` (`AK`) | `EnumValueCode` NULL | `Cascade`/`Restrict` | Same-Catalog, Scope=1, DataType & Enum match | 3B | `OWNER_APPROVED (DB-06)` |
+| `VariantAttributeValues` | `(CatalogId, ProductId, VariantId)` / `(CatalogId, AttributeDefinitionId, Scope, DataType)` / `(CatalogId, AttributeDefinitionId, EnumValueCode)` | `ProductVariants` / `CatalogAttributeDefinitions` / `CatalogAttributeEnumValues` | `(CatalogId, ProductId, Id)` (`AK`) / `(CatalogId, Id, Scope, DataType)` (`AK`) / `(CatalogId, AttributeDefinitionId, Code)` (`AK`) | `EnumValueCode` NULL | `Cascade`/`Restrict` | Same-Catalog, Scope=2, DataType & Enum match | 3B | `OWNER_APPROVED (DB-06)` |
 | `StoreListings` | `(MerchantAccountId, StoreId, CatalogId)` | `StoreCatalogs` | `(MerchantAccountId, StoreId, CatalogId)` (`PK`) | NOT NULL | `Restrict` | Listing requires attached StoreCatalog | 3B | `ACCEPTED ADR` |
 | `StoreListings` | `(MerchantAccountId, CatalogId, ProductId)` | `Products` | `(MerchantAccountId, CatalogId, Id)` (`AK`) | NOT NULL | `Restrict` | Product belongs to attached Catalog | 3B | `ACCEPTED ADR` |
 | `StoreVariantOffers` | `(StoreId, StoreListingId, ProductId)` | `StoreListings` | `(StoreId, Id, ProductId)` (`AK`) | NOT NULL | `Restrict` | Offer matches parent listing Product | 3B | `ACCEPTED ADR` |
@@ -322,50 +354,57 @@ Applied to: **`InventoryItems`**, **`InventoryAdjustments`**, **`CartItems`**, *
 | `Categories` | `(StoreId, ParentCategoryId)` | `Categories` | `(StoreId, Id)` (`AK`) | `ParentCategoryId` NULL | `Restrict` | Same-Store category hierarchy | Existing | `CURRENT` |
 | `StoreListingCategories` | `(StoreId, StoreListingId)` / `(StoreId, CategoryId)` | `StoreListings` / `Categories` | `(StoreId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-Store category placement | 3B | `ACCEPTED ADR` |
 | `StoreListingAttributeValues` | `(StoreId, StoreListingId)` / `(StoreId, StoreAttributeDefinitionId)` | `StoreListings` / `StoreAttributeDefinitions` | `(StoreId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Store-only attribute isolation | 3B | `ACCEPTED ADR` |
-| `FacetConfigurations` | `(MerchantAccountId, StoreId)` / `(MerchantAccountId, StoreId, CatalogId)` / `(CatalogId, AttributeDefinitionId)` / `(StoreId, StoreAttributeDefinitionId)` / `(StoreId, CategoryId)` | `Stores` / `StoreCatalogs` / `CatalogAttributeDefinitions` / `StoreAttributeDefinitions` / `Categories` | `(MerchantAccountId, Id)` (`AK`) / `(MerchantAccountId, StoreId, CatalogId)` (`PK`) / `(CatalogId, Id)` (`AK`) / `(StoreId, Id)` (`AK`) / `(StoreId, Id)` (`AK`) | Catalog/Store/Cat pairs NULL by source | `Restrict` | Same-Store & attached-Catalog facet integrity (`CK_CatalogAttrPair` + `CK_ExactlyOneSource`) | 3B | `PROPOSED` |
+| `FacetConfigurations` | `(MerchantAccountId, StoreId)` / `(MerchantAccountId, StoreId, CatalogId)` / `(CatalogId, AttributeDefinitionId)` / `(StoreId, StoreAttributeDefinitionId)` / `(StoreId, CategoryId)` | `Stores` / `StoreCatalogs` / `CatalogAttributeDefinitions` / `StoreAttributeDefinitions` / `Categories` | `(MerchantAccountId, Id)` (`AK`) / `(MerchantAccountId, StoreId, CatalogId)` (`PK`) / `(CatalogId, Id)` (`AK`) / `(StoreId, Id)` (`AK`) / `(StoreId, Id)` (`AK`) | Catalog/Store/Cat pairs NULL by source | `Restrict` | Same-Store & attached-Catalog facet integrity (`CK_CatalogAttrPair` + `CK_ExactlyOneSource`) | 3B | `OWNER_APPROVED (DB-07)` |
 | `ProductMedia` | `(MerchantAccountId, CatalogId, ProductId)` / `(MerchantAccountId, MediaAssetId)` | `Products` / `MediaAssets` | `(MerchantAccountId, CatalogId, Id)` / `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-account Product media | 3B | `ACCEPTED ADR` |
 | `ProductVariantMedia` | `(MerchantAccountId, CatalogId, ProductId)` + `(CatalogId, ProductId, VariantId)` + `(MerchantAccountId, MediaAssetId)` | `Products` + `ProductVariants` + `MediaAssets` | Exact AKs above | NOT NULL | `Restrict`/`Cascade`/`Restrict` | Proves Variant & Media share account | 3B | `ACCEPTED ADR` |
 | `StoreListingMedia` | `(MerchantAccountId, StoreId, StoreListingId)` / `(MerchantAccountId, MediaAssetId)` | `StoreListings` / `MediaAssets` | `(MerchantAccountId, StoreId, Id)` / `(MerchantAccountId, Id)` (`AK`) | NOT NULL | `Cascade`/`Restrict` | Same-account listing media override | 3B | `ACCEPTED ADR` |
-| `CatalogSkuRegistry` | `(CatalogId, ProductId)` / `(CatalogId, ProductId, VariantId)` | `Products` / `ProductVariants` | `(CatalogId, Id)` (`AK`) / `(CatalogId, ProductId, Id)` (`AK`) | `VariantId` NULL | `Cascade` | Exact AK match; cross-table Catalog SKU uniqueness | 3B | `PROPOSED` |
-| `StoreSkuRegistry` | `(StoreId, StoreListingId)` / `(StoreId, StoreListingId, StoreVariantOfferId)` | `StoreListings` / `StoreVariantOffers` | `(StoreId, Id)` (`AK`) / **`AK_SVO_Store_Listing_Id(StoreId, StoreListingId, Id)`** (`AK`) | `StoreVariantOfferId` NULL | `Cascade` | Option A exact AK match; cross-table Store SKU uniqueness | 3B | `PROPOSED` |
+| `CatalogSkuRegistry` | `(CatalogId, ProductId)` / `(CatalogId, ProductId, VariantId)` | `Products` / `ProductVariants` | `(CatalogId, Id)` (`AK`) / `(CatalogId, ProductId, Id)` (`AK`) | `VariantId` NULL | `Cascade` | Exact AK match; cross-table Catalog SKU uniqueness | 3B | `OWNER_APPROVED (DB-11)` |
+| `StoreSkuRegistry` | `(StoreId, StoreListingId)` / `(StoreId, StoreListingId, StoreVariantOfferId)` | `StoreListings` / `StoreVariantOffers` | `(StoreId, Id)` (`AK`) / **`AK_SVO_Store_Listing_Id(StoreId, StoreListingId, Id)`** (`AK`) | `StoreVariantOfferId` NULL | `Cascade` | Option A exact AK match; cross-table Store SKU uniqueness | 3B | `OWNER_APPROVED (DB-11)` |
 | `InventoryItems` | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` | `StoreListings` / `StoreVariantOffers` | Exact AKs (`CK_PairedNull`) | Offer/Variant NULL | `Restrict` | Option A sellable stock identity | 3B | `ACCEPTED ADR` |
 | `InventoryAdjustments` | `(StoreId, StoreListingId, ProductId)` / `(StoreId, StoreListingId, StoreVariantOfferId, ProductId, VariantId)` + `(StoreId, OrderId)` / `(StoreId, OrderId, OrderItemId)` | `StoreListings` / `StoreVariantOffers` / `Orders` / `OrderItems` | Exact AKs (`CK_PairedNull`) | Offer/Variant/Order NULL by op | `Restrict` | Historical ledger traceability + paired variant nullability | 3B | `ACCEPTED ADR` |
 | `StockCountLines` | `(StoreId, StockCountSessionId)` / `(StoreId, StoreListingId, ProductId)` / Offer AK / `(StoreId, InventoryAdjustmentId)` | `StockCountSessions` / `StoreListings` / `StoreVariantOffers` / `InventoryAdjustments` | Exact AKs (`CK_PairedNull`) | Offer/Variant/Adj NULL | `Cascade`/`Restrict` | Stock observation traceability | 3B | `ACCEPTED ADR` |
 | `CartItems` | `(StoreId, CartId)` / `(StoreId, StoreListingId, ProductId)` / Offer AK | `Carts` / `StoreListings` / `StoreVariantOffers` | Exact AKs (`CK_PairedNull`) | Offer/Variant NULL | `Cascade`/`Restrict` | Active cart sellable identity | 3B | `ACCEPTED ADR` |
 | `CheckoutRequests` | `(StoreId, OrderId)` | `Orders` | `(StoreId, Id)` (`AK`) | `OrderId` NULL | `Restrict` | Durable checkout idempotency link | Existing | `CURRENT` |
 | `Orders` | `(StoreId)` / `(CurrencyCode)` / `(StoreId, DeliveryZoneId)` | `Stores` / `Currencies` / `DeliveryZones` | `(Id)` / `(Code)` / `(StoreId, Id)` (`AK`) | `DeliveryZoneId` NULL | `Restrict` | Same-Store order & delivery zone | Existing | `CURRENT` |
-| `OrderItems` *(A+B)* | `(StoreId, OrderId)` / `(CatalogId, ProductId)` / `(CatalogId, ProductId, VariantId)` / `(StoreId, StoreListingId, ProductId)` / Offer AK | `Orders` / `Products` / `ProductVariants` / `StoreListings` / `StoreVariantOffers` | Exact AKs (`CK_PairedNull`) | Offer/Variant NULL | `Restrict` | Combined historical traceability (`F-04`) | 3B | `ACCEPTED ADR` (`F-04 = OPEN`) |
+| `OrderItems` *(A+B)* | `(StoreId, OrderId)` / `(CatalogId, ProductId)` / `(CatalogId, ProductId, VariantId)` / `(StoreId, StoreListingId, ProductId)` / Offer AK | `Orders` / `Products` / `ProductVariants` / `StoreListings` / `StoreVariantOffers` | Exact AKs (`CK_PairedNull`) | Offer/Variant NULL | `Restrict` | Combined historical traceability (`F-04`) | 3B | `OWNER_APPROVED (DB-12/F-04; impl pending)` |
+| `OrderItemSelectedOptions` | `(StoreId, OrderItemId)` | `OrderItems` | `(StoreId, Id)` (`AK`) | NOT NULL | `Restrict` | Immutable relational selected-option snapshot | 3B | `OWNER_APPROVED (DB-12/F-04)` |
+| `OrderItemDiscountAllocations` | `(StoreId, OrderItemId)` | `OrderItems` | `(StoreId, Id)` (`AK`) | NOT NULL | `Restrict` | Immutable relational discount allocation snapshot | 3B | `OWNER_APPROVED (DB-12/F-04)` |
 | `OrderStatusHistories` / `FulfillmentAttempts` | `(StoreId, OrderId)` | `Orders` | `(StoreId, Id)` (`AK`) | NOT NULL | `Restrict` | Same-Store order lifecycle history | Existing | `CURRENT` |
 | `CustomerReturns` | `(StoreId)` / `(StoreId, OrderId)` | `Stores` / `Orders` | `(Id)` / `(StoreId, Id)` (`AK`) | NOT NULL | `Restrict` | Same-Store return link | Existing | `CURRENT` |
 | `CustomerReturnItems` | `(StoreId, CustomerReturnId)` / `(StoreId, OrderItemId)` / `RestockedVariantId` | `CustomerReturns` / `OrderItems` / `ProductVariants` (`StoreVariantOffers` TBD) | Exact AKs | `VariantId`/`RestockedVariantId` NULL | `Cascade`/`Restrict` | Return & restock target | 3B | `OPEN — DISCOVERY REQUIRED` |
 
 ---
 
-## 11. Attribute Storage Integrity (`RECOMMENDED — OWNER APPROVAL REQUIRED`)
+## 11. Attribute Storage Integrity & Facet Filtering (`DB-06` & `DB-07`: `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION`)
 
-- **Proposed strengthening over Phase 1.4:** Phase 1.4 described cross-table `DataType` equality as Domain/Application-enforced. This draft adds `AK(CatalogId, Id, Scope, DataType)` on `CatalogAttributeDefinitions` and references `(CatalogId, AttributeDefinitionId, Scope, DataType)` from `ProductAttributeValues` (`Scope CHECK = 1`) and `VariantAttributeValues` (`Scope CHECK = 2`), so SQL Server enforces **Scope + DataType consistency** directly without triggers.
-- **Single-valued vs. multi-valued:** `IsMultiValued = 0` enforces uniqueness per `(ProductId|VariantId, AttributeDefinitionId)` (filtered UX); `IsMultiValued = 1` allows multiple distinct `EnumValueCode` rows (UX includes `EnumValueCode`).
-- **Allowed Enum values:** Separate `CatalogAttributeEnumValues` table is **recommended** for controlled vocabulary & bilingual labels (`OPEN` whether to include in Stage 3A or validate via `ValidationRulesJson`).
-- **Status:** **`RECOMMENDED — OWNER APPROVAL REQUIRED`** (does not alter accepted `ADR-019` D4).
+- **Hybrid Typed Relational (`DB-06`):** Authoritative commercial attributes are stored in typed relational columns across `ProductAttributeValues`, `VariantAttributeValues`, and `StoreListingAttributeValues`. Unrestricted JSON or untyped EAV is **prohibited** for authoritative commercial attributes.
+- **Database-enforced Scope + DataType integrity:** `CatalogAttributeDefinitions` exposes `AK(CatalogId, Id, Scope, DataType)` referenced by `ProductAttributeValues` (`Scope CHECK = 1`) and `VariantAttributeValues` (`Scope CHECK = 2`), so SQL Server enforces **Scope + DataType consistency** directly without triggers.
+- **Controlled enumerations (`CatalogAttributeEnumValues`):** Authoritative enum values live in `CatalogAttributeEnumValues` (supporting bilingual localized labels), NOT exclusively inside JSON.
+- **Multi-valued attributes:** Stored as individual relational rows with explicit cardinality/uniqueness (`IsMultiValued = 0` enforces uniqueness per `(ProductId|VariantId, AttributeDefinitionId)`; `IsMultiValued = 1` includes `EnumValueCode`). Never store authoritative multi-valued commercial facts as JSON arrays.
+- **JSON boundary:** Bounded JSON is permitted **only** for non-authoritative metadata (`ValidationRulesJson`, `DisplayConfigJson`, layout/presentation settings).
+- **Facet filtering (`DB-07`):** `CatalogAttributeDefinition.IsFilterable` indicates technical eligibility only and does **NOT** automatically create Storefront facets. `FacetConfigurations` provides Store-wide defaults (`CategoryId IS NULL`) and Category-specific overrides (including explicit hide via `IsVisible = 0`). Each row references **exactly one** source: Catalog attribute pair (`CatalogId`, `AttributeDefinitionId`), Store attribute (`StoreAttributeDefinitionId`), or explicit allow-listed `BuiltInKey`. `FacetKind` (`Terms` / `Range` / `Boolean`) must match source `DataType`. Filtering uses **OR within a facet, AND across facets**, **same eligible active Variant/`StoreVariantOffer`** for variant-level predicates (e.g., `Size = M AND Color = Black` must match one offer), and default facet counts of **`COUNT(DISTINCT StoreListingId)`**. Attributes from different Catalogs are never auto-merged.
+- **Indexing:** Workload-driven only; validate against SQL Server 2022 execution plans before finalizing physical attribute indexes.
 
 ---
 
-## 12. Unit of Measure (UoM) & Quantity Model (`OPEN — OWNER APPROVAL REQUIRED`)
+## 12. Unit of Measure (UoM) & Quantity Model (`DB-10`: `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION`)
 
-| Concept | Storage Location | Purpose |
+| Concept | Storage / Precision | Purpose |
 |---|---|---|
-| `NetContentValue` / `NetContentUnit` | `Products` (or `ProductVariants`) | Package content (e.g., `500 ml`, `1 kg`) |
-| `SalesUnitCode` | `StoreListings` | Selling unit (`EA`, `kg`, `g`, `L`, `ml`) |
-| `InventoryUnitCode` | `InventoryItems` (or `StoreListings`) | Stock-keeping unit |
-| `ConversionFactor` | `decimal(18,6)` (separate from quantity!) | Converts `SalesUnit` → `InventoryUnit` |
-| `UnitPriceBasis` | `StoreListings` | Display reference (e.g., `per 1 kg`, `per 100 ml`) |
-| `QuantityPrecision` | `StoreListings` (`tinyint`: `0` for `EA`, `3` for `kg`/`L`) | Allowed fractional step |
+| `NetContentValue` / `NetContentUnit` | `Products` (`decimal(18,6)` / `varchar(16)`) | Package content (e.g., `500 GRM`, `1 KGM`); strictly separate from Sales/Inventory qty |
+| `SalesUnitCode` | `StoreListings` (`varchar(16)`, UN/CEFACT Rec 20) | Selling unit (examples: `KGM`, `GRM`, `LTR`, `MTR`, `PCE` — non-exhaustive) |
+| `InventoryUnitCode` | `StoreListings` / `InventoryItems` (`varchar(16)`) | Stock-keeping unit (UN/CEFACT Rec 20) |
+| `ConversionFactor` | `StoreListings` (`decimal(18,8)`, `> 0`) | Product-specific deterministic factor: **`InventoryQuantity = SalesQuantity × ConversionFactor`** |
+| `OrderQuantityIncrement` | `StoreListings` (`decimal(18,6)`, `> 0`) | Permitted purchase step (e.g., `1 PCE`, `0.001 KGM`, `0.250 MTR`, `6 PCE`) |
+| `UnitPriceBasis` | `StoreListings` (`varchar(16) NULL`) | Display reference (e.g., `per 1 kg`, `per 100 ml`) |
 
-- **Precision comparison:** `int` blocks variable-weight Grocery; **`decimal(18,3)`** (`RECOMMENDED`) supports `0.001 kg = 1 g` and `0.001 L = 1 ml` (max `~10^15`); `decimal(18,4)` adds unnecessary trailing digit. Keep **`decimal(19,4)` monetary precision strictly separate**. Rounding rules (`MidpointRounding.AwayFromZero` / banker's) must be explicit in Domain before Stage 3B.
+- **Approved quantity precision (`DB-10`):** **`decimal(18,6)`** across order quantities, reserved, on-hand, inventory adjustments, stock counts, cart items, and historical quantity snapshots. *(Supersedes the earlier `decimal(18,3)` recommendation.)*
+- **Monetary precision (strictly separate):** **`decimal(19,4)`**. Never conflate money and quantity precision.
+- **Floating-point prohibited:** Use C# `decimal` and SQL Server `decimal` exclusively — never `float` or `double`. Preserve purchased `SalesUnitCode` and `ConversionFactorSnapshot` on historical `OrderItems`; never silently retroactively round historical quantities after a conversion-factor change.
 
 ---
 
-## 13. SKU Registry Architecture (Grounded in Actual Trigger SQL)
+## 13. SKU Registry (`DB-11`) & Ownership Immutability (`DB-12 / F-02`)
 
 ### 13.1 Verified Current Implementation (`20261215123408` & `20261215135257`)
 Verified directly from `AddProductSkuRegistry.cs`, `BackfillProductSkuRegistry.cs`, `ProductConfiguration.cs`, and `ProductVariantConfiguration.cs`:
@@ -376,14 +415,24 @@ Verified directly from `AddProductSkuRegistry.cs`, `BackfillProductSkuRegistry.c
 - **EF Core requirement:** `table.UseSqlOutputClause(false)` is required on both `Products` and `ProductVariants` because SQL Server disallows DML `OUTPUT` without `INTO` on tables with enabled triggers.
 - **Migration `Down()` behavior:** `BackfillProductSkuRegistry.Down()` drops both triggers (`DROP TRIGGER IF EXISTS`) while retaining `ProductSkuRegistry` rows to avoid deleting live ownership data on rollback.
 
-> **Critical Mutability Risk (Verified Finding):** Both existing triggers return early when `UPDATE([Sku])` is false. In C#, `Product.StoreId` and `ProductVariant.StoreId`/`ProductId` have `private set` with no public mutators — **however, there is NO SQL Server immutability trigger preventing direct SQL `UPDATE` of `StoreId` or `ProductId` independently of `Sku`**. If a direct SQL/bulk operation changed owner identity columns without touching `Sku`, the trigger would skip re-registration and leave stale rows in `ProductSkuRegistry`.
+> **Critical Mutability Risk (Verified Finding → addressed by `DB-12 / F-02`):** Both existing triggers return early when `UPDATE([Sku])` is false. In C#, `Product.StoreId` and `ProductVariant.StoreId`/`ProductId` have `private set` with no public mutators — **however, there is NO SQL Server immutability trigger preventing direct SQL `UPDATE` of `StoreId` or `ProductId` independently of `Sku`**.
 
-### 13.2 Target Model C Physical Alternatives (`RECOMMENDED — OWNER APPROVAL REQUIRED`)
-Preserve existing triggers until an approved Stage 3B cutover. Target splits into two independent SKU namespaces:
-- **`CatalogSkuRegistry`:** `CatalogId uniqueidentifier NOT NULL`, `NormalizedSku nvarchar(64) NOT NULL`, `ProductId uniqueidentifier NOT NULL`, `VariantId uniqueidentifier NULL`. `PK(CatalogId, NormalizedSku)`. Filtered `UX(CatalogId, ProductId) WHERE VariantId IS NULL`; Filtered `UX(CatalogId, VariantId) WHERE VariantId IS NOT NULL`. Composite FKs: `(CatalogId, ProductId) → Products`, `(CatalogId, ProductId, VariantId) → ProductVariants` (`ON DELETE CASCADE`).
-- **`StoreSkuRegistry`:** `StoreId uniqueidentifier NOT NULL`, `NormalizedSku nvarchar(64) NOT NULL`, `StoreListingId uniqueidentifier NOT NULL`, `StoreVariantOfferId uniqueidentifier NULL`. `PK(StoreId, NormalizedSku)`. Filtered `UX(StoreId, StoreListingId) WHERE StoreVariantOfferId IS NULL`; Filtered `UX(StoreId, StoreVariantOfferId) WHERE StoreVariantOfferId IS NOT NULL`. Composite FKs: `(StoreId, StoreListingId) → StoreListings(StoreId, Id)`, `(StoreId, StoreListingId, StoreVariantOfferId) → StoreVariantOffers(StoreId, StoreListingId, Id)` (**dedicated `AK_SVO_Store_Listing_Id`, Option A** — chosen over Option B denormalizing `ProductId`/`VariantId` into `StoreSkuRegistry` to avoid redundant columns while keeping an exact principal candidate key; `ON DELETE CASCADE`).
-- **Nullable Owner FKs vs. Polymorphic `OwnerType + OwnerId`:** Nullable owner FKs with filtered unique indexes are **preferred** because SQL Server enforces real referential integrity (`ON DELETE CASCADE` cleans orphaned SKUs). A polymorphic `OwnerType + OwnerId` loses FK enforcement and is **not recommended**.
-- **Stage 3B trigger hardening:** Drop the `NOT UPDATE([Sku])` early return when owner columns (`CatalogId`, `ProductId`, `StoreId`, `StoreListingId`) are updated, or enforce immutability of ownership columns explicitly.
+### 13.2 Target Dual SKU Registry (`DB-11`: `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION`)
+Preserve the two existing `ProductSkuRegistry` triggers throughout Stage 3A; replace them only during approved Stage 3B cutover. Target splits into two independent SKU namespaces (keeping actual SKU values on their source entities, and keeping `GTIN`/`MPN` strictly separate):
+- **`CatalogSkuRegistry`:** `CatalogId uniqueidentifier NOT NULL`, `NormalizedSku nvarchar(64) NOT NULL` *(fixed CI collation)*, `ProductId uniqueidentifier NOT NULL`, `VariantId uniqueidentifier NULL`. `PK(CatalogId, NormalizedSku)`. Filtered `UX(CatalogId, ProductId) WHERE VariantId IS NULL`; Filtered `UX(CatalogId, VariantId) WHERE VariantId IS NOT NULL`. Composite FKs: `(CatalogId, ProductId) → Products`, `(CatalogId, ProductId, VariantId) → ProductVariants` (`ON DELETE CASCADE`).
+- **`StoreSkuRegistry`:** `StoreId uniqueidentifier NOT NULL`, `NormalizedSku nvarchar(64) NOT NULL` *(fixed CI collation)*, `StoreListingId uniqueidentifier NOT NULL`, `StoreVariantOfferId uniqueidentifier NULL`. `PK(StoreId, NormalizedSku)`. Filtered `UX(StoreId, StoreListingId) WHERE StoreVariantOfferId IS NULL`; Filtered `UX(StoreId, StoreVariantOfferId) WHERE StoreVariantOfferId IS NOT NULL`. Composite FKs: `(StoreId, StoreListingId) → StoreListings(StoreId, Id)`, `(StoreId, StoreListingId, StoreVariantOfferId) → StoreVariantOffers(StoreId, StoreListingId, Id)` (**dedicated `AK_SVO_Store_Listing_Id`, Option A**; `ON DELETE CASCADE`).
+- **Nullable Owner FKs (preferred):** Do **NOT** use polymorphic `OwnerType + OwnerId` as the sole ownership mechanism.
+- **Deterministic normalization & triggers:** Trim + case-insensitive comparison + fixed SQL Server collation matching .NET normalization + allowed character/Unicode policy; empty/whitespace SKUs produce zero registry rows. Maintain via **set-based DML triggers** on `Products`, `ProductVariants`, `StoreListings`, and `StoreVariantOffers` (multi-row safe; `UseSqlOutputClause(false)` only on affected tables; measure trigger overhead).
+- **Historical `OrderItem` SKU rule:** Capture exact sold identity SKU only (Simple → `Product.CatalogSku` + `StoreListing.StoreSku`; Variant → `ProductVariant.CatalogSku` + `StoreVariantOffer.StoreSku`). **Never** fall back from a missing Variant/Offer SKU to parent Product/Listing SKU; preserve `NULL`.
+
+### 13.3 Canonical Ownership Immutability (`DB-12 / F-02`: `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`)
+- **Immutable identity tuples:**
+  - `Products`: `(Id, MerchantAccountId, CatalogId)`
+  - `ProductVariants`: `(CatalogId, ProductId, Id)`
+- **Enforcement layers:** Exclude ownership fields from ordinary update contracts/mutators; preserve composite AKs/FKs with **no `ON UPDATE CASCADE`**; enforce in SQL Server via a **set-based `AFTER UPDATE` trigger** comparing `deleted` vs `inserted` so **actual value changes fail atomically** while **no-op assignments** (setting a column to its existing value) succeed.
+- **Migration timing:** Install the immutability trigger **only after** Stage 3B ownership backfill and reconciliation complete.
+- **Wrong-Catalog correction:** Never update `CatalogId`. Create a new `Product` in the correct Catalog, copy only safe non-historical data, create required `StoreListings`, retain old identities for historical Orders/inventory/audit, and archive the old identity.
+- **Required tests (`F-02`):** Ordinary updates succeed; direct SQL and `ExecuteUpdate` ownership changes rejected; no-op assignments allowed; multi-row ownership change fails atomically; `ProductVariant` ownership changes rejected; composite FKs/AKs remain valid.
 
 ---
 
@@ -407,8 +456,9 @@ Preserve existing triggers until an approved Stage 3B cutover. Target splits int
 | `StoreCatalogs` | `UX_StoreCatalogs_StoreId_IsDefault` | `(StoreId)` | `WHERE IsDefault = 1` | Yes | Filtered UX | At most 1 Default per Store |
 | `StoreCatalogs` | `UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault` | `(MerchantAccountId, CatalogId)` | `WHERE IsDefault = 1` | Yes | Filtered UX | At most 1 Store marks Catalog Default (`ADR-019` D3) |
 | `CatalogProductTypes` | `AK_CPT_Catalog_Id` / `UX_CPT_Catalog_Code` | `(CatalogId, Id)` / `(CatalogId, Code)` | — | Yes | AK/UX | Product FK target & code uniqueness |
-| `CatalogAttributeDefinitions` | `AK_CAD_Catalog_Id` | `(CatalogId, Id)` | — | Yes | AK | Principal candidate key supporting `FacetConfigurations` FK (`PROPOSED` / Stage 3A) |
+| `CatalogAttributeDefinitions` | `AK_CAD_Catalog_Id` | `(CatalogId, Id)` | — | Yes | AK | Principal candidate key supporting `FacetConfigurations` & `CatalogAttributeEnumValues` FKs (`OWNER_APPROVED` / Stage 3A) |
 | `CatalogAttributeDefinitions` | `AK_CAD_Catalog_Id_Scope_Type` / `UX_CAD_Catalog_Code` | `(CatalogId, Id, Scope, DataType)` / `(CatalogId, Code)` | — | Yes | AK/UX | Typed attr FK target & code uniqueness |
+| `CatalogAttributeEnumValues` | `AK_CAEV_Catalog_Attr_Code` | `(CatalogId, AttributeDefinitionId, Code)` | — | Yes | AK | Controlled enum FK target & code uniqueness (`OWNER_APPROVED`, `DB-06`) |
 | `CatalogProductTypeAttributes` | `PK_CPTA` | `(CatalogId, CatalogProductTypeId, AttributeDefinitionId)` | — | Yes | PK | Authoring form load |
 | `ProductAttributeValues` | `IX_PAV_Catalog_Attr_Enum` | `(CatalogId, AttributeDefinitionId, EnumValueCode, ProductId)` | `WHERE EnumValueCode IS NOT NULL` | No | Explicit | Enum facet filter (proposed) |
 | `ProductAttributeValues` | `IX_PAV_Catalog_Attr_Dec` | `(CatalogId, AttributeDefinitionId, DecimalValue, ProductId)` | `WHERE DecimalValue IS NOT NULL` | No | Explicit | Numeric range filter (proposed) |
@@ -417,7 +467,13 @@ Preserve existing triggers until an approved Stage 3B cutover. Target splits int
 | `VariantAttributeValues` | `IX_VAV_Catalog_Attr_Dec` | `(CatalogId, AttributeDefinitionId, DecimalValue, VariantId)` | `WHERE DecimalValue IS NOT NULL` | No | Explicit | Variant-aware numeric filter (proposed) |
 | `StoreAttributeDefinitions` | `AK_SAD_Store_Id` / `UX_SAD_Store_Code` | `(StoreId, Id)` / `(StoreId, Code)` | — | Yes | AK/UX | Store-only attr FK target |
 | `StoreListingAttributeValues` | `UX_SLAV_Store_Listing_Def` | `(StoreId, StoreListingId, StoreAttributeDefinitionId)` | — | Yes | UX | Store merchandising attrs |
-| `ProductTaxonomies` | `UX_ProductTaxonomies_Code` | `(Code)` | — | Yes | UX | Taxonomy lookup |
+| `TaxonomySchemes` | `UX_TaxonomySchemes_Code` | `(Code)` | — | Yes | UX | Scheme lookup (`OWNER_APPROVED`, `DB-08`) |
+| `TaxonomyReleases` | `AK_TaxonomyReleases_Scheme_Id` / `UX_TaxonomyReleases_Scheme_Version` | `(SchemeId, Id)` / `(SchemeId, VersionCode)` | — | Yes | AK/UX | Release uniqueness & version lookup (`DB-08`) |
+| `TaxonomyNodes` | `AK_TaxonomyNodes_Release_Id` / `AK_TaxonomyNodes_Scheme_Release_Id` | `(ReleaseId, Id)` / `(SchemeId, ReleaseId, Id)` | — | Yes | AK | Self-FK & `ProductClassifications` target (`DB-08`) |
+| `TaxonomyNodes` | `UX_TaxonomyNodes_Release_Code` / `UX_TaxonomyNodes_Release_Path` | `(ReleaseId, Code)` / `(ReleaseId, Path)` | — | Yes | UX | Code lookup & `hierarchyid` subtree queries (`DB-08`, validate via exec plan) |
+| `TaxonomyNodes` | `IX_TaxonomyNodes_Release_Parent_Sort` | `(ReleaseId, ParentNodeId, SortOrder)` | — | No | Explicit | Child-node tree navigation (`DB-08`, validate via exec plan) |
+| `TaxonomyNodeTranslations` | `PK_TaxonomyNodeTranslations` | `(NodeId, CultureCode)` | — | Yes | PK | Localized label lookup (`DB-08`) |
+| `ProductClassifications` | `UX_ProductClassifications_Primary_Per_Scheme` | `(CatalogId, ProductId, SchemeId)` | `WHERE IsPrimary = 1` | Yes | Filtered UX | At most 1 primary node per Scheme per Product (`DB-08`) |
 | `Categories` | `AK_Categories_StoreId_Id` / `UX_Categories_StoreId_Slug` | `(StoreId, Id)` / `(StoreId, Slug)` | — | Yes | AK/UX | Existing category keys |
 | `StoreListingCategories` | `PK_SLC` / `IX_SLC_Store_Cat_Listing` | `(StoreId, StoreListingId, CategoryId)` / `(StoreId, CategoryId, StoreListingId)` | — | Yes/No | PK/Explicit | Listing→Cat & Cat→Listing browse |
 | `FacetConfigurations` | `IX_FacetConfigs_Store_Cat_Order` | `(StoreId, CategoryId, IsVisible, DisplayOrder)` | — | No | Explicit | Storefront filter sidebar load |
@@ -472,6 +528,8 @@ Preserve existing triggers until an approved Stage 3B cutover. Target splits int
 | `OrderItems` | `AK_OrderItems_StoreId_OrderId_Id` | `(StoreId, OrderId, Id)` | — | Yes | AK | Adjustment/Attempt FK target (`CURRENT`) |
 | `OrderItems` | `IX_OrderItems_StoreId_ProductId` | `(StoreId, ProductId)` | — | No | Explicit | Legacy/product sales lookup (`CURRENT`) |
 | `OrderItems` | `IX_OrderItems_StoreId_StoreListingId` | `(StoreId, StoreListingId)` | — | No | Explicit | `OPEN — QUERY WORKLOAD REQUIRED` (`PROPOSED`) |
+| `OrderItemSelectedOptions` | `IX_OISO_Store_OrderItem_Sort` | `(StoreId, OrderItemId, SortOrder)` | — | No | Explicit | Load selected-option snapshots (`OWNER_APPROVED`, `F-04`) |
+| `OrderItemDiscountAllocations` | `IX_OIDA_Store_OrderItem_Sort` | `(StoreId, OrderItemId, SortOrder)` | — | No | Explicit | Load discount-allocation snapshots (`OWNER_APPROVED`, `F-04`) |
 | `FulfillmentAttempts` | `AK_FulfillmentAttempts_StoreId_OrderId_Id` | `(StoreId, OrderId, Id)` | — | Yes | AK | AttemptItem FK target (`CURRENT`) |
 | `FulfillmentAttempts` | `UX_FulfillmentAttempts_StoreId_OrderId_Active` | `(StoreId, OrderId)` | `WHERE IsActive = 1` | Yes | Filtered UX | Single active attempt (`CURRENT`) |
 | `FulfillmentAttempts` | `UX_FulfillmentAttempts_StoreId_OrderId_AttemptNumber` | `(StoreId, OrderId, AttemptNumber)` | `WHERE AttemptNumber IS NOT NULL` | Yes | Filtered UX | Sequential attempt number (`CURRENT`) |
@@ -514,9 +572,9 @@ Preserve existing triggers until an approved Stage 3B cutover. Target splits int
 
 ## 18. Reference Research & Official Citations (`2026-12-28`)
 
-- **EF Core 10:** [What's New](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew), [Keys & Alternate Keys](https://learn.microsoft.com/en-us/ef/core/modeling/keys?view=efcore-10.0), [Foreign & Principal Keys](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys?view=efcore-10.0), [Indexes](https://learn.microsoft.com/en-us/ef/core/modeling/indexes?view=efcore-10.0), [Concurrency](https://learn.microsoft.com/en-us/ef/core/saving/concurrency?view=efcore-10.0).
-- **SQL Server:** [CREATE TABLE (CHECK limits)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-table-transact-sql), [Foreign Key Relationships](https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-foreign-key-relationships?view=sql-server-ver17), [Filtered Indexes](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes?view=sql-server-ver17), [JSON Data & Indexes](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-json-index-transact-sql), [decimal and numeric](https://learn.microsoft.com/en-us/sql/t-sql/data-types/decimal-and-numeric-transact-sql?view=sql-server-ver17), [Transaction Locking](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver17).
-- **Commerce platforms:** [commercetools Product Types](https://docs.commercetools.com/api/projects/productTypes), [commercetools Product Selections](https://docs.commercetools.com/api/projects/product-selections), [Shopify ProductVariant](https://shopify.dev/docs/api/admin-graphql/latest/objects/ProductVariant), [Saleor Product Overview](https://docs.saleor.io/docs/3.x/developer/products/overview), [Vendure Products & Facets](https://docs.vendure.io/guides/core-concepts/products/), [Medusa Product Module](https://docs.medusajs.com/resources/commerce-modules/product), [BigCommerce Variants vs Modifiers](https://developer.bigcommerce.com/docs/store-operations/catalog).
+- **EF Core 10:** [What's New](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew), [Keys & Alternate Keys](https://learn.microsoft.com/en-us/ef/core/modeling/keys?view=efcore-10.0), [Foreign & Principal Keys](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys?view=efcore-10.0), [Indexes](https://learn.microsoft.com/en-us/ef/core/modeling/indexes?view=efcore-10.0), [Transactions](https://learn.microsoft.com/en-us/ef/core/saving/transactions?view=efcore-10.0), [SQL Server Triggers & OUTPUT](https://learn.microsoft.com/en-us/ef/core/providers/sql-server/misc#output-clause), [Concurrency](https://learn.microsoft.com/en-us/ef/core/saving/concurrency?view=efcore-10.0).
+- **SQL Server:** [CREATE TABLE (CHECK limits)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-table-transact-sql), [Foreign Key Relationships](https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-foreign-key-relationships?view=sql-server-ver17), [Filtered Indexes](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes?view=sql-server-ver17), [DML Triggers (`inserted`/`deleted`)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-trigger-transact-sql), [`hierarchyid` Data Type](https://learn.microsoft.com/en-us/sql/t-sql/data-types/hierarchyid-data-type-method-reference), [JSON Data & Indexes](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-json-index-transact-sql), [decimal and numeric](https://learn.microsoft.com/en-us/sql/t-sql/data-types/decimal-and-numeric-transact-sql?view=sql-server-ver17), [Transaction Locking](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver17).
+- **Commerce platforms & standards:** [commercetools Product Types](https://docs.commercetools.com/api/projects/productTypes), [commercetools Product Selections](https://docs.commercetools.com/api/projects/product-selections), [Shopify Standard Product Taxonomy](https://shopify.github.io/product-taxonomy/), [Shopify ProductVariant](https://shopify.dev/docs/api/admin-graphql/latest/objects/ProductVariant), [Adobe Commerce Attribute Sets](https://experienceleague.adobe.com/en/docs/commerce-admin/catalog/product-attributes/attributes-sets), [Saleor Product Overview](https://docs.saleor.io/docs/3.x/developer/products/overview), [Vendure Products & Facets](https://docs.vendure.io/guides/core-concepts/products/), [GS1 Global Product Classification](https://www.gs1.org/standards/gpc), [UN/CEFACT Recommendation 20](https://unece.org/trade/uncefact/cl-recommendations).
 
 ---
 
@@ -524,26 +582,27 @@ Preserve existing triggers until an approved Stage 3B cutover. Target splits int
 
 | ID | Decision / Fact | Status |
 |---|---|---|
-| DB-01 | Model C ownership, `StoreCatalog` exclusive Default (2 filtered UX), Option A `InventoryItems` | `ACCEPTED ADR` (`ADR-019` D1–D6) |
+| DB-01 | Model C ownership, `StoreCatalog` exclusive Default (2 filtered UX), Option A `InventoryItems` | `ACCEPTED ADR` (`ADR-019` D1–D6; **D3 UNCHANGED**) |
 | DB-02 | Current schema counts (`49` tables, `76` FKs, `45` composite, `64` checks, `2` triggers, `53` migrations) | `CURRENT IMPLEMENTATION FACT` |
 | DB-03 | `CustomerReturns` `decimal(18,3)` & `nvarchar(8)` divergence | `CURRENT IMPLEMENTATION FACT` / Remediation `RECOMMENDATION` |
 | DB-04 | `StockCountLines.Sku` `nvarchar(80)` wider snapshot field | `CURRENT IMPLEMENTATION FACT` (not confirmed defect) |
-| DB-05 | `CatalogProductTypes` (`AK(CatalogId, Id)`) mandatory per `Product` incl. `General` | `RECOMMENDATION` / `OWNER APPROVAL REQUIRED` |
-| DB-06 | Hybrid Typed Relational attributes + `AK(CatalogId, Id, Scope, DataType)` strengthening | `RECOMMENDATION` / `OWNER APPROVAL REQUIRED` |
-| DB-07 | Separate `FacetConfigurations` + variant-aware offer-level filtering | `RECOMMENDATION` / `OWNER APPROVAL REQUIRED` |
-| DB-08 | `ProductTaxonomies` neutral internal tree | `RECOMMENDATION` / `OWNER APPROVAL REQUIRED` |
-| DB-09 | Shared Default Catalog within `MerchantAccount` | `ADR AMENDMENT REQUIRED` |
-| DB-10 | `UoM` + `decimal(18,3)` quantity precision vs `int` packaged-only | `OPEN` / `OWNER APPROVAL REQUIRED` |
-| DB-11 | `CatalogSkuRegistry` + `StoreSkuRegistry` trigger-backed split | `RECOMMENDATION` / `OWNER APPROVAL REQUIRED` |
-| DB-12 | `F-02`, `F-03`, `F-04` | `OPEN` |
-| DB-13 | `SalesChannels`, `StockLocations`, `Regions/Markets`, `ProductGroups`, `ProductModifiers`, `Collections`, `StoreExperienceConfigurations` | `DEFERRED` |
-| DB-14 | Pure JSON for filterable/integrity-sensitive facts; per-vertical DB schemas; generic rule engine | `REJECTED` |
+| DB-05 | `CatalogProductTypes` (`AK(CatalogId, Id)`) mandatory per `Product` incl. `General` fallback; optional copy-on-provision templates | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` (`2026-12-28`) |
+| DB-06 | Hybrid Typed Relational attributes + `AK(CatalogId, Id, Scope, DataType)` + `CatalogAttributeEnumValues` + relational multi-valued rows + bounded JSON | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` (`2026-12-28`) |
+| DB-07 | Separate `FacetConfigurations` (Store/Category override, explicit hide, allow-list source, `FacetKind`) + variant-aware same-offer filtering + `COUNT(DISTINCT StoreListingId)` | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` (`2026-12-28`) |
+| DB-08 | Provider-neutral, versioned `TaxonomySchemes` / `TaxonomyReleases` / `TaxonomyNodes` (`ParentNodeId` + `hierarchyid`) / `TaxonomyNodeTranslations` / `ProductClassifications` | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` (`2026-12-28`) |
+| DB-09 | Same-`MerchantAccount` non-default Catalog sharing; **Default Catalog exclusivity preserved (`ADR-019` D3 UNCHANGED)**; cross-account sharing rejected; MerchantAccount-level auth for canonical edits | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` (`2026-12-28`) |
+| DB-10 | Unified **`decimal(18,6)`** quantity precision *(replaces `decimal(18,3)`)*, separate **`decimal(19,4)`** money, `SalesUnit`/`InventoryUnit` (UN/CEFACT Rec 20), `ConversionFactor decimal(18,8)`, `OrderQuantityIncrement decimal(18,6)` | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` (`2026-12-28`) |
+| DB-11 | Dual SKU namespaces (`CatalogSkuRegistry` + `StoreSkuRegistry`), relational owner FKs, set-based triggers, no fallback on OrderItem SKU snapshot, separate GTIN/MPN | `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION` (`2026-12-28`) |
+| DB-12 | `F-02` (immutable `Product`/`ProductVariant` ownership trigger post-backfill), `F-03` (atomic Draft Store Default Catalog provisioning), `F-04` (immutable `OrderItems` snapshots + relational child tables + Combined A+B `RESTRICT` FKs + set-based triggers) | `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` (`2026-12-28`) |
+| DB-13 | `SalesChannels`, `StockLocations`, `Regions/Markets`, `ProductGroups`, `ProductModifiers`, `Collections`, `StoreExperienceConfigurations`, full external taxonomy mapping engine | `DEFERRED` |
+| DB-14 | Pure JSON for filterable/integrity-sensitive facts; per-vertical DB schemas; generic rule engine; multiple Default Catalog owners for one Catalog | `REJECTED` |
 
 ---
 
 ## 20. Open / Intentionally Unresolved Contracts & Next Steps
 
 - **Stage 3B discovery required (`OPEN — DISCOVERY REQUIRED`):** `ProductOptions`, `ProductOptionValues`, `ProductVariantOptionValues`, `ProductImages → MediaAssets`, and `CustomerReturnItems.RestockedVariantId`.
-- **Open owner decisions:** `DB-05`–`DB-12`, `Manufacturer` (string vs entity), `CatalogAttributeEnumValues` table vs `ValidationRulesJson`, and SQL Server 2022 vs 2025 minimum version.
+- **Remaining open technical items:** `Manufacturer` identity (string vs. entity) & `MPN` scope, external taxonomy provider integration contracts, and workload-measured index validation against SQL Server 2022 execution plans.
+- **Implementation & migration validation pending (`DB-05`–`DB-12`):** Design approval does **NOT** mark Stage 3A/3B complete or verify any DB trigger, constraint, index, or migration.
 - **Unverified:** Live SQL Server schema parity & `AspNetUsers` duplicate-email collision count.
-- **Governance:** **`M0 = HOLD`**, **`M1 = BLOCKED`**, **`PRODUCTION_READINESS = BLOCKED`**. Completion of Phase 2.0.3 does **not** authorize migrations, DDL, or implementation.
+- **Governance (unchanged):** **`ADR-019` D3 UNCHANGED**, **`M0-OP4 = CLOSED`**, **`M0 = HOLD`**, **`M1 = BLOCKED`**, **`PRODUCTION_READINESS = BLOCKED`**. No migrations, DDL, or implementation are authorized.

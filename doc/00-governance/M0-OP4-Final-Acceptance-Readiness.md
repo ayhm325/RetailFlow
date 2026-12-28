@@ -101,10 +101,11 @@ Historical review documents (`M0.6-M0-OP4-ADR-018-Decision-Review.md`, `M0-Risk-
 
 ## 6. Remaining Risks & Non-Closed Blockers
 
-- **Open Architecture Findings (`F-02`–`F-04`, Medium — preserved, not closed):**
-  - `F-02`: `Product.CatalogId` immutability / `StoreListings` alternate-key dependency (resolve before Stage 3B).
-  - `F-03`: Draft Store pre-activation Default Catalog behavior (resolve before Stage 3A).
-  - `F-04`: Historical `OrderItems` integrity & `Product.CatalogId` dependency (resolve before Stage 3B).
+- **Architecture Review Findings (`F-02`–`F-04` — updated `2026-12-28` under `DB-12`):**
+  - `F-02`: `Product.CatalogId` immutability / `StoreListings` alternate-key dependency — **`OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`** *(Stage 3B trigger after backfill)*.
+  - `F-03`: Draft Store pre-activation Default Catalog behavior — **`OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`** *(Stage 3A atomic provisioning)*.
+  - `F-04`: Historical `OrderItems` integrity & `Product.CatalogId` dependency — **`OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`** *(Stage 3B snapshots + relational child tables + triggers)*.
+  - *(Note: Design approval does NOT indicate Stage 3A or Stage 3B has started or passed. All other governance gates remain unchanged.)*
 - **Separate Critical Risk:** `M0-Risk-Register.md` `F-01` (unsafe destination DB cleanup) is **separate** from closed `ADR-018-F-01`.
 - **Stage 2 / 3B Execution Risk:** Stage 2 (`Identity`/`Auth`/`Membership`/`Tenant Isolation`) is `MEDIUM–HIGH / TIER 3`; Stage 3B cutover is `HIGH` risk.
 - **Live DB Unknowns:** Live `AspNetUsers` duplicate-email collision count and deployed migration parity remain **`NOT VERIFIED`**.
