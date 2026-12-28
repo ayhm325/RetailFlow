@@ -14,12 +14,14 @@ internal sealed class RetailFlowIdentityUserConfiguration : IEntityTypeConfigura
         builder.ToTable("AspNetUsers");
 
         builder.Property(x => x.StoreId);
-        builder.Property(x => x.StoreIdForForeignKey)
+        var storeIdForFk = builder.Property(x => x.StoreIdForForeignKey)
             .HasComputedColumnSql(
                 "ISNULL([StoreId], CONVERT(uniqueidentifier, '00000000-0000-0000-0000-000000000000'))",
                 stored: true)
             .ValueGeneratedOnAdd()
             .IsRequired();
+        storeIdForFk.Metadata.SetBeforeSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
+        storeIdForFk.Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
         builder.Property(x => x.Email).HasMaxLength(256).IsRequired();
         builder.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
         builder.Property(x => x.DisplayName).HasMaxLength(150).IsRequired();

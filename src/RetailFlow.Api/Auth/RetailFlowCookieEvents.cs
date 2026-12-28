@@ -90,24 +90,40 @@ public sealed class RetailFlowCookieEvents : CookieAuthenticationEvents
         var currentScope = _scopeAccessor.Current;
         if (currentScope is null)
         {
-            var requiresAuthorization = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAuthorizeData>() is not null;
-            if (requiresAuthorization)
+            var endpointMetadata = context.HttpContext.GetEndpoint()?.Metadata;
+            if (endpointMetadata?.GetMetadata<RetailFlow.Api.Merchant.MerchantAccountEndpointMetadata>() is not null &&
+                !context.Principal!.IsInRole(nameof(AppRole.PlatformAdmin)) &&
+                Guid.TryParse(context.Principal!.FindFirstValue("store_id"), out var principalHomeStoreId) &&
+                principalHomeStoreId != Guid.Empty)
             {
-                // Fail closed: never allow a protected endpoint without an established tenant/platform scope.
-                context.RejectPrincipal();
+                currentScope = IdentityLookupScope.ForStore(principalHomeStoreId);
+                _scopeAccessor.SetCurrent(currentScope);
             }
+            else
+            {
+                var requiresAuthorization = endpointMetadata?.GetMetadata<IAuthorizeData>() is not null;
+                if (requiresAuthorization)
+                {
+                    // Fail closed: never allow a protected endpoint without an established tenant/platform scope.
+                    context.RejectPrincipal();
+                }
 
-            // General public route (/health/*, static assets, SPA fallback): skip unscoped UserStore lookup
-            // without destroying the user's SessionTicket or scheduling cross-scope sliding renewal.
-            context.ShouldRenew = false;
-            return;
+                // General public route (/health/*, static assets, SPA fallback): skip unscoped UserStore lookup
+                // without destroying the user's SessionTicket or scheduling cross-scope sliding renewal.
+                context.ShouldRenew = false;
+                return;
+            }
         }
 
         var storeIdClaim = context.Principal!.FindFirstValue("store_id");
         var hasStoreClaim = Guid.TryParse(storeIdClaim, out var claimStoreId);
 
-        // If a valid Store A cookie is sent to a Store B route, do not destroy Store A's SessionTicket
-        // and never renew it under Store B's scope; let Authorization / TenantClaimMatchEndpointFilter return 403 Forbidden.
+        // Multi-store compatibility (WP-02-07):
+        // - Valid authenticated Merchant cookies (non-PlatformAdmin, non-Customer-only) are allowed onto
+        //   other authorized Store routes with ShouldRenew = false; Layer 3 (StoreOperationAuthHandler)
+        //   enforces active MerchantAccount + parent/child membership.
+        // - Customer-only cookies remain strictly Store-bound (do not destroy Store A's ticket, do not renew;
+        //   authorization / TenantClaimMatchEndpointFilter returns 403 Forbidden).
         if (!IsScopeCompatibleWithPrincipal(currentScope, context.Principal!))
         {
             context.ShouldRenew = false;

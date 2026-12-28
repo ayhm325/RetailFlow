@@ -263,8 +263,9 @@ public sealed partial class AuthService
                 throw new InvalidOperationException(BuildSafeIdentityError(stampResult));
             }
 
+            // Store-scoped deactivation revokes only tickets for this store, keeping other stores alive.
             await _dbContext.SessionTickets
-                .Where(t => t.UserId == user.Id)
+                .Where(t => t.UserId == user.Id && t.StoreId == storeId)
                 .ExecuteDeleteAsync(cancellationToken);
 
             var storeSlug = await _dbContext.Stores

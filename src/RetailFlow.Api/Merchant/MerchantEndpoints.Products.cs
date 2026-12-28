@@ -233,7 +233,7 @@ public static partial class MerchantEndpoints
                     bytes.Length,
                     actorId);
             return TypedResults.File(bytes, "text/csv; charset=utf-8", "products-export.csv");
-        });
+        }).AddEndpointFilter<RequireStoreManagerEndpointFilter>();
 
         group.MapGet("/products/{productId:guid}/images", async Task<IResult> (
             Guid productId,

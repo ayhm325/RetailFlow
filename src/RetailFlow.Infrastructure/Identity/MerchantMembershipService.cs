@@ -266,6 +266,19 @@ public sealed class MerchantMembershipService : IMerchantMembershipService
                     reason: reason,
                     createdAtUtc: nowUtc));
 
+                // WP-02-05: Auto-revoke pending invitations if issuer lost authority via downgrade.
+                if (previousRole < newRole)
+                {
+                    await AutoRevokeIssuedInvitationsAsync(
+                        membership.MerchantAccountId,
+                        membership.Id,
+                        membership.UserId,
+                        actorUserId,
+                        newRole,
+                        nowUtc,
+                        cancellationToken);
+                }
+
                 await _dbContext.SaveChangesAsync(cancellationToken);
             }
 
@@ -482,6 +495,19 @@ public sealed class MerchantMembershipService : IMerchantMembershipService
                     reason: reason,
                     createdAtUtc: nowUtc));
 
+                // WP-02-05: Auto-revoke pending invitations when issuer loses authority (Suspended / Revoked).
+                if (targetStatus is MembershipStatus.Suspended or MembershipStatus.Revoked)
+                {
+                    await AutoRevokeIssuedInvitationsAsync(
+                        membership.MerchantAccountId,
+                        membership.Id,
+                        membership.UserId,
+                        actorUserId,
+                        newRole: null,
+                        nowUtc,
+                        cancellationToken);
+                }
+
                 if (cascadeChildren)
                 {
                     var children = await _dbContext.StoreMemberships
@@ -535,6 +561,60 @@ public sealed class MerchantMembershipService : IMerchantMembershipService
         return MembershipOperationResult<MerchantAccountMembership>.Failure(
             "ConcurrencyConflict",
             "Membership role changed concurrently. Retry the operation.");
+    }
+
+    private async Task AutoRevokeIssuedInvitationsAsync(
+        Guid merchantAccountId,
+        Guid merchantAccountMembershipId,
+        Guid issuerUserId,
+        Guid actorUserId,
+        MerchantAccountMembershipRole? newRole,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        if (newRole == MerchantAccountMembershipRole.Owner)
+        {
+            return;
+        }
+
+        var accountStoreIds = await _dbContext.Stores
+            .AsNoTracking()
+            .Where(s => s.MerchantAccountId == merchantAccountId)
+            .Select(s => s.Id)
+            .ToListAsync(cancellationToken);
+
+        var query = _dbContext.MerchantInvitations
+            .Where(i =>
+                i.InvitedByUserId == issuerUserId &&
+                i.Status == MerchantInvitationStatus.Pending &&
+                (i.TargetMerchantAccountId == merchantAccountId ||
+                 (i.StoreId.HasValue && accountStoreIds.Contains(i.StoreId.Value))));
+
+        if (newRole == MerchantAccountMembershipRole.Admin)
+        {
+            // Downgraded from Owner -> Admin: revoke pending invitations that would grant Owner.
+            query = query.Where(i => i.MerchantAccountRole == MerchantAccountMembershipRole.Owner);
+        }
+
+        var pendingInvitations = await query.ToListAsync(cancellationToken);
+        foreach (var inv in pendingInvitations)
+        {
+            inv.Revoke(nowUtc);
+            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                storeId: inv.StoreId,
+                merchantAccountMembershipId: merchantAccountMembershipId,
+                storeMembershipId: null,
+                actorUserId: actorUserId,
+                action: "InvitationAutoRevoked",
+                previousRole: inv.MerchantAccountRole.HasValue ? (short)inv.MerchantAccountRole.Value : null,
+                newRole: null,
+                previousStatus: null,
+                newStatus: null,
+                reason: "IssuerAuthorityLost",
+                createdAtUtc: nowUtc));
+        }
     }
 
     private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>

@@ -213,6 +213,7 @@ public static class DependencyInjection
         services.AddScoped<IMembershipIdentityResolver, MembershipIdentityResolver>();
         services.AddScoped<IMerchantMembershipService, MerchantMembershipService>();
         services.AddScoped<IStoreMembershipService, StoreMembershipService>();
+        services.AddScoped<IMerchantAccountInvitationService, MerchantAccountInvitationService>();
 
         return services;
     }

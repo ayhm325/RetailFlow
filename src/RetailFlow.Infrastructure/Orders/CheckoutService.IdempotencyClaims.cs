@@ -63,6 +63,7 @@ public sealed partial class CheckoutService
                     var reclaimedRows = await _dbContext.CheckoutRequests
                         .Where(r =>
                             r.Id == existing.Id &&
+                            r.StoreId == storeId &&
                             r.ClaimToken == existing.ClaimToken &&
                             r.Status != CheckoutRequestStatus.Completed &&
                             r.ExpiresAtUtc <= now &&
@@ -195,6 +196,7 @@ public sealed partial class CheckoutService
         var recoveredRows = await _dbContext.CheckoutRequests
             .Where(r =>
                 r.Id == existing.Id &&
+                r.StoreId == storeId &&
                 r.ClaimToken == existing.ClaimToken &&
                 ((r.Status == CheckoutRequestStatus.InProgress && r.LeaseExpiresAtUtc <= now) ||
                  r.Status == CheckoutRequestStatus.Failed))
@@ -252,6 +254,7 @@ public sealed partial class CheckoutService
     }
 
     private async Task TryMarkClaimFailedInNewScopeIfOwnedAsync(
+        Guid storeId,
         Guid claimId,
         Guid claimToken,
         int statusCode,
@@ -262,7 +265,7 @@ public sealed partial class CheckoutService
             await using var scope = _scopeFactory.CreateAsyncScope();
             var freshDb = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
             await freshDb.CheckoutRequests
-                .Where(r => r.Id == claimId && r.ClaimToken == claimToken && r.Status == CheckoutRequestStatus.InProgress)
+                .Where(r => r.Id == claimId && r.StoreId == storeId && r.ClaimToken == claimToken && r.Status == CheckoutRequestStatus.InProgress)
                 .ExecuteUpdateAsync(
                     s => s
                         .SetProperty(r => r.Status, CheckoutRequestStatus.Failed)

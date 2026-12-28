@@ -1,0 +1,823 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text;
+
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+using RetailFlow.Application.Identity;
+using RetailFlow.Domain.Identity;
+using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Persistence;
+
+namespace RetailFlow.Infrastructure.Identity;
+
+public sealed class MerchantAccountInvitationService : IMerchantAccountInvitationService
+{
+    private const string DeliveryTokenProtectorPurpose = "RetailFlow.MerchantInvitation.DeliveryToken.v1";
+    private static readonly TimeSpan DefaultLifetime = TimeSpan.FromDays(7);
+
+    private readonly RetailFlowDbContext _dbContext;
+    private readonly IDataProtectionProvider _dataProtectionProvider;
+    private readonly TimeProvider _timeProvider;
+
+    public MerchantAccountInvitationService(
+        RetailFlowDbContext dbContext,
+        IDataProtectionProvider dataProtectionProvider,
+        TimeProvider timeProvider)
+    {
+        _dbContext = dbContext;
+        _dataProtectionProvider = dataProtectionProvider;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task<MembershipOperationResult<CreatedMerchantAccountInvitation>> CreateAsync(
+        Guid merchantAccountId,
+        Guid invitedByUserId,
+        CreateMerchantAccountInvitationRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (merchantAccountId == Guid.Empty || invitedByUserId == Guid.Empty)
+        {
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "InvalidArgument",
+                "MerchantAccountId and InvitedByUserId are required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Email))
+        {
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "InvalidEmail",
+                "A valid recipient email is required.");
+        }
+
+        if (request.Scope == MerchantInvitationScope.Store)
+        {
+            if (!request.StoreId.HasValue || request.StoreId.Value == Guid.Empty)
+            {
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    "InvalidStoreId",
+                    "StoreId is required for store-scoped invitations.");
+            }
+
+            if (!request.StoreMembershipRole.HasValue)
+            {
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    "InvalidStoreRole",
+                    "StoreMembershipRole is required for store-scoped invitations.");
+            }
+
+            // H23: Never allow runtime callers to forge legacy (Owner, StoreManager) store-scoped invitations.
+            if (request.MerchantAccountRole == MerchantAccountMembershipRole.Owner &&
+                request.StoreMembershipRole.Value == StoreMembershipRole.StoreManager)
+            {
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    "ForbiddenLegacyCombination",
+                    "Legacy (Owner, StoreManager) store-scoped invitation combination is forbidden for runtime creation.");
+            }
+        }
+
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var nowUtc = _timeProvider.GetUtcNow();
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+        var accountStatus = await _dbContext.MerchantAccounts
+            .AsNoTracking()
+            .Where(a => a.Id == merchantAccountId)
+            .Select(a => (MerchantAccountStatus?)a.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (accountStatus != MerchantAccountStatus.Active)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "MerchantAccountNotActive",
+                "Invitations can only be issued for an Active merchant account.");
+        }
+
+        if (request.Scope == MerchantInvitationScope.Store)
+        {
+            var storeBelongs = await _dbContext.Stores
+                .AsNoTracking()
+                .AnyAsync(s => s.Id == request.StoreId!.Value && s.MerchantAccountId == merchantAccountId, cancellationToken);
+
+            if (!storeBelongs)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    "StoreNotFound",
+                    "Target store does not belong to this merchant account.");
+            }
+        }
+
+        var inviterMembership = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m =>
+                m.MerchantAccountId == merchantAccountId &&
+                m.UserId == invitedByUserId &&
+                m.Status == MembershipStatus.Active)
+            .Select(m => new { m.Id, m.Role })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (inviterMembership is null || !HasIssuerAuthority(inviterMembership.Role, request.MerchantAccountRole))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "Forbidden",
+                "Inviter does not have active authority to issue this invitation.");
+        }
+
+        // L3 Shared on inviter membership, L6 Shared on inviter session (canonical order: L3 -> L6).
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext,
+            tx,
+            AppLockResourceFactory.MerchantAccountMembership(inviterMembership.Id),
+            AppLockMode.Shared,
+            cancellationToken);
+
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext,
+            tx,
+            AppLockResourceFactory.UserSession(invitedByUserId),
+            AppLockMode.Shared,
+            cancellationToken);
+
+        // Re-check inviter authority under lock.
+        var lockedInviter = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m => m.Id == inviterMembership.Id)
+            .Select(m => new { m.Status, m.Role })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (lockedInviter is null ||
+            lockedInviter.Status != MembershipStatus.Active ||
+            !HasIssuerAuthority(lockedInviter.Role, request.MerchantAccountRole))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "Forbidden",
+                "Inviter does not have active authority to issue this invitation.");
+        }
+
+        var duplicatePending = await _dbContext.MerchantInvitations
+            .AnyAsync(i =>
+                i.TargetMerchantAccountId == merchantAccountId &&
+                i.StoreId == request.StoreId &&
+                i.NormalizedEmail == normalizedEmail &&
+                i.Status == MerchantInvitationStatus.Pending &&
+                i.ExpiresAtUtc > nowUtc,
+                cancellationToken);
+
+        if (duplicatePending)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "DuplicatePendingInvitation",
+                "An active pending invitation already exists for this email and scope.");
+        }
+
+        var (rawToken, tokenHash, protectedToken) = GenerateToken();
+        MerchantInvitation invitation;
+        try
+        {
+            invitation = request.Scope == MerchantInvitationScope.Account
+                ? MerchantInvitation.CreateAccountScoped(
+                    Guid.NewGuid(),
+                    merchantAccountId,
+                    request.MerchantAccountRole,
+                    request.Email,
+                    invitedByUserId,
+                    tokenHash,
+                    protectedToken,
+                    nowUtc,
+                    nowUtc.Add(DefaultLifetime))
+                : MerchantInvitation.CreateStoreScoped(
+                    Guid.NewGuid(),
+                    merchantAccountId,
+                    request.StoreId!.Value,
+                    request.MerchantAccountRole,
+                    request.StoreMembershipRole!.Value,
+                    request.Email,
+                    invitedByUserId,
+                    tokenHash,
+                    protectedToken,
+                    nowUtc,
+                    nowUtc.Add(DefaultLifetime));
+        }
+        catch (ArgumentException ex)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("InvalidArgument", ex.Message);
+        }
+
+        _dbContext.MerchantInvitations.Add(invitation);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+
+        return MembershipOperationResult<CreatedMerchantAccountInvitation>.Success(
+            new CreatedMerchantAccountInvitation(MapSummary(invitation), rawToken));
+    }
+
+    public async Task<MembershipOperationResult<CreatedMerchantAccountInvitation>> ResendAsync(
+        Guid merchantAccountId,
+        Guid invitationId,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        var nowUtc = _timeProvider.GetUtcNow();
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+        var accountStatus = await _dbContext.MerchantAccounts
+            .AsNoTracking()
+            .Where(a => a.Id == merchantAccountId)
+            .Select(a => (MerchantAccountStatus?)a.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (accountStatus != MerchantAccountStatus.Active)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "MerchantAccountNotActive",
+                "Invitations can only be resent for an Active merchant account.");
+        }
+
+        var actorMembership = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m =>
+                m.MerchantAccountId == merchantAccountId &&
+                m.UserId == actorUserId &&
+                m.Status == MembershipStatus.Active)
+            .Select(m => new { m.Id, m.Role })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (actorMembership is null)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("Forbidden", "Actor lacks active authority.");
+        }
+
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext, tx, AppLockResourceFactory.MerchantAccountMembership(actorMembership.Id), AppLockMode.Shared, cancellationToken);
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext, tx, AppLockResourceFactory.UserSession(actorUserId), AppLockMode.Shared, cancellationToken);
+
+        var lockedActor = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m => m.Id == actorMembership.Id)
+            .Select(m => new { m.Status, m.Role })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (lockedActor is null || lockedActor.Status != MembershipStatus.Active)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("Forbidden", "Actor lacks active authority.");
+        }
+
+        var invitation = await _dbContext.MerchantInvitations
+            .SingleOrDefaultAsync(i => i.Id == invitationId && i.TargetMerchantAccountId == merchantAccountId, cancellationToken);
+
+        if (invitation is null)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("NotFound", "Invitation was not found.");
+        }
+
+        if (invitation.MerchantAccountRole.HasValue && !HasIssuerAuthority(lockedActor.Role, invitation.MerchantAccountRole.Value))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("Forbidden", "Actor lacks authority to resend this invitation.");
+        }
+
+        if (invitation.Status != MerchantInvitationStatus.Pending)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure("InvalidStatus", $"Cannot resend invitation in status '{invitation.Status}'.");
+        }
+
+        var (rawToken, tokenHash, protectedToken) = GenerateToken();
+        invitation.RefreshForResend(tokenHash, protectedToken, nowUtc, nowUtc.Add(DefaultLifetime));
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                "ConcurrencyConflict",
+                "Invitation was modified concurrently.");
+        }
+
+        return MembershipOperationResult<CreatedMerchantAccountInvitation>.Success(
+            new CreatedMerchantAccountInvitation(MapSummary(invitation), rawToken));
+    }
+
+    public async Task<MembershipOperationResult<MerchantAccountInvitationSummary>> RevokeAsync(
+        Guid merchantAccountId,
+        Guid invitationId,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        var nowUtc = _timeProvider.GetUtcNow();
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+        var actorMembership = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m =>
+                m.MerchantAccountId == merchantAccountId &&
+                m.UserId == actorUserId &&
+                m.Status == MembershipStatus.Active)
+            .Select(m => new { m.Id, m.Role })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (actorMembership is null)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure("Forbidden", "Actor lacks active authority.");
+        }
+
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext, tx, AppLockResourceFactory.MerchantAccountMembership(actorMembership.Id), AppLockMode.Shared, cancellationToken);
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext, tx, AppLockResourceFactory.UserSession(actorUserId), AppLockMode.Shared, cancellationToken);
+
+        var lockedActor = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m => m.Id == actorMembership.Id)
+            .Select(m => new { m.Status, m.Role })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (lockedActor is null || lockedActor.Status != MembershipStatus.Active)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure("Forbidden", "Actor lacks active authority.");
+        }
+
+        var invitation = await _dbContext.MerchantInvitations
+            .SingleOrDefaultAsync(i => i.Id == invitationId && i.TargetMerchantAccountId == merchantAccountId, cancellationToken);
+
+        if (invitation is null)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure("NotFound", "Invitation was not found.");
+        }
+
+        if (invitation.MerchantAccountRole.HasValue && !HasIssuerAuthority(lockedActor.Role, invitation.MerchantAccountRole.Value))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure("Forbidden", "Actor lacks authority to revoke this invitation.");
+        }
+
+        if (invitation.Status != MerchantInvitationStatus.Pending)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure("InvalidStatus", $"Cannot revoke invitation in status '{invitation.Status}'.");
+        }
+
+        invitation.Revoke(nowUtc);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantAccountInvitationSummary>.Failure(
+                "ConcurrencyConflict",
+                "Invitation was modified concurrently.");
+        }
+
+        return MembershipOperationResult<MerchantAccountInvitationSummary>.Success(MapSummary(invitation));
+    }
+
+    public async Task<MembershipOperationResult<MerchantInvitationAcceptanceResult>> AcceptForExistingUserAsync(
+        string rawToken,
+        Guid inviteeUserId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawToken) || inviteeUserId == Guid.Empty)
+        {
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "InvalidArgument",
+                "Invitation token and invitee user id are required.");
+        }
+
+        var tokenHash = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken.Trim()));
+        var meta = await _dbContext.MerchantInvitations
+            .AsNoTracking()
+            .Where(i => i.TokenHash == tokenHash)
+            .Select(i => new
+            {
+                i.Id,
+                i.TargetMerchantAccountId,
+                i.StoreId,
+                i.MerchantAccountRole,
+                i.StoreMembershipRole,
+                i.InvitedByUserId,
+                i.Status,
+                i.ExpiresAtUtc,
+                i.NormalizedEmail
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (meta is null || !meta.TargetMerchantAccountId.HasValue || !meta.MerchantAccountRole.HasValue)
+        {
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "NotFound",
+                "Invalid or expired invitation token.");
+        }
+
+        var merchantAccountId = meta.TargetMerchantAccountId.Value;
+        var invitedAccountRole = meta.MerchantAccountRole.Value;
+
+        var inviterMembershipId = await _dbContext.MerchantAccountMemberships
+            .AsNoTracking()
+            .Where(m => m.MerchantAccountId == merchantAccountId && m.UserId == meta.InvitedByUserId)
+            .Select(m => (Guid?)m.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+        // Canonical 7-level lock order: L2 -> L2b -> L3 -> L4 -> L6
+        if (invitedAccountRole == MerchantAccountMembershipRole.Owner)
+        {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.MerchantAccountOwnerSet(merchantAccountId),
+                AppLockMode.Exclusive,
+                cancellationToken);
+        }
+
+        // L2b Exclusive: deterministic GUID sort (single pair here, sorted API helper for extensibility).
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext,
+            tx,
+            AppLockResourceFactory.MerchantAccountUser(merchantAccountId, inviteeUserId),
+            AppLockMode.Exclusive,
+            cancellationToken);
+
+        if (inviterMembershipId.HasValue)
+        {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.MerchantAccountMembership(inviterMembershipId.Value),
+                AppLockMode.Shared,
+                cancellationToken);
+        }
+
+        if (meta.StoreId.HasValue)
+        {
+            await AppLockResourceFactory.AcquireAsync(
+                _dbContext,
+                tx,
+                AppLockResourceFactory.StoreLifecycle(meta.StoreId.Value),
+                AppLockMode.Shared,
+                cancellationToken);
+        }
+
+        // L6 Shared on invitee UserSession.
+        await AppLockResourceFactory.AcquireAsync(
+            _dbContext,
+            tx,
+            AppLockResourceFactory.UserSession(inviteeUserId),
+            AppLockMode.Shared,
+            cancellationToken);
+
+        var nowUtc = _timeProvider.GetUtcNow();
+        var invitation = await _dbContext.MerchantInvitations
+            .SingleOrDefaultAsync(i => i.Id == meta.Id, cancellationToken);
+
+        if (invitation is null || !CryptographicOperations.FixedTimeEquals(invitation.TokenHash, tokenHash))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure("NotFound", "Invalid or expired invitation token.");
+        }
+
+        if (invitation.Status != MerchantInvitationStatus.Pending)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "ConcurrencyConflict",
+                "This invitation has already been accepted or revoked.");
+        }
+
+        if (invitation.ExpiresAtUtc <= nowUtc)
+        {
+            invitation.MarkExpired();
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure("Expired", "This invitation has expired.");
+        }
+
+        var accountStatus = await _dbContext.MerchantAccounts
+            .AsNoTracking()
+            .Where(a => a.Id == merchantAccountId)
+            .Select(a => (MerchantAccountStatus?)a.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (accountStatus != MerchantAccountStatus.Active)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "MerchantAccountNotActive",
+                "Invitations can only be accepted for an Active merchant account.");
+        }
+
+        if (invitation.InvitationScope == MerchantInvitationScope.Store && invitation.StoreId.HasValue)
+        {
+            var storeBelongs = await _dbContext.Stores
+                .AsNoTracking()
+                .AnyAsync(s => s.Id == invitation.StoreId.Value && s.MerchantAccountId == merchantAccountId, cancellationToken);
+
+            if (!storeBelongs)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                    "StoreNotFound",
+                    "Target store does not belong to this merchant account.");
+            }
+        }
+
+        var invitee = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == inviteeUserId)
+            .Select(u => new { u.IsActive, u.NormalizedEmail })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (invitee is null || !invitee.IsActive)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "Forbidden",
+                "Invitee account is not active.");
+        }
+
+        if (!string.Equals(invitee.NormalizedEmail, invitation.NormalizedEmail, StringComparison.Ordinal))
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "EmailMismatch",
+                "This invitation was issued for a different email address.");
+        }
+
+        // Re-verify inviter authority under L3 Shared lock.
+        var inviter = inviterMembershipId.HasValue
+            ? await _dbContext.MerchantAccountMemberships
+                .AsNoTracking()
+                .Where(m => m.Id == inviterMembershipId.Value)
+                .Select(m => new { m.Id, m.Status, m.Role })
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
+
+        if (inviter is null ||
+            inviter.Status != MembershipStatus.Active ||
+            !HasIssuerAuthority(inviter.Role, invitedAccountRole))
+        {
+            // H12: Auto-revoke pending invitation when issuer lost authority.
+            invitation.Revoke(nowUtc);
+            if (inviter is not null)
+            {
+                _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                    Guid.NewGuid(),
+                    merchantAccountId,
+                    storeId: invitation.StoreId,
+                    merchantAccountMembershipId: inviter.Id,
+                    storeMembershipId: null,
+                    actorUserId: inviteeUserId,
+                    action: "InvitationAutoRevoked",
+                    previousRole: (short)invitedAccountRole,
+                    newRole: null,
+                    previousStatus: null,
+                    newStatus: null,
+                    reason: "IssuerAuthorityLost",
+                    createdAtUtc: nowUtc));
+            }
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "IssuerAuthorityLost",
+                "This invitation was revoked because the issuer no longer has authority.");
+        }
+
+        // Non-downgrading account membership upsert (Owner=1 < Admin=2 < Member=3).
+        var accountMembership = await _dbContext.MerchantAccountMemberships
+            .SingleOrDefaultAsync(
+                m => m.MerchantAccountId == merchantAccountId && m.UserId == inviteeUserId,
+                cancellationToken);
+
+        if (accountMembership is null)
+        {
+            accountMembership = MerchantAccountMembership.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                inviteeUserId,
+                invitedAccountRole,
+                nowUtc);
+            _dbContext.MerchantAccountMemberships.Add(accountMembership);
+            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                Guid.NewGuid(),
+                merchantAccountId,
+                storeId: null,
+                merchantAccountMembershipId: accountMembership.Id,
+                storeMembershipId: null,
+                actorUserId: inviteeUserId,
+                action: "MerchantMembershipCreatedByInvitation",
+                previousRole: null,
+                newRole: (short)invitedAccountRole,
+                previousStatus: null,
+                newStatus: MembershipStatus.Active,
+                reason: null,
+                createdAtUtc: nowUtc));
+        }
+        else
+        {
+            var prevStatus = accountMembership.Status;
+            var prevRole = accountMembership.Role;
+            if (accountMembership.Status != MembershipStatus.Active)
+            {
+                accountMembership.Reactivate(nowUtc, "InvitationAccepted");
+            }
+
+            // Never downgrade: only upgrade when invited role has higher privilege (smaller numeric value).
+            if (invitedAccountRole < accountMembership.Role)
+            {
+                accountMembership.ChangeRole(invitedAccountRole, nowUtc, "InvitationAccepted");
+            }
+
+            if (prevStatus != accountMembership.Status || prevRole != accountMembership.Role)
+            {
+                _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                    Guid.NewGuid(),
+                    merchantAccountId,
+                    storeId: null,
+                    merchantAccountMembershipId: accountMembership.Id,
+                    storeMembershipId: null,
+                    actorUserId: inviteeUserId,
+                    action: "MerchantMembershipUpgradedByInvitation",
+                    previousRole: (short)prevRole,
+                    newRole: (short)accountMembership.Role,
+                    previousStatus: prevStatus,
+                    newStatus: accountMembership.Status,
+                    reason: "InvitationAccepted",
+                    createdAtUtc: nowUtc));
+            }
+        }
+
+        // Non-downgrading store membership upsert (StoreManager=1 < StoreStaff=2).
+        StoreMembership? storeMembership = null;
+        if (invitation.InvitationScope == MerchantInvitationScope.Store &&
+            invitation.StoreId.HasValue &&
+            invitation.StoreMembershipRole.HasValue)
+        {
+            var storeId = invitation.StoreId.Value;
+            var invitedStoreRole = invitation.StoreMembershipRole.Value;
+
+            storeMembership = await _dbContext.StoreMemberships
+                .SingleOrDefaultAsync(
+                    sm => sm.StoreId == storeId && sm.MerchantAccountMembershipId == accountMembership.Id,
+                    cancellationToken);
+
+            if (storeMembership is null)
+            {
+                storeMembership = StoreMembership.Create(
+                    Guid.NewGuid(),
+                    merchantAccountId,
+                    storeId,
+                    accountMembership.Id,
+                    invitedStoreRole,
+                    nowUtc);
+                _dbContext.StoreMemberships.Add(storeMembership);
+                _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                    Guid.NewGuid(),
+                    merchantAccountId,
+                    storeId: storeId,
+                    merchantAccountMembershipId: accountMembership.Id,
+                    storeMembershipId: storeMembership.Id,
+                    actorUserId: inviteeUserId,
+                    action: "StoreMembershipCreatedByInvitation",
+                    previousRole: null,
+                    newRole: (short)invitedStoreRole,
+                    previousStatus: null,
+                    newStatus: MembershipStatus.Active,
+                    reason: null,
+                    createdAtUtc: nowUtc));
+            }
+            else
+            {
+                var prevStoreStatus = storeMembership.Status;
+                var prevStoreRole = storeMembership.Role;
+                if (storeMembership.Status != MembershipStatus.Active)
+                {
+                    storeMembership.Reactivate(
+                        isParentMembershipActive: accountMembership.Status == MembershipStatus.Active,
+                        nowUtc,
+                        "InvitationAccepted");
+                }
+
+                // Never downgrade StoreManager -> StoreStaff.
+                if (invitedStoreRole < storeMembership.Role)
+                {
+                    storeMembership.ChangeRole(invitedStoreRole, nowUtc, "InvitationAccepted");
+                }
+
+                if (prevStoreStatus != storeMembership.Status || prevStoreRole != storeMembership.Role)
+                {
+                    _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
+                        Guid.NewGuid(),
+                        merchantAccountId,
+                        storeId: storeId,
+                        merchantAccountMembershipId: accountMembership.Id,
+                        storeMembershipId: storeMembership.Id,
+                        actorUserId: inviteeUserId,
+                        action: "StoreMembershipUpgradedByInvitation",
+                        previousRole: (short)prevStoreRole,
+                        newRole: (short)storeMembership.Role,
+                        previousStatus: prevStoreStatus,
+                        newStatus: storeMembership.Status,
+                        reason: "InvitationAccepted",
+                        createdAtUtc: nowUtc));
+                }
+            }
+        }
+
+        invitation.Accept(inviteeUserId, nowUtc);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "ConcurrencyConflict",
+                "This invitation has already been accepted or modified concurrently.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx && sqlEx.Number is 2601 or 2627)
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                "ConcurrencyConflict",
+                "A concurrent membership update conflicted with this acceptance. Please retry.");
+        }
+
+        return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Success(
+            new MerchantInvitationAcceptanceResult(
+                invitation.Id,
+                merchantAccountId,
+                invitation.StoreId,
+                accountMembership,
+                storeMembership));
+    }
+
+    private static bool HasIssuerAuthority(
+        MerchantAccountMembershipRole issuerRole,
+        MerchantAccountMembershipRole targetRole) =>
+        issuerRole switch
+        {
+            MerchantAccountMembershipRole.Owner => true,
+            MerchantAccountMembershipRole.Admin => targetRole != MerchantAccountMembershipRole.Owner,
+            _ => false
+        };
+
+    private (string RawToken, byte[] TokenHash, string ProtectedDeliveryToken) GenerateToken()
+    {
+        var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .Replace('+', '-')
+            .Replace('/', '_')
+            .TrimEnd('=');
+        var tokenHash = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+        var protectedToken = _dataProtectionProvider
+            .CreateProtector(DeliveryTokenProtectorPurpose)
+            .Protect(rawToken);
+        return (rawToken, tokenHash, protectedToken);
+    }
+
+    private static MerchantAccountInvitationSummary MapSummary(MerchantInvitation invitation) =>
+        new(
+            invitation.Id,
+            invitation.InvitationScope,
+            invitation.TargetMerchantAccountId,
+            invitation.StoreId,
+            invitation.MerchantAccountRole,
+            invitation.StoreMembershipRole,
+            invitation.IntendedEmail,
+            invitation.InvitedByUserId,
+            invitation.Status,
+            invitation.CreatedAtUtc,
+            invitation.ExpiresAtUtc,
+            invitation.AcceptedAtUtc,
+            invitation.AcceptedUserId,
+            invitation.RevokedAtUtc);
+}

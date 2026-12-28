@@ -26,7 +26,7 @@ public sealed partial class CheckoutService
 
             var freshClaim = await freshDb.CheckoutRequests
                 .AsNoTracking()
-                .SingleOrDefaultAsync(r => r.Id == claimId, cts.Token);
+                .SingleOrDefaultAsync(r => r.Id == claimId && r.StoreId == storeId, cts.Token);
 
             if (freshClaim is null)
             {

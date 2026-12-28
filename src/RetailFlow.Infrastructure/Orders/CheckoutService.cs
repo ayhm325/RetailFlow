@@ -146,7 +146,7 @@ public sealed partial class CheckoutService : ICheckoutService
         {
             if (cart is null || cart.Items.Count == 0)
             {
-                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                 return new CheckoutResult(CheckoutOutcomeStatus.BusinessRuleFailed, null, "Cart is empty.");
             }
 
@@ -158,7 +158,7 @@ public sealed partial class CheckoutService : ICheckoutService
 
             if (store?.Settings?.Currency is null || !store.IsPubliclyAccessible)
             {
-                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                 return new CheckoutResult(CheckoutOutcomeStatus.BusinessRuleFailed, null, "Store is not active.");
             }
 
@@ -168,7 +168,7 @@ public sealed partial class CheckoutService : ICheckoutService
             {
                 if (!command.DeliveryZoneId.HasValue)
                 {
-                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
                     return new CheckoutResult(CheckoutOutcomeStatus.ValidationFailed, null, "DeliveryZoneId is required.");
                 }
 
@@ -180,7 +180,7 @@ public sealed partial class CheckoutService : ICheckoutService
 
                 if (zone is null)
                 {
-                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                     return new CheckoutResult(CheckoutOutcomeStatus.BusinessRuleFailed, null, "Selected delivery zone is unavailable.");
                 }
 
@@ -218,7 +218,7 @@ public sealed partial class CheckoutService : ICheckoutService
                     product.Category is null ||
                     !product.Category.IsActive)
                 {
-                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                     return new CheckoutResult(
                         CheckoutOutcomeStatus.BusinessRuleFailed,
                         null,
@@ -238,7 +238,7 @@ public sealed partial class CheckoutService : ICheckoutService
                         !variant.IsActive ||
                         variant.InventoryItem is null)
                     {
-                        await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                        await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                         return new CheckoutResult(
                             CheckoutOutcomeStatus.BusinessRuleFailed,
                             null,
@@ -255,7 +255,7 @@ public sealed partial class CheckoutService : ICheckoutService
                     targetInventory = product.InventoryItems.FirstOrDefault(i => i.VariantId == null);
                     if (cartItem.VariantId.HasValue || targetInventory is null)
                     {
-                        await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                        await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                         return new CheckoutResult(
                             CheckoutOutcomeStatus.BusinessRuleFailed,
                             null,
@@ -292,7 +292,7 @@ public sealed partial class CheckoutService : ICheckoutService
                         storeId,
                         activeClaim.ClaimId);
 
-                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                     return new CheckoutResult(
                         CheckoutOutcomeStatus.BusinessRuleFailed,
                         null,
@@ -302,13 +302,13 @@ public sealed partial class CheckoutService : ICheckoutService
 
             if (command.CustomerPhone is not null && command.CustomerPhone.Trim().Length > 24)
             {
-                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
                 return new CheckoutResult(CheckoutOutcomeStatus.ValidationFailed, null, "CustomerPhone cannot exceed 24 characters.");
             }
 
             if (command.DeliveryAddress is not null && command.DeliveryAddress.Trim().Length > 500)
             {
-                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 400, cancellationToken);
                 return new CheckoutResult(CheckoutOutcomeStatus.ValidationFailed, null, "DeliveryAddress cannot exceed 500 characters.");
             }
 
@@ -342,7 +342,7 @@ public sealed partial class CheckoutService : ICheckoutService
                     storeId,
                     activeClaim.ClaimId);
 
-                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 422, cancellationToken);
                 return new CheckoutResult(
                     CheckoutOutcomeStatus.BusinessRuleFailed,
                     null,
@@ -393,6 +393,7 @@ public sealed partial class CheckoutService : ICheckoutService
                 var fencedRows = await _dbContext.CheckoutRequests
                     .Where(r =>
                         r.Id == activeClaim.ClaimId &&
+                        r.StoreId == storeId &&
                         r.ClaimToken == activeClaim.ClaimToken &&
                         r.Status == CheckoutRequestStatus.InProgress &&
                         r.LeaseExpiresAtUtc > completionNow)
@@ -583,7 +584,7 @@ public sealed partial class CheckoutService : ICheckoutService
 
                 if (CanMarkClaimFailed(txStarted, commitAttempted, rollbackConfirmed))
                 {
-                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 409, cancellationToken);
+                    await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 409, cancellationToken);
                 }
 
                 return new CheckoutResult(
@@ -600,7 +601,7 @@ public sealed partial class CheckoutService : ICheckoutService
 
             if (CanMarkClaimFailed(txStarted, commitAttempted, rollbackConfirmed))
             {
-                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 500, CancellationToken.None);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 500, CancellationToken.None);
             }
             throw;
         }
@@ -630,7 +631,7 @@ public sealed partial class CheckoutService : ICheckoutService
 
             if (CanMarkClaimFailed(txStarted, commitAttempted, rollbackConfirmed))
             {
-                await TryMarkClaimFailedInNewScopeIfOwnedAsync(activeClaim.ClaimId, activeClaim.ClaimToken, 500, CancellationToken.None);
+                await TryMarkClaimFailedInNewScopeIfOwnedAsync(storeId, activeClaim.ClaimId, activeClaim.ClaimToken, 500, CancellationToken.None);
             }
             throw;
         }

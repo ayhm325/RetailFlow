@@ -119,7 +119,7 @@ public sealed partial class AuthService
         await UserSessionLockHelper.AcquireTransactionLockAsync(_dbContext, tx, user.Id, cancellationToken);
 
         var consumedRows = await _dbContext.MfaChallenges
-            .Where(c => c.Id == challenge.Id && c.ConsumedAtUtc == null && c.ExpiresAtUtc > now)
+            .Where(c => c.Id == challenge.Id && c.StoreId == storeId && c.ConsumedAtUtc == null && c.ExpiresAtUtc > now)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAtUtc, now), cancellationToken);
         if (consumedRows != 1)
         {
@@ -250,7 +250,7 @@ public sealed partial class AuthService
         }
 
         var consumedRows = await _dbContext.MfaChallenges
-            .Where(c => c.Id == challenge.Id && c.ConsumedAtUtc == null && c.ExpiresAtUtc > now)
+            .Where(c => c.Id == challenge.Id && c.StoreId == storeId && c.ConsumedAtUtc == null && c.ExpiresAtUtc > now)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAtUtc, now), cancellationToken);
 
         if (consumedRows != 1)

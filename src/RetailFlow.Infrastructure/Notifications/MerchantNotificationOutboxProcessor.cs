@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using RetailFlow.Application.Notifications;
 using RetailFlow.Domain.Identity;
 using RetailFlow.Domain.Notifications;
+using RetailFlow.Domain.Stores;
 using RetailFlow.Infrastructure.Persistence;
 
 namespace RetailFlow.Infrastructure.Notifications;
@@ -226,14 +227,18 @@ public sealed class MerchantNotificationOutboxProcessor
             // Validate structured JSON before persisting inbox notifications.
             using (JsonDocument.Parse(ev.PayloadJson)) { }
 
-            // Derive eligible store MerchantOwner recipients server-side (actor-owned inbox rows).
+            // Derive eligible store recipients server-side from active StoreMemberships and active parent Account membership.
+            // Revoked or suspended members receive zero new notifications.
             var recipientIds = await (
-                from u in db.Users.AsNoTracking()
-                join ur in db.UserRoles.AsNoTracking() on u.Id equals ur.UserId
-                join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
-                where u.StoreId == ev.StoreId
+                from sm in db.StoreMemberships.AsNoTracking()
+                join mam in db.MerchantAccountMemberships.AsNoTracking() on sm.MerchantAccountMembershipId equals mam.Id
+                join ma in db.MerchantAccounts.AsNoTracking() on mam.MerchantAccountId equals ma.Id
+                join u in db.Users.AsNoTracking() on mam.UserId equals u.Id
+                where sm.StoreId == ev.StoreId
+                      && sm.Status == MembershipStatus.Active
+                      && mam.Status == MembershipStatus.Active
+                      && ma.Status == MerchantAccountStatus.Active
                       && u.IsActive
-                      && r.Name == IdentityRoleNames.MerchantOwner
                 select u.Id)
                 .Distinct()
                 .ToListAsync(cancellationToken);

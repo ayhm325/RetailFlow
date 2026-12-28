@@ -13,10 +13,10 @@ public static partial class MerchantEndpoints
 
         var group = app.MapGroup("/api/stores/{slug}/merchant")
             .WithTags("Merchant")
-            .RequireAuthorization("MerchantOwner")
+            .RequireAuthorization("MerchantPortal")
             .WithSensitiveNoStoreCacheControl()
-            .AddEndpointFilter<StoreResolutionEndpointFilter>()
-            .AddEndpointFilter<TenantClaimMatchEndpointFilter>();
+            .AddEndpointFilter<ManageableStoreResolutionEndpointFilter>()
+            .AddEndpointFilter<MerchantStoreAccessEndpointFilter>();
 
         MapSettingsEndpoints(group);
         MapCustomerEndpoints(group);

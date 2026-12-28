@@ -47,9 +47,26 @@ public sealed class RetailFlowIdentityScopeMiddleware
                 return;
             }
 
-            var store = await storeDirectoryResolver.ResolveActiveStoreAsync(
-                slug,
-                context.RequestAborted);
+            var isMerchantManagementRoute = IsMerchantManagementRoute(context.Request.Path);
+            StoreRequestContext? store;
+            if (isMerchantManagementRoute)
+            {
+                var manageable = await storeDirectoryResolver.ResolveManageableStoreAsync(
+                    slug,
+                    context.RequestAborted);
+                if (manageable is not null)
+                {
+                    context.Items[RetailFlow.Api.Merchant.ManageableStoreResolutionEndpointFilter.HttpContextItemKey] = manageable;
+                }
+
+                store = manageable?.Store;
+            }
+            else
+            {
+                store = await storeDirectoryResolver.ResolveActiveStoreAsync(
+                    slug,
+                    context.RequestAborted);
+            }
 
             if (store is null)
             {
@@ -62,6 +79,19 @@ public sealed class RetailFlowIdentityScopeMiddleware
         }
 
         await _next(context);
+    }
+
+    private static bool IsMerchantManagementRoute(PathString path)
+    {
+        var value = path.Value;
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        // Match /api/stores/{slug}/merchant or /api/stores/{slug}/merchant/...
+        return value.Contains("/merchant/", StringComparison.OrdinalIgnoreCase) ||
+               value.EndsWith("/merchant", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task WriteStoreNotFoundAsync(HttpContext context)

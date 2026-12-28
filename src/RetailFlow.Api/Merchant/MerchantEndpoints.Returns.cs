@@ -212,6 +212,6 @@ public static partial class MerchantEndpoints
             {
                 return ValidationError(httpContext, "Refund", ex.Message);
             }
-        });
+        }).AddEndpointFilter<RequireStoreManagerEndpointFilter>();
     }
 }

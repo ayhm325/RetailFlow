@@ -184,8 +184,10 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
         if (revokeOthers && user.Id != Guid.Empty)
         {
+            // Keep other stores' sessions alive on store-scoped partial revokes; global deletes happen
+            // only for password reset, user deactivation, 2FA disable/replace, and explicit Revoke All.
             await db.SessionTickets
-                .Where(t => t.UserId == user.Id && t.Key != key)
+                .Where(t => t.UserId == user.Id && t.StoreId == user.StoreId && t.Key != key)
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
@@ -560,8 +562,9 @@ public sealed class SqlSessionTicketStore : ITicketStore
 
         if (revokeOthers && existing.UserId != Guid.Empty)
         {
+            // Keep other stores' sessions alive on store-scoped partial revokes.
             await db.SessionTickets
-                .Where(t => t.UserId == existing.UserId && t.Key != key)
+                .Where(t => t.UserId == existing.UserId && t.StoreId == existing.StoreId && t.Key != key)
                 .ExecuteDeleteAsync(cancellationToken);
         }
 

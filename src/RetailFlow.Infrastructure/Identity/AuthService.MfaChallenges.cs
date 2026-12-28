@@ -160,7 +160,7 @@ public sealed partial class AuthService
         {
             var now = _timeProvider.GetUtcNow();
             await _dbContext.MfaChallenges
-                .Where(c => c.Id == challenge.Id && c.ConsumedAtUtc == null)
+                .Where(c => c.Id == challenge.Id && c.StoreId == storeId && c.ConsumedAtUtc == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAtUtc, now), cancellationToken);
         }
     }
