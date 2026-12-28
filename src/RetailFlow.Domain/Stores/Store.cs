@@ -14,6 +14,10 @@ public sealed class Store
 
     public Guid Id { get; private set; }
 
+    public Guid MerchantAccountId { get; private set; }
+
+    public MerchantAccount? MerchantAccount { get; private set; }
+
     public string Name { get; private set; }
 
     public string Slug { get; private set; }
@@ -52,9 +56,29 @@ public sealed class Store
         StoreStatus status,
         DateTimeOffset createdAtUtc)
     {
+        var merchantAccount = MerchantAccount.Create(Guid.NewGuid(), name, createdAtUtc);
+        var store = Create(id, merchantAccount.Id, name, slug, storeType, status, createdAtUtc);
+        store.MerchantAccount = merchantAccount;
+        return store;
+    }
+
+    public static Store Create(
+        Guid id,
+        Guid merchantAccountId,
+        string name,
+        string slug,
+        StoreType storeType,
+        StoreStatus status,
+        DateTimeOffset createdAtUtc)
+    {
         if (id == Guid.Empty)
         {
             throw new ArgumentException("Store id cannot be empty.", nameof(id));
+        }
+
+        if (merchantAccountId == Guid.Empty)
+        {
+            throw new ArgumentException("MerchantAccountId cannot be empty.", nameof(merchantAccountId));
         }
 
         if (string.IsNullOrWhiteSpace(name))
@@ -67,6 +91,7 @@ public sealed class Store
         return new Store
         {
             Id = id,
+            MerchantAccountId = merchantAccountId,
             Name = name.Trim(),
             Slug = normalizedSlug,
             StoreType = storeType,

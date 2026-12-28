@@ -328,13 +328,20 @@ public sealed class PlatformStoreService : IPlatformStoreService
             .SingleOrDefaultAsync(c => c.Code == normalizedCurrencyCode, cancellationToken)
             ?? throw new StoreOperationException($"Currency '{normalizedCurrencyCode}' does not exist.");
 
+        var createdAtUtc = _timeProvider.GetUtcNow();
+        var merchantAccount = MerchantAccount.Create(
+            Guid.NewGuid(),
+            command.Name,
+            createdAtUtc);
+
         var store = Store.Create(
             Guid.NewGuid(),
+            merchantAccount.Id,
             command.Name,
             command.Slug,
             command.StoreType,
             StoreStatus.PendingApproval,
-            _timeProvider.GetUtcNow());
+            createdAtUtc);
 
         var settings = StoreSettings.Create(
             Guid.NewGuid(),
@@ -348,6 +355,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
+        _dbContext.MerchantAccounts.Add(merchantAccount);
         _dbContext.Stores.Add(store);
         _dbContext.StoreSettings.Add(settings);
         try
@@ -359,6 +367,7 @@ public sealed class PlatformStoreService : IPlatformStoreService
             await tx.RollbackAsync(CancellationToken.None);
             _dbContext.Entry(settings).State = EntityState.Detached;
             _dbContext.Entry(store).State = EntityState.Detached;
+            _dbContext.Entry(merchantAccount).State = EntityState.Detached;
             throw new StoreOperationException("A store with this slug already exists.", isConflict: true);
         }
 

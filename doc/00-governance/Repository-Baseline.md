@@ -8,6 +8,7 @@
 |---|---|---|
 | إجمالي الملفات المتعقبة (`git ls-files`) | **1453** | شاملاً `doc/` و`src/` و`tests/` و`web/` |
 | وثائق Markdown تحت `doc/` | **263** *(على فرع `docs/model-c-domain-and-db-architecture-design`؛ كانت `262` على `main`)* | شاملاً `Engineering-Methodology-v2.1-Delta.md` و`Model-C-Database-Architecture-Design-Draft.md` |
+| *دلتا فرع Stage 1 (`feature/model-c-stage-1-merchant-foundation` — غير مدمج وغير منشور)* | **`43` `DbSet<T>` / `50` `ToTable` / `54` EF migrations** | يضيف `MerchantAccounts` و`Stores.MerchantAccountId` و`AK_Stores_MerchantAccountId_Id` و`FK_Stores_MerchantAccounts_MerchantAccountId` وترحيل `20261228123539_AddMerchantAccountsAndStoreOwnership` (Stage 2/3A/3B لم تبدأ) |
 | `src/RetailFlow.Domain` (`.cs`) | **35** | بدون `bin/`/`obj/` |
 | `src/RetailFlow.Application` (`.cs`) | **31** | بدون `bin/`/`obj/` |
 | `src/RetailFlow.Infrastructure` (`.cs`) | **233** | بدون `bin/`/`obj/` |

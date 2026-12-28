@@ -27,6 +27,8 @@ public sealed class RetailFlowDbContext
 
     public DbSet<Currency> Currencies => Set<Currency>();
 
+    public DbSet<MerchantAccount> MerchantAccounts => Set<MerchantAccount>();
+
     public DbSet<Store> Stores => Set<Store>();
 
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
