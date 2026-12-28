@@ -1155,7 +1155,8 @@ public sealed class PlatformStoreService : IPlatformStoreService
 
         return new PlatformMerchantInvitationDto(
             invitation.Id,
-            invitation.StoreId,
+            invitation.StoreId ?? throw new InvalidOperationException(
+                $"Store invitation '{invitation.Id}' is missing StoreId."),
             invitation.IntendedEmail,
             invitation.Role.ToString(),
             effectiveStatus.ToString(),

@@ -107,6 +107,16 @@ public sealed class RetailFlowDbContext
 
     public DbSet<MerchantInvitation> MerchantInvitations => Set<MerchantInvitation>();
 
+    public DbSet<LegacyOwnerInvitationProvenance> LegacyOwnerInvitationProvenance => Set<LegacyOwnerInvitationProvenance>();
+
+    public DbSet<MerchantAccountMembership> MerchantAccountMemberships => Set<MerchantAccountMembership>();
+
+    public DbSet<StoreMembership> StoreMemberships => Set<StoreMembership>();
+
+    public DbSet<StoreCustomerProfile> StoreCustomerProfiles => Set<StoreCustomerProfile>();
+
+    public DbSet<MembershipAuditLog> MembershipAuditLogs => Set<MembershipAuditLog>();
+
     public DbSet<PlatformAuditLog> PlatformAuditLogs => Set<PlatformAuditLog>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();

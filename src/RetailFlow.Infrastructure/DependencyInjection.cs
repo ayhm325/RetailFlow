@@ -210,6 +210,9 @@ public static class DependencyInjection
         services.AddSingleton<MerchantNotificationOutboxProcessor>();
         services.Configure<MerchantNotificationOutboxOptions>(configuration.GetSection(MerchantNotificationOutboxOptions.SectionName));
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IMembershipIdentityResolver, MembershipIdentityResolver>();
+        services.AddScoped<IMerchantMembershipService, MerchantMembershipService>();
+        services.AddScoped<IStoreMembershipService, StoreMembershipService>();
 
         return services;
     }

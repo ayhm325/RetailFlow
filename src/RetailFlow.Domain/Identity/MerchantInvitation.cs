@@ -19,7 +19,15 @@ public sealed class MerchantInvitation
 
     public Guid Id { get; private set; }
 
-    public Guid StoreId { get; private set; }
+    public Guid? StoreId { get; private set; }
+
+    public MerchantInvitationScope? InvitationScope { get; private set; }
+
+    public Guid? TargetMerchantAccountId { get; private set; }
+
+    public MerchantAccountMembershipRole? MerchantAccountRole { get; private set; }
+
+    public StoreMembershipRole? StoreMembershipRole { get; private set; }
 
     public string IntendedEmail { get; private set; }
 

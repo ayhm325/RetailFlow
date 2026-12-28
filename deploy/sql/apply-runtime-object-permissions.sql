@@ -37,4 +37,41 @@ END;
 DENY UPDATE, DELETE
 ON OBJECT::[dbo].[PlatformAuditLogs]
 TO [retailflow_runtime_role];
+
+-- Model C Stage 2 (H24 & H27): enforce delete/append-only/provenance protections idempotently.
+IF OBJECT_ID(N'dbo.MerchantAccountMemberships', N'U') IS NULL
+BEGIN
+    THROW 51094, 'Required table dbo.MerchantAccountMemberships does not exist. Apply EF Core migrations before running this script.', 1;
+END;
+
+IF OBJECT_ID(N'dbo.StoreMemberships', N'U') IS NULL
+BEGIN
+    THROW 51095, 'Required table dbo.StoreMemberships does not exist. Apply EF Core migrations before running this script.', 1;
+END;
+
+IF OBJECT_ID(N'dbo.MembershipAuditLogs', N'U') IS NULL
+BEGIN
+    THROW 51096, 'Required table dbo.MembershipAuditLogs does not exist. Apply EF Core migrations before running this script.', 1;
+END;
+
+IF OBJECT_ID(N'dbo.LegacyOwnerInvitationProvenance', N'U') IS NULL
+BEGIN
+    THROW 51097, 'Required table dbo.LegacyOwnerInvitationProvenance does not exist. Apply EF Core migrations before running this script.', 1;
+END;
+
+DENY DELETE
+ON OBJECT::[dbo].[MerchantAccountMemberships]
+TO [retailflow_runtime_role];
+
+DENY DELETE
+ON OBJECT::[dbo].[StoreMemberships]
+TO [retailflow_runtime_role];
+
+DENY UPDATE, DELETE
+ON OBJECT::[dbo].[MembershipAuditLogs]
+TO [retailflow_runtime_role];
+
+DENY INSERT, UPDATE, DELETE
+ON OBJECT::[dbo].[LegacyOwnerInvitationProvenance]
+TO [retailflow_runtime_role];
 GO

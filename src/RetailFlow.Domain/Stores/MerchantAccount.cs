@@ -7,6 +7,8 @@ namespace RetailFlow.Domain.Stores;
 public sealed class MerchantAccount
 {
     public const int MaxNameLength = 200;
+    public const int MinStatusReasonLength = 5;
+    public const int MaxStatusReasonLength = 500;
 
     private MerchantAccount()
     {
@@ -59,5 +61,53 @@ public sealed class MerchantAccount
             Status = status,
             CreatedAtUtc = createdAtUtc.ToUniversalTime()
         };
+    }
+
+    public void Suspend(string reason)
+    {
+        if (Status != MerchantAccountStatus.Active)
+        {
+            throw new InvalidOperationException(
+                $"Cannot suspend merchant account from status '{Status}'.");
+        }
+
+        _ = ValidateStatusReason(reason);
+        Status = MerchantAccountStatus.Suspended;
+    }
+
+    public void Close(string reason)
+    {
+        if (Status == MerchantAccountStatus.Closed)
+        {
+            throw new InvalidOperationException(
+                "Merchant account is already closed.");
+        }
+
+        _ = ValidateStatusReason(reason);
+        Status = MerchantAccountStatus.Closed;
+    }
+
+    public void Reactivate()
+    {
+        if (Status != MerchantAccountStatus.Suspended)
+        {
+            throw new InvalidOperationException(
+                $"Cannot reactivate merchant account from status '{Status}'.");
+        }
+
+        Status = MerchantAccountStatus.Active;
+    }
+
+    public static string ValidateStatusReason(string? reason)
+    {
+        var trimmed = reason?.Trim() ?? string.Empty;
+        if (trimmed.Length < MinStatusReasonLength || trimmed.Length > MaxStatusReasonLength)
+        {
+            throw new ArgumentException(
+                $"Status reason must be between {MinStatusReasonLength} and {MaxStatusReasonLength} characters.",
+                nameof(reason));
+        }
+
+        return trimmed;
     }
 }

@@ -160,7 +160,9 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
                 store.Name,
                 store.Slug,
                 store.StoreType,
-                settings.CurrencyCode);
+                settings.CurrencyCode,
+                store.MerchantAccountId,
+                MerchantAccountStatus.Active);
 
             async Task<IReadOnlyList<CatalogProductSummaryDto>> MergeAsync(
                 Guid targetCustomerId,
@@ -673,7 +675,9 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
                 store.Name,
                 store.Slug,
                 store.StoreType,
-                settings.CurrencyCode);
+                settings.CurrencyCode,
+                store.MerchantAccountId,
+                MerchantAccountStatus.Active);
             const int seed = 481516;
             const int pageSize = 5;
 
@@ -1827,7 +1831,9 @@ public sealed class PublicStoreCatalogIntegrationTests : IClassFixture<CatalogSq
                 store.Name,
                 store.Slug,
                 store.StoreType,
-                settings.CurrencyCode);
+                settings.CurrencyCode,
+                store.MerchantAccountId,
+                MerchantAccountStatus.Active);
 
             var facets = await service.GetFilterFacetsAsync(storeContext, null, CancellationToken.None);
 
@@ -2159,7 +2165,7 @@ public sealed class CatalogSqlTestFixture : IAsyncLifetime
         await db.Carts.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.SessionTickets.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
         await db.MfaChallenges.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
-        await db.MerchantInvitations.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
+        await db.MerchantInvitations.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
         await db.Users.Where(x => x.StoreId.HasValue && storeIds.Contains(x.StoreId.Value)).ExecuteDeleteAsync();
         await db.CustomerSavedProducts.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();
         await db.ProductSpecifications.Where(x => storeIds.Contains(x.StoreId)).ExecuteDeleteAsync();

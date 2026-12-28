@@ -7,4 +7,13 @@ public sealed record StoreRequestContext(
     string StoreName,
     string StoreSlug,
     StoreType StoreType,
-    string CurrencyCode);
+    string CurrencyCode,
+    Guid MerchantAccountId,
+    MerchantAccountStatus MerchantAccountStatus);
+
+public sealed record ManageableStoreContext(
+    StoreRequestContext Store,
+    StoreStatus Status)
+{
+    public bool IsReadOnly => Status is StoreStatus.Suspended or StoreStatus.Rejected;
+}

@@ -1,14 +1,15 @@
 # خط أساس المستودع
 
-**المرجع الحالي:** `main` @ `6272b68d7b321dcda9dbcae4ee2f19371a333293` (مدموج فيه PR #141 وPR #142)، أُعيد التحقق منه على فرع `fix/d4-catalog-defaults-concurrency` @ `3baa7ca76a2ed8d3cf8459f70fc47c09070f3012` بتاريخ `2026-12-27`.
+**المرجع الحالي:** قاعدة الفرع `origin/main` @ `1ffabc686453e70e3d017ae599da1c39ba60a789` (PR #157)؛ فرع **Stage 1** (`feature/model-c-stage-1-merchant-foundation` @ `9305daaf9dfc7f79cafd53c351cf8f2661a36e7c`, غير مدمج)؛ الفرع النشط **Stage 2** (`feature/model-c-stage-2-identity-tenant-isolation` متفرع من `9305daa` مع تعديلات `WP-02-01..04` غير ملتزمة بتاريخ `2026-12-28`). *(تاريخياً: `main` @ `6272b68d7b321dcda9dbcae4ee2f19371a333293` مع PR #141 وPR #142، و`fix/d4-catalog-defaults-concurrency` @ `3baa7ca76a2ed8d3cf8459f70fc47c09070f3012` بتاريخ `2026-12-27`.)*
 
 ## الإحصاء الحالي المتحقق (`2026-12-27` — `git ls-files`)
 
 | البند | القيمة المتحققة | الملاحظة |
 |---|---|---|
-| إجمالي الملفات المتعقبة (`git ls-files`) | **1453** | شاملاً `doc/` و`src/` و`tests/` و`web/` |
-| وثائق Markdown تحت `doc/` | **263** *(على فرع `docs/model-c-domain-and-db-architecture-design`؛ كانت `262` على `main`)* | شاملاً `Engineering-Methodology-v2.1-Delta.md` و`Model-C-Database-Architecture-Design-Draft.md` |
-| *دلتا فرع Stage 1 (`feature/model-c-stage-1-merchant-foundation` — غير مدمج وغير منشور)* | **`43` `DbSet<T>` / `50` `ToTable` / `54` EF migrations** | يضيف `MerchantAccounts` و`Stores.MerchantAccountId` و`AK_Stores_MerchantAccountId_Id` و`FK_Stores_MerchantAccounts_MerchantAccountId` وترحيل `20261228123539_AddMerchantAccountsAndStoreOwnership` (Stage 2/3A/3B لم تبدأ) |
+| إجمالي الملفات المتعقبة (`git ls-files`) | **1453** | شاملاً `doc/` و`src/` و`tests/` و`web/` *(لقطة `2026-12-27` التاريخية؛ كانت `1500` على Stage 1 و`1492` على `54bb5f0`)* |
+| وثائق Markdown تحت `doc/` | **263** *(متحقق على `feature/model-c-stage-2-identity-tenant-isolation` و`9305daa`؛ كانت `262` على `54bb5f0`)* | شاملاً `Engineering-Methodology-v2.1-Delta.md` و`Model-C-Database-Architecture-Design-Draft.md` |
+| *دلتا فرع Stage 1 (`feature/model-c-stage-1-merchant-foundation` @ `9305daa` — مرفوع إلى `origin`، غير مدمج)* | **`43` `DbSet<T>` / `50` `ToTable` / `54` EF migrations / `31` `Configurations/*.cs`** | يضيف `MerchantAccounts` و`MerchantAccountConfiguration.cs` و`Stores.MerchantAccountId` و`AK_Stores_MerchantAccountId_Id` و`FK_Stores_MerchantAccounts_MerchantAccountId` والترحيل `20261228123539_AddMerchantAccountsAndStoreOwnership` (ملء 1:1 متميز). تحقق محلي: `118/118` unit و`17/17` LocalDB. تحقق CI على `9305daa`: `RetailFlow CI #52297109349` (`15/15` ناجح) و`Security #52297109414` (`3/3` runnable ناجح؛ `Dependency Review (PR)` و`RetailFlow Security Gate` بحالة `skipped` لحدث push). |
+| *دلتا فرع Stage 2 (`feature/model-c-stage-2-identity-tenant-isolation` — `WP-02-01..04` محلي غير ملتزم)* | **`48` `DbSet<T>` / `55` `ToTable` / `55` EF migrations / `36` `Configurations/*.cs`** | يضيف `MerchantAccountMemberships`, `StoreMemberships`, `StoreCustomerProfiles`, `MembershipAuditLogs`, `LegacyOwnerInvitationProvenance`, العمود المحسوب غير القابل للـ NULL `StoreIdForForeignKey` + `AK_AspNetUsers_StoreIdForFk_Id` (**H22**)، triggers الثبات ومنع الحذف (`52100`/`52101`/`52102`/`52103`) وحراسة إرث الدعوات (`52110`)، الفهرسين الفريدين المفلترين، `AppLockResourceFactory` (7 مستويات)، `IMembershipIdentityResolver`، `ResolveManageableStoreAsync`، `MerchantMembershipService`، `StoreMembershipService`، والترحيل `20261228174755_AddStage2IdentityAndTenantIsolation`، مع تحديث `deploy/sql/apply-runtime-object-permissions.sql`. تحقق محلي: `124/124` unit و`15/15` LocalDB. (`WP-02-05..10` لم تبدأ). |
 | `src/RetailFlow.Domain` (`.cs`) | **35** | بدون `bin/`/`obj/` |
 | `src/RetailFlow.Application` (`.cs`) | **31** | بدون `bin/`/`obj/` |
 | `src/RetailFlow.Infrastructure` (`.cs`) | **233** | بدون `bin/`/`obj/` |
