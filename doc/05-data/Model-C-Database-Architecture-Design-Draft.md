@@ -1,7 +1,7 @@
 # RetailFlow — Model C Physical Database Architecture Design (Draft)
 
 > **Status:** **`DRAFT — FOR INDEPENDENT ENGINEERING REVIEW — NOT OWNER APPROVED — NO IMPLEMENTATION AUTHORIZED`**
-> **Date:** `2026-12-28` *(Phase 2.0.3 Final Database Integrity Matrix Corrections)*
+> **Date:** `2026-12-28` *(Phase 2.0.4 Final Index and Baseline Consistency)*
 > **Reference Verification Date:** `2026-12-28`
 > **Governance Status (unchanged):** `ADR-018 = ACCEPTED (2026-12-27)` | `ADR-019 = ACCEPTED (2026-12-24)` | `M0-OP4 = CLOSED` | `M0 = HOLD` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED`
 > **Open Findings (unchanged):** `F-02 = OPEN`, `F-03 = OPEN`, `F-04 = OPEN`
@@ -31,7 +31,9 @@ Phase 2.0.1 corrections over Phase 2.0:
 | Active documentation branch | `docs/model-c-domain-and-db-architecture-design` (tracking `origin/docs/model-c-domain-and-db-architecture-design`) | `git branch --show-current` |
 | Previously published documentation commit | `06255d86c05247bb33b510dc24ae152bc57e98c8` (`docs(architecture): align Model C domain spec and add Phase 2.0.1 DB architecture draft`) | `git rev-parse HEAD` (pre-Phase 2.0.2) |
 | `main` source baseline | `54bb5f0e00b3df6fa0c01785db7767ca29c3b49a` (`chore(deps): bump lucide-react from 1.94.0 to 1.96.0 in /web (#151)`) | `git rev-parse origin/main` |
-| Branch divergence vs `origin/main` | `0` behind, `1` ahead (pre-Phase 2.0.2 commit) | `git rev-list --left-right --count origin/main...HEAD` |
+| Phase 2.0.2 commit | `ae3cb0aafa015ccb6f0a7feccef8ac1e44c22068` | Branch history |
+| Phase 2.0.3 verification checkpoint | `18e1675ecd745cff3cd1a6575304a614e9b31c2a` | `git rev-parse HEAD` (pre-Phase 2.0.4) |
+| Phase 2.0.3 checkpoint divergence | `0` behind, `3` ahead of `origin/main` | `git rev-list --left-right --count origin/main...HEAD` |
 | Prior architecture source review baseline | `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (zero backend/DB/Domain delta vs `54bb5f0`) | `git log -5 --oneline` |
 | Committed documentation state | All 6 Phase 1.4.3 `doc/` files and Phase 2.0.1 draft are **committed and pushed** on `docs/model-c-domain-and-db-architecture-design` (clean working tree before Phase 2.0.2) | `git status --short` |
 | .NET / EF Core versions | `net10.0`, SDK `10.0.404`, `Microsoft.EntityFrameworkCore.SqlServer 10.0.16`, `Microsoft.AspNetCore.Identity.EntityFrameworkCore 10.0.16` | [global.json](../../global.json), [RetailFlow.Infrastructure.csproj](../../src/RetailFlow.Infrastructure/RetailFlow.Infrastructure.csproj) |
@@ -405,6 +407,7 @@ Preserve existing triggers until an approved Stage 3B cutover. Target splits int
 | `StoreCatalogs` | `UX_StoreCatalogs_StoreId_IsDefault` | `(StoreId)` | `WHERE IsDefault = 1` | Yes | Filtered UX | At most 1 Default per Store |
 | `StoreCatalogs` | `UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault` | `(MerchantAccountId, CatalogId)` | `WHERE IsDefault = 1` | Yes | Filtered UX | At most 1 Store marks Catalog Default (`ADR-019` D3) |
 | `CatalogProductTypes` | `AK_CPT_Catalog_Id` / `UX_CPT_Catalog_Code` | `(CatalogId, Id)` / `(CatalogId, Code)` | — | Yes | AK/UX | Product FK target & code uniqueness |
+| `CatalogAttributeDefinitions` | `AK_CAD_Catalog_Id` | `(CatalogId, Id)` | — | Yes | AK | Principal candidate key supporting `FacetConfigurations` FK (`PROPOSED` / Stage 3A) |
 | `CatalogAttributeDefinitions` | `AK_CAD_Catalog_Id_Scope_Type` / `UX_CAD_Catalog_Code` | `(CatalogId, Id, Scope, DataType)` / `(CatalogId, Code)` | — | Yes | AK/UX | Typed attr FK target & code uniqueness |
 | `CatalogProductTypeAttributes` | `PK_CPTA` | `(CatalogId, CatalogProductTypeId, AttributeDefinitionId)` | — | Yes | PK | Authoring form load |
 | `ProductAttributeValues` | `IX_PAV_Catalog_Attr_Enum` | `(CatalogId, AttributeDefinitionId, EnumValueCode, ProductId)` | `WHERE EnumValueCode IS NOT NULL` | No | Explicit | Enum facet filter (proposed) |
@@ -424,6 +427,7 @@ Preserve existing triggers until an approved Stage 3B cutover. Target splits int
 | `StoreListings` | `UX_SL_Store_Product` / `AK_SL_Store_Id_Product` / `AK_SL_Merchant_Store_Id` | `(StoreId, ProductId)` / `(StoreId, Id, ProductId)` / `(MerchantAccountId, StoreId, Id)` | — | Yes | UX/AK | Listing uniqueness & FK targets |
 | `StoreListings` | `IX_StoreListings_Store_Status_Price_Id` | `(StoreId, Status, Price, Id)` | `INCLUDE (CompareAtPrice, ProductId, IsFeatured)` | No | Explicit | Storefront listing & price sort |
 | `StoreListings` | `IX_StoreListings_Store_Featured` | **`(StoreId, Id)`** | **`WHERE Status = 2 AND IsFeatured = 1`** | No | Explicit | Featured query (`Status`/`IsFeatured` excluded from key) |
+| `StoreVariantOffers` | `AK_SVO_Store_Listing_Id` | `(StoreId, StoreListingId, Id)` | — | Yes | AK | Principal candidate key supporting `StoreSkuRegistry` FK (`PROPOSED` / Stage 3B) |
 | `StoreVariantOffers` | `AK_SVO_Store_Listing_Id_Prod_Var` / `UX_SVO_Store_Listing_Variant` | `(StoreId, StoreListingId, Id, ProductId, VariantId)` / `(StoreId, StoreListingId, VariantId)` | — | Yes | AK/UX | Offer FK target & uniqueness |
 | `StoreVariantOffers` | `IX_SVO_Store_Listing_Active` | `(StoreId, StoreListingId, IsActive, SortOrder)` | `INCLUDE (VariantId, Price, CompareAtPriceMode, CompareAtPrice)` | No | Explicit | PDP offer resolution |
 | `Brands` | `AK_Brands_Merchant_Id` / `UX_Brands_Merchant_Slug` | `(MerchantAccountId, Id)` / `(MerchantAccountId, Slug)` | — | Yes | AK/UX | Post-3B Brand ownership |
