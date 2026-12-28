@@ -1,5 +1,6 @@
 import { cn } from 'cn';
 import { formatNumber } from '@/lib/format';
+import { MerchantChartMarker } from './MerchantChartParts';
 
 export interface MerchantCategorySegment {
   key: string;
@@ -16,6 +17,7 @@ export interface MerchantCategoryBarProps {
   ariaLabel?: string;
   showLegend?: boolean;
   compactLegend?: boolean;
+  striped?: boolean;
   heightClass?: string;
   className?: string;
 }
@@ -32,6 +34,7 @@ export function MerchantCategoryBar({
   ariaLabel,
   showLegend = true,
   compactLegend = true,
+  striped = false,
   heightClass = 'h-2.5',
   className,
 }: MerchantCategoryBarProps) {
@@ -68,10 +71,13 @@ export function MerchantCategoryBar({
           activeSegments.map(segment => (
             <div
               key={segment.key}
-              className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none first:rounded-s-full last:rounded-e-full"
+              className="h-full origin-left rounded-full transition-transform duration-300 motion-reduce:transition-none first:rounded-s-full last:rounded-e-full rtl:origin-right"
               style={{
                 width: `${(segment.value / total) * 100}%`,
                 backgroundColor: segment.color,
+                backgroundImage: striped
+                  ? 'repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.2) 6px 10px)'
+                  : undefined,
               }}
               title={`${segment.label}: ${segment.formattedValue ?? formatNumber(segment.value, locale)}`}
             />
@@ -90,11 +96,7 @@ export function MerchantCategoryBar({
             const pct = total > 0 ? Math.round((segment.value / total) * 100) : 0;
             return (
               <li key={segment.key} className="inline-flex min-w-0 items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: segment.color }}
-                />
+                <MerchantChartMarker color={segment.color} shape={striped ? 'square' : 'dot'} />
                 <span className="truncate text-[var(--merchant-text-secondary)]">
                   {segment.label}
                 </span>

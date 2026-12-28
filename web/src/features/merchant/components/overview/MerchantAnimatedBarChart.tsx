@@ -12,12 +12,15 @@ import {
 import type { DailySalesPointDto } from '@/api/contracts';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import {
+  MerchantChartLegend,
   MerchantChartTooltip,
+  MerchantDetailTag,
   RETAILFLOW_CHART_COLORS,
   computeSeriesAverage,
   createCompactNumberFormatter,
   formatChartDateLabel,
   usePrefersReducedMotion,
+  type MerchantChartLegendItem,
 } from '../shared/charts';
 import type { SalesChartMetric } from './MerchantSalesAreaChart';
 
@@ -126,36 +129,27 @@ export function MerchantAnimatedBarChart({
           <span className="text-xl font-bold tracking-tight text-foreground tabular-nums">
             <bdi dir="ltr">{formatVal(totalValue)}</bdi>
           </span>
-          <span className="rounded-full border border-[var(--merchant-success-border)] bg-[var(--merchant-success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--merchant-success)]">
+          <MerchantDetailTag tone="success">
             {isAr ? 'إجمالي الفترة' : 'Period total'}
-          </span>
+          </MerchantDetailTag>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           {avgValue !== null && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-[var(--merchant-surface-secondary)] px-2.5 py-0.5 text-[11px] text-muted-foreground">
-              <span
-                className="h-0.5 w-2.5 border-t border-dashed border-[var(--merchant-text-muted)]"
-                aria-hidden="true"
-              />
+            <MerchantDetailTag tone="neutral" className="font-medium">
               <span>{isAr ? 'المتوسط:' : 'Avg:'}</span>
               <bdi dir="ltr" className="font-semibold text-foreground tabular-nums">
-                {compact.format(avgValue)}
+                {formatVal(avgValue)}
               </bdi>
-            </span>
+            </MerchantDetailTag>
           )}
           {peakPoint && peakPoint.value > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-[var(--merchant-surface-secondary)] px-2.5 py-0.5 text-[11px] text-muted-foreground">
-              <span
-                className="size-1.5 rounded-full"
-                style={{ backgroundColor: strokeColor }}
-                aria-hidden="true"
-              />
+            <MerchantDetailTag color={strokeColor} className="font-medium">
               <span>{isAr ? `الذروة (${peakPoint.label}):` : `Peak (${peakPoint.label}):`}</span>
               <bdi dir="ltr" className="font-semibold text-foreground tabular-nums">
                 {formatVal(peakPoint.value)}
               </bdi>
-            </span>
+            </MerchantDetailTag>
           )}
         </div>
       </div>
@@ -163,7 +157,7 @@ export function MerchantAnimatedBarChart({
       {/* Responsive Recharts AreaChart — Tremor-style clean editorial */}
       <div className="h-[240px] w-full min-w-0" dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 2 }}>
+          <AreaChart data={chartData} margin={{ top: 18, right: 12, left: 0, bottom: 2 }}>
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={strokeColor} stopOpacity={0.26} />
@@ -291,34 +285,36 @@ export function MerchantAnimatedBarChart({
 
       {/* Compact legend with explicit unit */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px] text-[var(--merchant-text-muted)]">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className="size-2 rounded-full"
-              style={{ backgroundColor: strokeColor }}
-              aria-hidden="true"
-            />
-            <span>{isAr ? 'الفترة الحالية' : 'Current period'}</span>
-          </span>
-          {hasPrevious && (
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-0.5 w-3 border-t border-dashed border-[var(--merchant-chart-compare)]"
-                aria-hidden="true"
-              />
-              <span>{isAr ? 'الفترة السابقة' : 'Previous period'}</span>
-            </span>
-          )}
-          {avgValue !== null && (
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-0.5 w-3 border-t border-dashed border-[var(--merchant-text-muted)]/70"
-                aria-hidden="true"
-              />
-              <span>{isAr ? 'المتوسط' : 'Average'}</span>
-            </span>
-          )}
-        </div>
+        <MerchantChartLegend
+          items={[
+            {
+              key: 'current',
+              label: isAr ? 'الفترة الحالية' : 'Current period',
+              color: strokeColor,
+              shape: 'dot',
+            },
+            ...(hasPrevious
+              ? [
+                  {
+                    key: 'previous',
+                    label: isAr ? 'الفترة السابقة' : 'Previous period',
+                    color: RETAILFLOW_CHART_COLORS.compare,
+                    shape: 'dash' as const,
+                  },
+                ]
+              : []),
+            ...(avgValue !== null
+              ? [
+                  {
+                    key: 'average',
+                    label: isAr ? 'المتوسط' : 'Average',
+                    color: RETAILFLOW_CHART_COLORS.textMuted,
+                    shape: 'dash' as const,
+                  },
+                ]
+              : []),
+          ] satisfies MerchantChartLegendItem[]}
+        />
         <span className="font-medium tabular-nums">
           {metric === 'orders'
             ? (isAr ? 'الوحدة: عدد الطلبات' : 'Unit: orders')
