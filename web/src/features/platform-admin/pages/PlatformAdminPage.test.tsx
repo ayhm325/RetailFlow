@@ -360,7 +360,7 @@ describe('PlatformAdminPage Forgot Password', () => {
     );
 
     fireEvent.click(document.getElementById('platToggleLang')!);
-    await waitFor(() => expect(screen.getByText('Platform Admin Console')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Platform Admin')).toBeTruthy());
     await waitFor(() => expect(screen.getByText('No matching stores')).toBeTruthy());
 
     // 1. Provision Store -> Pending Approval

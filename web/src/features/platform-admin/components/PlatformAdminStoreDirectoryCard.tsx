@@ -93,6 +93,7 @@ export function PlatformAdminStoreDirectoryCard({
               value={searchTerm}
               onChange={e => onSearchTermChange(e.target.value)}
               placeholder={isAr ? 'الاسم، الرابط، البريد، أو المعرف' : 'Name, slug, email, or ID'}
+              className="border-input bg-card shadow-xs"
             />
           </div>
           <div className="space-y-1">
@@ -213,7 +214,7 @@ export function PlatformAdminStoreDirectoryCard({
                         </Badge>
                       </TableCell>
                       <TableCell className="py-2.5 pe-3 text-xs">
-                        <div className="flex flex-col gap-1">
+                        <div className="flex flex-col items-start gap-1 text-start">
                           {s.primaryMerchantEmail ? (
                             <bdi dir="ltr">{s.primaryMerchantEmail}</bdi>
                           ) : (
