@@ -77,6 +77,16 @@ The Project Owner explicitly approved **`DB-05` through `DB-12`** in conversatio
 | **DB-12 / F-03** | Draft Store Default Catalog Lifecycle | Every persisted Store (including Draft/Prelaunch) has exactly one Default Catalog provisioned in one atomic tx (`Draft` Store + `Selected` profile + `StoreSupportedVerticals` + `Catalog` + `StoreCatalogs.IsDefault=1`). Activation validates without creating/repairing. Legacy fallback stays `General Retail` + `NeedsSelection`. | Transactional App/Domain + existing filtered UX | 3A | `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `2026-12-28` |
 | **DB-12 / F-04** | Historical `OrderItems` Integrity | Immutable purchase-time snapshots (incl. `SalesUnitCode`, `InventoryUnitCode`, `ConversionFactorSnapshot`, `Quantity decimal(18,6)`, `ConvertedInventoryQuantity`, exact sold SKUs; order-level `CurrencyCode` stays on `Orders`) + relational `OrderItemSelectedOptions` & `OrderItemDiscountAllocations` + Combined A+B `RESTRICT` FKs + set-based triggers rejecting snapshot `UPDATE`/`DELETE` (allowing `InventoryReservationStatus` transitions only). Backfill never fabricates missing facts. | App/Domain + DB triggers & `RESTRICT` FKs | 3B | `OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING` | `2026-12-28` |
 
+## 1.4 Corrective Physical Implementation Contracts (`2026-12-28` — Pending Separate Owner Approval)
+
+The corrective review in [Model-C-Database-Architecture-Design-Draft.md](../05-data/Model-C-Database-Architecture-Design-Draft.md) (§21) preserves `DB-05`–`DB-12` intact and surfaces the following lower-level physical contracts requiring separate Owner approval before Stage 3A/3B implementation:
+
+- **`DB-06-A`:** `StoreAttributeEnumValues` (Store-owned controlled enums, separate from `CatalogAttributeEnumValues`); `IsMultiValued` composite FK + per-type filtered unique indexes are physical integrity hardenings.
+- **`DB-08-A`:** Published Taxonomy Release immutability mechanism (set-based triggers vs. restricted write permissions).
+- **`DB-12 / F-04-A`:** Snapshot finalization boundary to block late child `INSERT`s into `OrderItemSelectedOptions` / `OrderItemDiscountAllocations` (e.g., proposed `IsSnapshotSealed` marker vs. controlled DB write path).
+- **`DB-10-A`:** Deterministic decimal conversion rounding policy for `decimal(18,6) × decimal(18,8) → decimal(37,14)` back to `decimal(18,6)` (Option A exact representability / Option B domain quantization / Option C higher-precision intermediate).
+- **`DB-10-B`:** Optional nullable `StoreVariantOffer`-level packaging conversion override (all-or-nothing paired nullability).
+
 ---
 
 ### Governance Status (Current as of `2026-12-28`)

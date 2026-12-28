@@ -257,7 +257,7 @@ Every composite FK in Section 4 **must** reference an exact PK, AK, or UNIQUE in
 
 ## 5. Commerce Domain Specification v1 — Phase 1.4 Alignment (`2026-12-28`)
 
-> **Governance boundary:** This section consolidates the validated **Target Architecture** extensions from the Phase 1–1.3 architecture reviews against current baseline `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`. It does **not** alter accepted `ADR-018` (`2026-12-27`) or `ADR-019` (`2026-12-24`) clauses, does **not** close `F-02`/`F-03`/`F-04`, and does **not** authorize `M1` implementation or schema migrations. Merchant Dashboard and Platform Admin Dashboard remain frozen; existing Typography and Color Palette (`web/src/styles/base/tokens.css`) remain locked; the experimental NexaCore storefront is **not** a domain constraint.
+> **Governance boundary:** This section consolidates the validated **Target Architecture** extensions and the `2026-12-28` owner-approved `DB-05`–`DB-12` decisions. It does **not** alter accepted `ADR-018` (`2026-12-27`) or `ADR-019` (`2026-12-24`; D3 unchanged) clauses and does **not** authorize `M1` implementation or schema migrations. Findings **`F-02`**, **`F-03`**, and **`F-04`** are **`OWNER-RESOLVED — DESIGN APPROVED; IMPLEMENTATION VALIDATION PENDING`** (Stage 3A/3B not executed or accepted). Merchant Dashboard and Platform Admin Dashboard remain frozen; existing Typography and Color Palette (`web/src/styles/base/tokens.css`) remain locked; the experimental NexaCore storefront is **not** a domain constraint.
 
 ### 5.1 Decision Status Vocabulary
 
@@ -278,7 +278,7 @@ Every composite FK in Section 4 **must** reference an exact PK, AK, or UNIQUE in
 |---|---|---|---|
 | `MerchantAccount` | Account metadata and lifecycle status | `Store`s, `Catalog`s, `Brand`s, `MediaAsset`s | Single account |
 | `Store` | `StoreSettings`, `StoreVerticalProfile`, `StoreSupportedVerticals`, `StoreCatalog` attachments | `MerchantAccountId`, `CatalogId`s | Cross-Store default transfer locks **both** `Stores` rows in ascending `Id` order |
-| `Catalog` | `CatalogProductType`s (`RECOMMENDED — OWNER APPROVAL REQUIRED`), `CatalogAttributeDefinition`s | `MerchantAccountId`, `PrimaryVerticalId` | Single Catalog |
+| `Catalog` | `CatalogProductType`s (`DB-05` `OWNER_APPROVED_BY_EXPLICIT_CONVERSATION`), `CatalogAttributeDefinition`s, `CatalogAttributeEnumValues` (`DB-06`) | `MerchantAccountId`, `PrimaryVerticalId` | Single Catalog |
 | `Product` | `ProductOption`s, `ProductOptionValue`s, `ProductVariant`s, `ProductAttributeValue`s, `VariantAttributeValue`s, `ProductMedia`, `ProductVariantMedia` | `CatalogId`, `BrandId`, `MediaAssetId`, `TaxonomyNodeId?` | Single Product |
 | `StoreListing` | `StoreVariantOffer`s, `StoreListingCategory` links, `StoreListingAttributeValue`s, `StoreListingMedia` | `StoreId`, `CatalogId`, `ProductId`, `VariantId`, `CategoryId` | Acquires `UPDLOCK, HOLDLOCK` on parent `StoreListings` row for conversion/offer ops |
 | `InventoryItem` | `OnHand`, `Reserved`, `RowVersion` (mutations append `InventoryAdjustment`) | `StoreId`, `StoreListingId`, `StoreVariantOfferId?` | Parent `StoreListing` locked during simple-to-variant transitions |
