@@ -43,6 +43,23 @@
   --specular-sheen: rgba(199, 203, 255, 0.35);
   --specular-glow: rgba(59, 63, 196, 0.16);
 
+  /* Platform Admin hero, glass pills, and page gradient tokens */
+  --platform-page-gradient: linear-gradient(180deg, #C7D2FE 0%, #E0E7FF 22%, #F1F5FF 55%, #FFFFFF 100%);
+  --platform-hero-bg: #0b1024;
+  --platform-hero-scrim-top: rgba(11, 16, 36, 0.35);
+  --platform-hero-scrim-bottom: rgba(11, 16, 36, 0.55);
+  --platform-glass-bg: rgba(34, 18, 72, 0.58);
+  --platform-glass-ink: #f4f4f5;
+  --platform-glass-shadow: 0 22px 44px -20px rgba(0, 0, 0, 0.8), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+  --platform-glass-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --platform-pill-tile: linear-gradient(180deg, rgba(72, 40, 148, 0.72) 0%, rgba(44, 24, 96, 0.85) 100%);
+  --platform-pill-tile-rim: inset 0 0 0 1px rgba(199, 203, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 10px -4px rgba(10, 6, 28, 0.7);
+  --platform-status-live: #34d399;
+  --platform-status-live-glow: rgba(52, 211, 153, 0.75);
+  --platform-danger-ink: #fda4af;
+  --platform-danger-ink-hover: #fecdd3;
+  --platform-danger-hover-bg: rgba(244, 63, 94, 0.2);
+
   --font-sans: 'Readex Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-family: var(--font-sans);
   background: var(--background);

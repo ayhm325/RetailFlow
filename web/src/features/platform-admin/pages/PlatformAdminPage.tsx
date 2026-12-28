@@ -712,10 +712,7 @@ export function PlatformAdminPage({
     <ToastProvider swipeDirection={isAr ? 'left' : 'right'}>
     <div
       className="flex min-h-screen w-full flex-col"
-      style={{
-        background:
-          'linear-gradient(180deg, #C7D2FE 0%, #E0E7FF 22%, #F1F5FF 55%, #FFFFFF 100%)',
-      }}
+      style={{ background: 'var(--platform-page-gradient)' }}
     >
       {/* Fixed floating PillNav glass navbar that stays visible while scrolling */}
       <div className="pointer-events-none fixed inset-x-0 top-0 z-40">
@@ -747,7 +744,7 @@ export function PlatformAdminPage({
                 selectSection(target.id);
               }}
               theme="dark"
-              barColor="rgba(34, 18, 72, 0.58)"
+              barColor="var(--platform-glass-bg)"
               layout="split"
               size="md"
               surface="glass"
@@ -764,44 +761,42 @@ export function PlatformAdminPage({
               className="w-full justify-start"
               style={
                 {
-                  '--pn-tile':
-                    'linear-gradient(180deg, rgba(72, 40, 148, 0.72) 0%, rgba(44, 24, 96, 0.85) 100%)',
-                  '--pn-tile-rim':
-                    'inset 0 0 0 1px rgba(199, 203, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 10px -4px rgba(10, 6, 28, 0.7)',
+                  '--pn-tile': 'var(--platform-pill-tile)',
+                  '--pn-tile-rim': 'var(--platform-pill-tile-rim)',
                 } as CSSProperties
               }
             />
           </div>
 
           {/* End Actions: Language, Refresh, Sign Out */}
-          <div
-            className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[rgba(34,18,72,0.58)] px-1.5 text-[#f4f4f5] shadow-[0_22px_44px_-20px_rgba(0,0,0,0.8),0_6px_16px_-8px_rgba(0,0,0,0.5)] backdrop-blur-xl [&_button]:text-[#f4f4f5] [&_button:hover]:bg-white/10"
-          >
-            <LanguageToggle
-              id="btnPlatformLang"
-              isAr={isAr}
-              onToggle={toggleLang}
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-8 rounded-full"
-              onClick={() => void refreshAll()}
-              disabled={overviewLoading || storesLoading}
-              aria-label={isAr ? 'تحديث' : 'Refresh'}
-              title={isAr ? 'تحديث' : 'Refresh'}
-            >
-              <RefreshCw
-                className={overviewLoading || storesLoading ? 'size-4 animate-spin' : 'size-4'}
-                aria-hidden="true"
+          <div className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[var(--platform-glass-bg)] px-1.5 text-[var(--platform-glass-ink)] shadow-[var(--platform-glass-shadow)] backdrop-blur-xl">
+            <div className="flex items-center gap-1 [&_button]:text-[var(--platform-glass-ink)] [&_button:hover]:bg-white/10">
+              <LanguageToggle
+                id="btnPlatformLang"
+                isAr={isAr}
+                onToggle={toggleLang}
               />
-            </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8 rounded-full"
+                onClick={() => void refreshAll()}
+                disabled={overviewLoading || storesLoading}
+                aria-label={isAr ? 'تحديث' : 'Refresh'}
+                title={isAr ? 'تحديث' : 'Refresh'}
+              >
+                <RefreshCw
+                  className={overviewLoading || storesLoading ? 'size-4 animate-spin' : 'size-4'}
+                  aria-hidden="true"
+                />
+              </Button>
+            </div>
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 gap-1.5 rounded-full px-2.5 text-xs font-semibold text-rose-300! hover:bg-rose-500/20! hover:text-rose-200! sm:px-3"
+              className="h-8 gap-1.5 rounded-full px-2.5 text-xs font-semibold text-[var(--platform-danger-ink)] hover:bg-[var(--platform-danger-hover-bg)] hover:text-[var(--platform-danger-ink-hover)] sm:px-3"
               onClick={() => platformApi.logout().then(() => setAdmin(null))}
               aria-label={isAr ? 'تسجيل الخروج' : 'Sign Out'}
             >

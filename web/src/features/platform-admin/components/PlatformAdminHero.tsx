@@ -34,7 +34,7 @@ export function PlatformAdminHero({
   return (
     <section
       aria-label={isAr ? 'واجهة وحدة تحكم إدارة المنصة' : 'Platform Admin Console Hero'}
-      className="relative z-20 w-full border-b border-white/10 bg-[#0b1024] text-white shadow-[var(--shadow-raised)]"
+      className="relative z-20 w-full border-b border-white/10 bg-[var(--platform-hero-bg)] text-white shadow-[var(--shadow-raised)]"
     >
       {/* Clipped background layers so PillNav dropdown is never clipped by the hero bounds */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
@@ -71,7 +71,11 @@ export function PlatformAdminHero({
         </div>
         {/* Subtle scrim so white headline and glass navbar keep high contrast */}
         <div
-          className="absolute inset-0 bg-gradient-to-b from-[#0b1024]/35 via-transparent to-[#0b1024]/55"
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              'linear-gradient(to bottom, var(--platform-hero-scrim-top), transparent, var(--platform-hero-scrim-bottom))',
+          }}
         />
       </div>
 
@@ -101,13 +105,13 @@ export function PlatformAdminHero({
             variants={itemVariants}
             initial="hidden"
             animate="show"
-            className="relative inline-flex shrink-0 items-center gap-2 rounded-full bg-[rgba(34,18,72,0.58)] px-3.5 py-2 text-xs font-medium text-[#f4f4f5] shadow-[0_22px_44px_-20px_rgba(0,0,0,0.8),0_6px_16px_-8px_rgba(0,0,0,0.5),inset_0_0_0_1px_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-[20px] backdrop-saturate-[1.6] transition-transform duration-200 hover:-translate-y-px motion-reduce:transition-none"
+            className="relative inline-flex shrink-0 items-center gap-2 rounded-full bg-[var(--platform-glass-bg)] px-3.5 py-2 text-xs font-medium text-[var(--platform-glass-ink)] shadow-[var(--platform-glass-shadow),var(--platform-glass-rim)] backdrop-blur-[20px] backdrop-saturate-[1.6] transition-transform duration-200 hover:-translate-y-px motion-reduce:transition-none"
           >
             <span
-              className="size-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]"
+              className="size-2 shrink-0 rounded-full bg-[var(--platform-status-live)] shadow-[0_0_8px_var(--platform-status-live-glow)]"
               aria-hidden="true"
             />
-            <bdi dir="ltr" className="text-xs leading-none font-medium text-[#f4f4f5]/90">
+            <bdi dir="ltr" className="text-xs leading-none font-medium text-[var(--platform-glass-ink)]/90">
               {adminEmail}
             </bdi>
           </motion.div>
