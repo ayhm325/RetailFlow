@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { LayoutGrid } from 'lucide-react';
 import { AppRole } from '@/api/contracts';
 import { AppHeader } from '@/app/components/AppHeader';
@@ -134,6 +134,7 @@ function AppShell() {
     route.kind === 'platform-reset-password';
 
   const isMerchantDashboardRoute = route.kind === 'merchant';
+  const [isPlatformSignedIn, setIsPlatformSignedIn] = useState(false);
 
   return (
     <div className={`rf-app-shell min-h-screen bg-background text-foreground ${isStoreCustomerRoute ? 'rf-app-shell--store-customer' : ''} ${isNexaCoreCustomerArea ? 'rf-app-shell--nexacore' : ''} ${isMerchantDashboardRoute ? 'rf-app-shell--merchant' : ''}`}>
@@ -147,7 +148,8 @@ function AppShell() {
           </Suspense>
         </OptionalVisualEffectBoundary>
       )}
-      {!(isMerchantDashboardRoute && session.user?.role === AppRole.MerchantOwner) && (
+      {!(isMerchantDashboardRoute && session.user?.role === AppRole.MerchantOwner) &&
+        !(route.kind === 'platform' && isPlatformSignedIn) && (
         <AppHeader
           key={`header:${activeSlug ?? 'global'}`}
           slug={activeSlug ?? undefined}
@@ -197,7 +199,11 @@ function AppShell() {
             }
           >
           {route.kind === 'platform' && (
-            <PlatformAdminPage section={route.section} onNavigate={navigate} />
+            <PlatformAdminPage
+              section={route.section}
+              onNavigate={navigate}
+              onAuthStateChange={setIsPlatformSignedIn}
+            />
           )}
 
           {route.kind === 'platform-confirm-email' && (
