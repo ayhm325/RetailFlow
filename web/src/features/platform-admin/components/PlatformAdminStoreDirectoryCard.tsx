@@ -340,6 +340,7 @@ export function PlatformAdminStoreDirectoryCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-0"
                   disabled={page <= 1 || storesLoading}
                   onClick={() => onPageChange(Math.max(1, page - 1))}
                 >
@@ -349,6 +350,7 @@ export function PlatformAdminStoreDirectoryCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-0"
                   disabled={page >= totalPages || storesLoading}
                   onClick={() => onPageChange(page + 1)}
                 >

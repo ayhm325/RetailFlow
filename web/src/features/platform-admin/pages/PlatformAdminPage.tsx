@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import '@fontsource/readex-pro/arabic-400.css';
 import '@fontsource/readex-pro/arabic-500.css';
 import '@fontsource/readex-pro/arabic-600.css';
@@ -7,17 +7,7 @@ import '@fontsource/readex-pro/latin-400.css';
 import '@fontsource/readex-pro/latin-500.css';
 import '@fontsource/readex-pro/latin-600.css';
 import '@fontsource/readex-pro/latin-700.css';
-import {
-  CheckCircle2,
-  History,
-  LayoutDashboard,
-  LogOut,
-  PlusCircle,
-  RefreshCw,
-  Settings,
-  ShieldCheck,
-  Store as StoreIcon,
-} from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import type { ApiError } from '@/api/client';
 import {
   AppRole,
@@ -31,11 +21,10 @@ import {
   type PlatformStoreListQuery,
 } from '@/api/contracts';
 import { platformApi } from '@/api/endpoints';
-import { LanguageToggle } from '@/app/components/header/AppHeaderActions';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
-import PillNav from '@/components/effects/PillNav';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToastProvider, ToastViewport } from '@/components/ui/toast';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { PlatformAdminAccessCard } from '../components/PlatformAdminAccessCard';
@@ -45,6 +34,7 @@ import { PlatformAdminConfirmDialogs } from '../components/PlatformAdminConfirmD
 import { PlatformAdminCreateStoreCard } from '../components/PlatformAdminCreateStoreCard';
 import { PlatformAdminHero } from '../components/PlatformAdminHero';
 import { PlatformAdminMfaEnrollment } from '../components/PlatformAdminMfaEnrollment';
+import { PlatformAdminNavBar } from '../components/PlatformAdminNavBar';
 import { PlatformAdminOperationsCard } from '../components/PlatformAdminOperationsCard';
 import {
   PlatformAdminOverviewMetrics,
@@ -94,6 +84,7 @@ export function PlatformAdminPage({
     }
   };
   const [admin, setAdmin] = useState<AuthenticatedUserDto | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
   useEffect(() => {
     onAuthStateChange?.(Boolean(admin));
     return () => {
@@ -174,6 +165,9 @@ export function PlatformAdminPage({
       })
       .catch(() => {
         if (!controller.signal.aborted) setAdmin(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAuthChecking(false);
       });
     return () => controller.abort();
   }, []);
@@ -589,6 +583,22 @@ export function PlatformAdminPage({
     }
   };
 
+  if (authChecking && !admin) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-3 px-4 py-16 text-sm text-muted-foreground"
+      >
+        <div
+          className="size-8 animate-spin rounded-full border-2 border-primary/25 border-t-primary"
+          aria-hidden="true"
+        />
+        <span>{isAr ? 'جارٍ التحقق من الجلسة...' : 'Verifying session...'}</span>
+      </div>
+    );
+  }
+
   if (!admin) {
     return (
       <PlatformAdminAuthCard
@@ -690,17 +700,6 @@ export function PlatformAdminPage({
       (debouncedSearchTerm.trim() || statusFilter !== 'all' || typeFilter !== 'all' || noOwnerFilterOnly),
   );
 
-  const navItems: Array<{ id: PlatformSectionId; label: string; href: string; icon: typeof LayoutDashboard }> = [
-    { id: 'all', label: isAr ? 'نظرة عامة' : 'Overview', href: '/platform', icon: LayoutDashboard },
-    { id: 'stores', label: isAr ? 'دليل المتاجر' : 'Stores Directory', href: '/platform/stores', icon: StoreIcon },
-    { id: 'provision', label: isAr ? 'متجر جديد' : 'Provision Store', href: '/platform/provision', icon: PlusCircle },
-    { id: 'audit', label: isAr ? 'سجل التدقيق' : 'Audit Log', href: '/platform/audit', icon: History },
-    { id: 'operations', label: isAr ? 'العمليات' : 'Operations', href: '/platform/operations', icon: Settings },
-    { id: 'access', label: isAr ? 'المشرفون والصلاحيات' : 'Access & Admins', href: '/platform/access', icon: ShieldCheck },
-  ];
-
-  const activeNavHref = activeSection === 'all' ? '/platform' : `/platform/${activeSection}`;
-
   const showAll = activeSection === 'all';
   const showStores = showAll || activeSection === 'stores';
   const showProvision = showAll || activeSection === 'provision';
@@ -715,98 +714,15 @@ export function PlatformAdminPage({
       style={{ background: 'var(--platform-page-gradient)' }}
     >
       {/* Fixed floating PillNav glass navbar that stays visible while scrolling */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-40">
-        <div className="mx-auto w-full max-w-[90rem] px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
-          <header className="pointer-events-auto flex w-full items-center justify-between gap-2.5">
-          <div className="min-w-0 flex-1">
-            <PillNav
-              logo={<StoreIcon className="size-4" aria-hidden="true" />}
-              logoAlt={isAr ? 'نظرة عامة' : 'Overview'}
-              logoHref="/platform"
-              onLogoClick={event => {
-                event.preventDefault();
-                selectSection('all');
-              }}
-              items={navItems.map(item => {
-                const Icon = item.icon;
-                return {
-                  label: item.label,
-                  href: item.href,
-                  icon: <Icon aria-hidden="true" />,
-                  ariaLabel: item.label,
-                };
-              })}
-              activeHref={activeNavHref}
-              onItemClick={(_item, index, event) => {
-                const target = navItems[index];
-                if (!target) return;
-                event.preventDefault();
-                selectSection(target.id);
-              }}
-              theme="dark"
-              barColor="var(--platform-glass-bg)"
-              layout="split"
-              size="md"
-              surface="glass"
-              itemStyle="pill"
-              hoverEffect="fill"
-              indicator="dot"
-              bounce={0.3}
-              stretch={0.5}
-              collapse="auto"
-              intro
-              ariaLabel={isAr ? 'أقسام وحدة تحكم المنصة' : 'Platform console sections'}
-              openMenuLabel={isAr ? 'فتح القائمة' : 'Open menu'}
-              closeMenuLabel={isAr ? 'إغلاق القائمة' : 'Close menu'}
-              className="w-full justify-start"
-              style={
-                {
-                  '--pn-tile': 'var(--platform-pill-tile)',
-                  '--pn-tile-rim': 'var(--platform-pill-tile-rim)',
-                } as CSSProperties
-              }
-            />
-          </div>
-
-          {/* End Actions: Language, Refresh, Sign Out */}
-          <div className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[var(--platform-glass-bg)] px-1.5 text-[var(--platform-glass-ink)] shadow-[var(--platform-glass-shadow)] backdrop-blur-xl">
-            <div className="flex items-center gap-1 [&_button]:text-[var(--platform-glass-ink)] [&_button:hover]:bg-white/10">
-              <LanguageToggle
-                id="btnPlatformLang"
-                isAr={isAr}
-                onToggle={toggleLang}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-8 rounded-full"
-                onClick={() => void refreshAll()}
-                disabled={overviewLoading || storesLoading}
-                aria-label={isAr ? 'تحديث' : 'Refresh'}
-                title={isAr ? 'تحديث' : 'Refresh'}
-              >
-                <RefreshCw
-                  className={overviewLoading || storesLoading ? 'size-4 animate-spin' : 'size-4'}
-                  aria-hidden="true"
-                />
-              </Button>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 gap-1.5 rounded-full px-2.5 text-xs font-semibold text-[var(--platform-danger-ink)] hover:bg-[var(--platform-danger-hover-bg)] hover:text-[var(--platform-danger-ink-hover)] sm:px-3"
-              onClick={() => platformApi.logout().then(() => setAdmin(null))}
-              aria-label={isAr ? 'تسجيل الخروج' : 'Sign Out'}
-            >
-              <LogOut className="size-4 shrink-0" aria-hidden="true" />
-              <span className="hidden md:inline">{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
-            </Button>
-          </div>
-          </header>
-        </div>
-      </div>
+      <PlatformAdminNavBar
+        isAr={isAr}
+        activeSection={activeSection}
+        refreshing={overviewLoading || storesLoading}
+        onSelectSection={selectSection}
+        onToggleLang={toggleLang}
+        onRefresh={() => void refreshAll()}
+        onLogout={() => platformApi.logout().then(() => setAdmin(null))}
+      />
 
       {/* Full-width Hero banner */}
       <PlatformAdminHero isAr={isAr} adminEmail={admin.email} />
@@ -913,41 +829,19 @@ export function PlatformAdminPage({
             </div>
           )}
 
-          <div
-            role="tablist"
-            aria-label={isAr ? 'تبويبات تفاصيل المتجر' : 'Store 360 tabs'}
-            className="flex flex-wrap items-center gap-1.5 border-b border-border pb-2"
+          <Tabs
+            dir={isAr ? 'rtl' : 'ltr'}
+            value={activeTenantTab}
+            onValueChange={val => setActiveTenantTab(val as typeof activeTenantTab)}
           >
-            {(
-              [
-                { id: 'overview', label: isAr ? 'نظرة عامة' : 'Overview' },
-                { id: 'owners', label: isAr ? 'الملاك والدعوات' : 'Owners & Invitations' },
-                { id: 'lifecycle', label: isAr ? 'دورة الحياة' : 'Lifecycle' },
-                { id: 'audit', label: isAr ? 'سجل النشاط' : 'Audit Activity' },
-              ] as const
-            ).map(tab => {
-              const active = activeTenantTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTenantTab(tab.id)}
-                  className={`rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] ${
-                    active
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+            <TabsList aria-label={isAr ? 'تبويبات تفاصيل المتجر' : 'Store 360 tabs'}>
+              <TabsTrigger value="overview">{isAr ? 'نظرة عامة' : 'Overview'}</TabsTrigger>
+              <TabsTrigger value="owners">{isAr ? 'الملاك والدعوات' : 'Owners & Invitations'}</TabsTrigger>
+              <TabsTrigger value="lifecycle">{isAr ? 'دورة الحياة' : 'Lifecycle'}</TabsTrigger>
+              <TabsTrigger value="audit">{isAr ? 'سجل النشاط' : 'Audit Activity'}</TabsTrigger>
+            </TabsList>
 
-          <div role="tabpanel">
-            {activeTenantTab === 'overview' && (
+            <TabsContent value="overview">
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <PlatformAdminStoreDetailsCard
                   isAr={isAr}
@@ -983,9 +877,9 @@ export function PlatformAdminPage({
                   onReactivateMerchant={setReactivateConfirm}
                 />
               </div>
-            )}
+            </TabsContent>
 
-            {activeTenantTab === 'owners' && (
+            <TabsContent value="owners">
               <PlatformAdminStoreInvitationsCard
                 isAr={isAr}
                 locale={locale}
@@ -1001,9 +895,9 @@ export function PlatformAdminPage({
                 onDeactivateMerchant={setDeactivateConfirm}
                 onReactivateMerchant={setReactivateConfirm}
               />
-            )}
+            </TabsContent>
 
-            {activeTenantTab === 'lifecycle' && (
+            <TabsContent value="lifecycle">
               <PlatformAdminStoreDetailsCard
                 isAr={isAr}
                 locale={locale}
@@ -1021,9 +915,9 @@ export function PlatformAdminPage({
                 onEditStoreTypeChange={setEditStoreType}
                 onSaveStoreType={() => void handleSaveStoreType()}
               />
-            )}
+            </TabsContent>
 
-            {activeTenantTab === 'audit' && (
+            <TabsContent value="audit">
               <PlatformAdminAuditLogCard
                 isAr={isAr}
                 locale={locale}
@@ -1031,8 +925,8 @@ export function PlatformAdminPage({
                 refreshKey={auditRefreshKey}
                 defaultStoreId={selectedStoreId}
               />
-            )}
-          </div>
+            </TabsContent>
+          </Tabs>
         </section>
       )}
 
