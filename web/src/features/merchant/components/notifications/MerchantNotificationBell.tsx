@@ -70,7 +70,8 @@ export function MerchantNotificationBell({ slug, onNavigate }: MerchantNotificat
         type="button"
         variant="outline"
         size="sm"
-        className="relative h-9 w-9 p-0"
+        data-testid="merchant-notification-bell-trigger"
+        className="relative h-10 w-10 p-0 sm:h-8 sm:w-8"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={toggleOpen}
@@ -79,27 +80,22 @@ export function MerchantNotificationBell({ slug, onNavigate }: MerchantNotificat
         <span className="sr-only">
           {isAr
             ? unreadCount > 0
-              ? 'الإشعارات ('
+              ? `الإشعارات (${unreadCount} غير مقروءة)`
               : 'الإشعارات (لا توجد إشعارات غير مقروءة)'
             : unreadCount > 0
-              ? 'Notifications ('
+              ? `Notifications (${unreadCount} unread)`
               : 'Notifications (no unread notifications)'}
         </span>
-        {unreadCount > 0 && (
-          <>
-            <span
-              data-testid="notification-unread-badge"
-              className="absolute -end-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-4 text-primary-foreground"
-            >
-              {badgeText}
-            </span>
-            {' '}
-            <span className="sr-only">
-              {isAr ? 'غير مقروءة)' : 'unread)'}
-            </span>
-          </>
-        )}
       </Button>
+      {unreadCount > 0 && (
+        <span
+          data-testid="notification-unread-badge"
+          aria-hidden="true"
+          className="pointer-events-none absolute -end-1.5 -top-1.5 z-10 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--sidebar-active-accent,#22201d)] px-1 text-[10px] font-bold leading-4 text-[#1f1d1a] shadow-xs"
+        >
+          {badgeText}
+        </span>
+      )}
 
       {open && (
         <div

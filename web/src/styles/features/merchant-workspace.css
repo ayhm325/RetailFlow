@@ -1,7 +1,77 @@
 /* -------------------------------------------------------------------------- */
-/* Merchant Workbench — Graphite & Emerald Design System                       */
+/* Merchant Workspace — RetailFlow Warm Editorial Design System               */
+/* Soft Cream / Butter Yellow / Pale Peach ambient gradient, clean white &    */
+/* warm off-white surfaces, deep warm charcoal navigation & selected states,  */
+/* warm borders/shadows/status pills, WCAG 2.2 AA+ contrast.                  */
 /* Strictly scoped to .rf-app-shell--merchant, .rf-merchant-shell, & portals  */
 /* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* Merchant Workspace — Official Typography (Readex Pro, Self-Hosted)         */
+/* Covers shell, header, all nested controls, tables, charts, print slips,    */
+/* and dynamically portaled dialogs, drawers, dropdowns, tooltips, & toasts.  */
+/* -------------------------------------------------------------------------- */
+
+:is(
+  html:has(.rf-app-shell--merchant),
+  body:has(.rf-app-shell--merchant),
+  .rf-app-shell--merchant,
+  .rf-app-header--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-app-shell--merchant) [data-radix-portal],
+  body:has(.rf-app-shell--merchant) [data-radix-popper-content-wrapper],
+  body:has(.rf-app-shell--merchant) [data-slot="dialog-overlay"],
+  body:has(.rf-app-shell--merchant) [data-slot="dialog-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="select-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="popover-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="dropdown-menu-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="tooltip-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="toast-viewport"],
+  body:has(.rf-app-shell--merchant) [data-slot="toast"],
+  body:has(.rf-app-shell--merchant) .rf-drawer-content,
+  body:has(.rf-app-shell--merchant) .rf-packing-slip-sheet
+) {
+  --rf-merchant-font-family: 'Readex Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: var(--rf-merchant-font-family);
+  --font-mono: var(--rf-merchant-font-family);
+  font-family: var(--rf-merchant-font-family);
+}
+
+:is(
+  .rf-app-shell--merchant,
+  .rf-app-header--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-app-shell--merchant) [data-slot="dialog-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="select-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="popover-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="dropdown-menu-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="tooltip-content"],
+  body:has(.rf-app-shell--merchant) [data-slot="toast-viewport"],
+  body:has(.rf-app-shell--merchant) .rf-drawer-content,
+  body:has(.rf-app-shell--merchant) .rf-packing-slip-sheet
+) :is(button, input, select, textarea, optgroup, table, th, td, code, kbd, pre, .font-mono, .recharts-wrapper, .recharts-text, svg text) {
+  font-family: var(--rf-merchant-font-family);
+}
+
+/* Consistent Merchant Typography Hierarchy (RTL & LTR) */
+:is(.rf-merchant-shell, .rf-merchant-portal, body:has(.rf-app-shell--merchant) [data-slot="dialog-content"]) :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--rf-merchant-font-family);
+  letter-spacing: -0.02em;
+}
+
+[dir="rtl"] :is(.rf-merchant-shell, .rf-merchant-portal, body:has(.rf-app-shell--merchant) [data-slot="dialog-content"]) :is(h1, h2, h3, h4, h5, h6) {
+  letter-spacing: 0;
+}
+
+:is(.rf-merchant-shell, .rf-merchant-portal) h1 {
+  font-weight: 700;
+}
+
+:is(.rf-merchant-shell, .rf-merchant-portal) :is(h2, h3, h4) {
+  font-weight: 600;
+}
 
 .rf-app-shell--merchant,
 .rf-app-header--merchant,
@@ -12,47 +82,78 @@ body:has(.rf-merchant-shell) :is(
   [data-slot="select-content"],
   [data-slot="popover-content"],
   [data-slot="dropdown-menu-content"],
-  [data-slot="tooltip-content"]
+  [data-slot="tooltip-content"],
+  [data-slot="toast-viewport"],
+  [data-slot="toast"]
 ) {
-  color-scheme: dark;
-  font-family: 'Inter', 'IBM Plex Sans Arabic', 'Noto Sans Arabic', system-ui, sans-serif;
+  color-scheme: light;
+  font-family: var(--rf-merchant-font-family);
 
-  /* Merchant-only semantic palette (WP-UX-01); Storefront & Platform Admin remain isolated. */
-  --merchant-background: #101512;
-  --merchant-sidebar: #141B17;
-  --merchant-surface: #19211C;
-  --merchant-surface-secondary: #202B24;
-  --merchant-surface-elevated: #202B24;
-  --merchant-surface-hover: #29362E;
-  --merchant-surface-active: #314137;
-  --merchant-border: #303E35;
-  --merchant-primary: #35B985;
-  --merchant-primary-hover: #49CC98;
-  --merchant-primary-active: #2CA374;
-  --merchant-primary-soft: #183D2E;
-  --merchant-primary-foreground: #0B120E;
-  --merchant-text-primary: #F0F4EF;
-  --merchant-text-secondary: #A5B2A8;
-  --merchant-text-muted: #87958B;
-  --merchant-accent-gold: #D6AB68;
-  --merchant-success: #35B985;
-  --merchant-success-soft: #183D2E;
-  --merchant-warning: #E9B65C;
-  --merchant-warning-soft: #3A301F;
-  --merchant-danger: #E17777;
-  --merchant-danger-soft: #3A2223;
-  --merchant-info: #72C6B4;
-  --merchant-info-soft: #19312D;
-  --merchant-neutral: #A5B2A8;
-  --merchant-neutral-soft: #202B24;
+  /* Warm Canvas & Ambient Gradient (Cream + Soft Butter Yellow + Pale Peach) */
+  --merchant-background: #fbf3e4;
+  --merchant-canvas-gradient:
+    radial-gradient(ellipse 64% 52% at 62% 28%, rgba(255, 253, 246, 0.88) 0%, transparent 62%),
+    radial-gradient(ellipse 72% 58% at 14% 12%, rgba(255, 236, 192, 0.72) 0%, transparent 64%),
+    radial-gradient(ellipse 60% 54% at 92% 10%, rgba(253, 224, 186, 0.72) 0%, transparent 60%),
+    radial-gradient(ellipse 76% 62% at 10% 88%, rgba(252, 214, 182, 0.68) 0%, transparent 64%),
+    radial-gradient(ellipse 68% 58% at 86% 86%, rgba(253, 222, 190, 0.62) 0%, transparent 62%),
+    linear-gradient(128deg, #fff6e6 0%, #fffaf0 36%, #fdebd1 68%, #fce0c3 100%);
 
-  /* Chart Palette */
-  --chart-1: #35B985;
-  --chart-2: #72C6B4;
-  --chart-3: #D6AB68;
-  --chart-4: #E9B65C;
-  --chart-5: #E17777;
-  --chart-6: #A995CA;
+  /* Clean White & Warm Off-White Surfaces */
+  --merchant-sidebar: #1f1d1a;
+  --merchant-surface: #ffffff;
+  --merchant-surface-secondary: #f6f2ea;
+  --merchant-surface-elevated: #fffdf9;
+  --merchant-surface-hover: #efe9de;
+  --merchant-surface-active: #e7dfd1;
+  --merchant-border: #e7e0d4;
+  --merchant-border-strong: #d3c9b8;
+
+  /* Deep Warm Charcoal Primary CTAs & Selected States (WCAG AAA > 15:1) */
+  --merchant-primary: #22201d;
+  --merchant-primary-hover: #34302b;
+  --merchant-primary-active: #171513;
+  --merchant-primary-soft: #f1ece3;
+  --merchant-primary-border: #d8cebe;
+  --merchant-primary-foreground: #fffdf9;
+  --merchant-cta: #22201d;
+  --merchant-cta-hover: #34302b;
+  --merchant-cta-foreground: #fffdf9;
+
+  /* High-Contrast Warm Typography (WCAG AA+) */
+  --merchant-text-primary: #1f1d1a;
+  --merchant-text-secondary: #474139;
+  --merchant-text-muted: #635a4f;
+
+  /* Warm-Harmonized Semantic Status Tokens */
+  --merchant-accent-gold: #7f530e;
+  --merchant-accent-amber: #b86b35;
+  --merchant-success: #165238;
+  --merchant-success-soft: #e3f4ea;
+  --merchant-success-border: #b8dfc8;
+  --merchant-warning: #7a4508;
+  --merchant-warning-soft: #fceecc;
+  --merchant-warning-border: #ecd296;
+  --merchant-danger: #921f1c;
+  --merchant-danger-soft: #fde8e5;
+  --merchant-danger-border: #f2c4bd;
+  --merchant-info: #1c4e6b;
+  --merchant-info-soft: #e3f0f8;
+  --merchant-info-border: #bdd6e8;
+  --merchant-neutral: #474139;
+  --merchant-neutral-soft: #f0ebe2;
+  --merchant-neutral-border: #ddd4c5;
+
+  /* Warm Editorial Chart Palette */
+  --chart-1: #22201d;
+  --chart-2: #b86b35;
+  --chart-3: #2c7a56;
+  --chart-4: #b83a2d;
+  --chart-5: #7c7062;
+  --chart-6: #5e6e85;
+  --merchant-chart-accent: #22201d;
+  --merchant-chart-compare: #9a8f80;
+  --merchant-chart-grid: #ebe4d8;
 
   --background: var(--merchant-background);
   --foreground: var(--merchant-text-primary);
@@ -66,23 +167,58 @@ body:has(.rf-merchant-shell) :is(
   --secondary: var(--merchant-surface-secondary);
   --secondary-foreground: var(--merchant-text-primary);
   --muted: var(--merchant-surface-secondary);
-  --muted-foreground: var(--merchant-text-secondary);
-  --accent: var(--merchant-accent-gold);
-  --accent-foreground: #101512;
+  --muted-foreground: var(--merchant-text-muted);
+  --accent: var(--merchant-surface-hover);
+  --accent-foreground: var(--merchant-text-primary);
   --accent-ink: var(--merchant-accent-gold);
   --border: var(--merchant-border);
-  --input: #3D4E44;
-  --ring: var(--merchant-primary);
+  --input: var(--merchant-border-strong);
+  --ring: #5c5144;
 
-  /* Restrained Linear/Vercel Radii & Quiet Elevation */
-  --radius-card: 12px;
+  /* Warm Pill Button System Tokens (PillNav-inspired, Merchant-only) */
+  --merchant-btn-radius: 9999px;
+  --merchant-btn-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --merchant-btn-duration: 240ms;
+  --merchant-btn-fill-duration: 380ms;
+  --merchant-btn-primary-bg: linear-gradient(180deg, #2e2b27 0%, #1f1d1a 100%);
+  --merchant-btn-primary-hover-bg: #171513;
+  --merchant-btn-outline-bg: linear-gradient(180deg, #ffffff 0%, #faf7f2 100%);
+  --merchant-btn-outline-fill: rgba(34, 32, 29, 0.06);
+  --merchant-btn-destructive-bg: linear-gradient(180deg, #b8322e 0%, #921f1c 100%);
+  --merchant-btn-shadow-primary:
+    inset 0 1px 0 rgba(255, 253, 249, 0.14),
+    0 6px 14px -6px rgba(31, 29, 26, 0.42);
+  --merchant-btn-shadow-pill:
+    inset 0 0 0 1px rgba(31, 29, 26, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 4px 10px -5px rgba(42, 33, 22, 0.18);
+  --merchant-btn-shadow-hover: 0 8px 18px -8px rgba(31, 29, 26, 0.28);
+
+  /* Balanced Premium Card Design System Tokens (Strictly Merchant) */
+  --merchant-card-default: #fffdf8;
+  --merchant-card-default-border: #e5dcd0;
+  --merchant-card-featured: #29251f;
+  --merchant-card-featured-border: rgba(255, 250, 240, 0.13);
+  --merchant-card-featured-fg: #faf6ee;
+  --merchant-card-featured-muted: #c8beae;
+  --merchant-card-featured-accent: #e8c98a;
+  --merchant-card-soft: #f0e7d5;
+  --merchant-card-soft-border: #dfd3bd;
+  --merchant-card-radius: 16px;
+  --merchant-card-radius-inner: 12px;
+  --merchant-card-shadow: 0 1px 2px rgba(41, 37, 31, 0.04), 0 6px 18px -10px rgba(41, 37, 31, 0.08);
+  --merchant-card-shadow-featured: 0 14px 32px -14px rgba(25, 21, 16, 0.42), 0 2px 6px rgba(25, 21, 16, 0.18);
+  --merchant-card-shadow-hover: 0 10px 24px -12px rgba(41, 37, 31, 0.16);
+
+  /* Crisp Geometry & Warm Elevation */
+  --radius-card: 16px;
   --radius-control: 8px;
-  --shadow-ambient: 0 1px 2px rgba(4, 10, 7, 0.28);
-  --shadow-raised: 0 6px 18px -6px rgba(4, 10, 7, 0.4);
-  --shadow-overlay: 0 18px 42px -12px rgba(4, 10, 7, 0.58);
-  --specular-intensity: 0.16;
+  --shadow-ambient: 0 1px 2px rgba(42, 33, 22, 0.05), 0 4px 12px -4px rgba(42, 33, 22, 0.04);
+  --shadow-raised: 0 6px 18px -4px rgba(42, 33, 22, 0.10), 0 1px 3px rgba(42, 33, 22, 0.05);
+  --shadow-overlay: 0 20px 44px -12px rgba(31, 25, 18, 0.22), 0 4px 12px -2px rgba(31, 25, 18, 0.08);
+  --specular-intensity: 0;
 
-  /* Semantic Status Tokens (WCAG AA on #19211C / #202B24) */
+  /* Semantic Status Tokens */
   --ok-bg: var(--merchant-success-soft);
   --ok-ink: var(--merchant-success);
   --warn-bg: var(--merchant-warning-soft);
@@ -93,50 +229,50 @@ body:has(.rf-merchant-shell) :is(
   --neu-ink: var(--merchant-neutral);
   --err-bg: var(--merchant-danger-soft);
   --err-ink: var(--merchant-danger);
-  --destructive: #C94A4A;
-  --destructive-foreground: #F0F4EF;
+  --destructive: #a32622;
+  --destructive-foreground: #fffdf9;
 
-  /* Sidebar Tokens */
+  /* Deep Charcoal Sidebar Tokens + Warm Amber Active Accent */
   --sidebar-bg: var(--merchant-sidebar);
-  --sidebar-fg: var(--merchant-text-primary);
-  --sidebar-muted: var(--merchant-text-secondary);
-  --sidebar-border: var(--merchant-border);
-  --sidebar-hover: var(--merchant-surface-hover);
-  --sidebar-active: var(--merchant-primary-soft);
-  --sidebar-active-bg: var(--merchant-primary-soft);
-  --sidebar-active-fg: var(--merchant-text-primary);
+  --sidebar-fg: #f7f3ec;
+  --sidebar-muted: #b8b0a4;
+  --sidebar-border: rgba(247, 243, 236, 0.11);
+  --sidebar-hover: rgba(247, 243, 236, 0.08);
+  --sidebar-active: #322e29;
+  --sidebar-active-bg: #322e29;
+  --sidebar-active-fg: #fffaf0;
+  --sidebar-active-accent: #e8c98a;
 }
 
-/* Outer Application Canvas & Root Elimination of Light Surfaces */
+/* Outer Canvas + Soft Warm Ambient Gradient */
+html:has(.rf-merchant-shell),
+html:has(.rf-app-shell--merchant),
 body:has(.rf-merchant-shell),
 body:has(.rf-app-shell--merchant) {
+  color-scheme: light;
   background-color: var(--merchant-background);
-  background-image: none;
+  background-image: var(--merchant-canvas-gradient);
+  background-attachment: fixed;
   color: var(--merchant-text-primary);
 }
 
 .rf-app-shell.rf-app-shell--merchant {
-  background: var(--merchant-background);
   background-color: var(--merchant-background);
+  background-image: var(--merchant-canvas-gradient);
+  background-attachment: fixed;
   color: var(--merchant-text-primary);
 }
 
 .rf-app-shell--merchant #main-content {
-  background-color: var(--merchant-background);
+  background: transparent;
 }
 
-/* Integrated Dark Top Header inside Merchant Dashboard & Catalog (consistent for MerchantOwner) */
+/* Minimal Auth / Gate Header for Merchant */
 .rf-app-header--merchant {
-  background: #101512;
+  background: var(--merchant-surface-elevated);
   color: var(--merchant-text-primary);
-  border-block-end: 1px solid rgba(73, 204, 152, 0.18);
-  box-shadow: 0 8px 32px -12px rgba(0, 0, 0, 0.65);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.rf-app-header--merchant .rf-merchant-topbar__inner {
-  max-width: 102rem;
+  border-block-end: 1px solid var(--merchant-border);
+  box-shadow: none;
 }
 
 .rf-app-header--merchant .rf-merchant-topbar__brand,
@@ -145,107 +281,9 @@ body:has(.rf-app-shell--merchant) {
 }
 
 .rf-app-header--merchant .rf-merchant-topbar__store-icon {
-  background: rgba(16, 24, 19, 0.68);
-  border: 1px solid rgba(73, 204, 152, 0.34);
-  color: var(--merchant-primary-hover);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 4px 16px -4px rgba(53, 185, 133, 0.32);
-  backdrop-filter: blur(12px);
-}
-
-.rf-app-header--merchant .rf-merchant-topbar__role {
-  background: rgba(53, 185, 133, 0.14);
-  border: 1px solid rgba(73, 204, 152, 0.34);
-  color: #8ce9c1;
-  backdrop-filter: blur(10px);
-}
-
-.rf-app-header--merchant .rf-merchant-topbar__nav {
-  display: inline-flex;
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.25rem;
-  border-radius: 9999px;
-  padding: 0.25rem;
-  background: rgba(9, 14, 11, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 24px -8px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(16px);
-}
-
-/* Higher specificity + !important: overrides the light white-shell-polish theme rules. */
-.rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link,
-.rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:any-link,
-.rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:visited {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 0;
-  height: 2rem;
-  border-radius: 9999px;
-  padding: 0 0.9rem;
-  font-size: 0.78rem;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  color: #d3ddd6 !important;
-  background: transparent;
-  border: 1px solid transparent;
-  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 180ms ease;
-}
-
-.rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:hover {
-  color: #ffffff !important;
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link.is-active,
-.rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link.is-active:visited,
-.rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link[aria-current="page"],
-.rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link[aria-current="page"]:visited {
-  background: linear-gradient(180deg, #49cc98 0%, #2ea374 100%);
-  color: #06130b !important;
-  font-weight: 700;
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 4px 18px -4px rgba(53, 185, 133, 0.55);
-}
-
-.rf-app-header--merchant .rf-merchant-topbar__utilities {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  border-radius: 9999px;
-  padding: 0.25rem;
-  background: rgba(9, 14, 11, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 24px -8px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(16px);
-}
-
-.rf-app-header--merchant .rf-merchant-topbar__user {
-  display: none;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.76rem;
-  font-weight: 500;
-  color: #e4ede6;
-}
-
-@media (min-width: 1024px) {
-  .rf-app-header--merchant .rf-merchant-topbar__user {
-    display: inline-flex;
-  }
+  background: var(--merchant-surface-secondary);
+  border: 1px solid var(--merchant-border);
+  color: var(--merchant-text-primary);
 }
 
 .rf-app-header--merchant .rf-language-toggle.rf-language-toggle--merchant {
@@ -254,132 +292,311 @@ body:has(.rf-app-shell--merchant) {
   justify-content: center;
   gap: 0.35rem;
   height: 2rem;
-  width: auto;
-  min-width: 0;
-  max-width: none;
-  min-height: 2rem;
-  max-height: none;
-  flex: 0 0 auto;
-  padding: 0 0.75rem;
-  border-radius: 9999px;
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.05);
-  color: #e4ede6;
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  padding: 0 0.65rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--merchant-border-strong);
+  background: var(--merchant-surface);
+  color: var(--merchant-text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .rf-app-header--merchant .rf-language-toggle.rf-language-toggle--merchant:hover {
-  transform: none;
-  box-shadow: none;
-  background: rgba(73, 204, 152, 0.16);
-  border-color: rgba(73, 204, 152, 0.32);
-  color: #ffffff;
+  background: var(--merchant-surface-secondary);
 }
 
-.rf-app-header--merchant .rf-merchant-topbar__utilities .rf-merchant-topbar__logout {
+.rf-app-header--merchant :is(a, button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Full-Bleed App Shell — Deep Warm Charcoal Sidebar + Warm Gradient Canvas   */
+/* -------------------------------------------------------------------------- */
+.rf-merchant-shell {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  color: var(--merchant-text-primary);
+}
+
+.rf-merchant-main {
+  min-width: 0;
+  flex: 1 1 auto;
+  background: transparent;
+}
+
+.rf-merchant-main > * {
+  min-width: 0;
+}
+
+/* Sidebar — Deep Warm Charcoal Rail (width owned by MerchantSidebar.css: 248px / 68px) */
+.rf-merchant-shell .rf-sidebar {
+  border-radius: 0;
+  border: 0;
+  border-inline-end: 1px solid var(--sidebar-border);
+  background: var(--sidebar-bg);
+  box-shadow: none;
+  color: var(--sidebar-fg);
+}
+
+@media (min-width: 768px) {
+  .rf-merchant-shell .rf-sidebar:not(.rf-sidebar--floating) {
+    position: sticky;
+    top: 3.5rem;
+    height: calc(100vh - 3.5rem);
+    overflow-y: auto;
+  }
+}
+
+.rf-merchant-shell .rf-sidebar-header {
+  border-block-end: 1px solid var(--sidebar-border);
+  margin-block-end: 0.35rem;
+  padding-block-end: 0.65rem;
+}
+
+.rf-merchant-shell .rf-sidebar-section-label {
+  color: var(--sidebar-active-accent);
+  font-weight: 600;
+}
+
+.rf-merchant-shell .rf-sidebar-control {
+  min-height: 2.25rem;
+  font-size: 0.875rem;
+  border-radius: var(--radius-control);
+  color: var(--sidebar-muted);
+  border-inline-start: 2px solid transparent;
+}
+
+.rf-merchant-shell .rf-sidebar-control:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-fg);
+}
+
+.rf-merchant-shell .rf-sidebar-control[aria-current="page"] {
+  background: var(--sidebar-active-bg);
+  color: var(--sidebar-active-fg);
+  border-inline-start-color: var(--sidebar-active-accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.rf-merchant-shell .rf-sidebar-control[aria-current="page"]:hover {
+  background: var(--sidebar-active-bg);
+  color: var(--sidebar-active-fg);
+}
+
+.rf-merchant-shell .rf-sidebar-badge {
+  margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  min-height: 0;
+  min-width: 1.35rem;
+  height: 1.25rem;
+  padding-inline: 0.4rem;
+  border-radius: 999px;
+  background: rgba(247, 243, 236, 0.12);
+  color: var(--sidebar-fg);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.rf-merchant-shell .rf-sidebar-control[aria-current="page"] .rf-sidebar-badge {
+  background: var(--sidebar-active-accent);
+  color: #1f1d1a;
+}
+
+.rf-merchant-shell .rf-sidebar.is-collapsed .rf-sidebar-badge,
+.rf-merchant-shell .rf-sidebar.is-collapsed .rf-sidebar-promo {
+  display: none;
+}
+
+.rf-merchant-shell .rf-sidebar-promo {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--sidebar-border);
+  color: var(--sidebar-fg);
+}
+
+.rf-merchant-shell .rf-sidebar-toggle {
+  border-radius: var(--radius-control);
+  border: 1px solid var(--sidebar-border);
+  background: rgba(247, 243, 236, 0.06);
+  color: var(--sidebar-fg);
+  box-shadow: none;
+}
+
+.rf-merchant-shell .rf-sidebar-toggle:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-active-fg);
+}
+
+.rf-merchant-shell .rf-sidebar-mobile-trigger {
+  border-radius: var(--merchant-btn-radius);
+  border: 1px solid var(--merchant-border-strong);
+  background: var(--merchant-btn-outline-bg);
+  color: var(--merchant-text-primary);
+  box-shadow: var(--merchant-btn-shadow-pill);
+  transition: background-color var(--merchant-btn-duration) var(--merchant-btn-ease), transform var(--merchant-btn-duration) var(--merchant-btn-ease);
+}
+
+.rf-merchant-shell .rf-sidebar-mobile-trigger:hover {
+  background: var(--merchant-surface-hover);
+}
+
+.rf-merchant-header [data-testid="merchant-notification-bell-trigger"] {
   height: 2rem;
-  padding-inline: 0.85rem !important;
-  border-radius: 9999px !important;
-  border: 1px solid rgba(248, 113, 113, 0.28) !important;
-  background: rgba(248, 113, 113, 0.1) !important;
-  color: #fca5a5 !important;
-  font-size: 0.76rem !important;
-  font-weight: 600 !important;
+  width: 2rem;
+  min-height: 2rem;
+  min-width: 2rem;
+  border-radius: var(--merchant-btn-radius);
+  border: 1px solid var(--sidebar-border) !important;
+  background: rgba(247, 243, 236, 0.08) !important;
+  color: var(--sidebar-fg) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.08) !important;
+  transition: background-color var(--merchant-btn-duration) var(--merchant-btn-ease), transform var(--merchant-btn-duration) var(--merchant-btn-ease);
+}
+
+.rf-merchant-header [data-testid="merchant-notification-bell-trigger"]:hover {
+  background: rgba(247, 243, 236, 0.15) !important;
+  transform: translateY(-0.5px);
+}
+
+.rf-merchant-header [data-testid="merchant-notification-bell-trigger"]:active {
+  transform: scale(0.96);
+}
+
+.rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout,
+.rf-merchant-shell .rf-merchant-topbar__logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2rem;
+  min-height: 2rem;
+  padding-inline: 0.85rem;
+  border-radius: var(--merchant-btn-radius);
+  border: 1px solid rgba(242, 174, 166, 0.38) !important;
+  background: rgba(163, 38, 34, 0.22) !important;
+  color: #fde4e0 !important;
+  font-size: 0.75rem;
+  font-weight: 600;
   box-shadow: none !important;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  transition: background-color var(--merchant-btn-duration) var(--merchant-btn-ease), border-color var(--merchant-btn-duration) var(--merchant-btn-ease), transform var(--merchant-btn-duration) var(--merchant-btn-ease);
 }
 
-.rf-app-header--merchant .rf-merchant-topbar__utilities .rf-merchant-topbar__logout:hover {
-  background: rgba(248, 113, 113, 0.2) !important;
-  border-color: rgba(248, 113, 113, 0.5) !important;
-  color: #fee2e2 !important;
+.rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout:hover,
+.rf-merchant-shell .rf-merchant-topbar__logout:hover {
+  background: rgba(163, 38, 34, 0.38) !important;
+  border-color: rgba(242, 174, 166, 0.62) !important;
 }
 
-/* Merchant Shell Layout */
-.rf-merchant-shell {
-  width: min(100% - 1.5rem, 102rem);
-  padding-block: 1.25rem 3rem;
-  background-color: transparent;
-  color: var(--foreground);
+.rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout:active,
+.rf-merchant-shell .rf-merchant-topbar__logout:active {
+  transform: scale(0.97);
 }
 
-/* Calm Enterprise Welcome Banner */
-.rf-merchant-hero {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--merchant-border);
-  background:
-    radial-gradient(circle at 92% 15%, rgba(53, 185, 133, 0.14), transparent 48%),
-    linear-gradient(180deg, #1b231e 0%, #141a16 100%);
-  box-shadow: var(--shadow-ambient);
-  transition:
-    border-color 0.22s ease,
-    box-shadow 0.22s ease;
+.rf-merchant-shell .rf-language-toggle--merchant {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--merchant-btn-radius);
+  border: 1px solid var(--sidebar-border);
+  background: rgba(247, 243, 236, 0.08);
+  color: var(--sidebar-fg);
+  font-size: 0.72rem;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.08);
+  transition: background-color var(--merchant-btn-duration) var(--merchant-btn-ease), transform var(--merchant-btn-duration) var(--merchant-btn-ease);
 }
 
-.rf-merchant-hero:hover {
-  border-color: rgba(53, 185, 133, 0.45);
-  box-shadow:
-    0 0 0 1px rgba(53, 185, 133, 0.16),
-    0 12px 28px -14px rgba(53, 185, 133, 0.22);
+.rf-merchant-shell .rf-language-toggle--merchant:hover {
+  background: rgba(247, 243, 236, 0.15);
+  transform: translateY(-0.5px);
 }
 
-/* Consistent KPI Card System */
-.rf-kpi-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--border);
-  background-color: var(--merchant-surface);
-  box-shadow: var(--shadow-ambient);
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease;
+.rf-merchant-shell .rf-language-toggle--merchant:active {
+  transform: scale(0.96);
 }
 
-.rf-kpi-card:hover {
-  border-color: var(--merchant-surface-hover);
-  background-color: var(--merchant-surface-secondary);
+@media (max-width: 639px) {
+  .rf-merchant-header [data-testid="merchant-notification-bell-trigger"] {
+    height: 2.5rem;
+    width: 2.5rem;
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+  }
+
+  .rf-merchant-shell .rf-language-toggle--merchant {
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding-inline: 0.65rem;
+  }
 }
 
-.rf-kpi-card--featured,
-.rf-kpi-card--crimson {
-  border-color: var(--merchant-primary-active);
-  background:
-    linear-gradient(180deg, rgba(22, 163, 122, 0.08) 0%, transparent 100%),
-    var(--merchant-surface);
-}
-
-.rf-kpi-card--featured:hover,
-.rf-kpi-card--crimson:hover {
-  border-color: var(--merchant-primary);
-}
-
-/* Surface Cards, Modals & Radix Portals — Quiet Flat Elevation */
+/* -------------------------------------------------------------------------- */
+/* Clean White Cards, Dialogs, Popovers & Flush Tables                        */
+/* -------------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* Balanced Premium Card System — Selective Contrast (Warm White / Charcoal / */
+/* Warm Beige). Brand cards (.rf-brand-card*) are intentionally excluded.     */
+/* -------------------------------------------------------------------------- */
 .rf-merchant-main [data-slot="card"],
-.rf-merchant-shell [data-slot="merchant-kpi-card"] {
-  background-color: var(--merchant-surface);
-  color: var(--card-foreground);
-  border: 1px solid var(--merchant-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-ambient);
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease;
+.rf-merchant-shell [data-slot="merchant-kpi-card"]:not(.rf-card-featured):not(.rf-card-soft),
+.rf-merchant-shell .rf-card-default {
+  background-color: var(--merchant-card-default);
+  color: var(--merchant-text-primary);
+  border: 1px solid var(--merchant-card-default-border);
+  border-radius: var(--merchant-card-radius);
+  box-shadow: var(--merchant-card-shadow);
 }
 
-.rf-merchant-main [data-slot="card"]:hover,
-.rf-merchant-shell [data-slot="merchant-kpi-card"]:hover {
-  border-color: color-mix(in srgb, var(--merchant-primary) 34%, var(--merchant-border));
+.rf-merchant-shell .rf-card-featured {
+  background-color: var(--merchant-card-featured);
+  background-image: radial-gradient(ellipse 90% 80% at 88% 8%, rgba(232, 201, 138, 0.11) 0%, transparent 62%);
+  color: var(--merchant-card-featured-fg);
+  border: 1px solid var(--merchant-card-featured-border);
+  border-radius: var(--merchant-card-radius);
+  box-shadow: var(--merchant-card-shadow-featured);
+}
+
+.rf-merchant-shell .rf-card-featured :is(h2, h3, h4, .text-foreground) {
+  color: var(--merchant-card-featured-fg);
+}
+
+.rf-merchant-shell .rf-card-featured :is(.text-muted-foreground, [data-slot="card-description"]) {
+  color: var(--merchant-card-featured-muted);
+}
+
+.rf-merchant-shell .rf-card-featured .bg-secondary {
+  background: rgba(255, 250, 240, 0.12);
+  color: var(--merchant-card-featured-fg);
+}
+
+.rf-merchant-shell .rf-card-featured [data-slot="badge"]:is([data-variant="secondary"], [data-variant="neutral"]) {
+  background: rgba(255, 250, 240, 0.1);
+  border-color: rgba(255, 250, 240, 0.16);
+  color: var(--merchant-card-featured-muted);
+}
+
+.rf-merchant-shell .rf-card-featured .rf-bento-info-hint,
+.rf-merchant-shell .rf-card-featured button[aria-label] svg {
+  color: var(--merchant-card-featured-muted);
+}
+
+.rf-merchant-shell .rf-card-soft {
+  background-color: var(--merchant-card-soft);
+  color: var(--merchant-text-primary);
+  border: 1px solid var(--merchant-card-soft-border);
+  border-radius: var(--merchant-card-radius);
+  box-shadow: 0 1px 2px rgba(41, 37, 31, 0.03);
 }
 
 .rf-merchant-portal [data-slot="dialog-content"],
@@ -391,21 +608,16 @@ body:has(.rf-merchant-shell) :is(
   [data-slot="dropdown-menu-content"],
   [data-slot="tooltip-content"]
 ) {
-  background-color: var(--card);
-  color: var(--card-foreground);
-  border-color: var(--border);
+  background-color: var(--merchant-surface-elevated);
+  color: var(--merchant-text-primary);
+  border-color: var(--merchant-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-ambient);
+  box-shadow: var(--shadow-overlay);
 }
 
 body:has(.rf-merchant-shell) [data-slot="dialog-overlay"] {
-  background-color: rgba(4, 13, 9, 0.78);
-  backdrop-filter: blur(5px);
-}
-
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] {
-  border: 1px solid var(--merchant-border);
-  box-shadow: var(--shadow-overlay);
+  background-color: rgba(31, 29, 26, 0.42);
+  backdrop-filter: blur(2px);
 }
 
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-header"] {
@@ -426,12 +638,6 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-clo
   border: 1px solid var(--merchant-border);
 }
 
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="dialog-close"]:hover {
-  color: #ffffff;
-  background-color: var(--merchant-primary-soft);
-  border-color: var(--merchant-primary-active);
-}
-
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="label"] {
   color: var(--merchant-text-primary);
   font-size: 0.8125rem;
@@ -440,24 +646,24 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="label"] {
 
 body:has(.rf-merchant-shell) [data-slot="select-item"][data-highlighted],
 body:has(.rf-merchant-shell) [data-slot="select-item"]:focus {
-  background-color: var(--merchant-surface-elevated);
+  background-color: var(--merchant-surface-hover);
   color: var(--merchant-text-primary);
 }
 
 body:has(.rf-merchant-shell) [data-slot="select-item"][data-state="checked"] {
   background-color: var(--merchant-primary-soft);
   color: var(--merchant-text-primary);
+  font-weight: 600;
 }
 
-/* Skeleton Loading Placeholders */
 .rf-merchant-shell [data-slot="skeleton"],
 .rf-app-shell--merchant [data-slot="skeleton"] {
-  background-color: var(--merchant-surface-elevated);
+  background-color: var(--merchant-surface-active);
 }
 
-/* Flush Editorial Tables inside Merchant Cards */
+/* Flush Shopify Index Tables */
 .rf-merchant-main [data-slot="card"]:has([data-slot="table-container"]) {
-  padding-block: 1.25rem 1rem;
+  padding-block: 1rem 0.75rem;
   overflow: hidden;
 }
 
@@ -475,85 +681,71 @@ body:has(.rf-merchant-shell) [data-slot="select-item"][data-state="checked"] {
 
 .rf-merchant-main [data-slot="card"] [data-slot="table-header"] th {
   background-color: var(--merchant-surface-secondary);
-  color: var(--merchant-text-secondary);
+  color: var(--merchant-text-muted);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   border-block-end: 1px solid var(--merchant-border);
-  padding-block: 0.75rem;
+  padding-block: 0.65rem;
 }
 
 [dir="rtl"] .rf-merchant-main [data-slot="card"] [data-slot="table-header"] th {
   letter-spacing: 0;
   text-transform: none;
+  font-size: 0.76rem;
 }
 
 .rf-merchant-main [data-slot="card"] [data-slot="table-body"] tr {
-  border-block-end: 1px solid color-mix(in srgb, var(--merchant-border) 72%, transparent);
-  transition: background-color 0.14s ease;
+  border-block-end: 1px solid var(--merchant-border);
+  transition: background-color 0.12s ease;
 }
 
 .rf-merchant-main [data-slot="card"] [data-slot="table-body"] tr:hover {
-  background-color: color-mix(in srgb, var(--merchant-surface-secondary) 70%, transparent);
+  background-color: var(--merchant-surface-elevated);
+  background-color: color-mix(in srgb, var(--merchant-surface-secondary) 70%, var(--merchant-surface));
 }
 
 .rf-merchant-main [data-slot="card"] [data-slot="table-body"] td {
-  padding-block: 0.875rem;
+  padding-block: 0.75rem;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   vertical-align: middle;
+  color: var(--merchant-text-primary);
+}
+
+.rf-merchant-main [data-slot="table-body"] button {
+  border-top: 0;
+  box-shadow: none;
 }
 
 /* Form Controls */
 .rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]),
 .rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]),
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
-  background-color: var(--merchant-background);
-  color: var(--foreground);
-  border-color: var(--input);
+  background-color: var(--merchant-surface);
+  color: var(--merchant-text-primary);
+  border-color: var(--merchant-border-strong);
   border-radius: var(--radius-control);
-}
-
-.rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], input, textarea),
-.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], input, textarea),
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], input, textarea) {
-  user-select: text;
-  caret-color: #34d399;
-}
-
-.rf-merchant-shell ::selection,
-.rf-merchant-portal ::selection,
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] ::selection {
-  background: rgba(52, 211, 153, 0.42);
-  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(42, 33, 22, 0.04);
 }
 
 .rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder,
-.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder,
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder {
+.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])::placeholder {
   color: var(--merchant-text-muted);
 }
 
 .rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible,
-.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible,
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px rgba(32, 201, 151, 0.28);
+.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible {
+  border-color: var(--merchant-primary);
+  box-shadow: 0 0 0 2px rgba(92, 81, 68, 0.22);
 }
 
-.rf-merchant-shell :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"],
-.rf-merchant-portal :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"],
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"] {
-  border-color: var(--destructive);
-}
-
-/* Native <select> elements inside Merchant dark shell & dialogs */
 .rf-merchant-shell select,
 .rf-merchant-portal select,
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] select {
-  background-color: var(--merchant-background);
-  color: var(--foreground);
-  border-color: var(--input);
+  background-color: var(--merchant-surface);
+  color: var(--merchant-text-primary);
+  border-color: var(--merchant-border-strong);
   border-radius: var(--radius-control);
 }
 
@@ -565,696 +757,506 @@ body:has(.rf-merchant-shell) [data-slot="dialog-content"] select option {
 }
 
 .rf-merchant-shell .text-destructive,
-.rf-merchant-portal .text-destructive,
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] .text-destructive {
+.rf-merchant-portal .text-destructive {
   color: var(--merchant-danger);
 }
 
 /* -------------------------------------------------------------------------- */
-/* Sculpted Pill Button System — Applied to ALL Merchant Dashboard Buttons     */
-/* Matches PillNav sculpted dark pill geometry & rim lighting                 */
+/* PillNav-Inspired Button Design System (Strictly Merchant Dashboard)        */
+/* Inverted circular fill hover:                                              */
+/*   • Light buttons (Outline/Secondary/Ghost) -> fill Dark (#22201d)         */
+/*   • Dark buttons (Primary / Header pills)   -> fill Light (#fffdf9)        */
+/*   • Destructive buttons                     -> fill Soft Crimson (#fde8e5) */
 /* -------------------------------------------------------------------------- */
-.rf-app-shell--merchant [data-slot="button"],
-.rf-merchant-shell [data-slot="button"],
-.rf-merchant-portal [data-slot="button"],
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"] {
-  border-radius: 9999px;
-  border: 0;
-  background: linear-gradient(180deg, #42c994 0%, #2ea374 100%);
-  color: #0b120e;
-  font-weight: 600;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 4px 12px -4px rgba(53, 185, 133, 0.42);
+:is(
+  .rf-app-shell--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-merchant-shell) [data-slot="dialog-content"],
+  body:has(.rf-merchant-shell) [data-slot="popover-content"],
+  body:has(.rf-merchant-shell) [data-slot="dropdown-menu-content"],
+  body:has(.rf-merchant-shell) [data-slot="toast-viewport"]
+) [data-slot="button"]:not([data-variant="link"]),
+.rf-merchant-header :is(.rf-merchant-header__action, .rf-language-toggle--merchant, [data-testid="merchant-notification-bell-trigger"]),
+.rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--merchant-btn-radius);
+  font-weight: 500;
+  letter-spacing: -0.005em;
   transition:
-    filter 0.18s ease,
-    transform 0.15s ease,
-    box-shadow 0.18s ease;
+    background-color var(--merchant-btn-duration) var(--merchant-btn-ease),
+    border-color var(--merchant-btn-duration) var(--merchant-btn-ease),
+    color var(--merchant-btn-duration) var(--merchant-btn-ease),
+    box-shadow var(--merchant-btn-duration) var(--merchant-btn-ease),
+    transform 160ms var(--merchant-btn-ease);
 }
 
-.rf-app-shell--merchant [data-slot="button"]:hover:not(:disabled),
-.rf-merchant-shell [data-slot="button"]:hover:not(:disabled),
-.rf-merchant-portal [data-slot="button"]:hover:not(:disabled),
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"]:hover:not(:disabled) {
-  filter: brightness(1.08);
+[dir="rtl"] :is(.rf-merchant-shell, .rf-merchant-portal) [data-slot="button"]:not([data-variant="link"]) {
+  letter-spacing: 0;
 }
 
-.rf-app-shell--merchant [data-slot="button"]:active:not(:disabled),
-.rf-merchant-shell [data-slot="button"]:active:not(:disabled),
-.rf-merchant-portal [data-slot="button"]:active:not(:disabled),
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"]:active:not(:disabled) {
-  filter: brightness(0.94);
+/* Expanding circular fill layer rising from bottom-center on ALL buttons */
+:is(
+  .rf-app-shell--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-merchant-shell) [data-slot="dialog-content"],
+  body:has(.rf-merchant-shell) [data-slot="popover-content"],
+  body:has(.rf-merchant-shell) [data-slot="dropdown-menu-content"],
+  body:has(.rf-merchant-shell) [data-slot="toast-viewport"]
+) [data-slot="button"]:not([data-variant="link"])::before,
+.rf-merchant-header :is(.rf-merchant-header__action, .rf-language-toggle--merchant, [data-testid="merchant-notification-bell-trigger"])::before,
+.rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  z-index: -1;
+  width: 240%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  transform: translate(-50%, -22%) scale(0);
+  pointer-events: none;
+  transition: transform 420ms var(--merchant-btn-ease);
 }
 
-.rf-app-shell--merchant [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="ghost"]),
-.rf-merchant-shell [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="ghost"]),
-.rf-merchant-portal [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="ghost"]),
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="ghost"]) {
-  background: linear-gradient(180deg, #3a3644 0%, #27242f 100%);
-  color: #f4f4f5;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 4px 10px -4px rgba(0, 0, 0, 0.7);
+:is(
+  .rf-app-shell--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-merchant-shell) [data-slot="dialog-content"],
+  body:has(.rf-merchant-shell) [data-slot="popover-content"],
+  body:has(.rf-merchant-shell) [data-slot="dropdown-menu-content"],
+  body:has(.rf-merchant-shell) [data-slot="toast-viewport"]
+) [data-slot="button"]:not([data-variant="link"]):hover:not(:disabled)::before,
+.rf-merchant-header :is(.rf-merchant-header__action, .rf-language-toggle--merchant, [data-testid="merchant-notification-bell-trigger"]):hover:not(:disabled)::before,
+.rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout:hover:not(:disabled)::before {
+  transform: translate(-50%, -50%) scale(1.1);
 }
 
-.rf-app-shell--merchant [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="ghost"]):hover:not(:disabled),
-.rf-merchant-shell [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="ghost"]):hover:not(:disabled),
-.rf-merchant-portal [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="ghost"]):hover:not(:disabled),
-body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"], [data-variant="ghost"]):hover:not(:disabled) {
-  filter: brightness(1.14);
-  color: #ffffff;
+/* Header Dark Pills -> Hover fills Warm Ivory (#fffdf9) with Dark Text (#1f1d1a) */
+.rf-merchant-header :is(.rf-merchant-header__action, .rf-language-toggle--merchant, [data-testid="merchant-notification-bell-trigger"])::before,
+.rf-merchant-shell .rf-merchant-header [data-slot="button"][data-variant="outline"][data-testid="merchant-notification-bell-trigger"]::before {
+  background: #fffdf9;
 }
 
+.rf-merchant-header :is(.rf-merchant-header__action, .rf-language-toggle--merchant, [data-testid="merchant-notification-bell-trigger"]):hover:not(:disabled),
+.rf-merchant-shell .rf-merchant-header [data-slot="button"][data-variant="outline"][data-testid="merchant-notification-bell-trigger"]:hover:not(:disabled) {
+  color: #1f1d1a !important;
+  border-color: #fffdf9 !important;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.45) !important;
+}
+
+.rf-merchant-header :is(.rf-merchant-header__action, .rf-language-toggle--merchant, [data-testid="merchant-notification-bell-trigger"]):hover:not(:disabled) svg,
+.rf-merchant-shell .rf-merchant-header [data-slot="button"][data-variant="outline"][data-testid="merchant-notification-bell-trigger"]:hover:not(:disabled) svg {
+  color: #1f1d1a !important;
+}
+
+/* Sidebar Logout -> Hover fills Soft Crimson */
+.rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout::before {
+  background: #fde4e0;
+}
+
+.rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout:hover:not(:disabled) {
+  color: #7f1b18 !important;
+  border-color: #fde4e0 !important;
+}
+
+/* Active tactile press */
+:is(
+  .rf-app-shell--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-merchant-shell) [data-slot="dialog-content"],
+  body:has(.rf-merchant-shell) [data-slot="popover-content"]
+) [data-slot="button"]:not([data-variant="link"]):active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Focus-visible accessibility ring */
+:is(
+  .rf-app-shell--merchant,
+  .rf-merchant-shell,
+  .rf-merchant-portal,
+  body:has(.rf-merchant-shell) [data-slot="dialog-content"],
+  body:has(.rf-merchant-shell) [data-slot="popover-content"]
+) [data-slot="button"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Primary (Dark) -> Hover inverts to Light (#fffdf9) with Dark Text (#1f1d1a) */
+.rf-app-shell--merchant [data-slot="button"]:not([data-variant="link"]),
+.rf-merchant-shell [data-slot="button"]:not([data-variant="link"]),
+.rf-merchant-portal [data-slot="button"]:not([data-variant="link"]),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"]:not([data-variant="link"]) {
+  border: 1px solid #1a1816;
+  background: var(--merchant-btn-primary-bg);
+  color: var(--merchant-primary-foreground);
+  box-shadow: var(--merchant-btn-shadow-primary);
+}
+
+.rf-app-shell--merchant [data-slot="button"]:is(:not([data-variant]), [data-variant="default"])::before,
+.rf-merchant-shell [data-slot="button"]:is(:not([data-variant]), [data-variant="default"])::before,
+.rf-merchant-portal [data-slot="button"]:is(:not([data-variant]), [data-variant="default"])::before,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"]:is(:not([data-variant]), [data-variant="default"])::before {
+  background: #fffdf9;
+}
+
+.rf-app-shell--merchant [data-slot="button"]:is(:not([data-variant]), [data-variant="default"]):hover:not(:disabled),
+.rf-merchant-shell [data-slot="button"]:is(:not([data-variant]), [data-variant="default"]):hover:not(:disabled),
+.rf-merchant-portal [data-slot="button"]:is(:not([data-variant]), [data-variant="default"]):hover:not(:disabled),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"]:is(:not([data-variant]), [data-variant="default"]):hover:not(:disabled) {
+  color: #1f1d1a !important;
+  border-color: #22201d;
+  box-shadow: var(--merchant-btn-shadow-hover);
+}
+
+.rf-app-shell--merchant [data-slot="button"]:is(:not([data-variant]), [data-variant="default"]):hover:not(:disabled) :is(span, svg),
+.rf-merchant-shell [data-slot="button"]:is(:not([data-variant]), [data-variant="default"]):hover:not(:disabled) :is(span, svg),
+.rf-merchant-portal [data-slot="button"]:is(:not([data-variant]), [data-variant="default"]):hover:not(:disabled) :is(span, svg),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"]:is(:not([data-variant]), [data-variant="default"]):hover:not(:disabled) :is(span, svg) {
+  color: #1f1d1a !important;
+}
+
+/* Outline (Light) -> Hover inverts to Dark (#22201d) with Ivory Text (#fffdf9) */
+.rf-app-shell--merchant [data-slot="button"][data-variant="outline"],
+.rf-merchant-shell [data-slot="button"][data-variant="outline"],
+.rf-merchant-portal [data-slot="button"][data-variant="outline"],
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="outline"] {
+  background: var(--merchant-btn-outline-bg);
+  color: var(--merchant-text-primary);
+  border: 1px solid var(--merchant-border-strong);
+  box-shadow: var(--merchant-btn-shadow-pill);
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="outline"]::before,
+.rf-merchant-shell [data-slot="button"][data-variant="outline"]::before,
+.rf-merchant-portal [data-slot="button"][data-variant="outline"]::before,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="outline"]::before {
+  background: #22201d;
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="outline"]:hover:not(:disabled),
+.rf-merchant-shell [data-slot="button"][data-variant="outline"]:hover:not(:disabled),
+.rf-merchant-portal [data-slot="button"][data-variant="outline"]:hover:not(:disabled),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="outline"]:hover:not(:disabled) {
+  color: #fffdf9 !important;
+  border-color: #22201d;
+  box-shadow: var(--merchant-btn-shadow-primary);
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="outline"]:hover:not(:disabled) :is(span, svg),
+.rf-merchant-shell [data-slot="button"][data-variant="outline"]:hover:not(:disabled) :is(span, svg),
+.rf-merchant-portal [data-slot="button"][data-variant="outline"]:hover:not(:disabled) :is(span, svg),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="outline"]:hover:not(:disabled) :is(span, svg) {
+  color: #fffdf9 !important;
+}
+
+/* Secondary (Light) -> Hover inverts to Dark (#22201d) with Ivory Text (#fffdf9) */
+.rf-app-shell--merchant [data-slot="button"][data-variant="secondary"],
+.rf-merchant-shell [data-slot="button"][data-variant="secondary"],
+.rf-merchant-portal [data-slot="button"][data-variant="secondary"],
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="secondary"] {
+  background: var(--merchant-surface-secondary);
+  color: var(--merchant-text-primary);
+  border: 1px solid var(--merchant-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="secondary"]::before,
+.rf-merchant-shell [data-slot="button"][data-variant="secondary"]::before,
+.rf-merchant-portal [data-slot="button"][data-variant="secondary"]::before,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="secondary"]::before {
+  background: #22201d;
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="secondary"]:hover:not(:disabled),
+.rf-merchant-shell [data-slot="button"][data-variant="secondary"]:hover:not(:disabled),
+.rf-merchant-portal [data-slot="button"][data-variant="secondary"]:hover:not(:disabled),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="secondary"]:hover:not(:disabled) {
+  color: #fffdf9 !important;
+  border-color: #22201d;
+  box-shadow: var(--merchant-btn-shadow-primary);
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="secondary"]:hover:not(:disabled) :is(span, svg),
+.rf-merchant-shell [data-slot="button"][data-variant="secondary"]:hover:not(:disabled) :is(span, svg),
+.rf-merchant-portal [data-slot="button"][data-variant="secondary"]:hover:not(:disabled) :is(span, svg),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="secondary"]:hover:not(:disabled) :is(span, svg) {
+  color: #fffdf9 !important;
+}
+
+/* Ghost (Light) -> Hover inverts to Dark (#22201d) with Ivory Text (#fffdf9) */
+.rf-app-shell--merchant [data-slot="button"][data-variant="ghost"],
+.rf-merchant-shell [data-slot="button"][data-variant="ghost"],
+.rf-merchant-portal [data-slot="button"][data-variant="ghost"],
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="ghost"] {
+  background: transparent;
+  color: var(--merchant-text-secondary);
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="ghost"]::before,
+.rf-merchant-shell [data-slot="button"][data-variant="ghost"]::before,
+.rf-merchant-portal [data-slot="button"][data-variant="ghost"]::before,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="ghost"]::before {
+  background: #22201d;
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="ghost"]:hover:not(:disabled),
+.rf-merchant-shell [data-slot="button"][data-variant="ghost"]:hover:not(:disabled),
+.rf-merchant-portal [data-slot="button"][data-variant="ghost"]:hover:not(:disabled),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="ghost"]:hover:not(:disabled) {
+  color: #fffdf9 !important;
+  border-color: #22201d;
+}
+
+.rf-app-shell--merchant [data-slot="button"][data-variant="ghost"]:hover:not(:disabled) :is(span, svg),
+.rf-merchant-shell [data-slot="button"][data-variant="ghost"]:hover:not(:disabled) :is(span, svg),
+.rf-merchant-portal [data-slot="button"][data-variant="ghost"]:hover:not(:disabled) :is(span, svg),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="ghost"]:hover:not(:disabled) :is(span, svg) {
+  color: #fffdf9 !important;
+}
+
+/* Link — clean underline action */
+.rf-app-shell--merchant [data-slot="button"][data-variant="link"],
+.rf-merchant-shell [data-slot="button"][data-variant="link"],
+.rf-merchant-portal [data-slot="button"][data-variant="link"],
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="link"] {
+  background: transparent;
+  border: 0;
+  color: var(--merchant-primary);
+  font-weight: 500;
+}
+
+/* Destructive (Dark Crimson) -> Hover inverts to Soft Crimson (#fde8e5) with Dark Crimson Text (#921f1c) */
 .rf-app-shell--merchant [data-slot="button"][data-variant="destructive"],
 .rf-merchant-shell [data-slot="button"][data-variant="destructive"],
 .rf-merchant-portal [data-slot="button"][data-variant="destructive"],
 body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="destructive"] {
-  background: linear-gradient(180deg, #e17777 0%, #b84a4a 100%);
-  color: #ffffff;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 4px 10px -4px rgba(0, 0, 0, 0.7);
+  background: var(--merchant-btn-destructive-bg);
+  color: var(--destructive-foreground);
+  border: 1px solid #7f1b18;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 14px -6px rgba(146, 31, 28, 0.42);
 }
 
-/* Segmented control buttons, mobile menu trigger, and notification bell */
-.rf-merchant-shell [role="group"] > button,
-.rf-merchant-shell .rf-sidebar-mobile-trigger,
-.rf-merchant-shell .rf-sidebar-toggle,
-.rf-merchant-shell [data-testid="merchant-notification-bell-trigger"] {
-  border-radius: 9999px;
-  border: 0;
-  background: linear-gradient(180deg, #3a3644 0%, #27242f 100%);
-  color: #f4f4f5;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 4px 10px -4px rgba(0, 0, 0, 0.7);
+.rf-app-shell--merchant [data-slot="button"][data-variant="destructive"]::before,
+.rf-merchant-shell [data-slot="button"][data-variant="destructive"]::before,
+.rf-merchant-portal [data-slot="button"][data-variant="destructive"]::before,
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="destructive"]::before {
+  background: #fde8e5;
 }
 
-.rf-merchant-shell [role="group"] > button[aria-pressed="true"] {
-  background: linear-gradient(180deg, #42c994 0%, #2ea374 100%);
-  color: #0b120e;
-  font-weight: 700;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 4px 12px -4px rgba(53, 185, 133, 0.45);
+.rf-app-shell--merchant [data-slot="button"][data-variant="destructive"]:hover:not(:disabled),
+.rf-merchant-shell [data-slot="button"][data-variant="destructive"]:hover:not(:disabled),
+.rf-merchant-portal [data-slot="button"][data-variant="destructive"]:hover:not(:disabled),
+body:has(.rf-merchant-shell) [data-slot="dialog-content"] [data-slot="button"][data-variant="destructive"]:hover:not(:disabled) {
+  color: #921f1c;
+  border-color: #d9756d;
+  box-shadow: 0 6px 14px -6px rgba(146, 31, 28, 0.25);
 }
 
-.rf-merchant-shell [role="group"]:has(> button) {
-  border-radius: 9999px;
-  padding: 3px;
-  gap: 3px;
-}
-
-.rf-merchant-main {
-  min-width: 0;
-  flex: 1 1 auto;
-  border-radius: var(--radius-card);
-}
-
-.rf-merchant-main > * {
-  min-width: 0;
-}
-
-/* Sidebar Graphite & Emerald Refinement */
-.rf-merchant-shell .rf-sidebar {
-  width: 264px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--sidebar-border);
-  background: var(--sidebar-bg);
-  box-shadow: var(--shadow-ambient);
-  color: var(--sidebar-fg);
-}
-
-.rf-merchant-shell .rf-sidebar.is-collapsed {
-  width: 76px;
-}
-
-.rf-merchant-shell .rf-sidebar-header {
-  border-block-end: 1px solid var(--sidebar-border);
-  margin-block-end: 0.45rem;
-  padding-block-end: 0.7rem;
-}
-
-.rf-merchant-shell .rf-sidebar-control {
-  min-height: 2.85rem;
-  font-size: 0.9375rem;
-  border-radius: var(--radius-control);
-  color: var(--sidebar-muted);
-  border-inline-start: 3px solid transparent;
-}
-
-.rf-merchant-shell .rf-sidebar-control:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-fg);
-}
-
-.rf-merchant-shell .rf-sidebar-control[aria-current="page"] {
-  background: var(--sidebar-active);
-  color: var(--sidebar-active-fg);
-  border-inline-start-color: var(--merchant-primary);
+.rf-app-shell--merchant [data-slot="button"]:disabled,
+.rf-merchant-shell [data-slot="button"]:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
   box-shadow: none;
 }
 
-.rf-merchant-shell .rf-sidebar-control[aria-current="page"]:hover {
-  background: var(--sidebar-active);
-  color: var(--sidebar-active-fg);
-}
-
-.rf-merchant-shell .rf-sidebar-sublink {
-  min-height: 2.65rem;
-  border-radius: var(--radius-control);
-}
-
-.rf-merchant-shell .rf-sidebar-badge {
-  margin-inline-start: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.4rem;
-  height: 1.3rem;
-  padding-inline: 0.4rem;
-  border-radius: 999px;
-  background: var(--merchant-primary);
-  color: var(--merchant-primary-foreground);
-  font-size: 0.7rem;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.rf-merchant-shell .rf-sidebar-control[aria-current="page"] .rf-sidebar-badge {
-  background: var(--merchant-primary);
-  color: var(--merchant-primary-foreground);
-}
-
-.rf-merchant-shell .rf-sidebar.is-collapsed .rf-sidebar-badge {
-  display: none;
-}
-
-.rf-merchant-shell .rf-sidebar-promo {
-  margin-top: 0.75rem;
-  padding: 0.85rem;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--merchant-border);
-  background: var(--merchant-surface-secondary);
-}
-
-.rf-merchant-shell .rf-sidebar.is-collapsed .rf-sidebar-promo {
-  display: none;
-}
-
-/* Interactive row & inner-tile hover polish across Merchant Dashboard */
-.rf-merchant-main [data-slot="card"] li,
-.rf-merchant-main [data-slot="card"] button[type="button"]:not([data-slot="button"]) {
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease,
-    transform 0.18s ease;
-}
-
+/* Respect reduced-motion preference */
 @media (prefers-reduced-motion: reduce) {
-  .rf-kpi-card,
-  .rf-merchant-hero,
-  .rf-merchant-main [data-slot="card"],
-  .rf-merchant-shell [data-slot="merchant-kpi-card"],
-  .rf-merchant-bento > div > * {
-    transition: none;
+  :is(.rf-app-shell--merchant, .rf-merchant-shell, .rf-merchant-portal) [data-slot="button"],
+  :is(.rf-app-shell--merchant, .rf-merchant-shell, .rf-merchant-portal) [data-slot="button"]::before,
+  .rf-merchant-header :is(.rf-merchant-header__action, .rf-language-toggle--merchant, [data-testid="merchant-notification-bell-trigger"]),
+  .rf-merchant-header :is(.rf-merchant-header__action, .rf-language-toggle--merchant, [data-testid="merchant-notification-bell-trigger"])::before,
+  .rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout,
+  .rf-merchant-shell .rf-sidebar-promo .rf-merchant-topbar__logout::before,
+  .rf-merchant-shell :is(.rf-bento-segment__btn, .rf-brand-filter__option, .rf-brand-card__action, .rf-brand-card__count, .rf-sidebar-edge-toggle, [role="tablist"] button[role="tab"], [role="group"] > button),
+  .rf-merchant-shell :is(.rf-bento-segment__btn, .rf-brand-filter__option, .rf-brand-card__action, .rf-brand-card__count, .rf-sidebar-edge-toggle, [role="tablist"] button[role="tab"], [role="group"] > button)::before {
+    transition: none !important;
     transform: none !important;
   }
 }
 
-@media (max-width: 767px) {
-  .rf-app-header--merchant .rf-merchant-topbar__actions {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
-  .rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link,
-  .rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:any-link,
-  .rf-app-header--merchant .rf-merchant-topbar__nav .rf-merchant-topbar__link:visited {
-    padding: 0 0.65rem;
-    font-size: 0.74rem;
-  }
-
-  .rf-merchant-shell {
-    width: min(100% - 1rem, 96rem);
-    padding-block: 0.75rem 2.25rem;
-  }
-
-  .rf-merchant-shell .rf-sidebar-mobile-trigger {
-    width: auto;
-    min-width: 44px;
-    min-height: 44px;
-    padding-inline: 0.9rem;
-    background-color: var(--merchant-surface);
-    border-color: var(--merchant-border);
-    color: var(--merchant-text-primary);
-  }
-}
-
-@media print {
-  body:has(.rf-packing-slip-sheet) {
-    background: #ffffff !important;
-    color: #111827 !important;
-  }
-
-  body:has(.rf-packing-slip-sheet) > *:not([data-radix-portal]):not(.rf-packing-slip-sheet) {
-    display: none !important;
-  }
-
-  .rf-packing-slip-sheet {
-    position: static !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    border: none !important;
-    box-shadow: none !important;
-    background: #ffffff !important;
-    color: #111827 !important;
-    padding: 0 !important;
-  }
-
-  @page {
-    margin: 14mm;
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* Merchant brand directory                                                   */
-/* -------------------------------------------------------------------------- */
-.rf-brand-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0;
-}
-
-.rf-brand-stats__item {
-  --rf-stat-accent: var(--merchant-primary-hover);
-  position: relative;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-areas: "icon label" "icon value";
-  align-items: center;
-  column-gap: 0.75rem;
-  overflow: hidden;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--merchant-border);
-  border-radius: 1rem;
-  background:
-    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--rf-stat-accent) 14%, transparent), transparent 60%),
-    var(--merchant-surface-secondary);
-}
-
-.rf-brand-stats__item--inactive { --rf-stat-accent: var(--merchant-neutral); }
-.rf-brand-stats__item--products { --rf-stat-accent: var(--merchant-accent-gold); }
-.rf-brand-stats__item--total { --rf-stat-accent: var(--merchant-info); }
-
-.rf-brand-stats__icon {
-  grid-area: icon;
-  box-sizing: content-box;
-  width: 1.1rem;
-  height: 1.1rem;
-  padding: 0.6rem;
-  border-radius: 0.8rem;
-  color: var(--rf-stat-accent);
-  background: color-mix(in srgb, var(--rf-stat-accent) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--rf-stat-accent) 26%, transparent);
-}
-
-.rf-brand-stats__item dt {
-  grid-area: label;
-  color: var(--merchant-text-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-.rf-brand-stats__item dd {
-  grid-area: value;
-  margin: 0;
-  color: var(--merchant-text-primary);
-  font-size: 1.35rem;
-  font-weight: 800;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-
-.rf-brand-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  padding: 0.25rem;
-  border: 1px solid var(--merchant-border);
-  border-radius: 9999px;
-  background: var(--merchant-surface-secondary);
-}
-
-.rf-brand-filter__option {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  height: 2rem;
-  padding-inline: 0.85rem;
-  border-radius: 9999px;
-  color: var(--merchant-text-secondary);
-  font-size: 0.78rem;
-  font-weight: 600;
-  transition: color 160ms ease;
-}
-
-.rf-brand-filter__option:hover,
-.rf-brand-filter__option.is-active {
-  color: var(--merchant-text-primary);
-}
-
-.rf-brand-filter__option:focus-visible {
-  outline: 2px solid var(--merchant-primary-hover);
-  outline-offset: 2px;
-}
-
-.rf-brand-filter__pill {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--merchant-primary-soft);
-  border: 1px solid color-mix(in srgb, var(--merchant-primary) 45%, transparent);
-}
-
-.rf-brand-filter__count {
-  position: relative;
-  min-width: 1.35rem;
-  padding: 0.05rem 0.4rem;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--merchant-text-muted);
-  font-size: 0.68rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.rf-brand-filter__option.is-active .rf-brand-filter__count {
-  background: color-mix(in srgb, var(--merchant-primary) 28%, transparent);
-  color: var(--merchant-primary-hover);
-}
-
-.rf-brand-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
-  gap: 1rem;
-}
-
-.rf-brand-card {
-  --rf-brand-color: hsl(var(--rf-brand-hue) 72% 58%);
+/* Inverted Circular Fill for Custom Merchant Pill / Segmented / Action Buttons */
+.rf-merchant-shell :where(
+  .rf-bento-segment__btn:not([aria-pressed="true"]),
+  .rf-brand-filter__option:not(.is-active),
+  .rf-brand-card__action,
+  .rf-brand-card__count,
+  .rf-sidebar-edge-toggle,
+  [role="tablist"] button[role="tab"]:not([aria-selected="true"]),
+  [role="group"] > button:not([aria-pressed="true"])
+) {
   position: relative;
   isolation: isolate;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0.9rem;
   overflow: hidden;
-  padding: 1rem;
-  border: 1px solid var(--merchant-border);
-  border-radius: 1.25rem;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--rf-brand-color) 16%, transparent) 0%, transparent 5.5rem),
-    var(--merchant-surface);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px -18px rgba(0, 0, 0, 0.8);
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 220ms ease;
+  transition:
+    background-color var(--merchant-btn-duration) var(--merchant-btn-ease),
+    border-color var(--merchant-btn-duration) var(--merchant-btn-ease),
+    color var(--merchant-btn-duration) var(--merchant-btn-ease),
+    transform 160ms var(--merchant-btn-ease);
 }
 
-.rf-brand-card::before {
+.rf-merchant-shell :where(
+  .rf-bento-segment__btn:not([aria-pressed="true"]),
+  .rf-brand-filter__option:not(.is-active),
+  .rf-brand-card__action,
+  .rf-brand-card__count,
+  .rf-sidebar-edge-toggle,
+  [role="tablist"] button[role="tab"]:not([aria-selected="true"]),
+  [role="group"] > button:not([aria-pressed="true"])
+)::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto;
+  left: 50%;
+  top: 100%;
   z-index: -1;
-  height: 5.5rem;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 14px 14px;
-  mask-image: linear-gradient(180deg, #000 0%, transparent 100%);
+  width: 240%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: #22201d;
+  transform: translate(-50%, -22%) scale(0);
   pointer-events: none;
+  transition: transform 400ms var(--merchant-btn-ease);
 }
 
-.rf-brand-card:hover,
-.rf-brand-card:focus-within {
-  transform: translateY(-3px);
-  border-color: color-mix(in srgb, var(--rf-brand-color) 50%, var(--merchant-border));
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.06) inset,
-    0 18px 40px -20px color-mix(in srgb, var(--rf-brand-color) 60%, transparent);
+.rf-merchant-shell :where(
+  .rf-bento-segment__btn:not([aria-pressed="true"]),
+  .rf-brand-filter__option:not(.is-active),
+  .rf-brand-card__action,
+  .rf-brand-card__count,
+  .rf-sidebar-edge-toggle,
+  [role="tablist"] button[role="tab"]:not([aria-selected="true"]),
+  [role="group"] > button:not([aria-pressed="true"])
+):hover:not(:disabled)::before {
+  transform: translate(-50%, -50%) scale(1.1);
 }
 
-.rf-brand-card__spotlight {
+.rf-merchant-shell :where(
+  .rf-bento-segment__btn:not([aria-pressed="true"]),
+  .rf-brand-filter__option:not(.is-active),
+  .rf-brand-card__action:not(.rf-brand-card__action--danger),
+  .rf-brand-card__count,
+  .rf-sidebar-edge-toggle,
+  [role="tablist"] button[role="tab"]:not([aria-selected="true"]),
+  [role="group"] > button:not([aria-pressed="true"])
+):hover:not(:disabled) {
+  color: #fffdf9 !important;
+  border-color: #22201d;
+}
+
+.rf-merchant-shell :where(
+  .rf-bento-segment__btn:not([aria-pressed="true"]),
+  .rf-brand-filter__option:not(.is-active),
+  .rf-brand-card__action:not(.rf-brand-card__action--danger),
+  .rf-brand-card__count,
+  .rf-sidebar-edge-toggle,
+  [role="tablist"] button[role="tab"]:not([aria-selected="true"]),
+  [role="group"] > button:not([aria-pressed="true"])
+):hover:not(:disabled) :is(span, svg) {
+  color: #fffdf9 !important;
+}
+
+.rf-merchant-shell .rf-brand-card__action--danger::before {
+  background: #fde8e5;
+}
+
+.rf-merchant-shell .rf-brand-card__action--danger:hover:not(:disabled) {
+  color: #921f1c;
+  border-color: #d9756d;
+}
+
+.rf-merchant-shell .rf-brand-filter__option:not(.is-active):hover .rf-brand-filter__count {
+  background: rgba(255, 253, 249, 0.18);
+  color: #fffdf9;
+}
+
+.rf-merchant-shell .rf-sidebar-desktop-only > .rf-sidebar-edge-toggle {
   position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: radial-gradient(240px circle at var(--rf-brand-mx, 50%) var(--rf-brand-my, 0%), color-mix(in srgb, var(--rf-brand-color) 18%, transparent), transparent 65%);
-  opacity: 0;
-  transition: opacity 260ms ease;
-  pointer-events: none;
 }
 
-.rf-brand-card:hover .rf-brand-card__spotlight { opacity: 1; }
-
-.rf-brand-card__top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.rf-brand-card__logo {
-  display: grid;
-  width: 3.75rem;
-  height: 3.75rem;
-  flex: 0 0 auto;
-  place-items: center;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 1rem;
-  background: linear-gradient(160deg, #ffffff 0%, #eef2ef 100%);
-  box-shadow: 0 8px 22px -10px color-mix(in srgb, var(--rf-brand-color) 75%, transparent);
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.rf-brand-card:hover .rf-brand-card__logo { transform: scale(1.06) rotate(-2deg); }
-
-.rf-brand-card__logo img {
-  width: 100%;
-  height: 100%;
-  padding: 0.55rem;
-  object-fit: contain;
-}
-
-.rf-brand-card__monogram {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-  background: linear-gradient(135deg, hsl(var(--rf-brand-hue) 70% 52%), hsl(calc(var(--rf-brand-hue) + 45) 70% 38%));
-  color: #ffffff;
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-}
-
-.rf-brand-card__actions {
-  display: flex;
-  gap: 0.35rem;
-  transition: opacity 180ms ease;
-}
-
-@media (hover: hover) {
-  .rf-brand-card__actions { opacity: 0.45; }
-  .rf-brand-card:hover .rf-brand-card__actions,
-  .rf-brand-card:focus-within .rf-brand-card__actions { opacity: 1; }
-}
-
-.rf-brand-card__action {
-  display: inline-grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 0.7rem;
-  background: rgba(10, 15, 12, 0.55);
-  color: var(--merchant-text-secondary);
-  backdrop-filter: blur(8px);
-  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
-}
-
-.rf-brand-card__action:hover {
-  color: var(--merchant-text-primary);
-  background: var(--merchant-surface-hover);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-.rf-brand-card__action--danger:hover {
-  color: #fecaca;
-  background: var(--merchant-danger-soft);
-  border-color: color-mix(in srgb, var(--merchant-danger) 50%, transparent);
-}
-
-.rf-brand-card__action:focus-visible,
-.rf-brand-card__count:focus-visible {
-  outline: 2px solid var(--merchant-primary-hover);
-  outline-offset: 2px;
-}
-
-.rf-brand-card__body {
-  display: grid;
-  min-width: 0;
-  gap: 0.25rem;
-}
-
-.rf-brand-card__title-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.rf-brand-card__name {
-  overflow: hidden;
-  color: var(--merchant-text-primary);
-  font-size: 1rem;
-  font-weight: 750;
-  letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rf-brand-card__status {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.15rem 0.55rem;
-  border: 1px solid var(--merchant-border);
-  border-radius: 9999px;
-  background: var(--merchant-neutral-soft);
-  color: var(--merchant-text-muted);
-  font-size: 0.68rem;
-  font-weight: 700;
-}
-
-.rf-brand-card__status.is-active {
-  border-color: color-mix(in srgb, var(--merchant-success) 40%, transparent);
-  background: var(--merchant-success-soft);
-  color: var(--merchant-primary-hover);
-}
-
-.rf-brand-card__status-dot {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 9999px;
-  background: currentColor;
-}
-
-.rf-brand-card__status.is-active .rf-brand-card__status-dot {
-  box-shadow: 0 0 0 0 currentColor;
-  animation: rf-brand-pulse 2.2s ease-out infinite;
-}
-
-@keyframes rf-brand-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 60%, transparent); }
-  70%, 100% { box-shadow: 0 0 0 6px transparent; }
-}
-
-.rf-brand-card__slug {
-  overflow: hidden;
-  color: var(--merchant-text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.72rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rf-brand-card__description {
-  display: -webkit-box;
-  min-height: 2.4em;
-  overflow: hidden;
-  color: var(--merchant-text-secondary);
-  font-size: 0.78rem;
-  line-height: 1.2;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.rf-brand-card__footer {
-  display: grid;
-  gap: 0.6rem;
-  margin-top: auto;
-}
-
-.rf-brand-card__meter {
-  height: 0.25rem;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.rf-brand-card__meter span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--rf-brand-color), var(--merchant-primary-hover));
-  transition: inline-size 600ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.rf-brand-card__footer-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.74rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.rf-brand-card__order { color: var(--merchant-text-muted); }
-.rf-brand-card__order strong { color: var(--merchant-text-primary); font-weight: 700; }
-
-.rf-brand-card__count {
+/* Segmented Controls — PillNav Capsule Pattern */
+.rf-merchant-shell [role="group"]:has(> button) {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.7rem;
-  border: 1px solid var(--merchant-border);
-  border-radius: 9999px;
+  border-radius: var(--merchant-btn-radius);
+  padding: 3px;
+  gap: 3px;
   background: var(--merchant-surface-secondary);
-  color: var(--merchant-text-muted);
-  font-size: 0.74rem;
-  font-weight: 700;
-  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+  border: 1px solid var(--merchant-border);
 }
 
-.rf-brand-card__count.has-products {
-  border-color: color-mix(in srgb, var(--merchant-primary) 45%, transparent);
-  background: var(--merchant-primary-soft);
-  color: var(--merchant-primary-hover);
+.rf-merchant-shell [role="group"] > button {
+  border-radius: var(--merchant-btn-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--merchant-text-secondary);
+  font-weight: 500;
+  transition: background-color var(--merchant-btn-duration) var(--merchant-btn-ease), color var(--merchant-btn-duration) var(--merchant-btn-ease), box-shadow var(--merchant-btn-duration) var(--merchant-btn-ease);
 }
 
-button.rf-brand-card__count:hover {
-  border-color: var(--merchant-primary);
+.rf-merchant-shell [role="group"] > button:not([aria-pressed="true"]):hover:not(:disabled) {
+  color: #fffdf9;
+}
+
+.rf-merchant-shell [role="group"] > button[aria-pressed="true"] {
+  background: var(--merchant-btn-outline-bg);
   color: var(--merchant-text-primary);
+  font-weight: 600;
+  border-color: var(--merchant-border-strong);
+  box-shadow: var(--merchant-btn-shadow-pill);
 }
 
-.rf-brand-card__count-arrow { transition: transform 180ms ease; }
-button.rf-brand-card__count:hover .rf-brand-card__count-arrow { transform: translate(2px, -2px); }
+/* Brand Directory — Warm Editorial */
+.rf-brand-stats { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+.rf-brand-stats__item { --rf-stat-accent: var(--merchant-primary); display: grid; min-height: 5.25rem; grid-template-columns: auto 1fr; grid-template-areas: "icon label" "icon value"; align-items: center; column-gap: 0.9rem; padding: 1rem 1.25rem; border: 1px solid var(--merchant-card-default-border); border-radius: var(--merchant-card-radius); background: var(--merchant-card-default); box-shadow: var(--merchant-card-shadow); }
+.rf-brand-stats__item--inactive { --rf-stat-accent: var(--merchant-text-muted); }
+.rf-brand-stats__item--products { --rf-stat-accent: var(--merchant-accent-gold); }
+.rf-brand-stats__item--total { --rf-stat-accent: var(--merchant-info); }
+.rf-brand-stats__icon { grid-area: icon; box-sizing: content-box; width: 1.2rem; height: 1.2rem; padding: 0.65rem; border-radius: 0.75rem; color: var(--rf-stat-accent); background: var(--merchant-surface-secondary); }
+.rf-brand-stats__item dt { grid-area: label; color: var(--merchant-text-muted); font-size: 0.8125rem; font-weight: 500; }
+.rf-brand-stats__item dd { grid-area: value; margin: 0; color: var(--merchant-text-primary); font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rf-brand-filter { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--merchant-border); border-radius: var(--merchant-btn-radius); background: var(--merchant-surface-secondary); }
+.rf-brand-filter__option { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; height: 1.95rem; padding-inline: 0.85rem; border-radius: var(--merchant-btn-radius); color: var(--merchant-text-secondary); font-size: 0.78rem; font-weight: 500; transition: color var(--merchant-btn-duration) var(--merchant-btn-ease); }
+.rf-brand-filter__option.is-active { color: var(--merchant-text-primary); font-weight: 600; }
+.rf-brand-filter__pill { position: absolute; inset: 0; border-radius: inherit; background: var(--merchant-btn-outline-bg); border: 1px solid var(--merchant-border-strong); box-shadow: var(--merchant-btn-shadow-pill); }
+.rf-brand-filter__count { position: relative; min-width: 1.35rem; padding: 0.05rem 0.4rem; border-radius: 9999px; background: var(--merchant-surface-hover); color: var(--merchant-text-muted); font-size: 0.68rem; text-align: center; font-variant-numeric: tabular-nums; }
+.rf-brand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 0.85rem; }
+.rf-brand-card { display: flex; min-width: 0; flex-direction: column; gap: 0.8rem; padding: 1rem; border: 1px solid var(--merchant-border); border-radius: var(--radius-card); background: var(--merchant-surface); box-shadow: var(--shadow-ambient); transition: border-color 140ms ease, box-shadow 140ms ease; }
+.rf-brand-card:hover { border-color: var(--merchant-border-strong); box-shadow: var(--shadow-raised); }
+.rf-brand-card__spotlight { display: none; }
+.rf-brand-card__top { display: flex; align-items: stretch; gap: 0.75rem; min-width: 0; }
+.rf-brand-card__logo { display: flex; align-items: center; justify-content: center; width: 5.5rem; height: 4.75rem; padding: 0.45rem; flex: 0 0 auto; overflow: hidden; border: 1px solid var(--merchant-border); border-radius: 0.85rem; background: var(--merchant-surface-secondary); }
+.rf-brand-card__logo img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.rf-brand-card__monogram { display: grid; width: 100%; height: 100%; place-items: center; background: var(--merchant-primary-soft); color: var(--merchant-text-primary); font-size: 1.35rem; font-weight: 700; }
+.rf-brand-card__meta { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0.25rem; }
+.rf-brand-card__actions { display: flex; flex: 0 0 auto; gap: 0.25rem; }
+.rf-brand-card__action { display: inline-grid; width: 1.75rem; height: 1.75rem; place-items: center; border: 1px solid var(--merchant-border-strong); border-radius: var(--merchant-btn-radius); background: var(--merchant-btn-outline-bg); color: var(--merchant-text-secondary); box-shadow: var(--merchant-btn-shadow-pill); transition: background-color var(--merchant-btn-duration) var(--merchant-btn-ease), color var(--merchant-btn-duration) var(--merchant-btn-ease), transform 160ms var(--merchant-btn-ease); }
+.rf-brand-card__action:not(.rf-brand-card__action--danger):hover:not(:disabled) { color: #fffdf9; border-color: #22201d; transform: translateY(-0.5px); }
+.rf-brand-card__action:active { transform: scale(0.95); }
+.rf-brand-card__action--danger:hover { color: var(--merchant-danger); background: var(--merchant-danger-soft); border-color: var(--merchant-danger-border); }
+.rf-brand-card__title-row { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 0.4rem; }
+.rf-brand-card__name { overflow: hidden; color: var(--merchant-text-primary); font-size: 0.95rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.rf-brand-card__status { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.35rem; padding: 0.1rem 0.5rem; border: 1px solid var(--merchant-neutral-border); border-radius: 9999px; background: var(--merchant-neutral-soft); color: var(--merchant-neutral); font-size: 0.68rem; font-weight: 600; }
+.rf-brand-card__status.is-active { border-color: var(--merchant-success-border); background: var(--merchant-success-soft); color: var(--merchant-success); }
+.rf-brand-card__status-dot { width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: currentColor; }
+.rf-brand-card__slug { overflow: hidden; max-width: 100%; color: var(--merchant-text-muted); font-family: var(--rf-merchant-font-family); font-size: 0.72rem; text-overflow: ellipsis; white-space: nowrap; }
+.rf-brand-card__description { display: -webkit-box; min-height: 1.4em; overflow: hidden; color: var(--merchant-text-secondary); font-size: 0.78rem; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.rf-brand-card__footer { display: grid; gap: 0.55rem; margin-top: auto; }
+.rf-brand-card__meter { height: 0.25rem; overflow: hidden; border-radius: 9999px; background: var(--merchant-surface-active); }
+.rf-brand-card__meter span { display: block; height: 100%; border-radius: inherit; background: var(--merchant-primary); }
+.rf-brand-card__footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+.rf-brand-card__order { color: var(--merchant-text-muted); }
+.rf-brand-card__order strong { color: var(--merchant-text-primary); font-weight: 600; }
+.rf-brand-card__count { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.65rem; border: 1px solid var(--merchant-neutral-border); border-radius: 9999px; background: var(--merchant-surface-secondary); color: var(--merchant-text-secondary); font-size: 0.72rem; font-weight: 600; }
+.rf-brand-card__count.has-products { border-color: var(--merchant-info-border); background: var(--merchant-info-soft); color: var(--merchant-info); }
+.rf-brand-card__count-arrow { transition: transform 140ms ease; }
 [dir="rtl"] .rf-brand-card__count-arrow { transform: scaleX(-1); }
-[dir="rtl"] button.rf-brand-card__count:hover .rf-brand-card__count-arrow { transform: scaleX(-1) translate(2px, -2px); }
-
-.rf-brand-card.is-inactive .rf-brand-card__logo { filter: grayscale(1); opacity: 0.6; }
-.rf-brand-card.is-inactive .rf-brand-card__name { color: var(--merchant-text-secondary); }
 
 @media (max-width: 900px) {
   .rf-brand-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1262,11 +1264,12 @@ button.rf-brand-card__count:hover .rf-brand-card__count-arrow { transform: trans
 
 @media (prefers-reduced-motion: reduce) {
   .rf-brand-card,
-  .rf-brand-card__logo,
-  .rf-brand-card__meter span,
   .rf-brand-card__count-arrow { transition: none; }
-  .rf-brand-card:hover,
-  .rf-brand-card:focus-within,
-  .rf-brand-card:hover .rf-brand-card__logo { transform: none; }
-  .rf-brand-card__status.is-active .rf-brand-card__status-dot { animation: none; }
+}
+
+@media print {
+  body:has(.rf-packing-slip-sheet) { background: #ffffff !important; background-image: none !important; color: #1f1d1a !important; }
+  body:has(.rf-packing-slip-sheet) > *:not([data-radix-portal]):not(.rf-packing-slip-sheet) { display: none !important; }
+  .rf-packing-slip-sheet { position: static !important; width: 100% !important; max-width: 100% !important; border: none !important; box-shadow: none !important; background: #ffffff !important; color: #1f1d1a !important; padding: 0 !important; }
+  @page { margin: 14mm; }
 }

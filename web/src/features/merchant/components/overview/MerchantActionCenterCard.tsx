@@ -86,7 +86,8 @@ export function MerchantActionCenterCard({
     return (
       <div
         data-testid="action-center-card"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--merchant-primary)]/35 bg-[var(--merchant-primary-soft)]/60 px-4 py-3 text-xs text-[var(--merchant-primary)]"
+        data-surface="soft"
+        className="rf-card-soft flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-[var(--merchant-text-primary)]"
       >
         <div className="flex items-center gap-2.5">
           <CheckCircle2 className="size-4 shrink-0 text-[var(--merchant-primary)]" aria-hidden="true" />
@@ -104,25 +105,25 @@ export function MerchantActionCenterCard({
   }
 
   return (
-    <Card data-testid="action-center-card">
+    <Card data-testid="action-center-card" className="rf-card-default overflow-hidden pb-0">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
-          <ClipboardList className="size-4 text-primary" aria-hidden="true" />
+          <ClipboardList className="size-4 text-[var(--merchant-primary)]" aria-hidden="true" />
           <span>{isAr ? 'مركز الإجراءات التشغيلية' : 'Action Center'}</span>
         </CardTitle>
-        <CardDescription className="text-[13px]">
+        <CardDescription className="text-[12.5px]">
           {isAr
             ? 'أولويات المتجر الفعلية مرتبة حسب الخطورة وأقدم حالة غير محلولة.'
             : 'Store-wide operational queues prioritized by severity and oldest unresolved occurrence.'}
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-0">
         {loading && items.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="px-5 pb-4 text-xs text-muted-foreground">
             {isAr ? 'جارٍ فحص حالة العمليات...' : 'Checking store operational queues...'}
           </p>
         ) : (
-          <ul className="grid grid-cols-1 gap-2">
+          <ul className="divide-y divide-border/80 border-t border-border/80">
             {items.map(item => {
               const sev = getSeverityBadge(item.severity, isAr);
               const age = formatAge(item.oldestAgeMinutes, isAr, locale);
@@ -133,7 +134,7 @@ export function MerchantActionCenterCard({
               return (
                 <li
                   key={item.id}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border border-s-4 bg-[var(--merchant-background)]/75 px-3.5 py-2.5 text-xs transition-[border-color,background-color] hover:border-[var(--merchant-primary)]/45 hover:bg-[var(--merchant-surface-elevated)]/70 ${
+                  className={`flex flex-wrap items-center justify-between gap-3 border-s-[3px] px-4 py-3 text-xs transition-colors hover:bg-[var(--merchant-surface-elevated)]/70 ${
                     item.severity === 'critical'
                       ? 'border-s-[var(--merchant-danger)]'
                       : item.severity === 'high' || item.severity === 'warning'
@@ -154,7 +155,7 @@ export function MerchantActionCenterCard({
                       {item.oldestOrderNumber && (
                         <span>
                           {isAr ? 'الأقدم:' : 'Oldest:'}{' '}
-                          <bdi dir="ltr" className="font-mono text-foreground">
+                          <bdi dir="ltr" className="text-foreground">
                             {item.oldestOrderNumber}
                           </bdi>
                         </span>
@@ -162,7 +163,7 @@ export function MerchantActionCenterCard({
                       {item.outstandingAmount !== null && item.outstandingAmount > 0 && (
                         <span>
                           {isAr ? 'المبلغ المستحق:' : 'Outstanding:'}{' '}
-                          <bdi dir="ltr" className="font-mono text-[var(--merchant-accent-gold)]">
+                          <bdi dir="ltr" className="text-[var(--merchant-accent-gold)]">
                             {formatMoneyAmount(item.outstandingAmount, locale, currencyCode)} {currencyCode}
                           </bdi>
                         </span>

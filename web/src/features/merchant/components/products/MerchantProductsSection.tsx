@@ -1,21 +1,10 @@
 import { useState } from 'react';
 import { Download, Package, Plus, RefreshCw, SearchX } from 'lucide-react';
 import type { ApiError } from '@/api/client';
-import {
-  ProductStatus,
-  type MerchantProductDto,
-  type PublicStoreIdentityDto,
-} from '@/api/contracts';
+import { type PublicStoreIdentityDto } from '@/api/contracts';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppPreferences } from '@/lib/app-preferences';
 import { useMerchantProductForm } from '../../hooks/useMerchantProductForm';
@@ -28,7 +17,6 @@ import {
 } from '../MerchantFeedbackBanners';
 import { useCompactViewport } from '../use-compact-viewport';
 import { ProductMediaDialog } from './ProductMediaDialog';
-import { MerchantProductActions } from './MerchantProductActions';
 import { MerchantProductFormDialog } from './MerchantProductFormDialog';
 import { MerchantProductInventoryAndArchiveDialogs } from './MerchantProductInventoryAndArchiveDialogs';
 import { MerchantProductsFiltersBar } from './MerchantProductsFiltersBar';
@@ -123,20 +111,6 @@ export function MerchantProductsSection({
   const currentPageSize = productsPage?.pageSize ?? PRODUCTS_PAGE_SIZE;
   const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / currentPageSize);
 
-  const renderProductActions = (product: MerchantProductDto) => (
-    <MerchantProductActions
-      product={product}
-      isAr={isAr}
-      isBusy={Boolean(rowActions.busyProductIds[product.id])}
-      onEdit={form.openEditModal}
-      onUpdateInventory={rowActions.openInventoryModal}
-      onManageVariants={rowActions.setVariantsTarget}
-      onManageMedia={rowActions.setMediaTarget}
-      onTransitionStatus={rowActions.handleTransitionStatus}
-      onArchive={rowActions.setArchiveTarget}
-    />
-  );
-
   return (
     <div className="space-y-4">
       <ConcurrencyConflictBanner
@@ -153,38 +127,11 @@ export function MerchantProductsSection({
         title={isAr ? 'المنتجات والمخزون' : 'Products & Inventory'}
         description={
           isAr
-            ? 'إدارة كتالوج المتجر، حالات النشر، وتحديث المخزون الفعلي بحماية نسخة التزامن (If-Match).'
-            : 'Manage your product catalog, publication states, and on-hand stock with optimistic concurrency (If-Match).'
+            ? 'إدارة كتالوج المتجر، حالات النشر، وتحديث المخزون الفعلي.'
+            : 'Manage your product catalog, publication states, and on-hand stock.'
         }
         actions={
           <>
-            <Select
-              dir={isAr ? 'rtl' : 'ltr'}
-              value={filterState.status}
-              onValueChange={val =>
-                updateFilterState(prev => ({ ...prev, status: val, page: 1 }))
-              }
-            >
-              <SelectTrigger
-                className="min-w-[155px]"
-                aria-label={isAr ? 'تصفية حسب حالة المنتج' : 'Filter by product status'}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{isAr ? 'كل الحالات' : 'All Statuses'}</SelectItem>
-                <SelectItem value={String(ProductStatus.Draft)}>
-                  {isAr ? 'مسودة' : 'Draft'}
-                </SelectItem>
-                <SelectItem value={String(ProductStatus.Published)}>
-                  {isAr ? 'منشور' : 'Published'}
-                </SelectItem>
-                <SelectItem value={String(ProductStatus.Archived)}>
-                  {isAr ? 'مؤرشف' : 'Archived'}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-
             <Button size="sm" variant="outline" onClick={reloadAll} disabled={loadingProducts}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
               <span>{isAr ? 'تحديث' : 'Refresh'}</span>
@@ -309,17 +256,22 @@ export function MerchantProductsSection({
 
               <MerchantProductsList
                 productsPage={productsPage}
-                currentPageSize={currentPageSize}
                 categoryNameById={categoryNameById}
                 isAr={isAr}
                 locale={locale}
                 isCompactViewport={isCompactViewport}
                 selectedProductIds={rowActions.selectedProductIds}
+                busyProductIds={rowActions.busyProductIds}
                 allVisibleSelected={rowActions.allVisibleSelected}
                 someVisibleSelected={rowActions.someVisibleSelected}
                 onToggleProductSelection={rowActions.toggleProductSelection}
                 onToggleAllVisibleProducts={rowActions.toggleAllVisibleProducts}
-                renderProductActions={renderProductActions}
+                onEdit={form.openEditModal}
+                onUpdateInventory={rowActions.openInventoryModal}
+                onManageVariants={rowActions.setVariantsTarget}
+                onManageMedia={rowActions.setMediaTarget}
+                onTransitionStatus={rowActions.handleTransitionStatus}
+                onArchive={rowActions.setArchiveTarget}
               />
 
               <div className="px-4 sm:px-6">

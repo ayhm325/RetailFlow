@@ -114,6 +114,16 @@ export function MerchantInventoryMovementsSection({
               data.updateFilterState(prev => ({ ...prev, operationType: value, page: 1 }))
             }
             onLoadMoreProducts={() => void data.loadMoreProducts()}
+            onApplyMobileFilters={patch =>
+              data.updateFilterState(prev => ({
+                ...prev,
+                fromDate: patch.fromDate,
+                toDate: patch.toDate,
+                productId: patch.productId,
+                operationType: patch.operationType,
+                page: 1,
+              }))
+            }
             onResetAllFilters={data.resetAllFilters}
           />
 

@@ -44,8 +44,8 @@ public sealed partial class MerchantOverviewService
             ? BuildIntervalBuckets(range.PreviousFromDate, range.PreviousToDate, range.ChartInterval)
             : [];
 
-        var currentMap = currentBuckets.ToDictionary(b => b, _ => (Sales: 0m, Orders: 0));
-        var previousMap = previousBuckets.ToDictionary(b => b, _ => (Sales: 0m, Orders: 0));
+        var currentMap = currentBuckets.ToDictionary(b => b, _ => (Sales: 0m, Orders: 0, Units: 0));
+        var previousMap = previousBuckets.ToDictionary(b => b, _ => (Sales: 0m, Orders: 0, Units: 0));
 
         decimal currentSales = 0m;
         int currentOrders = 0;
@@ -68,7 +68,8 @@ public sealed partial class MerchantOverviewService
                 {
                     currentMap[key] = (
                         b.Sales + row.ProductSales,
-                        b.Orders + row.Orders);
+                        b.Orders + row.Orders,
+                        b.Units + row.Units);
                 }
             }
             else if (comparePrevious
@@ -84,7 +85,8 @@ public sealed partial class MerchantOverviewService
                 {
                     previousMap[key] = (
                         b.Sales + row.ProductSales,
-                        b.Orders + row.Orders);
+                        b.Orders + row.Orders,
+                        b.Units + row.Units);
                 }
             }
         }
@@ -130,11 +132,11 @@ public sealed partial class MerchantOverviewService
             confirmedUnpaidCodExposure);
 
         var currentSeries = currentBuckets
-            .Select(k => new DailySalesPointDto(k.ToString("yyyy-MM-dd"), currentMap[k].Sales, currentMap[k].Orders))
+            .Select(k => new DailySalesPointDto(k.ToString("yyyy-MM-dd"), currentMap[k].Sales, currentMap[k].Orders, currentMap[k].Units))
             .ToList();
 
         var previousSeries = previousBuckets
-            .Select(k => new DailySalesPointDto(k.ToString("yyyy-MM-dd"), previousMap[k].Sales, previousMap[k].Orders))
+            .Select(k => new DailySalesPointDto(k.ToString("yyyy-MM-dd"), previousMap[k].Sales, previousMap[k].Orders, previousMap[k].Units))
             .ToList();
 
         return (kpis, legacy, currentSeries, previousSeries);

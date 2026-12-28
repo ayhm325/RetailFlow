@@ -119,8 +119,8 @@ describe('WP-FIN-01, WP-RET-01, WP-INV-01 Frontend Sections', () => {
       </AppPreferencesContext.Provider>
     );
 
-    expect(await screen.findByText('CS-100')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect((await screen.findAllByText('CS-100')).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]);
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm Close' }));
     await waitFor(() => {
       expect(mockedApi.closeCashSession).toHaveBeenCalledWith(

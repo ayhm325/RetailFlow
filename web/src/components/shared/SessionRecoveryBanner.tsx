@@ -54,6 +54,15 @@ export function SessionRecoveryBanner({
     await handleLogoutTarget(manualSlug);
   };
 
+  const hasAnyBanner =
+    Boolean(logoutError) ||
+    authStatus === 'tenant-mismatch' ||
+    (authStatus === 'error' && Boolean(authError));
+
+  if (!hasAnyBanner) {
+    return null;
+  }
+
   return (
     <div className="mx-auto max-w-7xl space-y-3 px-4 pt-4 sm:px-6">
       {logoutError && (

@@ -30,6 +30,44 @@ describe('Vite configuration environment isolation', () => {
 
     expect(config.server?.https).toBeUndefined();
   });
+
+  it('allows explicit RETAILFLOW_VITE_DEV_HTTPS=false to skip LOCALAPPDATA lookup for isolated CI DEV harness', () => {
+    vi.stubEnv('VITEST', '');
+    vi.stubEnv('LOCALAPPDATA', '');
+    vi.stubEnv('RETAILFLOW_VITE_DEV_HTTPS', 'false');
+
+    try {
+      const config = viteConfig({
+        command: 'serve',
+        mode: 'development',
+        isSsrBuild: false,
+        isPreview: false,
+      });
+
+      expect(config.server?.https).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('keeps local HTTPS strict when RETAILFLOW_VITE_DEV_HTTPS is unset or true and LOCALAPPDATA is missing', () => {
+    vi.stubEnv('VITEST', '');
+    vi.stubEnv('LOCALAPPDATA', '');
+    vi.stubEnv('RETAILFLOW_VITE_DEV_HTTPS', 'true');
+
+    try {
+      expect(() =>
+        viteConfig({
+          command: 'serve',
+          mode: 'development',
+          isSsrBuild: false,
+          isPreview: false,
+        }),
+      ).toThrow(/LOCALAPPDATA is not defined/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 describe('recoveryReferrerPolicyPlugin', () => {

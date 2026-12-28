@@ -17,7 +17,18 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { useCompactViewport } from '@/lib/use-compact-viewport';
+import { TableScrollContainer } from '@/components/shared/TableScrollContainer';
 import { getPlatformStoreStatusLabel } from '../view-models/platform-admin.view-model';
 
 interface PlatformAdminStoreDirectoryCardProps {
@@ -59,6 +70,7 @@ export function PlatformAdminStoreDirectoryCard({
   onPageChange,
   onSelectStore,
 }: PlatformAdminStoreDirectoryCardProps) {
+  const isCompactViewport = useCompactViewport();
   return (
     <Card>
       <CardHeader>
@@ -146,41 +158,44 @@ export function PlatformAdminStoreDirectoryCard({
           </div>
         ) : (
           <>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full border-collapse text-start text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs text-muted-foreground">
-                    <th className="py-2 pe-3 text-start font-medium">#</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'المتجر' : 'Store'}</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'الرابط' : 'Slug'}</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'النوع' : 'Type'}</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'العملة' : 'Currency'}</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'التاجر' : 'Merchant Owner'}</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'التصنيفات' : 'Categories'}</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'المنتجات' : 'Products'}</th>
-                    <th className="py-2 pe-3 text-start font-medium">{isAr ? 'تاريخ الإنشاء' : 'Created'}</th>
-                    <th className="py-2 text-end font-medium">{isAr ? 'إجراء' : 'Action'}</th>
-                  </tr>
-                </thead>
-                <tbody>
+            {!isCompactViewport ? (
+            <TableScrollContainer>
+              <Table>
+                <TableCaption className="sr-only">
+                  {isAr ? 'دليل المتاجر' : 'Store management directory'}
+                </TableCaption>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="py-2 pe-3">#</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'المتجر' : 'Store'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'الرابط' : 'Slug'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'النوع' : 'Type'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'العملة' : 'Currency'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'الحالة' : 'Status'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'التاجر' : 'Merchant Owner'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'التصنيفات' : 'Categories'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'المنتجات' : 'Products'}</TableHead>
+                    <TableHead className="py-2 pe-3">{isAr ? 'تاريخ الإنشاء' : 'Created'}</TableHead>
+                    <TableHead className="py-2 text-end">{isAr ? 'إجراء' : 'Action'}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {storesPage.items.map((s, index) => {
                     const rowNumber = (storesPage.page - 1) * storesPage.pageSize + index + 1;
                     return (
-                    <tr
+                    <TableRow
                       key={s.id}
-                      className={`border-b border-border/60 ${
-                        selectedStoreId === s.id ? 'bg-primary/5' : ''
-                      }`}
+                      data-state={selectedStoreId === s.id ? 'selected' : undefined}
+                      className={selectedStoreId === s.id ? 'bg-primary/5' : undefined}
                     >
-                      <td className="py-2.5 pe-3 text-xs font-medium text-muted-foreground tabular-nums">
+                      <TableCell className="py-2.5 pe-3 text-xs font-medium text-muted-foreground tabular-nums">
                         {formatNumber(rowNumber, locale)}
-                      </td>
-                      <td className="py-2.5 pe-3 font-medium">{s.name}</td>
-                      <td className="py-2.5 pe-3 text-xs">
+                      </TableCell>
+                      <TableCell className="py-2.5 pe-3 font-medium">{s.name}</TableCell>
+                      <TableCell className="py-2.5 pe-3 text-xs">
                         <bdi dir="ltr">{s.slug}</bdi>
-                      </td>
-                      <td className="py-2.5 pe-3 text-xs">
+                      </TableCell>
+                      <TableCell className="py-2.5 pe-3 text-xs">
                         {s.storeType === StoreType.OnlineOnly
                           ? isAr
                             ? 'إلكتروني'
@@ -188,16 +203,16 @@ export function PlatformAdminStoreDirectoryCard({
                           : isAr
                             ? 'فعلي'
                             : 'Physical'}
-                      </td>
-                      <td className="py-2.5 pe-3 text-xs">
+                      </TableCell>
+                      <TableCell className="py-2.5 pe-3 text-xs">
                         <bdi dir="ltr">{s.currencyCode}</bdi>
-                      </td>
-                      <td className="py-2.5 pe-3">
+                      </TableCell>
+                      <TableCell className="py-2.5 pe-3">
                         <Badge variant={s.status === 2 ? 'success' : s.status === 4 ? 'destructive' : 'warning'}>
                           {getPlatformStoreStatusLabel(s.status, isAr)}
                         </Badge>
-                      </td>
-                      <td className="py-2.5 pe-3 text-xs">
+                      </TableCell>
+                      <TableCell className="py-2.5 pe-3 text-xs">
                         <div className="flex flex-col gap-1">
                           {s.primaryMerchantEmail ? (
                             <bdi dir="ltr">{s.primaryMerchantEmail}</bdi>
@@ -226,17 +241,17 @@ export function PlatformAdminStoreDirectoryCard({
                             )}
                           </div>
                         </div>
-                      </td>
-                      <td className="py-2.5 pe-3 tabular-nums">
+                      </TableCell>
+                      <TableCell className="py-2.5 pe-3 tabular-nums">
                         {formatNumber(s.categoryCount, locale)}
-                      </td>
-                      <td className="py-2.5 pe-3 tabular-nums">
+                      </TableCell>
+                      <TableCell className="py-2.5 pe-3 tabular-nums">
                         {formatNumber(s.productCount, locale)}
-                      </td>
-                      <td className="py-2.5 pe-3 text-xs tabular-nums">
+                      </TableCell>
+                      <TableCell className="py-2.5 pe-3 text-xs tabular-nums">
                         {formatDateTime(new Date(s.createdAtUtc), locale)}
-                      </td>
-                      <td className="py-2.5 text-end">
+                      </TableCell>
+                      <TableCell className="py-2.5 text-end">
                         <Button
                           type="button"
                           size="sm"
@@ -245,15 +260,15 @@ export function PlatformAdminStoreDirectoryCard({
                         >
                           {isAr ? 'إدارة' : 'Manage'}
                         </Button>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="space-y-3 md:hidden">
+                </TableBody>
+              </Table>
+            </TableScrollContainer>
+            ) : (
+            <div className="space-y-3">
               {storesPage.items.map((s, index) => {
                 const rowNumber = (storesPage.page - 1) * storesPage.pageSize + index + 1;
                 return (
@@ -311,6 +326,7 @@ export function PlatformAdminStoreDirectoryCard({
                 );
               })}
             </div>
+            )}
 
             <div className="flex items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
               <span>

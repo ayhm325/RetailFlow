@@ -87,7 +87,7 @@ export function MerchantOrderMutationDialogs({
               {rejectTarget && (
                 <>
                   {isAr ? 'سيتم رفض الطلب ' : 'Rejecting order '}
-                  <bdi dir="ltr" className="font-mono font-semibold text-foreground">
+                  <bdi dir="ltr" className="font-semibold text-foreground">
                     {rejectTarget.orderNumber}
                   </bdi>
                   {isAr
@@ -177,7 +177,7 @@ export function MerchantOrderMutationDialogs({
                   {isAr
                     ? 'حدد رمز السبب المعتمد لتعذر توصيل الطلب '
                     : 'Select an authoritative failure reason for order '}
-                  <bdi dir="ltr" className="font-mono font-semibold text-foreground">
+                  <bdi dir="ltr" className="font-semibold text-foreground">
                     {failTarget.orderNumber}
                   </bdi>
                   .

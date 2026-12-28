@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { computeTotp, getMerchantE2EConfig } from './e2e-env.ts';
+import { reserveFreshTotpCode } from './auth-fixtures.ts';
+import { getMerchantE2EConfig } from './e2e-env.ts';
 
 const MERCHANT_CONFIG = getMerchantE2EConfig();
 const STORE_SLUG = MERCHANT_CONFIG.storeSlug;
@@ -62,79 +62,9 @@ async function attachRuntimeMonitors(page: Page) {
   };
 }
 
-// Keep the counter shared by Playwright workers in one CI run, but isolated from later reruns.
-const TOTP_RUN_ID =
-  process.env.E2E_TOTP_RUN_ID ??
-  process.env.GITHUB_RUN_ID ??
-  String(process.ppid);
-const TOTP_STEP_ID = createHash('sha256')
-  .update(`${TOTP_RUN_ID}:${STORE_SLUG}:${MERCHANT_EMAIL}:${MERCHANT_CONFIG.totpSecret}`)
-  .digest('hex')
-  .slice(0, 20);
-const TOTP_STEP_STATE_FILE = path.join(os.tmpdir(), `rf-e2e-merchant-totp-${TOTP_STEP_ID}.txt`);
-const TOTP_STEP_LOCK_FILE = `${TOTP_STEP_STATE_FILE}.lock`;
-let lastTotpStepUsed = -1;
-
-async function reserveFreshTotpStep(): Promise<number> {
-  while (true) {
-    let lockDescriptor: number;
-    try {
-      lockDescriptor = fs.openSync(TOTP_STEP_LOCK_FILE, 'wx', 0o600);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== 'EEXIST') throw error;
-
-      // Recover a lock left behind if a Playwright worker was terminated unexpectedly.
-      try {
-        const lockStats = fs.statSync(TOTP_STEP_LOCK_FILE);
-        if (Date.now() - lockStats.mtimeMs > 120_000) {
-          fs.unlinkSync(TOTP_STEP_LOCK_FILE);
-        }
-      } catch {
-        // Another worker released the lock while it was being inspected.
-      }
-
-      await new Promise(resolve => setTimeout(resolve, 25));
-      continue;
-    }
-
-    let waitMilliseconds = 0;
-    try {
-      const currentStep = Math.floor(Date.now() / 30_000);
-      let persistedStep = -1;
-      try {
-        const parsed = Number(fs.readFileSync(TOTP_STEP_STATE_FILE, 'utf8').trim());
-        if (Number.isSafeInteger(parsed) && parsed >= 0) persistedStep = parsed;
-      } catch {
-        // First use in this isolated CI job.
-      }
-
-      const targetStep = Math.max(currentStep, lastTotpStepUsed + 1, persistedStep + 1);
-      if (targetStep <= currentStep + 1) {
-        // Persist only the counter (never the secret) so worker retries cannot reuse a TOTP step.
-        fs.writeFileSync(TOTP_STEP_STATE_FILE, String(targetStep), { encoding: 'utf8', mode: 0o600 });
-        lastTotpStepUsed = targetStep;
-        return targetStep;
-      }
-
-      // The API accepts at most one time step of drift. Wait until this reserved next step is valid.
-      waitMilliseconds = Math.max(50, (targetStep - 1) * 30_000 + 100 - Date.now());
-    } finally {
-      fs.closeSync(lockDescriptor);
-      try {
-        fs.unlinkSync(TOTP_STEP_LOCK_FILE);
-      } catch {
-        // Ignore cleanup if a stale-lock recovery already removed it.
-      }
-    }
-
-    await new Promise(resolve => setTimeout(resolve, waitMilliseconds));
-  }
-}
-
-async function nextFreshTotp(secret: string): Promise<string> {
-  const step = await reserveFreshTotpStep();
-  return computeTotp(secret, step * 30_000);
+// Reuse the single shared 0o600-locked TOTP step counter across all E2E specs in this CI run.
+function nextFreshTotp(secret: string): Promise<string> {
+  return reserveFreshTotpCode(secret, `merchant:${STORE_SLUG}:${MERCHANT_EMAIL}`);
 }
 
 async function loginAsMerchant(page: Page) {
@@ -235,14 +165,18 @@ test.describe('Product Host Production Runtime, CSP, Accessibility, and Recovery
     await expect(dialog).toHaveCount(0);
     await expect(newCatBtn).toBeFocused();
 
-    // Open Radix Select on Products page, verify Escape + focus return
-    await page.goto(`/s/${STORE_SLUG}/merchant/products`);
-    const statusTrigger = page.getByRole('combobox').first();
+    // Open Radix Select inside Categories Dialog (real Radix listbox), verify Escape + 0 CSP violations
+    await newCatBtn.press('Enter');
+    await expect(dialog).toBeVisible();
+    const statusTrigger = dialog.locator('[data-slot="select-trigger"]').first();
     await statusTrigger.waitFor();
     await statusTrigger.click();
     await expect(page.getByRole('listbox')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('listbox')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(newCatBtn).toBeFocused();
 
     await monitors.assertClean();
   });
@@ -489,8 +423,15 @@ test.describe('WP-MD-09 Workspace UX, Mobile Drawer, Unknown-Route & Filter Chip
     await expect(page).toHaveURL(new RegExp(`/s/${STORE_SLUG}/merchant/orders$`));
     await expect(drawer).toBeHidden();
 
-    // Filter chip interaction & Clear All on Orders
-    await page.getByLabel(/تصفية حسب حالة الدفع|Filter by payment status/i).selectOption('1');
+    // Filter chip interaction & Clear All on Orders via real mobile filter sheet at 390x844
+    const mobileFilterBtn = page.getByRole('button', { name: /الفلاتر|Filters/i }).first();
+    await mobileFilterBtn.waitFor({ state: 'visible', timeout: 15_000 });
+    await mobileFilterBtn.click();
+    const filterSheet = page.locator('[data-slot="mobile-filter-sheet"]');
+    await expect(filterSheet).toBeVisible();
+    await filterSheet.getByLabel(/حالة الدفع \(موبايل\)|Payment status \(mobile\)/i).selectOption('1');
+    await filterSheet.getByRole('button', { name: /تطبيق|Apply/i }).click();
+    await expect(filterSheet).toBeHidden();
     const chipsRegion = page.locator('[data-slot="merchant-filter-chips"]');
     await expect(chipsRegion).toBeVisible();
     await chipsRegion.locator('button').first().click();
@@ -525,6 +466,12 @@ test.describe('WP-MD-10 ORD-014 Server-Side Sorting Runtime Verification', () =>
 
     await page.goto(`/s/${STORE_SLUG}/merchant/orders`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+
+    const sortAdvToggle = page.locator('button[aria-controls="orders-advanced-filters"]');
+    await sortAdvToggle.waitFor({ state: 'visible', timeout: 15_000 });
+    if ((await sortAdvToggle.getAttribute('aria-expanded')) !== 'true') {
+      await sortAdvToggle.click();
+    }
 
     // Arabic RTL sort controls default to createdAt + desc
     const arSortBy = page.getByLabel('ترتيب الطلبات حسب');
@@ -700,13 +647,13 @@ test.describe('WP-MD-10 ORD-016 Non-Mutating Bulk Selection & Batch Printing Run
     await expect(firstRowCheckbox).toBeVisible();
     await firstRowCheckbox.check();
 
-    // Header select-all checkbox is indeterminate when 1 of 2 is selected
+    // Header select-all checkbox is indeterminate (aria-checked="mixed" on Radix Checkbox) when 1 of 2 is selected
     const selectAll = page.getByRole('checkbox', { name: 'Select all orders on page' });
-    await expect(selectAll).toHaveJSProperty('indeterminate', true);
+    await expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
 
     // Select all visible -> 2 selected
     await selectAll.check();
-    await expect(selectAll).toHaveJSProperty('indeterminate', false);
+    await expect(selectAll).toHaveAttribute('aria-checked', 'true');
     const selectionBar = page.getByRole('region', { name: 'Selected orders' });
     await expect(selectionBar).toContainText('2 selected');
 
@@ -720,7 +667,12 @@ test.describe('WP-MD-10 ORD-016 Non-Mutating Bulk Selection & Batch Printing Run
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
-    // Filter change invalidates selection
+    // Filter change invalidates selection (open collapsible advanced filters first)
+    const bulkAdvToggle = page.locator('button[aria-controls="orders-advanced-filters"]');
+    await bulkAdvToggle.waitFor({ state: 'visible', timeout: 15_000 });
+    if ((await bulkAdvToggle.getAttribute('aria-expanded')) !== 'true') {
+      await bulkAdvToggle.click();
+    }
     await page.getByLabel('Filter by payment status').selectOption('1');
     await expect(selectionBar).toBeHidden();
 
@@ -772,7 +724,11 @@ test.describe('WP-MD-10 ORD-015 Saved Order Views Full Lifecycle', () => {
     const viewsBar = page.getByRole('region', { name: 'Saved order views' });
     await expect(viewsBar).toBeVisible();
 
-    // Apply structured filter + sort + transient search q
+    // Apply structured filter + sort + transient search q (open collapsible advanced filters first)
+    const viewsAdvToggle = page.locator('button[aria-controls="orders-advanced-filters"]');
+    if ((await viewsAdvToggle.count()) > 0 && (await viewsAdvToggle.getAttribute('aria-expanded')) !== 'true') {
+      await viewsAdvToggle.click();
+    }
     await page.getByLabel('Filter by order status').selectOption('2');
     await page.getByLabel('Sort orders by').selectOption('total');
     await page.getByLabel('Sort direction').selectOption('asc');
@@ -875,9 +831,7 @@ test.describe('WP-MD-11..WP-INV-01 Full Merchant Operations Runtime Gate', () =>
     // 2. Operational Reports Center (WP-MD-12)
     await page.goto(`/s/${STORE_SLUG}/merchant/reports`, { waitUntil: 'domcontentloaded' });
     await ensureEnglish(page);
-    await expect(
-      page.locator('[data-slot="card-description"]', { hasText: /^Confirmed Product Sales$/ })
-    ).toBeVisible();
+    await expect(page.getByText('Confirmed Product Sales', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Daily Confirmed Product Sales', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Orders' }).click();
     await expect(page.getByText('Confirmed Unpaid COD Exposure')).toBeVisible();
@@ -1028,8 +982,10 @@ test.describe('WP-MD-CI-01 CSP Nonce & Header Accessible Name Regression', () =>
         await expect(page.locator('html')).toHaveAttribute('dir', expectedDir);
 
         const logoutBtn = page.locator('.rf-merchant-topbar__logout');
-        await expect(logoutBtn).toBeVisible();
-        await expect(logoutBtn).toHaveAccessibleName(locale === 'ar' ? /خروج/ : /Sign out/);
+        if (vp.width >= 768) {
+          await expect(logoutBtn).toBeVisible();
+          await expect(logoutBtn).toHaveAccessibleName(locale === 'ar' ? /خروج/ : /Sign out/);
+        }
 
         const bellBtn = page.locator('button[aria-expanded]').filter({
           hasText: locale === 'ar' ? /الإشعارات/ : /Notifications/,

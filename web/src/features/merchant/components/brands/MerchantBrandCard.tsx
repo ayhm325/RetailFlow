@@ -66,35 +66,35 @@ export function MerchantBrandCard({
       <div className="rf-brand-card__top">
         <div className="rf-brand-card__logo">
           {brand.logoUrl ? (
-            <img src={brand.logoUrl} alt="" loading="lazy" />
+            <img src={brand.logoUrl} alt="" width={56} height={56} loading="lazy" decoding="async" />
           ) : (
             <span className="rf-brand-card__monogram" aria-hidden="true">{brandInitials(brand.name)}</span>
           )}
         </div>
 
-        <div className="rf-brand-card__actions">
-          <button type="button" className="rf-brand-card__action" aria-label={isAr ? `تعديل ${brand.name}` : `Edit ${brand.name}`} onClick={onEdit}>
-            <Edit3 className="size-3.5" aria-hidden="true" />
-          </button>
-          <button type="button" className="rf-brand-card__action rf-brand-card__action--danger" aria-label={isAr ? `حذف ${brand.name}` : `Delete ${brand.name}`} onClick={onDelete}>
-            <Trash2 className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <div className="rf-brand-card__body">
-        <div className="rf-brand-card__title-row">
-          <strong className="rf-brand-card__name">{brand.name}</strong>
+        <div className="rf-brand-card__meta">
+          <div className="rf-brand-card__title-row">
+            <strong className="rf-brand-card__name">{brand.name}</strong>
+            <div className="rf-brand-card__actions">
+              <button type="button" className="rf-brand-card__action" aria-label={isAr ? `تعديل ${brand.name}` : `Edit ${brand.name}`} onClick={onEdit}>
+                <Edit3 className="size-3.5" aria-hidden="true" />
+              </button>
+              <button type="button" className="rf-brand-card__action rf-brand-card__action--danger" aria-label={isAr ? `حذف ${brand.name}` : `Delete ${brand.name}`} onClick={onDelete}>
+                <Trash2 className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <p className="rf-brand-card__slug"><bdi dir="ltr">/{brand.slug}</bdi></p>
           <span className={`rf-brand-card__status${brand.isActive ? ' is-active' : ''}`}>
             <span className="rf-brand-card__status-dot" aria-hidden="true" />
             {brand.isActive ? (isAr ? 'نشطة' : 'Active') : isAr ? 'معطلة' : 'Inactive'}
           </span>
         </div>
-        <p className="rf-brand-card__slug"><bdi dir="ltr">/{brand.slug}</bdi></p>
-        <p className="rf-brand-card__description">
-          {brand.description || (isAr ? 'لا يوجد وصف' : 'No description')}
-        </p>
       </div>
+
+      <p className="rf-brand-card__description">
+        {brand.description || (isAr ? 'لا يوجد وصف' : 'No description')}
+      </p>
 
       <div className="rf-brand-card__footer">
         <div className="rf-brand-card__meter" aria-hidden="true">

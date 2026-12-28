@@ -6,7 +6,7 @@
 **Date:** 16 December 2026  
 **Primary language:** Arabic-first with English technical labels where useful  
 **Reference platforms:** Shopify Admin, BigCommerce Control Panel, WooCommerce Analytics  
-**Status:** Updated professional information architecture and execution reference. Backend capabilities, API contracts, authorization, and business rules remain authoritative; this document does not authorize changes to them.
+**Status:** Historical IA reference (16 Dec 2026). Current authenticated Merchant shell omits the global top header bar and organizes all **15 implemented routes** into 7 sidebar domains (`Workspace`, `Sales`, `Catalog`, `Inventory`, `Customers & Delivery`, `Analytics & Finance`, `Store Management`). See [`web/DESIGN.md`](./web/DESIGN.md) for current visual tokens. Backend capabilities, API contracts, authorization, and business rules remain authoritative.
 
 ---
 

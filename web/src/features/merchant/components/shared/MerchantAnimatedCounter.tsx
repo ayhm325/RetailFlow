@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react';
-import Counter from '@/components/effects/Counter';
-import { getCurrencyMinorUnit } from '@/lib/format';
+import { formatNumber, getCurrencyMinorUnit } from '@/lib/format';
 import { cn } from 'cn';
 
 export interface MerchantAnimatedCounterProps {
@@ -12,53 +11,47 @@ export interface MerchantAnimatedCounterProps {
   fontWeight?: CSSProperties['fontWeight'];
   animateOnMount?: boolean;
   className?: string;
+  currencyClassName?: string;
 }
 
 /**
- * Merchant-scoped wrapper around React Bits Counter.
- * Preserves exact numeric precision, tabular numerals, JOD 3-decimal formatting,
- * RTL-safe isolation, and reduced-motion compliance without replaying on polling.
+ * Instant, crisp, accessible numeric & currency display for Merchant KPIs.
+ * Enforces exact decimal precision (e.g., JOD 3 decimals), Latin digits,
+ * tabular numerals, and RTL-safe bidi isolation with zero layout shift.
  */
 export function MerchantAnimatedCounter({
   value,
   currencyCode,
   decimals,
   locale = 'en-JO',
-  fontSize = '1.75rem',
-  fontWeight = 700,
-  animateOnMount = true,
+  fontSize,
+  fontWeight,
   className,
+  currencyClassName,
 }: MerchantAnimatedCounterProps) {
   const safeValue = Number.isFinite(value) ? value : 0;
   const resolvedDecimals =
     decimals ?? (currencyCode ? (getCurrencyMinorUnit(currencyCode) ?? 3) : 0);
 
-  const safeLocale = locale.includes('-u-') ? locale : `${locale}-u-nu-latn`;
+  const formatted = formatNumber(safeValue, locale, {
+    useGrouping: true,
+    minimumFractionDigits: resolvedDecimals,
+    maximumFractionDigits: resolvedDecimals,
+  });
+
+  const style: CSSProperties | undefined =
+    fontSize !== undefined || fontWeight !== undefined
+      ? { fontSize, fontWeight }
+      : undefined;
 
   return (
-    <span className={cn('inline-flex items-baseline gap-1.5 tabular-nums', className)}>
-      <Counter
-        value={safeValue}
-        locale={safeLocale}
-        decimals={resolvedDecimals}
-        format={{
-          useGrouping: true,
-          minimumFractionDigits: resolvedDecimals,
-          maximumFractionDigits: resolvedDecimals,
-          numberingSystem: 'latn',
-        }}
-        duration={0.35}
-        bounce={0}
-        stagger={0.015}
-        motionBlur={false}
-        intro={animateOnMount}
-        fade={0}
-        fontSize={fontSize}
-        fontWeight={fontWeight}
-        tabular={true}
-      />
+    <span
+      className={cn('inline-flex items-baseline gap-1.5 whitespace-nowrap tabular-nums', className)}
+      style={style}
+    >
+      <bdi dir="ltr">{formatted}</bdi>
       {currencyCode && (
-        <span className="text-[13px] font-semibold text-muted-foreground">
+        <span className={cn('text-[13px] font-semibold text-muted-foreground', currencyClassName)}>
           {currencyCode}
         </span>
       )}

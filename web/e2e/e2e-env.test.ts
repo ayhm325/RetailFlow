@@ -4,7 +4,10 @@ import {
   computeTotp,
   getCustomerE2EConfig,
   getMerchantE2EConfig,
+  getPlatformAdminE2EConfig,
   getStoreSlug,
+  hasMerchantE2EConfig,
+  hasPlatformAdminE2EConfig,
   resolveE2EBaseUrl,
 } from './e2e-env.ts';
 
@@ -125,4 +128,54 @@ test('computeTotp matches RFC 6238 SHA-1 test vector for JBSWY3DPEHPK3PXP at t=0
   // RFC 6238 Table 1 at T=59s (step 1) -> 287082 (6-digit mod 10^6 of 94287082)
   const code = computeTotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000);
   assert.equal(code, '287082');
+});
+
+test('getPlatformAdminE2EConfig enforces all required Platform Admin + TOTP variables', () => {
+  assert.throws(
+    () => getPlatformAdminE2EConfig({}),
+    /Missing required E2E environment variable: E2E_PLATFORM_ADMIN_EMAIL/,
+  );
+  assert.throws(
+    () => getPlatformAdminE2EConfig({ E2E_PLATFORM_ADMIN_EMAIL: 'admin@retailflow.test' }),
+    /Missing required E2E environment variable: E2E_PLATFORM_ADMIN_PASSWORD/,
+  );
+  assert.throws(
+    () =>
+      getPlatformAdminE2EConfig({
+        E2E_PLATFORM_ADMIN_EMAIL: 'admin@retailflow.test',
+        E2E_PLATFORM_ADMIN_PASSWORD: 'StrongAdminTestPassword123!',
+      }),
+    /Missing required E2E environment variable: E2E_PLATFORM_ADMIN_TOTP_SECRET/,
+  );
+
+  const secret = 'B'.repeat(32);
+  const config = getPlatformAdminE2EConfig({
+    E2E_PLATFORM_ADMIN_EMAIL: 'admin@retailflow.test',
+    E2E_PLATFORM_ADMIN_PASSWORD: 'StrongAdminTestPassword123!',
+    E2E_PLATFORM_ADMIN_TOTP_SECRET: secret,
+  });
+  assert.equal(config.email, 'admin@retailflow.test');
+  assert.equal(config.totpSecret, secret);
+});
+
+test('readiness predicates accurately report missing vs complete configs without throwing', () => {
+  assert.equal(hasMerchantE2EConfig({}), false);
+  assert.equal(
+    hasMerchantE2EConfig({
+      E2E_MERCHANT_EMAIL: 'm@cedar.test',
+      E2E_MERCHANT_PASSWORD: 'StrongPassword123!',
+      E2E_STORE_B_SLUG: 'olive',
+      E2E_MERCHANT_TOTP_SECRET: 'A'.repeat(32),
+    }),
+    true,
+  );
+  assert.equal(hasPlatformAdminE2EConfig({}), false);
+  assert.equal(
+    hasPlatformAdminE2EConfig({
+      E2E_PLATFORM_ADMIN_EMAIL: 'admin@retailflow.test',
+      E2E_PLATFORM_ADMIN_PASSWORD: 'StrongPassword123!',
+      E2E_PLATFORM_ADMIN_TOTP_SECRET: 'B'.repeat(32),
+    }),
+    true,
+  );
 });

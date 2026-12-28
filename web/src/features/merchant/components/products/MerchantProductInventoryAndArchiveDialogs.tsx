@@ -68,7 +68,7 @@ export function MerchantProductInventoryAndArchiveDialogs({
                   {inventoryTarget.sku ? (
                     <>
                       {' • '}
-                      <bdi dir="ltr" className="font-mono">
+                      <bdi dir="ltr">
                         {inventoryTarget.sku}
                       </bdi>
                     </>

@@ -12,10 +12,6 @@ function getDefaultCloseLabel(): string {
   return "Close"
 }
 
-const DialogTriggerElementContext = React.createContext<
-  React.MutableRefObject<HTMLElement | null> | null
->(null)
-
 function Dialog({
   open,
   ...props
@@ -44,11 +40,7 @@ function Dialog({
     wasOpenRef.current = isOpen
   }, [open])
 
-  return (
-    <DialogTriggerElementContext.Provider value={triggerElementRef}>
-      <DialogPrimitive.Root data-slot="dialog" open={open} {...props} />
-    </DialogTriggerElementContext.Provider>
-  )
+  return <DialogPrimitive.Root data-slot="dialog" open={open} {...props} />
 }
 
 function DialogTrigger({
@@ -77,7 +69,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-[var(--z-overlay)] bg-black/50",
         className
       )}
       {...props}
@@ -103,7 +95,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-[var(--radius-card)] border border-border bg-card p-6 text-card-foreground shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-[var(--z-overlay)] grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-[var(--radius-card)] border border-border bg-card p-6 text-card-foreground shadow-lg outline-none sm:max-w-lg",
           className
         )}
         {...props}

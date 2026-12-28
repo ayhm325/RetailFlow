@@ -85,7 +85,7 @@ export function MerchantOrderPackingSlip({
         </div>
 
         <div className="space-y-1 text-end">
-          <div className="font-mono text-base font-bold">
+          <div className="text-base font-bold">
             <bdi dir="ltr">{order.orderNumber}</bdi>
           </div>
           <div className="text-xs text-muted-foreground">
@@ -111,7 +111,7 @@ export function MerchantOrderPackingSlip({
             <div className="font-semibold text-foreground">{order.customerDisplayName}</div>
           )}
           {order.customerPhone && (
-            <div className="font-mono">
+            <div>
               <bdi dir="ltr">{order.customerPhone}</bdi>
             </div>
           )}
@@ -157,7 +157,7 @@ export function MerchantOrderPackingSlip({
           <tbody className="divide-y divide-border">
             {order.items.map((item, idx) => (
               <tr key={item.orderItemId || `${item.productId}-${idx}`} className="break-inside-avoid">
-                <td className="py-2 pe-2 font-mono text-muted-foreground tabular-nums">
+                <td className="py-2 pe-2 text-muted-foreground tabular-nums">
                   {formatNumber(idx + 1, locale)}
                 </td>
                 <td className="py-2 pe-3 font-medium text-foreground">
@@ -166,7 +166,7 @@ export function MerchantOrderPackingSlip({
                     <div className="text-[11px] font-normal text-muted-foreground">{item.variantSummary}</div>
                   )}
                 </td>
-                <td className="py-2 pe-3 font-mono text-muted-foreground">
+                <td className="py-2 pe-3 text-muted-foreground">
                   {item.sku ? <bdi dir="ltr">{item.sku}</bdi> : '—'}
                 </td>
                 <td className="py-2 text-end font-semibold tabular-nums">

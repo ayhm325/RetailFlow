@@ -125,7 +125,8 @@ public sealed record MerchantPeriodMetricsDto(
 public sealed record DailySalesPointDto(
     string Date,
     decimal SalesAmount,
-    int OrdersCount);
+    int OrdersCount,
+    int UnitsCount = 0);
 
 public sealed record TopSellingProductDto(
     Guid ProductId,

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { parseRoute } from './router';
@@ -100,20 +100,22 @@ describe('App routing & Portal', () => {
     });
 
     render(<App />);
-    await screen.findByRole('link', { name: 'لوحة التاجر' });
-    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+    const backToDashboard = await screen.findByRole('link', { name: 'العودة للوحة التاجر' });
+    expect(document.querySelectorAll('header.rf-store-header').length).toBe(1);
+    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(0);
     expect(await screen.findByTestId('storefront-atmosphere')).toHaveAttribute('aria-hidden', 'true');
 
-    fireEvent.click(screen.getByRole('link', { name: 'لوحة التاجر' }));
-    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+    fireEvent.click(backToDashboard);
+    expect(await screen.findByRole('navigation', { name: 'تنقل لوحة التاجر' })).toBeInTheDocument();
+    expect(document.querySelectorAll('header.rf-store-header').length).toBe(0);
+    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(0);
     expect(screen.queryByTestId('storefront-atmosphere')).toBeNull();
 
-    fireEvent.click(screen.getByRole('link', { name: 'الكتالوج' }));
-    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
+    // Navigate back to storefront catalog via top header preview button
+    fireEvent.click(within(screen.getByTestId('merchant-top-header')).getByRole('button', { name: 'معاينة المتجر' }));
+    expect(await screen.findByRole('link', { name: 'العودة للوحة التاجر' })).toBeInTheDocument();
+    expect(document.querySelectorAll('header.rf-store-header').length).toBe(1);
+    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(0);
     expect(await screen.findByTestId('storefront-atmosphere')).toHaveAttribute('aria-hidden', 'true');
-
-    fireEvent.click(screen.getByRole('link', { name: 'لوحة التاجر' }));
-    expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(1);
-    expect(screen.queryByTestId('storefront-atmosphere')).toBeNull();
   });
 });

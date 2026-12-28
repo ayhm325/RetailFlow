@@ -916,6 +916,8 @@ jobs:
           MERCH_PW="E2eMerch-$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 16)!"
           MERCH_PEER_PW="E2ePeer-$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 16)!"
           TOTP_SECRET="$(python3 -c 'import os, base64; print(base64.b32encode(os.urandom(20)).decode("ascii"))')"
+          ADMIN_PW="E2eAdmin-$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 16)!"
+          ADMIN_TOTP_SECRET="$(python3 -c 'import os, base64; print(base64.b32encode(os.urandom(20)).decode("ascii"))')"
 
           echo "::add-mask::$CERT_PW"
           echo "::add-mask::$EMAIL_KEY"
@@ -924,6 +926,8 @@ jobs:
           echo "::add-mask::$MERCH_PW"
           echo "::add-mask::$MERCH_PEER_PW"
           echo "::add-mask::$TOTP_SECRET"
+          echo "::add-mask::$ADMIN_PW"
+          echo "::add-mask::$ADMIN_TOTP_SECRET"
 
           openssl req -x509 -newkey rsa:2048 -nodes \
             -keyout /tmp/retailflow-e2e.key \
@@ -951,6 +955,9 @@ jobs:
             echo "E2E_MERCHANT_PEER_EMAIL=merchant-peer-e2e@cedar.test"
             echo "E2E_MERCHANT_PEER_PASSWORD=$MERCH_PEER_PW"
             echo "E2E_MERCHANT_TOTP_SECRET=$TOTP_SECRET"
+            echo "E2E_PLATFORM_ADMIN_EMAIL=platform-admin-e2e@retailflow.test"
+            echo "E2E_PLATFORM_ADMIN_PASSWORD=$ADMIN_PW"
+            echo "E2E_PLATFORM_ADMIN_TOTP_SECRET=$ADMIN_TOTP_SECRET"
             echo "PLAYWRIGHT_BASE_URL=https://127.0.0.1:56062"
           } >> "$GITHUB_ENV"
 
@@ -1052,7 +1059,32 @@ jobs:
 
       - name: Run Playwright E2E and Axe-Core suite (Shard ${{ matrix.shard }}/3)
         working-directory: web
-        run: npx playwright test --shard=${{ matrix.shard }}/3
+        run: npx playwright test --project=chromium --shard=${{ matrix.shard }}/3
+
+      - name: Run DEV UI Harness Playwright Tests (isolated Vite dev server)
+        if: matrix.shard == 3
+        working-directory: web
+        run: |
+          RETAILFLOW_VITE_DEV_HTTPS=false npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > /tmp/retailflow-vite-dev-harness.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill "$VITE_PID" 2>/dev/null || true; rm -f /tmp/retailflow-vite-dev-harness.log' EXIT
+          ready=false
+          for _ in $(seq 1 30); do
+            if ! kill -0 "$VITE_PID" 2>/dev/null; then
+              cat /tmp/retailflow-vite-dev-harness.log
+              exit 1
+            fi
+            if curl -sf http://127.0.0.1:5173/ >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != "true" ]; then
+            cat /tmp/retailflow-vite-dev-harness.log
+            exit 1
+          fi
+          PLAYWRIGHT_DEV_BASE_URL=http://127.0.0.1:5173 npx playwright test --project=dev-harness
 
       - name: Collect sanitized Product Host runtime diagnostics
         if: always()
@@ -1078,6 +1110,8 @@ jobs:
               "E2E_EMAIL_COOLDOWN_KEY",
               "E2E_RATE_LIMIT_HMAC_KEY",
               "E2E_MERCHANT_TOTP_SECRET",
+              "E2E_PLATFORM_ADMIN_PASSWORD",
+              "E2E_PLATFORM_ADMIN_TOTP_SECRET",
           )
           for name in secret_names:
               value = os.environ.get(name)

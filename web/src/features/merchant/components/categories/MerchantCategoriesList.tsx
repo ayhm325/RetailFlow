@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/table';
 import { formatNumber } from '@/lib/format';
 import { CATEGORIES_PAGE_SIZE, type CategoryTreeRow } from '../../hooks/useMerchantCategoriesData';
+import { MerchantDataTable } from '../shared/MerchantDataTable';
 import { MerchantEmptyState } from '../shared/MerchantEmptyState';
 
 interface MerchantCategoriesListProps {
@@ -132,65 +133,133 @@ export function MerchantCategoriesList({
             onClick: onClearFilters,
           }}
         />
-      ) : !isCompactViewport ? (
-        <div>
-          <Table>
-            <TableCaption className="sr-only">
-              {isAr ? 'جدول تصنيفات المتجر' : 'Store categories table'}
-            </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-14">#</TableHead>
-                <TableHead>{isAr ? 'الاسم والتسلسل' : 'Name & Hierarchy'}</TableHead>
-                <TableHead>{isAr ? 'المعرف النصي (Slug)' : 'Slug'}</TableHead>
-                <TableHead>{isAr ? 'المنتجات' : 'Products'}</TableHead>
-                <TableHead>{isAr ? 'ترتيب العرض' : 'Sort Order'}</TableHead>
-                <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
-                <TableHead>{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+      ) : (
+        <MerchantDataTable
+          isCompactViewport={isCompactViewport}
+          desktopTable={
+            <Table>
+              <TableCaption className="sr-only">
+                {isAr ? 'جدول تصنيفات المتجر' : 'Store categories table'}
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-14">#</TableHead>
+                  <TableHead>{isAr ? 'الاسم والتسلسل' : 'Name & Hierarchy'}</TableHead>
+                  <TableHead>{isAr ? 'المعرف النصي (Slug)' : 'Slug'}</TableHead>
+                  <TableHead className="text-end">{isAr ? 'المنتجات' : 'Products'}</TableHead>
+                  <TableHead className="text-end">{isAr ? 'ترتيب العرض' : 'Sort Order'}</TableHead>
+                  <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                  <TableHead>{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pagedCategoryRows.map(({ category: cat, depth, parentName }, idx) => (
+                  <TableRow key={cat.id}>
+                    <TableCell className="text-xs text-[var(--merchant-text-muted)] tabular-nums">
+                      {formatNumber((safePage - 1) * CATEGORIES_PAGE_SIZE + idx + 1, locale)}
+                    </TableCell>
+                    <TableCell className="font-semibold text-foreground">
+                      <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        style={depth > 0 ? { paddingInlineStart: `${depth * 18}px` } : undefined}
+                      >
+                        {depth > 0 && (
+                          <span className="text-[var(--merchant-text-muted)] text-xs" aria-hidden="true">↳</span>
+                        )}
+                        <span>{isAr ? cat.nameAr || cat.name : cat.name}</span>
+                        {parentName && (
+                          <span className="text-xs font-normal text-[var(--merchant-text-muted)]">
+                            ({parentName})
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      <bdi dir="ltr">{cat.slug}</bdi>
+                    </TableCell>
+                    <TableCell className="text-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs tabular-nums"
+                        onClick={() =>
+                          onNavigate(
+                            `/s/${encodeURIComponent(slug)}/merchant/products?categoryId=${encodeURIComponent(cat.id)}`
+                          )
+                        }
+                      >
+                        {formatNumber(cat.productCount ?? 0, locale)}
+                      </Button>
+                    </TableCell>
+                    <TableCell className="text-end tabular-nums">{formatNumber(cat.sortOrder, locale)}</TableCell>
+                    <TableCell>
+                      <Badge variant={cat.isActive ? 'success' : 'neutral'}>
+                        {cat.isActive
+                          ? isAr
+                            ? 'نشط'
+                            : 'Active'
+                          : isAr
+                            ? 'غير نشط'
+                            : 'Inactive'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="min-h-8 px-2.5 text-xs"
+                          specularProps={{ webgl: false }}
+                          onClick={() => onEdit(cat)}
+                        >
+                          <Edit3 className="size-3.5" aria-hidden="true" />
+                          <span>{isAr ? 'تعديل' : 'Edit'}</span>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="min-h-8 min-w-8 px-2 text-xs"
+                          specularProps={{ webgl: false }}
+                          aria-label={isAr ? `حذف ${cat.name}` : `Delete ${cat.name}`}
+                          onClick={() => onDelete(cat)}
+                        >
+                          <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          }
+          mobileCards={
+            <div className="space-y-2.5 px-4">
               {pagedCategoryRows.map(({ category: cat, depth, parentName }, idx) => (
-                <TableRow key={cat.id}>
-                  <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
-                    {formatNumber((safePage - 1) * CATEGORIES_PAGE_SIZE + idx + 1, locale)}
-                  </TableCell>
-                  <TableCell className="font-semibold text-foreground">
-                    <div
-                      className="flex flex-wrap items-center gap-1.5"
-                      style={depth > 0 ? { paddingInlineStart: `${depth * 18}px` } : undefined}
-                    >
-                      {depth > 0 && (
-                        <span className="text-muted-foreground text-xs" aria-hidden="true">↳</span>
-                      )}
-                      <span>{isAr ? cat.nameAr || cat.name : cat.name}</span>
-                      {parentName && (
-                        <span className="text-xs font-normal text-muted-foreground">
-                          ({parentName})
+                <div
+                  key={cat.id}
+                  className="space-y-3 rounded-[var(--radius-control)] border border-border bg-[var(--merchant-card-default)] p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs text-[var(--merchant-text-muted)] tabular-nums">
+                          #{formatNumber((safePage - 1) * CATEGORIES_PAGE_SIZE + idx + 1, locale)}
                         </span>
+                        {depth > 0 && (
+                          <span className="text-xs text-[var(--merchant-text-muted)]" aria-hidden="true">↳</span>
+                        )}
+                        <span className="font-semibold text-foreground">{isAr ? cat.nameAr || cat.name : cat.name}</span>
+                      </div>
+                      {parentName && (
+                        <div className="text-xs text-[var(--merchant-text-muted)]">
+                          {isAr ? `التصنيف الأب: ${parentName}` : `Parent: ${parentName}`}
+                        </div>
                       )}
+                      <div className="text-xs text-[var(--merchant-text-muted)]">
+                        <bdi dir="ltr">{cat.slug}</bdi>
+                      </div>
                     </div>
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    <bdi dir="ltr">{cat.slug}</bdi>
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs tabular-nums"
-                      onClick={() =>
-                        onNavigate(
-                          `/s/${encodeURIComponent(slug)}/merchant/products?categoryId=${encodeURIComponent(cat.id)}`
-                        )
-                      }
-                    >
-                      {formatNumber(cat.productCount ?? 0, locale)}
-                    </Button>
-                  </TableCell>
-                  <TableCell>{formatNumber(cat.sortOrder, locale)}</TableCell>
-                  <TableCell>
                     <Badge variant={cat.isActive ? 'success' : 'neutral'}>
                       {cat.isActive
                         ? isAr
@@ -200,12 +269,35 @@ export function MerchantCategoriesList({
                           ? 'غير نشط'
                           : 'Inactive'}
                     </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1">
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs text-[var(--merchant-text-muted)]">
+                    <div className="flex items-center gap-3 tabular-nums">
+                      <span>
+                        {isAr ? 'الترتيب:' : 'Order:'}{' '}
+                        <strong className="text-foreground">
+                          {formatNumber(cat.sortOrder, locale)}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="underline hover:text-foreground"
+                        onClick={() =>
+                          onNavigate(
+                            `/s/${encodeURIComponent(slug)}/merchant/products?categoryId=${encodeURIComponent(cat.id)}`
+                          )
+                        }
+                      >
+                        {isAr
+                          ? `${formatNumber(cat.productCount ?? 0, locale)} منتج`
+                          : `${formatNumber(cat.productCount ?? 0, locale)} products`}
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5">
                       <Button
                         size="sm"
                         variant="outline"
+                        className="min-h-11 px-3 text-xs"
                         specularProps={{ webgl: false }}
                         onClick={() => onEdit(cat)}
                       >
@@ -215,6 +307,7 @@ export function MerchantCategoriesList({
                       <Button
                         size="sm"
                         variant="outline"
+                        className="min-h-11 min-w-11 px-2 text-xs"
                         specularProps={{ webgl: false }}
                         aria-label={isAr ? `حذف ${cat.name}` : `Delete ${cat.name}`}
                         onClick={() => onDelete(cat)}
@@ -222,96 +315,12 @@ export function MerchantCategoriesList({
                         <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
                       </Button>
                     </div>
-                  </TableCell>
-                </TableRow>
+                  </div>
+                </div>
               ))}
-            </TableBody>
-          </Table>
-        </div>
-      ) : (
-        <div className="space-y-3 px-4">
-          {pagedCategoryRows.map(({ category: cat, depth, parentName }, idx) => (
-            <div
-              key={cat.id}
-              className="rounded-[var(--radius-card)] border border-border bg-well/40 p-4 space-y-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      #{formatNumber((safePage - 1) * CATEGORIES_PAGE_SIZE + idx + 1, locale)}
-                    </span>
-                    {depth > 0 && (
-                      <span className="text-xs text-muted-foreground" aria-hidden="true">↳</span>
-                    )}
-                    <span className="font-semibold text-foreground">{isAr ? cat.nameAr || cat.name : cat.name}</span>
-                  </div>
-                  {parentName && (
-                    <div className="text-xs text-muted-foreground">
-                      {isAr ? `التصنيف الأب: ${parentName}` : `Parent: ${parentName}`}
-                    </div>
-                  )}
-                  <div className="font-mono text-xs text-muted-foreground">
-                    <bdi dir="ltr">{cat.slug}</bdi>
-                  </div>
-                </div>
-                <Badge variant={cat.isActive ? 'success' : 'neutral'}>
-                  {cat.isActive
-                    ? isAr
-                      ? 'نشط'
-                      : 'Active'
-                    : isAr
-                      ? 'غير نشط'
-                      : 'Inactive'}
-                </Badge>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <div className="flex items-center gap-3">
-                  <span>
-                    {isAr ? 'ترتيب العرض:' : 'Sort Order:'}{' '}
-                    <strong className="text-foreground">
-                      {formatNumber(cat.sortOrder, locale)}
-                    </strong>
-                  </span>
-                  <button
-                    type="button"
-                    className="underline hover:text-foreground"
-                    onClick={() =>
-                      onNavigate(
-                        `/s/${encodeURIComponent(slug)}/merchant/products?categoryId=${encodeURIComponent(cat.id)}`
-                      )
-                    }
-                  >
-                    {isAr
-                      ? `${formatNumber(cat.productCount ?? 0, locale)} منتج`
-                      : `${formatNumber(cat.productCount ?? 0, locale)} products`}
-                  </button>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    specularProps={{ webgl: false }}
-                    onClick={() => onEdit(cat)}
-                  >
-                    <Edit3 className="size-3.5" aria-hidden="true" />
-                    <span>{isAr ? 'تعديل' : 'Edit'}</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    specularProps={{ webgl: false }}
-                    aria-label={isAr ? `حذف ${cat.name}` : `Delete ${cat.name}`}
-                    onClick={() => onDelete(cat)}
-                  >
-                    <Trash2 className="size-3.5 text-destructive" aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
             </div>
-          ))}
-        </div>
+          }
+        />
       )}
 
       {totalPages > 1 && (

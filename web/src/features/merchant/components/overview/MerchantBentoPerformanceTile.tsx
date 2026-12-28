@@ -79,14 +79,37 @@ export function MerchantBentoPerformanceTile({
           >
             {chartView === 'ribbon'
               ? (isAr ? 'مقارنة وجدول' : 'Compare & Table')
-              : (isAr ? 'أعمدة متحركة' : 'Animated Bars')}
+              : (isAr ? 'مخطط مساحي' : 'Area Chart')}
           </Button>
         </div>
       </div>
 
-      <div className="rf-bento-chart-well min-h-0 flex-1 overflow-y-auto">
+      <div className="rf-bento-chart-well min-h-0 flex-1">
         {loading && !hasSummary ? (
-          <Skeleton className="h-52 w-full" />
+          <div
+            aria-busy="true"
+            className="flex h-[240px] flex-col justify-between overflow-hidden rounded-xl bg-[var(--merchant-surface-secondary)]/45 p-4"
+          >
+            <div className="space-y-6">
+              <Skeleton className="h-px w-full opacity-50" />
+              <Skeleton className="h-px w-full opacity-40" />
+              <Skeleton className="h-px w-full opacity-40" />
+            </div>
+            <div className="flex items-end gap-2 pt-4">
+              {[28, 38, 34, 52, 62, 48, 70, 58, 66, 78, 60, 72].map((pct, i) => (
+                <Skeleton
+                  key={i}
+                  className="flex-1 rounded-t-full opacity-55"
+                  style={{ height: `${pct}px` }}
+                />
+              ))}
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-4">
+              <Skeleton className="h-2.5 w-12" />
+              <Skeleton className="h-2.5 w-12" />
+              <Skeleton className="h-2.5 w-12" />
+            </div>
+          </div>
         ) : error && !hasSummary ? (
           <div
             className="flex flex-col items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs"

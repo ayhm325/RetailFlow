@@ -109,6 +109,7 @@ export function MerchantDeliveryZoneDialogs({
                 onChange={e => onZoneNameChange(e.target.value)}
                 maxLength={200}
                 disabled={submitting}
+                className="min-h-11 sm:min-h-9"
                 required
               />
             </div>
@@ -142,7 +143,7 @@ export function MerchantDeliveryZoneDialogs({
                   onValueChange={val => onZoneIsEnabledChange(val as 'true' | 'false')}
                   disabled={submitting}
                 >
-                  <SelectTrigger id="mZoneEnabled" className="w-full">
+                  <SelectTrigger id="mZoneEnabled" className="min-h-11 w-full sm:min-h-9">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -165,16 +166,17 @@ export function MerchantDeliveryZoneDialogs({
                 : 'Note: Changes to delivery fees or zone status apply to upcoming checkouts only.'}
             </p>
 
-            <DialogFooter>
+            <DialogFooter className="gap-2">
               <Button
                 type="button"
                 variant="outline"
+                className="min-h-11 sm:min-h-9"
                 disabled={submitting}
                 onClick={onCloseModal}
               >
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" disabled={submitting}>
+              <Button type="submit" className="min-h-11 sm:min-h-9" disabled={submitting}>
                 {submitting
                   ? isAr
                     ? 'جارٍ الحفظ...'

@@ -20,6 +20,25 @@ import { getProductStatusPresentation } from '../view-models/merchant-status.vie
 
 export const PRODUCTS_PAGE_SIZE = 20;
 
+/**
+ * Deterministic Fisher-Yates shuffle keyed by a per-visit seed and page number.
+ * Keeps row order stable across edits/refreshes during the same visit while
+ * producing a fresh order every time the merchant opens the Products page.
+ */
+function shuffleWithSeed<T>(items: T[], seed: number): T[] {
+  if (items.length <= 1) return items;
+  const result = items.slice();
+  let state = seed >>> 0;
+  for (let i = result.length - 1; i > 0; i--) {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    const j = state % (i + 1);
+    const tmp = result[i];
+    result[i] = result[j];
+    result[j] = tmp;
+  }
+  return result;
+}
+
 export function useMerchantProductsData({
   slug,
   initialSearchQuery,
@@ -34,6 +53,7 @@ export function useMerchantProductsData({
   const [productsPage, setProductsPage] = useState<MerchantPagedProductsDto | null>(null);
   const [categories, setCategories] = useState<MerchantCategoryDto[]>([]);
   const [brands, setBrands] = useState<MerchantBrandDto[]>([]);
+  const [visitSeed] = useState(() => Math.floor(Math.random() * 0x7fffffff));
 
   const [filterState, setFilterState] = useState<MerchantProductsFilterState>(() =>
     parseProductsSearchParams(
@@ -146,7 +166,10 @@ export function useMerchantProductsData({
       .getProducts(slug, parsedStatus, page, PRODUCTS_PAGE_SIZE, controller.signal, extraFilters)
       .then(res => {
         if (ignore || controller.signal.aborted) return;
-        setProductsPage(res);
+        setProductsPage({
+          ...res,
+          items: shuffleWithSeed(res.items, visitSeed + page),
+        });
         setLoadError(null);
         setRefreshFailedAfterConflict(false);
         setSettledKey(queryKey);
@@ -161,7 +184,7 @@ export function useMerchantProductsData({
       ignore = true;
       controller.abort();
     };
-  }, [slug, statusFilter, availabilityFilter, categoryFilter, brandFilter, hasReservationsFilter, appliedQuery, hasExtraFilters, page, queryKey]);
+  }, [slug, statusFilter, availabilityFilter, categoryFilter, brandFilter, hasReservationsFilter, appliedQuery, hasExtraFilters, page, queryKey, visitSeed]);
 
   const refreshSingleOrPage = useCallback(async (): Promise<boolean> => {
     try {
@@ -177,14 +200,17 @@ export function useMerchantProductsData({
         q: appliedQuery.trim() || undefined,
       };
       const freshPage = await merchantApi.getProducts(slug, parsedStatus, page, PRODUCTS_PAGE_SIZE, undefined, filters);
-      setProductsPage(freshPage);
+      setProductsPage({
+        ...freshPage,
+        items: shuffleWithSeed(freshPage.items, visitSeed + page),
+      });
       setRefreshFailedAfterConflict(false);
       return true;
     } catch {
       setRefreshFailedAfterConflict(true);
       return false;
     }
-  }, [slug, statusFilter, availabilityFilter, categoryFilter, brandFilter, hasReservationsFilter, appliedQuery, page]);
+  }, [slug, statusFilter, availabilityFilter, categoryFilter, brandFilter, hasReservationsFilter, appliedQuery, page, visitSeed]);
 
   const resetAllProductFilters = useCallback(() => {
     setSearchInput('');

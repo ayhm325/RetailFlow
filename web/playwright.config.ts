@@ -20,7 +20,16 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: /ui-primitives-phase02a\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'dev-harness',
+      testMatch: /ui-primitives-phase02a\.spec\.ts$/,
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: process.env.PLAYWRIGHT_DEV_BASE_URL ?? 'https://127.0.0.1:5173',
+      },
     },
   ],
   reporter: [

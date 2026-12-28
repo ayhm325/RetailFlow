@@ -51,6 +51,17 @@
   --shadow-raised: 0 12px 34px -18px rgba(41, 28, 25, 0.2), 0 3px 10px rgba(41, 28, 25, 0.045);
   --shadow-overlay: 0 28px 80px -34px rgba(31, 21, 20, 0.38);
 
+  /* Elevation & z-index layering scale */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-edge-toggle: 25;
+  --z-header: 30;
+  --z-floating: 40;
+  --z-overlay: 50;
+  --z-drawer-overlay: 90;
+  --z-drawer: 100;
+  --z-toast: 100;
+
   /* Champagne specular effects */
   --specular-rim: #f3d9b9;
   --specular-base: #b27d56;

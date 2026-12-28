@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/table';
 import { formatDateTime, formatMoneyAmount, formatNumber } from '@/lib/format';
 import { MerchantActiveFilterChips, type ActiveFilterChip } from '../shared/MerchantActiveFilterChips';
+import { MerchantDataTable } from '../shared/MerchantDataTable';
 import { MerchantEmptyState } from '../shared/MerchantEmptyState';
 import { MerchantPagination } from '../shared/MerchantPagination';
 
@@ -79,7 +80,7 @@ export function MerchantDeliveryZonesList({
         <Button
           size="sm"
           variant="outline"
-          className="min-h-8 px-2.5 text-xs"
+          className="min-h-11 px-3 text-xs sm:min-h-8 sm:px-2.5"
           specularProps={{ webgl: false }}
           disabled={isBusy}
           onClick={() => onEdit(zone)}
@@ -90,7 +91,7 @@ export function MerchantDeliveryZonesList({
         <Button
           size="sm"
           variant={zone.isEnabled ? 'secondary' : 'default'}
-          className="min-h-8 px-2.5 text-xs"
+          className="min-h-11 px-3 text-xs sm:min-h-8 sm:px-2.5"
           specularProps={{ webgl: false }}
           disabled={isBusy}
           onClick={() => onToggleEnabled(zone)}
@@ -106,7 +107,7 @@ export function MerchantDeliveryZonesList({
         <Button
           size="sm"
           variant="outline"
-          className="min-h-8 px-2 text-xs"
+          className="min-h-11 min-w-11 px-2 text-xs sm:min-h-8 sm:min-w-8"
           specularProps={{ webgl: false }}
           disabled={isBusy}
           aria-label={isAr ? `حذف ${zone.name}` : `Delete ${zone.name}`}
@@ -221,41 +222,90 @@ export function MerchantDeliveryZonesList({
             onClick: onClearAllFilters,
           }}
         />
-      ) : !isCompactViewport ? (
-        <div>
-          <Table>
-            <TableCaption className="sr-only">
-              {isAr ? 'جدول مناطق التوصيل' : 'Delivery zones table'}
-            </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{isAr ? 'المنطقة' : 'Zone'}</TableHead>
-                <TableHead>{isAr ? 'الرسوم الثابتة' : 'Flat Fee'}</TableHead>
-                <TableHead>{isAr ? 'الطلبات' : 'Orders'}</TableHead>
-                <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
-                <TableHead>{isAr ? 'تاريخ الإنشاء' : 'Created'}</TableHead>
-                <TableHead>{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+      ) : (
+        <MerchantDataTable
+          isCompactViewport={isCompactViewport}
+          desktopTable={
+            <Table>
+              <TableCaption className="sr-only">
+                {isAr ? 'جدول مناطق التوصيل' : 'Delivery zones table'}
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{isAr ? 'المنطقة' : 'Zone'}</TableHead>
+                  <TableHead className="text-end">{isAr ? 'الرسوم الثابتة' : 'Flat Fee'}</TableHead>
+                  <TableHead className="text-end">{isAr ? 'الطلبات' : 'Orders'}</TableHead>
+                  <TableHead>{isAr ? 'الحالة' : 'Status'}</TableHead>
+                  <TableHead>{isAr ? 'تاريخ الإنشاء' : 'Created'}</TableHead>
+                  <TableHead>{isAr ? 'الإجراءات' : 'Actions'}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {pagedZones.map(zone => (
+                  <TableRow key={zone.id}>
+                    <TableCell className="font-semibold text-foreground">
+                      {zone.name}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-end font-medium tabular-nums">
+                      <bdi dir="ltr">{formatMoneyAmount(zone.flatFee, locale, currencyCode)}</bdi>
+                      {currencyCode ? (
+                        <>
+                          {' '}
+                          <bdi dir="ltr" className="text-[11px] text-[var(--merchant-text-muted)]">
+                            {currencyCode}
+                          </bdi>
+                        </>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-end text-xs text-[var(--merchant-text-muted)] tabular-nums">
+                      {formatNumber(zone.orderCount ?? 0, locale)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={zone.isEnabled ? 'success' : 'neutral'}>
+                        {zone.isEnabled
+                          ? isAr
+                            ? 'مفعّلة'
+                            : 'Enabled'
+                          : isAr
+                            ? 'معطّلة'
+                            : 'Disabled'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-[var(--merchant-text-muted)] tabular-nums">
+                      {zone.createdAtUtc
+                        ? formatDateTime(new Date(zone.createdAtUtc), locale, {
+                            dateStyle: 'medium',
+                          })
+                        : '—'}
+                    </TableCell>
+                    <TableCell>{renderZoneActions(zone)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          }
+          mobileCards={
+            <div className="space-y-2.5 px-4 sm:px-6">
               {pagedZones.map(zone => (
-                <TableRow key={zone.id}>
-                  <TableCell className="font-semibold text-foreground">
-                    {zone.name}
-                  </TableCell>
-                  <TableCell className="font-medium">
-                    {formatMoneyAmount(zone.flatFee, locale, currencyCode)}
-                    {currencyCode ? (
-                      <>
-                        {' '}
-                        <bdi dir="ltr">{currencyCode}</bdi>
-                      </>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="tabular-nums text-xs text-muted-foreground">
-                    {formatNumber(zone.orderCount ?? 0, locale)}
-                  </TableCell>
-                  <TableCell>
+                <div
+                  key={zone.id}
+                  className="space-y-3 rounded-[var(--radius-control)] border border-border bg-[var(--merchant-card-default)] p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-foreground">{zone.name}</div>
+                      <div className="text-xs text-[var(--merchant-text-muted)] tabular-nums">
+                        {zone.createdAtUtc
+                          ? formatDateTime(new Date(zone.createdAtUtc), locale, {
+                              dateStyle: 'medium',
+                            })
+                          : null}
+                        {' · '}
+                        {isAr
+                          ? `${formatNumber(zone.orderCount ?? 0, locale)} طلب`
+                          : `${formatNumber(zone.orderCount ?? 0, locale)} orders`}
+                      </div>
+                    </div>
                     <Badge variant={zone.isEnabled ? 'success' : 'neutral'}>
                       {zone.isEnabled
                         ? isAr
@@ -265,68 +315,27 @@ export function MerchantDeliveryZonesList({
                           ? 'معطّلة'
                           : 'Disabled'}
                     </Badge>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {zone.createdAtUtc
-                      ? formatDateTime(new Date(zone.createdAtUtc), locale, {
-                          dateStyle: 'medium',
-                        })
-                      : '—'}
-                  </TableCell>
-                  <TableCell>{renderZoneActions(zone)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {pagedZones.map(zone => (
-            <div
-              key={zone.id}
-              className="rounded-[var(--radius-card)] border border-border bg-well/40 p-4 space-y-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="font-semibold text-foreground">{zone.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {zone.createdAtUtc
-                      ? formatDateTime(new Date(zone.createdAtUtc), locale, {
-                          dateStyle: 'medium',
-                        })
-                      : null}
-                    {' · '}
-                    {isAr
-                      ? `${formatNumber(zone.orderCount ?? 0, locale)} طلب`
-                      : `${formatNumber(zone.orderCount ?? 0, locale)} orders`}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                    <div className="text-sm font-semibold text-foreground tabular-nums">
+                      <bdi dir="ltr">{formatMoneyAmount(zone.flatFee, locale, currencyCode)}</bdi>
+                      {currencyCode ? (
+                        <>
+                          {' '}
+                          <bdi dir="ltr" className="text-[11px] font-medium text-[var(--merchant-text-muted)]">
+                            {currencyCode}
+                          </bdi>
+                        </>
+                      ) : null}
+                    </div>
+                    {renderZoneActions(zone)}
                   </div>
                 </div>
-                <Badge variant={zone.isEnabled ? 'success' : 'neutral'}>
-                  {zone.isEnabled
-                    ? isAr
-                      ? 'مفعّلة'
-                      : 'Enabled'
-                    : isAr
-                      ? 'معطّلة'
-                      : 'Disabled'}
-                </Badge>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm font-semibold text-foreground">
-                  {formatMoneyAmount(zone.flatFee, locale, currencyCode)}
-                  {currencyCode ? (
-                    <>
-                      {' '}
-                      <bdi dir="ltr">{currencyCode}</bdi>
-                    </>
-                  ) : null}
-                </div>
-                {renderZoneActions(zone)}
-              </div>
+              ))}
             </div>
-          ))}
-        </div>
+          }
+        />
       )}
 
       <div className="px-4 sm:px-6">

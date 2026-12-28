@@ -1,9 +1,6 @@
-import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { computeTotp, getMerchantE2EConfig } from './e2e-env.ts';
+import { reserveFreshTotpCode as reserveSharedTotpCode } from './auth-fixtures.ts';
+import { getMerchantE2EConfig } from './e2e-env.ts';
 
 const MERCHANT_CONFIG = getMerchantE2EConfig();
 const STORE_SLUG = MERCHANT_CONFIG.storeSlug;
@@ -15,73 +12,12 @@ const PEER_EMAIL = process.env.E2E_MERCHANT_PEER_EMAIL?.trim() || 'merchant-peer
 const SENSITIVE_KEY_PATTERN =
   /(token|secret|password|credential|securitystamp|authenticatorkey|hash)/i;
 
-const TOTP_RUN_ID =
-  process.env.E2E_TOTP_RUN_ID ??
-  process.env.GITHUB_RUN_ID ??
-  String(process.ppid);
-const TOTP_STEP_ID = createHash('sha256')
-  .update(`${TOTP_RUN_ID}:${STORE_SLUG}:${MERCHANT_EMAIL}:${MERCHANT_CONFIG.totpSecret}`)
-  .digest('hex')
-  .slice(0, 20);
-const TOTP_STEP_STATE_FILE = path.join(os.tmpdir(), `rf-e2e-merchant-totp-${TOTP_STEP_ID}.txt`);
-const TOTP_STEP_LOCK_FILE = `${TOTP_STEP_STATE_FILE}.lock`;
-let lastTotpStepUsed = -1;
-
-// Mirrors merchant-operations.spec.ts: 0o600 lock/state, stale-lock recovery, drift bound,
-// and NEVER sleeps while holding the lock.
-async function reserveFreshTotpCode(): Promise<string> {
-  while (true) {
-    let lockDescriptor: number;
-    try {
-      lockDescriptor = fs.openSync(TOTP_STEP_LOCK_FILE, 'wx', 0o600);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== 'EEXIST') throw error;
-
-      try {
-        const lockStats = fs.statSync(TOTP_STEP_LOCK_FILE);
-        if (Date.now() - lockStats.mtimeMs > 120_000) {
-          fs.unlinkSync(TOTP_STEP_LOCK_FILE);
-        }
-      } catch {
-        // Another worker released the lock while inspecting it.
-      }
-
-      await new Promise(resolve => setTimeout(resolve, 25));
-      continue;
-    }
-
-    let waitMilliseconds = 0;
-    try {
-      const currentStep = Math.floor(Date.now() / 30_000);
-      let persistedStep = -1;
-      try {
-        const parsed = Number(fs.readFileSync(TOTP_STEP_STATE_FILE, 'utf8').trim());
-        if (Number.isSafeInteger(parsed) && parsed >= 0) persistedStep = parsed;
-      } catch {
-        // First use in this isolated CI job.
-      }
-
-      const targetStep = Math.max(currentStep, lastTotpStepUsed + 1, persistedStep + 1);
-      if (targetStep <= currentStep + 1) {
-        fs.writeFileSync(TOTP_STEP_STATE_FILE, String(targetStep), { encoding: 'utf8', mode: 0o600 });
-        lastTotpStepUsed = targetStep;
-        return computeTotp(MERCHANT_CONFIG.totpSecret, targetStep * 30_000);
-      }
-
-      // Server accepts at most one step of drift; release lock before waiting.
-      waitMilliseconds = Math.max(50, (targetStep - 1) * 30_000 + 100 - Date.now());
-    } finally {
-      fs.closeSync(lockDescriptor);
-      try {
-        fs.unlinkSync(TOTP_STEP_LOCK_FILE);
-      } catch {
-        // Ignore cleanup if stale-lock recovery removed it.
-      }
-    }
-
-    await new Promise(resolve => setTimeout(resolve, waitMilliseconds));
-  }
+// Reuse the single shared 0o600-locked TOTP step counter across all E2E specs in this CI run.
+function reserveFreshTotpCode(): Promise<string> {
+  return reserveSharedTotpCode(
+    MERCHANT_CONFIG.totpSecret,
+    `merchant:${STORE_SLUG}:${MERCHANT_EMAIL}`,
+  );
 }
 
 const ALLOWED_OWNER_DTO_KEYS = new Set([

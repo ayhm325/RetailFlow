@@ -329,8 +329,8 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
               </div>
 
               {totalPages > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
-                  <span>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-[var(--merchant-text-muted)]">
+                  <span className="tabular-nums">
                     {isAr
                       ? `صفحة ${formatNumber(safePage, locale)} من ${formatNumber(totalPages, locale)} (${formatNumber(filteredAndSortedBrands.length, locale)} علامة)`
                       : `Page ${formatNumber(safePage, locale)} of ${formatNumber(totalPages, locale)} (${formatNumber(filteredAndSortedBrands.length, locale)} brands)`}
@@ -373,7 +373,7 @@ export function MerchantBrandsSection({ slug, onNavigate }: { slug: string; onNa
             <div className="grid gap-3 sm:grid-cols-2"><div className="flex flex-col gap-2"><Label htmlFor="merchant-brand-sort">{isAr ? 'ترتيب العرض' : 'Sort order'}</Label><Input id="merchant-brand-sort" type="number" min="0" step="1" value={sortOrder} onChange={event => setSortOrder(event.target.value)} /></div>
               <label className="flex items-center gap-2 self-end rounded-lg border p-3 text-sm"><input type="checkbox" checked={isActive} onChange={event => setIsActive(event.target.checked)} />{isAr ? 'علامة نشطة' : 'Active brand'}</label></div>
             <ApiErrorBanner error={saveError} />
-            <DialogFooter><Button type="button" variant="outline" disabled={submitting} onClick={() => setOpen(false)}>{isAr ? 'إلغاء' : 'Cancel'}</Button><Button type="submit" disabled={submitting}>{submitting ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ' : 'Save brand')}</Button></DialogFooter>
+            <DialogFooter className="gap-2"><Button type="button" variant="outline" className="min-h-11 sm:min-h-9" disabled={submitting} onClick={() => setOpen(false)}>{isAr ? 'إلغاء' : 'Cancel'}</Button><Button type="submit" className="min-h-11 sm:min-h-9" disabled={submitting}>{submitting ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ' : 'Save brand')}</Button></DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

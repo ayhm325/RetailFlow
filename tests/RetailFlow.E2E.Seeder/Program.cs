@@ -149,7 +149,7 @@ var merchantUser = await EnsureStoreUserAsync(
     "E2E Merchant",
     IdentityRoleNames.MerchantOwner);
 
-await ConfigureMerchantMfaAsync(userManager, db, merchantUser, merchantTotpSecret);
+await ConfigureTotpMfaAsync(userManager, db, merchantUser, merchantTotpSecret, "merchant");
 
 // Optional equal peer MerchantOwner on Store A for live ownership-lifecycle E2E (ADR-020 / ADR-021).
 var merchantPeerEmail = Environment.GetEnvironmentVariable("E2E_MERCHANT_PEER_EMAIL")?.Trim();
@@ -177,6 +177,35 @@ if (!string.IsNullOrWhiteSpace(merchantPeerEmail) || !string.IsNullOrWhiteSpace(
         throw new InvalidOperationException(
             $"Failed to update E2E peer merchant owner state: {string.Join(", ", peerUpdateResult.Errors.Select(e => e.Code))}");
     }
+}
+
+// Optional isolated PlatformAdmin identity for CI RBAC & Admin Console E2E (requires all 3 env vars together).
+var platformAdminEmail = Environment.GetEnvironmentVariable("E2E_PLATFORM_ADMIN_EMAIL")?.Trim();
+var platformAdminPassword = Environment.GetEnvironmentVariable("E2E_PLATFORM_ADMIN_PASSWORD")?.Trim();
+var platformAdminTotpRaw = Environment.GetEnvironmentVariable("E2E_PLATFORM_ADMIN_TOTP_SECRET")?.Trim();
+if (!string.IsNullOrWhiteSpace(platformAdminEmail)
+    || !string.IsNullOrWhiteSpace(platformAdminPassword)
+    || !string.IsNullOrWhiteSpace(platformAdminTotpRaw))
+{
+    if (string.IsNullOrWhiteSpace(platformAdminEmail)
+        || string.IsNullOrWhiteSpace(platformAdminPassword)
+        || string.IsNullOrWhiteSpace(platformAdminTotpRaw))
+    {
+        throw new InvalidOperationException(
+            "E2E_PLATFORM_ADMIN_EMAIL, E2E_PLATFORM_ADMIN_PASSWORD, and E2E_PLATFORM_ADMIN_TOTP_SECRET must be provided together.");
+    }
+
+    var platformAdminTotpSecret = ValidateTotpSecret(platformAdminTotpRaw, "E2E_PLATFORM_ADMIN_TOTP_SECRET");
+    scopeAccessor.SetCurrent(IdentityLookupScope.ForPlatform());
+    await EnsureRoleAsync(roleManager, IdentityRoleNames.PlatformAdmin, RetailFlowIdentityRole.PlatformAdminRoleId);
+
+    var adminUser = await EnsurePlatformAdminUserAsync(
+        userManager,
+        platformAdminEmail,
+        platformAdminPassword,
+        "E2E Platform Admin");
+    await ConfigureTotpMfaAsync(userManager, db, adminUser, platformAdminTotpSecret, "platform admin");
+    Console.WriteLine("E2E Platform Admin seeded in isolated platform scope.");
 }
 
 Console.WriteLine($"E2E seed completed for stores '{storeSlug}' and '{storeBSlug}'.");
@@ -291,74 +320,124 @@ static async Task<RetailFlowIdentityUser> EnsureStoreUserAsync(
     return user;
 }
 
-static async Task ConfigureMerchantMfaAsync(
+static async Task<RetailFlowIdentityUser> EnsurePlatformAdminUserAsync(
+    UserManager<RetailFlowIdentityUser> userManager,
+    string email,
+    string password,
+    string displayName)
+{
+    var user = await userManager.FindByEmailAsync(email);
+    if (user is null)
+    {
+        var adminId = Guid.NewGuid();
+        user = new RetailFlowIdentityUser
+        {
+            Id = adminId,
+            StoreId = null,
+            UserName = adminId.ToString("N"),
+            Email = email.Trim(),
+            EmailConfirmed = true,
+            DisplayName = displayName,
+            IsActive = true,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            MfaEnrollmentStatus = MfaEnrollmentStatus.NotEnrolled
+        };
+
+        var createResult = await userManager.CreateAsync(user, password);
+        if (!createResult.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Failed to create PlatformAdmin user: {string.Join(", ", createResult.Errors.Select(e => e.Code))}");
+        }
+    }
+    else if (user.StoreId is not null)
+    {
+        throw new InvalidOperationException(
+            $"E2E PlatformAdmin user '{email}' exists inside a store scope instead of platform scope.");
+    }
+
+    if (!await userManager.IsInRoleAsync(user, IdentityRoleNames.PlatformAdmin))
+    {
+        var roleResult = await userManager.AddToRoleAsync(user, IdentityRoleNames.PlatformAdmin);
+        if (!roleResult.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Failed to assign PlatformAdmin role: {string.Join(", ", roleResult.Errors.Select(e => e.Code))}");
+        }
+    }
+
+    return user;
+}
+
+static async Task ConfigureTotpMfaAsync(
     UserManager<RetailFlowIdentityUser> userManager,
     RetailFlowDbContext db,
-    RetailFlowIdentityUser merchant,
-    string totpSecret)
+    RetailFlowIdentityUser user,
+    string totpSecret,
+    string roleLabel)
 {
     // Set the secret through Identity so ScopedUserStore protects it at rest.
     var tokenResult = await userManager.SetAuthenticationTokenAsync(
-        merchant,
+        user,
         "[AspNetUserStore]",
         "AuthenticatorKey",
         totpSecret);
     if (!tokenResult.Succeeded)
     {
         throw new InvalidOperationException(
-            $"Failed to persist E2E merchant authenticator key: {string.Join(", ", tokenResult.Errors.Select(e => e.Description))}");
+            $"Failed to persist E2E {roleLabel} authenticator key: {string.Join(", ", tokenResult.Errors.Select(e => e.Description))}");
     }
 
-    var enableResult = await userManager.SetTwoFactorEnabledAsync(merchant, true);
+    var enableResult = await userManager.SetTwoFactorEnabledAsync(user, true);
     if (!enableResult.Succeeded)
     {
         throw new InvalidOperationException(
-            $"Failed to enable E2E merchant MFA: {string.Join(", ", enableResult.Errors.Select(e => e.Description))}");
+            $"Failed to enable E2E {roleLabel} MFA: {string.Join(", ", enableResult.Errors.Select(e => e.Description))}");
     }
 
-    merchant.IsActive = true;
-    merchant.EmailConfirmed = true;
-    merchant.MfaEnrollmentStatus = MfaEnrollmentStatus.Enabled;
-    merchant.MfaPendingExpiresAtUtc = null;
-    merchant.ProtectedPendingAuthenticatorKey = null;
-    merchant.AccessFailedCount = 0;
-    merchant.LockoutEnd = null;
-    merchant.MfaFailedAttempts = 0;
-    merchant.MfaLockoutEndUtc = null;
-    merchant.LastUsedTotpTimeStep = null;
+    user.IsActive = true;
+    user.EmailConfirmed = true;
+    user.MfaEnrollmentStatus = MfaEnrollmentStatus.Enabled;
+    user.MfaPendingExpiresAtUtc = null;
+    user.ProtectedPendingAuthenticatorKey = null;
+    user.AccessFailedCount = 0;
+    user.LockoutEnd = null;
+    user.MfaFailedAttempts = 0;
+    user.MfaLockoutEndUtc = null;
+    user.LastUsedTotpTimeStep = null;
 
-    var updateResult = await userManager.UpdateAsync(merchant);
+    var updateResult = await userManager.UpdateAsync(user);
     if (!updateResult.Succeeded)
     {
         throw new InvalidOperationException(
-            $"Failed to persist E2E merchant MFA state: {string.Join(", ", updateResult.Errors.Select(e => e.Description))}");
+            $"Failed to persist E2E {roleLabel} MFA state: {string.Join(", ", updateResult.Errors.Select(e => e.Description))}");
     }
 
     // Verify the protected Identity token can be read back by AuthService's API.
-    var roundTrippedSecret = await userManager.GetAuthenticatorKeyAsync(merchant);
+    var roundTrippedSecret = await userManager.GetAuthenticatorKeyAsync(user);
     if (!string.Equals(roundTrippedSecret, totpSecret, StringComparison.Ordinal))
     {
-        throw new InvalidOperationException("E2E merchant authenticator key failed the Identity store round-trip check.");
+        throw new InvalidOperationException($"E2E {roleLabel} authenticator key failed the Identity store round-trip check.");
     }
 
-    await userManager.UpdateSecurityStampAsync(merchant);
+    await userManager.UpdateSecurityStampAsync(user);
 
     // A previous failed attempt must not leave a pre-authentication challenge in a reused E2E database.
     await db.MfaChallenges
-        .Where(challenge => challenge.UserId == merchant.Id)
+        .Where(challenge => challenge.UserId == user.Id)
         .ExecuteDeleteAsync();
 
-    await db.SessionTickets.Where(ticket => ticket.UserId == merchant.Id).ExecuteDeleteAsync();
+    await db.SessionTickets.Where(ticket => ticket.UserId == user.Id).ExecuteDeleteAsync();
 }
 
-static string ValidateTotpSecret(string secret)
+static string ValidateTotpSecret(string secret, string envVarName = "E2E_MERCHANT_TOTP_SECRET")
 {
     var normalized = secret.Trim().Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
     const string base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     if (normalized.Length != 32 || normalized.Any(character => !base32Alphabet.Contains(character)))
     {
         throw new InvalidOperationException(
-            "E2E_MERCHANT_TOTP_SECRET must be a canonical 32-character Base32 value (20 secret bytes).");
+            $"{envVarName} must be a canonical 32-character Base32 value (20 secret bytes).");
     }
 
     return normalized;

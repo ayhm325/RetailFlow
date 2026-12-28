@@ -34,6 +34,12 @@ export function useMerchantProductRowActions({
 }) {
   const [busyProductIds, setBusyProductIds] = useState<Record<string, boolean>>({});
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(() => new Set());
+  const selectionScopeKey = `${slug}:${filterState.page}:${filterState.q}:${filterState.status}:${filterState.availabilityStatus}:${filterState.categoryId}:${filterState.brandId}:${filterState.hasReservations}`;
+  const [prevSelectionScopeKey, setPrevSelectionScopeKey] = useState(selectionScopeKey);
+  if (selectionScopeKey !== prevSelectionScopeKey) {
+    setPrevSelectionScopeKey(selectionScopeKey);
+    setSelectedProductIds(new Set());
+  }
   const [bulkBusy, setBulkBusy] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
 

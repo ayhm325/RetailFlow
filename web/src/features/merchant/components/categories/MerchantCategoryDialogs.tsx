@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import type { FormEvent, RefObject } from 'react';
 import type { ApiError } from '@/api/client';
 import type { MerchantCategoryDto } from '@/api/contracts';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
@@ -26,6 +26,7 @@ import { suggestAsciiSlug } from '../../hooks/useMerchantCategoriesData';
 
 interface MerchantCategoryDialogsProps {
   isAr: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   categories: MerchantCategoryDto[] | null;
   modalMode: 'create' | 'edit' | null;
   editingCategory: MerchantCategoryDto | null;
@@ -64,6 +65,7 @@ interface MerchantCategoryDialogsProps {
 
 export function MerchantCategoryDialogs({
   isAr,
+  returnFocusRef,
   categories,
   modalMode,
   editingCategory,
@@ -107,7 +109,16 @@ export function MerchantCategoryDialogs({
           if (!open) onCloseModal();
         }}
       >
-        <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto">
+        <DialogContent
+          className="rf-merchant-portal max-h-[90vh] overflow-y-auto"
+          onCloseAutoFocus={event => {
+            const target = returnFocusRef?.current;
+            if (target && target.isConnected) {
+              event.preventDefault();
+              target.focus();
+            }
+          }}
+        >
           <DialogHeader>
             <DialogTitle>
               {modalMode === 'edit'
@@ -277,7 +288,16 @@ export function MerchantCategoryDialogs({
           }
         }}
       >
-        <DialogContent className="rf-merchant-portal max-h-[90vh] overflow-y-auto">
+        <DialogContent
+          className="rf-merchant-portal max-h-[90vh] overflow-y-auto"
+          onCloseAutoFocus={event => {
+            const target = returnFocusRef?.current;
+            if (target && target.isConnected) {
+              event.preventDefault();
+              target.focus();
+            }
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{isAr ? 'حذف التصنيف' : 'Delete Category'}</DialogTitle>
             <DialogDescription>

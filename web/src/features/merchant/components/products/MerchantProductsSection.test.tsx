@@ -145,8 +145,8 @@ describe('CAT-009 MerchantProductsSection', () => {
     expect(within(table).getByText('Ceramics')).toBeInTheDocument();
     expect(within(table).getByText(/12\.500/)).toBeInTheDocument();
     expect(within(table).getByText('Published')).toBeInTheDocument();
-    expect(within(table).getByText('18')).toBeInTheDocument();
-    expect(within(table).getByText('3')).toBeInTheDocument();
+    expect(within(table).getByText(/On hand:\s*18/)).toBeInTheDocument();
+    expect(within(table).getByText(/Reserved:\s*3/)).toBeInTheDocument();
     expect(screen.getByTestId('product-available-prod-1')).toHaveTextContent('15');
 
     // Refresh -> Empty catalog
@@ -168,8 +168,8 @@ describe('CAT-009 MerchantProductsSection', () => {
     });
     fireEvent.submit(screen.getByRole('searchbox', { name: /search products/i }).closest('form')!);
 
-    fireEvent.click(screen.getByLabelText('Filter by product status'));
-    fireEvent.click(await screen.findByRole('option', { name: 'Draft' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Draft' }));
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
     fireEvent.change(screen.getByLabelText('Filter by stock availability'), {
       target: { value: String(MerchantProductAvailabilityFilter.InStock) },
     });
@@ -238,6 +238,14 @@ describe('CAT-009 MerchantProductsSection', () => {
     renderSection();
     await screen.findByText('Raw Stoneware Bowl');
 
+    const openRowMenuItem = async (productName: string, itemLabel: string | RegExp) => {
+      const trigger = await screen.findByRole('button', { name: new RegExp(`Actions for ${productName}`, 'i') });
+      trigger.focus();
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+      const item = await screen.findByRole('menuitem', { name: itemLabel });
+      fireEvent.click(item);
+    };
+
     // 1. Create product
     fireEvent.click(screen.getByRole('button', { name: /New Product/i }));
     const createDialog = screen.getByRole('dialog');
@@ -246,47 +254,53 @@ describe('CAT-009 MerchantProductsSection', () => {
     fireEvent.change(within(createDialog).getByLabelText(/^Price/i), { target: { value: '22.000' } });
     fireEvent.click(within(createDialog).getByRole('button', { name: /Create Product/i }));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    // 2. Edit product
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    // 2. Edit product (via quick Edit icon button)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Raw Stoneware Bowl' }));
     const editDialog = screen.getByRole('dialog');
     fireEvent.change(within(editDialog).getByLabelText(/Product name/i), {
       target: { value: 'Glazed Stoneware Bowl' },
     });
     fireEvent.click(within(editDialog).getByRole('button', { name: /Save Changes/i }));
     await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    // 3. Publish -> Move to Draft
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    // 3. Publish -> Draft (via DropdownMenu; after Publish refetches mock, row name is Raw Stoneware Bowl again)
+    await openRowMenuItem('Glazed Stoneware Bowl', 'Publish');
     await waitFor(() => expect(publishSpy).toHaveBeenCalledWith('cedar', 'prod-draft', 'prod-v1'));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Move to Draft' }));
+    await openRowMenuItem('Raw Stoneware Bowl', 'Draft');
     await waitFor(() => expect(draftSpy).toHaveBeenCalledWith('cedar', 'prod-draft', 'prod-v1'));
 
-    // 4. Open Inventory, Media, and Variants dialogs
-    fireEvent.click(screen.getByRole('button', { name: 'Inventory' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Media' }));
+    // 4. Open Stock, Media, and Variants dialogs (via DropdownMenu)
+    await openRowMenuItem('Raw Stoneware Bowl', 'Stock');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Variants' }));
+    await openRowMenuItem('Raw Stoneware Bowl', 'Media');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    // 5. Archive confirmation dialog
-    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
-    const archiveDialog = screen.getByRole('dialog');
+    await openRowMenuItem('Raw Stoneware Bowl', 'Variants');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // 5. Archive confirmation dialog (via DropdownMenu)
+    await openRowMenuItem('Raw Stoneware Bowl', 'Archive');
+    const archiveDialog = await screen.findByRole('dialog');
     fireEvent.click(within(archiveDialog).getByRole('button', { name: /Archive/i }));
     await waitFor(() => expect(archiveSpy).toHaveBeenCalledWith('cedar', 'prod-draft', 'prod-v1'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     // 6. 412 Concurrency conflict on inventory update refreshes page and surfaces banner
     vi.spyOn(merchantApi, 'setInventory').mockRejectedValueOnce(
       new ApiError(412, { title: 'Version mismatch', detail: 'Version mismatch' })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Inventory' }));
+    await openRowMenuItem('Raw Stoneware Bowl', 'Stock');
     const invDialog = screen.getByRole('dialog');
     fireEvent.change(within(invDialog).getByRole('textbox'), { target: { value: '42' } });
     fireEvent.click(within(invDialog).getByRole('button', { name: /Update Inventory/i }));

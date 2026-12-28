@@ -98,6 +98,42 @@ export function getMerchantE2EConfig(
   };
 }
 
+export function getPlatformAdminE2EConfig(
+  env: Record<string, string | undefined> = process.env,
+) {
+  return {
+    email: requireEnvVar('E2E_PLATFORM_ADMIN_EMAIL', env),
+    password: requireEnvVar('E2E_PLATFORM_ADMIN_PASSWORD', env),
+    totpSecret: requireEnvVar('E2E_PLATFORM_ADMIN_TOTP_SECRET', env),
+  };
+}
+
+export function hasMerchantE2EConfig(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return Boolean(
+    env.E2E_MERCHANT_EMAIL?.trim() &&
+      env.E2E_MERCHANT_PASSWORD?.trim() &&
+      env.E2E_STORE_B_SLUG?.trim() &&
+      env.E2E_MERCHANT_TOTP_SECRET?.trim(),
+  );
+}
+
+export function hasPlatformAdminE2EConfig(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return Boolean(
+    env.E2E_PLATFORM_ADMIN_EMAIL?.trim() &&
+      env.E2E_PLATFORM_ADMIN_PASSWORD?.trim() &&
+      env.E2E_PLATFORM_ADMIN_TOTP_SECRET?.trim(),
+  );
+}
+
+export const E2E_AUTH_STORAGE_PATHS = {
+  merchant: 'web/e2e/.auth/merchant.json',
+  platformAdmin: 'web/e2e/.auth/platform-admin.json',
+} as const;
+
 function decodeBase32(base32: string): Buffer {
   const cleaned = base32.toUpperCase().replace(/[^A-Z2-7]/g, '');
   let bits = 0;

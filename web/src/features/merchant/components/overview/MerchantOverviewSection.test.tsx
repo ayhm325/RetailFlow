@@ -285,7 +285,7 @@ describe('MERCHANT-FE-01 MerchantOverviewSection', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByTestId('kpi-sales-card').textContent).toContain('12.000');
 
-    fireEvent.click(screen.getByRole('button', { name: 'ORD-102' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'ORD-102' })[0]);
     await waitFor(() => expect(screen.getByText('Order Details')).toBeInTheDocument());
   });
 
@@ -466,18 +466,17 @@ describe('MERCHANT-FE-01 MerchantOverviewSection', () => {
     expect(heroHeader).toBeInTheDocument();
     expect(heroHeader.querySelector('[data-testid="overview-period-controls"]')).toBeNull();
 
-    // Period controls live inside kpi-sales-card, and no chart lives inside kpi-sales-card
+    // Period controls live as a sibling above the KPI cards, and no chart lives inside kpi-sales-card
     const salesCard = screen.getByTestId('kpi-sales-card');
-    expect(salesCard.querySelector('[data-testid="overview-period-controls"]')).toBeInTheDocument();
+    expect(screen.getByTestId('overview-period-controls')).toBeInTheDocument();
     expect(salesCard.querySelector('[role="listbox"]')).toBeNull();
 
-    // Compact sales snapshot shows previous value and absolute diff when baseline is valid
+    // Compact sales snapshot shows formatted current sales and trend percentage badge
     expect(salesCard.textContent).toContain('150.000');
-    expect(salesCard.textContent).toContain('100.000');
-    expect(salesCard.textContent).toContain('+50.000');
+    expect(salesCard.textContent).toContain('+50%');
 
     // Exactly one main daily/time-series chart remains on the page
-    expect(container.querySelectorAll('[aria-label="Daily sales column chart"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[aria-label="Confirmed product sales area chart"]')).toHaveLength(1);
 
     // Custom date pickers are hidden until Custom is selected
     expect(screen.queryByLabelText('From date')).not.toBeInTheDocument();
@@ -602,12 +601,10 @@ describe('MERCHANT-FE-01 MerchantOverviewSection', () => {
     fireEvent.click(screen.getByRole('button', { name: '7 Days' }));
     await waitFor(() => expect(screen.getByTestId('kpi-sales-card').textContent).not.toContain('2,165.000'));
 
-    // Resolve 7-day response: Counter, Prev, Diff, and Percentage must all agree (158 + 1849 = 2007)
+    // Resolve 7-day response: Counter and Percentage must stay synchronized
     resolveLast7(jsonRes(summary7));
     await waitFor(() => expect(screen.getByTestId('kpi-sales-card').textContent).toContain('2,007.000'));
     const cardText = screen.getByTestId('kpi-sales-card').textContent ?? '';
-    expect(cardText).toContain('158.000');
-    expect(cardText).toContain('+1,849.000');
     expect(cardText).toContain('+1170.3%');
   });
 });
