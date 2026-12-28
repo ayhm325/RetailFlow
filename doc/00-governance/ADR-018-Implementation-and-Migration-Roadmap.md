@@ -1,8 +1,8 @@
 # ADR-018 — Implementation & Migration Roadmap (Harmonized)
 
-**Status:** **`PROPOSED — ADR-019 D1–D6 ACCEPTED; ALL SURVIVING ORIGINAL ADR-018 DECISIONS 1–5 AND 13 OWNER-APPROVED WITH RECORDED SCOPES; FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING; PLANNING ARTIFACT`** *(no migrations authorized or generated)*  
-**Updated:** `2026-12-24` *(authoritative migration sequence; structural keys & FKs live in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md))*  
-**Evidence Baseline (Backend/Schema):** `b8a091b` — EF Core `10.0.16`, `48` EF tables, `76` FKs, **`44` true composite FKs** (`22` Product/Variant/Option), `2` `ProductSkuRegistry` triggers, `49` migrations.
+**Status:** **`ADR-018 ACCEPTED (2026-12-27; AMENDED IN D6–D12 BY ACCEPTED ADR-019); M0-OP4 = CLOSED; PLANNING ARTIFACT ONLY`** *(no migrations or implementation authorized; `M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`)*
+**Updated:** `2026-12-28` *(Phase 1.4/1.4.1 documentation alignment at `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`; structural keys & FKs live in [ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md))*
+**Historical Evidence Baseline (Backend/Schema):** `b8a091b` — EF Core `10.0.16`, `48` EF tables, `76` FKs, **`44` true composite FKs** (`22` Product/Variant/Option), `2` `ProductSkuRegistry` triggers, `49` migrations *(historical snapshot; not current `main` counts)*.
 
 > **Overall complexity warning:** Do **not** describe the full migration as Low–Medium. **Stage 2 is `MEDIUM–HIGH / TIER 3`** and **Stage 3B is `HIGH` risk** requiring expand-and-contract, parity checks, and rollback evidence.
 
@@ -93,5 +93,6 @@
 ---
 
 ## Governance Gate & M1 Entry Conditions
-- `M0 = HOLD` | `M0-OP4 = PENDING_FORMAL_PACKAGE_ACCEPTANCE` *(ADR-019 D1–D6 accepted; all surviving original ADR-018 decisions 1–5 and 13 owner-approved within their recorded scope; final consistency review and formal package acceptance remain open)* | `ADR-018 = PROPOSED` | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
-- **M1 cannot start until:** (1) explicit Owner acceptance of the full `ADR-018` package, (2) `M0` formally approved `GO`, (3) `M0-OP4` gate formally closed, (4) required owner authorizations obtained, (5) implementation-specific brief approved, and (6) recovery/rollback evidence available.
+- `M0 = HOLD` | `M0-OP4 = CLOSED` *(accepted `ADR-018` package on `2026-12-27`, amended in D6–D12 by accepted `ADR-019`)* | `M1 = BLOCKED` | `PRODUCTION_READINESS = BLOCKED` | `M0-OP3 = OWNER_APPROVED_LOCAL_ONLY` *(does NOT establish Production Readiness)*.
+- **Phase 1.4 Documentation Alignment (`2026-12-28`, `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`):** The canonical target specification ([ADR-018-Target-Domain-Model.md](./ADR-018-Target-Domain-Model.md), Section 5) now records additional pre-DDL owner decisions required before Stage 3A/3B schema finalization: **`CatalogProductType`** adoption (`RECOMMENDED — OWNER APPROVAL REQUIRED`), **Hybrid Typed Relational** attribute storage (`RECOMMENDED — OWNER APPROVAL REQUIRED`), **`FacetConfiguration`** separation (`RECOMMENDED — OWNER APPROVAL REQUIRED`), **Default Catalog exclusivity vs. sharing** (`ADR AMENDMENT REQUIRED` for `ADR-019` D3 if relaxed), **UoM / `decimal(18,3)` quantity precision** (`OPEN` / `RECOMMENDED — OWNER APPROVAL REQUIRED`), and open review findings **`F-02`**, **`F-03`**, **`F-04`**. No implementation stage is complete or authorized.
+- **M1 cannot start until:** (1) `M0` is formally approved `GO`, (2) required owner decisions (`F-02`, `F-03`, `F-04`, UoM precision, Default Catalog sharing, `CatalogProductType`, duplicate-email audit policy) are closed, (3) implementation-specific brief is approved, and (4) recovery/rollback evidence is available.

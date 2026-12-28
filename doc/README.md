@@ -1,14 +1,17 @@
 # RetailFlow — Engineering Documentation
 
 **Document set:** Project documentation index  
-**Current source baseline:** `main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40` (PR #141 merged `feature/store-ownership-governance` @ `ac90b095`; prior PR #133 merged at `6beb4e14a275d51669a0775b0187d13386fe36ce`)
-**Date:** 2026-12-27
+**Current repository HEAD:** `main` @ `e33f3a7ac3bc2100b136216d0733454b8426e1d3` *(Phase 1.4.3 verified; delta vs. `dcedfe40` is `/web` `motion` dependency bump `15.0.2 -> 15.0.3` only — Domain, Backend, and Database architecture facts unchanged)*
+**Architecture source review baseline:** `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` *(documentation updates remain uncommitted working-tree changes; prior baseline `fbbd62453d36ec22afc750218a45bc04ea510e40` retained for historical reference)*
+**Date:** 2026-12-28
 **Status:** Current index; `ADR-018` (amended in D6–D12 by accepted `ADR-019`) **Accepted** by Project Owner on `2026-12-27`; `M0-OP4=CLOSED`. `M0=HOLD`; `M1=BLOCKED`; `PRODUCTION_READINESS=BLOCKED`.
-**Documents under `doc/`:** **262** Markdown files verified via `git ls-files "doc/**/*.md" "doc/*.md"` on `fix/d4-catalog-defaults-concurrency` @ `3baa7ca76a2ed8d3cf8459f70fc47c09070f3012` (branched from `main` @ `6272b68d7b321dcda9dbcae4ee2f19371a333293`).
+**Documents under `doc/`:** **262** Markdown files verified via `git ls-files "doc/**/*.md" "doc/*.md"` on `main` @ `e33f3a7ac3bc2100b136216d0733454b8426e1d3`.
+
+> **Phase 1.4 documentation alignment (`2026-12-28`, `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`):** The canonical target specification [ADR-018-Target-Domain-Model.md](./00-governance/ADR-018-Target-Domain-Model.md) (Section 5) now consolidates the validated Commerce Domain Specification v1 extensions with explicit `ACCEPTED ADR` / `RECOMMENDED — OWNER APPROVAL REQUIRED` / `ADR AMENDMENT REQUIRED` / `OPEN` / `DEFERRED` / `REJECTED` statuses. Merchant Dashboard and Platform Admin Dashboard remain frozen; Typography and Color Palette (`web/src/styles/base/tokens.css`) remain locked; experimental NexaCore storefront is not a domain constraint. `ADR-018`/`ADR-019` remain **Accepted**, `M0-OP4` remains **`CLOSED`**, and `M0 = HOLD`, `M1 = BLOCKED`, `PRODUCTION_READINESS = BLOCKED`.
 
 > **Important:** This branch updates documentation only. It does not alter Product Host source code, EF Core entities/configurations, migrations, SQL schema, production data, or deployment. The proposed Multi-Vertical Catalog model is not implemented in the current database. Test/CI/security/production evidence keeps its original commit and run scope.
 
-> **Governance reconciliation (2026-12-24):** PR #131 is merged and its complete CI run passed. PR #132 is also merged; the latest `main` baseline is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`. ADR-019 is Accepted as a partial amendment of ADR-018 Decisions 6–12; all surviving original ADR-018 decision clauses 1–5 and 13 have owner approval within their recorded scopes, while the complete ADR-018 document package remains Proposed pending final consistency review and separate formal acceptance; M0-OP4 remains `PENDING_FORMAL_PACKAGE_ACCEPTANCE`, M0 remains `HOLD`, M1 remains `BLOCKED`, and Production Readiness remains `BLOCKED`. Historical repository counts and evidence below retain their original scope unless explicitly revalidated.
+> **Historical snapshot — superseded by governance acceptance on 2026-12-27 and Phase 1.4 alignment on 2026-12-28 (`2026-12-24`):** PR #131 is merged and its complete CI run passed. PR #132 is also merged; the latest `main` baseline is `f129f0b0fd90138ebac63e2f703b26cd486ec61d`. ADR-019 is Accepted as a partial amendment of ADR-018 Decisions 6–12; all surviving original ADR-018 decision clauses 1–5 and 13 have owner approval within their recorded scopes, while the complete ADR-018 document package remains Proposed pending final consistency review and separate formal acceptance; M0-OP4 remains `PENDING_FORMAL_PACKAGE_ACCEPTANCE`, M0 remains `HOLD`, M1 remains `BLOCKED`, and Production Readiness remains `BLOCKED`. Historical repository counts and evidence below retain their original scope unless explicitly revalidated.
 
 ## Start here
 
@@ -45,7 +48,7 @@
 
 ## How to interpret this documentation
 
-1. **Living references** describe the current source at the stated SHA. The current source baseline is `main` @ `fbbd62453d36ec22afc750218a45bc04ea510e40`.
+1. **Living references** describe the current source at the stated SHA. **Current repository HEAD** is `main` @ `e33f3a7ac3bc2100b136216d0733454b8426e1d3`; **architecture source review baseline** is `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (only `/web` `motion` dep changed between them; uncommitted documentation edits remain working-tree changes only; live database state remains **Unverified**).
 2. **ADRs** preserve the decision as recorded, including whether it is Accepted, Proposed, or historical. A proposed ADR is not an implementation claim.
 3. **Work packages and audits** preserve their original branch, SHA, dates, and test/CI run IDs. A new documentation date does not rerun their tests.
 4. **Historical evidence** is retained for auditability. It must not be silently rewritten to appear current.

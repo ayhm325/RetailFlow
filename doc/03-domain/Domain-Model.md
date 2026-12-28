@@ -8,6 +8,8 @@
 
 > **حدود النموذج:** هذا وصف للـ Domain Model المنفذ في Product Host على baseline أعلاه. لا يحتوي بعد `CommerceVertical` أو `StoreVerticalProfile` أو `StoreAttributeDefinition` أو `ProductOptionValue` أو Variant Media. هذه عناصر Proposed في [ADR-018](../02-architecture/adr/ADR-018-Multi-Vertical-Commerce-Core-and-Catalog.md) و[Target ERD](../05-data/Target-Data-Model-and-ERD.md)، وليست كيانات حالية.
 
+> **Target specification pointer (`2026-12-28`):** This document describes the **currently implemented** Product Host domain model only (selective core inventory, not exhaustive). Revalidated against `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (and unchanged in `src/RetailFlow.Domain/` at `e33f3a7ac3bc2100b136216d0733454b8426e1d3`): **no Catalog, Product, Variant, Inventory, Cart, or Order domain entities changed** since `ce338fb`; the 4 changed files are `Stores/Store.cs`, `Stores/StoreSuspensionKind.cs`, `Stores/PlatformAuditLog.cs`, and `Identity/AppUser.cs` (added scoped platform RBAC role constants in `IdentityRoleNames`: `PlatformSuperAdmin`, `PlatformOperations`, `PlatformSupport`, `PlatformSecurity`). For the **accepted Model C target (`ADR-018` + `ADR-019`)** and Phase 1.4 **proposed** Commerce Domain Specification v1 extensions (`CatalogProductType`, hybrid typed relational attributes, `FacetConfiguration`, UoM/quantity precision, Default Catalog amendment option, and `F-02`/`F-03`/`F-04`), see the canonical [ADR-018-Target-Domain-Model.md](../00-governance/ADR-018-Target-Domain-Model.md) (Section 5). No Model C entities are implemented in `src/`.
+
 ## 1. مخطط الكيانات وحدود الـ Aggregates
 
 ```mermaid
@@ -86,7 +88,9 @@ flowchart TB
 
 | الكيان / Enum | أهم الحقول / القيم | السلوك والقيود (Invariants) |
 |---|---|---|
-| `Store` | `Id`, `Name`, `Slug`, `StoreType`, `Status`, `LogoUrl?`, `PrimaryColor?`, `ContactEmail?`, `ContactPhone?`, `CreatedAtUtc`, `RowVersion`, `Settings?`, `IsPubliclyAccessible` | `Create`, `NormalizeSlug` (lower-case), `UpdateBranding`, `Approve` (من `PendingApproval` أو `Suspended` إلى `Active`), `Reject` (من `PendingApproval`), `Suspend` (من `Active`). |
+| `Store` | `Id`, `Name`, `Slug`, `StoreType`, `Status`, `SuspensionKind`, `StatusReason?`, `StatusChangedAtUtc?`, `LogoUrl?`, `PrimaryColor?`, `ContactEmail?`, `ContactPhone?`, `CreatedAtUtc`, `RowVersion`, `Settings?`, `IsPubliclyAccessible` | `Create`, `NormalizeSlug` (lower-case), `UpdateBranding`, `ChangeStoreType`, `Approve` (from `PendingApproval`), `Reactivate` (from `Suspended`), `Reject` (from `PendingApproval`, validated reason `5..500`), `Suspend` (from `Active`, explicit `Temporary` or `Security`, validated reason `5..500`). |
+| `StoreSuspensionKind` (`short`) | `None = 0`, `Temporary = 1`, `Security = 2`, `LegacyUnknown = 3` | Distinguishes new explicit suspension types (`Temporary` / `Security`) from legacy suspended rows (`LegacyUnknown`). |
+| `PlatformAuditLog` | `Id`, `ActorUserId?`, `ActorEmail?`, `Action`, `TargetStoreId?`, `TargetStoreSlug?`, `Summary`, `Reason?`, `CorrelationId?`, `IpAddress?`, `TargetType?`, `TargetId?`, `Outcome`, `MetadataJson?`, `CreatedAtUtc` | Immutable factory `Create(...)` with trimmed bounded fields. Outcomes: `Succeeded`, `Rejected`, `Failed`. Target types: `Store`, `MerchantUser`, `PlatformUser`, `Invitation`. |
 | `StoreSettings` | `Id`, `StoreId`, `CurrencyCode`, `TimeZoneId`, `DeliveryEnabled`, `PickupEnabled`, `PublicAddress?`, `FulfillmentAddress?`, `RowVersion`, `Currency?` | علاقة 1:1 مع `Store`. يمنع `PickupEnabled` و`PublicAddress` لمتاجر `OnlineOnly`؛ يتطلب `Currency` نشطة. |
 | `StoreType` (`short`) | `Physical = 1`, `OnlineOnly = 2` | يحدد أهلية الاستلام الميداني وعنوان الزيارة العام. |
 | `StoreStatus` (`short`) | `PendingApproval = 1`, `Active = 2`, `Suspended = 3`, `Rejected = 4` | يتحكم في `IsPubliclyAccessible` (`Status == Active`). |

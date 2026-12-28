@@ -1,10 +1,10 @@
 # ADR-018 — Target Domain Model (Harmonized Model C)
 
-**Status:** **`PROPOSED — ADR-019 D1–D6 ACCEPTED; ORIGINAL ADR-018 DECISIONS 1–5 AND 13 OWNER-APPROVED WITH RECORDED SCOPES (2026-12-24); FORMAL FULL ADR-018 PACKAGE ACCEPTANCE PENDING`** *(see [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md) for the authoritative decision register)*  
-**Updated:** `2026-12-24` *(authoritative structural reference; see [ADR-018-Final-Review-Addendum.md](./ADR-018-Final-Review-Addendum.md) for evidence and [ADR-018-Implementation-and-Migration-Roadmap.md](./ADR-018-Implementation-and-Migration-Roadmap.md) for migration sequencing)*  
-**Evidence Baseline (Backend/Schema):** `b8a091b` — EF Core `10.0.16`, `48` EF tables, `76` FKs, **`44` true composite FKs** (`22` Product/Variant/Option), `2` `ProductSkuRegistry` triggers, `49` migrations.
+**Status:** **`ACCEPTED ADR TARGET (ADR-018 + ADR-019) + PROPOSED v1 EXTENSIONS — NO IMPLEMENTATION AUTHORIZED`** *(see [ADR-018-Owner-Decision-Proposal.md](./ADR-018-Owner-Decision-Proposal.md) for the authoritative decision register; `M0-OP4 = CLOSED`; `M0 = HOLD`; `M1 = BLOCKED`; `PRODUCTION_READINESS = BLOCKED`)*
+**Updated:** `2026-12-28` *(Phase 1.4 documentation alignment at `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`; incorporates Commerce Domain Specification v1 extensions clearly marked `RECOMMENDED — OWNER APPROVAL REQUIRED` / `ADR AMENDMENT REQUIRED` / `OPEN` / `DEFERRED` without modifying accepted `ADR-018`/`ADR-019` clauses)*
+**Historical Evidence Baseline (Backend/Schema):** `b8a091b` — EF Core `10.0.16`, `48` EF tables, `76` FKs, **`44` true composite FKs** (`22` Product/Variant/Option), `2` `ProductSkuRegistry` triggers, `49` migrations *(historical snapshot — not current `main` or live database counts)*.
 
-> **Source and consistency note (2026-12-24; revalidated 2026-12-26):** This is the proposed logical Model C target and does not authorize schema changes. Its historical `b8a091b` counts must not be treated as current-main counts. The earlier `f129f0b0fd90138ebac63e2f703b26cd486ec61d` snapshot had 42 DbSet declarations and 49 model-snapshot `ToTable` mappings. Revalidation at `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1` (`2026-12-26`) confirmed **42 `DbSet<T>` declarations**, **49 unique `ToTable` mappings**, **52 migration classes**, **76 `HasForeignKey` calls (45 composite)**, **2 `ProductSkuRegistry` triggers**, and **0 `HasQueryFilter` usages** (live database state remains **NOT VERIFIED**). The Store PrimaryVertical and ProductGroup clarifications were approved by the Project Owner on 2026-12-24 and are incorporated below; this does not accept the complete ADR-018 package. See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md) and [M0-OP4-Final-Acceptance-Readiness.md](./M0-OP4-Final-Acceptance-Readiness.md).
+> **Source and consistency note (historical `2026-12-24`; revalidated `2026-12-26`; Phase 1.4/1.4.2 aligned `2026-12-28`):** This document describes the accepted logical Model C target plus clearly labeled Phase 1.4 proposed extensions; it does not authorize schema changes. Historical **`b8a091b`** counts must not be treated as current-main counts. The earlier `f129f0b0fd90138ebac63e2f703b26cd486ec61d` snapshot had `42` DbSet declarations and `49` model-snapshot `ToTable` mappings. The **`2026-12-26` source revalidation** at `main` @ `3701477e25f9d0f505e8caa7f61c7acc06350fb1` confirmed **42 `DbSet<T>` declarations**, **49 unique `ToTable` mappings**, **52 migration classes**, **76 `HasForeignKey` calls (45 composite)**, **2 `ProductSkuRegistry` triggers**, and **0 `HasQueryFilter` usages** (live database state remains **NOT VERIFIED**). The **Phase 1.4 documentation review baseline** is `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (`53` migrations; `e33f3a7ac3bc2100b136216d0733454b8426e1d3` at Phase 1.4.2 only bumps `/web` `motion`). Historical `2026-12-24` clarifications on Store PrimaryVertical and ProductGroup were subsequently incorporated into the formally accepted `ADR-018` package on `2026-12-27` (`M0-OP4 = CLOSED`; `M0 = HOLD`; `M1 = BLOCKED`). See [Post-ADR-019 M0-OP4 Review](./ADR-018-Post-ADR019-Architecture-Review.md) and [M0-OP4-Final-Acceptance-Readiness.md](./M0-OP4-Final-Acceptance-Readiness.md).
 
 
 ---
@@ -255,6 +255,75 @@ Every composite FK in Section 4 **must** reference an exact PK, AK, or UNIQUE in
 
 ---
 
-## 5. Official Reference Basis
-- Microsoft Learn: [EF Core 10 Foreign & Principal Keys](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys?view=efcore-10.0), [Alternate Keys](https://learn.microsoft.com/en-us/ef/core/modeling/keys?view=efcore-10.0), [SQL Server Filtered Indexes](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes?view=sql-server-ver17), [SQL Server Foreign Keys](https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-foreign-key-relationships?view=sql-server-ver17), [Unique & Check Constraints](https://learn.microsoft.com/en-us/sql/relational-databases/tables/unique-constraints-and-check-constraints?view=sql-server-ver17) *(CHECK constraints cannot query other tables; composite FKs with NULL columns skip validation when any referencing column is NULL)*.
+## 5. Commerce Domain Specification v1 — Phase 1.4 Alignment (`2026-12-28`)
+
+> **Governance boundary:** This section consolidates the validated **Target Architecture** extensions from the Phase 1–1.3 architecture reviews against current baseline `main` @ `dcedfe40c5f0656a5e61fe27f29702c6c612fb42`. It does **not** alter accepted `ADR-018` (`2026-12-27`) or `ADR-019` (`2026-12-24`) clauses, does **not** close `F-02`/`F-03`/`F-04`, and does **not** authorize `M1` implementation or schema migrations. Merchant Dashboard and Platform Admin Dashboard remain frozen; existing Typography and Color Palette (`web/src/styles/base/tokens.css`) remain locked; the experimental NexaCore storefront is **not** a domain constraint.
+
+### 5.1 Decision Status Vocabulary
+
+| Status | Meaning |
+|---|---|
+| **`ACCEPTED ADR`** | Approved in a formally accepted ADR (`ADR-018` / `ADR-019`). |
+| **`IMPLEMENTED AND VERIFIED`** | Exists in source code with traceable verification evidence. |
+| **`RECOMMENDED — OWNER APPROVAL REQUIRED`** | Validated architecture recommendation not yet formally accepted. |
+| **`ADR AMENDMENT REQUIRED`** | Proposal conflicts with an existing accepted ADR and requires formal amendment + owner sign-off. |
+| **`OPEN`** | Insufficient evidence or unresolved business/technical decision. |
+| **`DEFERRED`** | Intentionally postponed beyond the initial Model C foundation. |
+| **`REJECTED`** | Explicitly rejected by an approved decision or documented evaluation. |
+
+### 5.2 Aggregate Boundaries (Conceptual Target)
+
+| Aggregate Root | Owned Inside Transaction Boundary | References by ID Only | Cross-Aggregate Coordination |
+|---|---|---|---|
+| `MerchantAccount` | Account metadata and lifecycle status | `Store`s, `Catalog`s, `Brand`s, `MediaAsset`s | Single account |
+| `Store` | `StoreSettings`, `StoreVerticalProfile`, `StoreSupportedVerticals`, `StoreCatalog` attachments | `MerchantAccountId`, `CatalogId`s | Cross-Store default transfer locks **both** `Stores` rows in ascending `Id` order |
+| `Catalog` | `CatalogProductType`s (`RECOMMENDED — OWNER APPROVAL REQUIRED`), `CatalogAttributeDefinition`s | `MerchantAccountId`, `PrimaryVerticalId` | Single Catalog |
+| `Product` | `ProductOption`s, `ProductOptionValue`s, `ProductVariant`s, `ProductAttributeValue`s, `VariantAttributeValue`s, `ProductMedia`, `ProductVariantMedia` | `CatalogId`, `BrandId`, `MediaAssetId`, `TaxonomyNodeId?` | Single Product |
+| `StoreListing` | `StoreVariantOffer`s, `StoreListingCategory` links, `StoreListingAttributeValue`s, `StoreListingMedia` | `StoreId`, `CatalogId`, `ProductId`, `VariantId`, `CategoryId` | Acquires `UPDLOCK, HOLDLOCK` on parent `StoreListings` row for conversion/offer ops |
+| `InventoryItem` | `OnHand`, `Reserved`, `RowVersion` (mutations append `InventoryAdjustment`) | `StoreId`, `StoreListingId`, `StoreVariantOfferId?` | Parent `StoreListing` locked during simple-to-variant transitions |
+| `Cart` | `CartItem`s, `RowVersion` | `StoreId`, `CustomerId`, `StoreListingId`, `StoreVariantOfferId?` | Parent-first lock order preserved |
+| `Order` | `OrderItem`s, `OrderStatusHistory`, `FulfillmentAttempt`s | `StoreId`, `CustomerId`, `CatalogId`, `ProductId`, `VariantId?`, `StoreListingId`, `StoreVariantOfferId?` | Durable idempotency and immutable snapshots preserved |
+
+### 5.3 Anti-Conflation Glossary Rules
+
+The target domain strictly separates:
+- **`StoreType`** (`Physical` / `OnlineOnly` fulfillment semantics) vs. **`CommerceVertical`** (industry classification).
+- **`ProductTaxonomy`** (canonical "what the product is" tree; internal neutral tree recommended first, external provider `DEFERRED`) vs. **`CatalogProductType`** (authoring/validation schema) vs. **`Store Category`** (Store merchandising navigation).
+- **`Attribute`** (typed product/variant fact) vs. **`ProductOption`** (shopper-selectable variant axis).
+- **`ProductVariant`** (actual sellable SKU/stock configuration, independent of current stock) vs. **`ProductModifier`** (non-inventory customization snapshot; `DEFERRED`).
+- **`Brand`** (commercial label, `MerchantAccount`-owned) vs. **`Manufacturer`** (producer issuing `MPN`; `OPEN`: string vs. entity).
+- **`Collection`** (curated/rule-driven merchandising group; `DEFERRED`) vs. **`ProductGroup`** (presentation-only grouping of distinct `StoreListing`s from one Store; `DEFERRED`).
+- **`Store`** (operational scope) vs. **`SalesChannel`** (where/how a Store sells; `DEFERRED` to Stage 4).
+- **`StoreCapability`** (feature enablement) vs. **`Authorization`** (runtime membership/resource permission check) vs. **`Entitlement`** (commercial plan allowance; `DEFERRED`).
+
+### 5.4 Validated Target Extensions & Open Decisions
+
+| Topic | Conceptual Rule / Recommendation | Status |
+|---|---|---|
+| **Product Types** | Optional `PlatformProductTypeTemplate` copied on provision into catalog-owned `CatalogProductType` (carrying `SourceTemplateId` + `SourceTemplateVersion`). Recommend every `Product` reference exactly one `CatalogProductType`, including a lightweight `General` type. Template updates never silently mutate merchant schemas; retiring a type blocks new selection without deleting existing products. | `RECOMMENDED — OWNER APPROVAL REQUIRED` |
+| **Attribute Storage** | **Hybrid Typed Relational:** typed relational value storage for canonical and filterable attributes (with filtered B-tree indexes), plus bounded JSON strictly for validation rule schemas, display metadata, and section settings. No arbitrary JSON for integrity-sensitive commercial facts. **SQL Server constraint note:** a `CHECK` constraint cannot reference another table; cross-table `DataType` equality is application/domain-enforced. | `RECOMMENDED — OWNER APPROVAL REQUIRED` |
+| **Product Taxonomy** | Platform-owned internal neutral taxonomy tree initially (single primary assignment per `Product`); external taxonomy provider mapping postponed. | `RECOMMENDED — OWNER APPROVAL REQUIRED` *(external integration `DEFERRED`)* |
+| **Dynamic Facets** | Separate `CatalogAttributeDefinition.IsFilterable` (technical eligibility) from `FacetConfiguration` (Store/Category visibility, operator, sort order, label, display policy). **Variant-aware filtering:** multi-option filters (e.g., `Size = M` + `Color = Black`) must match the **same active offer**, not separate variants. Eliminates hardcoded PC-hardware facets (`cpuBrand`, `gpuBrand`, `ramCapacity`, `ramType`, `ssdCapacity`). | `RECOMMENDED — OWNER APPROVAL REQUIRED` |
+| **Variant Existence & Simple-to-Variant Transition** | Simple products have zero variants (no synthetic default variant). Variant existence is **independent of current stock** (`OnHand = 0` remains valid). Do not auto-generate full Cartesian combinations. Transitioning a simple listing to variants acquires `UPDLOCK, HOLDLOCK` on `StoreListings`, **blocks or explicitly invalidates active simple `CartItems`** (never silently reinterprets them), transfers/reconciles simple stock, and preserves historical `OrderItems`, `InventoryAdjustments`, and `StockCountLines`. | `ACCEPTED ADR` (`ADR-019` D3/Section 2.1) + `RECOMMENDED — OWNER APPROVAL REQUIRED` |
+| **StoreListing & StoreVariantOffer Uniqueness** | Enforce one `StoreListing` per `(StoreId, ProductId)` and one `StoreVariantOffer` per `(StoreId, StoreListingId, VariantId)`. Composite FKs prove same-`Catalog`/same-`Product`/same-`MerchantAccount` ownership. | `RECOMMENDED — OWNER APPROVAL REQUIRED` |
+| **Default Catalog Exclusivity vs. Sharing** | **Option A (`ACCEPTED ADR` — `ADR-019` D3):** A `Catalog` may be Default for at most one `Store` per `MerchantAccount` (`UX_StoreCatalogs_MerchantAccountId_CatalogId_IsDefault`). **Option B (Proposed Amendment):** Allow multiple compatible same-account `Store`s to share one Default `Catalog` (dropping exclusivity while retaining `UX_StoreCatalogs_StoreId_IsDefault`). Changing one Store's `PrimaryVertical` still swaps its Default attachment atomically without mutating the shared `Catalog`. | `ADR AMENDMENT REQUIRED` *(do not alter `ADR-019` D3 until Owner approves)* |
+| **Pricing & Compare-At Resolution** | `EffectivePrice = StoreVariantOffer.Price ?? StoreListing.Price`. `EffectiveCompareAtPrice` resolves via `CompareAtPriceMode`: `None → NULL`, `Override → Offer.CompareAtPrice`, `InheritListing → Listing.CompareAtPrice`. `IsOnSale` is true **only** when `EffectiveCompareAtPrice > EffectivePrice`. Promotions/discounts remain a separate future module (`DEFERRED`). | `ACCEPTED ADR` (`ADR-019` D4) + `RECOMMENDED — OWNER APPROVAL REQUIRED` |
+| **Unit of Measure & Quantity Precision** | Separate `NetContent`, `SalesUnit` (`Each`, `kg`, `g`, `L`, `ml`), `InventoryUnit`, `ConversionFactor`, `UnitPriceBasis`, and `QuantityPrecision`. Recommend widening `Quantity`/`OnHand`/`Reserved` from `int` to **`decimal(18, 3)`** (keeping `Each` integer-step validated and monetary precision `decimal(19, 4)` separate) to support variable-weight Grocery without a later cross-cutting rewrite. Alternative: keep `int` (packaged-only MVP). | `OPEN` / `RECOMMENDED — OWNER APPROVAL REQUIRED` |
+| **Media Assets** | `MerchantAccount`-owned `MediaAsset` linked via `ProductMedia`, `ProductVariantMedia`, and `StoreListingMedia` (ordering and localized `AltText` live on the link). Note: record reuse avoids database duplication but does **not** guarantee physical object-storage byte deduplication without content-addressing. | `ACCEPTED ADR` (`ADR-019` D3) |
+| **Order Historical Snapshots (`F-04`)** | `OrderItem` must remain self-sufficient via immutable purchase-time snapshots (`ProductName`, `CatalogSku`, `StoreSku`, `VariantSummary`, `SelectedOptions`, `UoM`, `Quantity`, `EffectiveUnitPrice`, `Currency`, `CompareAtPriceSnapshot`, `DiscountAllocation`, `TaxAmount`, `LineTotal`) alongside `RESTRICT` traceability FKs. | `OPEN` *(keeps `F-04` open pending closure/brief)* |
+| **Storefront Experience Configuration** | Separate presentation domain (`StoreThemeConfig`, `StorePageTemplate`, `StorePageInstance`, `StoreSectionInstance`, `NavigationConfiguration`), inspired by Shopify Sections/JSON Templates. Must preserve locked Typography and Color Palette (`web/src/styles/base/tokens.css`). | `DEFERRED` *(post-Stage 3B)* |
+| **Open `ADR-019` Review Findings** | `F-02` (`Product.CatalogId` immutability / `StoreListings` AK), `F-03` (Draft Store pre-activation Default Catalog), `F-04` (Historical `OrderItems` integrity). | `OPEN` |
+| **Rejected Approaches** | Per-vertical database schemas/application forks; pure JSON storage for filterable/integrity-sensitive commercial facts; generic runtime plugin/scripting engines; tenant-name-based UI branching (`isNexaCoreStore`). | `REJECTED` |
+
+---
+
+## 6. Official Reference Basis
+- Microsoft Learn: [EF Core 10 What's New](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew), [EF Core 10 Foreign & Principal Keys](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys?view=efcore-10.0), [Alternate Keys](https://learn.microsoft.com/en-us/ef/core/modeling/keys?view=efcore-10.0), [SQL Server Filtered Indexes](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes?view=sql-server-ver17), [SQL Server Foreign Keys](https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-foreign-key-relationships?view=sql-server-ver17), [CREATE TABLE (CHECK constraint limits)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-table-transact-sql), [CREATE JSON INDEX (Transact-SQL)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-json-index-transact-sql).
+- commercetools: [Product Types](https://docs.commercetools.com/api/projects/productTypes).
+- Shopify: [Theme Sections](https://shopify.dev/docs/storefronts/themes/architecture/sections), [JSON Templates](https://shopify.dev/docs/storefronts/themes/architecture/templates/json-templates).
+- Saleor: [Documentation](https://docs.saleor.io/) *(Product Types, Attributes, Channels, Warehouses)*.
+- Vendure: [Documentation](https://docs.vendure.io/) *(Products, Variants, Facets, Channels, Pricing, Stock Locations)*.
+- BigCommerce: [Developer Documentation](https://developer.bigcommerce.com/) *(Variants vs. Modifiers, Catalog)*.
 - GS1: [GTIN Management Standard](https://www.gs1.org/standards/id-keys/gtin), [Difference between GTIN, EAN, and UPC](https://support.gs1.org/support/solutions/articles/43000734124-what-is-the-difference-between-a-gs1-gtin-a-barcode-ean-and-a-upc-) *(RetailFlow validates/consumes optional `GTIN-8`/`12`/`13`/`14`; it is not a GS1 allocation authority)*.
+
+*Reference verification date: `2026-12-28`.*
