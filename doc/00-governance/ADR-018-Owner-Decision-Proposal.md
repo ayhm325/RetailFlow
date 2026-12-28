@@ -79,13 +79,13 @@ The Project Owner explicitly approved **`DB-05` through `DB-12`** in conversatio
 
 ## 1.4 Corrective Physical Implementation Contracts (`2026-12-28` — Pending Separate Owner Approval)
 
-The corrective review in [Model-C-Database-Architecture-Design-Draft.md](../05-data/Model-C-Database-Architecture-Design-Draft.md) (§21) preserves `DB-05`–`DB-12` intact and surfaces the following lower-level physical contracts requiring separate Owner approval before Stage 3A/3B implementation:
+The corrective review in [Model-C-Database-Architecture-Design-Draft.md](../05-data/Model-C-Database-Architecture-Design-Draft.md) (§21–§22) preserves `DB-05`–`DB-12` intact and surfaces the following lower-level physical contracts requiring separate Owner approval before Stage 3A/3B implementation:
 
-- **`DB-06-A`:** `StoreAttributeEnumValues` (Store-owned controlled enums, separate from `CatalogAttributeEnumValues`); `IsMultiValued` composite FK + per-type filtered unique indexes are physical integrity hardenings.
-- **`DB-08-A`:** Published Taxonomy Release immutability mechanism (set-based triggers vs. restricted write permissions).
-- **`DB-12 / F-04-A`:** Snapshot finalization boundary to block late child `INSERT`s into `OrderItemSelectedOptions` / `OrderItemDiscountAllocations` (e.g., proposed `IsSnapshotSealed` marker vs. controlled DB write path).
-- **`DB-10-A`:** Deterministic decimal conversion rounding policy for `decimal(18,6) × decimal(18,8) → decimal(37,14)` back to `decimal(18,6)` (Option A exact representability / Option B domain quantization / Option C higher-precision intermediate).
-- **`DB-10-B`:** Optional nullable `StoreVariantOffer`-level packaging conversion override (all-or-nothing paired nullability).
+- **`DB-06-A`:** `StoreAttributeEnumValues` (Option A default restricts `StoreAttributeDefinitions.DataType` to `1..5` until approved); `IsMultiValued` composite FK + 18 per-type filtered unique indexes + `NormalizedText` consistency are physical integrity hardenings.
+- **`DB-08-A`:** Published Taxonomy Release immutability + serialization mechanism (recommended: `TaxonomyReleases` `WITH (UPDLOCK, HOLDLOCK)` + set-based triggers + single virtual root `__ROOT__`).
+- **`DB-12 / F-04-A`:** Snapshot finalization boundary to block late child `INSERT`s (recommended: Order-level `Orders.SnapshotSealedAtUtc` + unsealed→sealed persistence order inside `CheckoutService` tx + parent lock).
+- **`DB-10-A`:** Deterministic decimal conversion rounding policy for `decimal(18,6) × decimal(18,8) → decimal(37,14)` vs. `.NET System.Decimal` (`28–29` digits; C# default `ToEven` vs. SQL Server half-away-from-zero).
+- **`DB-10-B`:** Optional 4-column all-or-nothing `StoreVariantOffer`-level packaging conversion override (`SalesUnitCode`, `InventoryUnitCode`, `ConversionFactor`, `OrderQuantityIncrement`).
 
 ---
 

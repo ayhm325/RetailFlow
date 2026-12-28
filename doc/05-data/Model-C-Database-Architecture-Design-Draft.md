@@ -39,6 +39,9 @@ Earlier Phase 2.0.1–2.0.4 integrity baselines remain preserved: nullable compo
 | Phase 2.0.3 verification checkpoint | `18e1675ecd745cff3cd1a6575304a614e9b31c2a` | `git rev-parse HEAD` (pre-Phase 2.0.4) |
 | Phase 2.0.4 commit | `72ff71088dec1a3ce2529600d02c33ae18a77e23` | Branch history |
 | Pre-consolidation branch HEAD | `ed4e04f676bb24bd81d5a27dcb2e0892619845f0` | `git rev-parse HEAD` (rules update; `0` behind, `5` ahead of `origin/main`) |
+| DB-05–DB-12 consolidation commit | `0ab91dd14018767e171f848bc6a0716ee1ccc696` | Branch history |
+| Corrective audit commit | `4314336979e1f1798659cb206f8cc3abe806166f` | Branch history |
+| Verified latest branch HEAD | `baf0913ca2487ef59d75a2dd13dce53b39d8a5af` (`0` behind, `8` ahead of `origin/main`) | `git rev-parse HEAD` (pre-final closure pass; clean before edits) |
 | Prior architecture source review baseline | `dcedfe40c5f0656a5e61fe27f29702c6c612fb42` (zero backend/DB/Domain delta vs `54bb5f0`) | `git log -5 --oneline` |
 | Committed documentation state | All Phase 1.4.3, Phase 2.0.1–2.0.4, and rules commits are **committed and pushed** on `docs/model-c-domain-and-db-architecture-design` (clean working tree before DB-05–DB-12 alignment) | `git status --short` |
 | .NET / EF Core versions | `net10.0`, SDK `10.0.404`, `Microsoft.EntityFrameworkCore.SqlServer 10.0.16`, `Microsoft.AspNetCore.Identity.EntityFrameworkCore 10.0.16` | [global.json](../../global.json), [RetailFlow.Infrastructure.csproj](../../src/RetailFlow.Infrastructure/RetailFlow.Infrastructure.csproj) |
@@ -255,9 +258,9 @@ A completed `OrderItem` **must remain fully interpretable without joining mutabl
 | `CatalogSkuSnapshot` | `nvarchar(64)` | YES | Snapshot (`DB-11`) | Exact sold identity only: Simple → `Product.CatalogSku`; Variant → `ProductVariant.CatalogSku` (**no fallback**; keep `NULL` if missing) | **No** |
 | `StoreSkuSnapshot` | `nvarchar(64)` | YES | Snapshot (`DB-11`) | Exact sold identity only: Simple → `StoreListing.StoreSku`; Variant → `StoreVariantOffer.StoreSku` (**no fallback**; keep `NULL` if missing) | **No** |
 | `VariantSummarySnapshot` | `nvarchar(400)` | YES | Snapshot | `ProductVariant.OptionSummary` | **No** |
-| `SalesUnitCode` | `varchar(16)` | NO | Snapshot (`DB-10`) | `StoreListing.SalesUnitCode` (UN/CEFACT Rec 20) | **No** |
-| `InventoryUnitCode` | `varchar(16)` | YES | Snapshot (`DB-10`) | `StoreListing.InventoryUnitCode` (where relevant) | **No** |
-| `ConversionFactorSnapshot` | `decimal(18,8)` | NO | Snapshot (`DB-10`) | `StoreListing.ConversionFactor` at checkout | **No** |
+| `SalesUnitCode` | `varchar(16)` | NO | Snapshot (`DB-10`/`DB-10-B`) | Effective checkout context: `OfferOverride ?? ListingDefault` (`StoreVariantOffers.SalesUnitCode ?? StoreListings.SalesUnitCode`; UN/CEFACT Rec 20) | **No** |
+| `InventoryUnitCode` | `varchar(16)` | YES | Snapshot (`DB-10`/`DB-10-B`) | Effective checkout context: `OfferOverride ?? ListingDefault` (`StoreVariantOffers.InventoryUnitCode ?? StoreListings.InventoryUnitCode`) | **No** |
+| `ConversionFactorSnapshot` | `decimal(18,8)` | NO | Snapshot (`DB-10`/`DB-10-B`) | Effective checkout context: `OfferOverride ?? ListingDefault` at checkout | **No** |
 | `Quantity` | `decimal(18,6)` | NO | Snapshot (`DB-10`) | Checkout sales quantity | **No** |
 | `ConvertedInventoryQuantity` | `decimal(18,6)` | NO | Snapshot (`DB-10`) | `Quantity × ConversionFactorSnapshot` at checkout | **No** |
 | `EffectiveUnitPriceSnapshot` | `decimal(19,4)` | NO | Snapshot | `Offer.Price ?? Listing.Price` | **No** |
@@ -583,8 +586,8 @@ Preserve the two existing `ProductSkuRegistry` triggers throughout Stage 3A; rep
 
 ## 18. Reference Research & Official Citations (`2026-12-28`)
 
-- **EF Core 10:** [What's New](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew), [Keys & Alternate Keys](https://learn.microsoft.com/en-us/ef/core/modeling/keys?view=efcore-10.0), [Foreign & Principal Keys](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys?view=efcore-10.0), [Indexes](https://learn.microsoft.com/en-us/ef/core/modeling/indexes?view=efcore-10.0), [Transactions](https://learn.microsoft.com/en-us/ef/core/saving/transactions?view=efcore-10.0), [SQL Server Triggers & OUTPUT (`UseSqlOutputClause`)](https://learn.microsoft.com/en-us/ef/core/providers/sql-server/misc#savechanges-triggers-and-the-output-clause), [Concurrency](https://learn.microsoft.com/en-us/ef/core/saving/concurrency?view=efcore-10.0).
-- **SQL Server:** [CREATE TABLE (CHECK limits)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-table-transact-sql), [Precision, scale, and length (Transact-SQL)](https://learn.microsoft.com/en-us/sql/t-sql/data-types/precision-scale-and-length-transact-sql?view=sql-server-ver17), [Foreign Key Relationships](https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-foreign-key-relationships?view=sql-server-ver17), [Filtered Indexes](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes?view=sql-server-ver17), [DML Triggers (`inserted`/`deleted`)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-trigger-transact-sql), [`hierarchyid` Data Type](https://learn.microsoft.com/en-us/sql/t-sql/data-types/hierarchyid-data-type-method-reference), [JSON Data & Indexes](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-json-index-transact-sql), [decimal and numeric](https://learn.microsoft.com/en-us/sql/t-sql/data-types/decimal-and-numeric-transact-sql?view=sql-server-ver17), [Transaction Locking](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver17).
+- **EF Core 10 & .NET:** [What's New](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/whatsnew), [Keys & Alternate Keys](https://learn.microsoft.com/en-us/ef/core/modeling/keys?view=efcore-10.0), [Foreign & Principal Keys](https://learn.microsoft.com/en-us/ef/core/modeling/relationships/foreign-and-principal-keys?view=efcore-10.0), [Indexes](https://learn.microsoft.com/en-us/ef/core/modeling/indexes?view=efcore-10.0), [Transactions](https://learn.microsoft.com/en-us/ef/core/saving/transactions?view=efcore-10.0), [SQL Server Triggers & OUTPUT (`UseSqlOutputClause`)](https://learn.microsoft.com/en-us/ef/core/providers/sql-server/misc#savechanges-triggers-and-the-output-clause), [Concurrency](https://learn.microsoft.com/en-us/ef/core/saving/concurrency?view=efcore-10.0), [.NET `System.Decimal` Precision](https://learn.microsoft.com/en-us/dotnet/standard/floating-point#format-and-parse-values), [`Decimal.Round` & `MidpointRounding`](https://learn.microsoft.com/en-us/dotnet/api/system.decimal.round).
+- **SQL Server:** [CREATE TABLE (CHECK limits)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-table-transact-sql), [Precision, scale, and length (Transact-SQL)](https://learn.microsoft.com/en-us/sql/t-sql/data-types/precision-scale-and-length-transact-sql?view=sql-server-ver17), [`sp_getapplock`](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql?view=sql-server-ver17), [Foreign Key Relationships](https://learn.microsoft.com/en-us/sql/relational-databases/tables/create-foreign-key-relationships?view=sql-server-ver17), [Filtered Indexes](https://learn.microsoft.com/en-us/sql/relational-databases/indexes/create-filtered-indexes?view=sql-server-ver17), [DML Triggers (`inserted`/`deleted`)](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-trigger-transact-sql), [`hierarchyid` Data Type](https://learn.microsoft.com/en-us/sql/t-sql/data-types/hierarchyid-data-type-method-reference), [JSON Data & Indexes](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-json-index-transact-sql), [decimal and numeric](https://learn.microsoft.com/en-us/sql/t-sql/data-types/decimal-and-numeric-transact-sql?view=sql-server-ver17), [Transaction Locking](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver17).
 - **Commerce platforms & standards:** [commercetools Product Types](https://docs.commercetools.com/api/projects/productTypes), [commercetools Product Selections](https://docs.commercetools.com/api/projects/product-selections), [Shopify Standard Product Taxonomy](https://shopify.github.io/product-taxonomy/), [Shopify ProductVariant](https://shopify.dev/docs/api/admin-graphql/latest/objects/ProductVariant), [Adobe Commerce Attribute Sets](https://experienceleague.adobe.com/en/docs/commerce-admin/catalog/product-attributes/attributes-sets), [Saleor Product Overview](https://docs.saleor.io/docs/3.x/developer/products/overview), [Vendure Products & Facets](https://docs.vendure.io/guides/core-concepts/products/), [GS1 Global Product Classification](https://www.gs1.org/standards/gpc), [UN/CEFACT Recommendation 20](https://unece.org/trade/uncefact/cl-recommendations).
 
 ---
@@ -725,3 +728,115 @@ Preserve the two existing `ProductSkuRegistry` triggers throughout Stage 3A; rep
 | `DB-10-B` Variant | Offer-level packaging conversion works correctly without conflating `NetContent` |
 | `DB-07-A` Facets | Duplicate Store-wide and Category overrides rejected; hidden Category override (`IsVisible = 0`) stays hidden; variant predicates match same eligible Offer |
 | Triggers / EF Core | Multi-row DML safe; `UseSqlOutputClause(false)` generated SQL verified; trigger overhead & facet execution plans benchmarked |
+
+---
+
+## 22. Final Physical Database Design Corrective Closure (`2026-12-28`)
+
+> **Governance note:** All contracts in §22 tighten physical design precision without altering `DB-05`–`DB-12`, `ADR-018`, or `ADR-019` D3. Items marked **`PROPOSED — PENDING OWNER APPROVAL`** require separate Owner sign-off before any implementation. **No DDL, migrations, or code changes are authorized.**
+
+### 22.1 Workstream A (`DB-08-A`) — Taxonomy Publication Concurrency & Tree Integrity
+
+- **Serialization protocol (recommended: parent `TaxonomyReleases` lock `WITH (UPDLOCK, HOLDLOCK)` + set-based DML immutability triggers — `PROPOSED — PENDING OWNER APPROVAL`):**
+  - *Why not validation-then-update alone:* Under `READ COMMITTED` / `RCSI`, a concurrent `INSERT` into `TaxonomyNodes` or `TaxonomyNodeTranslations` can commit between hierarchy validation and `Status = 2 (Published)`, smuggling unvalidated rows into a published release.
+  - *Mandatory common lock protocol:* **Every** write touching a release (publication, `Node` `INSERT`/`UPDATE`/`DELETE`, `Translation` `INSERT`/`UPDATE`/`DELETE`, subtree reparent) **must** first lock the parent `TaxonomyReleases` row inside its transaction:
+    ```sql
+    -- Design example (NOT executable DDL)
+    SELECT Id, Status FROM dbo.TaxonomyReleases WITH (UPDLOCK, HOLDLOCK)
+    WHERE Id = @ReleaseId;
+    ```
+  - *Lock order:* Always `TaxonomyReleases` → `TaxonomyNodes` (ascending `Path` / `Id`) → `TaxonomyNodeTranslations` to minimize deadlock risk.
+  - *Defense against direct SQL / `ExecuteUpdate` / `ExecuteDelete` / bulk DML:* Set-based `AFTER INSERT, UPDATE, DELETE` triggers check the parent `TaxonomyReleases.Status` (acquiring compatible shared/update protection within the statement transaction) and reject mutations when `Status <> 1 (Draft)`, even in multi-row statements mixing Draft and Published rows.
+  - *Alternative evaluated:* Transaction-owned `sys.sp_getapplock` (`RetailFlow:TaxonomyRelease:{releaseId:N}`) serializes app-layer calls without row-lock escalation, **but cannot block direct SQL DML** unless combined with triggers or restricted permissions.
+- **Release status transitions:**
+  - `Draft (1) → Published (2)`: **Allowed** only after serialized validation + atomic metadata commit (`PublishedAtUtc`, `PublishedByUserId`).
+  - `Published (2) → Deprecated (3)`: **Allowed** (retirement only; **never** mutates `ProductClassifications`).
+  - `Published (2) → Draft (1)`, `Deprecated (3) → Draft (1)`, `Deprecated (3) → Published (2)`: **Rejected**.
+  - `Deprecated (3) → Deprecated (3)`: No-op if values unchanged.
+- **Post-publish immutable Release columns:** `SchemeId`, `VersionCode`, `SourceUri`, `SourceChecksum`, `ImportedAtUtc`, `PublishedAtUtc`, `PublishedByUserId`. Only `Status` (`2 → 3`) may change after publication.
+- **Root physical convention (unambiguous single rule):** **Single virtual root node per Release** is recommended (`ParentNodeId IS NULL`, `Path = hierarchyid::GetRoot()` (`/`), `Depth = 0`, `Code = '__ROOT__'`). All top-level domain categories are children at `Depth = 1` (`/1/`, `/2/`, ...). This guarantees `UX(ReleaseId, Path)` has no colliding roots and simplifies subtree queries.
+- **Parent / Path / Depth enforcement:** Relational FKs cannot prove `Child.Path.GetAncestor(1) = Parent.Path`, and same-row `CHECK` constraints cannot inspect parent rows. Enforcement boundary: **Domain/Application publication validator + serialized parent lock** (plus optional set-based trigger for direct SQL protection).
+- **Subtree operations & `IsLeaf`:** Moving a subtree rewrites `Path` and `Depth` for all descendants atomically while holding the parent `TaxonomyReleases` lock and enforcing max depth. **`IsLeaf` trade-off:** Persisting `IsLeaf` risks stale flags after child inserts/deletes unless maintained in the same serialized transaction; computing it dynamically via `NOT EXISTS (child)` avoids drift at higher read cost (benchmark before fixing as persisted vs. derived).
+- **Future acceptance tests (12):** Publication racing with Node `INSERT`, Node `UPDATE`, Translation `INSERT`, and subtree reparent; direct SQL mutation against Published Release; multi-row DML mixing Draft + Published; `Published → Deprecated`; `Deprecated → Published` rejection; failed publication rollback; duplicate publication attempt; root/path/depth consistency; deadlock retry behavior.
+
+### 22.2 Workstream B (`DB-07-A`) — `FacetKind` × Source `DataType` Compatibility & Operators
+
+| Source `DataType` | Permitted `FacetKind` | Allowed `Operator` Values | Multi-Valued? | Scope / Offer Matching | Default Count |
+|---|---|---|---|---|---|
+| `Enum (6)` *(Catalog only; Store Option A defers)* | `Terms (1)` | `IN` (OR within facet, AND across) | Yes (individual rows) | Product or Variant (`EXISTS` same eligible active Offer) | `COUNT(DISTINCT StoreListingId)` |
+| `Text (1)` | `Terms (1)` | `IN` | Yes (via `NormalizedText`) | Product, Variant, or Listing | `COUNT(DISTINCT StoreListingId)` |
+| `Decimal (2)` | `Range (2)` | `BETWEEN`, `GTE`, `LTE` | No (typical) / Yes | Product, Variant, or Listing | `COUNT(DISTINCT StoreListingId)` |
+| `Int (3)` | `Range (2)` or `Terms (1)` | `BETWEEN`/`GTE`/`LTE` or `IN` | Yes / No | Product, Variant, or Listing | `COUNT(DISTINCT StoreListingId)` |
+| `Bool (4)` | `Boolean (3)` | `EQ` | No | Product, Variant, or Listing | `COUNT(DISTINCT StoreListingId)` |
+| `Date (5)` | `Range (2)` | `BETWEEN`, `GTE`, `LTE` | No | Product, Variant, or Listing | `COUNT(DISTINCT StoreListingId)` |
+| **Built-in allow-list (`BuiltInKey`)** | `price` → `Range (2)`; `brand` → `Terms (1)`; `category` → `Terms (1)`; `in_stock` → `Boolean (3)`; `on_sale` → `Boolean (3)` | Per `FacetKind` above | Explicit per built-in | StoreListing / effective Offer | `COUNT(DISTINCT StoreListingId)` |
+
+- **Physical enforcement boundary:** `CHECK` constraints enforce `CK_FacetKind IN (1,2,3)`, `CK_Operator` allow-list compatible with `FacetKind`, `CK_ExactlyOneSource`, `CK_CatalogAttrPair`, and `CK_BuiltInKey` allow-list. **Cross-table `DataType` ↔ `FacetKind` compatibility** is enforced at write time by the Domain/Application configuration service (and optionally via a carried `SourceDataType` column + composite FK if direct-SQL enforcement is later required).
+- **Display setting applicability:** `MaxValues` applies to **`Terms` facets only**; `IsVisible`, `DisplayOrder`, and `CollapsedByDefault` apply to **all** facet kinds.
+- **Lifecycle rules:** Write-time validation verifies Catalog is attached to Store and definition is active; runtime projection excludes inactive definitions, detached Catalogs, and archived Categories.
+- **Overrides:** Preserve all 6 `UX_FC_*` filtered unique indexes (§14 & §21.6); `Category-specific > Store-wide default`; explicit `IsVisible = 0` suppresses inherited Store-wide facets and never falls back.
+
+### 22.3 Workstream C (`DB-10-A`) — Mathematical SQL Server vs. `.NET System.Decimal` Range Analysis
+
+Verified against official Microsoft documentation (`Precision, scale, and length` & `.NET System.Decimal`):
+- **Max `decimal(18,6)` quantity:** `999,999,999,999.999999` (`12` int + `6` frac = `18` digits; $< 10^{12}$).
+- **Max `decimal(18,8)` conversion factor:** `9,999,999,999.99999999` (`10` int + `8` frac = `18` digits; $< 10^{10}$).
+- **Max mathematical product:** $< 10^{22}$ (`22` int + `14` frac = `36` significant digits). SQL Server returns exact type **`decimal(37,14)`** (`p = 18+18+1 = 37 <= 38`, `s = 6+8 = 14`).
+- **`.NET System.Decimal` limits:** **`28–29` significant digits**, range `±7.9228162514264337593543950335 × 10²⁸`.
+  - **Magnitude:** $10^{22} < 7.92 \times 10^{28}$ → `.NET decimal` will **not** overflow on magnitude for any `decimal(18,6) × decimal(18,8)` product.
+  - **Precision gap:** A product with `> 28–29` significant digits **loses trailing fractional digits silently** in `.NET decimal` (whereas SQL Server `decimal(37,14)` holds all `36`).
+  - **Posted result guarantee:** Every valid posted **`decimal(18,6)`** inventory result has at most **`18` significant digits** (`≤ 10¹² − 10⁻⁶`), so it is **100% exactly representable in `.NET System.Decimal`**.
+- **Rounding default mismatch:** `System.Decimal.Round(d, 6)` defaults to **`MidpointRounding.ToEven`** (banker's rounding), whereas SQL Server default conversion from `decimal(37,14)` to `decimal(18,6)` rounds **half away from zero**. Explicit rounding mode is therefore mandatory for C# / SQL parity.
+- **Policy status (`PROPOSED — PENDING OWNER APPROVAL`):**
+  - *Option A (Exact Representability):* Reject non-zero digits beyond scale `6`. Guarantees zero drift but rejects non-terminating/fine ratios.
+  - *Option B (Explicit Deterministic Quantization — recommended candidate):* Quantize once at domain boundary with an explicitly named mode (evaluate `ToEven` vs. `AwayFromZero` for positive/negative adjustments) — **never** rely on `Decimal.Round` defaults.
+  - *Option C (Higher-Precision Intermediate):* Compute in SQL Server `decimal(37,14)` and quantize on posting. Higher complexity; preserves full intermediate digits when inputs exceed 28 significant digits.
+- **Cumulative drift note:** Under any quantized policy (Options B/C), **zero cumulative drift across repeated sale/reversal cycles cannot be guaranteed** unless residuals are tracked or reversals replay the exact stored historical `ConvertedInventoryQuantity`.
+
+### 22.4 Workstream D (`DB-10-B`) — Four-Column Offer-Level Packaging Override Contract
+
+- **Exact 4-column all-or-nothing tuple `CHECK` (design example — NOT executable DDL):**
+  - On `StoreVariantOffers`, if approved, the four nullable columns (`SalesUnitCode`, `InventoryUnitCode`, `ConversionFactor decimal(18,8)`, `OrderQuantityIncrement decimal(18,6)`) must be **either ALL `NULL` (inherit Listing default) OR ALL `NOT NULL` (complete valid override)** — NOT a 2-column paired-nullability check:
+    ```sql
+    -- Design example (NOT executable DDL)
+    CONSTRAINT CK_SVO_ConversionOverride_AllOrNone CHECK (
+        (SalesUnitCode IS NULL AND InventoryUnitCode IS NULL AND ConversionFactor IS NULL AND OrderQuantityIncrement IS NULL)
+        OR (SalesUnitCode IS NOT NULL AND InventoryUnitCode IS NOT NULL AND ConversionFactor > 0 AND OrderQuantityIncrement > 0)
+    )
+    ```
+- **Inventory semantics:** Inventory continues to be owned per `(StoreId, StoreListingId, StoreVariantOfferId?)` in `InventoryUnitCode`. For a 6-pack Offer stocked in base pieces (`PCE`), `ConversionFactor = 6` decrements `6` inventory units per `1` purchased offer unit.
+- **Deterministic resolution:** `EffectiveConversionContext = OfferOverride ?? ListingDefault`. Reconciled with `F-04`: Section 7 now captures the **effective resolved context at checkout**, never blindly reading mutable Listing defaults. Existing historical Orders are never recalculated. **`DB-10-B` remains `PROPOSED — PENDING OWNER APPROVAL`.**
+
+### 22.5 Workstream E (`DB-12 / F-04-A`) — Verified `CheckoutService` Flow & Snapshot Finalization
+
+- **Verified actual source flow (`Order.cs` & `CheckoutService.cs`):**
+  1. `Order.Create(...)` constructs `Order` and `OrderItems` synchronously in memory **before** the DB transaction (`OrderStatus = Pending`; requires `store.IsPubliclyAccessible`).
+  2. `BeginTransactionAsync(IsolationLevel.ReadCommitted)` starts.
+  3. `InventoryCountLockGuard.AcquireLocksAndEnsureNoActiveCountLockAsync(...)`.
+  4. `cart.Touch(...)` + `SaveChangesAsync` #1 (acquires `Cart` U/X lock, advances `RowVersion`).
+  5. `_dbContext.Orders.Add(order)` + `EnqueueOrderPlaced(...)` + `_dbContext.CartItems.RemoveRange(cart.Items)` + `SaveChangesAsync` #2.
+  6. Fenced `CheckoutRequests.ExecuteUpdateAsync(...)` (`Status = Completed`, `OrderId = order.Id`).
+  7. `CommitAsync` if `fencedRows == 1`, else `RollbackAsync`.
+- **Recommended mechanism (`PROPOSED — PENDING OWNER APPROVAL`):** **Option A — Order-level seal marker** (`Orders.SnapshotSealedAtUtc datetimeoffset(3) NULL`) is simpler and cleaner than per-item flags (`Option B`) or stored-procedure-only writes (`Option C`) because the entire `Order` aggregate is created atomically in one transaction.
+- **Required unsealed → sealed persistence order (compatible with child `INSERT` triggers):**
+  1. Insert `Order` **unsealed** (`SnapshotSealedAtUtc = NULL`) + `OrderItems` + `OrderItemSelectedOptions` + `OrderItemDiscountAllocations` inside the transaction.
+  2. Validate snapshot completeness.
+  3. Acquire `UPDLOCK, HOLDLOCK` on the owning `Orders` row (preventing race with any concurrent child `INSERT`) and set `SnapshotSealedAtUtc = SYSUTCDATETIME()`.
+  4. Run fenced `CheckoutRequests.ExecuteUpdateAsync(...)` and `CommitAsync`.
+- **Trigger semantics (set-based, multi-row safe, no execution-order dependency):**
+  - `Orders`: reject `UPDATE` clearing/changing `SnapshotSealedAtUtc` once `NOT NULL` (unsealing permanently prohibited); allow harmless no-op updates.
+  - `OrderItems`: reject late `INSERT` if parent `Orders.SnapshotSealedAtUtc IS NOT NULL`; reject snapshot-column `UPDATE` and `DELETE`; permit valid `InventoryReservationStatus` transitions.
+  - `OrderItemSelectedOptions` & `OrderItemDiscountAllocations`: reject `INSERT` if owning `Orders.SnapshotSealedAtUtc IS NOT NULL`; reject all `UPDATE` and `DELETE`.
+
+### 22.6 Workstream F (`DB-06-A`) — Typed Values, `NormalizedText` & Enum Integrity
+
+- **Exact `CK_OneTypedValueMatchesDataType`:** Each `DataType` (`1=Text, 2=Decimal, 3=Int, 4=Bool, 5=Date, 6=Enum`) must populate **only** its corresponding value column (plus `NormalizedText` for `Text`), with all other typed columns `NULL`.
+- **`NormalizedText` integrity:** For `DataType = 1 (Text)`, `NormalizedText` must be `NOT NULL` (same-row `CHECK` verifies `TextValue IS NOT NULL AND NormalizedText IS NOT NULL`). Normalization rules (trim, case folding, whitespace collapsing, Unicode NFC/collation) must match between .NET and SQL Server; consider a persisted computed column if SQL-native normalization covers the approved rule set.
+- **Enum integrity:** `CatalogAttributeEnumValues` belongs to the exact same `CatalogId` and `AttributeDefinitionId` (verify `DataType = 6` at write time / via composite AK including `DataType` if direct-SQL enforcement is desired); retired enum values remain valid for existing historical rows while blocked for new assignments. Store-owned attributes remain locked to **`DataType BETWEEN 1 AND 5`** (Option A) until `StoreAttributeEnumValues` is Owner-approved.
+- **Multi-valued index write overhead:** The `18` per-type filtered unique indexes (`6 × 3 tables`, §14) enforce strict distinctness per type; benchmark write amplification during bulk catalog imports before finalizing physical deployment.
+
+### 22.7 Workstream G — EF Core 10, Trigger Consolidation & Enhanced Benchmark Plan
+
+- **Verified EF Core 10 behavior (`Microsoft Learn`):** `UseSqlOutputClause(false)` disables the EF Core 7+ `OUTPUT`/`MERGE` modification strategy **on that configured table only** and falls back to the EF Core 6.0-style batched strategy (temp table / explicit batching). **Batching is not completely disabled**, though roundtrip/statement shape differs and throughput is typically lower than `OUTPUT`/`MERGE`.
+- **Trigger consolidation:** Consolidate same-table responsibilities (e.g., `Products`: SKU registry + `F-02` immutability) into one set-based `AFTER INSERT, UPDATE, DELETE` trigger with explicit internal logical ordering (no reliance on SQL Server trigger execution order, no cursors, no recursion, atomic rollback on error, no-op safe).
+- **Enhanced benchmark plan parameters (future acceptance — zero fabricated numbers):** SQL Server 2022 CI container + EF Core `10.0.16`; small/medium/large datasets; single-row vs. 100/1,000-row batch imports; cold & warm cache; concurrent checkout/import load. Capture: command count, generated SQL, roundtrips, CPU, logical reads, duration (`P50/P95/P99`), lock waits, deadlocks, rows/sec, and consolidated vs. separate trigger overhead.
