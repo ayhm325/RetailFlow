@@ -93,7 +93,7 @@ export function PlatformAdminHero({
             animate="show"
             className="text-start text-3xl leading-[1.15] font-bold tracking-tight text-white sm:text-4xl lg:text-[2.5rem]"
           >
-            {isAr ? 'إدارة المنصة' : 'Platform Admin Console'}
+            {isAr ? 'إدارة المنصة' : 'Platform Admin'}
           </motion.h1>
 
           {/* Status pill matching PillNav purple glass surface (email + green dot only) */}

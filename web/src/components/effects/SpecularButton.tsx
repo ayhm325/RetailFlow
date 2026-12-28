@@ -647,7 +647,7 @@ const SpecularButton = ({
   const canvasNode = webgl ? (
     <canvas
       ref={canvasRef}
-      className="pointer-events-none absolute -inset-6 z-[1] block h-[calc(100%+48px)] w-[calc(100%+48px)]"
+      className="pointer-events-none absolute top-1/2 left-1/2 z-[1] block h-[calc(100%+48px)] w-[calc(100%+48px)] -translate-x-1/2 -translate-y-1/2"
       aria-hidden="true"
     />
   ) : null;

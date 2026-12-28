@@ -710,7 +710,13 @@ export function PlatformAdminPage({
 
   return (
     <ToastProvider swipeDirection={isAr ? 'left' : 'right'}>
-    <div className="flex w-full flex-col">
+    <div
+      className="flex min-h-screen w-full flex-col"
+      style={{
+        background:
+          'linear-gradient(180deg, #C7D2FE 0%, #E0E7FF 22%, #F1F5FF 55%, #FFFFFF 100%)',
+      }}
+    >
       {/* Fixed floating PillNav glass navbar that stays visible while scrolling */}
       <div className="pointer-events-none fixed inset-x-0 top-0 z-40">
         <div className="mx-auto w-full max-w-[90rem] px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
