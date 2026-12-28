@@ -183,18 +183,24 @@ export function MerchantOverviewPeriodControls({
 
       {/* Date Context Footer (shown on md+ or when mobile panel is expanded) */}
       {(hasDateRange || timeZoneId || generatedAtUtc) && (
-        <div className={`${mobileOpen ? 'flex' : 'hidden'} flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/50 pt-2 text-[11px] text-[var(--merchant-text-muted)] md:flex`}>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <div className={`${mobileOpen ? 'flex' : 'hidden'} flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-border/50 pt-2 text-[11px] text-[var(--merchant-text-muted)] md:flex`}>
+          <div className="flex flex-wrap items-center">
             {hasDateRange && (
-              <span className="inline-flex items-center gap-1 text-[var(--merchant-text-secondary)]">
+              <span className="inline-flex h-7 items-center gap-1.5 rounded-s-lg border border-border/80 bg-[var(--merchant-surface-secondary)]/55 px-2.5 text-[var(--merchant-text-secondary)]">
                 <Calendar className="size-3 text-[var(--merchant-primary)]" aria-hidden="true" />
-                <bdi dir="ltr">
+                <bdi dir="ltr" className="tabular-nums">
                   {fromDate} → {toDate}
                 </bdi>
               </span>
             )}
             {timeZoneId && (
-              <span className="text-[10.5px]">({timeZoneId})</span>
+              <span
+                className={`inline-flex h-7 items-center border border-border/80 bg-[var(--merchant-surface)] px-2 text-[10.5px] font-medium text-[var(--merchant-text-muted)] ${
+                  hasDateRange ? 'rounded-e-lg border-s-0' : 'rounded-lg'
+                }`}
+              >
+                {timeZoneId}
+              </span>
             )}
           </div>
 

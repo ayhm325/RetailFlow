@@ -360,7 +360,7 @@ describe('PlatformAdminPage Forgot Password', () => {
     );
 
     fireEvent.click(document.getElementById('platToggleLang')!);
-    await waitFor(() => expect(screen.getByText('Platform Admin Console')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Platform Admin')).toBeTruthy());
     await waitFor(() => expect(screen.getByText('No matching stores')).toBeTruthy());
 
     // 1. Provision Store -> Pending Approval
@@ -723,15 +723,21 @@ describe('PlatformAdminPage Forgot Password', () => {
     );
     expect(screen.getByText(/currently selected store is outside the active filter/i)).toBeTruthy();
 
-    // Switch Tenant 360 tabs
-    fireEvent.click(screen.getByRole('tab', { name: 'Owners & Invitations' }));
+    // Switch Tenant 360 tabs (Radix TabsTrigger activates on pointer/mouseDown)
+    const ownersTab = screen.getByRole('tab', { name: 'Owners & Invitations' });
+    fireEvent.mouseDown(ownersTab, { button: 0, ctrlKey: false });
+    fireEvent.click(ownersTab);
+    await waitFor(() => expect(screen.queryByText('Store Details & Lifecycle')).toBeNull());
     expect(screen.getByText('Merchant Owners & Invitations')).toBeTruthy();
-    expect(screen.queryByText('Store Details & Lifecycle')).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Lifecycle' }));
-    expect(screen.getByText('Store Details & Lifecycle')).toBeTruthy();
+    const lifecycleTab = screen.getByRole('tab', { name: 'Lifecycle' });
+    fireEvent.mouseDown(lifecycleTab, { button: 0, ctrlKey: false });
+    fireEvent.click(lifecycleTab);
+    await waitFor(() => expect(screen.getByText('Store Details & Lifecycle')).toBeTruthy());
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Audit Activity' }));
+    const auditTab = screen.getByRole('tab', { name: 'Audit Activity' });
+    fireEvent.mouseDown(auditTab, { button: 0, ctrlKey: false });
+    fireEvent.click(auditTab);
     await waitFor(() =>
       expect(screen.getAllByText('Platform Audit & Evidence Center').length).toBeGreaterThanOrEqual(2)
     );

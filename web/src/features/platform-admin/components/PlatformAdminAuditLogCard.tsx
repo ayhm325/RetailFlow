@@ -227,6 +227,7 @@ export function PlatformAdminAuditLogCard({
               type="text"
               value={searchTerm}
               placeholder={isAr ? 'المنفّذ، المتجر، السبب، الملخص...' : 'Actor, store, reason, summary...'}
+              className="border-input bg-card shadow-xs"
               onChange={e => {
                 setSearchTerm(e.target.value);
                 setPage(1);
@@ -340,6 +341,7 @@ export function PlatformAdminAuditLogCard({
               dir="ltr"
               value={actorFilter}
               placeholder="admin@..."
+              className="border-input bg-card shadow-xs"
               onChange={e => {
                 setActorFilter(e.target.value);
                 setPage(1);
@@ -353,6 +355,7 @@ export function PlatformAdminAuditLogCard({
               id="auditFromDate"
               type="date"
               value={fromDate}
+              className="border-input bg-card shadow-xs"
               onChange={e => {
                 setFromDate(e.target.value);
                 setPage(1);
@@ -366,6 +369,7 @@ export function PlatformAdminAuditLogCard({
               id="auditToDate"
               type="date"
               value={toDate}
+              className="border-input bg-card shadow-xs"
               onChange={e => {
                 setToDate(e.target.value);
                 setPage(1);
@@ -417,7 +421,7 @@ export function PlatformAdminAuditLogCard({
                         {formatDateTime(new Date(entry.createdAtUtc), locale)}
                       </TableCell>
                       <TableCell>
-                        <div className="flex flex-col gap-1">
+                        <div className="flex flex-col items-start gap-1 text-start">
                           <Badge variant="outline" className="w-fit font-mono text-[11px]">
                             <bdi dir="ltr">{entry.action}</bdi>
                           </Badge>
@@ -447,7 +451,7 @@ export function PlatformAdminAuditLogCard({
                         )}
                       </TableCell>
                       <TableCell className="text-xs">
-                        <div className="flex flex-col gap-0.5">
+                        <div className="flex flex-col items-start gap-0.5 text-start">
                           {entry.targetType && (
                             <span className="text-[10px] font-medium text-muted-foreground">
                               <bdi dir="ltr">{entry.targetType}</bdi>
@@ -558,6 +562,7 @@ export function PlatformAdminAuditLogCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-0"
                   disabled={page <= 1 || loading}
                   onClick={() => setPage(p => Math.max(1, p - 1))}
                 >
@@ -567,6 +572,7 @@ export function PlatformAdminAuditLogCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-0"
                   disabled={page >= totalPages || loading}
                   onClick={() => setPage(p => p + 1)}
                 >

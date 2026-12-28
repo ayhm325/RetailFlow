@@ -130,10 +130,17 @@ export function PlatformAdminOperationsCard({ isAr, locale }: PlatformAdminOpera
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {health.components.map(comp => {
                 const Icon = getComponentIcon(comp.name);
+                const latencyRatio = Math.min(1, Math.max(0.06, comp.durationMs / 500));
+                const latencyColor =
+                  comp.durationMs >= 500
+                    ? 'var(--destructive)'
+                    : comp.durationMs >= 150
+                      ? 'var(--warn-ink)'
+                      : 'var(--ok-ink)';
                 return (
                   <div
                     key={comp.name}
-                    className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-border p-3 text-xs"
+                    className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-border bg-card p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
@@ -147,10 +154,23 @@ export function PlatformAdminOperationsCard({ isAr, locale }: PlatformAdminOpera
                     {comp.description && (
                       <p className="text-[11px] text-muted-foreground">{comp.description}</p>
                     )}
-                    <p className="text-[11px] text-muted-foreground tabular-nums">
-                      {isAr ? 'زمن الاستجابة:' : 'Latency:'}{' '}
-                      <bdi dir="ltr">{formatNumber(comp.durationMs, locale)} ms</bdi>
-                    </p>
+                    <div className="space-y-1">
+                      <p className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+                        <span>{isAr ? 'زمن الاستجابة' : 'Latency'}</span>
+                        <bdi dir="ltr" className="font-semibold text-foreground">
+                          {formatNumber(comp.durationMs, locale)} ms
+                        </bdi>
+                      </p>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-well" aria-hidden="true">
+                        <div
+                          className="h-full w-full origin-left rounded-full transition-transform duration-300 rtl:origin-right motion-reduce:transition-none"
+                          style={{
+                            transform: `scaleX(${latencyRatio})`,
+                            backgroundColor: latencyColor,
+                          }}
+                        />
+                      </div>
+                    </div>
                   </div>
                 );
               })}

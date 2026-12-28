@@ -5,6 +5,7 @@ import { getUserFacingErrorMessage } from '@/api/error-messages';
 import type { DailySalesPointDto } from '@/api/contracts';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { MerchantDetailTag } from '../shared/charts';
 import { MerchantAnimatedBarChart } from './MerchantAnimatedBarChart';
 import { MerchantSalesAreaChart, type SalesChartMetric } from './MerchantSalesAreaChart';
 
@@ -47,9 +48,14 @@ export function MerchantBentoPerformanceTile({
     <div className="flex h-full flex-col justify-between gap-3 text-start">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
+          <h2 className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-foreground">
             <TrendingUp className="size-4 text-[var(--merchant-primary)]" aria-hidden="true" />
             <span>{isAr ? 'أداء المبيعات والطلبات' : 'Sales Performance'}</span>
+            <MerchantDetailTag tone="neutral" className="text-[10.5px]">
+              {chartMetric === 'sales'
+                ? (isAr ? `المبيعات (${currencyCode})` : `Sales (${currencyCode})`)
+                : (isAr ? 'الطلبات' : 'Orders')}
+            </MerchantDetailTag>
           </h2>
           <p className="text-[12px] text-muted-foreground">
             {isAr ? 'مبيعات المنتجات المؤكدة حسب توقيت المتجر.' : 'Confirmed product sales in store timezone.'}
@@ -84,7 +90,7 @@ export function MerchantBentoPerformanceTile({
         </div>
       </div>
 
-      <div className="rf-bento-chart-well min-h-0 flex-1">
+      <div className="rf-bento-chart-well rf-chart-dot-grid min-h-0 flex-1 rounded-xl border border-border/50 p-2.5 sm:p-3">
         {loading && !hasSummary ? (
           <div
             aria-busy="true"
