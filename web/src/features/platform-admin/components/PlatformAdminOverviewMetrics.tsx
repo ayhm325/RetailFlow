@@ -169,13 +169,13 @@ export function PlatformAdminOverviewMetrics({
           const isInteractive = Boolean(metric.action && onMetricClick);
           const isActive = Boolean(metric.action && activeFilterKey === metric.action);
           const inner = (
-            <CardContent className="flex items-center justify-between gap-3 p-4">
+            <CardContent className="flex items-center justify-between gap-2 p-3 sm:gap-3 sm:p-4">
               <div className="flex min-w-0 flex-col gap-0.5 text-start">
-                <p className="flex items-center gap-1 truncate text-xs font-medium text-muted-foreground">
-                  <span className="truncate">{metric.label}</span>
+                <p className="flex items-start gap-1 text-xs leading-snug font-medium text-muted-foreground">
+                  <span className="line-clamp-2 whitespace-normal">{metric.label}</span>
                   {needsAttention && (
                     <AlertCircle
-                      className="size-3.5 shrink-0 text-[var(--warn-ink)]"
+                      className="mt-0.5 size-3.5 shrink-0 text-[var(--warn-ink)]"
                       aria-hidden="true"
                     />
                   )}
@@ -189,10 +189,10 @@ export function PlatformAdminOverviewMetrics({
                 </p>
               </div>
               <span
-                className={`inline-flex size-10 shrink-0 items-center justify-center rounded-xl ${metric.iconTone}`}
+                className={`inline-flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-10 ${metric.iconTone}`}
                 aria-hidden="true"
               >
-                <Icon className="size-5" />
+                <Icon className="size-4 sm:size-5" />
               </span>
             </CardContent>
           );
