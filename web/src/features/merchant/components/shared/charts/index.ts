@@ -23,6 +23,17 @@ export {
   type MerchantChartSkeletonVariant,
 } from './MerchantChartCard';
 export {
+  MerchantChartLegend,
+  MerchantChartMarker,
+  MerchantDetailTag,
+  type MerchantChartLegendItem,
+  type MerchantChartLegendProps,
+  type MerchantChartMarkerProps,
+  type MerchantChartMarkerShape,
+  type MerchantDetailTagProps,
+  type MerchantDetailTagTone,
+} from './MerchantChartParts';
+export {
   MerchantChartTooltip,
   type MerchantChartTooltipEntry,
   type MerchantChartTooltipProps,

@@ -55,6 +55,7 @@ const PillNav = ({
   logo,
   logoAlt = 'Logo',
   logoHref = '#',
+  onLogoClick,
   items = DEFAULT_ITEMS,
   activeHref,
   defaultActiveIndex = 0,
@@ -213,7 +214,7 @@ const PillNav = ({
     >
       {logo && (
         <span ref={logoRef} className={[LOGO, joined ? '' : SURFACE].filter(Boolean).join(' ')}>
-          <LinkComponent href={logoHref} className={LOGO_LINK} aria-label={logoAlt} onPointerEnter={spin}>
+          <LinkComponent href={logoHref} className={LOGO_LINK} aria-label={logoAlt} onPointerEnter={spin} onClick={onLogoClick}>
             <span ref={markRef} className={MARK}>
               {typeof logo === 'string' ? <img src={logo} alt="" draggable={false} /> : logo}
             </span>
