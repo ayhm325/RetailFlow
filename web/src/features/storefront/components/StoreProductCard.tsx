@@ -4,7 +4,6 @@ import type { CatalogProductSummaryDto } from '@/api/contracts';
 import { ProductImage } from '@/components/shared/ProductImage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useCardTiltPhysics } from '@/features/storefront/components/useCardTiltPhysics';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
 
@@ -51,12 +50,6 @@ export function StoreProductCard({
   minDiscountBadgePercent = 5,
 }: StoreProductCardProps) {
   const cardRef = useRef<HTMLElement>(null);
-
-  useCardTiltPhysics(cardRef, {
-    enabled: true,
-    tiltStrength: 13,
-    parallaxDepth: 8,
-  });
 
   const hasDiscount = typeof item.regularPrice === 'number' && item.regularPrice > item.price;
   const rawDiscountPercent =

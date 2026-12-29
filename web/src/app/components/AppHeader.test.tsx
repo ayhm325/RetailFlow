@@ -182,14 +182,14 @@ describe('AppHeader & PillNav hardening', () => {
         <AppHeader
           slug="Storefront"
           store={sampleStore}
-          activePath="/s/Storefront/category/gaming-pcs"
+          activePath="/s/Storefront/category/featured"
           onNavigate={vi.fn()}
         />
       </AppPreferencesProvider>
     );
 
-    const categoryLink = screen.getByRole('link', { name: 'Gaming PCs' });
-    expect(categoryLink).toHaveAttribute('href', '/s/Storefront/category/gaming-pcs');
+    const categoryLink = screen.getByRole('link', { name: 'المميزة' });
+    expect(categoryLink).toHaveAttribute('href', '/s/Storefront/category/featured');
     expect(categoryLink).toHaveAttribute('aria-current', 'page');
     expect(categoryLink).toHaveClass('is-active');
   });
@@ -211,7 +211,7 @@ describe('AppHeader & PillNav hardening', () => {
     const railShell = document.querySelector('.rf-sf-nav__rail-shell') as HTMLElement;
     const groups = railShell.querySelectorAll('.rf-sf-nav__marquee-group');
     expect(groups).toHaveLength(2);
-    expect(within(groups[0] as HTMLElement).getByRole('link', { name: 'Gaming PCs' })).toBeInTheDocument();
+    expect(within(groups[0] as HTMLElement).getByRole('link', { name: 'المميزة' })).toBeInTheDocument();
     expect(groups[1]).toHaveAttribute('aria-hidden', 'true');
     expect(groups[1].querySelector('a')).toHaveAttribute('tabindex', '-1');
 

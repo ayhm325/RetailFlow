@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Heart, ShoppingBag, XCircle } from 'lucide-react';
 import type { CatalogProductDetailsDto } from '@/api/contracts';
 import { ProductImage } from '@/components/shared/ProductImage';
@@ -11,7 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useCardTiltPhysics } from '@/features/storefront/components/useCardTiltPhysics';
 import { formatMoneyAmount, formatNumber } from '@/lib/format';
 import { cn } from 'cn';
 
@@ -42,14 +40,7 @@ export function ProductDetailsDialog({
   isSaved = false,
   onToggleSaved,
 }: ProductDetailsDialogProps) {
-  const [dialogEl, setDialogEl] = useState<HTMLDivElement | null>(null);
   const isStorefront = typeof document !== 'undefined' && Boolean(document.querySelector('.rf-app-shell--storefront'));
-
-  useCardTiltPhysics(dialogEl, {
-    enabled: isStorefront && Boolean(detail),
-    tiltStrength: 7,
-    parallaxDepth: 8,
-  });
 
   const sortedGalleryImages = detail
     ? [...detail.images].sort((a, b) => a.sortOrder - b.sortOrder)
@@ -70,7 +61,6 @@ export function ProductDetailsDialog({
   return (
     <Dialog open={Boolean(detail)} onOpenChange={open => !open && onClose()}>
       <DialogContent
-        ref={setDialogEl}
         className={cn(
           'rf-product-dialog flex max-h-[calc(100vh-1.5rem)] max-h-[calc(100dvh-1.5rem)] flex-col gap-0 overflow-hidden p-0',
           'sm:max-h-[calc(100vh-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:max-w-3xl lg:max-w-4xl',
@@ -78,12 +68,6 @@ export function ProductDetailsDialog({
           isStorefront && 'rf-product-dialog--storefront'
         )}
       >
-        {isStorefront && detail && (
-          <>
-            <span className="rf-product-dialog__glare" aria-hidden="true" />
-            <span className="rf-product-dialog__rim" aria-hidden="true" />
-          </>
-        )}
         {detail && (
           <div
             className="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-12"

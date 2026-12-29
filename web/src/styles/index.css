@@ -3,7 +3,6 @@
 /* Shared foundation and component styles. */
 @import "./base/tokens.css";
 @import "./components/specular.css";
-@import "./components/storefront-atmosphere.css";
 
 /* Base application and feature styles, preserving the historical cascade. */
 @import "./retailflow.css";
@@ -16,3 +15,6 @@
 
 /* Platform Admin Console - scoped to html[data-console] and .rf-app-header--console. */
 @import "./features/platform-admin-console.css";
+
+/* Clean universal storefront overrides — strictly scoped to .rf-app-shell--store-customer. */
+@import "./themes/storefront/clean-universal-storefront.css";

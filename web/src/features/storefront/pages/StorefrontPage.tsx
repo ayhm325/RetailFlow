@@ -262,8 +262,8 @@ export function StorefrontPage({ slug, store, user, onNavigate, locationSearch =
     compared.toggle(product);
   };
 
-  const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || sort !== 'newest');
-  const showErrorBanner = true;
+  const hasActiveFilters = Boolean(search.trim() || categorySlug !== 'all' || (sort !== 'newest' && sort !== 'random'));
+  const showErrorBanner = !(error?.status === 404 && !store);
   void homeCatalogLoadFailed;
   const storeServices = store && (store.deliveryEnabled || store.pickupEnabled || store.contactPhone || store.contactEmail) ? (
     <section className="rf-store-benefits" aria-label={isAr ? 'معلومات وخدمات المتجر' : 'Store services'}>

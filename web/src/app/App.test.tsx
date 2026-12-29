@@ -103,7 +103,7 @@ describe('App routing & Portal', () => {
     const backToDashboard = await screen.findByRole('link', { name: 'العودة للوحة التاجر' });
     expect(document.querySelectorAll('header.rf-store-header').length).toBe(1);
     expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(0);
-    expect(await screen.findByTestId('storefront-atmosphere')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByTestId('storefront-atmosphere')).toBeNull();
 
     fireEvent.click(backToDashboard);
     expect(await screen.findByRole('navigation', { name: 'تنقل لوحة التاجر' })).toBeInTheDocument();
@@ -116,6 +116,6 @@ describe('App routing & Portal', () => {
     expect(await screen.findByRole('link', { name: 'العودة للوحة التاجر' })).toBeInTheDocument();
     expect(document.querySelectorAll('header.rf-store-header').length).toBe(1);
     expect(document.querySelectorAll('header.rf-app-header--merchant').length).toBe(0);
-    expect(await screen.findByTestId('storefront-atmosphere')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByTestId('storefront-atmosphere')).toBeNull();
   });
 });

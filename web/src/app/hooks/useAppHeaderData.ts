@@ -13,7 +13,6 @@ import { formatMoneyAmount } from '@/lib/format';
 import { getMotionSafeScrollBehavior } from '@/lib/motion';
 import { shouldHandleSpaNavigation } from '@/lib/navigation';
 import { isGenericStorefront } from '@/lib/store-brand';
-import { useSpecularRim } from '@/lib/use-specular-rim';
 import { useHeaderCommerceSummary } from './useHeaderCommerceSummary';
 import { getHeaderCategoryName, getStorefrontNavigationFallback } from '../view-models/header-navigation';
 
@@ -112,8 +111,6 @@ export function useAppHeaderData({ slug, store, user, onNavigate }: UseAppHeader
   const cartAccessibleLabel = isAr
     ? `السلة، ${cartCount} قطعة، الإجمالي ${cartFormattedSubtotal} ${cartCurrencyCode}`
     : `Cart, ${cartCount} items, total ${cartFormattedSubtotal} ${cartCurrencyCode}`;
-
-  useSpecularRim(headerRef, '.rf-ruby-specular', isStorefront);
 
   useEffect(() => {
     const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');

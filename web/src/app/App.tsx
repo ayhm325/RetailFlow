@@ -4,7 +4,6 @@ import { AppRole } from '@/api/contracts';
 import { AppHeader } from '@/app/components/AppHeader';
 import { ApiErrorBanner } from '@/components/shared/ApiErrorBanner';
 import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
-import { OptionalVisualEffectBoundary } from '@/components/shared/OptionalVisualEffectBoundary';
 import { SessionRecoveryBanner } from '@/components/shared/SessionRecoveryBanner';
 import { StoreFooter } from '@/components/shared/StoreFooter';
 import { Button } from '@/components/ui/button';
@@ -17,10 +16,6 @@ import { usePlatformConsoleTheme } from '@/lib/use-platform-console-theme';
 import { PortalPage } from '@/features/portal/pages/PortalPage';
 import { useStoreSession } from '@/state/store-session';
 import { useSpaRouter } from './router';
-
-const StorefrontAtmosphere = lazy(() =>
-  import('@/features/storefront/components/StorefrontAtmosphere').then(m => ({ default: m.StorefrontAtmosphere }))
-);
 
 const CartCheckoutPage = lazy(() =>
   import('@/features/cart/pages/CartCheckoutPage').then(m => ({ default: m.CartCheckoutPage }))
@@ -141,13 +136,6 @@ function AppShell() {
       <a className="rf-skip-link" href="#main-content">
         {isAr ? 'تجاوز إلى المحتوى الرئيسي' : 'Skip to main content'}
       </a>
-      {isStoreCustomerRoute && (
-        <OptionalVisualEffectBoundary>
-          <Suspense fallback={null}>
-            <StorefrontAtmosphere />
-          </Suspense>
-        </OptionalVisualEffectBoundary>
-      )}
       {!(isMerchantDashboardRoute && session.user?.role === AppRole.MerchantOwner) &&
         !(route.kind === 'platform' && isPlatformSignedIn) && (
         <AppHeader
@@ -176,8 +164,16 @@ function AppShell() {
         {activeSlug && (
           <SessionRecoveryBanner
             slug={activeSlug}
-            authStatus={session.authStatus}
-            authError={session.authError}
+            authStatus={
+              isStoreCustomerRoute && session.error?.status === 404 && session.authStatus === 'error'
+                ? 'anonymous'
+                : session.authStatus
+            }
+            authError={
+              isStoreCustomerRoute && session.error?.status === 404
+                ? null
+                : session.authError
+            }
             logoutError={session.logoutError}
             lastAuthenticatedSlug={session.lastAuthenticatedSlug}
             onRetrySession={session.refresh}
