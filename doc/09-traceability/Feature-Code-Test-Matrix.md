@@ -143,4 +143,11 @@ These entries document tests added or adjusted during this repair. They are not 
 | `PlatformAdmin` policy over Additional Owners | `ADR-022` | `Pending Owner Decision` | Not defined by `ADR-022` — requires a separate Platform Admin policy decision. |
 | Founding Owner concurrency & audit attribution tests | `ADR-022` | `Pending Implementation` | Pending implementation after schema approval. |
 
+## Store Ownership Transfer Policy Traceability (`2026-12-29` — Business Decision Only)
+
+| Capability / Decision | Authority | Classification | Status |
+|---|---|---|---|
+| Store-level ownership transfer policy (12 rules + 7 prohibited outcomes + 10 audit facts) | [Store-Ownership-Transfer-Policy.md](../00-governance/Store-Ownership-Transfer-Policy.md) | `Documented Decision` / `Pending Technical Design` | `BUSINESS DECISION AGREED — TECHNICAL DESIGN PENDING — IMPLEMENTATION NOT AUTHORIZED`. |
+| `DEC-TRANSFER-01`..`DEC-TRANSFER-05` (destination account, resource continuity, Founding Owner schema, billing, transaction/concurrency) | [Store-Ownership-Transfer-Policy.md](../00-governance/Store-Ownership-Transfer-Policy.md) | `Pending Owner Decision` | All 5 design decisions remain **OPEN**. Not implemented. |
+
 These are test additions and implementation changes, not a statement that the branch has passed CI. Final verification is the terminal GitHub Actions result for the pushed feature-branch head.
