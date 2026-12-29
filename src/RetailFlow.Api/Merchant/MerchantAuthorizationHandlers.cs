@@ -407,3 +407,41 @@ public sealed class RequireStoreManagerEndpointFilter(
         return await next(context);
     }
 }
+
+/// <summary>
+/// ARCH-SEC-001 Phase 1 guard: restricts legacy store-scoped owner-management endpoints
+/// (/api/stores/{slug}/merchant/owners* and /owner-invitations*) to active account-level Owners
+/// rather than the default StoreStaff floor.
+/// Distinguishing FoundingOwner from AdditionalOwner requires the deferred FoundingOwnerMembershipId schema.
+/// </summary>
+public sealed class RequireMerchantAccountOwnerEndpointFilter(
+    IAuthorizationService authorizationService,
+    IStoreRequestContextAccessor storeRequestContextAccessor) : IEndpointFilter
+{
+    public async ValueTask<object?> InvokeAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next)
+    {
+        var store = storeRequestContextAccessor.Current;
+        if (store is null)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var result = await authorizationService.AuthorizeAsync(
+            context.HttpContext.User,
+            new MerchantAccountResource(store.MerchantAccountId),
+            new MerchantAccountOperationRequirement(MerchantAccountMembershipRole.Owner));
+
+        if (!result.Succeeded)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Merchant Owner required",
+                detail: "This operation requires an active account-level Owner membership.",
+                extensions: new Dictionary<string, object?> { ["code"] = "merchant_owner_required" });
+        }
+
+        return await next(context);
+    }
+}

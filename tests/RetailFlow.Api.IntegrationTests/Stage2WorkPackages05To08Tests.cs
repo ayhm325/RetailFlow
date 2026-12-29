@@ -121,10 +121,11 @@ public sealed class Stage2WorkPackages05To08Tests
         var now = DateTimeOffset.UtcNow;
 
         var ownerMembership = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, ownerId, MerchantAccountMembershipRole.Owner, now);
+        var ownerStoreMembership = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, ownerMembership.Id, StoreMembershipRole.StoreManager, now);
         var existingMembership = MerchantAccountMembership.Create(Guid.NewGuid(), accountId, existingOwnerId, MerchantAccountMembershipRole.Owner, now);
         var existingStoreMembership = StoreMembership.Create(Guid.NewGuid(), accountId, storeId, existingMembership.Id, StoreMembershipRole.StoreManager, now);
         db.MerchantAccountMemberships.AddRange(ownerMembership, existingMembership);
-        db.StoreMemberships.Add(existingStoreMembership);
+        db.StoreMemberships.AddRange(ownerStoreMembership, existingStoreMembership);
         await db.SaveChangesAsync();
 
         var dp = DataProtectionProvider.Create("RetailFlow.Tests");

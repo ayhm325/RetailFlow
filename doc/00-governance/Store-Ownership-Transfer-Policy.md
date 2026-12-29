@@ -87,9 +87,9 @@ Every transfer must preserve an auditable record containing, at minimum:
 
 | Decision ID | Topic | Open Questions / Scope | Status |
 |---|---|---|---|
-| **`DEC-TRANSFER-01`** | Destination `MerchantAccount` | Create a new `MerchantAccount` automatically for every transfer, **or** allow `PlatformAdmin` to select an existing `MerchantAccount`? | **OPEN** |
+| **`DEC-TRANSFER-01`** | Destination `MerchantAccount` | **Owner decision (`2026-12-29`):** `PlatformAdmin` can transfer an existing `Store` to an **existing `MerchantAccount`** or **create a new `MerchantAccount`** when the designated new founder does not already have one. The transferred `Store` becomes part of the destination `MerchantAccount` without affecting its other `Store`s or existing ownership relationships. | **OWNER APPROVED (2026-12-29) — TECHNICAL DESIGN PENDING** |
 | **`DEC-TRANSFER-02`** | Store Data & Resource Continuity | Review ownership semantics for `StoreCatalog`, `Catalog` ownership/sharing, products/variants, inventory/stock movements, orders/history, customer profiles, financial records, and store-level configurations. *(Do not assume identical ownership semantics.)* | **OPEN** |
-| **`DEC-TRANSFER-03`** | Founding Owner Representation | Determine how `Founding Owner` should be represented in the Domain Model and Database (preserving `ADR-020` equal operational authority and aligning with `ADR-022` governance authority). | **OPEN** |
+| **`DEC-TRANSFER-03`** | Founding Owner Representation | Determine how `Founding Owner` should be represented in the Domain Model and Database. *Note:* Because `DEC-TRANSFER-01` permits transferring a `Store` into an **existing `MerchantAccount`**, an account-level-only Founding Owner (`Option A`) is no longer sufficient when the transferred `Store`'s new founder differs from the destination account's existing founder; `Option B` (Store-level) or `Option C` (separate Account & Store concepts) must be chosen. | **OPEN** |
 | **`DEC-TRANSFER-04`** | Subscription & Billing Continuity | Determine behavior of existing store subscription, billing history, outstanding balances, and future billing responsibility. *(Do not assume automatic transfer or reset.)* | **OPEN** |
 | **`DEC-TRANSFER-05`** | Transaction & Concurrency Guarantees | Evaluate atomicity, store lifecycle locking, membership locking, concurrent merchant operations, failure recovery, audit consistency, idempotency, and authorization during transfer against the existing 7-level `AppLock` hierarchy. | **OPEN** |
 
@@ -100,5 +100,6 @@ Every transfer must preserve an auditable record containing, at minimum:
 - [ADR-020](../02-architecture/adr/ADR-020-Equal-Store-Ownership-Model.md)
 - [ADR-021](../02-architecture/adr/ADR-021-Merchant-Ownership-Lifecycle-and-Suspension-Policy.md)
 - [ADR-022](../02-architecture/adr/ADR-022-Founding-Owner-and-Merchant-Ownership-Governance.md)
+- [Store-Ownership-Transfer-and-Founding-Owner-Consistency-Review-DRAFT.md](../architecture-reviews/Store-Ownership-Transfer-and-Founding-Owner-Consistency-Review-DRAFT.md)
 - [Feature-Code-Test-Matrix.md](../09-traceability/Feature-Code-Test-Matrix.md)
 - [Production-Gaps-and-Decision-Backlog.md](../10-open-items/Production-Gaps-and-Decision-Backlog.md)

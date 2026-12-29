@@ -144,132 +144,14 @@ public sealed class StoreMembershipService : IStoreMembershipService
         }
     }
 
-    public async Task<MembershipOperationResult<StoreMembership>> SelfGrantOwnerStoreManagerAsync(
+    public Task<MembershipOperationResult<StoreMembership>> SelfGrantOwnerStoreManagerAsync(
         Guid merchantAccountId,
         Guid storeId,
         Guid actorUserId,
-        CancellationToken cancellationToken)
-    {
-        var ownerMembership = await _dbContext.MerchantAccountMemberships
-            .AsNoTracking()
-            .SingleOrDefaultAsync(
-                m => m.MerchantAccountId == merchantAccountId &&
-                     m.UserId == actorUserId &&
-                     m.Role == MerchantAccountMembershipRole.Owner &&
-                     m.Status == MembershipStatus.Active,
-                cancellationToken);
-
-        if (ownerMembership is null)
-        {
-            return MembershipOperationResult<StoreMembership>.Failure(
-                "Forbidden",
-                "Caller must be an active Owner of the merchant account to self-grant StoreManager.");
-        }
-
-        var existing = await _dbContext.StoreMemberships
-            .SingleOrDefaultAsync(
-                sm => sm.StoreId == storeId && sm.MerchantAccountMembershipId == ownerMembership.Id,
-                cancellationToken);
-
-        if (existing is null)
-        {
-            return await AssignAsync(
-                merchantAccountId,
-                storeId,
-                ownerMembership.Id,
-                StoreMembershipRole.StoreManager,
-                actorUserId,
-                "OwnerSelfGrantStoreManager",
-                cancellationToken);
-        }
-
-        if (existing.Status == MembershipStatus.Active && existing.Role == StoreMembershipRole.StoreManager)
-        {
-            return MembershipOperationResult<StoreMembership>.Success(existing);
-        }
-
-        var ownsTx = _dbContext.Database.CurrentTransaction is null;
-        await using var tx = ownsTx
-            ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
-            : null;
-        var activeTx = tx ?? _dbContext.Database.CurrentTransaction!;
-
-        await AppLockResourceFactory.AcquireAsync(
-            _dbContext,
-            activeTx,
-            AppLockResourceFactory.MerchantAccountMembership(ownerMembership.Id),
-            AppLockMode.Shared,
-            cancellationToken);
-
-        await AppLockResourceFactory.AcquireAsync(
-            _dbContext,
-            activeTx,
-            AppLockResourceFactory.StoreMembership(existing.Id),
-            AppLockMode.Exclusive,
-            cancellationToken);
-
-        var parentActive = await _dbContext.MerchantAccountMemberships
-            .AsNoTracking()
-            .AnyAsync(
-                m => m.Id == ownerMembership.Id &&
-                     m.Role == MerchantAccountMembershipRole.Owner &&
-                     m.Status == MembershipStatus.Active,
-                cancellationToken);
-
-        if (!parentActive)
-        {
-            if (ownsTx)
-            {
-                await activeTx.RollbackAsync(cancellationToken);
-            }
-
-            return MembershipOperationResult<StoreMembership>.Failure(
-                "ParentMembershipNotActive",
-                "Owner account membership is no longer active.");
-        }
-
-        var nowUtc = _timeProvider.GetUtcNow();
-        var prevRole = existing.Role;
-        var prevStatus = existing.Status;
-
-        var changed = false;
-        if (existing.Status != MembershipStatus.Active)
-        {
-            changed |= existing.Reactivate(true, nowUtc, "OwnerSelfGrantStoreManager");
-        }
-
-        if (existing.Role != StoreMembershipRole.StoreManager)
-        {
-            changed |= existing.ChangeRole(StoreMembershipRole.StoreManager, nowUtc, "OwnerSelfGrantStoreManager");
-        }
-
-        if (changed)
-        {
-            _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
-                Guid.NewGuid(),
-                existing.MerchantAccountId,
-                storeId: existing.StoreId,
-                merchantAccountMembershipId: existing.MerchantAccountMembershipId,
-                storeMembershipId: existing.Id,
-                actorUserId: actorUserId,
-                action: "OwnerSelfGrantedStoreManager",
-                previousRole: (short)prevRole,
-                newRole: (short)existing.Role,
-                previousStatus: prevStatus,
-                newStatus: existing.Status,
-                reason: "OwnerSelfGrantStoreManager",
-                createdAtUtc: nowUtc));
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
-        }
-
-        if (ownsTx)
-        {
-            await activeTx.CommitAsync(cancellationToken);
-        }
-
-        return MembershipOperationResult<StoreMembership>.Success(existing);
-    }
+        CancellationToken cancellationToken) =>
+        Task.FromResult(MembershipOperationResult<StoreMembership>.Failure(
+            "SelfGrantForbidden",
+            "Ordinary self-grant or self-reactivation of StoreManager is disabled; Store access requires an authorized grant or controlled onboarding/transfer provisioning."));
 
     public async Task<MembershipOperationResult<StoreMembership>> ChangeRoleAsync(
         Guid storeMembershipId,

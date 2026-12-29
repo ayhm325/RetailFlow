@@ -650,9 +650,14 @@ public sealed class Stage2IdentityFoundationMigrationTests
             owner2MemId = r2.Value!.Id;
             staffMemId = r3.Value!.Id;
 
+            // Ordinary self-grant of StoreManager is disabled (Authorization Remediation Phase 1).
             var selfGrant = await storeService.SelfGrantOwnerStoreManagerAsync(accountId, storeActiveId, owner1Id, CancellationToken.None);
-            Assert.True(selfGrant.Succeeded);
-            Assert.Equal(StoreMembershipRole.StoreManager, selfGrant.Value!.Role);
+            Assert.False(selfGrant.Succeeded);
+            Assert.Equal("SelfGrantForbidden", selfGrant.ErrorCode);
+
+            var ownerAssign = await storeService.AssignAsync(accountId, storeActiveId, owner1MemId, StoreMembershipRole.StoreManager, owner1Id, "BootstrapAssign", CancellationToken.None);
+            Assert.True(ownerAssign.Succeeded);
+            Assert.Equal(StoreMembershipRole.StoreManager, ownerAssign.Value!.Role);
 
             var staffAssign = await storeService.AssignAsync(accountId, storeActiveId, staffMemId, StoreMembershipRole.StoreStaff, owner1Id, "Assign", CancellationToken.None);
             Assert.True(staffAssign.Succeeded);

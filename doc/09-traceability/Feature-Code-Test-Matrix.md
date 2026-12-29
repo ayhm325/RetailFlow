@@ -148,6 +148,16 @@ These entries document tests added or adjusted during this repair. They are not 
 | Capability / Decision | Authority | Classification | Status |
 |---|---|---|---|
 | Store-level ownership transfer policy (12 rules + 7 prohibited outcomes + 10 audit facts) | [Store-Ownership-Transfer-Policy.md](../00-governance/Store-Ownership-Transfer-Policy.md) | `Documented Decision` / `Pending Technical Design` | `BUSINESS DECISION AGREED — TECHNICAL DESIGN PENDING — IMPLEMENTATION NOT AUTHORIZED`. |
-| `DEC-TRANSFER-01`..`DEC-TRANSFER-05` (destination account, resource continuity, Founding Owner schema, billing, transaction/concurrency) | [Store-Ownership-Transfer-Policy.md](../00-governance/Store-Ownership-Transfer-Policy.md) | `Pending Owner Decision` | All 5 design decisions remain **OPEN**. Not implemented. |
+| `DEC-TRANSFER-01` (destination `MerchantAccount`: existing account or create new without affecting other `Store`s or existing ownership) | [Store-Ownership-Transfer-Policy.md](../00-governance/Store-Ownership-Transfer-Policy.md) | `Documented Decision` / `Pending Technical Design` | **OWNER APPROVED (`2026-12-29`)** — **NOT implemented**. Eliminates account-level-only `Option A` for `DEC-TRANSFER-03`. |
+| `DEC-TRANSFER-02`..`DEC-TRANSFER-05` (resource continuity, Founding Owner schema Option B/C, billing, transaction/concurrency) | [Store-Ownership-Transfer-Policy.md](../00-governance/Store-Ownership-Transfer-Policy.md) | `Pending Owner Decision` | All 4 remaining design decisions stay **OPEN**. Not implemented. |
+
+## Authorization Remediation Phase 1 (`2026-12-29` — No Schema Changes)
+
+| Finding / Remediation | Code Fix | Regression Test | Status |
+|---|---|---|---|
+| `SelfGrantOwnerStoreManagerAsync` ordinary self-grant/reactivation disabled | `src/RetailFlow.Infrastructure/Identity/StoreMembershipService.cs` | `Stage2AuthzRemediationPhase1Tests.SelfGrantOwnerStoreManagerAsync_IsBlocked_ForOrdinaryOwner`, `Stage2IdentityFoundationMigrationTests` | `Implemented` (local verification pending; CI pending) |
+| `A-008` delegated `StoreStaff` only + target `StoreManager` scope + no self-grant | `src/RetailFlow.Api/Merchant/MerchantAccountEndpoints.cs` | `Stage2AuthzRemediationPhase1Tests.Http_LegacyOwnerRoutes_And_A008_Reject_Unauthorized_Actors` | `Implemented` (local verification pending; CI pending) |
+| `MerchantAccountInvitationService` inviter `StoreManager` scope + no self-invite + no `StoreManager` grant + no silent reactivation of `Revoked` `StoreMembership` + routed through `IStoreMembershipService` | `src/RetailFlow.Infrastructure/Identity/MerchantAccountInvitationService.cs` | `Stage2AuthzRemediationPhase1Tests.Invitation_Rejects_UnassignedStore_SelfInvite_StoreManagerGrant_And_RevokedReactivation` | `Implemented` (local verification pending; CI pending) |
+| `ARCH-SEC-001` Phase 1 guard (`RequireMerchantAccountOwnerEndpointFilter` on `MerchantEndpoints.Owners.cs`) | `src/RetailFlow.Api/Merchant/MerchantAuthorizationHandlers.cs`, `src/RetailFlow.Api/Merchant/MerchantEndpoints.Owners.cs` | `Stage2AuthzRemediationPhase1Tests.Http_LegacyOwnerRoutes_And_A008_Reject_Unauthorized_Actors` | `Partially Remediated` — requires active account `Owner`; Founding Owner vs. Additional Owner split awaits deferred `FoundingOwnerMembershipId` schema. |
 
 These are test additions and implementation changes, not a statement that the branch has passed CI. Final verification is the terminal GitHub Actions result for the pushed feature-branch head.

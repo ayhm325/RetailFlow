@@ -21,15 +21,18 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
     private readonly RetailFlowDbContext _dbContext;
     private readonly IDataProtectionProvider _dataProtectionProvider;
     private readonly TimeProvider _timeProvider;
+    private readonly IStoreMembershipService _storeMembershipService;
 
     public MerchantAccountInvitationService(
         RetailFlowDbContext dbContext,
         IDataProtectionProvider dataProtectionProvider,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IStoreMembershipService? storeMembershipService = null)
     {
         _dbContext = dbContext;
         _dataProtectionProvider = dataProtectionProvider;
         _timeProvider = timeProvider;
+        _storeMembershipService = storeMembershipService ?? new StoreMembershipService(dbContext, timeProvider);
     }
 
     public async Task<MembershipOperationResult<CreatedMerchantAccountInvitation>> CreateAsync(
@@ -112,6 +115,29 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
                     "StoreNotFound",
                     "Target store does not belong to this merchant account.");
             }
+
+            // Delegated ordinary inviters may only invite StoreStaff (never StoreManager) to avoid privilege escalation.
+            if (request.StoreMembershipRole!.Value != StoreMembershipRole.StoreStaff)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    "StoreManagerGrantForbidden",
+                    "Delegated store invitations cannot grant StoreManager role.");
+            }
+
+            var inviterEmail = await _dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.Id == invitedByUserId)
+                .Select(u => u.NormalizedEmail)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (!string.IsNullOrEmpty(inviterEmail) &&
+                string.Equals(inviterEmail, normalizedEmail, StringComparison.Ordinal))
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    "SelfInvitationForbidden",
+                    "Users cannot invite themselves to a store.");
+            }
         }
 
         var inviterMembership = await _dbContext.MerchantAccountMemberships
@@ -161,6 +187,25 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
             return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
                 "Forbidden",
                 "Inviter does not have active authority to issue this invitation.");
+        }
+
+        if (request.Scope == MerchantInvitationScope.Store)
+        {
+            var hasInviterStoreManager = await _dbContext.StoreMemberships
+                .AsNoTracking()
+                .AnyAsync(sm =>
+                    sm.StoreId == request.StoreId!.Value &&
+                    sm.MerchantAccountMembershipId == inviterMembership.Id &&
+                    sm.Status == MembershipStatus.Active &&
+                    sm.Role == StoreMembershipRole.StoreManager,
+                    cancellationToken);
+            if (!hasInviterStoreManager)
+            {
+                await tx.RollbackAsync(CancellationToken.None);
+                return MembershipOperationResult<CreatedMerchantAccountInvitation>.Failure(
+                    "Forbidden",
+                    "Inviter must hold active StoreManager membership on the target store.");
+            }
         }
 
         var duplicatePending = await _dbContext.MerchantInvitations
@@ -580,7 +625,17 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
 
         if (inviter is null ||
             inviter.Status != MembershipStatus.Active ||
-            !HasIssuerAuthority(inviter.Role, invitedAccountRole))
+            !HasIssuerAuthority(inviter.Role, invitedAccountRole) ||
+            (invitation.InvitationScope == MerchantInvitationScope.Store &&
+             invitation.StoreId.HasValue &&
+             !await _dbContext.StoreMemberships
+                 .AsNoTracking()
+                 .AnyAsync(
+                     sm => sm.StoreId == invitation.StoreId.Value &&
+                           sm.MerchantAccountMembershipId == inviter.Id &&
+                           sm.Status == MembershipStatus.Active &&
+                           sm.Role == StoreMembershipRole.StoreManager,
+                     cancellationToken)))
         {
             // H12: Auto-revoke pending invitation when issuer lost authority.
             invitation.Revoke(nowUtc);
@@ -689,63 +744,56 @@ public sealed class MerchantAccountInvitationService : IMerchantAccountInvitatio
 
             if (storeMembership is null)
             {
-                storeMembership = StoreMembership.Create(
-                    Guid.NewGuid(),
+                // Persist newly created or reactivated parent accountMembership within the active
+                // transaction so StoreMembershipService.AssignAsync (AsNoTracking) observes it.
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                var assignResult = await _storeMembershipService.AssignAsync(
                     merchantAccountId,
                     storeId,
                     accountMembership.Id,
                     invitedStoreRole,
-                    nowUtc);
-                _dbContext.StoreMemberships.Add(storeMembership);
-                _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
-                    Guid.NewGuid(),
-                    merchantAccountId,
-                    storeId: storeId,
-                    merchantAccountMembershipId: accountMembership.Id,
-                    storeMembershipId: storeMembership.Id,
-                    actorUserId: inviteeUserId,
-                    action: "StoreMembershipCreatedByInvitation",
-                    previousRole: null,
-                    newRole: (short)invitedStoreRole,
-                    previousStatus: null,
-                    newStatus: MembershipStatus.Active,
-                    reason: null,
-                    createdAtUtc: nowUtc));
+                    invitation.InvitedByUserId,
+                    "InvitationAccepted",
+                    cancellationToken);
+                if (!assignResult.Succeeded)
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                        assignResult.ErrorCode ?? "StoreMembershipAssignFailed",
+                        assignResult.ErrorMessage ?? "Failed to create store membership from invitation.");
+                }
+
+                storeMembership = assignResult.Value!;
             }
             else
             {
-                var prevStoreStatus = storeMembership.Status;
-                var prevStoreRole = storeMembership.Role;
                 if (storeMembership.Status != MembershipStatus.Active)
                 {
-                    storeMembership.Reactivate(
-                        isParentMembershipActive: accountMembership.Status == MembershipStatus.Active,
-                        nowUtc,
-                        "InvitationAccepted");
+                    await tx.RollbackAsync(CancellationToken.None);
+                    return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                        "StoreMembershipRevoked",
+                        "A revoked or suspended store membership cannot be reactivated automatically by accepting an invitation.");
                 }
 
                 // Never downgrade StoreManager -> StoreStaff.
                 if (invitedStoreRole < storeMembership.Role)
                 {
-                    storeMembership.ChangeRole(invitedStoreRole, nowUtc, "InvitationAccepted");
-                }
+                    var roleResult = await _storeMembershipService.ChangeRoleAsync(
+                        storeMembership.Id,
+                        invitedStoreRole,
+                        invitation.InvitedByUserId,
+                        "InvitationAccepted",
+                        cancellationToken);
+                    if (!roleResult.Succeeded)
+                    {
+                        await tx.RollbackAsync(CancellationToken.None);
+                        return MembershipOperationResult<MerchantInvitationAcceptanceResult>.Failure(
+                            roleResult.ErrorCode ?? "StoreMembershipRoleChangeFailed",
+                            roleResult.ErrorMessage ?? "Failed to update store membership role from invitation.");
+                    }
 
-                if (prevStoreStatus != storeMembership.Status || prevStoreRole != storeMembership.Role)
-                {
-                    _dbContext.MembershipAuditLogs.Add(MembershipAuditLog.Create(
-                        Guid.NewGuid(),
-                        merchantAccountId,
-                        storeId: storeId,
-                        merchantAccountMembershipId: accountMembership.Id,
-                        storeMembershipId: storeMembership.Id,
-                        actorUserId: inviteeUserId,
-                        action: "StoreMembershipUpgradedByInvitation",
-                        previousRole: (short)prevStoreRole,
-                        newRole: (short)storeMembership.Role,
-                        previousStatus: prevStoreStatus,
-                        newStatus: storeMembership.Status,
-                        reason: "InvitationAccepted",
-                        createdAtUtc: nowUtc));
+                    storeMembership = roleResult.Value!;
                 }
             }
         }

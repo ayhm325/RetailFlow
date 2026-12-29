@@ -1,0 +1,303 @@
+using System.Net;
+using System.Net.Http.Json;
+
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using RetailFlow.Application.Identity;
+using RetailFlow.Domain.Identity;
+using RetailFlow.Domain.Stores;
+using RetailFlow.Infrastructure.Identity;
+using RetailFlow.Infrastructure.Persistence;
+
+namespace RetailFlow.Api.IntegrationTests;
+
+/// <summary>
+/// TDD regression suite for Authorization Remediation Phase 1:
+/// - SelfGrantOwnerStoreManagerAsync disabled for ordinary callers.
+/// - A-008 enforces StoreManager scope on target store, forbids self-grant, forbids granting StoreManager.
+/// - MerchantAccountInvitationService enforces inviter Store scope, forbids self-invite, forbids granting StoreManager,
+///   and never silently reactivates a Revoked StoreMembership.
+/// - ARCH-SEC-001: legacy MerchantEndpoints.Owners routes reject StoreStaff/StoreManager/Admin with 403.
+/// </summary>
+public sealed class Stage2AuthzRemediationPhase1Tests
+{
+    private static RetailFlowDbContext CreateDbContext(string connectionString) =>
+        new(new DbContextOptionsBuilder<RetailFlowDbContext>()
+            .UseSqlServer(connectionString)
+            .Options);
+
+    private static WebApplicationFactory<Program> CreateFactory(string connectionString) =>
+        new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("environment", "Development");
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    var settings = new Dictionary<string, string?>
+                    {
+                        ["ConnectionStrings:RetailFlow"] = connectionString,
+                        ["RETAILFLOW_CONNECTION"] = connectionString,
+                        ["Email:RequireConfiguredInProduction"] = "false",
+                        ["RateLimiting:UseRedis"] = "false",
+                        ["BreachedPassword:Enabled"] = "false"
+                    };
+                    TestDataProtectionCertHelper.ApplyTestCertificate(settings);
+                    config.AddInMemoryCollection(settings);
+                });
+                builder.ConfigureTestServices(services =>
+                {
+                    services.Configure<PlatformSecurityOptions>(o => o.RequireMerchantMfa = false);
+                });
+            });
+
+    private static async Task<(Guid AccountId, Guid Store1Id, Guid Store2Id)> SeedAccountAndTwoStoresAsync(
+        RetailFlowDbContext db,
+        string prefix)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var account = MerchantAccount.Create(Guid.NewGuid(), prefix, now);
+        var currency = await db.Currencies.FirstAsync(c => c.Code == "JOD");
+        var store1 = Store.Create(Guid.NewGuid(), account.Id, $"{prefix}-s1", $"{prefix}-s1", StoreType.OnlineOnly, StoreStatus.Active, now);
+        var store2 = Store.Create(Guid.NewGuid(), account.Id, $"{prefix}-s2", $"{prefix}-s2", StoreType.OnlineOnly, StoreStatus.Active, now);
+        db.MerchantAccounts.Add(account);
+        db.Stores.AddRange(store1, store2);
+        db.StoreSettings.AddRange(
+            StoreSettings.Create(Guid.NewGuid(), store1, currency, "Asia/Amman", true, false),
+            StoreSettings.Create(Guid.NewGuid(), store2, currency, "Asia/Amman", true, false));
+        await db.SaveChangesAsync();
+        return (account.Id, store1.Id, store2.Id);
+    }
+
+    private static async Task<Guid> SeedUserAsync(RetailFlowDbContext db, Guid storeId, string email)
+    {
+        var id = Guid.NewGuid();
+        db.Users.Add(new RetailFlowIdentityUser
+        {
+            Id = id,
+            StoreId = storeId,
+            UserName = id.ToString("N"),
+            NormalizedUserName = id.ToString("N").ToUpperInvariant(),
+            Email = email,
+            NormalizedEmail = email.ToUpperInvariant(),
+            DisplayName = email,
+            IsActive = true,
+            EmailConfirmed = true,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+        return id;
+    }
+
+    [Fact]
+    public async Task SelfGrantOwnerStoreManagerAsync_IsBlocked_ForOrdinaryOwner()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(database.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountId, store1Id, store2Id) = await SeedAccountAndTwoStoresAsync(db, "p1-sg");
+        var ownerId = await SeedUserAsync(db, store1Id, "owner@p1sg.test");
+        var acctSvc = new MerchantMembershipService(db, TimeProvider.System);
+        var storeSvc = new StoreMembershipService(db, TimeProvider.System);
+
+        var am = await acctSvc.CreateAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Seed", CancellationToken.None);
+        Assert.True(am.Succeeded);
+
+        var result = await storeSvc.SelfGrantOwnerStoreManagerAsync(accountId, store2Id, ownerId, CancellationToken.None);
+        Assert.False(result.Succeeded);
+        Assert.Equal("SelfGrantForbidden", result.ErrorCode);
+        Assert.False(await db.StoreMemberships.AnyAsync(sm => sm.StoreId == store2Id && sm.MerchantAccountMembershipId == am.Value!.Id));
+    }
+
+    [Fact]
+    public async Task Invitation_Rejects_UnassignedStore_SelfInvite_StoreManagerGrant_And_RevokedReactivation()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(database.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountId, store1Id, store2Id) = await SeedAccountAndTwoStoresAsync(db, "p1-inv");
+        var owner1Id = await SeedUserAsync(db, store1Id, "owner1@p1inv.test");
+        var inviteeId = await SeedUserAsync(db, store1Id, "invitee@p1inv.test");
+
+        var acctSvc = new MerchantMembershipService(db, TimeProvider.System);
+        var storeSvc = new StoreMembershipService(db, TimeProvider.System);
+        var invSvc = new MerchantAccountInvitationService(db, new EphemeralDataProtectionProvider(), TimeProvider.System, storeSvc);
+
+        var owner1Am = (await acctSvc.CreateAsync(accountId, owner1Id, MerchantAccountMembershipRole.Owner, owner1Id, "Seed", CancellationToken.None)).Value!;
+        Assert.True((await storeSvc.AssignAsync(accountId, store1Id, owner1Am.Id, StoreMembershipRole.StoreManager, owner1Id, "Seed", CancellationToken.None)).Succeeded);
+
+        // 1. Unassigned store (store2Id) rejected.
+        var unassigned = await invSvc.CreateAsync(
+            accountId,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("new@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store2Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.False(unassigned.Succeeded);
+        Assert.Equal("Forbidden", unassigned.ErrorCode);
+
+        // 2. Self-invitation rejected.
+        var selfInv = await invSvc.CreateAsync(
+            accountId,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("owner1@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.False(selfInv.Succeeded);
+        Assert.Equal("SelfInvitationForbidden", selfInv.ErrorCode);
+
+        // 3. Granting StoreManager via store invitation rejected.
+        var mgrInv = await invSvc.CreateAsync(
+            accountId,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("newmgr@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreManager),
+            CancellationToken.None);
+        Assert.False(mgrInv.Succeeded);
+        Assert.Equal("StoreManagerGrantForbidden", mgrInv.ErrorCode);
+
+        // 4. Valid StoreStaff invite succeeds; if invitee already has a Revoked StoreMembership, acceptance MUST fail closed.
+        var inviteeAm = (await acctSvc.CreateAsync(accountId, inviteeId, MerchantAccountMembershipRole.Member, owner1Id, "Seed", CancellationToken.None)).Value!;
+        var inviteeSm = (await storeSvc.AssignAsync(accountId, store1Id, inviteeAm.Id, StoreMembershipRole.StoreStaff, owner1Id, "Seed", CancellationToken.None)).Value!;
+        Assert.True((await storeSvc.RevokeAsync(inviteeSm.Id, owner1Id, "RevokedForTest", CancellationToken.None)).Succeeded);
+
+        var validInv = await invSvc.CreateAsync(
+            accountId,
+            owner1Id,
+            new CreateMerchantAccountInvitationRequest("invitee@p1inv.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(validInv.Succeeded, $"Expected valid StoreStaff invite, got {validInv.ErrorCode}: {validInv.ErrorMessage}");
+
+        var accept = await invSvc.AcceptForExistingUserAsync(validInv.Value!.RawToken, inviteeId, CancellationToken.None);
+        Assert.False(accept.Succeeded);
+        Assert.Equal("StoreMembershipRevoked", accept.ErrorCode);
+        Assert.Equal(MembershipStatus.Revoked, (await db.StoreMemberships.AsNoTracking().SingleAsync(s => s.Id == inviteeSm.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Invitation_NewUserAcceptsStoreInvite_And_InviterLosingStoreManagerAutoRevokes()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using var db = CreateDbContext(database.TargetConnectionString);
+        await db.Database.MigrateAsync();
+
+        var (accountId, store1Id, _) = await SeedAccountAndTwoStoresAsync(db, "p1-inv2");
+        var ownerId = await SeedUserAsync(db, store1Id, "owner@p1inv2.test");
+        var brandNewUserId = await SeedUserAsync(db, store1Id, "brandnew@p1inv2.test");
+        var secondUserId = await SeedUserAsync(db, store1Id, "second@p1inv2.test");
+
+        var acctSvc = new MerchantMembershipService(db, TimeProvider.System);
+        var storeSvc = new StoreMembershipService(db, TimeProvider.System);
+        var invSvc = new MerchantAccountInvitationService(db, new EphemeralDataProtectionProvider(), TimeProvider.System, storeSvc);
+
+        var ownerAm = (await acctSvc.CreateAsync(accountId, ownerId, MerchantAccountMembershipRole.Owner, ownerId, "Seed", CancellationToken.None)).Value!;
+        var ownerSm = (await storeSvc.AssignAsync(accountId, store1Id, ownerAm.Id, StoreMembershipRole.StoreManager, ownerId, "Seed", CancellationToken.None)).Value!;
+
+        // 1. Brand-new user with NO prior MerchantAccountMembership accepts StoreStaff invite cleanly.
+        var invNew = await invSvc.CreateAsync(
+            accountId,
+            ownerId,
+            new CreateMerchantAccountInvitationRequest("brandnew@p1inv2.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(invNew.Succeeded);
+
+        var acceptNew = await invSvc.AcceptForExistingUserAsync(invNew.Value!.RawToken, brandNewUserId, CancellationToken.None);
+        Assert.True(acceptNew.Succeeded, $"Expected brand-new user accept to succeed, got {acceptNew.ErrorCode}: {acceptNew.ErrorMessage}");
+        Assert.Equal(StoreMembershipRole.StoreStaff, acceptNew.Value!.StoreMembership!.Role);
+
+        // 2. Inviter loses StoreManager on store1Id (demoted to StoreStaff) -> pending invite auto-revokes on accept (IssuerAuthorityLost).
+        var invSecond = await invSvc.CreateAsync(
+            accountId,
+            ownerId,
+            new CreateMerchantAccountInvitationRequest("second@p1inv2.test", MerchantInvitationScope.Store, MerchantAccountMembershipRole.Member, store1Id, StoreMembershipRole.StoreStaff),
+            CancellationToken.None);
+        Assert.True(invSecond.Succeeded);
+
+        Assert.True((await storeSvc.ChangeRoleAsync(ownerSm.Id, StoreMembershipRole.StoreStaff, ownerId, "DemoteInviter", CancellationToken.None)).Succeeded);
+
+        var acceptRevoked = await invSvc.AcceptForExistingUserAsync(invSecond.Value!.RawToken, secondUserId, CancellationToken.None);
+        Assert.False(acceptRevoked.Succeeded);
+        Assert.Equal("IssuerAuthorityLost", acceptRevoked.ErrorCode);
+    }
+
+    [Fact]
+    public async Task Http_LegacyOwnerRoutes_And_A008_Reject_Unauthorized_Actors()
+    {
+        await using var database = await DisposableSqlTestDatabase.CreateAsync();
+        await using (var db = CreateDbContext(database.TargetConnectionString))
+        {
+            await db.Database.MigrateAsync();
+        }
+
+        Guid accountId, store1Id, store2Id;
+        string store1Slug;
+        const string password = "Str0ngPassphrase!2026";
+        Guid adminId, staffId, targetMemberAmId;
+
+        await using var factory = CreateFactory(database.TargetConnectionString);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RetailFlowDbContext>();
+            (accountId, store1Id, store2Id) = await SeedAccountAndTwoStoresAsync(db, "p1-http");
+            store1Slug = "p1-http-s1";
+
+            var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+            var ownerDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("owner@p1http.test", "Owner", password), CancellationToken.None);
+            var adminDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("admin@p1http.test", "Admin", password), CancellationToken.None);
+            var staffDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("staff@p1http.test", "Staff", password), CancellationToken.None);
+            var targetDto = await auth.CreateMerchantOwnerAsync(store1Id, new CreateMerchantUserCommand("target@p1http.test", "Target", password), CancellationToken.None);
+            adminId = adminDto.UserId;
+            staffId = staffDto.UserId;
+
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, store1Id, "owner@p1http.test");
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, store1Id, "admin@p1http.test");
+            await TestAuthRegistrationHelper.ConfirmEmailByAddressAsync(scope.ServiceProvider, store1Id, "staff@p1http.test");
+
+            // Downgrade adminId -> Account Admin, staffId -> Account Member / StoreStaff.
+            var acctSvc = new MerchantMembershipService(db, TimeProvider.System);
+            var storeSvc = new StoreMembershipService(db, TimeProvider.System);
+            var adminAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == adminId);
+            var staffAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == staffId);
+            var targetAm = await db.MerchantAccountMemberships.SingleAsync(m => m.UserId == targetDto.UserId);
+            targetMemberAmId = targetAm.Id;
+            var staffSm = await db.StoreMemberships.SingleAsync(m => m.MerchantAccountMembershipId == staffAm.Id);
+
+            Assert.True((await acctSvc.ChangeRoleAsync(adminAm.Id, MerchantAccountMembershipRole.Admin, ownerDto.UserId, "DemoteToAdmin", CancellationToken.None)).Succeeded);
+            Assert.True((await acctSvc.ChangeRoleAsync(staffAm.Id, MerchantAccountMembershipRole.Member, ownerDto.UserId, "DemoteToMember", CancellationToken.None)).Succeeded);
+            Assert.True((await storeSvc.ChangeRoleAsync(staffSm.Id, StoreMembershipRole.StoreStaff, ownerDto.UserId, "DemoteToStaff", CancellationToken.None)).Succeeded);
+        }
+
+        using var staffClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        staffClient.DefaultRequestHeaders.Add("X-CSRF", "1");
+        staffClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
+        Assert.Equal(HttpStatusCode.OK, (await staffClient.PostAsJsonAsync($"/api/stores/{store1Slug}/auth/login", new LoginCommand("staff@p1http.test", password))).StatusCode);
+
+        // ARCH-SEC-001: StoreStaff cannot read legacy owner endpoints.
+        Assert.Equal(HttpStatusCode.Forbidden, (await staffClient.GetAsync($"/api/stores/{store1Slug}/merchant/owners")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staffClient.GetAsync($"/api/stores/{store1Slug}/merchant/owner-invitations")).StatusCode);
+
+        using var adminClient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+        adminClient.DefaultRequestHeaders.Add("X-CSRF", "1");
+        adminClient.DefaultRequestHeaders.Add("Origin", "https://localhost");
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PostAsJsonAsync($"/api/stores/{store1Slug}/auth/login", new LoginCommand("admin@p1http.test", password))).StatusCode);
+
+        // ARCH-SEC-001: Admin cannot read legacy owner endpoints.
+        Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.GetAsync($"/api/stores/{store1Slug}/merchant/owners")).StatusCode);
+
+        // A-008: Admin cannot assign StoreMembership to unassigned store2Id (403).
+        var a008CrossStore = await adminClient.PostAsJsonAsync(
+            $"/api/merchant-accounts/{accountId}/stores/{store2Id}/memberships",
+            new { MerchantAccountMembershipId = targetMemberAmId, Role = StoreMembershipRole.StoreStaff, TwoFactorCode = "000000" });
+        Assert.Equal(HttpStatusCode.Forbidden, a008CrossStore.StatusCode);
+
+        // A-008: Admin cannot grant StoreManager even inside assigned store1Id (403).
+        var a008Escalate = await adminClient.PostAsJsonAsync(
+            $"/api/merchant-accounts/{accountId}/stores/{store1Id}/memberships",
+            new { MerchantAccountMembershipId = targetMemberAmId, Role = StoreMembershipRole.StoreManager, TwoFactorCode = "000000" });
+        Assert.Equal(HttpStatusCode.Forbidden, a008Escalate.StatusCode);
+    }
+}

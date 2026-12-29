@@ -11,8 +11,11 @@ public static partial class MerchantEndpoints
     public sealed record MerchantInviteOwnerRequest(string Email, string TwoFactorCode);
     public sealed record MerchantOwnerStepUpRequest(string TwoFactorCode, string? Reason = null);
 
-    private static void MapOwnerEndpoints(RouteGroupBuilder group)
+    private static void MapOwnerEndpoints(RouteGroupBuilder rootGroup)
     {
+        var group = rootGroup.MapGroup("")
+            .AddEndpointFilter<RequireMerchantAccountOwnerEndpointFilter>();
+
         group.MapGet("/owners", async Task<IResult> (
             IStoreRequestContextAccessor accessor,
             IPlatformStoreService storeService,

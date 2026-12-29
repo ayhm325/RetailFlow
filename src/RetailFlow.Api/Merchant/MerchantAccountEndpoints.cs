@@ -296,7 +296,7 @@ public static class MerchantAccountEndpoints
                 : MapMembershipError(result.ErrorCode, result.ErrorMessage);
         });
 
-        // A-008: POST /stores/{storeId}/memberships (assign StoreManager/StoreStaff, fresh MFA + audited)
+        // A-008: POST /stores/{storeId}/memberships (delegated StoreStaff assignment only; no self-grant; requires active StoreManager on target store)
         group.MapPost("/stores/{storeId:guid}/memberships", async Task<IResult> (
             Guid merchantAccountId,
             Guid storeId,
@@ -305,6 +305,7 @@ public static class MerchantAccountEndpoints
             ClaimsPrincipal user,
             IAuthorizationService authz,
             IAuthService authService,
+            RetailFlowDbContext db,
             IStoreMembershipService storeMembershipService,
             CancellationToken ct) =>
         {
@@ -312,6 +313,46 @@ public static class MerchantAccountEndpoints
                 !await AuthorizeAccountAsync(user, authz, merchantAccountId, MerchantAccountMembershipRole.Admin))
             {
                 return TypedResults.Forbid();
+            }
+
+            // Phase 1 Governance: Delegated ordinary callers (Additional Owner / Admin) may only grant StoreStaff
+            // inside Stores where they hold active StoreManager access. Granting StoreManager requires Founding Owner
+            // (schema deferred) or controlled PlatformAdmin workflow.
+            if (request.Role != StoreMembershipRole.StoreStaff)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Forbidden",
+                    detail: "Delegated callers cannot grant StoreManager membership.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "store_manager_grant_forbidden" });
+            }
+
+            var hasStoreManagerAccess = await authz.AuthorizeAsync(
+                user,
+                new StoreOperationResource(storeId, merchantAccountId, IsReadOnly: false),
+                new StoreOperationRequirement(StoreMembershipRole.StoreManager));
+            if (!hasStoreManagerAccess.Succeeded)
+            {
+                return TypedResults.Forbid();
+            }
+
+            var targetMembership = await db.MerchantAccountMemberships
+                .AsNoTracking()
+                .Where(m => m.Id == request.MerchantAccountMembershipId && m.MerchantAccountId == merchantAccountId)
+                .Select(m => new { m.UserId })
+                .SingleOrDefaultAsync(ct);
+            if (targetMembership is null)
+            {
+                return TypedResults.NotFound(new { code = "NotFound", message = "Target merchant account membership was not found in this account." });
+            }
+
+            if (targetMembership.UserId == actorId)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Forbidden",
+                    detail: "Self-grant of store membership is not permitted.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "self_grant_forbidden" });
             }
 
             var stepUp = await VerifyFreshMfaAsync(user, authService, actorId, request.TwoFactorCode, ct);
